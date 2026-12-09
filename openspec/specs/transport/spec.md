@@ -676,7 +676,7 @@ on the owner's project, ~12 ms after builder-cost-guard).
 
 #### Scenario: A render again from where the play stands counts the device's last quantum
 - **WHEN** the device handed out a quantum as the pause came, the render thread has not counted it yet, and a loop end is moved into the sound rendered ahead (or the loop is switched off) on the pause
-- **THEN** the play stands at the pause plus that quantum and goes on from there: the playhead was read before the render thread's pass and the seek's generation dropped the count, so the play went on up to two quanta before the pause under load (found-defects 946, t3665 red in a container job). Every seek or reset at the current playhead folds `consumed_frames` under `AudioShared::fold` first
+- **THEN** the play stands at the pause plus that quantum and goes on from there: the playhead was read before the render thread's pass and the seek's generation dropped the count, so the play went on up to two quanta before the pause under load (found-defects 946, t3665 red in a container job). Every seek or reset at the current playhead folds `consumed_frames` under `AudioShared::fold` first, and a quantum a callback in flight counts after that fold counts at the seek's generation too
 - **TEST** t4610, t4611 (`src/libs/kt-engine/tests/mix_settle_player.rs`)
 
 ### Requirement: A frame is composed by the renderer of its state

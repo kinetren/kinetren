@@ -272,9 +272,16 @@ fn t4610_a_render_from_where_the_play_stands_counts_the_last_quantum() {
     let generation = player.transport.generation();
     // the callback's last quantum, counted after the render thread's last pass (it sleeps on the pause)
     player.shared.consumed_frames.fetch_add(QUANTUM as i64, Ordering::AcqRel);
-    player.set_loop_region(region(head + QUANTUM as i64 + BURST));
+    // the end past both quanta, so neither wraps
+    player.set_loop_region(region(head + 2 * QUANTUM as i64 + 4 * BURST));
     assert_eq!(player.transport.generation(), generation + 1, "scene guard: the end moved into the rendered sound");
     assert_eq!(player.transport.playhead_frames(), head + QUANTUM as i64, "the play stood back by the device's last quantum");
+    // a callback in flight through the seek counts after its fold, before or after the render thread meets the
+    // generation: the same place, it counts (spec-engine's F1 on 946)
+    player.shared.consumed_frames.fetch_add(QUANTUM as i64, Ordering::AcqRel);
+    player.wake().notify();
+    wait("the render thread counted the quantum in flight", || player.shared.consumed_frames.load(Ordering::Acquire) == 0);
+    assert_eq!(player.transport.playhead_frames(), head + 2 * QUANTUM as i64, "the quantum in flight through the seek was dropped");
     stop.store(true, Ordering::Release);
     dev.join().unwrap();
 }

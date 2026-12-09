@@ -62,6 +62,8 @@ pub struct AudioShared {
     /// quanta behind, the seek's generation dropped them, and the play went on from before the pause). Never read
     /// by the callback.
     pub fold: Mutex<(i64, Option<(i64, i64)>)>,
+    /// The generation of the last seek to where the play stands (`seek_where_it_stands`), set under `fold`.
+    pub in_place_gen: AtomicU64,
     /// A request to the callback to discard everything from the ring (after a seek).
     pub flush: AtomicBool,
     /// Callback underruns (the ring was empty while playing).
@@ -479,6 +481,7 @@ impl Player {
             program_cut: AtomicU32::new(0),
             consumed_frames: AtomicI64::new(0),
             fold: Mutex::new((1, None)),
+            in_place_gen: AtomicU64::new(0),
             flush: AtomicBool::new(false),
             callback_underruns: AtomicU64::new(0),
             playback_rate: AtomicU32::new(1.0f32.to_bits()),
@@ -2732,8 +2735,6 @@ type Workers = Arc<std::sync::RwLock<HashMap<MediaId, MediaWorker>>>;
 /// How long a loop region's end must stand still before the sound rendered ahead is rendered again: the ring's length.
 const REGION_SETTLE: std::time::Duration = std::time::Duration::from_micros(RING_CAPACITY_FRAMES as u64 * 1_000_000 / 48_000);
 
-/// A seek: the flush BEFORE the generation, so a render thread that sees the new generation sees the flush and holds the
-/// start's pass until the consumer drained it (D3); the workers drop requests of older generations.
 /// What the callback handed out since the last fold, counted into the playhead (invariant 6). Called with
 /// `AudioShared::fold` held, whose value it is given.
 fn fold_consumed(shared: &AudioShared, transport: &Transport, (dir, region): (i64, Option<(i64, i64)>)) -> i64 {
@@ -2748,12 +2749,18 @@ fn fold_consumed(shared: &AudioShared, transport: &Transport, (dir, region): (i6
 /// first (found-defects 946): a pause, a loop end moved into the sound rendered ahead, and Play went on from before
 /// the pause by those quanta. Every "render again from the playhead" goes through it, never through
 /// `seek(playhead())`.
+/// A callback filling its buffer as it runs counts after this fold; the generation it makes is named in
+/// `AudioShared::in_place_gen`, and the render thread folds that count at the generation instead of dropping it
+/// (spec-engine's F1 on 946: playing, the settle lost the quantum in flight).
 fn seek_where_it_stands(shared: &AudioShared, transport: &Transport, workers: &Workers, wake: &Wake) {
     let fold = shared.fold.lock().unwrap();
     fold_consumed(shared, transport, *fold);
     seek_all(shared, transport, workers, wake, Tick::from_audio_frames(transport.playhead_frames()));
+    shared.in_place_gen.store(transport.generation(), Ordering::Release);
 }
 
+/// A seek: the flush BEFORE the generation, so a render thread that sees the new generation sees the flush and holds the
+/// start's pass until the consumer drained it (D3); the workers drop requests of older generations.
 fn seek_all(shared: &AudioShared, transport: &Transport, workers: &Workers, wake: &Wake, t: Tick) {
     shared.flush.store(true, Ordering::Release);
     transport.seek(t);
@@ -3409,12 +3416,21 @@ fn audio_render_loop(ctx: RenderCtx) {
             start_wait = None;
             last_generation = generation;
             store.reset_all(); // pre-roll at the next read
+            {
+                // a seek where the play stands: what the callback in flight counted after its fold is of the same place
+                // and counts (found-defects 946, F1); any other seek goes to a place of its own and drops it
+                let fold = shared.fold.lock().unwrap();
+                if shared.in_place_gen.load(Ordering::Acquire) == generation {
+                    fold_consumed(&shared, &transport, *fold);
+                } else {
+                    shared.consumed_frames.store(0, Ordering::Release);
+                }
+            }
             render_head = transport.playhead_frames();
             mix.fx_reset(render_head);
             program.reset();
             // whether the seek cut a play is the seeker's mark, not the state when this thread noticed it (found-defects 1013)
             live_m.restart(transport.sought_while_playing(generation), &live);
-            shared.consumed_frames.store(0, Ordering::Release);
             flight.push(crate::flight::Ev::Seek, render_head, 0);
         }
 
