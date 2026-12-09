@@ -2,6 +2,7 @@
 //! Codecs come from the system FFmpeg, so its hardware encoders are available.
 
 pub use kt_ffmpeg::encoders::PixFmt;
+pub use kt_ffmpeg::{gop, nal};
 pub use kt_ffmpeg::format::{self, OutChapter, OutputFormat, OutputProbe};
 pub use kt_ffmpeg::{AvailableEncoder, HwReport, MuxConfig, Muxer, OpenReport, Rate, Surface, SurfacePool, VideoConverter, VideoFrame, hw_seam, hw_trial, with_surfaces};
 

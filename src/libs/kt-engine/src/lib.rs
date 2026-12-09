@@ -20,6 +20,7 @@ pub mod incremental;
 pub mod listen;
 pub mod render_ahead;
 pub mod moment_key;
+pub mod cached_render;
 pub mod render_cache;
 pub mod compose_queue;
 pub mod picture;

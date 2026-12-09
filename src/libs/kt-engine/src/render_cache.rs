@@ -1084,7 +1084,7 @@ impl Drop for RestoreClaim<'_> {
 }
 
 /// The device class a store is of.
-fn device_id(device: &crate::video_plan::GpuBackendInfo) -> String {
+pub(crate) fn device_id(device: &crate::video_plan::GpuBackendInfo) -> String {
     format!("{}|{}|{}", device.name, device.backend, device.driver)
 }
 
