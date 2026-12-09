@@ -801,7 +801,7 @@ struct IncompleteRun {
 
 impl IncompleteRun {
     fn into_log(self, project: &Project) -> ExportLog {
-        let name = |id: MediaId| match project.media.iter().find(|m| m.id == id) {
+        let name = |id: MediaId| match project.file(id) {
             Some(m) => std::path::Path::new(&m.path)
                 .file_name()
                 .map_or_else(|| m.path.clone(), |f| f.to_string_lossy().into_owned()),

@@ -442,7 +442,7 @@ fn used_media(p: &Project) -> Vec<MediaId> {
         .collect();
     out.sort_unstable();
     out.dedup();
-    out.retain(|m| p.media.iter().any(|r| r.id == *m));
+    out.retain(|m| p.file(*m).is_some());
     out
 }
 
@@ -455,7 +455,7 @@ pub fn media_fingerprint(p: &Project, base: Option<&std::path::Path>) -> u64 {
     use xxhash_rust::xxh3::Xxh3;
     let mut h = Xxh3::new();
     for m in used_media(p) {
-        let Some(r) = p.media.iter().find(|r| r.id == m) else { continue };
+        let Some(r) = p.file(m) else { continue };
         let path = crate::util::resolve_media_path(base, &r.path);
         h.update(&m.0.to_le_bytes());
         h.update(path.as_bytes());
@@ -581,7 +581,7 @@ pub fn render_reel_preview(
         used_media(p)
             .into_iter()
             .filter_map(|m| {
-                let r = p.media.iter().find(|r| r.id == m)?;
+                let r = p.file(m)?;
                 let path = crate::util::resolve_media_path(base, &r.path);
                 // a missing file is its placeholder, as in the editor: the frame is the one the
                 // preview shows, and complete (catch-up-shows-loading D6)
@@ -818,7 +818,7 @@ pub fn render_poster(
         if ctl.should_stop() {
             return None;
         }
-        let Some(r) = p.media.iter().find(|r| r.id == m) else { continue };
+        let Some(r) = p.file(m) else { continue };
         let path = crate::util::resolve_media_path(base, &r.path);
         // a missing file is its placeholder, as in the editor (catch-up-shows-loading D6)
         let (s, _) = crate::util::open_source_or_placeholder(&path, None, &crate::util::media_label(&path), crate::util::Purpose::Facts);

@@ -837,7 +837,7 @@ impl SceneCtx {
             if !self.tried.insert(m) {
                 continue;
             }
-            let s = if let Some(r) = self.project.media.iter().find(|r| r.id == m) {
+            let s = if let Some(r) = self.project.file(m) {
                 let path = crate::util::resolve_media_path(scene.base.as_deref(), &r.path);
                 // a missing file is its placeholder, as in the editor (catch-up-shows-loading D6)
                 // one picture: the processor

@@ -1461,7 +1461,7 @@ impl VideoRenderer {
                 // layer and its `src_rev`
                 let heard = match &c.r#gen {
                     Some(k) if k.listens() => {
-                        let path = |id: MediaId| project.media.iter().find(|m| m.id == id).map(|m| m.path.as_str());
+                        let path = |id: MediaId| project.file(id).map(|m| m.path.as_str());
                         crate::listen::feed_for(effective, crate::listen::reel_tracks(project, seq), c, &path).key()
                     }
                     _ => 0,
@@ -3234,7 +3234,7 @@ fn gen_sources_in(project: &Project) -> Vec<(MediaId, kt_model::GenState)> {
     //    A reel that was placed nowhere is also visible: the bin shows it and
     //    the preview service counts it, and its sources must not be lost.
     // what a listening kind hears is a fact of its reel's clips (gen-audio-reactive)
-    let path = |id: MediaId| project.media.iter().find(|m| m.id == id).map(|m| m.path.as_str());
+    let path = |id: MediaId| project.file(id).map(|m| m.path.as_str());
     let state = |c: &kt_model::ClipEvent,
                  k: &kt_model::GeneratorKind,
                  clips: &kt_model::shared::Events<kt_model::ClipEvent>,

@@ -979,7 +979,7 @@ fn reel_children(
         }
     };
     let media_path = |id: MediaId| {
-        p.media.iter().find(|m| m.id == id).map(|m| m.path.clone()).unwrap_or_default()
+        p.file(id).map(|m| m.path.clone()).unwrap_or_default()
     };
     // a transition is written BEFORE its incoming clip; a fade-out (the right clip
     // is absent) — AFTER its outgoing one (R.25). An OVERLAPPING transition (R.51) is not
@@ -1779,7 +1779,7 @@ pub fn timeline_to_project(tl: &Timeline, base_dir: Option<&Path>) -> Result<Pro
         for bm in kt.bin_media {
             let path = resolve_url(base_dir, &bm.path);
             // the address could have already arrived with a reel event — there must be no duplicate
-            if !p.media.iter().any(|m| m.id == MediaId(bm.id)) {
+            if p.file(MediaId(bm.id)).is_none() {
                 p.media.push(MediaRef::new(MediaId(bm.id), path));
             }
         }
@@ -1804,7 +1804,7 @@ pub fn timeline_to_project(tl: &Timeline, base_dir: Option<&Path>) -> Result<Pro
         p.program = kt.program.filter(|g| g.valid());
         p.matched = kt.matched.iter().copied().filter(|m| m.valid()).collect();
         for (id, origin) in &kt.stills {
-            if let Some(m) = p.media.iter_mut().find(|m| m.id.0 == *id) {
+            if let Some(m) = p.file_mut(MediaId(*id)) {
                 m.still_of = Some(*origin);
             }
         }

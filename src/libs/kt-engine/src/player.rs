@@ -1404,8 +1404,8 @@ impl Player {
     /// but the plan is indifferent to the path — the renderers know only `MediaId`.
     pub fn set_media_path(&self, media: kt_model::MediaId, path: &str) {
         let mut w = self.builds.want.lock().unwrap();
-        if w.project.media.iter().any(|m| m.id == media && m.path != path)
-            && let Some(m) = Arc::make_mut(&mut w.project).media.iter_mut().find(|m| m.id == media)
+        if w.project.file(media).is_some_and(|m| m.path != path)
+            && let Some(m) = Arc::make_mut(&mut w.project).file_mut(media)
         {
             m.path = path.to_string();
         }

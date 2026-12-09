@@ -216,7 +216,7 @@ impl KtApp {
             let mut sc = crate::fx_thumbs::SceneCtx::new(&scene);
             let mut frames = Vec::new();
             for (i, pct) in MOMENTS.into_iter().enumerate() {
-                // a play holds the job here, moment by moment (one-scheduler)
+                // the play's pressure or a render holds the job here, moment by moment (background-during-play D3)
                 if ctl.should_stop() {
                     return Err("cancelled".into());
                 }

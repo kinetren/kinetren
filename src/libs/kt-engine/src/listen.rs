@@ -198,7 +198,7 @@ pub fn feed_for<'p>(
 /// what the host computes series for.
 pub fn heard_paths(project: &Project) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    let path = |id: MediaId| project.media.iter().find(|m| m.id == id).map(|m| m.path.as_str());
+    let path = |id: MediaId| project.file(id).map(|m| m.path.as_str());
     let mut reels: Vec<(&Events<ClipEvent>, &[Track])> = vec![(&project.clips, &project.tracks)];
     reels.extend(project.sequences.iter().map(|s| (&s.clips, s.tracks.as_slice())));
     for (clips, tracks) in reels {

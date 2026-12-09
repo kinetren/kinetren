@@ -2002,7 +2002,7 @@ fn run(args: &[String]) -> i32 {
                     if let Some(src) = f.source_mut(id) {
                         let d = src.info().duration;
                         if d.0 > 0 {
-                            if let Some(m) = project.media.iter_mut().find(|m| m.id == id) {
+                            if let Some(m) = project.file_mut(id) {
                                 m.duration = Some(d);
                             }
                         }
@@ -2015,7 +2015,7 @@ fn run(args: &[String]) -> i32 {
             if !colours.is_empty() {
                 println!("-- colour --");
                 for (id, said) in &colours {
-                    let path = project.media.iter().find(|m| m.id == *id).map_or("", |m| m.path.as_str());
+                    let path = project.file(*id).map_or("", |m| m.path.as_str());
                     println!("  {}: {said}", path.rsplit('/').next().unwrap_or(path));
                 }
             }

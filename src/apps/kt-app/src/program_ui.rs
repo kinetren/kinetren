@@ -485,7 +485,7 @@ impl KtApp {
             };
             let cancel = ctl.cancel_flag().clone();
             let r = kt_engine::program::match_program(&p, &mut open, &cancel, &mut |done, all| {
-                // a play holds the job here, chunk by chunk (one-scheduler)
+                // the play's pressure or a render holds the job here, chunk by chunk (background-during-play D3)
                 let _ = ctl.should_stop();
                 send.send(done as f32 / all.max(1) as f32);
             });
@@ -656,9 +656,13 @@ impl KtApp {
         }
         let name = |app: &KtApp, id: &ClipId| {
             let p = app.model.project();
-            let media = p.clips.iter().find(|c| c.id == *id).map(|c| c.media);
-            let path = media.and_then(|m| p.media.iter().find(|x| x.id == m)).map(|m| m.path.clone());
-            format!("{} #{}", path.map(|p| crate::util::media_label(&p)).unwrap_or_default(), id.0)
+            // the event's source from its one home (t426b): a reel instance is named by its reel, a file by its label
+            let label = match p.clips.iter().find(|c| c.id == *id).and_then(|c| p.source(c.media)) {
+                Some(kt_model::Source::File(m)) => crate::util::media_label(&m.path),
+                Some(kt_model::Source::Seq(s)) => s.name.clone(),
+                None => String::new(),
+            };
+            format!("{label} #{}", id.0)
         };
         let list = |app: &KtApp, ids: &[ClipId]| ids.iter().map(|id| name(app, id)).collect::<Vec<_>>().join(", ");
         let (silent, held) = (list(self, &m.silent), list(self, &m.held));
