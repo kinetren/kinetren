@@ -100,6 +100,9 @@ pub struct AudioShared {
     pub pressure: Pressure,
 }
 
+/// The burst of a pass from which its slowness is judged (background-during-play D1, the review's S1).
+const SLOW_FROM_BURSTS: usize = 4;
+
 /// How long the pressure holds after its last sign: the background stops for a while instead of flapping.
 pub const PRESS_HOLD: std::time::Duration = std::time::Duration::from_secs(1);
 
@@ -3758,7 +3761,9 @@ fn audio_render_loop(ctx: RenderCtx) {
                 // pass's end would never come (the start's whole pass aside: it fills the ring before the first sound)
                 if sounding && !whole_pass {
                     let covered = pass_bursts as f64 * AUDIO_BURST_FRAMES as f64 / AUDIO_SAMPLE_RATE as f64;
-                    if pass_began.elapsed().as_secs_f64() > 0.75 * covered {
+                    // judged from the fourth burst (~85 ms covered): one slow burst for its own reason (a reverb's first
+                    // block after a seek, a chain rebuilt) is no play short of time (the review's S1 on 63926330)
+                    if pass_bursts >= SLOW_FROM_BURSTS && pass_began.elapsed().as_secs_f64() > 0.75 * covered {
                         shared.pressure.raise(press_sign::SLOW);
                     }
                     // and the ring, at each burst too: a pass that never ends drains it without another pass's start

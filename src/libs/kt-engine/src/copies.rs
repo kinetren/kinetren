@@ -314,7 +314,18 @@ pub(crate) fn run(c: Arc<Copies>, parts: PreviewParts, media: Arc<MediaParts>, s
         }
             continue;
         }
-        make(&c, &cfg, &parts, &media, &folder, id, &path, &f, size, &stop);
+        // the make itself on a short-lived leaf that lowers itself first (background-during-play D6, the review's C1): a
+        // copy runs during the play, and its decode, the FFmpeg encoder's own threads (they inherit the lowered nice) and
+        // its disk lose to the render; the copies' thread keeps its priority for the swap, which starts a media worker
+        std::thread::scope(|sc| {
+            let leaf = std::thread::Builder::new().name("copy-make".into()).spawn_scoped(sc, || {
+                let _ = kt_time::prio::ask(kt_time::prio::Want::Background);
+                make(&c, &cfg, &parts, &media, &folder, id, &path, &f, size, &stop);
+            });
+            if let Err(e) = leaf {
+                c.with(id, |s| s.failed = Some(format!("the copy's thread did not start: {e}")));
+            }
+        });
     }
 }
 

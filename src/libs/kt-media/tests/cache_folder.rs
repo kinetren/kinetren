@@ -170,6 +170,9 @@ fn t3826_a_broken_entry_costs_only_itself() {
                 .args(["t3826_writer", "--exact", "--ignored"])
                 .env("KT_T3826", &root)
                 .stdout(std::process::Stdio::null())
+                // its message and exit status are said when it fails (found-defects 1185: one failed under load and said
+                // nothing)
+                .stderr(std::process::Stdio::piped())
                 .spawn()
                 .unwrap()
         })
@@ -181,8 +184,9 @@ fn t3826_a_broken_entry_costs_only_itself() {
             reads += 1;
         }
     }
-    for c in &mut children {
-        assert!(c.wait().unwrap().success());
+    for c in children {
+        let out = c.wait_with_output().unwrap();
+        assert!(out.status.success(), "a writer failed: {}: {}", out.status, String::from_utf8_lossy(&out.stderr));
     }
     assert!(f.read("media/shared/both", b"TEST", 1).is_some(), "lost ({reads} reads meanwhile)");
     let left: Vec<_> = std::fs::read_dir(root.join("media/shared")).unwrap().flatten().map(|e| e.file_name()).collect();

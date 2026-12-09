@@ -1523,6 +1523,7 @@ fn t4117_every_named_thread_is_an_actor_or_says_why_not() {
     const NOT_ACTORS: &[(&str, &str)] = &[
         ("trace-writer", "recording is not work: the trace's own state, outside the rest's epoch"),
         ("audio-wall", "the live stand's sound device (found-defects 1176): a device's callback, asleep with no clock on a pause"),
+        ("copy-make", "a lowered leaf of source-copies for one copy's make (background-during-play D6): its parent's actor says the work, and it ends with it"),
         ("load-watch", "its second is its design; it records nothing at rest"),
         ("audio-drop", "a drop handed off the render thread; it ends"),
         ("app-drop", "a closed project's drop; it ends"),
