@@ -258,7 +258,9 @@ fn for_spans(
         if wands.is_empty() {
             continue;
         }
-        let Some(path) = project.media.iter().find(|m| m.id == c.media).map(|m| m.path.clone()) else { continue };
+        // the source's single home (`Project::source`, t426b): a composition's instance has no file to follow a wand in
+        let Some(kt_model::Source::File(m)) = project.source(c.media) else { continue };
+        let path = m.path.clone();
         let Some((id, size)) = ident(c.media, &path) else { continue };
         let (lo, hi) = material_range(c.source_in, c.start, c.duration, c.reversed, step);
         for m in wands {
