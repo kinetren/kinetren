@@ -68,3 +68,17 @@ close without it.
 - `wanted` counts a read even from a slot whose result reaches no Output. That costs one extra render for nothing,
   not a wrong picture. Restrict it to live readers later if it shows up in a trace.
 - 654dcde0 (4.3: the dot asks the plan whether an output is made beside) follows my note on 88f8acb0.
+
+## Re-review: 0e01c29c (Q1, Q2)
+
+Verdict: **merge-ok.**
+
+- Q1 is fixed by way (a). The extras are not keyed, and `put_src` says why: the leaf key and the wiring decide them,
+  and both are in the key. The wiring is in the key twice, through `fx_hash` and through `put_debug(fx_in)`. The
+  comment names the cost of the old form.
+- t4307p compares `probe_plan`'s key with `frame_plan`'s at three moments, with the unwired scene as the guard.
+  As fx-graph says, it cannot bite yet: Datamosh gives no extra until step B, so the old `put_src` would also pass.
+  Step B closes only after showing it red with the old `put_src`.
+- Datamosh declares `fxout.vectors`. The registry now admits a picture output from a stream-class kind with a
+  `stream()` kernel, not only from a barrier graph. The name is in all five catalogs.
+- Q2: the memo's account test is in task 3.2b.
