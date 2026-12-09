@@ -401,6 +401,16 @@ enum Op {
 /// What a layout is made of: the wiring, the devices, the lanes, the time kinds.
 type LaidKey = (Strip, Vec<(usize, usize)>, bool, Vec<bool>);
 
+/// The plan's answer for an extra output's dot (`kt_fx::plan::reads_beside`) and the chain, wiring and place it was
+/// asked for.
+#[derive(Clone)]
+struct BesideMemo {
+    fx: Vec<kt_model::FxInstance>,
+    wiring: Vec<kt_model::SlotInputs>,
+    at: usize,
+    beside: bool,
+}
+
 /// The layout of a graph: a column per slot, the lanes' rows and wires, the slots that reach the
 /// Output, the slots that read the source again.
 struct Laid {
@@ -1557,12 +1567,27 @@ pub fn chain_graph(
             painter.circle_stroke(at, if resp.hovered() { 4.5 } else { 3.0 }, egui::Stroke::new(1.5, output_color(&edit.fx[i], k, lane)));
             let name = crate::i18n::key_by_name(o.name_key).map_or("", tr);
             // reading it runs the effect a second time where the plan makes it beside the line (fx-graph-outputs 4.3):
-            // asked of the plan, and only while the dot is hovered
+            // asked of the plan only while the dot is hovered, and once per chain, wiring and place (spec-features' A1:
+            // a plan at every repaint while the pointer moved over the dot), kept beside the view
             let beside = resp.hovered() && !edit.fx[i].is_audio() && {
                 let mine: Vec<usize> = (0..of.len()).filter(|j| of[*j] == of[i]).collect();
-                let fx: Vec<kt_model::FxInstance> = mine.iter().map(|j| edit.fx[*j].clone()).collect();
                 let at = mine.iter().position(|j| *j == i).unwrap_or(0);
-                kt_fx::plan::reads_beside(&fx, &strip.wiring(of[i]), at, k)
+                let wiring = strip.wiring(of[i]);
+                let memo_id = egui::Id::new((&id, "beside", i, k));
+                let kept = ui.data(|d| d.get_temp::<std::sync::Arc<BesideMemo>>(memo_id)).filter(|m| {
+                    m.at == at && m.wiring == wiring && m.fx.len() == mine.len() && mine.iter().zip(&m.fx).all(|(j, f)| edit.fx[*j] == *f)
+                });
+                match kept {
+                    Some(m) => m.beside,
+                    None => {
+                        let fx: Vec<kt_model::FxInstance> = mine.iter().map(|j| edit.fx[*j].clone()).collect();
+                        #[cfg(test)]
+                        seen::BESIDE_ASKED.with(|n| n.set(n.get() + 1));
+                        let beside = kt_fx::plan::reads_beside(&fx, &wiring, at, k);
+                        ui.data_mut(|d| d.insert_temp(memo_id, std::sync::Arc::new(BesideMemo { fx, wiring, at, beside })));
+                        beside
+                    }
+                }
             };
             let text = if beside { crate::tf!(k::fx::graph::OUT_EXTRA_BESIDE_HINT, name) } else { crate::tf!(k::fx::graph::OUT_EXTRA_HINT, name) };
             let resp = crate::app::hint_into(hover, resp, &text);
@@ -2269,4 +2294,6 @@ fn ctrl_shift(ui: &egui::Ui) -> bool {
 #[cfg(test)]
 pub(crate) mod seen {
     thread_local!(pub(crate) static LAST: std::cell::Cell<(f32, super::Lod)> = const { std::cell::Cell::new((1.0, super::Lod::Widgets)) });
+    // how many times a dot's hover asked the plan (t4612)
+    thread_local!(pub(crate) static BESIDE_ASKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
 }
