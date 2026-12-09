@@ -120,3 +120,7 @@ preview size. Name the half-size scene as the test's.
 and the output is then transparent. In the program the host is kt-gpu's, which keeps, so this is a test host or a
 future one. Say that in D14, so a person never meets a transparent vectors output in the product without a reason
 on the dot.
+- 7920f66f: S1 and S2 are closed. D14.2 says the codec's edit bounds vectors at ±127 codec pels, so a clamp happens
+  only at `vis/codec` > 1. The t4307m paragraph names the half-size scene (−64 codec pels ×2 = −128 → B = 128) and
+  says nothing clamps at the layer's own size. The non-keeping host is named as a test's or a future one's.
+  **3.2b merge-ok.**
