@@ -2756,6 +2756,7 @@ spill = "Spill"
 edges = "Edges"
 bloom = "Bloom"
 chroma = "Chroma"
+mask = "Mask"
 
 [frame]
 menu = "Save frame as image"

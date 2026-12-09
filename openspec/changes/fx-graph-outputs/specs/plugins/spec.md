@@ -105,6 +105,16 @@ Why: D4's row "a channel join puts them back" — processing one channel apart n
 - **THEN** the luma is a grey picture, the line output's BT.601 luma within two code values where the line did not clip; the chroma's luma stands near mid grey and it carries colour
 - **TEST** t4307g (`src/libs/kt-engine/tests/fx_graph_render.rs`)
 
+#### Scenario: A tap's output from a barrier that runs only for it
+- **WHEN** a vignette's mask output is read, and when it is not
+- **THEN** with the mask read, the vignette's line is its tap's line byte for byte and the mask is `255·(1 − strength·smoothstep)` within one code value; with nothing read the slot is the fused tap it always was, and the stored-frame cycles leave the kind
+- **TEST** t4307h (`src/libs/kt-engine/tests/fx_graph_render.rs`)
+
+#### Scenario: A wired tap inside a geometry window
+- **WHEN** a vignette between two geometry nodes has its mask read, and both zooms crop
+- **THEN** the frame differs from the unwired chain's (the window is split in two) and stays within `FrameTol::BILINEAR` of it
+- **TEST** t4307i (`src/libs/kt-engine/tests/fx_graph_render.rs`)
+
 #### Scenario: A Y/Cb/Cr split joined back
 - **WHEN** a picture is split into Y, Cb and Cr and joined back, and joined with only its luma wired
 - **THEN** the joined picture equals the picture within two code values; with only luma it is the picture's BT.709 grey
