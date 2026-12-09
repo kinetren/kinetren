@@ -349,9 +349,10 @@ fn put_mix_kind(h: &mut Xxh3, m: &TransMix) {
 
 fn put_src_shape(h: &mut Xxh3, s: &LayerSrc<'_>) {
     h.update(&s.source.0.to_le_bytes());
-    // the event the layer is of: a cut between two events of one source and one chain is a cut (`fx_hash` names the
-    // event by its place and chain, the same on every frame of it)
-    h.update(&s.fx_hash.to_le_bytes());
+    // the event the layer is of: a cut between two events of one source and one chain is a cut. `event`, never
+    // `fx_hash` or any key of the frame: a stream stage mixes the decoded frame's key into `fx_hash`, and the shape
+    // must not read a per-frame key (2.2 review P1: every moshed frame would start a GOP)
+    h.update(&s.event.to_le_bytes());
     for f in s.fx.iter() {
         h.update(f.tag().as_bytes());
         h.update(&[0u8]);

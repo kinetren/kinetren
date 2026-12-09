@@ -650,6 +650,19 @@ fn t3325_gops_start_at_cuts() {
         assert!(units.iter().any(|u| nal::unit_type(nal::Codec::H264, u) == 7), "frame {k} carries its SPS");
         assert!(units.iter().any(|u| nal::unit_type(nal::Codec::H264, u) == 8), "frame {k} carries its PPS");
     }
+    // a stream stage (Datamosh) mixes each decoded frame's key into the layer's `fx_hash`: the shape reads the event,
+    // not that key, so a moshed shot is GOPs by the rule only (2.2 review P1)
+    let mut moshed = edit_of(&[(2 * SEC, 0.0)]);
+    let mut mosh = FxInstance::plugin("datamosh").expect("datamosh");
+    for (name, v) in [("lines", 0.0), ("before", 0.0), ("mosh", 1.0), ("gop", 12.0), ("sharp", 0.0)] {
+        assert!(mosh.set_param(name, v), "{name}");
+    }
+    moshed.clips[0].fx.push(mosh);
+    moshed.validate().unwrap();
+    let out = dir.join("mosh.mkv");
+    export(&moshed, &out, &opts).unwrap();
+    let (_, keys, _) = gops_of(&out);
+    assert_eq!(keys, vec![0, 30], "a moshed shot starts GOPs by the rule only");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

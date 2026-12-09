@@ -91,6 +91,7 @@ impl Src {
             src_scale: self.src_scale,
             input: kt_engine::video_plan::LayerInput::Frame(self.frame.clone()),
             fx: kt_engine::LayerChain::Borrowed(&self.fx[..]),
+            event: 0,
             fx_hash: self.fx_hash,
             u: self.u,
             cam3d: self.cam3d,
