@@ -2744,7 +2744,6 @@ const WINDOWS: &[(&str, &str)] = &[
     ("env_fit", "field matching on envelope paste — a question that must be answered before the paste"),
     ("project_settings", "project settings: frame size, frame rate, alignment rule"),
     ("kt_program", "the stage on the master: its gain, what was measured, Match the program — it is watched while the edit plays, and the meters column is 64 points wide (loudness-norms)"),
-    ("kt_match_loudness", "what the chosen events are: dialogue, music, effects or a number — answered before their levels move (loudness-norms)"),
     ("kt_render_settings", "export parameters: filled in before the start and checked at once"),
     ("kt_render_progress", "export progress: it runs for minutes and can be cancelled"),
     ("kt_analysis", "progress of background analyses — the same for loudness, sync and ducking"),

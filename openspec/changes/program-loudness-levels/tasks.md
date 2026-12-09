@@ -47,7 +47,7 @@
 - [ ] 5.1 kt-model: `Level`/`LevelTarget`/`Computed`, `Project.levels` and `Sequence.levels` (swapped by `swap_reel`),
       `SetLevels`, `Project.auto_level`, the door (only while on: `resolve_reel` adds `add_event_gain(gain_db, computed.db)` held at +6.02 dB;
       `Project::track_gain`), `reconcile_levels` at every root and reel, `ProgramStage.trim_db`. `SetGain` and
-      `SetTrackProps` no longer touch the list. Remove `matched`, `MatchMark`, `SetMatchMarks`. Format by content (D16);
+      `SetTrackProps` no longer touch the list. Remove `matched`, `MatchMark` (`SetMatchMarks` went with 5.4a). Format by content (D16);
       t4540, t4545
 - [ ] 5.2 kt-engine: the audio builder and the probe read `track_gain`; `program::level` (events, where an equal sound is
       measured once, short ones with their like; staged tracks' compensation; reels bottom-up; the program stage last;
@@ -68,7 +68,8 @@
       remembered pick (`match_pick`), the windows-registry row and the live steps (`loudness_meter`, `render_norms`);
       t4502, t4503, t4503b, t4503c are retired by K5; t3922 and t4508 lose their window parts (their program, play and
       render parts stand); the main specs' requirements that offered the window are MODIFIED in the ui-reach and
-      audio-render deltas. The model's marks (`matched`, `MatchMark`, the event chip) stay for 5.1, the engine's
-      `match_clips`/`match_tracks` for 5.2
+      audio-render deltas. `SetMatchMarks` goes too: nothing creates it any more (t252). The model's marks
+      (`matched`, `MatchMark`, the event chip: what a file carries) stay for 5.1, the engine's `match_clips`/`match_tracks`
+      for 5.2
 - [ ] 5.5 Guide (`docs/guide/export.md` Loudness: the two parts, "not a leveler") and a What's new line in human words. Line 14 answered the
       open question: nothing levels by itself; an explicit switch turns auto-level on.

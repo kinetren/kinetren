@@ -2,12 +2,12 @@
 """Live scenario loudness-norms (kkt-26.11.20b B6, `v26.10` T14): the loudness target is the project's, the
 program is matched to it, and the render is judged by it.
 
-The project is OUR fixture: a picture and two dialogue lines of one tone 8 dB apart.
+The project is OUR fixture: a picture and two dialogue lines of one tone 8 dB apart, the quiet one raised 6 dB by hand.
 
 PATH (ui-reach spec):
 1. File → Project settings → Audio → Loudness: "Streaming (−14 LUFS)" → Apply;
 2. the row under the meters → "Match the program" → the row shows the gain;
-3. an event's level is reset → the row says "changed since measured" → "Match the program" → the mark goes;
+3. the quiet line's level is reset (its menu → Reset gain) → the row says "changed since measured" → "Match the program" → the mark goes;
 4. File → Render… → Render… → the result reads "Sound — 0 outside the norm".
 (The owner's K5, kkt-26.12.09 line 18: the "Match loudness…" window of the former step 2 is gone.)
 """
@@ -61,6 +61,8 @@ def main(out):
         "children": [_clip(2, 4.0, quiet, 2), _clip(3, 4.0, loud, 3)],
         "source_range": None, "effects": [], "markers": [], "enabled": True, "metadata": {},
     })
+    # the quiet line raised by hand: its Reset gain is the edit of step 3 (the match that moved it before is gone, K5)
+    doc["tracks"]["children"][-1]["children"][0]["metadata"]["kt"]["gain"] = 6.0
     with open(proj, "w") as f:
         json.dump(doc, f, indent=4)
     was = os.environ.get("KT_FILE_PICK")

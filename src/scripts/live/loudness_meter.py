@@ -8,8 +8,9 @@ The project is OUR fixture: a tone with short pauses on one audio track.
 PATH (ui-reach "The loudness readout says what it is and opens the Loudness panel"):
 1. Space, three seconds → Space: the readout under the meters reads "-x LUFS · -y dBTP";
 2. the monitor row under it: M mutes the preview, again unmutes;
-3. click the readout: the Loudness panel opens;
-4. Home, Space, Match the program: the job runs on during the play and lands (a play alone holds it no longer); Space, Home;
+3. click the readout: the Loudness panel opens; the first track's row shows the mark its file carries;
+4. Home, Space, the play short of time, Match the program: the bar waits for the play and says playing it through
+   measures it too; the pressure gone, the job lands during the play; Space, Home;
 5. a selected event measured alone: its LUFS and dBTP (the owner's K5, kkt-26.12.09 line 18: the track row's Match…
    and "Match loudness…" are gone; the "Auto-level loudness" switch replaces them);
 6. Home, Space, the project played to its end, Space → "Use the measurement of this play": the stage lands;
@@ -50,6 +51,12 @@ def main(out):
         "children": [_clip(2, 8.0, tone(out), 2)],
         "source_range": None, "effects": [], "markers": [], "enabled": True, "metadata": {},
     })
+    # a file of an earlier build carries match marks (K5 took the Match away; what a file carries still shows): one per
+    # track id, given in row order on load, so the first audio row has one whatever the video rows before it
+    doc["metadata"]["kt"]["matched"] = [
+        {"target": {"track": i}, "target_lufs": -31.0, "measured_lufs": -24.0, "gain_before": 0.0, "sound": 0}
+        for i in range(1, 5)
+    ]
     with open(proj, "w") as f:
         json.dump(doc, f, indent=4)
     target = os.path.join(out, "normalized.mp4")
@@ -73,24 +80,28 @@ def main(out):
         panel = app._probe_rect("program.win")
         menu = app._probe_rect("menu.help")
         app.expect(panel and menu and panel["y"] > menu["y"] + menu["h"], f"the panel stands clear of the menu bar: {panel} {menu}")
-        app.step("panel", "the Loudness panel beside the meters, the menu bar above it free")
-        # a play alone holds the measuring job no longer (background-during-play D3): started during a play, it runs
-        # on and lands while the play goes on. Its waiting words are said exactly while the play's pressure is up,
-        # which an idle stand does not raise: t4203/t4506 hold them headless. (Before, this step waited for those
-        # words; the job had landed unseen, the play rolled on under the wait and scrolled the timeline away.)
+        app.expect(app.until(lambda: app.has_probe("loud.track.0.mark", tries=1)), "the file's mark shows on the first track's row")
+        app.hover_probe("loud.track.0.mark", "the first track's mark")
+        app.step("panel", "the Loudness panel beside the meters, the menu bar above it free; the track's row shows its mark")
+        # a play alone holds the measuring job no longer, its pressure does (background-during-play D3): the bench's
+        # seam holds the vote up, as a play short of time would, and the bar says so with the play's line under it.
+        # (An idle stand raises no pressure: the job had landed unseen, and the wait for its words let the play roll
+        # on and scroll the timeline away, the stage-28 red.)
         app.key("Home")
         app.key("space")
+        app._wait_ctl(app._ctl("press", "1"))
         app.click_probe("program.match", "Match the program")
-        line_seen = app.has_probe("program.play_measures", tries=1)
-        if line_seen:
-            # the analysis window's bar and line are in view, not clipped by a body fitted to nothing (spec-features' B2)
-            bar = app._probe_rect("analysis.bar")
-            app.expect(bar is None or bar["h"] > 10, f"the analysis window's bar is seen whole: {bar}")
-            line = app._probe_rect("analysis.play_measures")
-            app.expect(line is None or line["h"] > 6, f"the analysis window's play line is seen whole: {line}")
-        app.step("waiting", "playing: Match the program runs on during the play; playing it through measures it too")
-        app.expect(app.until(lambda: not app.has_probe("program.progress", tries=1), timeout=120), "the job landed")
-        app.expect(app.playing() or app.playhead() >= app.seconds(8.0), "it landed while the play went on, not held by it")
+        app.expect(app.until(lambda: app.has_probe("program.play_measures", tries=1)), "the panel says the play's pressure holds the job and playing it through measures it too")
+        # the analysis window's bar and line are in view, not clipped by a body fitted to nothing (spec-features' B2)
+        app.expect(app.has_probe("analysis.play_measures"), "the analysis window says the play measures it too")
+        bar = app._probe_rect("analysis.bar")
+        app.expect(bar is not None and bar["h"] > 10, f"the analysis window's bar is seen: {bar}")
+        line = app._probe_rect("analysis.play_measures")
+        app.expect(line is not None and line["h"] > 6, f"the analysis window's play line is seen: {line}")
+        app.step("waiting", "playing short of time: the bar says it waits for the play, and that playing it through measures it too")
+        # the pressure gone, the job goes on while the play goes on
+        app._wait_ctl(app._ctl("press", "0"))
+        app.expect(app.until(lambda: not app.has_probe("program.progress", tries=1), timeout=120), "the pressure gone, the job landed")
         app.key("space")
         app.expect(app.wait_gone("program.play_measures"), "stopped, no play line stays")
         # the play moved the view with it: back to the start, where the next step clicks
