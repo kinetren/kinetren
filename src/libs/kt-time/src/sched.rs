@@ -349,7 +349,16 @@ pub fn checkpoint_here() -> bool {
     })
 }
 
+/// Checkpoints reached so far, by class (t4538b counts a job's).
+static CHECKS: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
+
+/// The checkpoints jobs of `class` reached so far.
+pub fn checkpoints(class: Class) -> u64 {
+    CHECKS[class as usize].load(Ordering::Relaxed)
+}
+
 fn note_stretch(class: Class) {
+    CHECKS[class as usize].fetch_add(1, Ordering::Relaxed);
     LAST_CHECK.with(|l| {
         if let Some(t) = l.get() {
             LONGEST_STRETCH_US[class as usize].fetch_max(t.elapsed().as_micros() as u64, Ordering::Relaxed);
