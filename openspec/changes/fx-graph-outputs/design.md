@@ -122,6 +122,9 @@ the View row:
    now keeps K 2 and the output is made beside it (`plan::outputs_beside`, generalised from D12's windows to every slot
    whose read output changes the plan before its op), at the K the slot has where the output is held. The frame with
    the luma read is the unread frame byte for byte (t4307k2).
+   - **The cost.** A camera with a stage read behind a K× chain runs twice a frame: at K 1 beside the line, at K 2 in
+     it. Camera ISP is one of the heavy effects (`kt-cli showcase --heavy`). Reading an output where the plans do not
+     part costs nothing more. Saying this cost on the output's dot needs the plan's K in the effect graph: task 4.3.
    - The executor gives the extra outputs only to the op its hold follows, keyed by the op's place in the plan, not by
      the slot, because the slot stands twice.
    - The camera's graph asked at K > 1 with an output takes the frame-grid form: no pass on the sensor grid, the same

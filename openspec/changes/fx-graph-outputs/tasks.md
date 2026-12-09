@@ -20,3 +20,4 @@
 ## 4. Interface and close
 - [x] 4.1 the dots, their names, the kind colours, the crossover's band view; t4308 (`src/apps/kt-app/src/node_editor_tests.rs`, PATH); live step — the dots, their names, a matte output's colour (dot and wire) and the live scenario `node_graph_outputs` done; the crossover's band view (frequencies dragged on a spectrum) done (t4308e, live step `crossover`)
 - [x] 4.2 format by content, OTIO row; What's new; F-CMP-007 verdict; registry F10 — done: the project file by content (`has_outputs`), the OTIO envelope v21 by content (t4309), the row in "What OTIO export loses", What's new, F-CMP-007 in progress, F10 partial
+- [ ] 4.3 (follow-up, spec-engine on de3ee950) an output's dot says when reading it runs its effect a second time (a slot behind a K× chain, D13.5): the effect graph needs the plan's K per slot
