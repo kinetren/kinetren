@@ -922,3 +922,83 @@ fn t4307b_split_channels_join_back() {
     let no_blue = joined(&[]);
     assert!(no_blue != plain, "the join without blue is the picture");
 }
+
+/// A camera with `view` on the View row and its own rows `set`.
+fn camera(view: f64, set: &[(&str, f64)]) -> FxInstance {
+    let mut f = FxInstance::plugin("camera_isp").expect("camera_isp");
+    f.set_param("view", view);
+    for (k, v) in set {
+        f.set_param(k, *v);
+    }
+    f
+}
+
+/// The camera's line with output `out` read by a Normal merge at `mix` (0: the line, 1: the output).
+fn camera_read(view: f64, set: &[(&str, f64)], out: u8, mix: f64) -> Vec<u8> {
+    let fx = vec![camera(view, set), merge(BlendMode::Normal, mix)];
+    let w = vec![SlotInputs::default(), merged(FxIn::Slot(0), FxIn::Out(0, out))];
+    compose(&project(vec![clip(1, 0, fx, w, BlendMode::Normal)]), Tick(0))
+}
+
+/// t4307k (fx-graph-outputs D13, 3.2a): a camera's stage output is that stage as its View shows it, byte for byte —
+/// the scene, the sensor's well, the readout, the raw, the demosaiced RGB — and reading one changes nothing in the
+/// line: with the View on Output, and with the View on an earlier stage than the one read (the line goes on to the
+/// stage read and still shows the View's).
+#[test]
+fn t4307k_a_camera_s_stage_is_an_output_as_its_view_shows_it() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let line = |view: f64| compose(&project(vec![clip(1, 0, vec![camera(view, &[])], vec![], BlendMode::Normal)]), Tick(0));
+    // output → the View row's place of the same stage
+    for (out, view) in [(1u8, 1.0), (2, 3.0), (3, 4.0), (4, 7.0), (5, 8.0)] {
+        let shown = line(view);
+        assert!(camera_read(0.0, &[], out, 1.0) == shown, "output {out} is not the View's picture of its stage");
+    }
+    let plain = line(0.0);
+    assert!(line(1.0) != plain, "scene guard: the View changes nothing");
+    for out in 1..=7u8 {
+        assert!(camera_read(0.0, &[], out, 0.0) == plain, "reading output {out} changed the line");
+    }
+    // the View on the scene, the demosaiced RGB read: the line is still the scene's view
+    assert!(camera_read(1.0, &[], 5, 0.0) == line(1.0), "a wired later stage changed the View's line");
+    assert!(camera_read(1.0, &[], 5, 1.0) == line(8.0), "the later stage read past the View is not its picture");
+}
+
+/// t4307l (fx-graph-outputs D13.3, spec-engine's E1): the camera's luma and chroma outputs with the `yuv` row off (read
+/// from the last RGB pass through the YUV pass's own matrix, the line kept RGB) equal those with it on (the YUV pass's
+/// own Y'CbCr) within one code value of Y' and of Cb Cr (two in the chroma picture, which scales Cb Cr by up to 1.86).
+/// With the YUV pass's filters off it holds on every pixel; with sharpen and the
+/// noise reduction on (they run the YUV pass in RGB, which clips) it holds where the line's RGB did not clip — a clipped
+/// pixel's Y'CbCr is no longer in the RGB the line carries. Reading them turns no YUV on in the line.
+#[test]
+fn t4307l_a_camera_s_luma_and_chroma_need_no_yuv_in_the_line() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let bare = [("denoise", 0.0), ("fcs", 0.0), ("purple", 0.0), ("sharpen", 0.0)];
+    let filtered = [("denoise", 1.0), ("luma_nr", 0.5), ("chroma_nr", 0.5), ("fcs", 0.0), ("purple", 0.0), ("sharpen", 1.0), ("sharpen_amount", 1.0)];
+    for (extra, clip_free_only) in [(&bare[..], false), (&filtered[..], true)] {
+        let off: Vec<(&str, f64)> = extra.iter().copied().chain([("yuv", 0.0)]).collect();
+        let on: Vec<(&str, f64)> = extra.iter().copied().chain([("yuv", 1.0)]).collect();
+        let plain = compose(&project(vec![clip(1, 0, vec![camera(0.0, &off)], vec![], BlendMode::Normal)]), Tick(0));
+        for out in [6u8, 7] {
+            let (a, b) = (camera_read(0.0, &off, out, 1.0), camera_read(0.0, &on, out, 1.0));
+            let mut compared = 0usize;
+            for (i, (x, y)) in a.chunks(4).zip(b.chunks(4)).enumerate() {
+                let line = &plain[i * 4..i * 4 + 3];
+                if clip_free_only && line.iter().any(|c| *c == 0 || *c == 255) {
+                    continue;
+                }
+                compared += 1;
+                // one code value of Cb Cr shows as up to two in the chroma picture: its decode at mid-grey scales Cb by
+                // 2(1 − Kb) ≈ 1.86 and Cr by 2(1 − Kr) ≈ 1.57
+                let tol = if out == 7 { 2 } else { 1 };
+                let d = x[..3].iter().zip(&y[..3]).map(|(p, q)| p.abs_diff(*q)).max().unwrap_or(0);
+                assert!(d <= tol, "output {out} with {extra:?} at pixel {i}: the yuv row moves it by {d}");
+            }
+            assert!(compared * 2 > a.len() / 4, "scene guard: most of the frame clipped ({compared} compared)");
+            assert!(camera_read(0.0, &off, out, 0.0) == plain, "reading output {out} turned YUV on in the line");
+        }
+    }
+}

@@ -2749,6 +2749,11 @@ not_picture = "{0} 没有可读取的画面"
 not_sound = "{0} 没有可读取的声音"
 
 [fxout]
+scene = "场景光"
+sensor = "传感器势阱（光电子）"
+readout = "读出（ADC 码值）"
+raw = "Raw（白平衡后）"
+demosaic = "去马赛克后的 RGB"
 red = "红"
 green = "绿"
 blue = "蓝"

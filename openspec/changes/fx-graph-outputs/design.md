@@ -106,7 +106,9 @@ the View row:
    `LUMA_OF_RGB` / `CHROMA_OF_RGB`. It is s11 applying the YUV pass's own matrix and offset (the `matrix` row) to the
    LAST RGB pass the line's run makes. That is P4, not LENS_CORRECT, whenever P4 runs for another reason: luma
    noise reduction, chroma amount, sharpen, false-colour suppression, purple fringing (`Plan::new`, spec-engine's E1).
-   The two forms agree within one code value; YUV's rounding is the only difference.
+   The two forms agree within one code value of Y' and of Cb Cr (two in the chroma picture, which scales Cb Cr by
+   2(1 − Kb) ≈ 1.86 at mid-grey), where the line's RGB did not clip. YUV's rounding through RGB bytes is the
+   difference, and a clipped pixel's Y'CbCr is no longer in the RGB the line carries (built, t4307l).
 4. **The View row with an output wired.** The View row truncates the line after its stage, so an output of a
    later stage would have no pass to follow. Rule:
    - with any output wired, the passes run to the furthest of the viewed stage and the wired stages;
@@ -121,8 +123,9 @@ Tests (3.2a):
 - t4307k: each stage output equals the line with the View row on that stage, byte for byte (the same s11 pass over
   the same stage). The line with outputs wired equals the unwired line byte for byte, View on Output and View on an
   earlier stage alike.
-- t4307l: luma and chroma with the `yuv` row off equal those with it on within one code value, also with sharpen
-  and the noise reduction on (P4 runs for them, E1).
+- t4307l: luma and chroma with the `yuv` row off equal those with it on within one code value of Y' and Cb Cr. With
+  the YUV pass's filters off this holds everywhere. With sharpen and the noise reduction on (P4 runs for them, E1) it
+  holds where the line's RGB did not clip.
 
 ## D14. `datamosh`'s vectors as an output (DESIGN, for spec-engine; 3.2b)
 

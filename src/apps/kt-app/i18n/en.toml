@@ -2754,6 +2754,11 @@ not_picture = "{0} has no picture to read"
 not_sound = "{0} has no sound to read"
 
 [fxout]
+scene = "Scene light"
+sensor = "Sensor well (photo-electrons)"
+readout = "Readout (ADC numbers)"
+raw = "Raw (white-balanced)"
+demosaic = "Demosaiced RGB"
 red = "Red"
 green = "Green"
 blue = "Blue"
