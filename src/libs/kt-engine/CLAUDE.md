@@ -552,7 +552,9 @@ opening. This is not a regression — the key is a function of the model, not of
   through `WandFollow::lay_for`. The interface asks what the pass published (`mask_state`: laid, the first lost frame;
   `seed_paths` over the sources the pass opened), never a source of its own; `WandPaths::generation` moves with
   every path kept, for a reader that keeps a result made before a path was known (the effect cells). A path passes
-  through its key exactly (the key's sub-pixel offset rides on every sample, found-defects 1029). t4622–t4624b.
+  through its key exactly (the key's sub-pixel offset rides on every sample, found-defects 1029). **What the pass skips
+  is decided in one place** (`followed_file`: a composition's instance, a time-warping chain) and published with its
+  reason (`MaskState::unfollowed`): the row greys its switch by it, never by a test of its own (D8.4). t4622–t4624b, t4629.
 
 ## One build per project version, shared (edit-without-rebuild)
 

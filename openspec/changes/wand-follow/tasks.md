@@ -18,8 +18,9 @@
 - [x] 2.3 the pass: a Background job with its own offline source, at-rest start, cancel and restart on an edit, the
   wait while playing said, the order and coverage, the export's wait and progress (D4); t4623, t4624, t4624b
   (the export: t4624b, the window's phase t4631)
-- [ ] 2.4 S3b: a track's and a composition's wand follow — each frame of the pass composes the sub-composite and reads it
-  back once (the offline executor); measured on the heavy showcase (the pass's time per frame, the composites it adds);
+- [ ] 2.4 S3b (D8.1): a composition instance's wand and a wand on an event under a time-warping effect follow — each
+  frame of the pass composes the event's sub-composite and reads it back once (the offline executor), the path per
+  timeline frame, keyed by `plan_key`; a track's wand stays static (D8.2); measured on the heavy showcase (the pass's time per frame, the composites it adds);
   t4627–t4629 (`src/libs/kt-engine/tests/wand_follow.rs`)
 
 ## 3. Interface and close
@@ -31,5 +32,12 @@
   tolerance — spec-engine's N1 on S2: past the tolerance the colour takes no region and the seed is lost by D1.4), the seed path on the paused preview, i18n ×5; t4625
   (`src/apps/kt-app/src/mask_tests.rs`, PATH); live step in `wand`; the seed keyed at its click (`key_new_seed`); the
   overlay's seeds on their paths; the effect cells keyed by the store's generation (spec-engine's note on 3.0)
-- [ ] 3.2 idle check on the heavy showcase with a following wand on an event and on a track; t4626
+- [x] 3.1b (D8.4, D8.5; before 3.1 merges): the pass publishes `unfollowed` with its reason for a wand it skips; the
+  row greys the switch and says why in its hover; a track's wand row's hover says it stands still and where tracking
+  is made; one catalog key per reason ×5; t4625 gains the track case and a composition instance case
+- [ ] 3.2 idle check on the heavy showcase with a following wand on an event and a static wand on a track (D8.2: no
+  pass work for it, no repaint from either); t4626. With it spec-features' advisories on 3.1 (3a94fdaa): A1 the paused
+  path's polylines memoized per revision (D5 promises no allocation per repaint), A2 the row keeps the width of
+  "…100 %" and of the lost mark so it does not wrap and unwrap while the pass lays (rule 3), A3 the effect cells take the
+  store's generation only for a scene with a following wand
 - [ ] 3.3 What's new; F-MSK-010 verdict; kkt-26.12.05 H23 row; the OTIO lost-list row

@@ -217,7 +217,7 @@ pub fn mask_list(
             });
             // a wand's own switches (magic-wand-mask D5): what counts as its colour and how far the region goes
             if let kt_model::MaskShape::Wand { range, space, fill, .. } = &mut m.shape {
-                ui.horizontal_wrapped(|ui| {
+                let row = ui.horizontal_wrapped(|ui| {
                     let r = ui.checkbox(range, tr(k::masks::EVERY_MATCH));
                     crate::widgets::field_probe::note(&format!("masks.row.{i}.range"), r.rect);
                     if crate::app::hint_into(hover, r, tr(k::masks::EVERY_MATCH_HINT)).changed() {
@@ -242,18 +242,37 @@ pub fn mask_list(
                         out.changed = true;
                     }
                 });
+                // a track's wand has no switch: its masks stand still (no time domain), and the row says where a moving
+                // region is tracked (wand-follow D8.2, rule 33)
+                let whole = row.response.rect.with_max_x(ui.max_rect().right());
+                if tracked && hover.is_none() && ui.rect_contains_pointer(whole) {
+                    *hover = Some(tr(k::masks::FOLLOW_TRACK_STILL).to_string());
+                }
             }
             // following (wand-follow D5): one switch for every seed, the pass's progress, where a seed is lost; a
             // track's masks are static, nothing follows there
             if let (kt_model::MaskShape::Wand { seeds, .. }, Some(at)) = (&m.shape, wand_at(cx.owner, m.id)) {
                 let mut on = seeds.iter().all(|s| s.follow);
                 let was = on;
+                let st = cx.follow.and_then(|f| f.mask_state(at));
+                // a wand the pass skips: the switch is not shown on, and says why (D8.4, rule 33)
+                let unfollowed = st.and_then(|s| s.unfollowed);
                 ui.horizontal_wrapped(|ui| {
-                    let r = ui.checkbox(&mut on, tr(k::masks::FOLLOW));
+                    let r = if let Some(why) = unfollowed {
+                        let r = ui.add_enabled(false, egui::Checkbox::new(&mut false, tr(k::masks::FOLLOW)));
+                        let why = match why {
+                            kt_engine::wand_follow::Unfollowed::Composition => tr(k::masks::FOLLOW_OFF_COMPOSITION),
+                            kt_engine::wand_follow::Unfollowed::TimeWarp => tr(k::masks::FOLLOW_OFF_WARP),
+                        };
+                        crate::widgets::field_probe::note(&format!("masks.row.{i}.follow"), r.rect);
+                        crate::app::hint_into(hover, r, why);
+                        return;
+                    } else {
+                        ui.checkbox(&mut on, tr(k::masks::FOLLOW))
+                    };
                     crate::widgets::field_probe::note(&format!("masks.row.{i}.follow"), r.rect);
                     crate::app::hint_into(hover, r, tr(k::masks::FOLLOW_HINT));
                     let Some(f) = cx.follow.filter(|_| was) else { return };
-                    let st = f.mask_state(at);
                     let p = f.progress();
                     if st.is_none_or(|s| !s.laid) && p.of > 0 && p.done < p.of {
                         ui.label(crate::tf!(k::masks::FOLLOW_PCT, p.done * 100 / p.of));

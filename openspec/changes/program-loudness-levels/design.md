@@ -26,7 +26,7 @@ through a surface that does not say what it is, and a stale value gives no sign 
 | Chroma key "Analyze" (`AnalysisKind::Key`) | yes | written into the key's parameters (visible in the FX window) | its revision drops a late result | fine |
 | Auto-ducking | live (sidechain, R.65) | the compressor's own meter | not applicable | fine |
 | Magic wand (H7) | per frame, by click | the mask | — | **same class, another change**: the owner asks for a mask that follows by itself. Named to the orchestrator; not here |
-| Any Background job the play holds (analysis, reel strips, thumbnails, the disk prerender) | — | none says it waits | — | **D5 for analysis.** The others are idle work the person does not wait for, with one exception: the disk prerender's state, which `cache-graphs` D3 says |
+| Any Background job the play holds (analysis, reel strips, thumbnails, the disk prerender; since background-during-play only the play's pressure holds them) | — | none says it waits | — | **D5 for analysis.** The others are idle work the person does not wait for, with one exception: the disk prerender's state, which `cache-graphs` D3 says |
 
 ## Decisions
 
@@ -110,12 +110,15 @@ through a surface that does not say what it is, and a stale value gives no sign 
 
 ### D5. The measuring job says when it waits (H27, H28)
 
-- **Unchanged.** The analysis lane stays `Background`, so a play pauses it. Real time first: invariant 6, and
-  deadline-thread-priority D6.
+- **The analysis lane stays `Background`.** Since background-during-play (archived after this was written) a play alone
+  pauses nothing: the lane waits only while the play is short of time (its pressure vote) or a render runs. Real time
+  first still holds through that vote: invariant 6, and deadline-thread-priority D6. (Corrected 2026-12-09: this
+  paragraph said a play pauses it, and t4506 kept asserting it; found-defects 1032.)
 - **What the progress window says.**
   - It gets its bar (H27; the fraction exists, `app.rs:2560`).
-  - While the scheduler holds the job, it says why, from the pause mask: "Waiting: playback is running", or "Waiting: a render is
-    running".
+  - While the scheduler holds the job, it says why (`analysis_held`): "Waiting while the play needs the machine: it goes on
+    after" under the play's pressure, "Paused while the render runs: it goes on when the render ends" under a render. A
+    play that keeps up says nothing: nothing holds the job.
   - While a play of the job's scope runs, it adds: "Playing it through to the end measures it too" (D4).
 - **What landing a play measurement does.** A play measurement that lands for the same scope cancels the queued job for that
   scope.
@@ -371,7 +374,7 @@ auto-leveling on, and only then does the program set the levels everywhere.
     Off, the staged tracks, then the program stage when the stage is on (D11).
   - The job's list (`SetLevels`) lands in the same undo step while nothing else happened since (`amend_batch`), otherwise
     as a step of its own. One Undo then turns it off with its levels.
-  - A play holds the job, as D5 says: it runs on the `Background` lane.
+  - The job runs on the `Background` lane: the play's pressure and a render hold it, as D5 says; a play alone does not.
 - **While on: re-analysis on request, any number of times.** "Level again" stands in the panel beside the switch, and in
   the event and track menus for a selection.
   - It measures only what has no computed part or a stale one (D15). An unchanged target would give the same number

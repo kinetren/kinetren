@@ -8841,6 +8841,18 @@ impl Project {
         Ok(())
     }
 
+    /// The FILE a media id names: `None` for a reel (it has no `MediaRef`) or an unknown id. For questions about files
+    /// (a path, a still's origin, a relink, the bin); a question from an EVENT asks `source`, which also answers a
+    /// reel (t426b: a reel looked up here reads as a missing file, silently).
+    pub fn file(&self, id: MediaId) -> Option<&MediaRef> {
+        self.media.iter().find(|m| m.id == id)
+    }
+
+    /// `file`, to edit.
+    pub fn file_mut(&mut self, id: MediaId) -> Option<&mut MediaRef> {
+        self.media.iter_mut().find(|m| m.id == id)
+    }
+
     /// What `clip.media` looks at — a file or a nested reel.
     pub fn source(&self, id: MediaId) -> Option<Source<'_>> {
         if let Some(m) = self.media.iter().find(|m| m.id == id) {

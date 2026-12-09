@@ -1007,3 +1007,31 @@ fn t4307l_a_camera_s_luma_and_chroma_need_no_yuv_in_the_line() {
         }
     }
 }
+
+/// t4307n (fx-graph-outputs D14, 3.2b): a Datamosh event whose vectors a Merge reads at mix 0 composes the unwired
+/// frame byte for byte (the vectors ride beside the picture, they never re-plan it); read at mix 1, the frame is the
+/// vectors picture, every pixel's B one of exact, clamped, intra (0, 128, 255) and A opaque.
+#[test]
+fn t4307n_reading_datamosh_s_vectors_changes_nothing() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let mosh = || {
+        let mut f = FxInstance::plugin("datamosh").expect("datamosh");
+        for (name, v) in [("lines", 0.0), ("before", 0.0), ("mosh", 1.0), ("gop", 12.0), ("sharp", 0.0)] {
+            assert!(f.set_param(name, v), "{name}");
+        }
+        f
+    };
+    let t = Tick(4 * 3000);
+    let plain = compose(&project(vec![clip(1, 0, vec![mosh()], vec![], BlendMode::Normal)]), t);
+    let wired = |mix: f64| {
+        let fx = vec![mosh(), merge(BlendMode::Normal, mix)];
+        let w = vec![SlotInputs::default(), merged(FxIn::Slot(0), FxIn::Out(0, 1))];
+        compose(&project(vec![clip(1, 0, fx, w, BlendMode::Normal)]), t)
+    };
+    assert!(wired(0.0) == plain, "reading the vectors changed the picture");
+    let v = wired(1.0);
+    assert!(v != plain, "scene guard: the vectors read are the picture");
+    assert!(v.chunks(4).all(|p| matches!(p[2], 0 | 128 | 255) && p[3] == 255), "the vectors picture says something else");
+}

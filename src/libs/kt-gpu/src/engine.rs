@@ -416,6 +416,9 @@ enum FxOp {
     },
     /// Keep the current frame in a register (fx-graph-dag D3): a marker, like `Snapshot`.
     Hold { reg: usize },
+    /// Put a stream stage's extra output `out` in a register (fx-graph-outputs D14): the picture the layer brought
+    /// beside its own (`ChainSpec::extras`), transparent black where it brought none.
+    HoldExtra { reg: usize, out: u8 },
     /// Make a register's frame current.
     Load { reg: usize },
     /// Make read `k`'s finished frame current (fx-graph-dag D2): a time kind in an arm.
@@ -479,7 +482,7 @@ impl FxOp {
             }
             // a snapshot spawns no passes; when the sizes have diverged, mixing is completed
             // by resampling the dry side
-            FxOp::Snapshot { .. } | FxOp::MaskSnapshot | FxOp::Hold { .. } | FxOp::Load { .. } | FxOp::Input { .. } => 0,
+            FxOp::Snapshot { .. } | FxOp::MaskSnapshot | FxOp::Hold { .. } | FxOp::HoldExtra { .. } | FxOp::Load { .. } | FxOp::Input { .. } => 0,
             FxOp::Mix { .. } | FxOp::MaskMix { .. } => 2,
             // a Merge: the Foreground's fit, two composite passes, `Unpremul`; a matte adds its fit, its
             // coverage pass and the mix (an upper bound: the fits run only when the sizes differ)
@@ -690,7 +693,12 @@ fn chain_ops(
                 regs[reg] = (w, h, true, true);
                 match last_barrier.and_then(|k| ops.get_mut(k)) {
                     Some(FxOp::PluginBarrier { keep, .. }) => keep.push((out, reg)),
-                    _ => debug_assert!(false, "an extra output held after no barrier"),
+                    // no barrier made it: a stream stage's output, which the layer brings beside its picture (D14)
+                    _ => {
+                        // with alpha: an output the layer did not bring is transparent black, one it brought says its own
+                        regs[reg] = (w, h, true, true);
+                        ops.push(FxOp::HoldExtra { reg, out });
+                    }
                 }
             }
             kt_fx::plan::PlanOp::Hold { reg, .. } => {
@@ -941,6 +949,17 @@ struct ChainSpec {
     reads: Vec<ChainSpec>,
     /// The chain's output size.
     out: (u32, u32),
+    /// A stream stage's extra outputs the chain reads (fx-graph-outputs D14), by output: `FxOp::HoldExtra` puts one
+    /// in its register.
+    extras: Vec<(u8, ExtraSrc)>,
+}
+
+/// An extra output's picture where the executor finds it.
+enum ExtraSrc {
+    /// Uploaded (bytes, or read back from another device), with its size.
+    Tex(wgpu::TextureView, u32, u32),
+    /// Held on this device (D14): RGBA8 rows of `extra_row_bytes(w)`, copied into a texture at encoding.
+    Buf { buf: wgpu::Buffer, w: u32, h: u32 },
 }
 
 impl ChainSpec {
@@ -4012,6 +4031,7 @@ impl Inner {
                     src_has_alpha: true,
                     reads: Vec::new(),
                     out: (fw, fh),
+                    extras: Vec::new(),
                 },
                 (fw, fh) == (ow, oh),
                 sub_ok,
@@ -4080,6 +4100,7 @@ impl Inner {
             (None, None) => return Ok(None),
         };
         let fits = (fw, fh) == (ow, oh);
+        let extras = self.extra_srcs(src.input.outputs(), &ops, iw, ih);
         Ok(Some((
             ChainSpec {
                 ops,
@@ -4090,10 +4111,45 @@ impl Inner {
                 src_has_alpha: ialpha,
                 reads,
                 out: (fw, fh),
+                extras,
             },
             fits,
             true,
         )))
+    }
+
+    /// The extra outputs the chain's ops put in registers (fx-graph-outputs D14), each where it lies: held on this
+    /// device as its buffer, else uploaded (bytes, or read back through the compute host as the held picture is when
+    /// it lies elsewhere); one the layer did not bring is transparent black, at the layer's size.
+    fn extra_srcs(&mut self, given: &[kt_plugin_api::stream::StreamExtra], ops: &[FxOp], w: u32, h: u32) -> Vec<(u8, ExtraSrc)> {
+        use kt_plugin_api::stream::ExtraPic;
+        let mut out = Vec::new();
+        for op in ops {
+            let FxOp::HoldExtra { out: k, .. } = op else { continue };
+            if out.iter().any(|(o, _)| o == k) {
+                continue;
+            }
+            let e = given.iter().find(|e| e.out == *k);
+            let src = match e.map(|e| (&e.pic, e)) {
+                Some((ExtraPic::Held(hb), e)) => match crate::held::on(hb, &self.device) {
+                    Some(buf) => ExtraSrc::Buf { buf: buf.clone(), w: e.w, h: e.h },
+                    None => {
+                        let bytes = held_extra_bytes(hb, e.w, e.h).unwrap_or_else(|| vec![0; (e.w * e.h * 4) as usize]);
+                        ExtraSrc::Tex(self.upload_extra(e.key, e.w, e.h, bytes), e.w, e.h)
+                    }
+                },
+                Some((ExtraPic::Bytes(b), e)) => ExtraSrc::Tex(self.upload_extra(e.key, e.w, e.h, b.to_vec()), e.w, e.h),
+                None => ExtraSrc::Tex(self.upload_extra(0x0E47_0000 ^ *k as u64, w, h, vec![0; (w * h * 4) as usize]), w, h),
+            };
+            out.push((*k, src));
+        }
+        out
+    }
+
+    /// An extra output's bytes as a texture, under its key (the upload cache's: an equal key is the same picture).
+    fn upload_extra(&mut self, key: u64, w: u32, h: u32, rgba: Vec<u8>) -> wgpu::TextureView {
+        let frame = kt_media::VideoFrame { pts: kt_time::Tick(0), width: w, height: h, rgba: rgba.into_boxed_slice(), has_alpha: true };
+        self.upload.get_or_upload(&self.device, &self.queue, kt_plugin_api::stream::mix(key, 0xE7_7A), &std::sync::Arc::new(frame))
     }
 
     /// The chain input of a held stream picture (stream-picture-stays D3): its planes where they lie when
@@ -4248,6 +4304,37 @@ impl Inner {
                     } else {
                         shared |= held.iter().flatten().any(|(v, ..)| *v == view);
                         held[*reg] = Some((view.clone(), w, h));
+                    }
+                }
+                FxOp::HoldExtra { reg, out } => {
+                    if held.len() <= *reg {
+                        held.resize(*reg + 1, None);
+                        held_tex.resize_with(*reg + 1, || None);
+                    }
+                    if let Some(old) = held_tex[*reg].take() {
+                        retired.push(old);
+                    }
+                    match chain.extras.iter().find(|(o, _)| o == out).map(|(_, x)| x) {
+                        Some(ExtraSrc::Tex(v, ew, eh)) => held[*reg] = Some((v.clone(), *ew, *eh)),
+                        // held on this device: its rows copied into a texture, nothing read back (D14, E4)
+                        Some(ExtraSrc::Buf { buf, w: ew, h: eh }) => {
+                            let t = self.pool.acquire(&self.device, *ew, *eh);
+                            enc.copy_buffer_to_texture(
+                                wgpu::TexelCopyBufferInfo {
+                                    buffer: buf,
+                                    layout: wgpu::TexelCopyBufferLayout {
+                                        offset: 0,
+                                        bytes_per_row: Some(kt_plugin_api::stream::extra_row_bytes(*ew)),
+                                        rows_per_image: Some(*eh),
+                                    },
+                                },
+                                wgpu::TexelCopyTextureInfo { texture: &t.texture, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+                                wgpu::Extent3d { width: *ew, height: *eh, depth_or_array_layers: 1 },
+                            );
+                            held[*reg] = Some((t.view.clone(), *ew, *eh));
+                            held_tex[*reg] = Some(t);
+                        }
+                        None => {}
                     }
                 }
                 FxOp::Load { reg } => {
@@ -4935,6 +5022,25 @@ fn held_frame(h: &kt_engine::video_plan::HeldLayer) -> Option<kt_media::VideoFra
     let _cross = kt_plugin_api::stream::cross(lens.iter().sum(), o.w as u64 * o.h as u64 * 4, kt_time::trace::cross::EXECUTOR);
     kt_plugin_api::stream::planes_to_rgba(&y, &cb, &cr, o.pw as usize, o.w as usize, o.h as usize, &mut rgba);
     Some(kt_media::VideoFrame { pts: h.pts, width: o.w, height: o.h, rgba: rgba.into_boxed_slice(), has_alpha: false })
+}
+
+/// A held extra output read back through the compute host (fx-graph-outputs D14), its rows unpadded: the not-shared
+/// fallback, as `held_frame` is the held picture's.
+fn held_extra_bytes(h: &kt_plugin_api::compute::Held, w: u32, hh: u32) -> Option<Vec<u8>> {
+    use kt_plugin_api::compute::{Buf, Init, Job, Step};
+    let host = kt_plugin_api::compute::host()?;
+    let words = (h.len / 4) as u32;
+    let uniform: Vec<u8> = [words, 0, 0, 0].iter().flat_map(|n| n.to_le_bytes()).collect();
+    let steps = [Step { name: "held:copy", shader: COPY3, uniform: &uniform, read: &[Buf(0), Buf(0), Buf(0)], write: &[Buf(1), Buf(2), Buf(3)], groups: [words.div_ceil(64), 1, 1] }];
+    let buffers = [Init::Held(h), Init::Zero(h.len), Init::Zero(4), Init::Zero(4)];
+    let got = host.run(&Job { buffers: &buffers, steps: &steps, reads: &[Buf(1)] }).ok()?.into_iter().next()?;
+    let stride = kt_plugin_api::stream::extra_row_bytes(w) as usize;
+    let row = (w * 4) as usize;
+    let mut out = Vec::with_capacity(row * hh as usize);
+    for y in 0..hh as usize {
+        out.extend_from_slice(got.get(y * stride..y * stride + row)?);
+    }
+    Some(out)
 }
 
 /// Three buffers copied word by word (the held planes' read back).

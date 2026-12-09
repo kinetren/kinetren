@@ -161,7 +161,7 @@ it, as the wand promised.
   region" (spec-features' A2: the render window's phase says "Magic wand: tracking its region", one word for one
   thing), on, beside "every matching pixel". Off writes `follow: false` on every seed of that wand (one step); the
   seeds then stand as keyed. On again keys a seed with no key at the cursor (the switch is the person's gesture, rule
-  25). A track's masks are static (no keys), so a track's wand row has no switch and nothing follows there.
+  25). A track's wand row has no switch: D8 decides that a track's wand stays static, and its hover says why.
 - **Where the row reads it** (S4 3.1): the pass publishes a state per wand (`WandFollow::mask_state`, keyed by the
   event, the list — the picture's or a slot's — and the mask): `laid` when every span of its seeds is known,
   `lost_at` the earliest timeline frame where a span is lost, each span walked from its key (the onset, not the
@@ -190,6 +190,80 @@ it, as the wand promised.
 - **Progress and loss** stand in the row: "Following… 40 %" ("paused" only under the play's pressure vote, D4), "lost at 00:12:05" in the error
   style (rule 16). A click on the time goes there.
 - **Hints** go to the status line (rule 10).
+
+## D8. Where a wand follows: every event, never a track (2026-12-09, the orchestrator's 3.2 question)
+
+The question: S4 3.1 gave a track's wand no switch because a track's masks are static. Task 2.4 (S3b) still said "a
+track's and a composition's wand follow". One of them is wrong.
+
+The owner's rules that decide it:
+- H23 (kkt-26.12.05 line 27): "нормальный magic wand который работает в реальном времени… ты пользователю предлагаешь
+  каждый кадр выделять?" — a region that moves is followed, not re-picked per frame.
+- No option keyed to one event kind (2026-11-29).
+- Design for the simplest use.
+- A problem is a class (2026-11-07).
+
+**The decision.**
+
+1. **A wand follows wherever its masks have time: on every event, of every kind.** That covers a file's event, a
+   generator's or title's event, a composition instance, an effect slot's list, and an event under a time-warping
+   effect. The follow reads the picture the wand masks:
+   - **One file's frames, in material order** (a file, a generator, a title: a source the opener opens): that source
+     at the analysis size, as built (D4).
+   - **A composed picture** (a composition instance; an event whose effect chain warps time): the event's own output
+     at the timeline frames. D4's sub-composite of that event alone is composed by the offline executor and read back
+     once per frame of the pass, and the path is kept per timeline frame. The key takes `plan_key` in place of the
+     media identity (D3).
+
+   This is task 2.4. It replaces "a track's" with "an event under a time-warping effect", because `for_spans` skips
+   both of those owners today.
+2. **A track's wand stays static, like every track mask.** The reason is not the wand:
+   - A track has no time domain for masks: a track mask can hold no key, whatever its shape (`automation` design:
+     "Track masks stay static (the track has no time domain yet)", validated by `project-format`'s "a curve on a track
+     mask" refusal).
+   - A follow needs a reference frame, which is a key.
+   - Making one shape of a track's masks keyed would be the narrowing the owner forbids, from the other side.
+   - The day track masks gain a time domain, every shape gains keys at once, and the wand follows there by this same
+     design, with no second mechanism.
+3. **The simplest use of a track's wand** is one colour picked across every event of the track: a backdrop, a sky, a
+   screen. That use is better static, since a followed seed would be lost at the first cut where the track's picture
+   changes shots.
+
+   A moving region over several layers is made by putting them in a composition and the wand on its instance. That is
+   AE's precompose and Resolve's compound clip, and by point 1 the instance follows through the composed picture.
+4. **It says why, before anyone looks for the switch** (rules 33, 34).
+   - The track's wand row carries no switch. The hover of its kind names it: "A track's masks stand still: this colour
+     is picked on every event of the track. To track a moving object, make the wand on the event, or put the track in
+     a composition and make it on the instance."
+   - The hover goes to the status line (rule 10). No new line is added (rule 13).
+   - This is one catalog key ×5, and t4625's track case reads it.
+5. **No switch says "on" where nothing follows** (rule 33; spec-features' B1 on 3a94fdaa).
+   - Until 2.4 lands, a composition instance's wand and a time-warped event's wand show "Track its region" ticked,
+     while the pass skips them (`for_spans`: no `Source::File`, or `warps_time`).
+   - The pass publishes such a wand's state as `unfollowed` with its reason.
+   - The row then shows the switch greyed, with the reason in its hover ("follows once composed pictures are tracked")
+     until 2.4. After 2.4 nothing is left unfollowed, and the state is kept for a future owner that cannot follow.
+   - This is part of 3.1 and must land before 3.1 merges.
+
+**Class walk** — "a mask that should move with the picture but has no time of its own":
+
+| Place | Today | Decision |
+|---|---|---|
+| an event's picture and slot wands | follow (file, generator, title) | unchanged |
+| a composition instance's wand | the switch is on, nothing follows | 2.4: the composed picture; until then greyed with its reason (5) |
+| an event under a time-warping effect | the switch is on, nothing follows | 2.4: the event's output at timeline frames; until then greyed (5) |
+| a track's wand | static, no switch, nothing said | static with the hover (4); follows when track masks gain time, every shape at once |
+| a track's rectangle, ellipse or path mask | static | unchanged; the same future change |
+| a reel's track inside a composition | a track: static | as a track; the instance on the parent timeline follows (1) |
+| the point tracker (designed) | writes samples to a property, an event's | an event's, as here; a track has no property with time either |
+
+**Rejected.**
+- **A track's wand following through the track's composite, writing keys as on an event** (the orchestrator's first
+  option). The keys would be a track mask's keys, which the model refuses for every shape. Admitting them for the wand
+  alone is a kind-keyed exception. The composite of a track crosses cuts, so a seed is lost at the first one. And the
+  "one colour across the track" use loses its stability.
+- **A track's wand following within each event's span of the track.** That is the event's wand put on the wrong owner:
+  it has two owners for one region and no place to key per event.
 
 ## D6. Format
 

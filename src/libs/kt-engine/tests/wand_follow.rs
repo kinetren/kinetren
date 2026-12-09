@@ -384,3 +384,44 @@ fn t4622b_a_laid_path_outlives_the_player() {
     let now: Vec<_> = (0..60).map(|k| at(&second, &p, k)).collect();
     assert_eq!(was, now, "the restored path differs from the laid one");
 }
+
+/// Test t4629 (wand-follow D8.2, D8.4): nothing reads on where nothing follows. A wand on the video track over the disc
+/// (a track's masks are static: no key, no path) and one on an event whose chain warps time (followed only with 2.4)
+/// make the pass read no frame; the time-warped event's wand is published as not followed, with its reason, and the
+/// track's has no row state at all.
+#[test]
+fn t4629_a_track_wand_and_an_unfollowed_wand_read_nothing() {
+    alone::own_process!();
+    let mut p = project(across, &[30]);
+    // the wand moves to the video track that holds lane 0
+    let wand = p.clips[0].masks.picture[0].clone();
+    let track = p.tracks.iter_mut().find(|t| t.kind == LaneKind::Video).expect("a video track");
+    track.masks = vec![Mask { auto: Vec::new(), ..wand.clone() }];
+    let mut warped = p.clips[0].clone();
+    p.clips[0].masks.picture.clear();
+    // a second event of the disc, slowed: its wand keeps its key and is skipped
+    (warped.id, warped.lane) = (ClipId(2), 1);
+    warped.fx = vec![FxInstance::slowed_reverb(0.5, 0.0, 100.0)];
+    warped.fx_bypass = vec![false];
+    warped.fx_auto = vec![Vec::new()];
+    p.clips.push(warped);
+    p.normalize();
+    p.validate().unwrap();
+    let pl = player(&p, across);
+    let f = pl.wand_follow();
+    let deadline = kt_time::test_deadline();
+    let st = loop {
+        if let Some(st) = f.mask_state((ClipId(2), None, 1)) {
+            break st;
+        }
+        assert!(std::time::Instant::now() < deadline, "the pass never looked at the slowed event's wand");
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    assert_eq!(st.unfollowed, Some(kt_engine::wand_follow::Unfollowed::TimeWarp), "the slowed event's wand is not said to be unfollowed: {st:?}");
+    assert!(!st.laid && st.lost_at.is_none(), "an unfollowed wand claims a path: {st:?}");
+    assert_eq!(f.mask_state((ClipId(1), None, 1)), None, "the event whose wand moved to the track has a row state");
+    // the pass looked and found nothing to lay: it read no frame and counts none
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(f.frames_read(), 0, "the pass read frames where nothing follows");
+    assert_eq!(f.progress(), Progress::default(), "the pass counted work where nothing follows");
+}

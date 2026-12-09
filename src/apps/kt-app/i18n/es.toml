@@ -2298,6 +2298,9 @@ follow_hint = "Los puntos siguen la imagen entre sus claves, así un objeto en m
 follow_pct = "Seguimiento de su región: {0} %"
 follow_lost = "Perdido en {0}"
 follow_lost_hint = "Desde aquí el color del punto no toma región: ponga una clave donde cambió la luz o amplíe la tolerancia. Clic: ir allí"
+follow_off_composition = "La instancia de una composición aún no se sigue: su región queda donde se pusieron sus puntos"
+follow_off_warp = "Un evento cuyos efectos cambian su tiempo aún no se sigue: su región queda donde se pusieron sus puntos"
+follow_track_still = "Las máscaras de una pista no se mueven: para seguir un objeto, haga la varita en su evento o en una instancia de composición"
 space_rgb = "Color"
 space_luma = "Brillo"
 space_chroma = "Tono"
@@ -2754,6 +2757,7 @@ not_picture = "{0} no tiene imagen que leer"
 not_sound = "{0} no tiene sonido que leer"
 
 [fxout]
+vectors = "Vectores de movimiento (aplicados)"
 scene = "Luz de la escena"
 sensor = "Pozo del sensor (electrones)"
 readout = "Lectura (códigos del ADC)"

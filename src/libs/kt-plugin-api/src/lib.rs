@@ -1785,8 +1785,10 @@ impl Registry {
         if !m.decl.inputs.is_empty() && (sound || p.barrier().is_none() || m.decl.gpu == Gpu::None) {
             return refuse("further inputs on a kind with no picture barrier graph");
         }
-        // a picture's extra output is a pass of the node's barrier graph (fx-graph-outputs D2)
-        if !sound && !m.decl.outputs.is_empty() && (p.barrier().is_none() || m.decl.gpu == Gpu::None) {
+        // a picture's extra output is a pass of the node's barrier graph (fx-graph-outputs D2), or, for a stream stage,
+        // a picture its kernel hands beside its own (`StreamKernel::render_outputs`, D14)
+        let stream = m.decl.video_class == Some(VideoClass::Stream) && p.stream().is_some();
+        if !sound && !m.decl.outputs.is_empty() && !stream && (p.barrier().is_none() || m.decl.gpu == Gpu::None) {
             return refuse("a picture output on a kind with no barrier graph");
         }
         // a barrier for outputs only stands beside a tap, for outputs (fx-graph-outputs D12)

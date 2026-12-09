@@ -139,6 +139,9 @@ pub enum LayerInput<'a> {
     /// executor on that device converts its planes there; any other reads them back. Present, opaque,
     /// the layer's decode size — keyed as the `Frame` it stands for.
     Held(Arc<HeldLayer>),
+    /// A stream stage's input with the extra outputs a wire reads beside it (fx-graph-outputs D14): the inner input
+    /// is the layer's picture as ever, each extra the picture of one read output.
+    Outputs(Box<LayerInput<'a>>, Arc<Vec<kt_plugin_api::stream::StreamExtra>>),
 }
 
 /// A held stream picture: the planes and the moment it is of.
@@ -153,6 +156,7 @@ impl<'a> LayerInput<'a> {
     pub fn frame(&self) -> Option<&Arc<VideoFrame>> {
         match self {
             LayerInput::Frame(f) => f.as_ref(),
+            LayerInput::Outputs(i, _) => i.frame(),
             LayerInput::Nest(_) | LayerInput::Held(_) => None,
         }
     }
@@ -161,6 +165,7 @@ impl<'a> LayerInput<'a> {
     pub fn held(&self) -> Option<&Arc<HeldLayer>> {
         match self {
             LayerInput::Held(h) => Some(h),
+            LayerInput::Outputs(i, _) => i.held(),
             _ => None,
         }
     }
@@ -168,7 +173,24 @@ impl<'a> LayerInput<'a> {
     pub fn nest(&self) -> Option<&NestSrc<'a>> {
         match self {
             LayerInput::Nest(n) => Some(n),
+            LayerInput::Outputs(i, _) => i.nest(),
             LayerInput::Frame(_) | LayerInput::Held(_) => None,
+        }
+    }
+
+    /// The input with no extra outputs (the picture the layer's chain reads).
+    pub fn base(&self) -> &LayerInput<'a> {
+        match self {
+            LayerInput::Outputs(i, _) => i.base(),
+            other => other,
+        }
+    }
+
+    /// The extra outputs a wire reads, if any (fx-graph-outputs D14).
+    pub fn outputs(&self) -> &[kt_plugin_api::stream::StreamExtra] {
+        match self {
+            LayerInput::Outputs(_, e) => e,
+            _ => &[],
         }
     }
 }
@@ -303,7 +325,7 @@ impl FramePlan<'_> {
     /// written to and read from disk.
     pub fn durable(&self) -> bool {
         fn src(s: &LayerSrc<'_>) -> bool {
-            let own = match &s.input {
+            let own = match s.input.base() {
                 LayerInput::Nest(n) => n.plan.durable(),
                 _ => s.leaf.key != 0 && s.leaf.durable,
             };
@@ -322,10 +344,10 @@ impl FramePlan<'_> {
     /// that is there but of a foreign size is found only by resolving it.
     pub fn starved(&self) -> bool {
         fn src(s: &LayerSrc<'_>) -> bool {
-            let own = match &s.input {
+            let own = match s.input.base() {
                 LayerInput::Frame(f) => f.is_none(),
                 LayerInput::Nest(n) => n.plan.starved(),
-                LayerInput::Held(_) => false,
+                LayerInput::Held(_) | LayerInput::Outputs(..) => false,
             };
             // a read without its frame starves the layer too (fx-graph-dag D2)
             own || s.reads.iter().any(|(_, r)| src(r))

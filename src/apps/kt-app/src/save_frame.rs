@@ -365,7 +365,7 @@ impl KtApp {
 
     /// A still card's sync (D13): Off, By hand, Automatic — one undo step.
     pub(crate) fn set_still_sync(&mut self, media: kt_model::MediaId, sync: kt_model::StillSync) {
-        let Some(origin) = self.model.doc().media.iter().find(|m| m.id == media).and_then(|m| m.still_of) else { return };
+        let Some(origin) = self.model.doc().file(media).and_then(|m| m.still_of) else { return };
         self.apply(kt_model::Command::SetStillOrigin { id: media, origin: Some(kt_model::StillOrigin { sync, ..origin }) });
     }
 
@@ -375,7 +375,7 @@ impl KtApp {
         if self.frame_save.update.is_some() {
             return;
         }
-        let Some(m) = self.model.doc().media.iter().find(|m| m.id == media).cloned() else { return };
+        let Some(m) = self.model.doc().file(media).cloned() else { return };
         let Some(origin) = m.still_of else { return };
         if origin.reel != self.model.editing() {
             self.refuse(tr(k::frame::OTHER_CONTEXT));
@@ -458,7 +458,7 @@ impl KtApp {
         let waiting = self.frame_save.states.iter().any(|(id, s)| {
             s.changed
                 && !s.failed
-                && self.model.doc().media.iter().any(|m| m.id == *id && m.still_of.is_some_and(|o| o.sync == kt_model::StillSync::Auto))
+                && self.model.doc().file(*id).is_some_and(|m| m.still_of.is_some_and(|o| o.sync == kt_model::StillSync::Auto))
         });
         (waiting && self.frame_save.update.is_none())
             .then(|| AUTO_REST.saturating_sub(self.frame_save.touched.map_or(AUTO_REST, |t| t.elapsed())) + std::time::Duration::from_millis(5))
@@ -486,7 +486,7 @@ impl KtApp {
                         self.sync_media_sources();
                         self.dirty_content = true;
                     }
-                } else if let Some(origin) = self.model.doc().media.iter().find(|m| m.id == media).and_then(|m| m.still_of) {
+                } else if let Some(origin) = self.model.doc().file(media).and_then(|m| m.still_of) {
                     // by hand: ONE undo step, the path and the key together — an undo names the old file again
                     self.apply_batch(vec![
                         kt_model::Command::SetMediaPath { id: media, path: doc_path },
@@ -631,7 +631,7 @@ impl KtApp {
         if !self.frame_save.states.contains_key(&id) {
             return;
         }
-        let Some(o) = self.model.doc().media.iter().find(|m| m.id == id).and_then(|m| m.still_of) else { return };
+        let Some(o) = self.model.doc().file(id).and_then(|m| m.still_of) else { return };
         // the still's card, where a person right-clicks it (a live scenario aims here)
         crate::widgets::field_probe::note("bin.still.card", thumb);
         let st = self.frame_save.states.get(&id).copied().unwrap_or_default();
@@ -658,7 +658,7 @@ impl KtApp {
         if !self.frame_save.states.contains_key(&id) {
             return None;
         }
-        let o = self.model.doc().media.iter().find(|m| m.id == id).and_then(|m| m.still_of)?;
+        let o = self.model.doc().file(id).and_then(|m| m.still_of)?;
         let st = self.frame_save.states.get(&id).copied().unwrap_or_default();
         if o.sync == kt_model::StillSync::Off {
             None
@@ -680,7 +680,7 @@ impl KtApp {
     /// The card's still items (D13): Sync ▸ Off / By hand / Automatic, and Update the frame — nothing else is added to
     /// any window (the owner's "без нагромождений").
     pub(crate) fn still_menu(&mut self, ui: &mut egui::Ui, id: kt_model::MediaId) {
-        let Some(o) = self.model.doc().media.iter().find(|m| m.id == id).and_then(|m| m.still_of) else { return };
+        let Some(o) = self.model.doc().file(id).and_then(|m| m.still_of) else { return };
         let own = self.frame_save.states.get(&id).is_some_and(|s| s.own);
         let mut set = None;
         let r = ui.menu_button(tr(k::frame::SYNC), |ui| {

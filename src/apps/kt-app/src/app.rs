@@ -2975,7 +2975,7 @@ impl KtApp {
         self.draw_notices(ctx);
     }
 
-    /// What holds the background analyses now (their lane pauses while the project plays or a render runs): said in
+    /// What holds the background analyses now (their lane waits while the play is short of time or a render runs): said in
     /// the window that waits on them (UI checklist item 35).
     /// While "Match the program" waits for a forward play, that play measures it too (program-loudness-levels D5).
     pub(crate) fn play_measures_line(&self) -> Option<&'static str> {
@@ -6705,7 +6705,7 @@ impl KtApp {
     /// Exactly ON REQUEST: the display itself starts nothing (invariant 8),
     /// and the index service measures only what it already indexes.
     pub fn measure_loudness(&mut self, id: MediaId) {
-        let Some(m) = self.model.project().media.iter().find(|m| m.id == id).cloned() else {
+        let Some(m) = self.model.project().file(id).cloned() else {
             return;
         };
         let base = self.project_path.as_deref().and_then(|p| p.parent().map(|b| b.to_path_buf()));
@@ -6769,7 +6769,7 @@ impl KtApp {
         };
         // stale protection: the revision AND the presence of the media. If the source was swapped —
         // a number computed on the previous file does not apply to it.
-        let alive = |m: MediaId| self.model.project().media.iter().any(|x| x.id == m);
+        let alive = |m: MediaId| self.model.project().file(m).is_some();
         let stale = self.model_rev != rev || !kind.media().into_iter().all(alive);
         match (kind, out) {
             (_, O::Loudness { media, lufs, dbtp, lra }) => {
@@ -8212,7 +8212,7 @@ impl KtApp {
                     // what an audio-reactive generator hears of it, and the effect cells that show it
                     // (found-defects 976, 977)
                     for (id, _) in &index {
-                        if let Some(m) = self.model.doc().media.iter().find(|m| m.id == *id) {
+                        if let Some(m) = self.model.doc().file(*id) {
                             let base = self.project_path.as_deref().and_then(|p| p.parent());
                             crate::listen::service().forget(&resolve_media_path(base, &m.path));
                         }
@@ -8356,7 +8356,7 @@ impl KtApp {
             return;
         }
         let Some(path) =
-            self.model.project().media.iter().find(|m| m.id == media_id).map(|m| m.path.clone())
+            self.model.project().file(media_id).map(|m| m.path.clone())
         else {
             return;
         };
@@ -11245,7 +11245,9 @@ pub enum HintKind {
 /// Write a hint to the frame accumulator where `&mut self` is not available
 /// (inside the ui closures of panels). It does NOT create a pop-up (item 14 of round 8).
 pub fn hint_into(out: &mut Option<String>, r: egui::Response, text: &str) -> egui::Response {
-    if r.hovered() {
+    // a disabled control is never `hovered()` in egui, and its hint is the one that says why it is greyed (rule 33,
+    // wand-follow D8.4): under the pointer it gives its hint too
+    if r.hovered() || (!r.enabled() && r.contains_pointer()) {
         *out = Some(text.to_string());
     }
     r

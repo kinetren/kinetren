@@ -2073,7 +2073,7 @@ impl TimelineModel {
     /// either the revision or the autosave.
     pub fn note_media_length(&mut self, id: crate::MediaId, duration: kt_time::Tick) -> bool {
         let set = |p: &mut crate::Project| -> bool {
-            match p.media.iter_mut().find(|m| m.id == id) {
+            match p.file_mut(id) {
                 Some(m) if m.duration != Some(duration) && duration.0 > 0 => {
                     m.duration = Some(duration);
                     true
@@ -2096,7 +2096,7 @@ impl TimelineModel {
     /// revision moves: the file must remember the new path.
     pub fn note_still_rendered(&mut self, id: crate::MediaId, path: String, key: u64) -> bool {
         let set = |p: &mut crate::Project| -> bool {
-            match p.media.iter_mut().find(|m| m.id == id) {
+            match p.file_mut(id) {
                 Some(m) if m.still_of.is_some_and(|o| o.key != key) || m.path != path => {
                     m.path = path.clone();
                     if let Some(o) = m.still_of.as_mut() {
@@ -2231,12 +2231,13 @@ impl TimelineModel {
             // the note about kinship requires nothing of the project: it is about the batch
             Command::NoteBirth { .. } => {}
             Command::AddMedia { id, .. } => {
-                if p.media.iter().any(|m| m.id == *id) {
+                // a reel's id is in use too: the two share one address space (t426b)
+                if p.source(*id).is_some() {
                     return Err(CommandError::IdInUse(id.0));
                 }
             }
             Command::SetMediaPath { id, .. } | Command::SetStillOrigin { id, .. } => {
-                if !p.media.iter().any(|m| m.id == *id) {
+                if p.file(*id).is_none() {
                     return Err(CommandError::MediaNotFound(*id));
                 }
             }
@@ -2569,7 +2570,7 @@ impl TimelineModel {
             }
 
             Command::RemoveMedia { id } => {
-                if !p.media.iter().any(|m| m.id == *id) {
+                if p.file(*id).is_none() {
                     return Err(CommandError::MediaNotFound(*id));
                 }
                 // ACROSS THE WHOLE TREE, not only the root (R.50): a file that stands
@@ -2856,7 +2857,7 @@ impl TimelineModel {
             }
         }
         for mid in m.media_refs() {
-            if !p.media.iter().any(|x| x.id == mid) {
+            if p.file(mid).is_none() {
                 return Err(CommandError::MediaNotFound(mid));
             }
         }
@@ -2931,7 +2932,7 @@ impl TimelineModel {
                 p.media.push(MediaRef::new(id, path));
             }
             Command::SetStillOrigin { id, origin } => {
-                if let Some(m) = p.media.iter_mut().find(|m| m.id == id) {
+                if let Some(m) = p.file_mut(id) {
                     m.still_of = origin;
                 }
             }
@@ -2946,7 +2947,7 @@ impl TimelineModel {
                     Some(k) => crate::genmedia::gen_kind_path(&k),
                     None => path,
                 };
-                if let Some(m) = p.media.iter_mut().find(|m| m.id == id) {
+                if let Some(m) = p.file_mut(id) {
                     m.path = canon;
                 }
                 let mut touched = std::mem::take(&mut p.clips);

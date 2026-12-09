@@ -740,7 +740,7 @@ fn put_rows(h: &mut Xxh3, plan: &FramePlan<'_>) {
         for (_, r) in &s.reads {
             src(h, r);
         }
-        if let LayerInput::Nest(n) = &s.input {
+        if let LayerInput::Nest(n) = s.input.base() {
             put_rows(h, &n.plan);
         }
     }
@@ -857,7 +857,7 @@ fn plugins_of<'p>(plan: &'p FramePlan<'_>, out: &mut BTreeSet<(u8, &'p str)>, dr
         for (_, r) in &s.reads {
             src(r, out, drew);
         }
-        if let LayerInput::Nest(n) = &s.input {
+        if let LayerInput::Nest(n) = s.input.base() {
             plugins_of(&n.plan, out, drew);
         }
     }
@@ -1033,6 +1033,12 @@ pub struct RenderCache {
     /// The wait for a read a test sets (ns, 0 — `read_wait`): a moment it expects from disk while the
     /// machine is loaded, or a disk that stands.
     read_wait_for_tests: AtomicU64,
+    /// Tests: a read's wait counts from the moment it reaches the disk (or ends), not from its post (found-defects 1033).
+    /// On a loaded machine the read began, or opened the store, after the displayed frame had composed and kept its
+    /// moment; it then rightly asked no disk, and a test that needed the disk asked never saw it.
+    read_from_start_for_tests: AtomicBool,
+    /// Reads that reached the disk or ended, and their condvar (the seam above waits on it).
+    read_events: Arc<(Mutex<u64>, std::sync::Condvar)>,
     heavy_for_tests: AtomicU64,
     /// The prerender parked with nothing left to do (or the cap full) since it last looked.
     settled: AtomicBool,
@@ -1203,12 +1209,24 @@ impl RenderCache {
         }
         let done = Done(self.read_done.clone());
         let n = self.read_asked.fetch_add(1, Ordering::AcqRel) + 1;
+        let events = self.read_events.clone();
+        let seen = *events.0.lock().unwrap();
+        let ended = events.clone();
         lane.post(move |_| {
             let got = read();
+            *ended.0.lock().unwrap() += 1;
+            ended.1.notify_all();
             drop(done);
             reply.send(got);
         });
         let mut span = trace::span(Ev::FrameWait);
+        if self.read_from_start_for_tests.load(Ordering::Acquire) {
+            let deadline = kt_time::test_deadline();
+            let mut g = events.0.lock().unwrap();
+            while *g == seen && std::time::Instant::now() < deadline {
+                g = events.1.wait_timeout(g, deadline.saturating_duration_since(std::time::Instant::now())).unwrap().0;
+            }
+        }
         let taken = answer.take_within(bound);
         if taken.is_none() {
             self.read_left.fetch_max(n, Ordering::AcqRel);
@@ -1364,6 +1382,17 @@ impl RenderCache {
         self.settled.store(false, Ordering::Release);
         self.news.store(true, Ordering::Release);
         self.wake.notify();
+    }
+
+    /// A read is about to ask the disk (the seam below waits for it).
+    pub(crate) fn note_disk_read(&self) {
+        *self.read_events.0.lock().unwrap() += 1;
+        self.read_events.1.notify_all();
+    }
+
+    /// Tests: a read's wait counts from the moment it reaches the disk or ends (found-defects 1033).
+    pub fn set_read_from_start_for_tests(&self, on: bool) {
+        self.read_from_start_for_tests.store(on, Ordering::Release);
     }
 
     /// Set the wait for a read (`None` — `read_wait`), for tests.

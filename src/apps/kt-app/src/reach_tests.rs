@@ -1523,6 +1523,12 @@ fn t273_source_in_arithmetic_lives_in_one_place() {
 /// Exactly one thing is allowed: `Project::source()`. Iterating over `project.media` on its own
 /// is legitimate (the bin, the paths dialog, assembling the path map — they really are about
 /// FILES); comparing an element of that iteration with the clip’s `media` field is forbidden.
+///
+/// Widened after the loudness window named a reel instance “#id” (its `media` taken into a local
+/// first, then looked up by id — the line had no `.media)` for the guard to see): an id lookup over
+/// `media` is `Project::file()` (a question about a FILE) or `Project::source()` (a question from an
+/// event), never a hand-written search; and `file()` asked with an event's `media` is the same
+/// bypass. Lookups by path stay: they are about files by construction.
 #[test]
 fn t426b_media_lookup_from_a_clip_lives_in_one_place() {
     let root = workspace_root();
@@ -1540,23 +1546,24 @@ fn t426b_media_lookup_from_a_clip_lives_in_one_place() {
         let src = strip_comments(&std::fs::read_to_string(root.join(&rel)).expect(&rel));
         for (n, line) in src.lines().enumerate() {
             let t = line.trim();
-            if !t.contains("media.iter()") {
-                continue;
-            }
+            // a hand-written id lookup over the media list (`clipboard_media` and the like are other lists)
+            let raw = [".media.iter()", ".media.iter_mut()"].iter().any(|h| t.contains(h))
+                && [".find(|", ".any(|", ".position(|"].iter().any(|h| t.contains(h))
+                && t.contains(".id ==");
+            // the file verb asked with an event's `media`: a reel reads as a missing file
+            let file_from_clip = (t.contains(".file(") || t.contains(".file_mut(")) && t.contains(".media)");
             // “compared with the `media` field of some event” — that is exactly
             // the search FROM A CLIP.
-            let from_clip = t.contains(".media)")
-                || t.contains(".media {")
-                || t.contains("== c.media")
-                || t.contains("== clip.media");
-            if from_clip {
+            let from_clip = t.contains("media.iter()")
+                && (t.contains(".media)") || t.contains(".media {") || t.contains("== c.media") || t.contains("== clip.media"));
+            if raw || file_from_clip || from_clip {
                 bad.push(format!("{rel}:{}: {t}", n + 1));
             }
         }
     }
     assert!(
         bad.is_empty(),
-        "the event’s source is looked up in `project.media` bypassing the single home          (`Project::source()` in {HOME}). A nested sequence’s `MediaRef` has none:          such a lookup returns None and silently turns the nested item into “offline media” —          not one refusal, not one error, just wrong work:\n  {}",
+        "the event’s source is looked up in `project.media` bypassing the single home          (`Project::source()` in {HOME}; a question about a file asks `Project::file()`). A nested sequence’s `MediaRef` has none:          such a lookup returns None and silently turns the nested item into “offline media” —          not one refusal, not one error, just wrong work:\n  {}",
         bad.join("\n  ")
     );
 }
