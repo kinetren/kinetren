@@ -104,7 +104,8 @@ pub struct Scene {
     pub base: Option<std::path::PathBuf>,
     pub index_db: Option<std::path::PathBuf>,
     /// The player's wand paths (wand-follow D4's walk): read, never laid; a seed whose path is not known leaves the
-    /// cell's frame incomplete, and the cell takes the built-in sample.
+    /// cell's frame incomplete (Loading). The store's generation is in the cell's key (`for_scene`), so a cell that
+    /// could not complete is asked again once a path lands.
     pub wand: Option<Arc<kt_engine::wand_paths::WandPaths>>,
 }
 
@@ -433,7 +434,10 @@ impl<'a> PickerCtx<'a> {
     pub fn for_scene(svc: &'a FxThumbService, scene: Scene, decode_ok: bool) -> PickerCtx<'a> {
         let t = scene.t.0;
         let mut pv = PickerCtx::new(svc, FxThumbBase::Pattern, Vec::new(), 0.0, t, None);
-        pv.base = FxThumbBase::Scene { rev: scene.rev, place: scene.place.tag(), t };
+        // a path kept since moves the key (spec-engine's note on S4 3.0): the generation only moves where wands follow
+        let paths = scene.wand.as_ref().map_or(0, |w| w.generation());
+        let rev = scene.rev ^ paths.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        pv.base = FxThumbBase::Scene { rev, place: scene.place.tag(), t };
         pv.scene = Some(scene);
         pv.decode_ok = decode_ok;
         pv

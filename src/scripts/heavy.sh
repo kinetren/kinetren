@@ -122,5 +122,10 @@ slice="kinetren-heavy-${session}.slice"
 
 systemctl --user set-property --runtime kinetren-heavy.slice MemoryMax="${heavy_g}G" MemorySwapMax=0
 systemctl --user set-property --runtime "$slice" MemoryMax="$session_max" MemorySwapMax=0
+# the kernel's own OOM killer picks heavy work first (found-defects 849, 2026-12-09 08:39): the balloon shrank the
+# machine under the slices' ceilings, the OOM was global, and it took a rustc running in the desktop's scope, and
+# systemd stopped that whole scope, every session with it. The highest score makes a global OOM end a build or a test,
+# never the desktop; raising one's own score needs no privilege, and the children inherit it
+echo 1000 > /proc/self/oom_score_adj 2> /dev/null || true
 exec systemd-run --user --scope --quiet --slice="$slice" \
     -p MemorySwapMax=0 -- "$@"

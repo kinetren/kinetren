@@ -715,3 +715,139 @@ fn t4444_a_mask_vertex_stays_through_the_preview_s_ease() {
     crate::layout_tests::settle_view(&mut h);
     assert_eq!(h.state().viewer2d.zoom(), Zoom::Fit, "Shift+0 did not fit the preview");
 }
+
+/// A red disc standing in the middle of a textured wall until the material tick `gone`, then only the wall: the follow
+/// pass's source in t4625 (the host's opener is the test's, as in kt-engine's t4622). It names itself as the player's
+/// source of the same path does (its info and identity), as the program's opener opens that very file: the plan and
+/// the pass key one path.
+struct GoneDisc {
+    info: kt_media::MediaInfo,
+    ident: Option<kt_media::SourceIdent>,
+    gone: i64,
+}
+
+impl kt_media::MediaSource for GoneDisc {
+    fn info(&self) -> &kt_media::MediaInfo {
+        &self.info
+    }
+    fn identity(&self) -> Option<kt_media::SourceIdent> {
+        self.ident
+    }
+    fn read_audio_burst(&mut self, idx: i64) -> Result<kt_media::AudioBurst, kt_media::MediaError> {
+        Ok(kt_media::AudioBurst::silence(idx))
+    }
+    fn read_video_frame(&mut self, pts: kt_time::Tick, q: Option<kt_media::Quality>) -> Result<kt_media::VideoFrame, kt_media::MediaError> {
+        let q = q.unwrap_or(kt_media::Quality { width: self.info.width, height: self.info.height });
+        let (cx, cy, r) = (q.width as f64 / 2.0, q.height as f64 / 2.0, q.height as f64 / 8.0);
+        let mut rgba = vec![0u8; (q.width * q.height * 4) as usize];
+        for y in 0..q.height {
+            for x in 0..q.width {
+                let (fx, fy) = (x as f64 + 0.5, y as f64 + 0.5);
+                let c = if pts.0 < self.gone && (fx - cx).powi(2) + (fy - cy).powi(2) <= r * r {
+                    [220, 30, 30]
+                } else {
+                    let cell = (x / 4).wrapping_mul(0x9E37_79B1) ^ (y / 4).wrapping_mul(0x85EB_CA77);
+                    let g = 80 + (cell.wrapping_mul(0xC2B2_AE3D) >> 26) as u8;
+                    [g, g, g]
+                };
+                let i = ((y * q.width + x) * 4) as usize;
+                rgba[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], 255]);
+            }
+        }
+        Ok(kt_media::VideoFrame { pts, width: q.width, height: q.height, rgba: rgba.into_boxed_slice(), has_alpha: false })
+    }
+    fn keyframe_before(&self, pts: kt_time::Tick) -> Option<kt_time::Tick> {
+        Some(kt_time::Tick(pts.0.max(0)))
+    }
+}
+
+/// Test t4625 (wand-follow D2, D5): a wand's seed is keyed where it is put; its row in the Geometry node says the region
+/// is tracked and, once laid, where the seed is lost, in the error style; a click there moves the cursor to that frame;
+/// back on the key's frame the paused picture shows the seed's path; unticking the switch is one step and leaves every
+/// seed at its keys.
+/// - **PATH** right click on the picture → "Mask" → "Magic wand" → click the red disc → a seed with its ring → the
+///   effects window's Geometry node → "Masks" → the wand's row: "Track its region" ticked, "Lost at 00:00:…" in red
+///   where the disc goes → click it → the cursor stands on that frame → back on the seed's frame the picture shows its
+///   path, a thin line with a dot on the key → untick "Track its region" → the seeds stand where they were put
+#[test]
+fn t4625_the_wand_row_tracks_and_says_where_it_is_lost() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl_file();
+    let owner = MaskOwner::Picture(clip);
+    let c = h.state().model.clip(clip).cloned().expect("event");
+    let step = h.state().player.video_grid().frame_step();
+    let key_at = h.state().mask_curve_at(owner);
+    // the disc goes five frames after the seed's frame
+    let gone = key_at.0 + 5 * step;
+    let Some(kt_model::Source::File(file)) = h.state().model.project().source(c.media) else { panic!("scene guard: the event plays a file") };
+    let path = file.path.clone();
+    h.state().player.wand_follow().set_config(Some(kt_engine::wand_follow::Config {
+        open: std::sync::Arc::new(move |p| {
+            let named = kt_media::factory::open_pseudo(p)?.ok()?;
+            Some(Box::new(GoneDisc { info: named.info().clone(), ident: named.identity(), gone }) as Box<dyn kt_media::MediaSource>)
+        }),
+        root: None,
+    }));
+    assert!(path.starts_with("synth:"), "scene guard: the event's file is a pattern: {path}");
+    preview_menu(&mut h, crate::i18n::tr(crate::i18n::k::masks::WAND));
+    let s = at(&h, owner, (0.5, 0.5));
+    click_at(&mut h, s, egui::Modifiers::NONE);
+    let m = picture(&h, clip)[0].clone();
+    let keys: Vec<i64> = m.auto.iter().filter(|r| r.param == "s0.x" || r.param == "s0.y").flat_map(|r| r.keys.iter().map(|k| k.t.0)).collect();
+    assert_eq!(keys, vec![key_at.0, key_at.0], "the seed is not keyed at the frame it was put on");
+    // the pass lays the seed's spans; the row's state says where it is lost
+    let want = kt_model::clip_timeline_at(c.source_in, c.start, c.duration, c.reversed, step, kt_time::Tick(gone));
+    let deadline = kt_time::test_deadline();
+    let lost = loop {
+        h.step();
+        let st = h.state().player.wand_follow().mask_state((clip, None, m.id));
+        if let Some(t) = st.filter(|s| s.laid).and_then(|s| s.lost_at) {
+            break t;
+        }
+        assert!(std::time::Instant::now() < deadline, "the wand's spans were never laid with a loss: {st:?}");
+    };
+    assert!((lost.0 - want.0).abs() <= step, "lost at {lost:?}; the disc goes at {want:?}");
+    // the row in the Geometry node
+    h.state_mut().open_fx_editor(clip);
+    if let Some(ed) = h.state_mut().fx_editors.first_mut() {
+        ed.selected.insert(clip, crate::widgets::ChainSel::Lead);
+    }
+    // the Masks group is open by itself once the event has a mask
+    for _ in 0..4 {
+        h.step();
+    }
+    let follow = crate::i18n::tr(crate::i18n::k::masks::FOLLOW);
+    // a person scrolls the window's body down to the mask's row
+    let r = h.get_by_label(crate::i18n::tr(crate::i18n::k::masks::MODE_SUBTRACT)).rect();
+    wheel_down(&mut h, r.center() - egui::vec2(0.0, 120.0));
+    assert!(h.query_by_label(follow).is_some(), "the wand's row has no \"{follow}\" switch");
+    let said = crate::tf!(crate::i18n::k::masks::FOLLOW_LOST, crate::util::format_timecode(lost, h.state().model.project().settings.fps));
+    h.get_by_label(&said).click();
+    h.step();
+    h.step();
+    // the cursor stands on the audio sample grid: within the frame
+    let now = h.state().player.transport.playhead();
+    assert!((now.0 - lost.0).abs() < step / 2, "the lost mark's click did not go to its frame: {now:?}, lost at {lost:?}");
+    // back on the seed's frame: its path a second either side, drawn over the paused picture
+    let key_tl = kt_model::clip_timeline_at(c.source_in, c.start, c.duration, c.reversed, step, key_at);
+    h.state_mut().player.seek(key_tl);
+    let deadline = kt_time::test_deadline();
+    loop {
+        h.step();
+        // the disc stands still: the path is a point at the seed (its box may have no size), the key passing through it
+        if crate::widgets::field_probe::rect_of("mask.path.0").is_some_and(|r| r.distance_to_pos(s) < 1.5) {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "the seed's path was never drawn on the paused picture");
+    }
+    // the switch off: one step, every seed stands at its keys
+    let depth = h.state().model.undo_depth();
+    h.get_by_label(follow).click();
+    h.step();
+    h.step();
+    let MaskShape::Wand { seeds, .. } = picture(&h, clip)[0].shape.clone() else { unreachable!() };
+    assert!(seeds.iter().all(|s| !s.follow), "the switch did not stop following: {seeds:?}");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the switch is one step");
+}

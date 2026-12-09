@@ -112,11 +112,53 @@ in "What OTIO export loses". The picture kind and Copy frame are ordinary events
   `ripple-and-trim-modes`. picture-check's `moving_at` over a hold (D6, the t3908 case) is not built: the edit check reads
   the effective events, where a hold is a rate-0 piece, which it already treats as an intended hold.
 
+## Applied (stage 2, 2026-12-09, branch `frame-hold-kinds-2`)
+
+- **The picture is the event alone** (D2 as built). `save-frame` D1 renders the whole composite, which would bake the
+  other tracks into a still that then stands on the event's own track. So the render is the played document with only
+  that event in it (`frame_hold::alone`), with no transition, layer or camera, and its track plain (no effects, masks,
+  level or blend: those still act on the picture where it stands). The export's frame is premultiplied with alpha 0
+  where nothing covers it. The picture is written as RGBA PNG (`still::encode_still_alpha`, straight alpha), so a
+  picture-in-picture hold leaves the tracks below visible. A saved frame stays RGB (G21).
+- **No `still_of` on a hold's picture.** "Update the frame" renders the whole composite, which is not this picture.
+  The synced kind is the one that follows. The picture is a plain still media that never changes (t4423b).
+- **The edit when the picture lands**, one undo step, built against the model as it is then:
+  - The card first, then a `Split` of each held event at the moment. Each group's right halves go into a new group, as
+    Split's key does. An event held on its first frame is its own right half, and joins its split partner's new group
+    by `LinkClips`, so a J or L cut does not take the partner's left half along.
+  - Ripple off: each right half gives its last `len` (`TrimEnd`) and moves past the hold, one `MoveClip` per group.
+  - Ripple on: `ripple_plan` at the moment over the split preview moves the right halves and what follows.
+  - The picture event goes in the gap, linked with the left half.
+  - An event the moment no longer crosses is refused, said, and nothing changes.
+  - One video event at a time: a picture of audio is said to need a video event.
+- **Synced with ripple on** (3.1b): `AddHold { insert: true }` grows the event by the hold, after `ripple_plan` moved
+  what starts at the moment. An event held on its first frame starts there, so the ripple's point is one tick later.
+- **Copy frame** is `save_frame_into_bin` with `FrameSave::copy`. When the card lands, a `ClipBlock` of one 2 s video
+  event of it goes onto the clipboard, and the status line names the paste key. The entries are the preview's menu,
+  the event's menu and `Cmd::CopyFrame`: Ctrl+Alt+C in our style. The other styles' own lists were not checked for
+  it, so it is unbound there.
+- **The clipboard names its media by content** (found-defects 943, spec-features' B1). An undo frees a media id
+  (`next_media_id` is max + 1), and the next import takes it. So the clipboard keeps the records its events named when
+  copied (`clipboard_media`), Copy frame's card and every ordinary copy alike. A paste then goes to the same file: the
+  id if it still names it, else the document's record of that file, else the file added back with its still origin,
+  in the paste's own step. A copied composition that is gone refuses with the reason.
+- **Refusals name their cause** (spec-features' B2, A4). An event of a composition expanded in place says to open the
+  composition, because its address is not the played document's and the render cannot find it. An event trimmed
+  shorter than the hold while the frame rendered says so.
+- **Names and hints** (A1, A3, A2). In an event's menu the row is "Copy the frame shown": it copies the preview's
+  frame, not that event's. Without a project file, the hints of As a picture and Copy frame say before the click that
+  the project must be saved. The key stays unbound in the borrowed styles: no program there gives a key to a copy of
+  the frame into a clipboard of events.
+- **Progress**: both renders are `save_frame`'s job, said over the preview with its cancel (checklist 35). A cancel or
+  a failure drops the pending hold or copy.
+- **The submenu**: "Hold frame at playhead ▸ Synced H / As a picture". Each hint says what happens to the length,
+  with ripple off and with ripple on (checklist 34).
+
 ## D6. Class walk — "a frozen moment, and whether it follows what it froze"
 
 | Place | Today | Here |
 |---|---|---|
-| Hold frame at playhead | a copied piece, follows nothing | synced (the event's own pause) or a picture |
+| Hold frame at playhead | a copied piece, follows nothing | synced (the event's own pause) or a picture of the event alone |
 | speed 0 of a whole event (R.57) | the event's own rate | unchanged: it IS the event, already synced |
 | a saved frame / still card (`save-frame` D13) | classic or synced picture | the picture hold and Copy frame use it |
 | a composition's frame | refused for a hold | both kinds hold |

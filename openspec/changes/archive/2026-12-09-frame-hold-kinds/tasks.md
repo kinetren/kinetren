@@ -10,13 +10,13 @@
   (`src/libs/kt-engine/tests/holds.rs`); t1638 re-expressed; picture-check's `moving_at` over a hold (t3908 case)
 - [x] 1.3 format by content; the OTIO time warp or the lost-list row; t4422
 
-## 2. The picture kind and Copy frame — WAITING on `save-frame` (D1, D8, D13), not built on orch (2026-12-06)
-- [ ] 2.1 the picture hold through `save-frame`'s still, one undo step when it lands, its progress said; t4423
-- [ ] 2.2 Copy frame: the card, the clipboard block, paste; t4424
+## 2. The picture kind and Copy frame (stage 2, 2026-12-09)
+- [x] 2.1 the picture hold through `save-frame`'s still, one undo step when it lands, its progress said; t4423 — done: the event alone, RGBA, design "Applied (stage 2)"; t4423, t4423b (`src/apps/kt-app/src/frame_hold_tests.rs`)
+- [x] 2.2 Copy frame: the card, the clipboard block, paste; t4424 — done
 
 ## 3. Interface and close
 - [x] 3.1a "Hold frame at playhead" (synced) on every event kind including compositions, the key H at the playhead (checklist
   41), the hint says it keeps the length; i18n ×5; t1627 rewritten, t4425 (PATH)
-- [ ] 3.1b the submenu "▸ Synced / As a picture" (with 2.1); t4426 ripple on — WAITING on `ripple-and-trim-modes`
-- [ ] 3.2 Copy frame in the preview's and the event's menu, the key; t4427 (PATH); live step
+- [x] 3.1b the submenu "▸ Synced / As a picture" (with 2.1); t4426 ripple on — done: `AddHold.insert`, t1627 and t4425 through the submenu
+- [x] 3.2 Copy frame in the preview's and the event's menu, the key; t4427 (PATH); live step — done: Ctrl+Alt+C in ours; live `freeze_frame` steps `picture`, `copied`, `pasted`
 - [x] 3.3 What's new; kkt-26.12.05 H30 row (partial)

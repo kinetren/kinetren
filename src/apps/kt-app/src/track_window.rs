@@ -535,6 +535,8 @@ impl KtApp {
                         editing,
                         auto: None,
                         playhead: self.player.transport.playhead(),
+                        follow: None,
+                        fps: self.model.project().settings.fps,
                     };
                     let mut view = crate::automation::AutoView::default();
                     let out = crate::masks::section(ui, !list.is_empty(), |ui| {

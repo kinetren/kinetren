@@ -1,7 +1,7 @@
 diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs	2006-07-24 05:21:28.000000000 +0400
-+++ b/src/lib.rs	2026-12-08 20:28:20.210664598 +0300
-@@ -193,6 +193,17 @@
++++ b/src/lib.rs	2026-12-09 06:25:37.327647718 +0300
+@@ -193,6 +193,22 @@
  #[cfg(target_os = "macos")]
  pub use native::macos::WindowChromeMetrics;
  
@@ -16,12 +16,37 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
 +#[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
 +pub use native::pace;
 +
++/// kinetren patch (`KINETREN.md`): the paste key with an empty system clipboard.
++#[cfg(not(target_arch = "wasm32"))]
++#[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
++pub use native::paste_key;
++
  #[cfg(not(target_arch = "wasm32"))]
  #[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
  pub use native::run::EframeWinitApplication;
+diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/epi_integration.rs b/src/native/epi_integration.rs
+--- a/src/native/epi_integration.rs	2006-07-24 05:21:28.000000000 +0400
++++ b/src/native/epi_integration.rs	2026-12-09 06:07:07.340212610 +0300
+@@ -259,7 +259,15 @@
+             self.can_drag_window = true;
+         }
+ 
+-        egui_winit.on_window_event(window, event)
++        // Ctrl+V with no text in the system clipboard (found-defects 942): egui-winit pushes neither the paste nor the
++        // key, so an app's own paste (kt-app's events) never hears it; an empty `Paste` says the key was pressed
++        let pastes = |s: &egui_winit::State| s.egui_input().events.iter().filter(|e| matches!(e, egui::Event::Paste(_))).count();
++        let before = pastes(egui_winit);
++        let response = egui_winit.on_window_event(window, event);
++        if super::paste_key::is_paste(event) && pastes(egui_winit) == before {
++            egui_winit.egui_input_mut().events.push(egui::Event::Paste(String::new()));
++        }
++        response
+     }
+ 
+     pub fn pre_update(&mut self) {
 diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/glow_integration.rs b/src/native/glow_integration.rs
 --- a/src/native/glow_integration.rs	2006-07-24 05:21:28.000000000 +0400
-+++ b/src/native/glow_integration.rs	2026-12-08 20:28:20.210664598 +0300
++++ b/src/native/glow_integration.rs	2026-12-09 02:21:58.823939691 +0300
 @@ -301,7 +301,8 @@
                  .egui_ctx
                  .set_request_repaint_callback(move |info| {
@@ -34,8 +59,8 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
                          .lock()
 diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/mod.rs b/src/native/mod.rs
 --- a/src/native/mod.rs	2006-07-24 05:21:28.000000000 +0400
-+++ b/src/native/mod.rs	2026-12-08 20:28:20.210664598 +0300
-@@ -16,4 +16,10 @@
++++ b/src/native/mod.rs	2026-12-09 06:25:38.424707938 +0300
+@@ -16,4 +16,13 @@
  mod glow_integration;
  
  #[cfg(feature = "wgpu_no_default_features")]
@@ -47,9 +72,12 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
 +pub mod partial;
 +/// kinetren patch (`KINETREN.md`): a floor between asked frames.
 +pub mod pace;
++
++/// kinetren patch (`KINETREN.md`): the paste key with an empty system clipboard.
++pub mod paste_key;
 diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/pace.rs b/src/native/pace.rs
 --- a/src/native/pace.rs	1970-01-01 03:00:00.000000000 +0300
-+++ b/src/native/pace.rs	2026-12-08 20:28:47.175675918 +0300
++++ b/src/native/pace.rs	2026-12-09 02:21:58.824112398 +0300
 @@ -0,0 +1,37 @@
 +//! kinetren patch (`KINETREN.md`, found-defects 1028): a floor between the frames the app's context ASKS for.
 +//!
@@ -90,7 +118,7 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
 +}
 diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/partial.rs b/src/native/partial.rs
 --- a/src/native/partial.rs	1970-01-01 03:00:00.000000000 +0300
-+++ b/src/native/partial.rs	2026-12-08 20:28:20.361670941 +0300
++++ b/src/native/partial.rs	2026-12-08 16:00:35.769419094 +0300
 @@ -0,0 +1,407 @@
 +//! kinetren patch (partial-repaint, D2): the window's picture is kept in a texture of the surface's size, a frame draws
 +//! only its damage into it, and every painted frame presents the whole kept texture through one quad. wgpu gives no
@@ -499,9 +527,109 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
 +    };
 +    presenting(viewport, || painter.paint_and_update_textures(viewport, pixels_per_point, clear, &[quad], deltas, screenshots, window))
 +}
+diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/paste_key.rs b/src/native/paste_key.rs
+--- a/src/native/paste_key.rs	1970-01-01 03:00:00.000000000 +0300
++++ b/src/native/paste_key.rs	2026-12-09 06:34:39.101840857 +0300
+@@ -0,0 +1,96 @@
++//! The paste key with an empty system clipboard (Kinetren, found-defects 942; see `KINETREN.md`).
++
++use std::sync::atomic::{AtomicBool, Ordering};
++use winit::event::{ElementState, WindowEvent};
++use winit::keyboard::{Key, KeyCode, NamedKey, PhysicalKey};
++
++/// The command modifier and Shift as the last `ModifiersChanged` set them (Ctrl, Cmd on a Mac), as egui-winit keeps its
++/// own.
++static COMMAND: AtomicBool = AtomicBool::new(false);
++static SHIFT: AtomicBool = AtomicBool::new(false);
++
++/// Whether `event` is the paste command's key going down as egui-winit reads it (`is_paste_command`). Every event passes
++/// through here, so the modifiers are followed too.
++pub(crate) fn is_paste(event: &WindowEvent) -> bool {
++    match event {
++        WindowEvent::ModifiersChanged(m) => {
++            let s = m.state();
++            COMMAND.store(if cfg!(target_os = "macos") { s.super_key() } else { s.control_key() }, Ordering::Relaxed);
++            SHIFT.store(s.shift_key(), Ordering::Relaxed);
++            false
++        }
++        WindowEvent::KeyboardInput { event, is_synthetic, .. } => {
++            let logical = match &event.logical_key {
++                Key::Character(c) => Logical::Char(c.as_str()),
++                Key::Named(NamedKey::Paste) => Logical::Paste,
++                Key::Named(NamedKey::Insert) => Logical::Insert,
++                Key::Named(_) => Logical::OtherNamed,
++                Key::Unidentified(_) | Key::Dead(_) => Logical::None,
++            };
++            let place = match event.physical_key {
++                PhysicalKey::Code(KeyCode::KeyV) => Place::V,
++                PhysicalKey::Code(KeyCode::Insert) => Place::Insert,
++                _ => Place::Other,
++            };
++            reads_as_paste(
++                logical,
++                place,
++                event.state == ElementState::Pressed,
++                *is_synthetic,
++                COMMAND.load(Ordering::Relaxed),
++                SHIFT.load(Ordering::Relaxed),
++            )
++        }
++        _ => false,
++    }
++}
++
++/// The logical key as egui-winit reads it.
++#[derive(Clone, Copy, Debug)]
++pub enum Logical<'a> {
++    /// A character key, as egui names it.
++    Char(&'a str),
++    /// The Paste key.
++    Paste,
++    /// The Insert key.
++    Insert,
++    /// A named key that is neither (egui maps most of them: no paste key).
++    OtherNamed,
++    /// No logical key (unidentified, dead).
++    None,
++}
++
++/// The physical place of the key, where it matters to the paste command.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum Place {
++    /// V's place on a Latin keyboard.
++    V,
++    /// Insert's place.
++    Insert,
++    /// Any other place.
++    Other,
++}
++
++/// egui-winit's reading of a key: a synthetic press (winit sends one per held key when the window gets the focus) is no
++/// press; the key is the LOGICAL one, and the physical place only when the logical key gives no egui key (a layout with
++/// no Latin letters); then the paste command is the command modifier with V, Shift+Insert on Windows, or Paste.
++pub fn reads_as_paste(logical: Logical<'_>, place: Place, pressed: bool, synthetic: bool, command: bool, shift: bool) -> bool {
++    if !pressed || synthetic {
++        return false;
++    }
++    let from_logical = match logical {
++        Logical::Char(c) => egui::Key::from_name(c),
++        Logical::Paste => Some(egui::Key::Paste),
++        Logical::Insert => Some(egui::Key::Insert),
++        Logical::OtherNamed => Some(egui::Key::Escape),
++        Logical::None => None,
++    };
++    let key = from_logical.or(match place {
++        Place::V => Some(egui::Key::V),
++        Place::Insert => Some(egui::Key::Insert),
++        Place::Other => None,
++    });
++    key == Some(egui::Key::Paste)
++        || (command && key == Some(egui::Key::V))
++        || (cfg!(target_os = "windows") && shift && key == Some(egui::Key::Insert))
++}
 diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/wgpu_integration.rs b/src/native/wgpu_integration.rs
 --- a/src/native/wgpu_integration.rs	2006-07-24 05:21:28.000000000 +0400
-+++ b/src/native/wgpu_integration.rs	2026-12-08 20:28:20.361670941 +0300
++++ b/src/native/wgpu_integration.rs	2026-12-09 02:21:58.824190597 +0300
 @@ -216,6 +216,13 @@
          // Inject the display handle into the wgpu setup so that wgpu can create
          // surfaces on platforms that require it (e.g. GLES on Wayland).

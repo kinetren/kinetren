@@ -605,6 +605,9 @@ pub struct KtApp {
     pub placeholder_media: std::collections::HashSet<MediaId>,
     /// Internal clipboard (block of clips+transitions, rebased to zero).
     pub clipboard: kt_model::ops::ClipBlock,
+    /// The media the clipboard's events named when they were copied, whole (path, still origin): an undo frees a media
+    /// id and the next import takes it, so a paste checks each id still names the same file (found-defects 943).
+    pub clipboard_media: Vec<kt_model::MediaRef>,
     /// Passthrough remainders of an imported exchange file (foreign fields/schemas/
     /// metadata): they travel in the project file in the `otio` field and come back on
     /// export, outside undo (R.24, R.70).
@@ -805,6 +808,9 @@ pub struct KtApp {
     pub mask_ctl: Option<crate::maskctl::MaskEdit>,
     /// The masks reached the overlay in this frame (a diagnostic, like `geom_ctl_drawn`).
     pub mask_ctl_drawn: bool,
+    /// The followed seeds' paths of the owner being edited (wand-follow D5), once per model revision and path-store
+    /// generation: the overlay puts the seeds where the picture has them and draws their path on a pause.
+    pub(crate) wand_path_memo: Option<crate::maskctl::WandPathMemo>,
     /// Version of the CONTENT of the sources at the last composite
     /// (R.53, item 412): the preview key must account for it, otherwise an edit of
     /// parameters with a still cursor does not reach the screen.
@@ -1275,6 +1281,7 @@ impl KtApp {
             status: None,
             placeholder_media: Default::default(),
             clipboard: kt_model::ops::ClipBlock::default(),
+            clipboard_media: Vec::new(),
             retained: kt_otio::Retained::default(),
             env_read: None,
             env_fit: None,
@@ -1364,6 +1371,7 @@ impl KtApp {
             geom_ctl_drawn: false,
             mask_ctl: None,
             mask_ctl_drawn: false,
+            wand_path_memo: None,
             preview_content: 0,
             preview_project: 0,
             preview_device: 0,
@@ -1694,6 +1702,7 @@ impl KtApp {
             status: None,
             placeholder_media: Default::default(),
             clipboard: kt_model::ops::ClipBlock::default(),
+            clipboard_media: Vec::new(),
             retained,
             env_read: None,
             env_fit: None,
@@ -1783,6 +1792,7 @@ impl KtApp {
             geom_ctl_drawn: false,
             mask_ctl: None,
             mask_ctl_drawn: false,
+            wand_path_memo: None,
             preview_content: 0,
             preview_project: 0,
             preview_device: 0,
@@ -6507,6 +6517,7 @@ impl KtApp {
             // (rule 16 of the checklist: an action says what it did)
             self.note(crate::tf!(what, block.clips.len()));
             self.clipboard = block;
+            self.clipboard_media = self.media_of_clipboard();
             Some(took)
         }
     }
@@ -6840,6 +6851,59 @@ impl KtApp {
         self.paste_here(at, row, String::new(), false)
     }
 
+    /// The media records the clipboard's events name, as the document holds them now.
+    pub(crate) fn media_of_clipboard(&self) -> Vec<kt_model::MediaRef> {
+        let doc = self.model.doc();
+        let mut out: Vec<kt_model::MediaRef> = Vec::new();
+        for c in self.clipboard.clips.iter() {
+            if let Some(kt_model::Source::File(m)) = doc.source(c.media)
+                && !out.iter().any(|o| o.id == m.id)
+            {
+                out.push(m.clone());
+            }
+        }
+        out
+    }
+
+    /// The clipboard's media against the document now (found-defects 943): an id that still names the file it named
+    /// when copied stays; one that names another file or nothing goes to the record of that file still in the
+    /// document, else the file comes back as a new media (its still origin too) in the paste's own batch. A copied
+    /// composition that no longer exists refuses the paste with the reason. Returns the commands and the id map.
+    pub(crate) fn clipboard_media_now(&self) -> Result<MediaFix, String> {
+        let doc = self.model.doc();
+        let mut cmds = Vec::new();
+        let mut remap = Vec::new();
+        let mut next = self.next_media_id();
+        let mut ids: Vec<MediaId> = self.clipboard.clips.iter().map(|c| c.media).collect();
+        ids.sort();
+        ids.dedup();
+        for id in ids {
+            let Some(was) = self.clipboard_media.iter().find(|m| m.id == id) else {
+                // a composition (not a media record): it must still be there
+                if doc.source(id).is_none() {
+                    return Err(tr(k::msg::PASTE_MEDIA_GONE).to_string());
+                }
+                continue;
+            };
+            if matches!(doc.source(id), Some(kt_model::Source::File(m)) if m.path == was.path) {
+                continue;
+            }
+            match doc.media.iter().find(|m| m.path == was.path) {
+                Some(m) => remap.push((id, m.id)),
+                None => {
+                    let fresh = MediaId(next);
+                    next += 1;
+                    cmds.push(Command::AddMedia { id: fresh, path: was.path.clone() });
+                    if was.still_of.is_some() {
+                        cmds.push(Command::SetStillOrigin { id: fresh, origin: was.still_of });
+                    }
+                    remap.push((id, fresh));
+                }
+            }
+        }
+        Ok((cmds, remap))
+    }
+
     /// The paste itself: ONE `paste_block` → ONE `apply_batch`.
     ///
     /// `row` — the row of the WORKING VIEW that was clicked. The block is stored in its own
@@ -6853,9 +6917,23 @@ impl KtApp {
         affix: String,
         before: bool,
     ) {
+        // the media the copied events named: an id an undo freed and another file took is no longer theirs
+        let (fixed, remap) = match self.clipboard_media_now() {
+            Ok(x) => x,
+            Err(why) => {
+                self.refuse(why);
+                return;
+            }
+        };
         let target = row.and_then(|(k, l)| self.model.band_of_row(k, l)).map(|b| (b.base, b.len));
         let local_row = row.map(|(k, l)| (k, l - target.map_or(0, |(b, _)| b.get(k))));
-        let (block, clamped) = self.clipboard.clone().shifted_to_row(local_row);
+        let mut source = self.clipboard.clone();
+        for c in source.clips.iter_mut() {
+            if let Some((_, to)) = remap.iter().find(|(from, _)| *from == c.media) {
+                c.media = *to;
+            }
+        }
+        let (block, clamped) = source.shifted_to_row(local_row);
         if !clamped.is_empty() {
             self.note(tr(k::msg::PASTE_LANES_CLAMPED));
         }
@@ -6953,7 +7031,7 @@ impl KtApp {
         // tracks are created BEFORE the content and in the same batch — one history
         // step for the whole paste
         let opened = ripple.map(|p| p.cmds).unwrap_or_default();
-        let cmds = grow.into_iter().chain(opened).chain(cmds).collect::<Vec<_>>();
+        let cmds = fixed.into_iter().chain(grow).chain(opened).chain(cmds).collect::<Vec<_>>();
         if self.apply_batch(cmds) {
             match said {
                 Some(said) => self.note(said),
@@ -7893,34 +7971,6 @@ impl KtApp {
         let p = self.model.project();
         p.media.iter().map(|m| m.id.0).chain(p.sequences.iter().map(|s| s.id.0)).max().unwrap_or(0)
             + 1
-    }
-
-    /// “Hold frame at playhead” (frame-hold-kinds D1, D3 with ripple off; the owner's H30): each of `ids` the playhead crosses,
-    /// and its linked partners it crosses, stands on the frame at the playhead for 2 s with no copy, so every later edit
-    /// of it reaches the held frame. Each keeps its length (the hold takes its next 2 s, less where its end is nearer),
-    /// nothing else moves (rule 20), and one undo takes it all back.
-    pub fn hold_frame(&mut self, ids: &[ClipId]) {
-        let at = self.player.video_grid().align_floor(self.player.transport.playhead());
-        let targets: Vec<(ClipId, Tick)> = {
-            let p = self.model.project();
-            let groups: Vec<GroupId> =
-                p.clips.iter().filter(|c| ids.contains(&c.id)).filter_map(|c| c.link_group).collect();
-            p.clips
-                .iter()
-                .filter(|c| ids.contains(&c.id) || c.link_group.is_some_and(|g| groups.contains(&g)))
-                .filter(|c| at >= c.start && at < c.start + c.duration)
-                .map(|c| (c.id, c.start + c.duration))
-                .collect()
-        };
-        if !targets.iter().any(|(c, _)| ids.contains(c)) {
-            self.note(tr(k::msg::CURSOR_OUTSIDE));
-            return;
-        }
-        let cmds: Vec<Command> = targets
-            .into_iter()
-            .map(|(id, end)| Command::AddHold { id, at, len: FRAME_HOLD.min(end - at) })
-            .collect();
-        self.apply_batch(cmds);
     }
 
     /// The hold's key at the playhead (checklist 41): the selected events the playhead crosses, as the split key takes
@@ -9941,6 +9991,7 @@ impl KtApp {
                 Cmd::PlaceOnTop => self.place_selected_card(crate::place_ui::PlaceHow::OnTop),
                 Cmd::SaveFrame => self.save_frame(self.last_frame_size()),
                 Cmd::HoldFrame => self.hold_frame_action(),
+                Cmd::CopyFrame => self.copy_frame(),
                 Cmd::ZoomIn => self.zoom_at_playhead(0.8),
                 Cmd::ZoomOut => self.zoom_at_playhead(1.25),
                 Cmd::ZoomFit => self.zoom_fit(),
@@ -13994,6 +14045,9 @@ pub(crate) fn safe_zone_rects(img: egui::Rect) -> [egui::Rect; 2] {
     [inset(0.05), inset(0.10)]
 }
 
+/// A paste's media fix (found-defects 943): the commands that bring copied files back, and the ids moved.
+pub(crate) type MediaFix = (Vec<Command>, Vec<(MediaId, MediaId)>);
+
 /// What the preview's right-click menu asked for (one body, two hosts: the picture and the R.64
 /// frame over it).
 #[derive(Default)]
@@ -14008,13 +14062,19 @@ pub(crate) struct PreviewMenuPick {
     key: String,
     hint: String,
     save_frame: Option<crate::save_frame::FramePick>,
+    /// Copy frame's key and hint (frame-hold-kinds D4) and whether it was picked.
+    copy_key: String,
+    copy_hint: String,
+    copy_frame: bool,
 }
 
 impl KtApp {
     /// A pick for the preview's menu: the shown raster, the last size and its key for "Save frame as image".
     pub(crate) fn preview_pick(&self) -> PreviewMenuPick {
         let key = self.start.controls.label(crate::controls::Cmd::SaveFrame).to_string();
-        PreviewMenuPick { raster: self.shown_raster(), last: self.last_frame_size(), hint: self.frame_hint(&key), key, ..Default::default() }
+        let copy_key = self.start.controls.label(crate::controls::Cmd::CopyFrame).to_string();
+        let copy_hint = self.needs_file(tr(k::tl::menu::COPY_FRAME_HINT));
+        PreviewMenuPick { raster: self.shown_raster(), last: self.last_frame_size(), hint: self.frame_hint(&key), key, copy_key, copy_hint, ..Default::default() }
     }
 }
 
@@ -14070,6 +14130,14 @@ impl KtApp {
         });
         crate::widgets::field_probe::note("preview.save_frame", fr.response.rect);
         crate::widgets::hint(&fr.response, &pick.hint);
+        // Copy frame (frame-hold-kinds D4): one body with the event's menu item
+        let r = crate::widgets::menu_button(ui, tr(k::tl::menu::COPY_FRAME), &pick.copy_key);
+        crate::widgets::field_probe::note("preview.copy_frame", r.rect);
+        crate::widgets::hint(&r, &pick.copy_hint);
+        if r.clicked() {
+            pick.copy_frame = true;
+            ui.close();
+        }
         ui.separator();
         let label = if detached {
             tr(k::menu::view::ATTACH_PREVIEW)
@@ -14098,6 +14166,9 @@ impl KtApp {
         }
         if let Some(p) = pick.save_frame {
             self.frame_pick(p);
+        }
+        if pick.copy_frame {
+            self.copy_frame();
         }
         if pick.toggle {
             self.preview_detached = !self.preview_detached;

@@ -33,7 +33,7 @@ use std::sync::Arc;
 use kt_plugin_api::barrier::{AlphaRel, BarrierKernel, GpuCtx, Node, Slot};
 use kt_plugin_api::math::FrozenMath;
 use kt_plugin_api::{
-    Cooked, Decl, Gpu, Manifest, Media, ParamKind, ParamSpec, ParamUnit, Plugin,
+    Cooked, Decl, Gpu, Manifest, Media, OutputDecl, OutputKind, ParamKind, ParamSpec, ParamUnit, Plugin,
     RowDecl, Store, UiDecl, UiVariant, VideoClass,
 };
 
@@ -457,7 +457,24 @@ pub mod fmt {
     pub const NORM: u32 = 3;
     pub const LUMA: u32 = 4;
     pub const CHROMA: u32 = 5;
+    /// An RGB8 stage copied to the frame's grid (a stage output, fx-graph-outputs D13).
+    pub const RGB: u32 = 6;
+    /// An RGB8 stage read as the YUV pass reads it: its luma, its chroma at mid-grey (D13.3: the line keeps RGB).
+    pub const LUMA_OF_RGB: u32 = 7;
+    pub const CHROMA_OF_RGB: u32 = 8;
 }
+
+/// The stage outputs (fx-graph-outputs D13), output k at index k − 1: the camera's signal points a wire can read,
+/// each through the view pass. Their names say where on the device the signal is taken.
+pub const STAGE_OUTPUTS: &[OutputDecl] = &[
+    OutputDecl { name_key: "fxout.scene", kind: OutputKind::Picture },
+    OutputDecl { name_key: "fxout.sensor", kind: OutputKind::Picture },
+    OutputDecl { name_key: "fxout.readout", kind: OutputKind::Picture },
+    OutputDecl { name_key: "fxout.raw", kind: OutputKind::Picture },
+    OutputDecl { name_key: "fxout.demosaic", kind: OutputKind::Picture },
+    OutputDecl { name_key: "fxout.luma", kind: OutputKind::Picture },
+    OutputDecl { name_key: "fxout.chroma", kind: OutputKind::Picture },
+];
 
 /// The camera for one frame.
 #[derive(Debug, Clone, PartialEq)]
@@ -822,6 +839,20 @@ impl Plan {
 
     /// The passes that run, in order (the view pass last when a stage is viewed).
     pub fn passes(&self) -> Passes {
+        let mut v = self.line_passes();
+        if let Some((last, f)) = self.view {
+            // the viewed stage, or the last one before it that runs (a bypassed stage shows its input)
+            let cut = v.iter().rposition(|p| *p <= last).unwrap_or(0);
+            v.truncate(cut + 1);
+            if f != u32::MAX {
+                v.push(pass::VIEW);
+            }
+        }
+        v
+    }
+
+    /// The passes of the whole line, whatever the View row shows.
+    pub fn line_passes(&self) -> Passes {
         let mut v = Passes::default();
         v.extend([pass::UNPROCESS, pass::OPTICS, pass::PIXEL, pass::READOUT, pass::RAW_FRONT]);
         if self.raw_nr > 0.0 {
@@ -837,15 +868,41 @@ impl Plan {
         if self.p5 {
             v.push(pass::CHROMA);
         }
-        if let Some((last, f)) = self.view {
-            // the viewed stage, or the last one before it that runs (a bypassed stage shows its input)
-            let cut = v.iter().rposition(|p| *p <= last).unwrap_or(0);
-            v.truncate(cut + 1);
-            if f != u32::MAX {
-                v.push(pass::VIEW);
+        v
+    }
+
+    /// Stage output `out` (1-based, `STAGE_OUTPUTS`): the pass of `line` after which it stands and the view format
+    /// that makes it a picture. Luma and chroma are the YUV pass's Y'CbCr before CHROMA's subsampling where the line
+    /// writes YUV; otherwise the last RGB pass the line makes, read through the YUV pass's own matrix, so reading them
+    /// never turns YUV on in the line (D13.3, spec-engine's E1, E2).
+    pub fn stage_out(&self, out: u8, line: &Passes) -> (usize, u32) {
+        match out {
+            1 => (pass::UNPROCESS, fmt::SCENE),
+            2 => (pass::PIXEL, fmt::WELL),
+            3 => (pass::READOUT, fmt::DN),
+            4 => (pass::RAW_CORRECT, fmt::NORM),
+            5 => (pass::DEMOSAIC, fmt::RGB),
+            _ => {
+                let last = line.iter().rev().find(|p| **p <= pass::YUV).copied().unwrap_or(pass::DEMOSAIC);
+                let yuv_out = last == pass::YUV && self.yuv;
+                match (out, yuv_out) {
+                    (6, true) => (last, fmt::LUMA),
+                    (6, false) => (last, fmt::LUMA_OF_RGB),
+                    (_, true) => (last, fmt::CHROMA),
+                    (_, false) => (last, fmt::CHROMA_OF_RGB),
+                }
             }
         }
-        v
+    }
+
+    /// The view pass's uniforms for a stage in format `vf` (the line's View and a stage output alike).
+    pub fn view_uniforms(&self, fl: u32, vf: u32) -> ([u32; 8], [f32; 8]) {
+        let tab = if vf == fmt::NORM { self.isp_tab } else { self.sensor_tab };
+        let d = self.dec_same;
+        (
+            [fl, vf, self.adc_max | self.black << 16, 0, tab[0], tab[1], tab[2], tab[3]],
+            [d[0], d[1], d[2], d[3], d[4], 0.0, 0.0, 0.0],
+        )
     }
 
     /// The view pass's format and table: the stage it shows decides both.
@@ -890,6 +947,7 @@ impl CameraIsp {
                     // the device's microphone (sim-audio-pairs): the picture never reads its rows
                     pair: Some("camera_isp_sound"),
                     foreign_rows: MIC_ROWS,
+                    outputs: STAGE_OUTPUTS,
                     ..Decl::default()
                 },
                 ui: UiDecl {
@@ -1193,16 +1251,8 @@ impl Plan {
                 let d = self.dec;
                 ([fl, 0, 0, 0, 0, 0, 0, 0], [d[0], d[1], d[2], d[3], d[4], 0.0, 0.0, 0.0])
             }
-            _ => {
-                // the view: the table of the stage shown (the sensor's before the ISP, the ISP's after)
-                let vf = self.view_fmt();
-                let tab = if vf == fmt::NORM { it } else { t };
-                let d = self.dec_same;
-                (
-                    [fl, vf, self.adc_max | self.black << 16, 0, tab[0], tab[1], tab[2], tab[3]],
-                    [d[0], d[1], d[2], d[3], d[4], 0.0, 0.0, 0.0],
-                )
-            }
+            // the view: the table of the stage shown (the sensor's before the ISP, the ISP's after)
+            _ => self.view_uniforms(fl, self.view_fmt()),
         }
     }
 }
@@ -1237,7 +1287,10 @@ impl BarrierKernel for CameraIsp {
     fn gpu_values(&self, p: &[f64], g: &GpuCtx, out: &mut Vec<Node>) {
         let c = Plan::new(p, g.res_scale, g.burst_index);
         let passes = c.passes();
-        let sensor = c.k > 1 && kt_plugin_api::cpu::specialized();
+        // the sensor-grid form only with no stage output read (fx-graph-outputs D13, spec-engine's K1 on 03b557db): a
+        // read output's hold is a graph position, which the plan keeps at 1x, so the two never meet; were they to,
+        // the frame-grid form (t2310: the same bytes) keeps every `Out` and the View's kept stage on the frame's grid
+        let sensor = c.k > 1 && kt_plugin_api::cpu::specialized() && g.outputs == 0;
         let (sw, sh) = (g.w.div_ceil(c.k), g.h.div_ceil(c.k));
         // with defocus the unprocessing decodes 17 taps × 3 channels a pixel: its transfer is a table
         // of the 256 byte values made on the device by the same function first (per-sample-costs, row
@@ -1249,9 +1302,35 @@ impl BarrierKernel for CameraIsp {
             out.push(Node::PassAt { shader: CURVE_TABLE, inputs: [Slot::None; 3], u, f: [0.0; 8], w: 256, h: 1 });
             out.push(Node::Save(0));
         }
+        // the stage outputs a wire reads (D13): each an `Out` of the view pass after its stage, the line untouched
+        let line = c.line_passes();
+        let outs: Vec<(u8, usize, u32)> = (1..=STAGE_OUTPUTS.len() as u8)
+            .filter(|k| g.outputs & (1 << (k - 1)) != 0)
+            .map(|k| {
+                let (at, vf) = c.stage_out(k, &line);
+                (k, at, vf)
+            })
+            .collect();
+        // a View that cuts the line before a wired stage (D13.4): the passes go on to the farthest wired stage, the
+        // viewed one is kept and shown at the end, so the line is still the View's picture
+        let order = |p: usize| line.iter().position(|q| *q == p).unwrap_or(0);
+        let shown = c.view.and_then(|(last, vf)| {
+            let cut = line.iter().rposition(|p| *p <= last).unwrap_or(0);
+            let far = outs.iter().map(|o| order(o.1)).max()?;
+            (far > cut).then(|| {
+                let mut ps = line;
+                ps.truncate(far + 1);
+                (ps, line[cut], if vf == u32::MAX { fmt::RGB } else { vf })
+            })
+        });
+        let (passes, keep) = match shown {
+            Some((ps, at, vf)) => (ps, Some((at, vf))),
+            None => (passes, None),
+        };
+        let mut kept_sensor = false;
         let mut prev_sensor = false;
         for (i, &ps) in passes.iter().enumerate() {
-            let on_sensor = sensor && i + 1 < passes.len() && ps != pass::UNPROCESS;
+            let on_sensor = sensor && (i + 1 < passes.len() || keep.is_some()) && ps != pass::UNPROCESS;
             let fl = c.flags() | if prev_sensor { SENSOR_IN } else { 0 } | if on_sensor { SENSOR_OUT } else { 0 };
             let (mut u, f) = c.uniforms_fl(ps, fl);
             let first = if i == 0 { Slot::Src } else { Slot::Prev };
@@ -1266,6 +1345,19 @@ impl BarrierKernel for CameraIsp {
                 Node::Pass { shader: ps as u8, inputs, u, f }
             });
             prev_sensor = on_sensor;
+            let read = c.flags() | if on_sensor { SENSOR_IN } else { 0 };
+            if keep.is_some_and(|(at, _)| at == ps) {
+                out.push(Node::Save(1));
+                kept_sensor = on_sensor;
+            }
+            for &(k, _, vf) in outs.iter().filter(|o| o.1 == ps) {
+                let (u, f) = c.view_uniforms(read, vf);
+                out.push(Node::Out { out: k, shader: pass::VIEW as u8, inputs: [Slot::Prev, Slot::Src, Slot::None], u, f });
+            }
+        }
+        if let Some((_, vf)) = keep {
+            let (u, f) = c.view_uniforms(c.flags() | if kept_sensor { SENSOR_IN } else { 0 }, vf);
+            out.push(Node::Pass { shader: pass::VIEW as u8, inputs: [Slot::Saved(1), Slot::Src, Slot::None], u, f });
         }
     }
 }
