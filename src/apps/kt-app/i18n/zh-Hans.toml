@@ -2562,6 +2562,7 @@ why_read_branches = "分支中的时间效果需要一条从源开始的直线�
 why_mode = "此 Merge 模式属于另一条轨"
 why_output = "该效果没有这个输出"
 out_extra_hint = "{0}：从此输出拖出连线"
+out_extra_beside_hint = "{0}：从此输出拖出连线。读取它会在链旁再运行一次此效果，使画面保持不变：开销加倍"
 why_main = "主输入始终有连线：请拖到另一节点"
 why_out = "只有无人读取的节点才能成为输出"
 

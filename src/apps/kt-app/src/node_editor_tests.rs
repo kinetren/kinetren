@@ -2182,3 +2182,46 @@ fn t4607_bands_drawn_smaller_hold_while_the_window_shrinks() {
     assert!(worst.1 <= settled.1 + 0.5, "a frame of the drag showed the chips larger than they stood: {} → {}", settled.1, worst.1);
     assert!(worst.0 <= settled.0 + 0.5, "a frame of the drag showed the bands taller than they stood: {} → {}", settled.0, worst.0);
 }
+
+/// t4609 (fx-graph-outputs 4.3; spec-engine on de3ee950, 88f8acb0): an extra output's dot says, while hovered, when
+/// reading it runs its effect a second time — the plan's answer (made beside the line: a geometry window, a run, a K×
+/// stretch), never a guess by kind. A Vignette between two Geometry nodes: its mask's dot says so; a Greenscreen alone:
+/// its matte's dot names the output only.
+/// - **PATH** open an event's effects with a Vignette between two Geometry nodes → hover the Vignette's mask dot → the
+///   status line names the mask and says reading it runs the Vignette a second time, the picture kept → open an event
+///   with a Greenscreen alone → hover its matte dot → the status line names the matte and nothing more
+#[test]
+fn t4609_an_output_dot_says_when_reading_it_runs_the_effect_twice() {
+    crate::plugins::install();
+    let shown = |fx: Vec<FxInstance>| {
+        let mut h = crate::layout_tests::harness_lang_dt(crate::i18n::Lang::En, None);
+        {
+            let app = h.state_mut();
+            let mut p = app.model.project().clone();
+            p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+            let mut c = clip(1, ClipKind::Video, fx);
+            c.link_group = None;
+            p.clips.push(c);
+            p.validate().unwrap();
+            app.model = TimelineModel::new(p);
+            app.open_fx_editor(ClipId(1));
+        }
+        for _ in 0..3 {
+            h.step();
+        }
+        let dot = (0..8).find_map(|i| crate::widgets::field_probe::rect_of(&format!("fx.out.{i}.1"))).expect("no output dot");
+        h.hover_at(dot.center());
+        for _ in 0..3 {
+            h.step();
+        }
+        h.state().status_line_shown.0.clone()
+    };
+    let beside = tr(k::fx::graph::OUT_EXTRA_BESIDE_HINT);
+    let tail = beside.split_once("{0}").map_or(beside, |(_, t)| t).to_string();
+    let mask = crate::i18n::key_by_name("fxout.mask").map_or("", tr).to_string();
+    let vignette = shown(vec![FxInstance::geometry_at(0.05, -0.04, 1.3), FxInstance::plugin("vignette").unwrap(), FxInstance::geometry_zoom(1.15)]);
+    assert!(vignette.contains(&mask) && vignette.contains(&tail), "the mask's dot does not say it runs twice: {vignette}");
+    let key = shown(vec![FxInstance::plugin("greenscreen").unwrap()]);
+    assert!(!key.contains(&tail), "a lone key's matte dot says it runs twice: {key}");
+    assert!(!key.is_empty(), "scene guard: the matte dot says nothing");
+}

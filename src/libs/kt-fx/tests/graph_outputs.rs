@@ -92,3 +92,19 @@ fn t4307j_a_read_output_is_made_beside_its_window() {
     assert_eq!(before, ["run0..2@1"], "scene guard: no point-wise run");
     assert_eq!(after, ["hold1", "bar0@1", "bar1@1", "hold0:1", "load1", "run0..2@1", "merge2<0"], "the mask beside the run");
 }
+
+/// Test t4307r (fx-graph-outputs 4.3; spec-engine on 88f8acb0): the plan tells whether reading an output runs its
+/// effect a second time — one fact for both axes. A vignette in a geometry window (D12) and a camera behind a K×
+/// chain (D13.5) read beside the line: yes; a greenscreen alone, its output held right after its own barrier: no.
+#[test]
+fn t4307r_the_plan_says_when_an_output_is_read_beside() {
+    kt_plugins_builtin::install();
+    let vignette = FxInstance::plugin("vignette").unwrap();
+    let window = vec![FxInstance::geometry_at(0.05, -0.04, 1.3), vignette, FxInstance::geometry_zoom(1.15)];
+    assert!(kt_fx::plan::reads_beside(&window, &[], 1, 1), "the vignette's mask in a geometry window is not made beside");
+    let cam = FxInstance::plugin("camera_isp").unwrap();
+    let k2 = vec![FxInstance::plugin_with("event_grid", &[2.0, 2.0, 0.0]).unwrap(), cam, FxInstance::geometry_zoom(2.0)];
+    assert!(kt_fx::plan::reads_beside(&k2, &[], 1, 6), "the camera's luma behind a K× chain is not made beside");
+    let key = vec![FxInstance::plugin("greenscreen").unwrap()];
+    assert!(!kt_fx::plan::reads_beside(&key, &[], 0, 1), "a lone key's matte is said to run twice");
+}

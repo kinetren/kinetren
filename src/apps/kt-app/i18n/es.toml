@@ -2562,6 +2562,7 @@ why_read_branches = "Un efecto de tiempo en una rama necesita un camino recto de
 why_mode = "Este modo de Merge es del otro carril"
 why_output = "Ese efecto no tiene esa salida"
 out_extra_hint = "{0}: arrastre un cable desde esta salida"
+out_extra_beside_hint = "{0}: arrastre un cable desde esta salida. Leerla ejecuta el efecto una segunda vez junto a la cadena para no cambiar la imagen: cuesta el doble"
 why_main = "La entrada principal siempre tiene cable: suéltelo en otro nodo"
 why_out = "Solo puede ser salida un nodo que nadie lee"
 

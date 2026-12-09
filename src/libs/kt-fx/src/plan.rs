@@ -259,6 +259,8 @@ pub struct ChainPlan {
     /// The registers the ops use: the lowering's, and one more where an output is made beside its window
     /// (`outputs_beside`).
     pub regs: usize,
+    /// The slot whose read output is made beside the line (`outputs_beside`): its effect runs a second time.
+    pub beside: Option<usize>,
 }
 
 /// The END of the WINDOW of a geo run started at geo effect `i`: geo steps (no more than
@@ -697,6 +699,22 @@ pub fn plan_graph_in(
     }
 }
 
+/// Whether reading output `out` of slot `slot` runs its effect a second time (fx-graph-outputs 4.3, D12, D13.5): the
+/// plan with a reader of it appended makes it beside the line (a window, a run or a K× stretch its slot stands in).
+/// The effect graph asks this for an output's hint, on hover; the frame size is a reference one (the plan's choice of
+/// a side program does not follow the size but where the windows and stretches stand).
+pub fn reads_beside(fx: &[FxInstance], fx_in: &[kt_model::SlotInputs], slot: usize, out: u8) -> bool {
+    use kt_model::{FxIn, SlotInputs};
+    let mut fx2 = fx.to_vec();
+    let mut w = fx_in.to_vec();
+    w.resize(fx.len(), SlotInputs::default());
+    fx2.push(FxInstance::Merge { mode: kt_model::MergeMode::Blend(kt_model::BlendMode::Normal), mix: 0.0 });
+    w.push(SlotInputs { main: FxIn::Slot(fx.len().saturating_sub(1) as _), second: Some(FxIn::Out(slot as _, out)), ..Default::default() });
+    let g = lower(&fx2, &w);
+    let (rw, rh) = (1280, 720);
+    plan_graph_in(&fx2, g.as_ref(), &[], rw, rh, 1, rw, rh, 0.5, None, 0, &[], None).beside == Some(slot)
+}
+
 /// The chain position a slot op starts at.
 fn op_start(o: &PlanOp) -> Option<usize> {
     match o {
@@ -777,7 +795,7 @@ fn outputs_beside(fx: &[FxInstance], g: &Lowered, mut cut: ChainPlan, plan: impl
     ops.extend(outs.into_iter().map(|(reg, out)| PlanOp::Hold { reg, at: i, out }));
     ops.push(PlanOp::Load { reg: input, at: i });
     ops.extend(window);
-    ChainPlan { ops, ins: fused.ins, regs: g.regs + 1 }
+    ChainPlan { ops, ins: fused.ins, regs: g.regs + 1, beside: Some(k) }
 }
 
 /// `plan_graph_in` with every graph position a stop, the outputs made where their slots stand.
@@ -870,7 +888,7 @@ fn plan_graph_cut(
                 RawKind::Input { k, at } => ops.push(PlanOp::Input { k, at }),
             }
         }
-        return ChainPlan { ops, ins: graph.map(|g| g.ins.clone()).unwrap_or_default(), regs: graph.map_or(0, |g| g.regs) };
+        return ChainPlan { ops, ins: graph.map(|g| g.ins.clone()).unwrap_or_default(), regs: graph.map_or(0, |g| g.regs), beside: None };
     }
     let mut ops = Vec::with_capacity(raw.len());
     let (mut w, mut h) = (in_w, in_h);
@@ -958,7 +976,7 @@ fn plan_graph_cut(
             }
         }
     }
-    ChainPlan { ops, ins: graph.map(|g| g.ins.clone()).unwrap_or_default(), regs: graph.map_or(0, |g| g.regs) }
+    ChainPlan { ops, ins: graph.map(|g| g.ins.clone()).unwrap_or_default(), regs: graph.map_or(0, |g| g.regs), beside: None }
 }
 
 fn graph_op(st: &GraphStep, at: usize) -> PlanOp {

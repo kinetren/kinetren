@@ -2567,6 +2567,7 @@ why_read_branches = "A time effect in a branch needs a straight path from the so
 why_mode = "This Merge mode belongs to the other lane"
 why_output = "That effect gives no such output"
 out_extra_hint = "{0}: drag a wire out of this output"
+out_extra_beside_hint = "{0}: drag a wire out of this output. Reading it runs this effect a second time beside the chain, so the picture stays as it is: it costs twice"
 why_main = "The main input always has a wire: drop it on another node"
 why_out = "Only a node nothing reads can become the Output"
 
