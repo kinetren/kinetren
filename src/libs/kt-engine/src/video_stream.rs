@@ -967,6 +967,22 @@ pub(super) fn durable(clip: &VideoClip, st: &StreamStage, cache: &BurstCache) ->
     snapshot(clip, st, &|of| cache.idents(of)).iter().all(|(_, i)| i.is_some_and(|i| i.durable))
 }
 
+/// The stage's extra outputs a wire of the clip's chain reads (fx-graph-outputs D14): bit `k − 1` for output `k`.
+pub(super) fn wanted(fx_in: &[kt_model::SlotInputs], st: &StreamStage) -> u8 {
+    let mut bits = 0u8;
+    for i in 0..fx_in.len() {
+        for (node, _) in kt_model::fx_graph::reads_of(fx_in, i) {
+            if let kt_model::fx_graph::Node::Slot(j, out) = node
+                && j == st.slot
+                && out > 0
+            {
+                bits |= 1 << (out - 1);
+            }
+        }
+    }
+    bits
+}
+
 /// Run the stage for frame time `t`: the decoded picture fitted to `dq` (opaque) and its key;
 /// `(None, 0)` — a frame of the history is missing (starvation; the order asks for it), or, paced, the
 /// history lacks more positions than a composite computes: `short` then keeps the most positions a
@@ -984,7 +1000,8 @@ pub(super) fn run(
     dq: Quality,
     t: Tick,
     pts: Tick,
-) -> (Option<Arc<VideoFrame>>, u64, Option<Arc<crate::video_plan::HeldLayer>>) {
+    wanted: u8,
+) -> Ran {
     use kt_time::trace::{self, stream as so, Ev};
     let cs = ClipStream::new(clip, st, grid, quality, Some(cache), &|of| cache.idents(of));
     let cs = if view { cs.with_view(memo) } else { cs };
@@ -1003,7 +1020,7 @@ pub(super) fn run(
         // track's and the reel's stages) run over it at this moment (kkt-26.11.10b K5, found-defects 403)
         crate::video::note_stream_short(needs as u64);
         span.aux(so::SHORT);
-        return (None, 0, None);
+        return (None, 0, None, Vec::new());
     }
     span.aux(so::RENDERED);
     // left where the compute host made it, for an executor on that device (stream-picture-stays D3):
@@ -1013,29 +1030,35 @@ pub(super) fn run(
     {
         drop(span);
         let key = h.key;
-        return (None, key, Some(Arc::new(crate::video_plan::HeldLayer { out: h, pts })));
+        let extra = if wanted != 0 { k.render_outputs(&st.values, &cs, n, memo, wanted, true) } else { Vec::new() };
+        return (None, key, Some(Arc::new(crate::video_plan::HeldLayer { out: h, pts })), extra);
     }
     let mut buf = Vec::new();
     let Some(out) = k.render(&st.values, &cs, n, memo, &mut buf) else {
         span.aux(if cs.stopped().is_some() { so::STOPPED } else { so::SOURCE_MISSING });
         cs.trace_stop(n);
-        return (None, 0, None);
+        return (None, 0, None, Vec::new());
     };
     drop(span);
-    let n = (dq.width * dq.height * 4) as usize;
+    let bytes = (dq.width * dq.height * 4) as usize;
     // at the decode size the stage's picture IS the layer (stream-round-trips D5): `fit_into` there is
     // a copy, and the copy is skipped
-    let rgba = if out.w == dq.width && out.h == dq.height && buf.len() == n {
+    let rgba = if out.w == dq.width && out.h == dq.height && buf.len() == bytes {
         buf
     } else {
         let src = kt_fx::video::Frame { w: out.w, h: out.h, rgba: buf, has_alpha: false };
-        let mut rgba = vec![0u8; n];
+        let mut rgba = vec![0u8; bytes];
         kt_fx::video::fit_into(&src, dq.width, dq.height, &mut rgba);
         rgba
     };
     let frame = VideoFrame { pts, width: dq.width, height: dq.height, rgba: rgba.into_boxed_slice(), has_alpha: false };
-    (Some(Arc::new(frame)), out.key, None)
+    let extra = if wanted != 0 { k.render_outputs(&st.values, &cs, n, memo, wanted, false) } else { Vec::new() };
+    (Some(Arc::new(frame)), out.key, None, extra)
 }
+
+/// What a stage's run gives: its picture (bytes or held), its key, and the extra outputs a wire reads.
+pub(super) type Ran =
+    (Option<Arc<VideoFrame>>, u64, Option<Arc<crate::video_plan::HeldLayer>>, Vec<kt_plugin_api::stream::StreamExtra>);
 
 #[cfg(test)]
 mod tests {

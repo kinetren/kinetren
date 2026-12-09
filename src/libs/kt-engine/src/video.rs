@@ -2690,9 +2690,10 @@ fn layer_src<'a>(
             ctx.probe
                 .then(|| stream::key_only(clip, st, ctx.grid, quality, dq, (t, src_pts), cache))
                 .flatten()
-                .map(|(f, key)| (f, key, None))
+                .map(|(f, key)| (f, key, None, Vec::new()))
                 .unwrap_or_else(|| {
-                    stream::run(clip, st, ctx.grid, cache, ctx.stream_memo, ctx.stream_view, ctx.stream_pacing, quality, dq, t, src_pts)
+                    let wanted = stream::wanted(&clip.fx_in, st);
+                    stream::run(clip, st, ctx.grid, cache, ctx.stream_memo, ctx.stream_view, ctx.stream_pacing, quality, dq, t, src_pts, wanted)
                 }),
         ),
         _ => None,
@@ -2703,7 +2704,7 @@ fn layer_src<'a>(
     let drawn = clip.src_rev != 0;
     let (frame, content, leaf) = if clip.nest.is_some() {
         (None, 0, Leaf::default()) // the subtree's input is assembled below
-    } else if let Some((f, key, _)) = &streamed {
+    } else if let Some((f, key, _, _)) = &streamed {
         let durable = clip.stream.as_deref().is_some_and(|st| stream::durable(clip, st, cache));
         (f.clone(), *key, Leaf { key: *key, durable, drawn, stream: true })
     } else {
@@ -2817,10 +2818,17 @@ fn layer_src<'a>(
                 plan,
             }))
         }
-        None => match streamed.as_ref().and_then(|s| s.2.clone()) {
-            Some(h) => crate::video_plan::LayerInput::Held(h),
-            None => crate::video_plan::LayerInput::Frame(frame),
-        },
+        None => {
+            let base = match streamed.as_ref().and_then(|s| s.2.clone()) {
+                Some(h) => crate::video_plan::LayerInput::Held(h),
+                None => crate::video_plan::LayerInput::Frame(frame),
+            };
+            // the stage's extra outputs a wire reads ride beside its picture (fx-graph-outputs D14)
+            match streamed.as_ref().map(|s| s.3.clone()).filter(|e| !e.is_empty()) {
+                Some(extra) => crate::video_plan::LayerInput::Outputs(Box::new(base), Arc::new(extra)),
+                None => base,
+            }
+        }
     };
     // a wand reads the event's decoded picture as the plan holds it, shared (magic-wand-mask D3): named by the leaf
     // (the file's identity at this decode size), a blended frame by both leaves and the weight; a sub-composite's
@@ -2881,7 +2889,7 @@ fn layer_src<'a>(
         // the decoded stream's key joins the post-FX memo's: the same chain over another mosh is
         // another picture (the stream reads frames of OTHER events, which `fx_hash` does not see)
         fx_hash: match &streamed {
-            Some((_, key, _)) => kt_plugin_api::stream::mix(clip.fx_hash, *key),
+            Some((_, key, _, _)) => kt_plugin_api::stream::mix(clip.fx_hash, *key),
             None => clip.fx_hash,
         },
         event: clip.fx_hash,

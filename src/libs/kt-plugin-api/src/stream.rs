@@ -217,6 +217,33 @@ pub struct HeldStreamOut {
     pub key: u64,
 }
 
+/// An extra output of a stream stage (fx-graph-outputs D14): one picture a wire reads beside the stage's own, RGBA8
+/// `w`×`h` (the layer's size), keyed as [`StreamOut::key`] is.
+#[derive(Debug, Clone)]
+pub struct StreamExtra {
+    /// The output's number (1-based, the kind's `Decl::outputs`).
+    pub out: u8,
+    pub w: u32,
+    pub h: u32,
+    pub key: u64,
+    pub pic: ExtraPic,
+}
+
+/// Where an extra output's picture is.
+#[derive(Debug, Clone)]
+pub enum ExtraPic {
+    /// On the processor: `w * h * 4` bytes, rows packed.
+    Bytes(std::sync::Arc<Vec<u8>>),
+    /// On the compute host's device, as the held picture is (stream-picture-stays D3): RGBA8 rows of
+    /// [`extra_row_bytes`]`(w)` bytes each, so an executor on that device copies it into a texture as it is.
+    Held(crate::compute::Held),
+}
+
+/// The row stride of a held extra picture: `w * 4` rounded up to 256 bytes (a buffer-to-texture copy's alignment).
+pub fn extra_row_bytes(w: u32) -> u32 {
+    (w * 4).div_ceil(256) * 256
+}
+
 /// Three 8-bit planes (luma `pw` wide, chroma `pw / 2` wide, half the rows) to opaque RGBA cropped to
 /// `w`×`h`, chroma by nearest neighbour, in integer arithmetic (stream-round-trips D5): the one
 /// conversion a stream's picture takes, on the processor here and as the device pass in kt-gpu, so the
@@ -293,6 +320,21 @@ pub trait StreamKernel: Send + Sync {
     /// [`planes_to_rgba`] of the same planes.
     fn render_held(&self, _p: &[f64], _input: &dyn StreamInput, _n: i64, _memo: &StreamMemo) -> Option<HeldStreamOut> {
         None
+    }
+    /// The extra outputs a wire reads of frame `n` (fx-graph-outputs D14), asked right after `render` or `render_held`
+    /// of the same frame, for the bits of `wanted` (bit `k − 1` for output `k`). `held`: the frame was held, so each
+    /// picture may stay on the compute host's device too; otherwise bytes. Nothing is computed for an unread output.
+    /// Empty by default; an output it does not give is the executor's transparent black.
+    fn render_outputs(
+        &self,
+        _p: &[f64],
+        _input: &dyn StreamInput,
+        _n: i64,
+        _memo: &StreamMemo,
+        _wanted: u8,
+        _held: bool,
+    ) -> Vec<StreamExtra> {
+        Vec::new()
     }
 }
 

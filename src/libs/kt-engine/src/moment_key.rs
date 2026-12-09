@@ -126,7 +126,11 @@ fn put_src(h: &mut Xxh3, s: &LayerSrc<'_>) {
     put_cam3d(h, &s.cam3d);
     put_lead(h, &s.lead);
     h.update(&[s.blend_mode as u8]);
-    match &s.input {
+    // a stream stage's extra outputs (fx-graph-outputs D14) are NOT keyed here: what decides them is already in the
+    // key, the stage's frame key (the leaf's) and the wiring that asks them (the chain's hash). A probe plan carries
+    // no extras, so keying them would make the probe's key and the built plan's differ for a wired stream: a kept
+    // moment never found, the strips never bright, the render-ahead made again (spec-engine's Q1 on f94e1bc5)
+    match s.input.base() {
         // named by its leaf: neither its presence nor its size says more
         LayerInput::Frame(_) | LayerInput::Held(_) if s.leaf.key != 0 => h.update(&[1u8]),
         LayerInput::Frame(None) => h.update(&[0u8]),
@@ -154,6 +158,7 @@ fn put_src(h: &mut Xxh3, s: &LayerSrc<'_>) {
             h.update(&n.inner_t.0.to_le_bytes());
             put_plan(h, &n.plan);
         }
+        LayerInput::Outputs(..) => {}
     }
 }
 

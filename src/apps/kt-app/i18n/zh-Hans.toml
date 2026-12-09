@@ -2754,6 +2754,7 @@ not_picture = "{0} 没有可读取的画面"
 not_sound = "{0} 没有可读取的声音"
 
 [fxout]
+vectors = "运动矢量（已应用）"
 scene = "场景光"
 sensor = "传感器势阱（光电子）"
 readout = "读出（ADC 码值）"

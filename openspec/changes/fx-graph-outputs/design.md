@@ -124,7 +124,8 @@ the View row:
    the luma read is the unread frame byte for byte (t4307k2).
    - **The cost.** A camera with a stage read behind a K× chain runs twice a frame: at K 1 beside the line, at K 2 in
      it. Camera ISP is one of the heavy effects (`kt-cli showcase --heavy`). Reading an output where the plans do not
-     part costs nothing more. Saying this cost on the output's dot needs the plan's K in the effect graph: task 4.3.
+     part costs nothing more. The same second run stands wherever `outputs_beside` makes an output beside (a window, a run too); saying it on
+     the output's dot needs the plan to tell the effect graph that fact: task 4.3.
    - The executor gives the extra outputs only to the op its hold follows, keyed by the op's place in the plan, not by
      the slot, because the slot stands twice.
    - The camera's graph asked at K > 1 with an output takes the frame-grid form: no pass on the sensor grid, the same
@@ -184,8 +185,25 @@ frame.
    - `preheld: Vec<(reg, out)>` lives in both places, as `ins` does (spec-engine's (b)). `Lowered` computes it, since
      the registers are given out there: `lower` treats `Slot(stream, out)` as a value held at the head. `ChainPlan`
      carries it out to the executor, which fills those registers from the stage's extra frames before the ops run.
-   - kt-engine's `video_stream::run` returns the extra frames beside the main one, and the composite hands them to
-     the executor as it hands a read's frame (D2's `input_wh` path).
+   - **The route, as the code stands** (mapped 2026-12-09). Frames move between steps as TEXTURES; a read is a whole
+     layer encoded first; the stream's picture already travels as a `compute::Held` buffer on the compute host
+     (`HeldStreamOut` → `LayerInput::Held(HeldLayer)` → kt-gpu `held_src`/`convert_held`, a fullscreen pass over the
+     buffers when the compute host shares the preview's device, `held_frame`'s readback when it does not). The
+     vectors take the same road:
+     - the kernel: `StreamKernel::render_held` hands, beside the three planes, `outputs: Vec<(u8, Held, w, h)>` for
+       the bits it is asked (`render_outputs(.., wanted)` on the processor path, bytes);
+     - kt-engine: `HeldLayer` and the frame path carry `extra: Vec<(u8, HeldPicture)>`, keyed into the layer's
+       content key with the bits read;
+     - kt-gpu: each extra is turned into a texture by one pass (a buffer of RGBA8 rows, the same arena as
+       `convert_held`) and stands in its `preheld` register before the ops; not shared, `held_frame`'s fallback
+       reads it back as it does the main picture (the same cost class, and the case where the main picture is read
+       back anyway);
+     - no compute host: Datamosh passes the source through and moves nothing, so its vectors picture is exact zero
+       everywhere (128, 128, 0), which says so.
+   - **The memo.** A frame served from the memo is not walked again, so the vectors picture of a shown frame is kept
+     with it (its own memo key: the frame's, the bits read), as `walk.rs` keeps the shown picture held
+     (`hold && k == n`). It counts in the same bound and the same memory account as the held picture, so a wire never
+     grows the memo past its limit (spec-engine on 6ebccac0).
    - The line is the unwired one byte for byte: the main frame is untouched.
 5. **Determinism and cost.** The vectors are integers from the walk that already makes the picture, so the same
    bytes run to run (invariant 11, exact). An unread output costs no readback and no picture.

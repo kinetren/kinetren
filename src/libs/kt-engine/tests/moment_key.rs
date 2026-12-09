@@ -668,3 +668,55 @@ fn t4183_a_kinds_salt_follows_its_source_and_its_references() {
     assert_ne!(own(&moved, "phaser"), own(&refs, "phaser"), "a re-store did not move the kind");
     assert_eq!(own(&moved, "gain"), own(&refs, "gain"), "a re-store moved another kind");
 }
+
+/// t4307p (fx-graph-outputs D14, spec-engine's Q1 on f94e1bc5): a Datamosh event whose vectors a wire reads has ONE
+/// key per moment, whether the plan is the probe's (no stage run, no extra outputs) or the built one (the stage run,
+/// its outputs beside its picture): a kept moment of it is found, its strips go bright, the render-ahead does not make
+/// it again. The wiring is in the key: the same scene unwired keys apart.
+#[test]
+fn t4307p_a_wired_stream_s_probe_and_built_keys_agree() {
+    let Some(exec) = gpu() else { return };
+    let scene = |wired: bool| {
+        let mut p = project();
+        p.media.push(MediaRef::new(MediaId(2), "synth:ramp"));
+        let mut mosh = FxInstance::plugin("datamosh").expect("datamosh");
+        for (name, v) in [("lines", 0.0), ("before", 0.0), ("mosh", 1.0), ("gop", 12.0), ("sharp", 0.0)] {
+            assert!(mosh.set_param(name, v), "{name}");
+        }
+        let mut moshed = clip(2, 0, 2);
+        moshed.fx = vec![mosh, FxInstance::Merge { mode: MergeMode::Blend(BlendMode::Normal), mix: 0.0 }];
+        if wired {
+            moshed.fx_in = vec![SlotInputs::default(), SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Out(0, 1)), ..Default::default() }];
+        }
+        p.clips = vec![moshed].into();
+        p.normalize();
+        p.validate().unwrap();
+        p
+    };
+    let mut keys = Vec::new();
+    for wired in [true, false] {
+        let p = scene(wired);
+        let mut srcs = sources(&p);
+        let cache = Arc::new(kt_cache::BurstCache::new(kt_cache::CacheConfig { max_audio_bytes: 1, max_video_bytes: 8 << 20 }));
+        adopt(&cache, &srcs);
+        let video = renderer(&p, &srcs, &cache);
+        for k in [2i64, 4, 7] {
+            let t = Tick(k * STEP);
+            while video.layers_at(t, Q).iter().any(|(m, pts, dq)| !cache.contains_video(source_id(*m), Some(*dq), video_cache_idx(*pts))) {
+                decode(&video, &cache, &mut srcs, t);
+                let _ = video.frame_plan(&cache, t, Q);
+            }
+            let full = video.frame_plan(&cache, t, Q);
+            assert!(!full.starved(), "scene guard: the moment at {k} is whole");
+            let built = exec.present_key(&full);
+            drop(full);
+            let probe = exec.present_key(&video.probe_plan(&cache, t, Q));
+            assert_eq!(probe, built, "wired {wired}, moment {k}: the probe's key is not the built plan's");
+            keys.push((wired, k, built));
+        }
+    }
+    for k in [2i64, 4, 7] {
+        let of = |w: bool| keys.iter().find(|x| x.0 == w && x.1 == k).map(|x| x.2);
+        assert_ne!(of(true), of(false), "scene guard: the wiring is not in the key at {k}");
+    }
+}
