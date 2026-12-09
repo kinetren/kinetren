@@ -65,6 +65,125 @@ its 6-point grab by that, and the EQ graph's points took the same fix (t4308e, l
 
 `Slot(n, out)` with `out != 0`, and the new kinds' ids, by content; a file without them is the same text.
 
+## D13. `camera_isp`'s stages as outputs (DESIGN, for spec-engine; 3.2a)
+
+What is there (plugins/fx-video-camera `lib.rs`): `gpu_values` builds `Plan::new` and emits one pass per stage:
+- UNPROCESS (scene, linear, packed);
+- OPTICS and PIXEL (the well, 16-bit, on the sensor grid);
+- READOUT (ADC numbers);
+- RAW_FRONT, RAW_NR, RAW_CORRECT (normalised raw);
+- DEMOSAIC and LENS_CORRECT (RGB8);
+- YUV, then CHROMA (Y'CbCr, decoded back).
+
+The View row (`view`) does two things. It cuts the line after the viewed stage and appends the VIEW pass
+(`s11_view.wgsl`), which turns that stage's format into an RGBA picture. For luma and chroma it also turns YUV on
+upstream (`luma_view` forces `yuv` and drops CHROMA).
+
+**The rule from D12 holds here too: reading an output never changes the line.** A stage output is therefore not
+the View row:
+
+1. **The outputs.** Seven declared outputs, under `MAX_OUTPUTS` = 8, each a stage a person names in the View list:
+   - "scene" after UNPROCESS;
+   - "sensor" after PIXEL (the well, before the ADC);
+   - "readout" after READOUT;
+   - "raw" after RAW_CORRECT (linear, white-balanced);
+   - "demosaic" after DEMOSAIC;
+   - "luma" and "chroma": Y'CbCr as the YUV pass writes it, BEFORE CHROMA's subsampling. A luma or chroma View
+     turns CHROMA off, so this is the View list's "luma" and "chroma" point. The 4:2:0 loss, if a person wants it as
+     a signal, is an eighth output after CHROMA, not one of these (spec-engine's E2 on d31005ea).
+
+   The other View stages stay preview-only. Their pictures differ from a neighbour's only by a filter the person
+   sees in the form.
+2. **The mechanism is the existing one.** After the stage's pass, with the output's bit in `GpuCtx.outputs`, the
+   graph adds `Node::Out { out, shader: VIEW, inputs: [Prev, Src, None], u }`. Its `u` is the View pass's for that
+   stage: the format and the sensor-grid flag (`uniforms_fl`'s default arm). `Out` renders at the frame size and
+   leaves `Prev` as it was, so the line is the unwired one byte for byte. With nothing wired the graph is today's,
+   and the stored-frame cycles (t1052, t329) see no change. That is unlike D12: the kind is already a barrier.
+
+   A bypassed stage's output is its input, as the View shows it.
+3. **Luma and chroma without YUV in the line.** With the `yuv` row on, the outputs are `Out`s after YUV,
+   reading the true Y'CbCr. With it off, the line must not get YUV, so the `Out` is a new view format
+   `LUMA_OF_RGB` / `CHROMA_OF_RGB`. It is s11 applying the YUV pass's own matrix and offset (the `matrix` row) to the
+   LAST RGB pass the line's run makes. That is P4, not LENS_CORRECT, whenever P4 runs for another reason: luma
+   noise reduction, chroma amount, sharpen, false-colour suppression, purple fringing (`Plan::new`, spec-engine's E1).
+   The two forms agree within one code value; YUV's rounding is the only difference.
+4. **The View row with an output wired.** The View row truncates the line after its stage, so an output of a
+   later stage would have no pass to follow. Rule:
+   - with any output wired, the passes run to the furthest of the viewed stage and the wired stages;
+   - the viewed stage is kept by `Save(n)` at its place;
+   - the VIEW pass at the end reads `Saved(n)` instead of `Prev`, so the line is still the View's picture.
+
+   With nothing wired the truncation is today's.
+5. **The paired sound** (`camera_isp_sound`, the mic) is untouched: the outputs are the picture's stages, and the
+   device state they come from is the picture's own run.
+
+Tests (3.2a):
+- t4307k: each stage output equals the line with the View row on that stage, byte for byte (the same s11 pass over
+  the same stage). The line with outputs wired equals the unwired line byte for byte, View on Output and View on an
+  earlier stage alike.
+- t4307l: luma and chroma with the `yuv` row off equal those with it on within one code value, also with sharpen
+  and the noise reduction on (P4 runs for them, E1).
+
+## D14. `datamosh`'s vectors as an output (DESIGN, for spec-engine; 3.2b)
+
+What is there: Datamosh is a stream stage (`StreamKernel`, kt-plugin-api `stream.rs`). It runs on the CPU in the
+plan's common code, once per frame, walks its history from the GOP anchor, and hands ONE picture: `render` (bytes)
+or `render_held` (three planes on the device), the layer's pre-FX frame. The executors' plan treats the slot as
+transparent (kt-fx `plan.rs`), and outputs are lowered only through `PlanOp::Barrier`.
+
+The motion field exists: integer-pel vectors, one per `block` (16 or 8) on the coded grid (`Packet.mv`, on the
+device `DevClean.mv`). The decoder applies them after the mosh's transform, swap, loss or the second source
+(`mosh::inter_packet`, `walk.rs`). No picture of the field exists. Nothing in the stream contract can hand a second
+frame.
+
+1. **Which vectors.** The ones the broken decoder APPLIES at that frame, because the picture moves by those, not
+   the encoder's clean ones. Intra blocks have no vector.
+2. **The picture.** Each block is an area of the layer's size, block edges kept (nearest, never bilinear: a
+   blurred edge is a vector that does not exist). The vector and its block are taken as the carrier takes them
+   (`codec.rs` 515–545, spec-engine's E3): `carry_scale(v, vis, codec)` on the luma plane, and the block map
+   x·codec/(vis·bs). So the output is what moved the picture; with the history at the preview's size it matches the
+   export to one codec pel.
+   - R = 128 + dx and G = 128 + dy, in the LAYER's pels, clamped to ±127. A = 255.
+   - B says what R and G are: 255 an intra block (no vector), 128 an inter block whose vector was clamped, 0 an exact
+     vector. The range with no clamp is search · |mv_scale| · vis/codec ≤ 127. The clamp does happen: search up to
+     64 and `mv_scale` up to ×16 reach past it.
+   - A displacement node (F-CMP-006's source pin) reads R and G back exactly where B = 0: integers, no rounding.
+   - The output's kind is Picture.
+3. **The contract.** Add to `StreamKernel`:
+
+   ```rust
+   fn outputs(&self, p: &[f64], n: i64, memo: &StreamMemo, wanted: u8) -> Vec<(u8, StreamOut, Vec<u8>)>
+   ```
+
+   - The default is empty.
+   - It is called after `render` for the same frame, with the output bits a wire reads. Nothing is computed for
+     an unread output.
+   - No readback (spec-engine's E4). On the device path a small compute pass draws the block picture from
+     `DevClean.mv`, with the same `carry_scale`, straight into the preheld register. A readback would make every
+     played frame wait on the device, then upload again what was already there. The CPU path (no compute host)
+     writes the bytes.
+4. **The plan.** The stream stage stands at the trunk's head, so its extra frames exist before the first op.
+   - `preheld: Vec<(reg, out)>` lives in both places, as `ins` does (spec-engine's (b)). `Lowered` computes it, since
+     the registers are given out there: `lower` treats `Slot(stream, out)` as a value held at the head. `ChainPlan`
+     carries it out to the executor, which fills those registers from the stage's extra frames before the ops run.
+   - kt-engine's `video_stream::run` returns the extra frames beside the main one, and the composite hands them to
+     the executor as it hands a read's frame (D2's `input_wh` path).
+   - The line is the unwired one byte for byte: the main frame is untouched.
+5. **Determinism and cost.** The vectors are integers from the walk that already makes the picture, so the same
+   bytes run to run (invariant 11, exact). An unread output costs no readback and no picture.
+6. **The paired sound** (`datamosh_sound`) recompiles the picture's schedule; it shares no vectors and is
+   untouched.
+
+Tests (3.2b):
+- t4307m: a synthetic pan by (+4, −2) pels through Datamosh at default settings. Every inter block's vector reads
+  (+4, −2) (128+4, 128−2) with B = 0, and intra blocks have B = 255. A second scene pans by (+8, 0) under `mv_scale` 16 with the history at the layer's size: 8 · 16 = 128 layer pels,
+  past 127, so its inter blocks are clamped to 127 and have B = 128 (spec-engine on 240de1b6: (+4, −2) × 16 is
+  (64, −32), inside the range). With the vectors unwired no compute pass runs and the line's bytes are the same.
+- t4307n: wired into a Merge at mix 0, the frame is the unwired chain's byte for byte.
+
+Settled with spec-engine (review db861a5b): (a) 8 bits with the clamp flagged in B; (b) `preheld` in `Lowered` and
+`ChainPlan`, as `ins`.
+
 ## Rejected
 
 - **A "multiband compressor" kind** — the owner's line is about the BUILD of effects: a crossover with outputs makes any
