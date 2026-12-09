@@ -501,11 +501,41 @@ fn t2683_the_curve_table_is_the_per_tap_forms_bytes() {
     assert!(differ.is_empty(), "the curve table moved bytes: {differ:#?}");
 }
 
-/// t4307k2 (fx-graph-outputs D13, spec-engine's K1 on 03b557db): a camera whose stage output a wire reads is planned
-/// at K 1, behind the same K× chain that puts it at K 2 unread (its output's hold is a graph position, at 1×); and its
-/// graph asked at K 2 with an output takes the frame-grid form, no pass on the sensor grid.
+/// One frame through the GPU with the chain's wiring `fx_in`.
+fn gpu_bytes_wired(engine: &kt_gpu::GpuFxEngine, id: u64, fx: &[FxInstance], fx_in: &[kt_model::SlotInputs], fr: &Arc<VideoFrame>) -> Vec<u8> {
+    let (w, h) = (fr.width, fr.height);
+    let src = LayerSrc {
+        source: SourceId(id),
+        cache_idx: 0,
+        content: id,
+        leaf: Default::default(),
+        src_scale: 1,
+        input: kt_engine::video_plan::LayerInput::Frame(Some(fr.clone())),
+        fx: kt_engine::LayerChain::Borrowed(fx),
+        fx_hash: id,
+        u: 0.5,
+        cam3d: None,
+        blend: None,
+        blend_mode: kt_model::BlendMode::Normal,
+        lead: None,
+        masks: Vec::new(),
+        fx_in,
+        reads: Vec::new(),
+    };
+    let p = FramePlan { t: Tick(90_000), out_w: w, out_h: h, layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }] };
+    let mut out = Vec::new();
+    engine.execute_measured(&p, &mut out).expect("GPU execute");
+    out
+}
+
+/// t4307k2 (fx-graph-outputs D13.5, spec-engine's K1 and K3 on 03b557db, 03af1554): reading a camera's stage output
+/// behind a K× chain changes nothing in the line. The line keeps the camera at K 2, as unread, and the output is made
+/// beside it by a side program at the K the slot has where the output is held (1): the plan stands the camera twice,
+/// the side one followed by the luma's hold. The frame with the luma read at mix 0 is the unread frame byte for byte.
+/// The camera's graph asked at K 2 with an output takes the frame-grid form, no pass on the sensor grid.
 #[test]
-fn t4307k2_a_read_stage_output_keeps_the_camera_at_k1() {
+fn t4307k2_a_read_stage_output_leaves_the_camera_s_k() {
+    let _one = lock();
     kt_plugins_builtin::install();
     let cam = FxInstance::plugin("camera_isp").expect("camera_isp");
     let (fx, got) = at_k(&cam, 2, W, H);
@@ -520,11 +550,15 @@ fn t4307k2_a_read_stage_output_keeps_the_camera_at_k1() {
     ];
     let g = kt_fx::plan::lower(&wired, &fx_in);
     let plan = kt_fx::plan::plan_graph_in(&wired, g.as_ref(), &[], W, H, 1, W, H, 0.5, None, 90_000, &[], None);
-    let k = plan.ops.iter().find_map(|op| match op {
-        kt_fx::plan::PlanOp::Barrier { idx: 1, res_scale } => Some(*res_scale),
-        _ => None,
-    });
-    assert_eq!(k, Some(1), "the camera with its luma read is not at K 1");
+    let ks: Vec<u32> = plan
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            kt_fx::plan::PlanOp::Barrier { idx: 1, res_scale } => Some(*res_scale),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ks, vec![1, 2], "the camera is not made beside at K 1 and kept at K 2 in the line: {ks:?}");
     let reg = kt_plugin_api::installed().expect("installed");
     let kind = reg.get(kt_plugin_api::Family::Fx, "camera_isp").expect("camera_isp");
     let defaults = kt_plugin_api::ParamValues::defaults(&kind.manifest().passport).0;
@@ -533,4 +567,11 @@ fn t4307k2_a_read_stage_output_keeps_the_camera_at_k1() {
     kind.barrier().expect("a barrier").gpu_values(&defaults, &gx, &mut nodes);
     assert!(!nodes.iter().any(|n| matches!(n, kt_plugin_api::barrier::Node::PassAt { w, .. } if *w != 256)), "a pass on the sensor grid with an output read: {nodes:?}");
     assert!(nodes.iter().any(|n| matches!(n, kt_plugin_api::barrier::Node::Out { out: 6, .. })), "no luma output");
+    // the frame: the line with the luma read is the unread line, byte for byte
+    let Some(engine) = test_engine() else { return };
+    let fr = frame(false);
+    let unread = gpu_bytes(&engine, 141_001, &fx, &fr);
+    let read = gpu_bytes_wired(&engine, 141_002, &wired, &fx_in, &fr);
+    let n = unread.iter().zip(&read).filter(|(a, b)| a != b).count();
+    assert_eq!(n, 0, "reading the luma changed the camera's line behind the K× chain: {n} bytes");
 }

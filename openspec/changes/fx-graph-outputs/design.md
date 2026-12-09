@@ -116,11 +116,21 @@ the View row:
    - the VIEW pass at the end reads `Saved(n)` instead of `Prev`, so the line is still the View's picture.
 
    With nothing wired the truncation is today's.
-5. **K and the sensor grid** (spec-engine's K1 on 03b557db). A read output's hold is a graph position, and the plan
-   keeps graph positions at 1×. So a camera whose stage is read is planned at K 1 even behind a K× chain (t4307k2).
-   Its graph asked at K > 1 with an output takes the frame-grid form: no pass on the sensor grid, every `Out` and the
-   View's kept stage on the frame's grid, the same bytes (t2310). A View with no format of its own (demosaic, lens
-   correction) with a later stage read is kept and shown through the RGB copy, its line byte for byte (t4307k).
+5. **K and the sensor grid** (spec-engine's K1, K3 on 03b557db and 03af1554; found-defects 945). A read output's
+   hold is a graph position, and the plan keeps graph positions at 1×. In the cut plan, a camera behind a K× chain
+   therefore fell from K 2 to K 1 as soon as its luma was read: a different line, which is D12's defect again. The line
+   now keeps K 2 and the output is made beside it (`plan::outputs_beside`, generalised from D12's windows to every slot
+   whose read output changes the plan before its op), at the K the slot has where the output is held. The frame with
+   the luma read is the unread frame byte for byte (t4307k2).
+   - **The cost.** A camera with a stage read behind a K× chain runs twice a frame: at K 1 beside the line, at K 2 in
+     it. Camera ISP is one of the heavy effects (`kt-cli showcase --heavy`). Reading an output where the plans do not
+     part costs nothing more. Saying this cost on the output's dot needs the plan's K in the effect graph: task 4.3.
+   - The executor gives the extra outputs only to the op its hold follows, keyed by the op's place in the plan, not by
+     the slot, because the slot stands twice.
+   - The camera's graph asked at K > 1 with an output takes the frame-grid form: no pass on the sensor grid, the same
+     bytes (t2310).
+   - A View with no format of its own (demosaic, lens correction) with a later stage read is kept and shown through
+     the RGB copy, its line byte for byte (t4307k).
 6. **The paired sound** (`camera_isp_sound`, the mic) is untouched: the outputs are the picture's stages, and the
    device state they come from is the picture's own run.
 
@@ -376,7 +386,8 @@ new barrier takes the next kind's frame (938). The same holds for any tap kind t
   first form cut the window round the wired slot, so the picture was resampled twice. Inside the frame that stayed
   within `FrameTol::BILINEAR`. A shrunk picture's own edge in the frame moved: at 64×36, geometry 0.8 → wired
   vignette → geometry 1.15, |Δ| up to 109 along the 1–2 px alpha edge, 5.8 % of the pixels above 2.
-  Now the plan makes the output BESIDE the window (`plan::outputs_beside`):
+  Now the plan makes the output BESIDE the window (`plan::outputs_beside`; since D13.5 any slot whose read output
+  changes the plan before its op, a K× stretch included):
   - The window and the point-wise run stay the unwired chain's.
   - A side program in front of the window makes the output. It holds the window's input in one more register
     (`ChainPlan::regs`), then runs the cut plan's own ops from the window's start through the slot's barrier.
