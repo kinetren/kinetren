@@ -232,12 +232,17 @@ new barrier takes the next kind's frame (938). The same holds for any tap kind t
   window the barrier's line is the tap's byte for byte (t4307h). Inside one, a wired slot runs as its own pass, so
   the window it fused into is split in two and the picture is resampled twice where the fused window resampled once.
   The frame then differs from the unwired chain's, but stays within `FrameTol::BILINEAR` (t4307i: geometry → wired
-  vignette → geometry, both zooms cropping, the frames unequal). kt-gpu's barrier arm is what splits the window:
-  t4307i stays the same with the `Lowered::cuts` line taken out.
+  vignette → geometry, both zooms cropping, the frames unequal). The plan owns the split
+  (invariant 7, spec-engine on 8092a75e). The output's hold after the slot cuts behind it; `Lowered::cuts` cuts in
+  front of it. Without that second cut, a point-wise run in front takes the slot in as its tap, and the plan holds a
+  mask that nothing makes (t4307j, red without the line). kt-gpu's barrier arm only carries out what the plan
+  decided.
   **Not within the class: a picture's own edge inside the frame.** Measured at 64×36: geometry at 0.8 → wired vignette
   → geometry at 1.15. The shrunk picture's alpha edge is resampled twice, |Δ| up to 109 along a line 1–2 px wide,
   5.8 % of the pixels above 2. Any barrier between two geometry nodes does the same, and the fusion of geometry
-  series exists to avoid it (R.44). Wiring the mask is what puts the barrier there.
+  series exists to avoid it (R.44). Wiring the mask is what puts the barrier there. The rule that reading an output
+  does not change the picture decides it (the orchestrator, 2026-12-09): found-defects 941, fixed by (b), the mask as a
+  pass of its own beside the uncut window (task 3.3); until then this exception stands.
 - **The rule for every future output on a tap kind**: this form, never a barrier that runs always.
 
 The options weighed:
