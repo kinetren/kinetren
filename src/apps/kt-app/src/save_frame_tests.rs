@@ -388,6 +388,7 @@ fn t4359b_a_running_save_is_seen_and_can_be_stopped() {
 /// t4392b (save-frame D13, spec-features' C2 on 3ca60b6f): an automatic update that fails is tried once for its moment:
 /// the card says why, and the rest does not render it again and again until the moment changes or the person asks.
 #[test]
+#[cfg(unix)] // the folder is made unwritable by its mode bits
 fn t4392b_a_failed_automatic_update_is_not_retried_at_rest() {
     let mut h = scene();
     let dir = temp("t4392b");
