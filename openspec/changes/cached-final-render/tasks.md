@@ -25,7 +25,11 @@
       `GopWriter`, a GOP that cannot be indexed is written as given and names itself in `OpenReport.gops_off`; `avc3`/`hev1`
       in MP4/MOV; the muxer's half checked on libx264 by `tests/gop_mux.rs`. `open_encoder` taken out moves to 3.1, its
       first user: the reopen after a copied GOP)
-- [ ] 2.2 `gop_plan` (kt-engine `cached_render.rs`), the fingerprint; t3322, t3323, t3325, t3326, t3324
+- [x] 2.2 `gop_plan` (kt-engine `cached_render.rs`), the fingerprint; t3322, t3323, t3325, t3326, t3324
+      (done: `ExportOptions.cached` plans before the open, on the export's own sources and names; the shape carries the
+      event (`fx_hash`), or a cut between two events of one source and one chain started no GOP; the fingerprint's words
+      are pinned names (`FingerprintName`, review H1), the export adds the device class, the composite path's version and
+      `cached=1`; a `cached_plan` job span)
 - [ ] 2.3 `Tenant::Render`, `renders/`; the reader of a table and of SEIs; the strip; t3870, t4141; commit
 
 ## 3. The copy
@@ -37,6 +41,7 @@
 
 - [ ] 4.1 the section, the strip, the summary, "Remove the render index"; i18n ×5; reach, layout, font tests; live `cached_render` (a screenshot per step); t3332, t3334, t3871
 - [ ] 4.2 `kt-cli export --cached [--look]`, `strip-index`; t3333; `trace … export` prints the spans
+      (begun: `kt-cli export --cached` exists, for 2.2's measurement of the plan; `--look`, `strip-index`, t3333 and the spans' print are left)
 - [ ] 4.3 What's new ("a second render of a project copies what did not change"); F-EXP-003; registry X1, U5; the idle check with the section open; commit
 
 ## 5. The draft

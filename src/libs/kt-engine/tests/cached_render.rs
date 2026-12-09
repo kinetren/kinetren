@@ -413,9 +413,10 @@ fn t4139_a_shot_that_moved_keeps_its_key() {
         let t = SEC + f * FRAME;
         assert_ne!(key(&va, &ca, t - trim), key(&vb, &cb, t), "frame {f} under grain kept its key");
     }
-    // the shape is the same at the same frames, and differs at a cut
-    assert_eq!(shape(&va.probe_plan(&ca, Tick(0), Q)), shape(&vb.probe_plan(&cb, Tick(0), Q)));
-    assert_ne!(shape(&vb.probe_plan(&cb, Tick(0), Q)), shape(&vb.probe_plan(&cb, Tick(SEC), Q)), "a cut changes the shape");
+    // the shape holds inside a shot and changes at a cut, of the same source and plugins too
+    let sh = |t: i64| shape(&vb.probe_plan(&cb, Tick(t), Q));
+    assert_eq!(sh(0), sh(10 * FRAME), "inside a shot");
+    assert_ne!(sh(2 * SEC - FRAME), sh(2 * SEC), "a cut changes the shape");
 
     // the same bytes at the new place
     let Some(exec) = gpu() else { return };
@@ -431,4 +432,269 @@ fn t4139_a_shot_that_moved_keeps_its_key() {
         let moved = if t >= SEC { t - trim } else { t };
         assert_eq!(bytes(&va, &ca, &mut sa, moved), bytes(&vb, &cb, &mut sb, t), "the picture at {t} and its new place");
     }
+}
+
+// ---- the file (stage 2.2): an export with the cached render on ----
+
+use kt_engine::export::ExportOptions;
+use kt_media::muxer::format::{Container, VideoCodec};
+use kt_media::muxer::gop::{self, read_index};
+use kt_media::muxer::nal;
+
+/// A project of `cuts.len()` shots of colour-graded footage at 30 fps, each starting where the one before ends.
+fn edit_of(cuts: &[(i64, f64)]) -> Project {
+    let mut p = Project::new(ProjectSettings {
+        fps: 30,
+        width: 160,
+        height: 90,
+        sample_rate: 48000,
+        pitch_engine: Default::default(),
+        default_shape: Default::default(),
+        conform: Default::default(),
+        settings_explicit: false,
+    });
+    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+    let mut at = 0;
+    for (i, (len, warmth)) in cuts.iter().enumerate() {
+        let mut c = ev(i as u64 + 1, 0, at, *len, 1);
+        c.source_in = Tick(i as i64 * 2 * SEC);
+        c.fx = vec![plugin("color_grade", &[("brightness", *warmth)])];
+        p.clips.push(c);
+        at += len;
+    }
+    p.normalize();
+    p.validate().expect("the edit is valid");
+    p
+}
+
+fn file_sources(p: &Project) -> Vec<(MediaId, Box<dyn MediaSource>)> {
+    p.media.iter().filter_map(|m| Some((m.id, kt_media::factory::open_pseudo(&m.path)?.ok()?))).collect()
+}
+
+fn form(container: Container, video: VideoCodec) -> kt_media::muxer::OutputFormat {
+    kt_media::muxer::OutputFormat { container, video, audio: kt_media::muxer::format::AudioCodec::None, ..Default::default() }
+}
+
+/// Export `p` to `out`; `None` when this machine has no device or no FFmpeg (the test skips).
+fn export(p: &Project, out: &std::path::Path, opts: &ExportOptions) -> Option<kt_engine::export::ExportStats> {
+    if kt_media::ffmpeg::backend_info().is_none() || kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return None;
+    }
+    let r = kt_engine::export_mp4_with_backends(
+        p,
+        Vec::new(),
+        file_sources(p),
+        &out.to_string_lossy(),
+        None,
+        opts,
+        &kt_gpu::testkit::backends(),
+        &Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        &Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        |_| {},
+    );
+    Some(r.unwrap_or_else(|e| panic!("export of {}: {e}", out.display())))
+}
+
+fn cached(container: Container, video: VideoCodec) -> ExportOptions {
+    ExportOptions { cached: true, force_encoder: Some(if video == VideoCodec::H265 { "libx265" } else { "libx264" }.into()), format: form(container, video), ..Default::default() }
+}
+
+/// The file's video access units in Annex B, and the indices of its keyframes.
+fn gops_of(path: &std::path::Path) -> (Vec<Vec<u8>>, Vec<usize>, kt_media::muxer::OutputProbe) {
+    let probe = kt_media::muxer::probe_output(&path.to_string_lossy()).unwrap();
+    let aus: Vec<Vec<u8>> = probe
+        .video_data
+        .iter()
+        .map(|d| if d.starts_with(&[0, 0, 0, 1]) || d.starts_with(&[0, 0, 1]) { d.clone() } else { nal::to_annexb(nal::split_prefixed(d, 4).unwrap()) })
+        .collect();
+    let keys = probe.packets.iter().enumerate().filter(|(_, p)| p.2).map(|(i, _)| i).collect();
+    (aus, keys, probe)
+}
+
+fn tmp(name: &str) -> std::path::PathBuf {
+    let d = std::env::temp_dir().join(format!("kt-cached-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+/// Test t3322 (cached-final-render D3, D5): a three-second H.264 export with the cached render on lists in its SEIs the
+/// fingerprint, one entry per GOP with its frames, and per frame the picture key of that frame's plan at the export's
+/// quality with its salt; nothing is written beside the file. After one byte inside the second GOP is changed, the
+/// second GOP does not verify and the others do.
+#[test]
+fn t3322_the_index_lists_what_the_file_holds() {
+    kt_plugins_builtin::install();
+    let p = edit_of(&[(SEC, 0.0), (SEC, 0.4), (SEC, -0.4)]);
+    let dir = tmp("t3322");
+    let out = dir.join("a.mkv");
+    if export(&p, &out, &cached(Container::Mkv, VideoCodec::H264)).is_none() {
+        return;
+    }
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "nothing beside the file");
+    let (aus, keys, _) = gops_of(&out);
+    assert_eq!(aus.len(), 90);
+    // the frames' keys as the export's renderer names them
+    let srcs = sources(&p);
+    let (video, cache) = renderer(&p, &srcs);
+    let q = Quality { width: 160, height: 90 };
+    let made = kt_engine::render_cache::Made::of(kt_media::ffmpeg::backend_info().unwrap().avcodec_version.0);
+    let mut listed = Vec::new();
+    for (k, &s) in keys.iter().enumerate() {
+        let e = keys.get(k + 1).copied().unwrap_or(aus.len());
+        let idx = read_index(nal::Codec::H264, &aus[s]).expect("every GOP carries its index");
+        assert_eq!((idx.first as usize, idx.ids.len()), (s, e - s), "GOP {k}'s place");
+        assert_eq!(gop::gop_hash_annexb(nal::Codec::H264, aus[s..e].iter().map(Vec::as_slice)), idx.hash, "GOP {k} verifies");
+        assert_eq!(idx.fingerprint.is_some(), k == 0);
+        listed.extend(idx.ids);
+    }
+    for (i, id) in listed.iter().enumerate() {
+        let plan = video.probe_plan(&cache, Tick(i as i64 * SEC / 30), q);
+        let want = gop::FrameId { picture: picture_key(&plan).unwrap(), salt: made.salt(&plan) };
+        assert_eq!(*id, want, "frame {i}'s id is its picture key and salt");
+    }
+    assert!(keys.len() >= 3, "scene guard: a GOP a shot at least");
+    // one byte inside the second GOP
+    let mut bad = aus.clone();
+    let i = keys[1] + 1;
+    let n = bad[i].len();
+    bad[i][n / 2] ^= 0x20;
+    for (k, &s) in keys.iter().enumerate() {
+        let e = keys.get(k + 1).copied().unwrap_or(bad.len());
+        let idx = read_index(nal::Codec::H264, &bad[s]).unwrap();
+        let ok = gop::gop_hash_annexb(nal::Codec::H264, bad[s..e].iter().map(Vec::as_slice)) == idx.hash;
+        assert_eq!(ok, k != 1, "GOP {k} after the change");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Test t3323 (cached-final-render D3): the fingerprint follows every setting that decides the bitstream — another
+/// bitrate, size, container, encoder and device class each give another fingerprint, and the reason names its line — and
+/// not the program's build: the same settings give the same text.
+#[test]
+fn t3323_the_fingerprint_follows_the_settings() {
+    kt_plugins_builtin::install();
+    let p = edit_of(&[(SEC / 3, 0.0)]);
+    let dir = tmp("t3323");
+    let text = |name: &str, opts: &ExportOptions| -> Option<String> {
+        let out = dir.join(name);
+        export(&p, &out, opts)?;
+        let (aus, _, _) = gops_of(&out);
+        read_index(nal::Codec::H264, &aus[0]).and_then(|i| i.fingerprint)
+    };
+    let base = cached(Container::Mkv, VideoCodec::H264);
+    let Some(a) = text("a.mkv", &base) else { return };
+    assert_eq!(text("again.mkv", &base).as_deref(), Some(a.as_str()), "the same settings, the same text (no build in it)");
+    let other = |what: &str, opts: ExportOptions, line: &str| {
+        let b = text(&format!("{what}.{}", if opts.format.container == Container::Mp4 { "mp4" } else { "mkv" }), &opts).unwrap();
+        assert_ne!(gop::fingerprint(&a), gop::fingerprint(&b), "{what} moved nothing");
+        let (k, _, _) = gop::fingerprint_differs(&a, &b).unwrap();
+        assert_eq!(k, line, "{what}: the reason's line");
+    };
+    other("bitrate", ExportOptions { video_bitrate: Some(400_000), ..base.clone() }, "rate_mode");
+    other("size", ExportOptions { resolution: Some((96, 54)), ..base.clone() }, "size");
+    other("container", ExportOptions { format: form(Container::Mp4, VideoCodec::H264), ..base.clone() }, "container");
+    // the encoder and the device: lines of the same text, as the muxer and the export write them
+    let swap = |t: &str, k: &str, v: &str| t.lines().map(|l| if l.starts_with(&format!("{k}=")) { format!("{k}={v}\n") } else { format!("{l}\n") }).collect::<String>();
+    for (k, v) in [("encoder", "h264_vaapi"), ("device", "another card|Vulkan|driver 2")] {
+        let b = swap(&a, k, v);
+        assert_ne!(gop::fingerprint(&a), gop::fingerprint(&b));
+        assert_eq!(gop::fingerprint_differs(&a, &b).map(|d| d.0).as_deref(), Some(k), "{k}: the reason's line");
+    }
+    for k in ["container", "codec", "encoder", "avcodec", "profile", "level", "pix_fmt", "size", "rate", "rate_mode", "rate_value", "max_bitrate", "keyint_tenths", "b_frames", "speed", "depth", "matrix", "range", "device", "composite", "cached"] {
+        assert!(a.lines().any(|l| l.starts_with(&format!("{k}="))), "the fingerprint has no `{k}` line:\n{a}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Test t3324 (cached-final-render D11): with the option off nothing changes — no index is written, and two exports of
+/// the same project are byte-equal (the golden file itself is t2805's).
+#[test]
+fn t3324_without_the_option_nothing_changes() {
+    kt_plugins_builtin::install();
+    let p = edit_of(&[(SEC, 0.0), (SEC, 0.4)]);
+    let dir = tmp("t3324");
+    let opts = ExportOptions { force_encoder: Some("libx264".into()), format: form(Container::Mkv, VideoCodec::H264), ..Default::default() };
+    let (a, b) = (dir.join("a.mkv"), dir.join("b.mkv"));
+    if export(&p, &a, &opts).is_none() {
+        return;
+    }
+    export(&p, &b, &opts).unwrap();
+    assert_eq!(std::fs::read(&a).unwrap(), std::fs::read(&b).unwrap(), "two exports differ");
+    let (aus, keys, _) = gops_of(&a);
+    assert!(keys.iter().all(|&k| read_index(nal::Codec::H264, &aus[k]).is_none()), "an index without the option");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Test t3325 (cached-final-render D4, D5): a project of three shots, one longer than the GOP rule, exported with the
+/// option on: every cut frame is an IDR, the spacing restarts there, nothing else is a key frame, and every IDR carries
+/// its parameter sets.
+#[test]
+fn t3325_gops_start_at_cuts() {
+    kt_plugins_builtin::install();
+    // 1 s, 2.5 s and 0.7 s at 30 fps; the rule is a key frame a second
+    let p = edit_of(&[(SEC, 0.0), (5 * SEC / 2, 0.4), (7 * SEC / 10, -0.4)]);
+    let dir = tmp("t3325");
+    let out = dir.join("a.mkv");
+    let mut opts = cached(Container::Mkv, VideoCodec::H264);
+    opts.format.keyint_tenths = 10;
+    if export(&p, &out, &opts).is_none() {
+        return;
+    }
+    let (aus, keys, _) = gops_of(&out);
+    // the cuts at frames 0, 30 and 105; the rule restarts at 30: 60, 90
+    assert_eq!(keys, vec![0, 30, 60, 90, 105], "the key frames");
+    for &k in &keys {
+        let units = nal::split_annexb(&aus[k]);
+        assert!(units.iter().any(|u| nal::is_idr(nal::Codec::H264, u)), "frame {k} is an IDR");
+        assert!(units.iter().any(|u| nal::unit_type(nal::Codec::H264, u) == 7), "frame {k} carries its SPS");
+        assert!(units.iter().any(|u| nal::unit_type(nal::Codec::H264, u) == 8), "frame {k} carries its PPS");
+    }
+    // a stream stage (Datamosh) mixes each decoded frame's key into the layer's `fx_hash`: the shape reads the event,
+    // not that key, so a moshed shot is GOPs by the rule only (2.2 review P1)
+    let mut moshed = edit_of(&[(2 * SEC, 0.0)]);
+    let mut mosh = FxInstance::plugin("datamosh").expect("datamosh");
+    for (name, v) in [("lines", 0.0), ("before", 0.0), ("mosh", 1.0), ("gop", 12.0), ("sharp", 0.0)] {
+        assert!(mosh.set_param(name, v), "{name}");
+    }
+    moshed.clips[0].fx.push(mosh);
+    moshed.validate().unwrap();
+    let out = dir.join("mosh.mkv");
+    export(&moshed, &out, &opts).unwrap();
+    let (_, keys, _) = gops_of(&out);
+    assert_eq!(keys, vec![0, 30], "a moshed shot starts GOPs by the rule only");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Test t3326 (cached-final-render D5): exported to MP4 with the option on, H.264 is `avc3` and HEVC `hev1`, and every
+/// GOP carries its own parameter sets and its index.
+#[test]
+fn t3326_mp4_keeps_parameter_sets_in_the_stream() {
+    kt_plugins_builtin::install();
+    let p = edit_of(&[(SEC / 2, 0.0), (SEC / 2, 0.4)]);
+    let dir = tmp("t3326");
+    let mut ran = 0;
+    for (video, tag, codec) in [(VideoCodec::H264, *b"avc3", nal::Codec::H264), (VideoCodec::H265, *b"hev1", nal::Codec::Hevc)] {
+        if video == VideoCodec::H265 && !kt_media::muxer::availability().video.iter().any(|(_, l)| l.iter().any(|e| e.name == "libx265")) {
+            eprintln!("t3326: no libx265, HEVC skipped");
+            continue;
+        }
+        let out = dir.join(format!("{tag:?}.mp4"));
+        if export(&p, &out, &cached(Container::Mp4, video)).is_none() {
+            return;
+        }
+        let (aus, keys, probe) = gops_of(&out);
+        assert_eq!(probe.video_tag, u32::from_le_bytes(tag), "{video:?}: the sample entry");
+        assert!(keys.len() >= 2, "scene guard: a GOP a shot");
+        for (k, &s) in keys.iter().enumerate() {
+            let e = keys.get(k + 1).copied().unwrap_or(aus.len());
+            let units = nal::split_annexb(&aus[s]);
+            assert!(units.iter().any(|u| nal::is_param_set(codec, u)), "{video:?}: GOP {k} carries its parameter sets");
+            let idx = read_index(codec, &aus[s]).expect("its index");
+            assert_eq!(gop::gop_hash_annexb(codec, aus[s..e].iter().map(Vec::as_slice)), idx.hash, "{video:?}: GOP {k} verifies");
+        }
+        ran += 1;
+    }
+    assert!(ran >= 1);
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -90,6 +90,7 @@ fn t1274_masked_frames_agree_exactly_on_both_backends() {
             src_scale: 1,
             input: kt_engine::video_plan::LayerInput::Frame(Some(f)),
             fx: kt_engine::LayerChain::Borrowed(&fx[..]),
+            event: 0,
             fx_hash: xxhash_rust::xxh3::xxh3_64(format!("{fx:?}|{ops:?}|{i}").as_bytes()),
             u: 0.5,
             cam3d: None,

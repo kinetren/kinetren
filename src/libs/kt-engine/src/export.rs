@@ -947,6 +947,9 @@ pub struct ExportOptions {
     pub normalize: Option<NormalizeStep>,
     /// What the render preset asks of it: `None` — off; whoever starts the export measures `normalize` from it.
     pub normalize_to: Option<NormalizeTo>,
+    /// A cached render (cached-final-render D4): GOPs start where the timeline's shape changes and every GOP carries
+    /// the index of its frames' picture keys. Off — the file is byte for byte the former one (t3324).
+    pub cached: bool,
 }
 
 /// A render preset's normalization (program-loudness-levels D8).
@@ -986,6 +989,7 @@ impl Default for ExportOptions {
             picture: Default::default(),
             normalize: None,
             normalize_to: None,
+            cached: false,
         }
     }
 }
@@ -1090,7 +1094,23 @@ pub fn export_mp4_with_backends(
     // where the composing device is the encoder's card, frames are drawn into its surfaces
     // (export-into-surface D5); each export asks again, its driver first in a throwaway process
     let devices: Vec<&Arc<dyn VideoGpuExec>> = backends.video_gpu.iter().chain(&backends.video_gpu_more).collect();
-    let (muxer, way) = crate::surface::open(&devices, crate::surface::Ask::Again, || kt_media::muxer::Muxer::open(&config));
+    // a cached render's GOP plan, before anything is decoded (D4)
+    let gops = if opts.cached {
+        match crate::cached_render::plan_for(project, &video_sources, range, quality, &config.format, backends, cancel) {
+            Ok(Some(p)) => Some(p),
+            Ok(None) => return Err(ExportError::Cancelled),
+            Err(why) => {
+                events(ExportEvent::Log(ExportLog::Error(why.clone())));
+                return Err(ExportError::Io(std::io::Error::other(why)));
+            }
+        }
+    } else {
+        None
+    };
+    let (muxer, way) = crate::surface::open(&devices, crate::surface::Ask::Again, || match &gops {
+        Some(p) => kt_media::muxer::Muxer::open_gops(&config, p.clone()),
+        None => kt_media::muxer::Muxer::open(&config),
+    });
     let events = Arc::new(events);
     let mut muxer = match muxer {
         Ok(m) => m,

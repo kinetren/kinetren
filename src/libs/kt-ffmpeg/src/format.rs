@@ -401,3 +401,105 @@ impl OutputProbe {
         if self.video_secs > 0.0 { bytes as f64 * 8.0 / self.video_secs } else { 0.0 }
     }
 }
+
+/// The words a cached render's fingerprint writes for the output's choices (cached-final-render D3, review H1): fixed
+/// strings, never `Debug`, so a renamed variant drops no earlier render. A new variant gets its word here, once, and
+/// `fingerprint_names_are_pinned` holds the words.
+pub trait FingerprintName {
+    fn fingerprint_name(self) -> &'static str;
+}
+
+impl FingerprintName for VideoCodec {
+    fn fingerprint_name(self) -> &'static str {
+        match self {
+            VideoCodec::H264 => "h264",
+            VideoCodec::H265 => "h265",
+            VideoCodec::Av1 => "av1",
+            VideoCodec::Vp9 => "vp9",
+            VideoCodec::ProRes => "prores",
+        }
+    }
+}
+
+impl FingerprintName for RateMode {
+    fn fingerprint_name(self) -> &'static str {
+        match self {
+            RateMode::Quality => "quality",
+            RateMode::Vbr => "vbr",
+            RateMode::Cbr => "cbr",
+        }
+    }
+}
+
+impl FingerprintName for Speed {
+    fn fingerprint_name(self) -> &'static str {
+        match self {
+            Speed::Fastest => "fastest",
+            Speed::Fast => "fast",
+            Speed::Balanced => "balanced",
+            Speed::Slow => "slow",
+            Speed::Slowest => "slowest",
+        }
+    }
+}
+
+impl FingerprintName for BitDepth {
+    fn fingerprint_name(self) -> &'static str {
+        match self {
+            BitDepth::Eight => "8",
+            BitDepth::Ten => "10",
+        }
+    }
+}
+
+impl FingerprintName for Matrix {
+    fn fingerprint_name(self) -> &'static str {
+        match self {
+            Matrix::Bt601 => "bt601",
+            Matrix::Bt709 => "bt709",
+        }
+    }
+}
+
+impl FingerprintName for Range {
+    fn fingerprint_name(self) -> &'static str {
+        match self {
+            Range::Limited => "limited",
+            Range::Full => "full",
+        }
+    }
+}
+
+#[cfg(test)]
+mod fingerprint_names {
+    use super::*;
+
+    /// Review H1: the fingerprint's words are stored text. Changing one drops every cached render made before it, so a
+    /// change here is a decision, not a rename.
+    #[test]
+    fn fingerprint_names_are_pinned() {
+        let all = [
+            VideoCodec::H264.fingerprint_name(),
+            VideoCodec::H265.fingerprint_name(),
+            VideoCodec::Av1.fingerprint_name(),
+            VideoCodec::Vp9.fingerprint_name(),
+            VideoCodec::ProRes.fingerprint_name(),
+            RateMode::Quality.fingerprint_name(),
+            RateMode::Vbr.fingerprint_name(),
+            RateMode::Cbr.fingerprint_name(),
+            Speed::Fastest.fingerprint_name(),
+            Speed::Fast.fingerprint_name(),
+            Speed::Balanced.fingerprint_name(),
+            Speed::Slow.fingerprint_name(),
+            Speed::Slowest.fingerprint_name(),
+            BitDepth::Eight.fingerprint_name(),
+            BitDepth::Ten.fingerprint_name(),
+            Matrix::Bt601.fingerprint_name(),
+            Matrix::Bt709.fingerprint_name(),
+            Range::Limited.fingerprint_name(),
+            Range::Full.fingerprint_name(),
+        ]
+        .join(" ");
+        assert_eq!(all, "h264 h265 av1 vp9 prores quality vbr cbr fastest fast balanced slow slowest 8 10 bt601 bt709 limited full");
+    }
+}
