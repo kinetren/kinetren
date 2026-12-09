@@ -56,6 +56,12 @@ pub struct AudioShared {
     pub program_cut: AtomicU32,
     /// Frames actually consumed by the callback (for advancing the playhead).
     pub consumed_frames: AtomicI64,
+    /// The direction and the region the render thread folds `consumed_frames` into the playhead with, held while it
+    /// folds. A seek to where the play stands from another thread folds under it first what the device handed out
+    /// since the render thread's last pass (found-defects 946: read before that pass, the playhead stood those
+    /// quanta behind, the seek's generation dropped them, and the play went on from before the pause). Never read
+    /// by the callback.
+    pub fold: Mutex<(i64, Option<(i64, i64)>)>,
     /// A request to the callback to discard everything from the ring (after a seek).
     pub flush: AtomicBool,
     /// Callback underruns (the ring was empty while playing).
@@ -472,6 +478,7 @@ impl Player {
             region_due: Mutex::new(None),
             program_cut: AtomicU32::new(0),
             consumed_frames: AtomicI64::new(0),
+            fold: Mutex::new((1, None)),
             flush: AtomicBool::new(false),
             callback_underruns: AtomicU64::new(0),
             playback_rate: AtomicU32::new(1.0f32.to_bits()),
@@ -1084,7 +1091,7 @@ impl Player {
     pub fn play(&self) {
         // an end moved into the rendered sound on the pause: rendered again from the playhead before the sound starts
         if self.shared.region_due.lock().unwrap().take().is_some() {
-            self.seek(Tick::from_audio_frames(self.transport.playhead_frames()));
+            seek_where_it_stands(&self.shared, &self.transport, &self.workers, &self.wake);
         }
         self.flight.push(crate::flight::Ev::Play, self.transport.playhead_frames(), 0);
         self.shared.first_sound_us.store(0, Ordering::Release);
@@ -1155,7 +1162,7 @@ impl Player {
                     self.wake.notify();
                 } else {
                     // nothing is heard on a pause: at once, from where the play stands
-                    self.seek(Tick::from_audio_frames(head));
+                    seek_where_it_stands(&self.shared, &self.transport, &self.workers, &self.wake);
                 }
             }
         }
@@ -2727,6 +2734,26 @@ const REGION_SETTLE: std::time::Duration = std::time::Duration::from_micros(RING
 
 /// A seek: the flush BEFORE the generation, so a render thread that sees the new generation sees the flush and holds the
 /// start's pass until the consumer drained it (D3); the workers drop requests of older generations.
+/// What the callback handed out since the last fold, counted into the playhead (invariant 6). Called with
+/// `AudioShared::fold` held, whose value it is given.
+fn fold_consumed(shared: &AudioShared, transport: &Transport, (dir, region): (i64, Option<(i64, i64)>)) -> i64 {
+    let consumed = shared.consumed_frames.swap(0, Ordering::AcqRel);
+    if consumed > 0 {
+        transport.advance_frames_wrapped(consumed * dir, region);
+    }
+    consumed
+}
+
+/// A seek to where the play stands, the frames the device handed out since the render thread's last pass counted
+/// first (found-defects 946): a pause, a loop end moved into the sound rendered ahead, and Play went on from before
+/// the pause by those quanta. Every "render again from the playhead" goes through it, never through
+/// `seek(playhead())`.
+fn seek_where_it_stands(shared: &AudioShared, transport: &Transport, workers: &Workers, wake: &Wake) {
+    let fold = shared.fold.lock().unwrap();
+    fold_consumed(shared, transport, *fold);
+    seek_all(shared, transport, workers, wake, Tick::from_audio_frames(transport.playhead_frames()));
+}
+
 fn seek_all(shared: &AudioShared, transport: &Transport, workers: &Workers, wake: &Wake, t: Tick) {
     shared.flush.store(true, Ordering::Release);
     transport.seek(t);
@@ -3410,6 +3437,8 @@ fn audio_render_loop(ctx: RenderCtx) {
             starting = true;
             start_wait = None;
             store.reset_all();
+            // what the device handed out of the former direction counts first (found-defects 946)
+            fold_consumed(&shared, &transport, *shared.fold.lock().unwrap());
             render_head = transport.playhead_frames();
             mix.fx_reset(render_head);
             program.reset();
@@ -3444,6 +3473,8 @@ fn audio_render_loop(ctx: RenderCtx) {
             // playhead, Loop switched off/on during playback) = a mini-seek without a
             // generation bump: the ring and render_head lived in another coordinate
             // system (the armed render_head leads the playhead by laps).
+            // what the device handed out of the former coordinate system counts first (found-defects 946)
+            fold_consumed(&shared, &transport, *shared.fold.lock().unwrap());
             flight.push(crate::flight::Ev::Reset, transport.playhead_frames(), 0);
             store.reset_all();
             render_head = transport.playhead_frames();
@@ -3458,7 +3489,13 @@ fn audio_render_loop(ctx: RenderCtx) {
         last_effective_some = effective_some;
         // we advance the playhead by what the callback consumed (with the sign of the
         // direction; the wrap with loop works both ways — test 43)
-        let consumed = shared.consumed_frames.swap(0, Ordering::AcqRel);
+        let (consumed, before, after) = {
+            let mut fold = shared.fold.lock().unwrap();
+            *fold = (dir, effective_region);
+            let before = transport.playhead_frames();
+            let consumed = fold_consumed(&shared, &transport, *fold);
+            (consumed, before, transport.playhead_frames())
+        };
         // Play's first sound: the first frames a callback handed out after it (D5)
         let plays = shared.plays.load(Ordering::Acquire);
         if plays != plays_seen {
@@ -3473,9 +3510,6 @@ fn audio_render_loop(ctx: RenderCtx) {
             kt_time::trace::ev(kt_time::trace::Ev::Play).aux(kt_time::trace::play::FIRST_SOUND).b(us).emit();
         }
         if consumed > 0 {
-            let before = transport.playhead_frames();
-            transport.advance_frames_wrapped(consumed * dir, effective_region);
-            let after = transport.playhead_frames();
             // region wrap: the head jumped AGAINST the direction of play
             if (dir > 0 && after < before) || (dir < 0 && after > before) {
                 flight.push(crate::flight::Ev::Wrap, after, 0);
@@ -4398,7 +4432,7 @@ fn prefetch_loop(
             if due.is_some_and(|d| std::time::Instant::now() >= d) { due.take() } else { None }
         };
         if settled.is_some() {
-            seek_all(&shared, &transport, &workers, &wake, Tick::from_audio_frames(transport.playhead_frames()));
+            seek_where_it_stands(&shared, &transport, &workers, &wake);
         }
         tell_loop(&video_gpu, &builds, &loop_region, &mut loop_told);
         // playing: the producer looks for moments to compose ahead (render-ahead D2)

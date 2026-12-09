@@ -71,6 +71,8 @@ fn device(
 ) -> std::thread::JoinHandle<Vec<f32>> {
     let shared = player.shared.clone();
     let transport = player.transport.clone();
+    // it drains flushes itself: a start writes nothing while one is pending (found-defects 946)
+    shared.drains_flush.store(true, Ordering::Release);
     std::thread::spawn(move || {
         let mut heard = Vec::new();
         while !stop.load(Ordering::Acquire) {
@@ -90,14 +92,15 @@ fn device(
     })
 }
 
-/// The playhead once a pause has settled: the pause may still step it back to what the device heard.
+/// The playhead once a pause has settled: the render thread counted all the device handed out (a pass of the reverb
+/// can outlast the 50 ms, and a seek at a playhead read before it stood the play back, found-defects 946).
 fn settled_head(player: &Player) -> i64 {
     let mut last = player.transport.playhead_frames();
     let deadline = kt_time::test_deadline();
     loop {
         std::thread::sleep(std::time::Duration::from_millis(50));
         let now = player.transport.playhead_frames();
-        if now == last {
+        if now == last && player.shared.consumed_frames.load(Ordering::Acquire) == 0 {
             return now;
         }
         assert!(std::time::Instant::now() < deadline, "the paused playhead kept moving");
@@ -197,6 +200,8 @@ fn t3665_a_region_extended_on_a_pause_plays_on_from_the_pause() {
     let (stop, heard) = (Arc::new(AtomicBool::new(false)), Arc::new(std::sync::Mutex::new(Vec::<i64>::new())));
     let dev = {
         let (shared, transport, stop, heard) = (player.shared.clone(), player.transport.clone(), stop.clone(), heard.clone());
+        // it drains flushes itself: the seek's first quanta written before its drain were lost (found-defects 946)
+        shared.drains_flush.store(true, Ordering::Release);
         std::thread::spawn(move || {
             while !stop.load(Ordering::Acquire) {
                 if shared.flush.swap(false, Ordering::AcqRel) {
@@ -244,6 +249,61 @@ fn t3665_a_region_extended_on_a_pause_plays_on_from_the_pause() {
     for w in after[..to_end].windows(2) {
         assert_eq!(w[1], w[0] + 1, "the sound jumped from {} to {} before the new end", w[0], w[1]);
     }
+}
+
+/// Test t4610 (found-defects 946, t3665 red under load): the quantum the device handed out as the pause came, which
+/// the render thread has not counted yet, counts before an end moved on the pause renders again from where the play
+/// stands. Read without it, the seek stood the play that quantum back and its generation dropped the count.
+#[test]
+fn t4610_a_render_from_where_the_play_stands_counts_the_last_quantum() {
+    let (player, ring) = Player::new(project(), vec![(MediaId(1), source())]);
+    let (listen, stop) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicBool::new(false)));
+    let dev = device(&player, ring, listen.clone(), stop.clone());
+    let region = |end: i64| Some(kt_time::TickRange { start: Tick::from_audio_frames(SEC), end: Tick::from_audio_frames(end) });
+    player.set_loop_region(region(5 * SEC));
+    player.pause();
+    player.seek(Tick::from_audio_frames(SEC));
+    wait("the seek reached the device", || !player.shared.flush.load(Ordering::Acquire));
+    player.play();
+    wait("the loop plays", || player.transport.playhead_frames() > SEC + SEC / 10);
+    listen.store(false, Ordering::Release);
+    player.pause();
+    let head = settled_head(&player);
+    let generation = player.transport.generation();
+    // the callback's last quantum, counted after the render thread's last pass (it sleeps on the pause)
+    player.shared.consumed_frames.fetch_add(QUANTUM as i64, Ordering::AcqRel);
+    player.set_loop_region(region(head + QUANTUM as i64 + BURST));
+    assert_eq!(player.transport.generation(), generation + 1, "scene guard: the end moved into the rendered sound");
+    assert_eq!(player.transport.playhead_frames(), head + QUANTUM as i64, "the play stood back by the device's last quantum");
+    stop.store(true, Ordering::Release);
+    dev.join().unwrap();
+}
+
+/// Test t4611 (found-defects 946, the class): the loop switched off on a pause restarts the render at the playhead on the
+/// render thread, which counts first the quantum the device handed out since its last pass.
+#[test]
+fn t4611_a_loop_switched_off_on_a_pause_counts_the_last_quantum() {
+    let (player, ring) = Player::new(project(), vec![(MediaId(1), source())]);
+    let (listen, stop) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicBool::new(false)));
+    let dev = device(&player, ring, listen.clone(), stop.clone());
+    player.set_loop_region(Some(kt_time::TickRange { start: Tick::from_audio_frames(SEC), end: Tick::from_audio_frames(5 * SEC) }));
+    player.pause();
+    player.seek(Tick::from_audio_frames(SEC));
+    wait("the seek reached the device", || !player.shared.flush.load(Ordering::Acquire));
+    player.play();
+    wait("the loop plays", || player.transport.playhead_frames() > SEC + SEC / 10);
+    listen.store(false, Ordering::Release);
+    player.pause();
+    // nobody takes the flush the render thread's restart asks: it says the restart ran
+    stop.store(true, Ordering::Release);
+    dev.join().unwrap();
+    let head = settled_head(&player);
+    let generation = player.transport.generation();
+    player.shared.consumed_frames.fetch_add(QUANTUM as i64, Ordering::AcqRel);
+    player.set_loop_region(None);
+    assert_eq!(player.transport.generation(), generation, "scene guard: the region's end was far, no seek");
+    wait("the render thread restarted at the playhead", || player.shared.flush.load(Ordering::Acquire));
+    assert_eq!(player.transport.playhead_frames(), head + QUANTUM as i64, "the play stood back by the device's last quantum");
 }
 
 /// Test t3666 (the owner's kkt-26.12.05 H31: "moving the edges live must not restart the region's playback"): while the
