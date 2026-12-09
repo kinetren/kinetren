@@ -16,6 +16,7 @@ mod stretch_ui;
 mod place_ui;
 mod ripple_ui;
 mod save_frame;
+mod frame_hold;
 mod source_ui;
 mod audio_out;
 mod listen;
@@ -92,6 +93,8 @@ mod program_ui;
 mod program_tests;
 #[cfg(test)]
 mod save_frame_tests;
+#[cfg(test)]
+mod frame_hold_tests;
 mod project_lock;
 mod plugins;
 mod pubparam;

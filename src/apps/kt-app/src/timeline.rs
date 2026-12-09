@@ -7473,19 +7473,19 @@ impl KtApp {
                     self.cut_action();
                     ui.close();
                 }
-                // every event holds, a composition too: its own time stands (frame-hold-kinds D1); the hint says it
-                // keeps the event's length before the click (checklist 34)
+                // every event holds, a composition too (frame-hold-kinds D1): Synced or As a picture, each hint saying
+                // before the click what it does with the length (checklist 34)
+                self.hold_menu(ui, id);
+                // the frame shown, as a still card and a 2 s event on the clipboard (D4): one body with the preview's
                 {
-                    let key = self.start.controls.label(crate::controls::Cmd::HoldFrame).to_string();
-                    let r = crate::widgets::menu_button(ui, tr(k::tl::menu::HOLD_FRAME), &key);
-                    crate::widgets::field_probe::note("clip.hold_frame", r.rect);
-                    let r = self.hint(r, tr(k::tl::menu::HOLD_FRAME_HINT));
-                    // the key's action on the selection, as Split's item does (rule 17): the clicked event joins it
+                    let key = self.start.controls.label(crate::controls::Cmd::CopyFrame).to_string();
+                    // in an event's menu the name says it is the frame SHOWN, not this event's (rule 18)
+                    let r = crate::widgets::menu_button(ui, tr(k::tl::menu::COPY_FRAME_SHOWN), &key);
+                    crate::widgets::field_probe::note("clip.copy_frame", r.rect);
+                    let hint = self.needs_file(tr(k::tl::menu::COPY_FRAME_HINT));
+                    let r = self.hint(r, &hint);
                     if r.clicked() {
-                        if !self.is_selected(id) {
-                            self.select_only(id);
-                        }
-                        self.hold_frame_action();
+                        self.copy_frame();
                         ui.close();
                     }
                 }

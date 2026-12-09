@@ -33,11 +33,12 @@ With the loop on, it starts from the region start when the playhead is outside t
 | Keys | Action |
 |---|---|
 | <kbd>S</kbd> | split at the playhead: the selected events, or every event under the playhead when nothing is selected |
-| <kbd>H</kbd> | hold the frame at the playhead: each selected event the playhead crosses, and its linked partners, stands on that frame for 2 s and keeps its length; nothing after it moves (in our style; the others leave it unbound) |
+| <kbd>H</kbd> | hold the frame at the playhead: each selected event the playhead crosses, and its linked partners, stands on that frame for 2 s and keeps its length; nothing after it moves. With the toolbar's auto-ripple armed the event grows by 2 s and what follows moves (in our style; the others leave it unbound) |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd> | delete the selected morphers and cameras; otherwise every event crossing the region; otherwise the selected events |
 | <kbd>Ctrl</kbd>+<kbd>C</kbd> | copy what was pointed at last: a region set after the selection is copied with its events, cropped to it; an event clicked after the region is copied with its linked partners, whole, or its part under a region that crops it; with no region, the selected events. The status line says which was copied |
 | <kbd>Ctrl</kbd>+<kbd>X</kbd> | cut: copy as <kbd>Ctrl</kbd>+<kbd>C</kbd> does, then remove what it took — the region's interior on every track, the event's part, or the selected events; nothing after it moves unless the toolbar's auto-ripple button is armed. <kbd>Ctrl</kbd>+<kbd>V</kbd> puts it at the playhead |
 | <kbd>Ctrl</kbd>+<kbd>V</kbd> | paste at the playhead, on the track under the mouse; the playhead moves to the end of the pasted block, so pasting again chains copies |
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd> | copy the frame the preview shows: it becomes a still card in the bin, and a 2 s event of it goes to the clipboard for <kbd>Ctrl</kbd>+<kbd>V</kbd> (in our style; the others leave it unbound) |
 | <kbd>F</kbd> | ripple after the edit, on the tracks it touched: what the last delete, cut, region cut, edge trim or paste freed closes up (or what it took opens), in the same undo step; refused with the reason when something else was done after it (also **Edit › Ripple after the edit**, with the markers-and-areas scope too) |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | the same ripple on every track, with the markers and areas |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> | undo |

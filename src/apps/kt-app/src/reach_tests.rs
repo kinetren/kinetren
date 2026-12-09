@@ -8354,10 +8354,7 @@ fn t1627_frame_hold_keeps_the_length_and_goes_on_from_the_frame() {
     let g = h.state().tl_geom.clone().unwrap();
     let pos = egui::pos2(g.tick_to_x(9 * SEC), g.lane_top(ClipKind::Video, 0) + 30.0);
     right_click(&mut h, pos);
-    let label = format!("{}\t{}", tr(k::tl::menu::HOLD_FRAME), h.state().start.controls.label(crate::controls::Cmd::HoldFrame));
-    h.get_by_label(&label).click();
-    h.step();
-    h.step();
+    hold_synced(&mut h);
 
     let p = h.state().model.project();
     // the model: ONE event with a hold, its length and its neighbour as they were
@@ -8429,14 +8426,30 @@ fn t1627_frame_hold_keeps_the_length_and_goes_on_from_the_frame() {
     assert_eq!(held.source_in, Tick(6 * SEC), "a reversed event shows material 6 s at 4 s");
 }
 
+/// The event menu's "Hold frame at playhead ▸ Synced" (frame-hold-kinds 3.1b): the submenu opens on hover, its row
+/// carries the key.
+pub(crate) fn hold_synced(h: &mut egui_kittest::Harness<'_, crate::app::KtApp>) {
+    use crate::i18n::{k, tr};
+    use egui_kittest::kittest::Queryable;
+    let sub = crate::widgets::field_probe::rect_of("clip.hold_frame").expect("the event's menu has no hold");
+    h.hover_at(sub.center());
+    for _ in 0..3 {
+        h.step();
+    }
+    let label = format!("{}\t{}", tr(k::tl::menu::HOLD_SYNCED), h.state().start.controls.label(crate::controls::Cmd::HoldFrame));
+    h.get_by_label(&label).click();
+    h.step();
+    h.step();
+}
+
 /// t4425 (frame-hold-kinds, checklist 41 and the owner's H30 "я не могу захолдить композиции"): the hold is a key at the
 /// playhead too — H holds the selected events the playhead crosses, a composition's instance among them — and the event
 /// menu of a composition offers it; with nothing selected the key says what it needs. The menu item holds the selection as
 /// the key does, the clicked event joining it as Split's item does (rule 17, spec-features' B3 on bb6e4fdf).
 /// - **PATH** click a composition on the timeline, the playhead inside it → press H → the composition stands on that
 ///   frame for 2 s (the hold's window shaded on it), its length and what follows stay → right-click it → "Hold frame at
-///   playhead H" is in its menu → Ctrl+click the event on the track below too → right-click the composition → "Hold
-///   frame at playhead" → both stand → right-click an unselected event → only it is selected and stands
+///   playhead ▸ Synced H" is in its menu → Ctrl+click the event on the track below too → right-click the composition →
+///   "Hold frame at playhead ▸ Synced" → both stand → right-click an unselected event → only it is selected and stands
 #[test]
 fn t4425_the_hold_is_a_key_at_the_playhead_and_holds_a_composition() {
     use crate::i18n::{Lang, k, tr};
@@ -8484,8 +8497,13 @@ fn t4425_the_hold_is_a_key_at_the_playhead_and_holds_a_composition() {
     // the composition's own menu offers it
     let g = h.state().tl_geom.clone().unwrap();
     right_click(&mut h, egui::pos2(g.tick_to_x(8 * SEC), g.lane_top(ClipKind::Video, 0) + 30.0));
-    let label = format!("{}\t{}", tr(k::tl::menu::HOLD_FRAME), h.state().start.controls.label(crate::controls::Cmd::HoldFrame));
-    assert!(h.query_by_label(&label).is_some(), "the composition's menu has no “{label}”");
+    let sub = crate::widgets::field_probe::rect_of("clip.hold_frame").expect("the composition's menu has no hold");
+    h.hover_at(sub.center());
+    for _ in 0..3 {
+        h.step();
+    }
+    let label = format!("{}\t{}", tr(k::tl::menu::HOLD_SYNCED), h.state().start.controls.label(crate::controls::Cmd::HoldFrame));
+    assert!(h.query_by_label(&label).is_some(), "the composition's hold has no “{label}”");
     // the menu holds the selection, as the key does (rule 17): both selected, the item on one of them holds both
     h.key_press(egui::Key::Escape);
     h.step();
@@ -8495,9 +8513,7 @@ fn t4425_the_hold_is_a_key_at_the_playhead_and_holds_a_composition() {
     h.state_mut().selected.insert(ClipId(2));
     let g = h.state().tl_geom.clone().unwrap();
     right_click(&mut h, egui::pos2(g.tick_to_x(8 * SEC), g.lane_top(ClipKind::Video, 0) + 30.0));
-    h.get_by_label(&label).click();
-    h.step();
-    h.step();
+    hold_synced(&mut h);
     let held = |h: &egui_kittest::Harness<'_, crate::app::KtApp>, id: u64| {
         !h.state().model.project().clips.iter().find(|c| c.id == ClipId(id)).unwrap().holds.is_empty()
     };
@@ -8507,9 +8523,7 @@ fn t4425_the_hold_is_a_key_at_the_playhead_and_holds_a_composition() {
     h.step();
     h.state_mut().select_only(ClipId(2));
     right_click(&mut h, egui::pos2(g.tick_to_x(8 * SEC), g.lane_top(ClipKind::Video, 0) + 30.0));
-    h.get_by_label(&label).click();
-    h.step();
-    h.step();
+    hold_synced(&mut h);
     assert!(held(&h, 1) && !held(&h, 2), "the item on an unselected event held another");
 }
 

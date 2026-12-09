@@ -283,7 +283,7 @@ fn commands(n: u64) -> Vec<(&'static str, Vec<Command>)> {
         ("TrimStart", vec![Command::TrimStart { id: id(1), new_start: Tick(S / 2) }]),
         ("TrimEnd", vec![Command::TrimEnd { id: id(1), new_end: Tick(S) }]),
         ("Split", vec![Command::Split { id: id(9), at: Tick(3 * S), new_id: id(n + 600), new_group: None }]),
-        ("AddHold", vec![Command::AddHold { id: id(9), at: Tick(3 * S), len: Tick(S) }]),
+        ("AddHold", vec![Command::AddHold { id: id(9), at: Tick(3 * S), len: Tick(S), insert: false }]),
         ("SetGain", vec![Command::SetGain { id: id(5), gain_db: -1.0 }]),
         ("SetOpacity", vec![Command::SetOpacity { id: id(5), opacity: 0.5 }]),
         (
