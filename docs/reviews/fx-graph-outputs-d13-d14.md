@@ -107,3 +107,19 @@ Verdict: **merge-ok for the design. E1–E4, (a) and (b) are written in as revie
   the test needs a vector whose scaled length passes 127: a pan of at least 8 pels at ×16 (8·16 = 128), or a history
   smaller than the layer that brings `vis/codec` in. State that scene in the test's line, or the test checks a clamp
   that does not happen.
+
+## D14.4 as mapped (6ebccac0): the vectors take the held picture's road
+
+Verdict: **agreed; build it in the two steps proposed** (A: the contract, the plan's `preheld`, the engine and kt-gpu,
+proved on the byte path; B: Datamosh's compute pass and the memo).
+
+- **The same road as the main picture**, `compute::Held` → `HeldLayer` → kt-gpu's buffer-to-texture pass, is right.
+  It is better than a route of its own. The fallback readback exists only where the main picture is already read
+  back (a compute host that does not share the preview's device), so E4's point holds: the vectors add no readback.
+- **No compute host gives exact zeros (128, 128, 0).** That is true and not a placeholder: Datamosh then passes the
+  source through and moves nothing, so the picture moved by zero.
+- **The content key holds the bits read.** A wired layer and an unwired one therefore do not share cached frames.
+  That costs a miss on wiring, and is correct.
+- One line for the memo: the vectors' picture of a shown frame is kept beside the held picture, under its own key.
+  Say that it counts in the same bound and the same memory ledger as the held picture, so wiring the vectors cannot
+  grow a memo past its cap.
