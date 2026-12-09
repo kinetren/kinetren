@@ -103,6 +103,9 @@ pub struct Scene {
     pub t: kt_time::Tick,
     pub base: Option<std::path::PathBuf>,
     pub index_db: Option<std::path::PathBuf>,
+    /// The player's wand paths (wand-follow D4's walk): read, never laid; a seed whose path is not known leaves the
+    /// cell's frame incomplete, and the cell takes the built-in sample.
+    pub wand: Option<Arc<kt_engine::wand_paths::WandPaths>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -799,6 +802,7 @@ pub(crate) struct SceneCtx {
     cache: Arc<kt_cache::BurstCache>,
     memo: Arc<kt_plugin_api::stream::StreamMemo>,
     builds: kt_engine::incremental::BuildMemo,
+    wand: Option<Arc<kt_engine::wand_paths::WandPaths>>,
 }
 
 impl SceneCtx {
@@ -812,6 +816,7 @@ impl SceneCtx {
             cache: Arc::new(kt_cache::BurstCache::new(kt_cache::CacheConfig { max_audio_bytes: 1, max_video_bytes: 64 << 20 })),
             memo: Arc::new(kt_plugin_api::stream::StreamMemo::new(kt_engine::export::EXPORT_STREAM_MEMO_BYTES)),
             builds: Default::default(),
+            wand: scene.wand.clone(),
         }
     }
 
@@ -820,6 +825,7 @@ impl SceneCtx {
         let mut video = kt_engine::incremental::with_memo(&mut self.builds, || kt_engine::VideoRenderer::new_with_facts(p, facts));
         video.set_stream_memo(self.memo.clone());
         video.set_source_idents(self.cache.ident_reader());
+        video.set_wand_paths(self.wand.clone());
         video
     }
 
@@ -1332,7 +1338,7 @@ mod tests {
     }
 
     fn scene(p: kt_model::Project, place: Place, t: i64) -> Scene {
-        Scene { project: Arc::new(p), rev: 1, place, t: kt_time::Tick(t), base: None, index_db: None }
+        Scene { project: Arc::new(p), rev: 1, place, t: kt_time::Tick(t), base: None, index_db: None, wand: None }
     }
 
     fn mirror() -> FxInstance {

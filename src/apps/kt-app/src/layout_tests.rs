@@ -24910,10 +24910,37 @@ fn t4631_the_render_window_says_it_follows_the_wand() {
     let texts = shown_texts(&h);
     let want = crate::tf!(k::render::PHASE_FOLLOW_PCT, 40);
     assert!(texts.contains(&want), "the window does not say it follows the wand: {texts:?}");
-    render_step(h.state_mut(), 1.0, 30, 120, ExportPhase::Video);
+    // the tracking took 5 s; the video phase begins there and has a quarter done a second later
+    set_render_now(5.0);
+    h.state_mut().render_job.as_mut().unwrap().on_msg(RenderMsg::Engine(ExportEvent::Log(ExportLog::Phase(ExportPhase::Video))));
+    render_step(h.state_mut(), 6.0, 30, 120, ExportPhase::Video);
     h.step();
     h.step();
     let texts = shown_texts(&h);
     assert!(!texts.contains(&want), "the follow's line stayed in the video phase: {texts:?}");
     assert!(texts.iter().any(|t| t == tr(k::render::PHASE_VIDEO)), "the video phase is not said: {texts:?}");
+    // the remaining time is the video's (1 s for a quarter: 3 s), not the run's with the tracking in it (18 s)
+    let left = crate::render_dialog::clock_text(std::time::Duration::from_secs(3));
+    assert!(texts.contains(&left), "the estimate counts the tracking as video time: {texts:?}");
+}
+
+/// Test t4633 (wand-follow 3.0, D4's walk): the editor hands the follow pass its opener where it sets the persistent
+/// cache — the store becomes active (a following seed reads its path) and the paths are kept in the project's cache
+/// folder; with the switch Off the following goes on and its paths stay in memory only.
+#[test]
+fn t4633_the_editor_hands_the_follow_its_opener() {
+    let mut h = harness();
+    h.step();
+    let wand = h.state().player.wand_follow();
+    assert!(!wand.paths.is_active(), "scene guard: the harness's player has no opener before it is handed one");
+    h.state_mut().start.store.set_persistent_cache("preview");
+    h.state().set_persistent_cache();
+    assert!(wand.paths.is_active(), "the editor did not hand the follow its opener");
+    assert_eq!(wand.folder(), h.state().cache_folder(), "the paths are not kept in the project's cache folder");
+    h.state_mut().start.store.set_persistent_cache("off");
+    h.state().set_persistent_cache();
+    assert!(wand.paths.is_active(), "the switch Off stopped the following");
+    assert_eq!(wand.folder(), None, "with the switch Off the paths went to the folder");
+    h.state().player.set_render_cache(None);
+    h.state().player.copies().set_config(None);
 }

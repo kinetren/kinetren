@@ -18,6 +18,9 @@
 #   scripts/finish.sh --release  # plus the release tarball in a container
 #   scripts/finish.sh --deep     # plus cleanup of intermediate objects
 #   scripts/finish.sh --rebuild-check  # plus t977: an edit of a plugin kernel rebuilds no core crate
+# inside the machine's memory bound (found-defects 849): the script runs itself again through heavy.sh, in the user
+# slice whose ceiling the OOM killer keeps to, so a run beside other sessions cannot take the desktop down
+[ -n "${KT_HEAVY_INSIDE:-}" ] || exec "$(dirname "$0")/heavy.sh" "$0" "$@"
 set -euo pipefail
 cd "$(dirname "$0")/.." # src/
 
@@ -164,6 +167,37 @@ elif [ -z "${NO_LIVE:-}" ]; then
     echo "live scenarios skipped: no Xvfb (sudo apt install xvfb openbox)"
 fi
 
+# THE CI'S CONTAINER JOBS, HERE TOO (found-defects 850 d; the owner, kkt-26.12.09 K3: "этапы делают тестирование но
+# при этом не падают а в ci падают"): the FFmpeg 9 job and the Windows job ran only in the CI, and their reds were
+# found there. They run in Docker images cached by the Dockerfile's hash; without Docker they are said skipped.
+# NO_CONTAINER_TESTS=1 skips them on purpose (a loop of finish.sh runs, say).
+if [ -z "${NO_CONTAINER_TESTS:-}" ] && command -v docker > /dev/null; then
+    # exit 75 is heavy.sh's "no room": the container could not get its memory beside the other sessions' work without
+    # killing it (found-defects 849), so the job was NOT RUN, which is not a red test
+    for job in "ffmpeg9 FFmpeg 9 tests (the CI's ffmpeg9 job) ffmpeg-test.sh" "windows Windows tests under wine (the CI's windows job) windows-test.sh"; do
+        key=${job%% *}
+        script=${job##* }
+        what=${job#* }
+        what=${what% *}
+        rc=0
+        stage "$what" "./scripts/$script" || rc=$?
+        case "$rc" in
+            0) echo "$what: ok" ;;
+            75)
+                echo "$what: NOT RUN — no room beside the other sessions' work (see heavy.sh's line above)" >&2
+                NOT_RUN="${NOT_RUN:-} $key"
+                ;;
+            *)
+                echo "${what^^}: FAILED" >&2
+                [ "$key" = ffmpeg9 ] && FFMPEG9_FAILED=1
+                [ "$key" = windows ] && WINDOWS_FAILED=1
+                ;;
+        esac
+    done
+elif [ -z "${NO_CONTAINER_TESTS:-}" ]; then
+    echo "container tests skipped: no docker (the CI's ffmpeg9 and windows jobs are not reproduced here)"
+fi
+
 clean_targets() {
     # old tarballs and unpacked directories: we keep only the current one
     if [ -d target/dist-out ]; then
@@ -197,6 +231,9 @@ echo
 [ -n "${LIVE_FAILED:-}" ] && echo "WARNING: live scenarios red — see target/live-out"
 [ -n "${WS_FAILED:-}" ] && echo "WARNING: workshop tests red — see target/finish-workspace-fail.log"
 [ -n "${REBUILD_FAILED:-}" ] && echo "WARNING: rebuild check red (t977) — a plugin edit recompiled a core crate"
+[ -n "${FFMPEG9_FAILED:-}" ] && echo "WARNING: FFmpeg 9 tests red — the CI's ffmpeg9 job"
+[ -n "${WINDOWS_FAILED:-}" ] && echo "WARNING: Windows tests red — the CI's windows job"
+[ -n "${NOT_RUN:-}" ] && echo "WARNING: the CI's${NOT_RUN} job(s) NOT reproduced in this stage: no memory for the container beside the other sessions' work"
 echo "VERSION: $FULL$DIRTY"
 echo "run: $(pwd)/target/debug/kinetren"
 

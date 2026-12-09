@@ -129,10 +129,31 @@ it, as the wand promised.
   `ExportBackends::wand`, and both export bodies (serial and pipelined) call `export::follow_wands` right after their
   renderer adopts its sources — the pass's own body (`WandFollow::lay_for`) on the export's thread, then the store
   handed to the renderer. The product export reports it as `ExportPhase::Follow` with its counts, and the window writes
-  "Following the wand: N %". The pass's `lane` keeps the player's thread and an export from laying one span twice: the
+  "Magic wand: tracking its region: N %" (the tool's own name first: spec-features' A2; S4's switch uses the same
+  word), the remaining time counted from the video phase's start (A1). The pass's `lane` keeps the player's thread and an export from laying one span twice: the
   thread only tries it and parks, and the export wakes it when done. With no follow (the CLI, tests) nothing is laid
   and nothing read: the seeds stand at their keys, as in a preview with no opener.
 - **At rest**: a known path costs a binary search per seed per frame; nothing runs (invariant 12).
+- **Every offline path that builds a renderer, walked (spec-engine's N1 on S3).** A path that neither lays nor reads the
+  store puts the seeds at their keys and its picture differs from the preview's. Until S4 hands kt-app's opener, no
+  store is active and every path below shows the keys; from S4:
+  - **Export and render, and "Save frame as image"** (`export_mp4_with_backends`; Save frame renders its one frame
+    through the render dialog's export): the host hands `ExportBackends::wand`, and the export lays first (above).
+  - **The poster at a save or close** (kt-app `reel_preview::render_poster`, an offline renderer): reads the player's
+    store (`set_wand_paths`) and lays nothing. An unknown path is an incomplete frame, and an incomplete poster is not
+    kept (catch-up-shows-loading D6): the previous poster stays, as when the device warms.
+  - **The kept-picture reader** (`poster_picture_reader`, the display memo's kept composites): builds no renderer; a kept
+    composite was composed with the followed seeds, or was never kept.
+  - **The effect picker's cells** (kt-app `fx_thumbs.rs`'s cell renderer over the event's frame): reads the player's
+    store, lays nothing; an unknown path gives the cell the built-in sample, as a frame it cannot have.
+  - **The reel strip and a composition's offline previews** (`reel_preview`'s strip jobs): S3b (2.4) — a reel's seeds
+    stand at their keys until a sub-plan reads the store.
+  - **kt-cli**: `export`/`render` and `preview`/`pause-scan` hand the CLI's opener (`kt_media::factory`), as the app
+    does, so the file a CLI writes equals the app's (invariant 7); the cost tools (`probe`, `framecost`, `gpushare`,
+    `editcost`, `streamcost`) measure builds and plans, and their seeds stand at their keys by design — so their numbers
+    leave out the cost of following, and a measure of a project with following wands is not the whole cost
+    (spec-engine's note on 6ca17aee).
+  - Tests and offline tools with no follow: the keys, as a preview with no opener.
 
 ## D5. The interface
 

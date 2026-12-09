@@ -80,7 +80,11 @@ FROM base AS ffmpeg-test
 # native decoders. python3: kt-cli's repository guards run in the same nextest selection.
 ARG FFMPEG_VERSION=9.0.2
 ARG FFMPEG_SHA256=8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e
+# mesa-vulkan-drivers, libvulkan1: a software Vulkan (lavapipe), so the export and probe paths the FFmpeg 9 tests run
+# have the video device they need (invariant 7: an export with no device refuses); without it those tests failed here
+# and passed in the stage (found-defects 850 b)
 RUN apt-get update && apt-get install -y --no-install-recommends nasm libx264-dev zlib1g-dev xz-utils python3 \
+    mesa-vulkan-drivers libvulkan1 \
     && rm -rf /var/lib/apt/lists/*
 RUN curl -fsSL --retry 5 -o /tmp/ffmpeg.tar.xz \
        "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSION.tar.xz" \

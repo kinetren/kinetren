@@ -11,6 +11,9 @@
 # ffmpeg binary; without them the fixture tests are skipped or fail with the reason.
 #
 # Usage:  scripts/windows-test.sh [nextest filter args…]
+# inside the machine's memory bound (found-defects 849): the script runs itself again through heavy.sh, in the user
+# slice whose ceiling the OOM killer keeps to, so a run beside other sessions cannot take the desktop down
+[ -n "${KT_HEAVY_INSIDE:-}" ] || exec "$(dirname "$0")/heavy.sh" "$0" "$@"
 set -euo pipefail
 cd "$(dirname "$0")/.." # src/
 
@@ -32,7 +35,12 @@ REGISTRY="$(scripts/cargo-registry.sh "$IMAGE")"
 # (env!("CARGO_MANIFEST_DIR")) become /kt/src/…, so tests reaching the repository root
 # (../../..) find it, and on the Windows CI runner a junction D:\kt → the checkout makes the
 # same paths valid there.
-docker run --rm --network=host -u "$UID_GID" -v "$PWD/..:/kt" -w /kt/src \
+# the system's Docker runs the container outside the user slice (found-defects 849, the review's F1): bounded by its
+# own --memory, and the heavy slice gives that much up while it runs
+# the session's bound, never more than the machine's heavy slice can give up (a balloon may have made it small)
+CMAX="$("$(dirname "$0")/heavy.sh" --container-size)"
+"$(dirname "$0")/heavy.sh" --yield "$CMAX" docker run --rm --memory="$CMAX" --memory-swap="$CMAX" --network=host -u "$UID_GID" -v "$PWD/..:/kt" -w /kt/src \
+    -e CARGO_BUILD_JOBS -e NEXTEST_TEST_THREADS \
     -v "$REGISTRY:/usr/local/cargo/registry" \
     -e CARGO_TARGET_DIR=/kt/src/target/win-container -e RUSTFLAGS= \
     -e WINEPREFIX=/kt/src/target/wineprefix -e HOME=/tmp \

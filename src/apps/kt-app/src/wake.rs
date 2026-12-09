@@ -345,6 +345,8 @@ mod single_tests {
     /// before). At rest the double repaint stays.
     #[test]
     fn t3684_a_frame_at_once_while_playing_is_one_frame() {
+        // the pace is the process's (and the vendored eframe's floor with it): t3670 and t4632 set it too
+        crate::alone::own_process!();
         let pass = |ctx: &egui::Context| ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
         let ctx = egui::Context::default();
         for _ in 0..3 {
@@ -364,5 +366,51 @@ mod single_tests {
         assert!(ctx.has_requested_repaint(), "the frame was not asked");
         pass(&ctx);
         assert!(!ctx.has_requested_repaint(), "a frame at once while playing drew a second frame behind it");
+    }
+
+    /// t4632 (found-defects 1028; spec-engine's M1 on be550dc2): the vendored eframe's floor holds the frames egui asks
+    /// for itself to the play's cadence. A fade (`animate_bool`) asks a frame at once on every frame it runs; with the
+    /// app's pace set, the frame it asks is due no earlier than one period after the frame began, and a later ask keeps
+    /// its own time; at rest it is due when asked. `wake::pace` and `wake::frame_began` are what set the floor.
+    #[test]
+    fn t4632_egui_s_own_asks_wait_for_the_cadence_while_playing() {
+        // the pace and the floor are the process's: t3670 and t3684 set them too
+        crate::alone::own_process!();
+        let period = Duration::from_millis(16);
+        // the floor's arithmetic
+        let t0 = Instant::now();
+        eframe::pace::set_floor(None);
+        eframe::pace::frame_began(t0);
+        assert_eq!(eframe::pace::due(t0 + Duration::from_millis(2), Duration::ZERO), t0 + Duration::from_millis(2));
+        eframe::pace::set_floor(Some(period));
+        assert_eq!(eframe::pace::due(t0 + Duration::from_millis(2), Duration::ZERO), t0 + period);
+        assert_eq!(eframe::pace::due(t0 + Duration::from_millis(2), Duration::from_millis(40)), t0 + Duration::from_millis(42));
+        // egui's own ask: a fade under way asks its next frame through the context's repaint callback
+        let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Duration>::new()));
+        let ctx = egui::Context::default();
+        let sink = asked.clone();
+        ctx.set_request_repaint_callback(move |info| sink.lock().unwrap().push(info.delay));
+        let fade = |ctx: &egui::Context, on: bool| {
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                ui.ctx().animate_bool(egui::Id::new("t4632.fade"), on);
+            })
+            .textures_delta
+            .clear();
+        };
+        fade(&ctx, false);
+        fade(&ctx, false);
+        asked.lock().unwrap().clear();
+        // playing: the app sets its pace and marks the frame's start, as `KtApp::ui` does
+        let began = Instant::now();
+        pace(Some(period));
+        frame_began(began);
+        fade(&ctx, true);
+        let delays = asked.lock().unwrap().clone();
+        assert!(delays.contains(&Duration::ZERO), "scene guard: the fade asked no frame at once: {delays:?}");
+        assert!(eframe::pace::due(Instant::now(), Duration::ZERO) >= began + period, "egui's ask was not held to the cadence");
+        // at rest nothing is held
+        pace(None);
+        let now = Instant::now();
+        assert_eq!(eframe::pace::due(now, Duration::ZERO), now, "at rest an ask waited");
     }
 }

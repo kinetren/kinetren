@@ -73,6 +73,11 @@ impl WandFollow {
         self.wake.notify();
     }
 
+    /// The folder the paths are kept in (`Config::root`): `None` — no opener, or paths in memory only.
+    pub fn folder(&self) -> Option<std::path::PathBuf> {
+        self.cfg.lock().unwrap().as_ref().and_then(|c| c.root.clone())
+    }
+
     pub fn progress(&self) -> Progress {
         *self.progress.lock().unwrap()
     }

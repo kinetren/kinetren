@@ -12,6 +12,9 @@
 # ffmpeg binary.
 #
 # Usage:  scripts/ffmpeg-test.sh [nextest filter args…]
+# inside the machine's memory bound (found-defects 849): the script runs itself again through heavy.sh, in the user
+# slice whose ceiling the OOM killer keeps to, so a run beside other sessions cannot take the desktop down
+[ -n "${KT_HEAVY_INSIDE:-}" ] || exec "$(dirname "$0")/heavy.sh" "$0" "$@"
 set -euo pipefail
 cd "$(dirname "$0")/.." # src/
 
@@ -35,10 +38,15 @@ UID_GID="$(id -u):$(id -g)"
 REGISTRY="$(scripts/cargo-registry.sh "$IMAGE")"
 # the repository at /kt and the build in /kt/src, as for the Windows tests: tests that reach
 # the repository root (../../..) find it
-docker run --rm --network=host -u "$UID_GID" -v "$PWD/..:/kt" -w /kt/src \
+# the system's Docker runs the container outside the user slice (found-defects 849, the review's F1): bounded by its
+# own --memory, and the heavy slice gives that much up while it runs
+# the session's bound, never more than the machine's heavy slice can give up (a balloon may have made it small)
+CMAX="$("$(dirname "$0")/heavy.sh" --container-size)"
+"$(dirname "$0")/heavy.sh" --yield "$CMAX" docker run --rm --memory="$CMAX" --memory-swap="$CMAX" --network=host -u "$UID_GID" -v "$PWD/..:/kt" -w /kt/src \
+    -e CARGO_BUILD_JOBS -e NEXTEST_TEST_THREADS \
     -v "$REGISTRY:/usr/local/cargo/registry" \
     -e CARGO_TARGET_DIR=/kt/src/target/ffmpeg-test-container -e RUSTFLAGS= \
-    -e CARGO_PROFILE_DEV_DEBUG=0 -e CARGO_INCREMENTAL -e HOME=/tmp \
+    -e CARGO_INCREMENTAL -e HOME=/tmp -e KT_REQUIRE_GPU \
     -e KT_EXPECT_FFMPEG_MAJOR="$EXPECT" \
     "$IMAGE" \
     cargo nextest run -p kt-ffmpeg -p kt-media -p kt-engine -p kt-cli --no-fail-fast "$@"
