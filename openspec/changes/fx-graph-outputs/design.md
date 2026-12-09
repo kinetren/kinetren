@@ -166,8 +166,9 @@ frame.
      where in the reference the block is taken FROM, the picture's motion's opposite (a pan right by 4 reads dx = −4;
      t4307m). A displacement node that fetches by it repeats what the decoder did.
    - B says what R and G are: 255 an intra block (no vector), 128 an inter block whose vector was clamped, 0 an exact
-     vector. The range with no clamp is search · |mv_scale| · vis/codec ≤ 127. The clamp does happen: search up to
-     64 and `mv_scale` up to ×16 reach past it.
+     vector. The codec's own vector edit holds the applied vectors to ±127 codec pels, so a clamp happens only where
+     a codec pel is more than one layer pel: the history smaller than the layer (vis/codec > 1, a history at the
+     preview's size). There 127 codec pels can reach past 127 layer pels, and B says so (t4307m).
    - A displacement node (F-CMP-006's source pin) reads R and G back exactly where B = 0: integers, no rounding.
    - The output's kind is Picture.
    - **Built (step B)**: the walk keeps the applied `mv` buffer of the frame asked where it lies (`Back::Vectors`,
@@ -175,7 +176,8 @@ frame.
      does not know whether a wire reads them, so every walked frame keeps its few KB on the device, and the block
      picture is drawn only when read (`render_outputs`, one compute pass, kept on the device when held). A host that
      keeps no buffers would read them back every frame, wired or not: there they are not kept and the output is
-     transparent.
+     transparent. In the program the compute host is kt-gpu's, and it keeps buffers, so a person never meets that
+     transparent output; such a host is a test's or a future one's (spec-engine's S2 on b2cfa296).
 3. **The contract.** Add to `StreamKernel`:
 
    ```rust
@@ -220,9 +222,11 @@ frame.
 
 Tests (3.2b):
 - t4307m: a synthetic pan by (+4, −2) pels through Datamosh at default settings. Every inter block's vector reads
-  the decoder's (−4, +2): (124, 130) with B = 0, and intra blocks have B = 255. A second scene pans by (+8, 0) under `mv_scale` 16 with the history at the layer's size: 8 · 16 = 128 layer pels,
-  past 127, so its inter blocks are clamped to 127 and have B = 128 (spec-engine on 240de1b6: (+4, −2) × 16 is
-  (64, −32), inside the range). With the vectors unwired no compute pass runs and the line's bytes are the same.
+  the decoder's (−4, +2): (124, 130) with B = 0, and intra blocks have B = 255. A second scene has the history at
+  half the layer and pans by (+8, 0) layer pels under `mv_scale` 16: 4 codec pels × 16 = −64 codec pels, ×2 =
+  −128 layer pels, past 127, so its inter blocks are clamped to −127 and have B = 128. At the layer's own size the
+  codec's edit already holds the vectors to ±127, and nothing is clamped. With the vectors unwired no compute pass
+  runs and the line's bytes are the same.
 - t4307n: wired into a Merge at mix 0, the frame is the unwired chain's byte for byte.
 
 Settled with spec-engine (review db861a5b): (a) 8 bits with the clamp flagged in B; (b) `preheld` in `Lowered` and
