@@ -124,7 +124,8 @@ the View row:
    the luma read is the unread frame byte for byte (t4307k2).
    - **The cost.** A camera with a stage read behind a K× chain runs twice a frame: at K 1 beside the line, at K 2 in
      it. Camera ISP is one of the heavy effects (`kt-cli showcase --heavy`). Reading an output where the plans do not
-     part costs nothing more. Saying this cost on the output's dot needs the plan's K in the effect graph: task 4.3.
+     part costs nothing more. The same second run stands wherever `outputs_beside` makes an output beside (a window, a run too); saying it on
+     the output's dot needs the plan to tell the effect graph that fact: task 4.3.
    - The executor gives the extra outputs only to the op its hold follows, keyed by the op's place in the plan, not by
      the slot, because the slot stands twice.
    - The camera's graph asked at K > 1 with an output takes the frame-grid form: no pass on the sensor grid, the same
