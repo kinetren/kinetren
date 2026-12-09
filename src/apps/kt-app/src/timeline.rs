@@ -7477,9 +7477,11 @@ impl KtApp {
                 // the frame shown, as a still card and a 2 s event on the clipboard (D4): one body with the preview's
                 {
                     let key = self.start.controls.label(crate::controls::Cmd::CopyFrame).to_string();
-                    let r = crate::widgets::menu_button(ui, tr(k::tl::menu::COPY_FRAME), &key);
+                    // in an event's menu the name says it is the frame SHOWN, not this event's (rule 18)
+                    let r = crate::widgets::menu_button(ui, tr(k::tl::menu::COPY_FRAME_SHOWN), &key);
                     crate::widgets::field_probe::note("clip.copy_frame", r.rect);
-                    let r = self.hint(r, tr(k::tl::menu::COPY_FRAME_HINT));
+                    let hint = self.needs_file(tr(k::tl::menu::COPY_FRAME_HINT));
+                    let r = self.hint(r, &hint);
                     if r.clicked() {
                         self.copy_frame();
                         ui.close();

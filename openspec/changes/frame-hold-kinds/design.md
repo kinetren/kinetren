@@ -137,6 +137,18 @@ in "What OTIO export loses". The picture kind and Copy frame are ordinary events
   event of it goes onto the clipboard, and the status line names the paste key. The entries are the preview's menu,
   the event's menu and `Cmd::CopyFrame`: Ctrl+Alt+C in our style. The other styles' own lists were not checked for
   it, so it is unbound there.
+- **The clipboard names its media by content** (found-defects 943, spec-features' B1). An undo frees a media id
+  (`next_media_id` is max + 1), and the next import takes it. So the clipboard keeps the records its events named when
+  copied (`clipboard_media`), Copy frame's card and every ordinary copy alike. A paste then goes to the same file: the
+  id if it still names it, else the document's record of that file, else the file added back with its still origin,
+  in the paste's own step. A copied composition that is gone refuses with the reason.
+- **Refusals name their cause** (spec-features' B2, A4). An event of a composition expanded in place says to open the
+  composition, because its address is not the played document's and the render cannot find it. An event trimmed
+  shorter than the hold while the frame rendered says so.
+- **Names and hints** (A1, A3, A2). In an event's menu the row is "Copy the frame shown": it copies the preview's
+  frame, not that event's. Without a project file, the hints of As a picture and Copy frame say before the click that
+  the project must be saved. The key stays unbound in the borrowed styles: no program there gives a key to a copy of
+  the frame into a clipboard of events.
 - **Progress**: both renders are `save_frame`'s job, said over the preview with its cancel (checklist 35). A cancel or
   a failure drops the pending hold or copy.
 - **The submenu**: "Hold frame at playhead ▸ Synced H / As a picture". Each hint says what happens to the length,

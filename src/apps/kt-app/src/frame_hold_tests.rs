@@ -147,6 +147,28 @@ fn t4424_copy_frame_is_a_card_and_a_clip_on_the_clipboard() {
     h.step();
     let pasted = h.state().model.project().clips.iter().find(|c| c.media == card.id).cloned().expect("the paste laid nothing");
     assert_eq!((pasted.start, pasted.duration), (Tick(9 * S), crate::app::FRAME_HOLD), "the pasted frame");
+    // found-defects 943 (spec-features' B1 on 77b3718b): the card undone, its id free, another card takes it; the paste
+    // still lays the COPIED frame (its card back in the same step), never the other card, and says no raw error
+    h.state_mut().undo();
+    h.state_mut().undo();
+    h.step();
+    assert!(!h.state().model.project().media.iter().any(|m| m.id == card.id), "the undo left the card");
+    h.state_mut().player.seek(Tick(S));
+    h.step();
+    h.state_mut().save_frame_into_bin();
+    wait_done(&mut h);
+    let other = h.state().model.project().media.iter().find(|m| m.still_of.is_some()).cloned().expect("the other card");
+    assert_eq!(other.id, card.id, "scene guard: the other card did not take the freed id");
+    assert_ne!(other.path, card.path, "scene guard: the two cards share a file");
+    let depth = h.state().model.undo_depth();
+    h.state_mut().paste_at(Tick(9 * S), Some((LaneKind::Video, 1)));
+    h.step();
+    let p = h.state().model.project();
+    let pasted = p.clips.iter().find(|c| c.start == Tick(9 * S) && c.lane == 1).cloned().expect("the paste laid nothing");
+    let named = p.media.iter().find(|m| m.id == pasted.media).expect("the pasted event names no media");
+    assert_eq!(named.path, card.path, "the paste laid another card's picture");
+    assert_eq!(named.still_of.map(|o| o.sync), Some(StillSync::Off), "the card came back without its origin");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the card's return and the paste are not one step");
 }
 
 /// t4426 (frame-hold-kinds D3, 3.1b; `ripple-and-trim-modes` D3): the hold's submenu holds Synced and As a picture, each
@@ -213,8 +235,8 @@ fn t4426_the_hold_s_submenu_inserts_with_ripple_on() {
 /// t4427 (frame-hold-kinds D4, 3.2): Copy frame has three entries, one body: the preview's right-click menu, the event's
 /// menu and its key (Ctrl+Alt+C in our style), each starting the frame's render into a card that goes onto the clipboard.
 /// - **PATH** right-click the preview → "Copy frame Ctrl+Alt+C" stands under "Save frame as image" → click it → "saving
-///   the frame …" over the preview, then "Frame copied — paste it with Ctrl+V" → right-click an event → "Copy frame" →
-///   the same → press Ctrl+Alt+C → the same
+///   the frame …" over the preview, then "Frame copied — paste it with Ctrl+V" → right-click an event → "Copy the frame
+///   shown" → the same → press Ctrl+Alt+C → the same
 #[test]
 fn t4427_copy_frame_from_the_preview_the_event_and_the_key() {
     let dir = temp("t4427");
@@ -240,7 +262,8 @@ fn t4427_copy_frame_from_the_preview_the_event_and_the_key() {
     let g = h.state().tl_geom.clone().unwrap();
     crate::reach_tests::right_click(&mut h, egui::pos2(g.tick_to_x(6 * S), g.lane_top(ClipKind::Video, 0) + 20.0));
     assert!(crate::widgets::field_probe::rect_of("clip.copy_frame").is_some(), "the event's menu has no Copy frame");
-    h.get_by_label(&label).click();
+    // in an event's menu the row says it is the frame shown, not this event's (rule 18, spec-features' A1)
+    h.get_by_label(&format!("{}\t{key}", tr(k::tl::menu::COPY_FRAME_SHOWN))).click();
     h.step();
     assert!(started(&h), "the event's Copy frame started nothing");
     wait_done(&mut h);
@@ -256,7 +279,8 @@ fn t4427_copy_frame_from_the_preview_the_event_and_the_key() {
 
 /// t4423b (frame-hold-kinds D1, D2, the owner's H30 "я не могу захолдить композиции"): a composition instance holds as
 /// a picture: the reel's frame at the playhead stands 2 s between the instance's halves, and the picture stays as it was
-/// rendered after the composition is edited.
+/// rendered after the composition is edited. An event of the composition expanded in place says to open the
+/// composition.
 /// - **PATH** the playhead inside a composition on the timeline → right-click it → "Hold frame at playhead ▸ As a
 ///   picture" → "saving the frame …" over the preview → the composition in two halves with its frame as a 2 s picture
 ///   between them → change the composition → the picture stays as it was
@@ -280,6 +304,17 @@ fn t4423b_a_composition_holds_as_a_picture() {
     for _ in 0..3 {
         h.step();
     }
+    // an event of the composition expanded in place: the render cannot reach its address, and the refusal says where
+    // it can (spec-features' B2 on 77b3718b)
+    h.state_mut().expand_in_place(ClipId(1));
+    h.step();
+    let inner = h.state().model.project().clips.iter().find(|c| c.media == MediaId(1)).map(|c| c.id).expect("the band's event");
+    h.state_mut().hold_picture(&[inner]);
+    assert_eq!(h.state().error_status.as_ref().map(|e| e.0.as_str()), Some(tr(k::msg::PICTURE_IN_BAND)), "the band's refusal");
+    assert!(h.state().frame_save.job.is_none(), "a band's event started a render");
+    h.state_mut().expand_in_place(ClipId(1));
+    h.step();
+    assert!(h.state().model.bands().is_empty(), "scene guard: the band did not close");
     h.state_mut().hold_picture(&[ClipId(1)]);
     wait_done(&mut h);
     let Some(still) = h.state().model.project().media.iter().find(|m| m.path.ends_with(".png")).cloned() else {

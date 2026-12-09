@@ -545,8 +545,11 @@ const OWN: &[(Cmd, &[Chord])] = &[
     (Cmd::HoldFrame, &[p(Key::H)]),
     // Premiere's Export Frame chord, free in ours (save-frame D5)
     (Cmd::SaveFrame, &[cs(Key::E)]),
-    // Copy frame (frame-hold-kinds D4), free in ours; the other styles' own lists are not checked for it, so it stays
-    // unbound there and a person binds it
+    // Copy frame (frame-hold-kinds D4), free in ours; the other programs give no key to a copy of the frame into a
+    // clipboard of events (VEGAS's Copy Snapshot to Clipboard has none by default, Premiere's Export Frame is
+    // SaveFrame's Ctrl+Shift+E, Resolve's Grab Still goes to its Gallery), so it stays unbound in their styles
+    // (controls-preset-look: a borrowed key does the program's matching action). AltGr+C types only in a text field,
+    // where `handle_keys` is not asked; MarkMoment's Ctrl+Alt+M is the precedent
     (Cmd::CopyFrame, &[ca(Key::C)]),
     (Cmd::RegionPrev, &[s(Key::A)]),
     (Cmd::RegionNext, &[s(Key::D)]),

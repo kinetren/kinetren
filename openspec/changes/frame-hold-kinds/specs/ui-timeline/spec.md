@@ -18,7 +18,7 @@ Why: the owner, kkt-26.12.05 H30; Q90 (G20); checklist rules 18 and 34.
 
 #### Scenario: A composition holds, both kinds
 - **WHEN** a composition instance is held synced at reel time 2 s, then a title inside the composition is edited; and another instance is held as a picture
-- **THEN** the synced hold shows the reel's frame at 2 s with the edited title; the picture hold shows the frame as rendered when held and stays so after the edit
+- **THEN** the synced hold shows the reel's frame at 2 s with the edited title; the picture hold shows the frame as rendered when held and stays so after the edit; an event of a composition expanded in place is refused with "open the composition" 
 - **PATH** the playhead inside a composition on the timeline → right-click it → "Hold frame at playhead ▸ As a picture" → "saving the frame …" over the preview → the composition in two halves with its frame as a 2 s picture between them → change the composition → the picture stays as it was
 - **TEST** t4421 (`src/libs/kt-engine/tests/holds.rs`), t4423b (`src/apps/kt-app/src/frame_hold_tests.rs`)
 
@@ -53,12 +53,12 @@ Why: the owner, kkt-26.12.05 H30; Q90 (G20); checklist rules 18 and 34.
 
 #### Scenario: Copy frame is a still card and a 2 s event on the clipboard
 - **WHEN** Copy frame is used at the playhead, then the ordinary paste at 9 s
-- **THEN** a still card of the frame shown lands in the bin (sync Off), one undo step; the clipboard holds one 2 s video event of it; the status line names the paste key; the paste lays the event at 9 s
+- **THEN** a still card of the frame shown lands in the bin (sync Off), one undo step; the clipboard holds one 2 s video event of it; the status line names the paste key; the paste lays the event at 9 s; after the card is undone and another card takes its id, the paste still lays the copied frame, its card back in the paste's own step
 - **PATH** the playhead on an event → Copy frame → "saving the frame …" over the preview, then a still card in the bin and "Frame copied — paste it with Ctrl+V" → move the playhead to 9 s → Ctrl+V → a 2 s event of that frame at 9 s
 - **TEST** t4424 (`src/apps/kt-app/src/frame_hold_tests.rs`)
 
 #### Scenario: Copy frame from the preview, the event and the key
 - **WHEN** Copy frame is chosen in the preview's right-click menu, then in an event's menu, then by Ctrl+Alt+C
 - **THEN** each starts the frame's render into a card that goes onto the clipboard; the menus show the key on the row
-- **PATH** right-click the preview → "Copy frame Ctrl+Alt+C" stands under "Save frame as image" → click it → "saving the frame …" over the preview, then "Frame copied — paste it with Ctrl+V" → right-click an event → "Copy frame" → the same → press Ctrl+Alt+C → the same
+- **PATH** right-click the preview → "Copy frame Ctrl+Alt+C" stands under "Save frame as image" → click it → "saving the frame …" over the preview, then "Frame copied — paste it with Ctrl+V" → right-click an event → "Copy the frame shown" → the same → press Ctrl+Alt+C → the same
 - **TEST** t4427 (`src/apps/kt-app/src/frame_hold_tests.rs`); live `freeze_frame` (steps `copied`, `pasted`)

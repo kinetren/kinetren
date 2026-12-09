@@ -116,8 +116,9 @@ impl KtApp {
         let len = if insert { FRAME_HOLD } else { targets.iter().map(|t| t.end - at).min().unwrap_or(FRAME_HOLD).min(FRAME_HOLD) };
         let mut project = self.player_project();
         if !project.clips.iter().any(|c| c.id == video) {
-            // an event of an expanded band: its address is not the played document's
-            self.refuse(tr(k::msg::ONE_PICTURE_HOLD));
+            // an event of an expanded band: its address is not the played document's, so the render cannot find it;
+            // inside the composition it is
+            self.refuse(tr(k::msg::PICTURE_IN_BAND));
             return;
         }
         alone(&mut project, video);
@@ -160,7 +161,7 @@ impl KtApp {
             return;
         };
         if !h.insert && now.iter().any(|t| t.end - h.at < h.len) {
-            self.refuse(tr(k::msg::HOLD_GONE));
+            self.refuse(tr(k::msg::HOLD_SHORTER));
             return;
         }
         let media = MediaId(self.next_media_id());
@@ -256,6 +257,7 @@ impl KtApp {
     pub(crate) fn hold_menu(&mut self, ui: &mut eframe::egui::Ui, id: ClipId) {
         let ripple = self.start.ripple.on();
         let key = self.start.controls.label(crate::controls::Cmd::HoldFrame).to_string();
+        let picture_hint = self.needs_file(tr(if ripple { k::tl::menu::HOLD_PICTURE_RIPPLE_HINT } else { k::tl::menu::HOLD_PICTURE_HINT }));
         let sub = ui.menu_button(tr(k::tl::menu::HOLD_FRAME), |ui| {
             let r = crate::widgets::menu_button(ui, tr(k::tl::menu::HOLD_SYNCED), &key);
             crate::widgets::field_probe::note("clip.hold_synced", r.rect);
@@ -269,7 +271,7 @@ impl KtApp {
             }
             let r = crate::widgets::menu_button(ui, tr(k::tl::menu::HOLD_PICTURE), "");
             crate::widgets::field_probe::note("clip.hold_picture", r.rect);
-            let r = self.hint(r, tr(if ripple { k::tl::menu::HOLD_PICTURE_RIPPLE_HINT } else { k::tl::menu::HOLD_PICTURE_HINT }));
+            let r = self.hint(r, &picture_hint);
             if r.clicked() {
                 if !self.is_selected(id) {
                     self.select_only(id);
@@ -280,6 +282,15 @@ impl KtApp {
             }
         });
         crate::widgets::field_probe::note("clip.hold_frame", sub.response.rect);
+    }
+
+    /// A hint of a render into the frames folder, with what it needs said before the click when the project has no
+    /// file yet (checklist 34).
+    pub(crate) fn needs_file(&self, hint: &str) -> String {
+        match self.project_path {
+            Some(_) => hint.to_string(),
+            None => format!("{hint} {}", tr(k::tl::menu::NEEDS_FILE_HINT)),
+        }
     }
 
     /// "Copy frame" (D4): the frame the preview shows into a still card in the bin (sync Off, one undo step: the card),
@@ -296,6 +307,7 @@ impl KtApp {
             clips: vec![still_event(ClipId(1), media, 0, Tick::ZERO, FRAME_HOLD, None)],
             ..Default::default()
         };
+        self.clipboard_media = self.media_of_clipboard();
         let key = self.start.controls.label(crate::controls::Cmd::Paste).to_string();
         self.note(crate::tf!(k::msg::FRAME_COPIED, key));
     }

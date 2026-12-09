@@ -191,6 +191,12 @@ fi
 # stream”. Now the machine enforces it, not the agent’s memory. A silent
 # re-run has no right to exist — otherwise flakiness becomes invisible.
 if [ "$workers" = 1 ]; then
+    # the red's evidence beside its folder (found-defects 944): the next run of the scenario empties `<scenario>/`, and
+    # a red with no FAILURE line was lost so; `<scenario>.red-<time>/` is never emptied by a run
+    stamp=$(date +%Y%m%d-%H%M%S)
+    for name in "${reds[@]}"; do
+        [ -d "$out/$name" ] && cp -r "$out/$name" "$out/$name.red-$stamp" && echo "the red's folder kept: $out/$name.red-$stamp" >&2
+    done
     echo "RED (the run is already single-process): ${reds[*]}" >&2
     exit 1
 fi
