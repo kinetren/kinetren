@@ -115,6 +115,11 @@ Why: D4's row "a channel join puts them back" — processing one channel apart n
 - **THEN** the frame differs from the unwired chain's (the window is split in two) and stays within `FrameTol::BILINEAR` of it
 - **TEST** t4307i (`src/libs/kt-engine/tests/fx_graph_render.rs`)
 
+#### Scenario: The plan cuts round a read output
+- **WHEN** a vignette whose mask is read stands after a geometry node, or after a point-wise run
+- **THEN** the plan stands it as its own op with no window or run around it, and holds its mask right after it; with nothing read it fuses as before
+- **TEST** t4307j (`src/libs/kt-fx/tests/graph_outputs.rs`)
+
 #### Scenario: A Y/Cb/Cr split joined back
 - **WHEN** a picture is split into Y, Cb and Cr and joined back, and joined with only its luma wired
 - **THEN** the joined picture equals the picture within two code values; with only luma it is the picture's BT.709 grey

@@ -64,3 +64,39 @@ fn t4305_an_output_nobody_reads_costs_nothing() {
         after.iter().enumerate().filter(|(i, _)| *i != at + 1 + k).map(|(_, o)| o.split(" matte").next().unwrap().to_string()).collect();
     assert_eq!(stripped, before, "reading the matte changed the plan beyond its hold");
 }
+
+/// Test t4307j (fx-graph-outputs D12; the plan owns the cut, invariant 7): a vignette between two geometry nodes fuses
+/// into their window while nothing reads its mask; with the mask read the plan stands it as its own op, the window
+/// split before and after it, and holds the mask right after it. kt-gpu's barrier arm only carries out what the plan
+/// decided.
+#[test]
+fn t4307j_the_plan_cuts_a_window_round_a_read_output() {
+    kt_plugins_builtin::install();
+    let vignette = || FxInstance::plugin("vignette").unwrap();
+    let merge = || FxInstance::Merge { mode: MergeMode::Blend(BlendMode::Normal), mix: 0.0 };
+    let line = vec![FxInstance::geometry_at(0.05, -0.04, 1.3), vignette(), FxInstance::geometry_zoom(1.15), merge()];
+    let plain = vec![SlotInputs::default(); 4];
+    let mut wired = plain.clone();
+    wired[3] = SlotInputs { main: FxIn::Slot(2), second: Some(FxIn::Out(1, 1)), matte: None, ..Default::default() };
+    let before = ops(&line, &plain);
+    let after = ops(&line, &wired);
+    // a window `geo{i}..{j}` (half-open) that takes slot 1 in
+    let takes_in = |o: &String| {
+        o.strip_prefix("geo").and_then(|r| r.split_once("..")).is_some_and(|(i, j)| i.parse::<usize>().unwrap() <= 1 && j.parse::<usize>().unwrap() > 1)
+    };
+    assert!(before.iter().any(takes_in), "scene guard: the vignette did not fuse into the geometry window: {before:?}");
+    assert!(!after.iter().any(takes_in), "a window took the wired vignette in: {after:?}");
+    let at = after.iter().position(|o| o.starts_with("bar1@")).expect("the wired vignette stands as its own op");
+    assert!(after[at + 1..].iter().take_while(|o| o.starts_with("hold")).any(|o| o.ends_with(":1")), "the mask is not held right after the vignette: {after:?}");
+    // a point-wise run before it: the hold after the vignette cuts only AFTER it, so the plan cuts before it too
+    // (`Lowered::cuts`), or the run takes the vignette in as its tap and its mask is never made
+    let line = vec![FxInstance::plugin("duotone").unwrap(), vignette(), merge()];
+    let plain = vec![SlotInputs::default(); 3];
+    let mut wired = plain.clone();
+    wired[2] = SlotInputs { main: FxIn::Slot(1), second: Some(FxIn::Out(1, 1)), matte: None, ..Default::default() };
+    let before = ops(&line, &plain);
+    assert!(before.iter().any(|o| o.starts_with("run0..")), "scene guard: no point-wise run: {before:?}");
+    let after = ops(&line, &wired);
+    let at = after.iter().position(|o| o.starts_with("bar1@")).unwrap_or_else(|| panic!("a run took the wired vignette in: {after:?}"));
+    assert!(after[at + 1..].iter().take_while(|o| o.starts_with("hold")).any(|o| o.ends_with(":1")), "the mask is not held right after the vignette: {after:?}");
+}
