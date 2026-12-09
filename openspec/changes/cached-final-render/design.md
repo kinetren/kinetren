@@ -95,8 +95,10 @@ never touched.
 ## D6. Where earlier renders are found
 
 `renders/index.tsv` in the project's cache folder (a new `cache_folder::Tenant::Render`, appended): path, size, mtime, fingerprint; and `renders/<hash of path>.gops`, the file's GOP table as written, by `Folder::write`
-(versioned, checksummed). A listed file whose size or mtime differs is not a candidate. The SEI is the truth for any other file: "Look in folder…" seeks each key frame by the container's own index and reads ONE
-packet (no decode, no full read), and writes the table. A table evicted from the folder is read from the SEIs again.
+(versioned, checksummed). A listed file whose size or mtime differs is not a candidate. The SEI is the truth for any other file: "Look in folder…" reads the first GOP's key packet, and each index says how many
+frames its GOP holds, so the next key frame is sought by its time and read forward to (`kt_ffmpeg::read_gops`; no decode, no
+full read: MP4 lands on the key frame, Matroska's cues name clusters, not every key frame, so it reads from the cluster
+before). Then it writes the table. A table evicted from the folder is read from the SEIs again.
 
 ## D7. Matching and copying
 

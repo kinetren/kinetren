@@ -70,6 +70,31 @@ pub fn fingerprint_differs(ours: &str, theirs: &str) -> Option<(String, String, 
     None
 }
 
+/// A file's cached-render index as read from its own key frames (D6): each GOP's index with the time of its key frame
+/// (the video stream's time base), how many packets the read took, and whether the container's own index led it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FileGops {
+    pub gops: Vec<(i64, GopIndex)>,
+    pub packets_read: usize,
+    pub by_index: bool,
+}
+
+impl FileGops {
+    /// The fingerprint's text, from the file's first GOP.
+    pub fn fingerprint(&self) -> Option<&str> {
+        self.gops.first().and_then(|(_, g)| g.fingerprint.as_deref())
+    }
+}
+
+/// An access unit in Annex B, whether the container stored it so or length-prefixed (4 bytes).
+pub fn as_annexb(data: &[u8]) -> Vec<u8> {
+    if data.starts_with(&[0, 0, 0, 1]) || data.starts_with(&[0, 0, 1]) {
+        data.to_vec()
+    } else {
+        nal::to_annexb(nal::split_prefixed(data, 4).unwrap_or_default())
+    }
+}
+
 /// What a cached render asks of its muxer (D4): the codec, each planned GOP as (first frame, frames), every frame's id
 /// and the fingerprint's text.
 #[derive(Debug, Clone, PartialEq, Eq)]

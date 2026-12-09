@@ -182,3 +182,37 @@ fn a_failed_gop_loses_no_packet() {
     assert_eq!(std::mem::take(&mut dts), sorted, "in the encoder's order");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// cached-final-render D6: the index is read from the file's own key frames — sought by the container's index, one
+/// packet each, no decode — in Matroska and MP4, and equals what the GOP writer wrote.
+#[test]
+fn the_index_is_read_by_the_key_frames_alone() {
+    if kt_ffmpeg::backend_info().is_none() {
+        eprintln!("no system FFmpeg, skipped");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("kt-gop-read-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let gops = vec![(0u32, 10u32), (10, 7), (17, 13)];
+    let n = 30u64;
+    for (container, name) in [(kt_ffmpeg::format::Container::Mkv, "r.mkv"), (kt_ffmpeg::format::Container::Mp4, "r.mp4")] {
+        let path = dir.join(name);
+        let plan = GopPlan { codec: Codec::H264, gops: gops.clone(), ids: (0..n).map(|i| FrameId { picture: 77 + i, salt: 5 }).collect(), fingerprint: "device=t\n".into() };
+        let Ok(mut m) = kt_ffmpeg::Muxer::open_gops(&cfg(&path, container), plan.clone()) else {
+            eprintln!("no libx264, skipped");
+            return;
+        };
+        frames(&mut m, n);
+        m.finish().unwrap();
+        let read = kt_ffmpeg::read_gops(&path.to_string_lossy()).unwrap();
+        let places: Vec<(u32, u32)> = read.gops.iter().map(|(_, g)| (g.first, g.ids.len() as u32)).collect();
+        assert_eq!(places, gops, "{name}: every GOP's index read back");
+        for (_, g) in &read.gops {
+            assert_eq!(g.ids, plan.ids[g.first as usize..g.first as usize + g.ids.len()], "{name}: the ids");
+        }
+        assert!(read.fingerprint().is_some_and(|f| f.ends_with("device=t\n")), "{name}: the fingerprint");
+        assert!(read.by_index, "{name}: the container's index led the read");
+        assert!(read.packets_read < n as usize, "{name}: {} packets read for 3 GOPs of {n} frames", read.packets_read);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

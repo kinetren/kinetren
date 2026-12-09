@@ -966,6 +966,16 @@ pub fn availability() -> format::Availability {
 }
 
 /// Read back what a written file holds (t2802): our own libav reader, never an external binary.
+/// A cached render's index from a file's own SEIs (cached-final-render D6).
+pub fn read_gops(path: &str) -> Result<gop::FileGops, FfError> {
+    match init().map_err(FfError::NotFound)? {
+        (Backend::V6(api), _) => v6::read_gops(api, path),
+        (Backend::V7(api), _) => v7::read_gops(api, path),
+        (Backend::V8(api), _) => v8::read_gops(api, path),
+        (Backend::V9(api), _) => v9::read_gops(api, path),
+    }
+}
+
 pub fn probe_output(path: &str) -> Result<format::OutputProbe, FfError> {
     match init().map_err(FfError::NotFound)? {
         (Backend::V6(api), _) => v6::probe_output(api, path),

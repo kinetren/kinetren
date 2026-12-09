@@ -113,6 +113,93 @@ pub fn availability(api: &'static Api) -> crate::format::Availability {
     }
 }
 
+/// A cached render's index from a file's own SEIs (cached-final-render D6), with no decode and no full read: each GOP's
+/// index says how many frames it holds, so the next GOP's key frame is sought by its time and read forward to (MP4 lands
+/// on it; Matroska's cues name clusters, so it reads from the cluster before). A stream with no rate is walked key packet
+/// by key packet. Empty `gops` — not H.264/HEVC, or no index of ours.
+pub fn read_gops(api: &'static Api, path: &str) -> Result<crate::gop::FileGops, FfError> {
+    let cpath = CString::new(path).map_err(|_| FfError::Av("path contains NUL".into()))?;
+    let mut fmt: *mut ffi::AVFormatContext = core::ptr::null_mut();
+    let r = unsafe { (api.avformat_open_input)(&mut fmt, cpath.as_ptr(), core::ptr::null(), core::ptr::null_mut()) };
+    if r < 0 {
+        return Err(averr(api, "opening the file", r));
+    }
+    let mut out = crate::gop::FileGops::default();
+    unsafe {
+        let close = |mut fmt: *mut ffi::AVFormatContext| (api.avformat_close_input)(&mut fmt);
+        if (api.avformat_find_stream_info)(fmt, core::ptr::null_mut()) < 0 {
+            close(fmt);
+            return Err(FfError::Av("no stream info".into()));
+        }
+        let mut vidx = -1;
+        let mut codec = None;
+        for i in 0..(*fmt).nb_streams as usize {
+            let st = *(*fmt).streams.add(i);
+            let par = (*st).codecpar;
+            if (*par).codec_type == ffi::AVMEDIA_TYPE_VIDEO {
+                vidx = i as c_int;
+                codec = match (*par).codec_id {
+                    ffi::AV_CODEC_ID_H264 => Some(crate::nal::Codec::H264),
+                    ffi::AV_CODEC_ID_HEVC => Some(crate::nal::Codec::Hevc),
+                    _ => None,
+                };
+                break;
+            }
+        }
+        let Some(codec) = codec else {
+            close(fmt);
+            return Ok(out);
+        };
+        let st = *(*fmt).streams.add(vidx as usize);
+        // one frame in the stream's time base, from its rate: where the next GOP's key frame stands
+        let (tb, fr) = ((*st).time_base, (*st).r_frame_rate);
+        let frame = if tb.num > 0 && fr.num > 0 { (tb.den as i64 * fr.den as i64) / (tb.num as i64 * fr.num as i64) } else { 0 };
+        let pkt = (api.av_packet_alloc)();
+        // the next key packet of the video stream at or after `at` (`None`: from where the demuxer stands)
+        let mut read = |at: Option<i64>| -> Option<(i64, Vec<u8>)> {
+            while (api.av_read_frame)(fmt, pkt) >= 0 {
+                out.packets_read += 1;
+                let hit = (*pkt).stream_index == vidx
+                    && (*pkt).flags & 1 != 0
+                    && at.is_none_or(|t| (*pkt).pts >= t - frame / 2);
+                let got = hit.then(|| {
+                    let d = if (*pkt).data.is_null() { &[][..] } else { std::slice::from_raw_parts((*pkt).data, (*pkt).size.max(0) as usize) };
+                    ((*pkt).pts, d.to_vec())
+                });
+                (api.av_packet_unref)(pkt);
+                if got.is_some() {
+                    return got;
+                }
+            }
+            None
+        };
+        let mut found = Vec::new();
+        // each index says where the next GOP starts: seek there by the container's index, read forward to its key
+        let mut next = read(None);
+        out.by_index = frame > 0;
+        while let Some((pts, data)) = next.take() {
+            let idx = crate::gop::read_index(codec, &crate::gop::as_annexb(&data));
+            let step = idx.as_ref().map(|i| i.ids.len() as i64);
+            found.push((pts, data));
+            next = match step {
+                Some(n) if out.by_index => {
+                    let target = pts + n * frame;
+                    if (api.av_seek_frame)(fmt, vidx, target, 1) >= 0 { read(Some(target)) } else { read(None) }
+                }
+                _ => read(None),
+            };
+        }
+        let mut pkt = pkt;
+        (api.av_packet_free)(&mut pkt);
+        close(fmt);
+        out.gops = found
+            .into_iter()
+            .filter_map(|(pts, data)| Some((pts, crate::gop::read_index(codec, &crate::gop::as_annexb(&data))?)))
+            .collect();
+    }
+    Ok(out)
+}
+
 /// Read back what a written file holds (t2802).
 pub fn probe_output(api: &'static Api, path: &str) -> Result<crate::format::OutputProbe, FfError> {
     let cpath = CString::new(path).map_err(|_| FfError::Av("path contains NUL".into()))?;
