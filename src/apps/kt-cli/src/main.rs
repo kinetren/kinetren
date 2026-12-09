@@ -2288,7 +2288,7 @@ fn run(args: &[String]) -> i32 {
         Some("export") => {
             let (Some(input), Some(output)) = (args.get(1), args.get(2)) else {
                 eprintln!(
-                    "usage: kt-cli export <in.ktren> <out.mp4|.mov|.mkv|.webm> [encoder] [--time] [--serial] [--encoder-threads N] [--range FROM_S TO_S]\n\
+                    "usage: kt-cli export <in.ktren> <out.mp4|.mov|.mkv|.webm> [encoder] [--time] [--serial] [--cached] [--encoder-threads N] [--range FROM_S TO_S]\n\
                      \x20      [--container C] [--video V] [--rate R] [--quality Q] [--bitrate B] [--audio A] [--size WxH] [--fps N]\n\
                      \x20      [--set key=value]…   keys: {}",
                     kt_engine::export_settings::KEYS.join(", ")
@@ -2299,6 +2299,8 @@ fn run(args: &[String]) -> i32 {
             // --serial: the former one-thread export, the "before" of every such measurement
             let time = args.iter().any(|a| a == "--time");
             let serial = args.iter().any(|a| a == "--serial");
+            // --cached: a cached render (cached-final-render D4): GOPs where the edit's shape changes, the index in its SEIs
+            let cached = args.iter().any(|a| a == "--cached");
             // the same encoder threads on both sides of a comparison (export-pipeline-determinism D5)
             let encoder_threads = args
                 .iter()
@@ -2360,6 +2362,7 @@ fn run(args: &[String]) -> i32 {
             let opts = kt_engine::ExportOptions {
                 force_encoder: encoder,
                 serial,
+                cached,
                 encoder_threads,
                 profile: profile.clone(),
                 tight: kt_gpu::memory::tight(free, project.settings.width, project.settings.height),

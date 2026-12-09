@@ -29,6 +29,7 @@ fn compose(engine: &GpuFxEngine, frame: &Arc<VideoFrame>, cases: &[Vec<FxInstanc
                 src_scale: 1,
                 input: kt_engine::video_plan::LayerInput::Frame(Some(frame.clone())),
                 fx: kt_engine::LayerChain::Borrowed(fx),
+                event: 0,
                 fx_hash: i as u64,
                 u: 0.5,
                 cam3d: None,

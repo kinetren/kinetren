@@ -806,6 +806,9 @@ pub struct KtApp {
     pub mask_ctl: Option<crate::maskctl::MaskEdit>,
     /// The masks reached the overlay in this frame (a diagnostic, like `geom_ctl_drawn`).
     pub mask_ctl_drawn: bool,
+    /// The followed seeds' paths of the owner being edited (wand-follow D5), once per model revision and path-store
+    /// generation: the overlay puts the seeds where the picture has them and draws their path on a pause.
+    pub(crate) wand_path_memo: Option<crate::maskctl::WandPathMemo>,
     /// Version of the CONTENT of the sources at the last composite
     /// (R.53, item 412): the preview key must account for it, otherwise an edit of
     /// parameters with a still cursor does not reach the screen.
@@ -1365,6 +1368,7 @@ impl KtApp {
             geom_ctl_drawn: false,
             mask_ctl: None,
             mask_ctl_drawn: false,
+            wand_path_memo: None,
             preview_content: 0,
             preview_project: 0,
             preview_device: 0,
@@ -1784,6 +1788,7 @@ impl KtApp {
             geom_ctl_drawn: false,
             mask_ctl: None,
             mask_ctl_drawn: false,
+            wand_path_memo: None,
             preview_content: 0,
             preview_project: 0,
             preview_device: 0,
@@ -11233,7 +11238,9 @@ pub enum HintKind {
 /// Write a hint to the frame accumulator where `&mut self` is not available
 /// (inside the ui closures of panels). It does NOT create a pop-up (item 14 of round 8).
 pub fn hint_into(out: &mut Option<String>, r: egui::Response, text: &str) -> egui::Response {
-    if r.hovered() {
+    // a disabled control is never `hovered()` in egui, and its hint is the one that says why it is greyed (rule 33,
+    // wand-follow D8.4): under the pointer it gives its hint too
+    if r.hovered() || (!r.enabled() && r.contains_pointer()) {
         *out = Some(text.to_string());
     }
     r

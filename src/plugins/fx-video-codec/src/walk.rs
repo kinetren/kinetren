@@ -71,6 +71,28 @@ impl HeldClean {
     }
 }
 
+/// The motion the broken decoder applied at a shown position (fx-graph-outputs D14), kept in the memo beside its
+/// picture under `mosh::vectors_key` (the same bound and account): the vectors of its blocks, or why it has none.
+pub enum Vectors {
+    /// An intra picture (a keyframe, a refresh, the grey base): no block moved from a reference.
+    Intra,
+    /// The picture stood (a hold): every block moved by nothing.
+    Still,
+    /// The applied vectors, two `i32` (x, y) in codec pels per block of `bs`, row-major over the padded grid.
+    Held(Held, usize),
+    Bytes(Vec<u8>, usize),
+}
+
+impl Vectors {
+    pub fn bytes(&self) -> usize {
+        match self {
+            Vectors::Held(h, _) => h.len as usize,
+            Vectors::Bytes(b, _) => b.len(),
+            _ => 16,
+        }
+    }
+}
+
 /// A picture inside a walk.
 #[derive(Clone)]
 enum Val {
@@ -138,6 +160,8 @@ enum Back {
     /// A shown picture kept on the device for the composite (stream-picture-stays D3).
     Held { key: u64, d: Dev3, put: Put, size: (usize, usize) },
     Clean { key: u64, c: DevClean, bs: usize },
+    /// The applied vectors of the frame asked (D14): their buffer, its block size.
+    Vectors { key: u64, id: usize, bs: usize },
 }
 
 /// A picture of the batch, after it ran: on the device or on the host (`size` — its padded planes).
@@ -210,6 +234,8 @@ struct Walk<'a> {
     carried: HashMap<i64, Dev3>,
     /// The carrier's source at the last position, kept for the next walk (found-defects 761).
     src_back: Option<(u64, Dev3)>,
+    /// The applied vectors' buffer of the frame asked and its block size, kept at the flush (D14).
+    vectors: Option<(u64, usize, usize)>,
 }
 
 /// A source frame's RGBA and size, copied out of the host's cache.
@@ -311,6 +337,7 @@ fn walk_to(s: &Plan, input: &dyn StreamInput, n: i64, memo: &StreamMemo, hold: b
         frames: HashMap::new(),
         carried: HashMap::new(),
         src_back: None,
+        vectors: None,
     };
     // a host that keeps nothing reads every picture back: nothing is held
     walk.hold = hold && walk.b.keeps_on_device();
@@ -647,6 +674,10 @@ impl Walk<'_> {
                     let (mv, lost) = self.b.edit(src, bs, table, loss);
                     (mv, lost.map_or(own_res, |l| self.b.drop_lost(own_res, l, bs)))
                 };
+                if k == self.n {
+                    // what moved the frame asked: its vectors come back beside it (fx-graph-outputs D14)
+                    self.vectors = Some((dk, mv, bs));
+                }
                 if s.r.sharp {
                     // the carrier executes the packet at the picture's size (mosh-sharp D1)
                     let own_mv = own_mv.unwrap_or_else(|| self.b.zero_mv(bs));
@@ -689,6 +720,15 @@ impl Walk<'_> {
             }
         }
         if k == self.n {
+            // a picture that moved no block from a reference says so beside it (D14)
+            let moved = match node {
+                Node::Inter { .. } => None,
+                Node::Hold => Some(Vectors::Still),
+                _ => Some(Vectors::Intra),
+            };
+            if let Some(v) = moved {
+                self.memo.put(mosh::vectors_key(dk), Arc::new(v), 16);
+            }
             match &pic {
                 Val::Dev(d) => self.out_dev = Some(*d),
                 Val::Held(_) => self.out_dev = Some(self.dev(&pic)),
@@ -819,6 +859,16 @@ impl Walk<'_> {
                 self.b.read3(d);
             }
         }
+        // the frame asked's applied vectors, kept where they lie (D14): `render` does not know whether a wire reads them,
+        // so every walked frame keeps its few KB beside it on the device, and the picture is drawn only when read. A
+        // host that keeps nothing would read them back every frame, wired or not (E4): there they are not kept, and the
+        // output is transparent
+        if let Some((key, id, bs)) = self.vectors.take()
+            && on_device
+        {
+            self.b.keep(id);
+            self.back.push(Back::Vectors { key: mosh::vectors_key(key), id, bs });
+        }
         if !self.b.is_empty() || !self.back.is_empty() {
             self.run_batch()?;
         }
@@ -865,6 +915,22 @@ impl Walk<'_> {
                     let clean = Arc::new(b.clean_of(&got.reads, c.mv.map(|m| b.read_index(m)), b.read_index3(c.res), b.read_index3(c.recon), bs));
                     self.memo.put_transient(key, clean.clone(), mosh::clean_bytes(&clean));
                     cleans.insert(c.recon[0], clean);
+                }
+                // the applied vectors into the memo beside their frame, in its bound (D14, spec-engine on 6ebccac0)
+                Back::Vectors { key, id, bs } => {
+                    match b.kept(&got, id) {
+                        Kept::Held(h) => {
+                            let v = Vectors::Held(h, bs);
+                            let bytes = v.bytes();
+                            // on the device: in its account beside the held pictures
+                            self.memo.put_device(key, Arc::new(v), bytes);
+                        }
+                        Kept::Bytes(v) => {
+                            let v = Vectors::Bytes(v, bs);
+                            let bytes = v.bytes();
+                            self.memo.put(key, Arc::new(v), bytes);
+                        }
+                    }
                 }
             }
         }

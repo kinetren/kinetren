@@ -120,6 +120,22 @@ Why: D4's row "a channel join puts them back" — processing one channel apart n
 - **THEN** the window or the run is the unwired chain's, and a side program in front of it holds its input, runs the slot as its own op, holds the mask and loads the input back
 - **TEST** t4307j (`src/libs/kt-fx/tests/graph_outputs.rs`)
 
+#### Scenario: A camera's stages as outputs
+- **WHEN** a Camera ISP's stage outputs (scene light, sensor well, readout, raw, demosaiced RGB, luma, chroma) are read, with the View row on Output and on an earlier stage; and luma and chroma with the `yuv` row off and on
+- **THEN** each stage output is the View row's picture of that stage byte for byte; reading any of them leaves the line byte for byte as it was, the View's picture included; luma and chroma with the `yuv` row off agree with those with it on within one code value of Y' and of Cb Cr where the line's RGB did not clip, and reading them turns no YUV on in the line
+- **TEST** t4307k, t4307l (`src/libs/kt-engine/tests/fx_graph_render.rs`)
+
+#### Scenario: Datamosh's vectors as an output
+- **WHEN** a Datamosh event's vectors output is read: a texture panned by a known motion, the codec clean; a keyframe; a history at half the layer under `mv_scale` 16; a Merge reading the vectors at mix 0 and at mix 1; a memo filled by wired frames
+- **THEN** the picture is the decoder's applied vectors per block at the layer's size (R = 128 + dx, G = 128 + dy, the decoder's sense: where the block is taken from), B = 0 exact, 128 clamped past 127 layer pels, 255 intra; the keyframe is intra everywhere; reading it at mix 0 leaves the frame byte for byte; the probe's key and the built plan's agree for the wired event; the memo stays within its bound with the vectors counted in it
+- **TEST** t4307m, t4307q (`src/plugins/fx-video-codec/tests/walk.rs`), t4307n (`src/libs/kt-engine/tests/fx_graph_render.rs`), t4307o (`src/libs/kt-gpu/tests/stream_outputs.rs`), t4307p (`src/libs/kt-engine/tests/moment_key.rs`)
+
+#### Scenario: An output's dot says when reading it runs the effect twice
+- **WHEN** an extra output's dot is hovered, of a Vignette between two Geometry nodes and of a Greenscreen alone
+- **THEN** the plan answers whether reading it makes the output beside the line (a window, a run, a K× stretch); the Vignette's mask dot says reading it runs the Vignette a second time with the picture kept, the Greenscreen's matte dot names the output only
+- **PATH** open an event's effects with a Vignette between two Geometry nodes → hover the Vignette's mask dot → the status line names the mask and says reading it runs the Vignette a second time, the picture kept → open an event with a Greenscreen alone → hover its matte dot → the status line names the matte and nothing more
+- **TEST** t4307r (`src/libs/kt-fx/tests/graph_outputs.rs`), t4609 (`src/apps/kt-app/src/node_editor_tests.rs`)
+
 #### Scenario: A Y/Cb/Cr split joined back
 - **WHEN** a picture is split into Y, Cb and Cr and joined back, and joined with only its luma wired
 - **THEN** the joined picture equals the picture within two code values; with only luma it is the picture's BT.709 grey

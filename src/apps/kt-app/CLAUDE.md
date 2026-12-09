@@ -383,7 +383,7 @@ An item of the checklist without the mark "closed by test N" is a request for a 
 7. **The text fits.** *(closed by t255; the truncation helper is one for all places — `widgets::elided_name`.)* A long name does not stick out of its zone and does not overlap someone else's: measure `layout_no_wrap` + `galley.size()` and decide (truncate with an ellipsis / a label with a backing / wrap), rather than hope for "usually short".
 8. **The widget is fitted into the program, not "put in".** A standard `TextEdit`/`Slider`/`ComboBox` in the middle of a branded toolbar is sloppy work — the input is drawn in the same rectangle and with the same font as the value it replaces. The user's wording: "you must not just slap an input field in there".
 9. **Nothing superfluous appeared.** No checkboxes "out of place" (modes — as icons, as in file managers), no obvious labels ("zoom:", "FPS:"), no textual duplication of what is visible through the highlight of a button.
-10. **The hint is exactly one and in one place** (item 14 of R.8): the bottom right of the status bar through `KtApp::hint()`, the priority hover → mode → message → the standby line. There are no pop-up popups or instruction overlays in the program.
+10. **The hint is exactly one and in one place** (item 14 of R.8): the bottom right of the status bar through `KtApp::hint()`, the priority hover → mode → message → the standby line. There are no pop-up popups or instruction overlays in the program. A greyed control's hint is the one that says why it is greyed: egui never reports a disabled widget `hovered()`, so `app::hint_into` asks `contains_pointer()` for one (found-defects 1034, t4625); a new hint path for a control that can be disabled goes through it.
 11. **Non-printable characters are checked against the font** — see the separate section below. A square placeholder for the user = you did not check.
 12. **Background work does not get in the way.** Autosave / re-ordering of thumbnails / invalidation of caches are not done during a gesture or playback and do not jerk the interface more often than a human needs.
 13. **DO NOT WASTE SPACE (the requirement of item 4 of R.12).** Before creating a new strip, row or column, you must check whether this can be placed in an ALREADY occupied spot: on the same row in a different color, in a gap of a line, over the background, to the right of existing text, in a field that is already empty. A strip across the whole width of the screen for the sake of a caption that appears rarely is a defect, even if "it is neater that way". The references: the name of a marker is written on the time caption row (not in its own strip — item 3 of R.12), the name of a bin group — in a gap of the top frame line, the long name of a track — as a label over the start of the track. The user's screen is more valuable than your convenience in layout.
@@ -1247,6 +1247,12 @@ Where to look in the code: `track_window.rs` (the ducking section), `pubparam.rs
   holding the menu a right click over an event opened nothing (found by t1276).
 - `font_tests::sources()` cuts every file at its FIRST `#[cfg(test)]`: UI code appended after a test
   module is invisible to t100/t125 (the menu body was, and t125 called its keys unused).
+- **A following wand seed stands on its path** (wand-follow D5): `mask_controls` puts each following seed of the
+  owner's wands at the path's sample of the frame on screen (`KtApp::wand_paths_of`, asked once per model revision and
+  store generation), so the handle, the contour (the contour memo is keyed by the plan's seed positions) and a drag's
+  start agree with the picture; `write_mask_gesture` puts every seed the gesture did not move back on its keys
+  first. A new gesture on a wand goes through it, or every seed is keyed at the frame. The row reads
+  `WandFollow::mask_state` and `progress`; it opens no source. t4625.
 
 ## The effect chain is a node editor (fx-graph v1b)
 

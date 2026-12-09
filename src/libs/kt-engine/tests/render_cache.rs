@@ -531,6 +531,9 @@ fn t3252_a_standing_disk_holds_no_displayed_frame() {
     let Some((b, _)) = player_by(root.path(), 0.62, codec) else { return };
     let rc = b.render_cache();
     rc.set_read_wait_for_tests(Some(Duration::from_millis(1)));
+    // the millisecond counts from the read reaching the disk (found-defects 1033): on a loaded machine it began, or opened
+    // the store, after the moment had composed and been kept, and rightly asked no disk — the one this test needs asked
+    rc.set_read_from_start_for_tests(true);
     let deadline = kt_time::test_deadline();
     let compose = |t: Tick| {
         while !matches!(b.present_preview(t, PresentOptions::default()), Some((_, true))) {
@@ -545,6 +548,7 @@ fn t3252_a_standing_disk_holds_no_displayed_frame() {
         std::thread::sleep(Duration::from_millis(5));
     }
     // asked with no bound now: a frame that still asked would stand for good
+    rc.set_read_from_start_for_tests(false);
     rc.set_read_wait_for_tests(Some(kt_time::TEST_WAIT));
     compose(moments[1]);
     compose(moments[2]);

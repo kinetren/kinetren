@@ -1556,7 +1556,16 @@ pub fn chain_graph(
             let resp = ui.interact(sr.intersect(canvas), egui::Id::new((&id, "out", i, k)), egui::Sense::drag());
             painter.circle_stroke(at, if resp.hovered() { 4.5 } else { 3.0 }, egui::Stroke::new(1.5, output_color(&edit.fx[i], k, lane)));
             let name = crate::i18n::key_by_name(o.name_key).map_or("", tr);
-            let resp = crate::app::hint_into(hover, resp, &crate::tf!(k::fx::graph::OUT_EXTRA_HINT, name));
+            // reading it runs the effect a second time where the plan makes it beside the line (fx-graph-outputs 4.3):
+            // asked of the plan, and only while the dot is hovered
+            let beside = resp.hovered() && !edit.fx[i].is_audio() && {
+                let mine: Vec<usize> = (0..of.len()).filter(|j| of[*j] == of[i]).collect();
+                let fx: Vec<kt_model::FxInstance> = mine.iter().map(|j| edit.fx[*j].clone()).collect();
+                let at = mine.iter().position(|j| *j == i).unwrap_or(0);
+                kt_fx::plan::reads_beside(&fx, &strip.wiring(of[i]), at, k)
+            };
+            let text = if beside { crate::tf!(k::fx::graph::OUT_EXTRA_BESIDE_HINT, name) } else { crate::tf!(k::fx::graph::OUT_EXTRA_HINT, name) };
+            let resp = crate::app::hint_into(hover, resp, &text);
             if resp.drag_started_by(egui::PointerButton::Primary) {
                 egui::DragAndDrop::set_payload(ui.ctx(), WireDrag { view: view_id, lane: of[i], from: Node::Slot(i, k), was: None });
             }

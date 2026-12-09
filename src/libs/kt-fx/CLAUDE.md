@@ -385,11 +385,12 @@ frozen form follow from `FxInstance::all()`; the semantic test — in geo_fuse (
 - **Every graph position is a stop** (`Lowered::cuts`): geometry series, point-wise runs and K×
   barriers fuse only between them, the K accumulators zero there, a merge runs at 1×. Phases A and D
   track a register's SIZE: a `Load` makes it current again. t3203.
-- **Reading an output changes nothing in the picture** (fx-graph-outputs D12, found-defects 941). The output of a
-  `barrier_for_outputs` slot is made BESIDE the window or run its tap fuses into: `outputs_beside` puts a side
-  program in front of it, built from the cut plan's own ops. The window stays the unwired chain's, and
+- **Reading an output changes nothing in the picture** (fx-graph-outputs D12, D13.5; found-defects 941, 945). A slot
+  whose read output changes the plan before its op (a window or run its tap fuses into, a K× stretch round a barrier)
+  has its output made BESIDE the line: `outputs_beside` puts a side program in front of where the plans part, built
+  from the cut plan's own ops. The window stays the unwired chain's, and
   `ChainPlan::regs` counts the extra register for the window's input; the executor sizes its registers by it, not by
-  the lowering. Where that is not exact (a decode step, K×, two such slots) the cut form stands. t4307i, t4307j.
+  the lowering. With a decode step, or two such slots, the cut form stands. t4307i, t4307j, t4307k2.
 
 ## Sound graphs (fx-graph-dag D4)
 

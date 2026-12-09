@@ -116,6 +116,7 @@ fn run(engine: &dyn VideoGpuExec, id: u64, fx: Vec<FxInstance>, alpha: bool) -> 
         src_scale: 1,
         input: kt_engine::video_plan::LayerInput::Frame(Some(fr)),
         fx: kt_engine::LayerChain::Owned(fx),
+        event: 0,
         fx_hash,
         u: 0.5,
         cam3d: None,

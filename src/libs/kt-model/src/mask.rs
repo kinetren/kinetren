@@ -323,6 +323,11 @@ pub fn is_shape_row(name: &str) -> bool {
     !matches!(name, "opacity" | "feather" | "expansion")
 }
 
+/// A row whose keys are a wand seed's reference frames (wand-follow D2): kept when the path's stopwatch goes off.
+pub fn is_reference_row(m: &Mask, name: &str) -> bool {
+    m.shape.is_wand() && parse_seed_row(name).is_some()
+}
+
 fn row(name: String, min: f64, max: f64, def: f64, step: f64, unit: ParamUnit) -> ParamSpec {
     ParamSpec {
         name: std::borrow::Cow::Owned(name),
@@ -526,9 +531,11 @@ impl Mask {
         self.auto.iter().any(|c| !c.keys.is_empty())
     }
 
-    /// Is the shape keyed (the path's stopwatch is on)?
+    /// Is the shape keyed (the path's stopwatch is on)? A wand seed's keys are its reference frames (wand-follow D2:
+    /// the click that puts a seed keys it, and a drag keys only the seed it moved), not the path's animation: with them
+    /// alone a gesture would key every row of the wand, its tolerance and every other seed.
     pub fn path_animated(&self) -> bool {
-        self.auto.iter().any(|c| is_shape_row(&c.param) && !c.keys.is_empty())
+        self.auto.iter().any(|c| is_shape_row(&c.param) && !is_reference_row(self, &c.param) && !c.keys.is_empty())
     }
 
     /// The mask at the owner's tick `at`: curves applied, curves dropped. A mask without

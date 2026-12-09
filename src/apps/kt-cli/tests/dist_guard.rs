@@ -1309,6 +1309,9 @@ fn t1671_a_test_does_not_bound_its_wait_by_the_clock() {
         // the window the display's latencies are sampled over while the other classes load the
         // ring: a fixed span of presents, not a wait for something to happen (gpu-arbiter, t2254)
         ("libs/kt-gpu/tests/arbiter.rs", "while start.elapsed() < run {"),
+        // a background job's own length: each spins a millisecond of processor between its
+        // checkpoints, as the real lanes' work does; the work, not a wait (background-during-play, t4537)
+        ("libs/kt-engine/tests/player_dynamic.rs", "while t.elapsed() < std::time::Duration::from_millis(1) {"),
         // the output thread measures the first callback after an open or a resume; past a second the
         // play goes on and the open is reported as it is (kept-mix-settle, D7): the bound IS the
         // measurement. A seek's drain while paused is given the same second, then the stream is

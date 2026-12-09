@@ -2324,6 +2324,7 @@ impl PreviewParts {
             }
         }
         let mut span = trace::span(Ev::RenderCache);
+        self.rc.note_disk_read();
         let pic = store.get(r.disk);
         // a picture read is read, kept or dropped for its size (spec-engine's N2)
         if let Some(p) = &pic {

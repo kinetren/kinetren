@@ -63,6 +63,44 @@ pub struct WandFollow {
     record: AtomicBool,
     /// Held while spans are laid: the player's pass and an export never lay at once (the pass only tries it).
     lane: Mutex<()>,
+    /// The sources the pass opened, by media: what the row's and the preview's questions key the paths with (they
+    /// open no source of their own).
+    idents: Mutex<HashMap<MediaId, Ident>>,
+    /// What each wand's row says, as the pass found it after its last look (`publish`).
+    states: Mutex<HashMap<MaskAt, MaskState>>,
+}
+
+/// A wand in the project: its event, the list (`None` the picture's, `Some(i)` the effect slot's) and its id.
+pub type MaskAt = (kt_model::ClipId, Option<usize>, kt_model::MaskId);
+
+/// Why the pass does not follow a wand (wand-follow D8.4): its row greys the switch and says this.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unfollowed {
+    /// The event is a composition's instance: it has no file to follow in until its composed output is followed (2.4).
+    Composition,
+    /// The event's chain warps time: its frames are not its source's (2.4).
+    TimeWarp,
+}
+
+/// What a wand's row says of its following seeds (wand-follow D5).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MaskState {
+    /// The pass does not follow this wand, and why; `laid` and `lost_at` say nothing then.
+    pub unfollowed: Option<Unfollowed>,
+    /// Every span of its seeds is laid.
+    pub laid: bool,
+    /// The first timeline frame where a seed is lost (the earliest of every span's first lost frame, walked from its
+    /// reference): the row says it in the error style, a click goes there.
+    pub lost_at: Option<Tick>,
+}
+
+/// One following seed's path over the event, for the paused preview: each frame's timeline tick and sample, and the
+/// timeline ticks of its reference frames.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SeedPath {
+    pub seed: u32,
+    pub frames: Vec<(Tick, Sample)>,
+    pub refs: Vec<Tick>,
 }
 
 impl WandFollow {
@@ -101,6 +139,78 @@ impl WandFollow {
         self.read_ticks.lock().unwrap().len()
     }
 
+    /// The row's state of a wand, as the pass found it last; `None` — no following seed of it was looked at.
+    pub fn mask_state(&self, at: MaskAt) -> Option<MaskState> {
+        self.states.lock().unwrap().get(&at).copied()
+    }
+
+    /// The paths the store knows of the following seeds of the wand `at`, over its event (a span not laid yet gives no
+    /// frame). Reads only what the pass opened: a source it never opened gives nothing. For the paused preview, once
+    /// per revision (no source is opened, no frame decoded).
+    pub fn seed_paths(&self, project: &kt_model::Project, step: i64, at: MaskAt) -> Vec<SeedPath> {
+        let idents = self.idents.lock().unwrap().clone();
+        let step = step.max(1);
+        let mut out: Vec<SeedPath> = Vec::new();
+        for_spans(project, None, step, |id, _| idents.get(&id).copied(), |c, slot, m, s, span, key| {
+            if (c.id, slot, m.id) != at {
+                return;
+            }
+            let i = match out.iter().position(|p| p.seed == s.id) {
+                Some(i) => i,
+                None => {
+                    out.push(SeedPath { seed: s.id, ..Default::default() });
+                    out.len() - 1
+                }
+            };
+            let p = &mut out[i];
+            let r = Tick(timeline_of(c, step, span.at));
+            if !p.refs.contains(&r) {
+                p.refs.push(r);
+            }
+            if let Some(path) = self.paths.get(key) {
+                for (t, smp) in span_ticks(span, step).into_iter().zip(path.iter()) {
+                    p.frames.push((Tick(timeline_of(c, step, t)), *smp));
+                }
+            }
+        });
+        for p in &mut out {
+            p.frames.sort_by_key(|(t, _)| t.0);
+            p.frames.dedup_by_key(|(t, _)| t.0);
+            p.refs.sort_unstable();
+        }
+        out
+    }
+
+    /// Look at what the store holds for every following seed of `project` and keep each wand's row state; `true` — a
+    /// state moved.
+    fn publish(&self, project: &kt_model::Project, step: i64) -> bool {
+        let idents = self.idents.lock().unwrap().clone();
+        let mut states: HashMap<MaskAt, MaskState> = HashMap::new();
+        // the wands the pass skips, with their reason (D8.4): their rows do not show the switch on
+        for c in project.clips.iter().filter(|c| c.kind == ClipKind::Video) {
+            if let Err(Some(why)) = followed_file(project, c) {
+                for (slot, m) in wands_of(c) {
+                    states.insert((c.id, slot, m.id), MaskState { unfollowed: Some(why), ..Default::default() });
+                }
+            }
+        }
+        for_spans(project, None, step, |id, _| idents.get(&id).copied(), |c, slot, m, _, span, key| {
+            let st = states.entry((c.id, slot, m.id)).or_insert(MaskState { laid: true, ..Default::default() });
+            let Some(path) = self.paths.get(key).filter(|p| p.len() >= span.len(step)) else {
+                st.laid = false;
+                return;
+            };
+            if let Some(i) = path.iter().position(|smp| smp.lost) {
+                let t = Tick(timeline_of(c, step, span.at + span.dir as i64 * i as i64 * step));
+                st.lost_at = Some(st.lost_at.map_or(t, |a| a.min(t)));
+            }
+        });
+        let mut cur = self.states.lock().unwrap();
+        let moved = *cur != states;
+        *cur = states;
+        moved
+    }
+
     fn say(&self, p: Progress) {
         *self.progress.lock().unwrap() = p;
     }
@@ -111,6 +221,15 @@ impl WandFollow {
         let folder = cfg.root.as_deref().and_then(|r| Folder::open(r).ok());
         let jobs = missing(project, range, step, cfg, &mut opened, &self.paths, folder.as_deref());
         Found { jobs, opened, folder }
+    }
+
+    fn keep_idents(&self, found: &Found) {
+        let mut idents = self.idents.lock().unwrap();
+        for (m, o) in &found.opened {
+            if let Some(o) = o {
+                idents.insert(*m, (o.ident, (o.analysis.width, o.analysis.height)));
+            }
+        }
     }
 
     /// Lay what was found, in order; `on(done, of)` after each frame. `false` — stopped with spans left.
@@ -142,6 +261,7 @@ impl WandFollow {
         let Some(cfg) = self.cfg.lock().unwrap().clone() else { return true };
         let lane = self.lane.lock().unwrap();
         let found = self.find(project, range, step.max(1), &cfg);
+        self.keep_idents(&found);
         let all = found.jobs.is_empty()
             || self.lay_found(found, &|_| keep_going(), &mut |done, of| {
                 self.say(Progress { done, of });
@@ -246,32 +366,48 @@ fn for_spans(
     range: Option<(Tick, Tick)>,
     step: i64,
     mut ident: impl FnMut(MediaId, &str) -> Option<Ident>,
-    mut visit: impl FnMut(&kt_model::ClipEvent, &kt_model::Mask, &kt_model::Seed, &HalfSpan, u64),
+    mut visit: impl FnMut(&kt_model::ClipEvent, Option<usize>, &kt_model::Mask, &kt_model::Seed, &HalfSpan, u64),
 ) {
     let touched = |c: &kt_model::ClipEvent| range.is_none_or(|(a, b)| c.start < b && a < c.start + c.duration);
     for c in project.clips.iter().filter(|c| c.kind == ClipKind::Video && touched(c)) {
-        if c.fx.iter().any(|f| f.warps_time()) {
-            continue;
-        }
-        let lists = c.masks.picture.iter().chain(c.masks.slots.iter().flatten());
-        let wands: Vec<&kt_model::Mask> = lists.filter(|m| m.shape.is_wand()).collect();
+        let wands = wands_of(c);
         if wands.is_empty() {
             continue;
         }
-        // the source's single home (`Project::source`, t426b): a composition's instance has no file to follow a wand in
-        let Some(kt_model::Source::File(m)) = project.source(c.media) else { continue };
+        let Ok(m) = followed_file(project, c) else { continue };
         let path = m.path.clone();
         let Some((id, size)) = ident(c.media, &path) else { continue };
         let (lo, hi) = material_range(c.source_in, c.start, c.duration, c.reversed, step);
-        for m in wands {
+        for (slot, m) in wands {
             let (Some(facts), MaskShape::Wand { seeds, .. }) = (WandFacts::of(&m.shape), &m.shape) else { continue };
             for s in seeds {
                 let Some(r) = refs(m, s) else { continue };
                 for span in half_spans(s.id, &r, lo, hi, step) {
-                    visit(c, m, s, &span, path_key(id, size, &span, facts, step));
+                    visit(c, slot, m, s, &span, path_key(id, size, &span, facts, step));
                 }
             }
         }
+    }
+}
+
+/// The event's wands with the list each stands in: `None` the picture's, `Some(i)` the slot's.
+fn wands_of(c: &kt_model::ClipEvent) -> Vec<(Option<usize>, &kt_model::Mask)> {
+    let lists = c.masks.picture.iter().map(|m| (None, m));
+    let lists = lists.chain(c.masks.slots.iter().enumerate().flat_map(|(i, l)| l.iter().map(move |m| (Some(i), m))));
+    lists.filter(|(_, m)| m.shape.is_wand()).collect()
+}
+
+/// The file whose frames the pass follows an event's wands in, or why it does not (`None`: a source the project does
+/// not hold, nothing to say). The one home of the skip: the pass's walk and the row's state ask it.
+fn followed_file<'a>(project: &'a kt_model::Project, c: &kt_model::ClipEvent) -> Result<&'a kt_model::MediaRef, Option<Unfollowed>> {
+    if c.fx.iter().any(|f| f.warps_time()) {
+        return Err(Some(Unfollowed::TimeWarp));
+    }
+    // the source's single home (`Project::source`, t426b): a composition's instance has no file to follow a wand in
+    match project.source(c.media) {
+        Some(kt_model::Source::File(m)) => Ok(m),
+        Some(kt_model::Source::Seq(_)) => Err(Some(Unfollowed::Composition)),
+        None => Err(None),
     }
 }
 
@@ -296,7 +432,7 @@ fn missing(
         let o = opened.entry(id).or_insert_with(|| open(cfg, path)).as_ref()?;
         Some((o.ident, (o.analysis.width, o.analysis.height)))
     };
-    for_spans(project, range, step, ident, |c, m, s, span, key| {
+    for_spans(project, range, step, ident, |c, _, m, s, span, key| {
         let tl = (timeline_of(c, step, span.at), timeline_of(c, step, span.end));
         // the reference is where the seed was keyed: its position there starts the follow
         let seed = kt_model::Seed { x: span.x, y: span.y, ..*s };
@@ -316,7 +452,7 @@ fn missing(
 /// being laid, so it is not asked).
 fn span_keys(project: &kt_model::Project, step: i64, idents: &HashMap<MediaId, Ident>) -> std::collections::HashSet<u64> {
     let mut keys = std::collections::HashSet::new();
-    for_spans(project, None, step, |id, _| idents.get(&id).copied(), |_, _, _, _, key| {
+    for_spans(project, None, step, |id, _| idents.get(&id).copied(), |_, _, _, _, _, key| {
         keys.insert(key);
     });
     keys
@@ -353,6 +489,9 @@ fn lay(
         WandPicture::new(w, h, Arc::new(fr.rgba.into_vec()), (job.key ^ t as u64) | 1)
     };
     let mut follow: Option<Follow> = None;
+    // the follow stands on analysis pixels: its samples carry the key's offset from the pixel it starts on, so the path
+    // passes through its key exactly (the seed's handle stays where the person put it) and moves on from there
+    let mut off = (0.0, 0.0);
     let mut out: Vec<Sample> = Vec::with_capacity(job.ticks.len());
     let backward = job.ticks.len() > 1 && job.ticks[1] < job.ticks[0];
     let blocks: Vec<Vec<i64>> = if backward {
@@ -390,6 +529,7 @@ fn lay(
                 None => match Follow::start(&pic, &job.shape, &job.seed) {
                     Some(fl) => {
                         let first = fl.first();
+                        off = (job.seed.x - first.x, job.seed.y - first.y);
                         follow = Some(fl);
                         first
                     }
@@ -398,7 +538,7 @@ fn lay(
                 },
                 Some(fl) => fl.step(&pic),
             };
-            out.push(s);
+            out.push(Sample { x: s.x + off.0, y: s.y + off.1, ..s });
             *done += 1;
             on(*done, of);
         }
@@ -437,6 +577,10 @@ pub(crate) fn run(f: Arc<WandFollow>, parts: PreviewParts, stop: Arc<AtomicBool>
         };
         let step = built.video.grid.frame_step().max(1);
         let mut found = f.find(&built.project, None, step, &cfg);
+        f.keep_idents(&found);
+        if f.publish(&built.project, step) {
+            parts.content_moved();
+        }
         if found.jobs.is_empty() {
             // everything is laid: the last pass's count stays (the row reads it as finished)
             drop((found, lane));
@@ -463,6 +607,7 @@ pub(crate) fn run(f: Arc<WandFollow>, parts: PreviewParts, stop: Arc<AtomicBool>
             w.1.as_ref().is_none_or(|keys| keys.contains(&key))
         };
         f.lay_found(found, &keep_going, &mut |done, of| f.say(Progress { done, of }));
+        f.publish(&built.project, step);
         drop(lane);
         // a laid span changes what a frame shows: the preview composes again, as after a source's retune
         parts.content_moved();

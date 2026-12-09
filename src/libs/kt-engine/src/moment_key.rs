@@ -126,7 +126,11 @@ fn put_src(h: &mut Xxh3, s: &LayerSrc<'_>) {
     put_cam3d(h, &s.cam3d);
     put_lead(h, &s.lead);
     h.update(&[s.blend_mode as u8]);
-    match &s.input {
+    // a stream stage's extra outputs (fx-graph-outputs D14) are NOT keyed here: what decides them is already in the
+    // key, the stage's frame key (the leaf's) and the wiring that asks them (the chain's hash). A probe plan carries
+    // no extras, so keying them would make the probe's key and the built plan's differ for a wired stream: a kept
+    // moment never found, the strips never bright, the render-ahead made again (spec-engine's Q1 on f94e1bc5)
+    match s.input.base() {
         // named by its leaf: neither its presence nor its size says more
         LayerInput::Frame(_) | LayerInput::Held(_) if s.leaf.key != 0 => h.update(&[1u8]),
         LayerInput::Frame(None) => h.update(&[0u8]),
@@ -154,6 +158,7 @@ fn put_src(h: &mut Xxh3, s: &LayerSrc<'_>) {
             h.update(&n.inner_t.0.to_le_bytes());
             put_plan(h, &n.plan);
         }
+        LayerInput::Outputs(..) => {}
     }
 }
 
@@ -308,8 +313,8 @@ fn put_mix_time(h: &mut Xxh3, m: &TransMix, plan: &FramePlan<'_>) {
     }
 }
 
-/// The SHAPE of a frame (cached-final-render D4): what its layers are — their roles, sources, reels, the plugin ids of
-/// their chains, the wiring, which transition runs — and not the values. A cached render starts a GOP wherever the
+/// The SHAPE of a frame (cached-final-render D4): what its layers are — their roles, sources and events, reels, the
+/// plugin ids of their chains, the wiring, which transition runs — and not the values a frame's curves give. A cached render starts a GOP wherever the
 /// shape differs from the frame before: at a cut, an effect added, a transition's start or end.
 pub fn shape(plan: &FramePlan<'_>) -> u64 {
     let mut h = Xxh3::new();
@@ -349,6 +354,10 @@ fn put_mix_kind(h: &mut Xxh3, m: &TransMix) {
 
 fn put_src_shape(h: &mut Xxh3, s: &LayerSrc<'_>) {
     h.update(&s.source.0.to_le_bytes());
+    // the event the layer is of: a cut between two events of one source and one chain is a cut. `event`, never
+    // `fx_hash` or any key of the frame: a stream stage mixes the decoded frame's key into `fx_hash`, and the shape
+    // must not read a per-frame key (2.2 review P1: every moshed frame would start a GOP)
+    h.update(&s.event.to_le_bytes());
     for f in s.fx.iter() {
         h.update(f.tag().as_bytes());
         h.update(&[0u8]);

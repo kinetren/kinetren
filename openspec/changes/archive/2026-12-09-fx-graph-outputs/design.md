@@ -106,7 +106,9 @@ the View row:
    `LUMA_OF_RGB` / `CHROMA_OF_RGB`. It is s11 applying the YUV pass's own matrix and offset (the `matrix` row) to the
    LAST RGB pass the line's run makes. That is P4, not LENS_CORRECT, whenever P4 runs for another reason: luma
    noise reduction, chroma amount, sharpen, false-colour suppression, purple fringing (`Plan::new`, spec-engine's E1).
-   The two forms agree within one code value; YUV's rounding is the only difference.
+   The two forms agree within one code value of Y' and of Cb Cr (two in the chroma picture, which scales Cb Cr by
+   2(1 − Kb) ≈ 1.86 at mid-grey), where the line's RGB did not clip. YUV's rounding through RGB bytes is the
+   difference, and a clipped pixel's Y'CbCr is no longer in the RGB the line carries (built, t4307l).
 4. **The View row with an output wired.** The View row truncates the line after its stage, so an output of a
    later stage would have no pass to follow. Rule:
    - with any output wired, the passes run to the furthest of the viewed stage and the wired stages;
@@ -114,15 +116,33 @@ the View row:
    - the VIEW pass at the end reads `Saved(n)` instead of `Prev`, so the line is still the View's picture.
 
    With nothing wired the truncation is today's.
-5. **The paired sound** (`camera_isp_sound`, the mic) is untouched: the outputs are the picture's stages, and the
+5. **K and the sensor grid** (spec-engine's K1, K3 on 03b557db and 03af1554; found-defects 945). A read output's
+   hold is a graph position, and the plan keeps graph positions at 1×. In the cut plan, a camera behind a K× chain
+   therefore fell from K 2 to K 1 as soon as its luma was read: a different line, which is D12's defect again. The line
+   now keeps K 2 and the output is made beside it (`plan::outputs_beside`, generalised from D12's windows to every slot
+   whose read output changes the plan before its op), at the K the slot has where the output is held. The frame with
+   the luma read is the unread frame byte for byte (t4307k2).
+   - **The cost.** A camera with a stage read behind a K× chain runs twice a frame: at K 1 beside the line, at K 2 in
+     it. Camera ISP is one of the heavy effects (`kt-cli showcase --heavy`). Reading an output where the plans do not
+     part costs nothing more. The same second run stands wherever `outputs_beside` makes an output beside (a window, a run too); saying it on
+     the output's dot needs the plan to tell the effect graph that fact: task 4.3, built as `plan::reads_beside` (the
+     chain planned with a reader of the output appended, `ChainPlan::beside`), asked by the dot's hint on hover only.
+   - The executor gives the extra outputs only to the op its hold follows, keyed by the op's place in the plan, not by
+     the slot, because the slot stands twice.
+   - The camera's graph asked at K > 1 with an output takes the frame-grid form: no pass on the sensor grid, the same
+     bytes (t2310).
+   - A View with no format of its own (demosaic, lens correction) with a later stage read is kept and shown through
+     the RGB copy, its line byte for byte (t4307k).
+6. **The paired sound** (`camera_isp_sound`, the mic) is untouched: the outputs are the picture's stages, and the
    device state they come from is the picture's own run.
 
 Tests (3.2a):
 - t4307k: each stage output equals the line with the View row on that stage, byte for byte (the same s11 pass over
   the same stage). The line with outputs wired equals the unwired line byte for byte, View on Output and View on an
   earlier stage alike.
-- t4307l: luma and chroma with the `yuv` row off equal those with it on within one code value, also with sharpen
-  and the noise reduction on (P4 runs for them, E1).
+- t4307l: luma and chroma with the `yuv` row off equal those with it on within one code value of Y' and Cb Cr. With
+  the YUV pass's filters off this holds everywhere. With sharpen and the noise reduction on (P4 runs for them, E1) it
+  holds where the line's RGB did not clip.
 
 ## D14. `datamosh`'s vectors as an output (DESIGN, for spec-engine; 3.2b)
 
@@ -143,12 +163,22 @@ frame.
    (`codec.rs` 515–545, spec-engine's E3): `carry_scale(v, vis, codec)` on the luma plane, and the block map
    x·codec/(vis·bs). So the output is what moved the picture; with the history at the preview's size it matches the
    export to one codec pel.
-   - R = 128 + dx and G = 128 + dy, in the LAYER's pels, clamped to ±127. A = 255.
+   - R = 128 + dx and G = 128 + dy, in the LAYER's pels, clamped to ±127. A = 255. (dx, dy) is the decoder's vector:
+     where in the reference the block is taken FROM, the picture's motion's opposite (a pan right by 4 reads dx = −4;
+     t4307m). A displacement node that fetches by it repeats what the decoder did.
    - B says what R and G are: 255 an intra block (no vector), 128 an inter block whose vector was clamped, 0 an exact
-     vector. The range with no clamp is search · |mv_scale| · vis/codec ≤ 127. The clamp does happen: search up to
-     64 and `mv_scale` up to ×16 reach past it.
+     vector. The codec's own vector edit holds the applied vectors to ±127 codec pels, so a clamp happens only where
+     a codec pel is more than one layer pel: the history smaller than the layer (vis/codec > 1, a history at the
+     preview's size). There 127 codec pels can reach past 127 layer pels, and B says so (t4307m).
    - A displacement node (F-CMP-006's source pin) reads R and G back exactly where B = 0: integers, no rounding.
    - The output's kind is Picture.
+   - **Built (step B)**: the walk keeps the applied `mv` buffer of the frame asked where it lies (`Back::Vectors`,
+     memo key `mosh::vectors_key`, its bytes in the memo's bound); an intra or a still frame records that. `render`
+     does not know whether a wire reads them, so every walked frame keeps its few KB on the device, and the block
+     picture is drawn only when read (`render_outputs`, one compute pass, kept on the device when held). A host that
+     keeps no buffers would read them back every frame, wired or not: there they are not kept and the output is
+     transparent. In the program the compute host is kt-gpu's, and it keeps buffers, so a person never meets that
+     transparent output; such a host is a test's or a future one's (spec-engine's S2 on b2cfa296).
 3. **The contract.** Add to `StreamKernel`:
 
    ```rust
@@ -166,8 +196,25 @@ frame.
    - `preheld: Vec<(reg, out)>` lives in both places, as `ins` does (spec-engine's (b)). `Lowered` computes it, since
      the registers are given out there: `lower` treats `Slot(stream, out)` as a value held at the head. `ChainPlan`
      carries it out to the executor, which fills those registers from the stage's extra frames before the ops run.
-   - kt-engine's `video_stream::run` returns the extra frames beside the main one, and the composite hands them to
-     the executor as it hands a read's frame (D2's `input_wh` path).
+   - **The route, as the code stands** (mapped 2026-12-09). Frames move between steps as TEXTURES; a read is a whole
+     layer encoded first; the stream's picture already travels as a `compute::Held` buffer on the compute host
+     (`HeldStreamOut` → `LayerInput::Held(HeldLayer)` → kt-gpu `held_src`/`convert_held`, a fullscreen pass over the
+     buffers when the compute host shares the preview's device, `held_frame`'s readback when it does not). The
+     vectors take the same road:
+     - the kernel: `StreamKernel::render_held` hands, beside the three planes, `outputs: Vec<(u8, Held, w, h)>` for
+       the bits it is asked (`render_outputs(.., wanted)` on the processor path, bytes);
+     - kt-engine: `HeldLayer` and the frame path carry `extra: Vec<(u8, HeldPicture)>`, keyed into the layer's
+       content key with the bits read;
+     - kt-gpu: each extra is turned into a texture by one pass (a buffer of RGBA8 rows, the same arena as
+       `convert_held`) and stands in its `preheld` register before the ops; not shared, `held_frame`'s fallback
+       reads it back as it does the main picture (the same cost class, and the case where the main picture is read
+       back anyway);
+     - no compute host: Datamosh passes the source through and moves nothing, so its vectors picture is exact zero
+       everywhere (128, 128, 0), which says so.
+   - **The memo.** A frame served from the memo is not walked again, so the vectors picture of a shown frame is kept
+     with it (its own memo key: the frame's, the bits read), as `walk.rs` keeps the shown picture held
+     (`hold && k == n`). It counts in the same bound and the same memory account as the held picture, so a wire never
+     grows the memo past its limit (spec-engine on 6ebccac0).
    - The line is the unwired one byte for byte: the main frame is untouched.
 5. **Determinism and cost.** The vectors are integers from the walk that already makes the picture, so the same
    bytes run to run (invariant 11, exact). An unread output costs no readback and no picture.
@@ -176,9 +223,11 @@ frame.
 
 Tests (3.2b):
 - t4307m: a synthetic pan by (+4, −2) pels through Datamosh at default settings. Every inter block's vector reads
-  (+4, −2) (128+4, 128−2) with B = 0, and intra blocks have B = 255. A second scene pans by (+8, 0) under `mv_scale` 16 with the history at the layer's size: 8 · 16 = 128 layer pels,
-  past 127, so its inter blocks are clamped to 127 and have B = 128 (spec-engine on 240de1b6: (+4, −2) × 16 is
-  (64, −32), inside the range). With the vectors unwired no compute pass runs and the line's bytes are the same.
+  the decoder's (−4, +2): (124, 130) with B = 0, and intra blocks have B = 255. A second scene has the history at
+  half the layer and pans by (+8, 0) layer pels under `mv_scale` 16: 4 codec pels × 16 = −64 codec pels, ×2 =
+  −128 layer pels, past 127, so its inter blocks are clamped to −127 and have B = 128. At the layer's own size the
+  codec's edit already holds the vectors to ±127, and nothing is clamped. With the vectors unwired no compute pass
+  runs and the line's bytes are the same.
 - t4307n: wired into a Merge at mix 0, the frame is the unwired chain's byte for byte.
 
 Settled with spec-engine (review db861a5b): (a) 8 bits with the clamp flagged in B; (b) `preheld` in `Lowered` and
@@ -352,7 +401,8 @@ new barrier takes the next kind's frame (938). The same holds for any tap kind t
   first form cut the window round the wired slot, so the picture was resampled twice. Inside the frame that stayed
   within `FrameTol::BILINEAR`. A shrunk picture's own edge in the frame moved: at 64×36, geometry 0.8 → wired
   vignette → geometry 1.15, |Δ| up to 109 along the 1–2 px alpha edge, 5.8 % of the pixels above 2.
-  Now the plan makes the output BESIDE the window (`plan::outputs_beside`):
+  Now the plan makes the output BESIDE the window (`plan::outputs_beside`; since D13.5 any slot whose read output
+  changes the plan before its op, a K× stretch included):
   - The window and the point-wise run stay the unwired chain's.
   - A side program in front of the window makes the output. It holds the window's input in one more register
     (`ChainPlan::regs`), then runs the cut plan's own ops from the window's start through the slot's barrier.

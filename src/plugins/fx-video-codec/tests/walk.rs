@@ -114,11 +114,13 @@ struct Mock {
     view: Option<i64>,
     /// A region of interest's coverage, `W`×`H`.
     region: Option<Vec<u8>>,
+    /// The codec's size, when not the layer's (the history smaller than the layer).
+    coded: Option<(u32, u32)>,
 }
 
 impl Mock {
     fn new(first: i64, cut: i64, end: i64, f: impl Fn(i64) -> Vec<u8>) -> Mock {
-        Mock { first, cut, end, main: (first..end).map(|k| (k, f(k))).collect(), second: vec![], tag: TAGS.fetch_add(1, Relaxed), curve: None, view: None, region: None }
+        Mock { first, cut, end, main: (first..end).map(|k| (k, f(k))).collect(), second: vec![], tag: TAGS.fetch_add(1, Relaxed), curve: None, view: None, region: None, coded: None }
     }
     fn second_at(&self, k: i64) -> Option<&Event> {
         self.second.iter().find(|(s, e, _)| *s <= k && k < *e)
@@ -128,6 +130,9 @@ impl Mock {
 impl StreamLayout for Mock {
     fn size(&self) -> (u32, u32) {
         (W, H)
+    }
+    fn coded(&self) -> (u32, u32) {
+        self.coded.unwrap_or((W, H))
     }
     fn first(&self) -> i64 {
         self.first
@@ -538,4 +543,77 @@ fn t2704_a_region_at_a_held_position_is_one_job() {
     let got = walk(&p, &s, 16, &memo);
     assert_eq!(JOBS.load(Relaxed) - j0, 1, "the region's clean picture took a job of its own");
     assert!(*got == *mosh::render_reference(r, &s, 16, &reference_memo).unwrap().0);
+}
+
+/// The vectors output of frame `n` as bytes (fx-graph-outputs D14), after the frame's own render.
+fn vectors_at(p: &[f64], s: &Mock, n: i64, memo: &StreamMemo) -> Vec<u8> {
+    let d = Datamosh::new();
+    let k = d.stream().expect("a stream kind");
+    let mut buf = Vec::new();
+    k.render(p, s, n, memo, &mut buf).expect("the frame renders");
+    let got = k.render_outputs(p, s, n, memo, 1, false);
+    assert_eq!(got.len(), 1, "no vectors output");
+    match &got[0].pic {
+        kt_plugin_api::stream::ExtraPic::Bytes(b) => b.to_vec(),
+        kt_plugin_api::stream::ExtraPic::Held(_) => panic!("asked as bytes, came held"),
+    }
+}
+
+/// t4307m (fx-graph-outputs D14, 3.2b): Datamosh's vectors output is the motion its decoder applied, as a block
+/// picture at the layer's size. A texture panned by (+4, −2) pels a frame, the codec clean: most pixels read the
+/// decoder's vector, where in the reference each block is taken from (−4, +2): (124, 130) with B = 0 (exact); the keyframe reads B = 255 (intra) everywhere. Panned by (+8, 0) under
+/// `mv_scale` 16 the applied vectors pass 127 layer pels (8 · 16 = 128), are clamped and read B = 128. No pixel's B
+/// is anything else.
+#[test]
+fn t4307m_the_vectors_output_is_the_applied_motion() {
+    let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    if no_device() {
+        return;
+    }
+    let clean = params(&[(rows::MOSH, 0.0), (rows::GOP, 30.0), (rows::SHARP, 0.0)]);
+    let pan = Mock::new(0, 0, 8, |k| tex(7, 4 * k as i32, -2 * k as i32));
+    let memo = StreamMemo::new(256 << 20);
+    let key = vectors_at(&clean, &pan, 0, &memo);
+    assert!(key.chunks(4).all(|p| p == [128, 128, 255, 255]), "the keyframe is not intra everywhere");
+    let v = vectors_at(&clean, &pan, 5, &memo);
+    assert_eq!(v.len(), (W * H * 4) as usize, "not the layer's size");
+    assert!(v.chunks(4).all(|p| matches!(p[2], 0 | 128 | 255)), "a B that says nothing");
+    // the decoder's vector points where in the reference a block is taken from: the motion's opposite
+    let exact = v.chunks(4).filter(|p| *p == [124, 130, 0, 255]).count();
+    assert!(exact * 10 > (W * H) as usize * 7, "the pan is not what the decoder applied: {exact} of {} pixels", W * H);
+    let scaled = params(&[(rows::MOSH, 0.0), (rows::GOP, 30.0), (rows::SHARP, 0.0), (rows::MV_SCALE, 16.0)]);
+    // the history at half the layer: 8 layer pels a frame are 4 codec pels, ×16 is −64 codec pels, −128 layer pels
+    let mut fast = Mock::new(0, 0, 8, |k| tex(9, 8 * k as i32, 0));
+    fast.coded = Some((W / 2, H / 2));
+    let v = vectors_at(&scaled, &fast, 5, &StreamMemo::new(256 << 20));
+    let clamped = v.chunks(4).filter(|p| p[2] == 128).count();
+    assert!(clamped * 2 > (W * H) as usize, "the clamped vectors are not flagged: {clamped} of {}", W * H);
+}
+
+/// t4307q (fx-graph-outputs D14, spec-engine's Q2 on 0e01c29c): a memo filled by a wired stream — each frame rendered
+/// and its vectors drawn — keeps its account within its bound: the vectors kept beside the frames count in it (on the
+/// device in its device account), and an LRU drop of them leaves the output transparent, never a stale picture.
+#[test]
+fn t4307q_wired_frames_keep_the_memo_within_its_bound() {
+    let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    if no_device() {
+        return;
+    }
+    let p = params(&[(rows::MOSH, 1.0), (rows::GOP, 30.0), (rows::SHARP, 0.0)]);
+    let s = Mock::new(0, 0, 40, |k| tex(11, 2 * k as i32, k as i32 % 3));
+    let cap = 96 << 10;
+    let memo = StreamMemo::new(cap);
+    let mut peak = 0usize;
+    let d = Datamosh::new();
+    let k = d.stream().expect("a stream kind");
+    let mut vectors = 0usize;
+    for n in 0..40 {
+        let mut buf = Vec::new();
+        k.render(&p, &s, n, &memo, &mut buf).expect("the frame renders");
+        vectors += k.render_outputs(&p, &s, n, &memo, 1, false).len();
+        assert!(memo.bytes() <= memo.bytes_cap(), "frame {n}: the memo holds {} past its bound {}", memo.bytes(), memo.bytes_cap());
+        peak = peak.max(memo.bytes());
+    }
+    assert!(vectors > 30, "scene guard: the vectors were not drawn ({vectors} of 40)");
+    assert!(peak * 2 > cap, "scene guard: the memo never filled ({peak} of {cap})");
 }

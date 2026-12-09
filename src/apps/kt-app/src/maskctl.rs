@@ -21,6 +21,7 @@ use eframe::egui;
 use kt_fx::mask::MaskSpace;
 use kt_model::{ClipId, ClipKind, Command, Mask, MaskId, MaskShape, TrackId, Vertex};
 use kt_time::Tick;
+use std::sync::Arc;
 
 /// The grab zone, as the frame's.
 pub const GRAB: f32 = crate::geomctl::GRAB;
@@ -108,6 +109,18 @@ impl MaskEdit {
     }
 }
 
+/// The followed seeds' paths of one owner's wands, as the store knew them at a model revision and store generation.
+pub(crate) struct WandPathMemo {
+    key: (MaskOwner, u64, u64),
+    paths: Arc<Vec<(MaskId, Vec<kt_engine::wand_follow::SeedPath>)>>,
+}
+
+/// A seed's followed sample at the timeline tick `t` (the frame that holds it): `None` — not laid there.
+fn followed_at(p: &kt_engine::wand_follow::SeedPath, t: Tick) -> Option<kt_fx::wand_follow::Sample> {
+    let i = p.frames.partition_point(|(f, _)| f.0 <= t.0).checked_sub(1)?;
+    Some(p.frames[i].1)
+}
+
 /// The overlay's map: reference px ↔ canvas px ↔ screen.
 pub(crate) struct View {
     pub(crate) sp: MaskSpace,
@@ -180,6 +193,35 @@ fn outlines(m: &Mask, v: &View) -> Vec<Vec<egui::Pos2>> {
     kt_fx::wand::contours_shown(&m.shape)
         .map(|cs| cs.iter().map(|c| c.iter().map(|&(x, y)| v.to_screen((x * v.sp.ref_w, y * v.sp.ref_h))).collect()).collect())
         .unwrap_or_default()
+}
+
+/// A wand's seed paths within a second of `now` on the paused preview: runs of frames as polylines (lost ones in the
+/// error colour), the reference frames as dots; each frame's harness tag is the path's box (`mask.path.<seed>`).
+fn draw_paths(painter: &egui::Painter, v: &View, paths: &[kt_engine::wand_follow::SeedPath], now: Tick, col: egui::Color32) {
+    let (lo, hi) = (now.0 - kt_time::TICK_HZ, now.0 + kt_time::TICK_HZ);
+    for p in paths {
+        let near: Vec<(Tick, egui::Pos2, bool)> = p
+            .frames
+            .iter()
+            .filter(|(t, _)| (lo..=hi).contains(&t.0))
+            .map(|(t, s)| (*t, v.to_screen((s.x * v.sp.ref_w, s.y * v.sp.ref_h)), s.lost))
+            .collect();
+        for run in near.chunk_by(|a, b| a.2 == b.2) {
+            let c = if run[0].2 { crate::app::HINT_ERROR } else { col.gamma_multiply(0.8) };
+            if run.len() > 1 {
+                painter.add(egui::Shape::line(run.iter().map(|r| r.1).collect(), egui::Stroke::new(1.0, c)));
+            } else {
+                painter.circle_filled(run[0].1, 1.0, c);
+            }
+        }
+        for r in near.iter().filter(|r| p.refs.contains(&r.0)) {
+            painter.circle_filled(r.1, DOT - 1.0, col);
+        }
+        if (cfg!(test) || crate::widgets::field_probe::on()) && !near.is_empty() {
+            let pts: Vec<egui::Pos2> = near.iter().map(|r| r.1).collect();
+            crate::widgets::field_probe::note(&format!("mask.path.{}", p.seed), egui::Rect::from_points(&pts));
+        }
+    }
 }
 
 /// The outline of a mask on the screen: its cubics flattened (display only).
@@ -362,6 +404,34 @@ impl KtApp {
         }
     }
 
+    /// The followed seeds' paths of `owner`'s wands (wand-follow D5): asked of the pass once per model revision and
+    /// store generation, never per frame; empty with no opener or for a track's static masks.
+    pub(crate) fn wand_paths_of(&mut self, owner: MaskOwner) -> Arc<Vec<(MaskId, Vec<kt_engine::wand_follow::SeedPath>)>> {
+        let f = self.player.wand_follow();
+        let key = (owner, self.model.revision(), f.paths.generation());
+        if let Some(m) = self.wand_path_memo.as_ref().filter(|m| m.key == key) {
+            return m.paths.clone();
+        }
+        let mut paths = Vec::new();
+        let list = self.mask_list_of(owner).unwrap_or_default();
+        let at = |id| match owner {
+            MaskOwner::Picture(c) => Some((c, None, id)),
+            MaskOwner::Slot(c, i) => Some((c, Some(i), id)),
+            MaskOwner::Track(_) => None,
+        };
+        if f.paths.is_active() {
+            let step = self.player.video_grid().frame_step();
+            for m in list.iter().filter(|m| m.shape.is_wand()) {
+                if let Some(a) = at(m.id) {
+                    paths.push((m.id, f.seed_paths(self.model.project(), step, a)));
+                }
+            }
+        }
+        let paths = Arc::new(paths);
+        self.wand_path_memo = Some(WandPathMemo { key, paths: paths.clone() });
+        paths
+    }
+
     /// Write an owner's mask list: ONE command, the given gesture token.
     pub(crate) fn commit_masks(&mut self, owner: MaskOwner, list: Vec<Mask>, gesture: u64) -> bool {
         let cmd = match owner {
@@ -524,6 +594,14 @@ impl KtApp {
                 (id, 0)
             }
         };
+        // the seed's reference frame is where it was put (wand-follow D2): its path is laid from there; a track's masks
+        // are static, nothing follows there
+        if !matches!(owner, MaskOwner::Track(_)) {
+            let (at, shape) = (self.mask_curve_at(owner), self.model.project().settings.default_shape);
+            if let Some(m) = list.iter_mut().find(|m| m.id == id) {
+                m.key_new_seed(seed, at, shape);
+            }
+        }
         self.gesture_counter += 1;
         let g = self.gesture_counter;
         self.commit_masks(owner, list, g);
@@ -646,8 +724,22 @@ impl KtApp {
         let Some(v) = self.mask_view(edit.owner, img, canvas) else { return true };
         let at = self.mask_curve_at(edit.owner);
         let raw = self.mask_list_of(edit.owner).unwrap_or_default();
-        let shown: Vec<Mask> = raw.iter().map(|m| m.at(at)).collect();
+        let mut shown: Vec<Mask> = raw.iter().map(|m| m.at(at)).collect();
         let playing = self.player.transport.is_playing();
+        // a following seed stands where the picture has it (wand-follow D5): its handle, its region's contour and a drag
+        // start from the path at the frame on screen, not from its keys
+        let followed = self.wand_paths_of(edit.owner);
+        let now = self.player.transport.playhead();
+        for m in shown.iter_mut() {
+            let Some((_, paths)) = followed.iter().find(|(id, _)| *id == m.id) else { continue };
+            if let MaskShape::Wand { seeds, .. } = &mut m.shape {
+                for s in seeds.iter_mut() {
+                    if let Some(smp) = paths.iter().find(|p| p.seed == s.id).and_then(|p| followed_at(p, now)) {
+                        (s.x, s.y) = (smp.x, smp.y);
+                    }
+                }
+            }
+        }
         self.mask_ctl_drawn = true;
 
         // ---- DRAWING ----------------------------------------------------
@@ -723,6 +815,11 @@ impl KtApp {
             {
                 let c = v.to_screen((s.x * v.sp.ref_w, s.y * v.sp.ref_h));
                 painter.circle_stroke(c, tol_radius(*tol), egui::Stroke::new(1.0, accent.gamma_multiply(0.8)));
+            }
+            // its seeds' paths a second either side of the frame on screen: a thin line, red where lost, a dot at
+            // each reference frame (wand-follow D5)
+            if let Some((_, paths)) = followed.iter().find(|(id, _)| *id == m.id) {
+                draw_paths(painter, &v, paths, now, accent);
             }
             for (g, p) in &hs {
                 match g {
@@ -1154,6 +1251,21 @@ impl KtApp {
         let at = self.mask_curve_at(owner);
         let shape = self.model.project().settings.default_shape;
         let Some(raw) = list.iter_mut().find(|m| m.id == edited.id) else { return };
+        // the overlay put following seeds on their paths: a seed the gesture did not move goes back to its keys, so only
+        // the moved one is keyed here (wand-follow D5: correcting is the seed drag)
+        let mut edited = edited;
+        let followed = self.wand_path_memo.as_ref().map(|m| m.paths.clone()).unwrap_or_default();
+        let now = self.player.transport.playhead();
+        if let (Some((_, paths)), MaskShape::Wand { seeds, .. }, MaskShape::Wand { seeds: keyed, .. }) =
+            (followed.iter().find(|(id, _)| *id == edited.id), &mut edited.shape, &raw.at(at).shape)
+        {
+            for s in seeds.iter_mut() {
+                let on_path = paths.iter().find(|p| p.seed == s.id).and_then(|p| followed_at(p, now)).is_some_and(|f| (f.x, f.y) == (s.x, s.y));
+                if let Some(k) = keyed.iter().find(|k| k.id == s.id).filter(|_| on_path) {
+                    (s.x, s.y) = (k.x, k.y);
+                }
+            }
+        }
         if matches!(owner, MaskOwner::Track(_)) {
             // a track's masks are static: the values themselves
             *raw = Mask { auto: Vec::new(), ..edited };

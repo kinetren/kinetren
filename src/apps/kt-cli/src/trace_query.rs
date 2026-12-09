@@ -1801,6 +1801,7 @@ fn job_name(aux: u32) -> &'static str {
         j::SHARED_BUILD => "shared_build",
         j::RENDER_AHEAD => "render_ahead",
         j::PRERENDER => "prerender",
+        j::CACHED_PLAN => "cached_plan",
         _ => "?",
     }
 }
