@@ -223,6 +223,7 @@ impl Drop for ClassGuard {
 }
 
 /// What a running job sees.
+#[derive(Clone)]
 pub struct Ctx {
     id: u64,
     class: Class,
@@ -259,6 +260,14 @@ impl Ctx {
     /// "Is it time to stop?" — and while its class is paused, WAITS (a condvar, no clock) until
     /// it resumes or the job is cancelled. `true` = stop.
     pub fn checkpoint(&self) -> bool {
+        // the stretch of work since the last checkpoint, for the bound a pause waits at most (2.3, t4538)
+        note_stretch(self.class);
+        let r = self.checkpoint_inner();
+        LAST_CHECK.with(|l| l.set(Some(Instant::now())));
+        r
+    }
+
+    fn checkpoint_inner(&self) -> bool {
         if self.cancelled() {
             return true;
         }
@@ -279,6 +288,51 @@ impl Ctx {
     pub fn tokens(&self) -> (Token, Token) {
         (self.lane.clone(), self.job.clone())
     }
+}
+
+thread_local! {
+    /// The job this worker runs now: deep code with no `Ctx` (a decoder's packet loop, a render's passes) reaches its
+    /// checkpoint through [`checkpoint_here`].
+    static CURRENT: std::cell::RefCell<Option<Ctx>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The longest stretch between two checkpoints of a job so far, in µs, by class (background-during-play 2.3): the bound
+/// a pressure vote waits at most before a running job of the class stops (t4538 reads it).
+static LONGEST_STRETCH_US: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
+
+thread_local! {
+    /// When this worker's job last reached a checkpoint (or began).
+    static LAST_CHECK: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// A checkpoint of the job this thread runs, if it runs one (background-during-play D1, 2.3): a pausable class waits here
+/// while it is paused, and `true` says the job was cancelled. Deep code calls it between its steps — a decoder between
+/// packets, a render between passes, an analysis between blocks, a strip or a copy between frames — so a pressure vote
+/// stops a long job within about 50 ms of its own work, not at its end (found-defects 1183: a poster ran 43 s and a
+/// thumbnail 16 s with no checkpoint inside). Outside a job it costs a thread-local read.
+pub fn checkpoint_here() -> bool {
+    CURRENT.with(|c| match c.borrow().as_ref() {
+        Some(ctx) => ctx.checkpoint(),
+        None => false,
+    })
+}
+
+fn note_stretch(class: Class) {
+    LAST_CHECK.with(|l| {
+        if let Some(t) = l.get() {
+            LONGEST_STRETCH_US[class as usize].fetch_max(t.elapsed().as_micros() as u64, Ordering::Relaxed);
+        }
+    });
+}
+
+/// The longest stretch between two checkpoints of a job of `class` so far, and a reset (t4538).
+pub fn longest_stretch(class: Class) -> Duration {
+    Duration::from_micros(LONGEST_STRETCH_US[class as usize].load(Ordering::Relaxed))
+}
+
+#[doc(hidden)]
+pub fn reset_longest_stretch_for_tests() {
+    LONGEST_STRETCH_US.iter().for_each(|a| a.store(0, Ordering::Relaxed));
 }
 
 type OnceFn = Box<dyn FnOnce(&Ctx) + Send>;
@@ -645,7 +699,7 @@ impl Sched {
     }
 
     fn worker(&'static self, i: usize, low: bool) {
-        let me = crate::rest::Actor::new(&if low { format!("sched-low-{i}") } else { format!("sched-{i}") });
+        let me = if low { crate::rest::Actor::new(&format!("sched-low-{i}")) } else { crate::rest::Actor::new(&format!("sched-{i}")) };
         loop {
             let lane = {
                 let mut st = self.lock();
@@ -721,6 +775,17 @@ impl Sched {
         counts[1].fetch_add(1, Ordering::Relaxed);
         work::bump(Work::SchedJob);
         let ctx = Ctx { id, class: lane.class, lane: lane.token.clone(), job };
+        // the job is this thread's current one for its deep checkpoints (2.3), cleared when it ends
+        struct Current;
+        impl Drop for Current {
+            fn drop(&mut self) {
+                CURRENT.with(|c| *c.borrow_mut() = None);
+                LAST_CHECK.with(|l| l.set(None));
+            }
+        }
+        CURRENT.with(|c| *c.borrow_mut() = Some(ctx.clone()));
+        LAST_CHECK.with(|l| l.set(Some(Instant::now())));
+        let _current = Current;
         let mut span = trace::span(Ev::SchedRun);
         span.id(id)
             .aux(lane.class as u32)

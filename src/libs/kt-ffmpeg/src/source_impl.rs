@@ -756,6 +756,9 @@ impl Source {
                     PacketIndex { audio_pts: Vec::new(), video_keyframes: Vec::new() };
                 let pkt = unsafe { (api.av_packet_alloc)() };
                 loop {
+// a job of a pausable lane (a thumbnail, an index, an analysis) stops between packets while the play needs the
+                    // machine (background-during-play 2.3); on a playback thread it costs a thread-local read
+                    kt_time::sched::checkpoint_here();
                     let r = unsafe { (api.av_read_frame)(scan, pkt) };
                     if r < 0 {
                         break;
@@ -1384,6 +1387,9 @@ impl AudioPath {
                 if self.eof {
                     return Ok(());
                 }
+// a job of a pausable lane (a thumbnail, an index, an analysis) stops between packets while the play needs the
+                // machine (background-during-play 2.3); on a playback thread it costs a thread-local read
+                kt_time::sched::checkpoint_here();
                 let r = unsafe { (api.av_read_frame)(self.fmt, pkt) };
                 if r < 0 {
                     unsafe { (api.avcodec_send_packet)(self.dec, core::ptr::null()) };
@@ -1844,6 +1850,9 @@ impl VideoPath {
                     return Ok(None);
                 }
                 // the decoder is starved — feed it packets
+// a job of a pausable lane (a thumbnail, an index, an analysis) stops between packets while the play needs the
+                // machine (background-during-play 2.3); on a playback thread it costs a thread-local read
+                kt_time::sched::checkpoint_here();
                 let r = unsafe { (api.av_read_frame)(self.fmt, pkt) };
                 if r < 0 {
                     unsafe { (api.avcodec_send_packet)(self.dec, core::ptr::null()) };

@@ -191,14 +191,18 @@ fn want(folder: &Folder, f: &CopyFacts, mode: CopyMode, full: bool, decode: (u32
     Want { plays: best.filter(|_| held || make.is_some()).map(|(w, h)| Plays::Copy(w, h)), make }
 }
 
-fn export_runs() -> bool {
-    kt_time::sched::paused() & kt_time::sched::why::EXPORT != 0
+/// What holds a copy (background-during-play D6): the play's pressure or an export, not the play itself (a copy is a
+/// cache, and a loop region would never get one: the owner's 2026-12-06 rule). Its thread keeps its priority (t4117: a swap
+/// starts the source's media worker, which serves playback); the pressure stops it between frames.
+fn held() -> bool {
+    kt_time::sched::paused() & (kt_time::sched::why::EXPORT | kt_time::sched::why::PRESSED) != 0
 }
 
 pub(crate) fn run(c: Arc<Copies>, parts: PreviewParts, media: Arc<MediaParts>, stop: Arc<AtomicBool>, me: kt_time::rest::Actor) {
     // as the prerender's: an export's end wakes it (found-defects 915)
     let heard = c.clone();
-    let _end = kt_time::sched::when_down(kt_time::sched::why::EXPORT, move || heard.wake.notify());
+    // an export's end, or the play's pressure dropping, wakes the copies (background-during-play D6)
+    let _end = kt_time::sched::when_down(kt_time::sched::why::EXPORT | kt_time::sched::why::PRESSED, move || heard.wake.notify());
     loop {
         let seen = c.wake.seen();
         if stop.load(Ordering::Acquire) {
@@ -255,8 +259,8 @@ pub(crate) fn run(c: Arc<Copies>, parts: PreviewParts, media: Arc<MediaParts>, s
             };
             let facts = match facts {
                 Some(f) => f,
-                // the file's index is read here, never on the interface's thread; not while it plays
-                None if parts.transport.is_playing() => continue,
+                // the file's index is read here, never on the interface's thread; not while the play is short of time
+                None if held() => continue,
                 None => {
                     let f = cfg.maker.facts(&folder, &path);
                     c.with(m.id, |s| s.facts = Some(f));
@@ -295,7 +299,7 @@ pub(crate) fn run(c: Arc<Copies>, parts: PreviewParts, media: Arc<MediaParts>, s
             continue;
         };
         c.settled.store(false, Ordering::Release);
-        if parts.transport.is_playing() || export_runs() {
+        if held() {
             {
             c.wake.park_since(&me, seen);
             me.working("a notify");
@@ -408,7 +412,7 @@ fn make(
         if n % 16 == 0 {
             c.with(id, |s| s.making = Some((n, f.frames)));
         }
-        if parts.transport.is_playing() || export_runs() { Go::Wait } else { Go::On }
+        if held() { Go::Wait } else { Go::On }
     });
     let mut failed = None;
     match r {

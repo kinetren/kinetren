@@ -57,12 +57,12 @@ fn t2230_lanes_are_fifo_one_at_a_time_and_classes_run_in_order() {
     assert_eq!(*done.lock().unwrap(), (0..10).collect::<Vec<_>>());
     assert!(runs.load(Ordering::SeqCst) <= 12, "kicks were not coalesced: {} runs", runs.load(Ordering::SeqCst));
 
-    // priority: fill the capped slots with held Background jobs, queue Visible, Background and
-    // Answer jobs; the Answer runs at once (one worker is always kept for it), the rest wait for a slot
+    // priority: fill the lowered pool with held Background jobs, queue Visible, Background and Answer jobs; the Answer
+    // runs at once (it has the normal pool, background-during-play D2), the rest wait for a lowered worker
     let _v = VOTES.lock().unwrap_or_else(|e| e.into_inner());
     // each holder has its own release: freeing them together would start the Visible and the
     // Background job in parallel, in either order (found-defects 463); one free slot shows the pick
-    let releases: Vec<Arc<AtomicBool>> = (0..workers() - 1).map(|_| Arc::new(AtomicBool::new(false))).collect();
+    let releases: Vec<Arc<AtomicBool>> = (0..low_workers()).map(|_| Arc::new(AtomicBool::new(false))).collect();
     let entered = Arc::new(AtomicUsize::new(0));
     let holders: Vec<LaneRef> = releases
         .iter()
@@ -78,7 +78,7 @@ fn t2230_lanes_are_fifo_one_at_a_time_and_classes_run_in_order() {
             l
         })
         .collect();
-    until("the holders run", || entered.load(Ordering::SeqCst) == workers() - 1);
+    until("the holders run", || entered.load(Ordering::SeqCst) == low_workers());
     let seen = Arc::new(Mutex::new(Vec::new()));
     let bg = Lane::open("t2230:bg", Class::Background);
     let vis = Lane::open("t2230:vis", Class::Visible);
@@ -270,10 +270,10 @@ fn t2233_at_rest_no_worker_wakes() {
         let a = workers_now();
         std::thread::sleep(Duration::from_millis(1500));
         let b = workers_now();
-        if a == b && a.len() == workers() && stats().running == 0 {
+        if a == b && a.len() == workers() + low_workers() && stats().running == 0 {
             break;
         }
-        assert!(Instant::now() < deadline, "the pool never rested: {} of {} workers named", b.len(), workers());
+        assert!(Instant::now() < deadline, "the pool never rested: {} of {} workers named", b.len(), workers() + low_workers());
     }
 }
 
@@ -562,4 +562,54 @@ fn t4532_the_pausable_classes_run_on_the_lowered_pool() {
         );
     }
     assert!((1..=3).contains(&low_workers()), "the lowered pool is one to three workers");
+}
+
+/// Test t4538 (background-during-play 2.3, found-defects 1183: a poster ran 43 s and a thumbnail 16 s with no checkpoint
+/// inside): a long job of a pausable lane whose deep code reaches `checkpoint_here` between its steps stops within one
+/// step of a pressure vote, not at its end; it goes on when the vote drops; and the longest stretch between its
+/// checkpoints is measured (the bound a pause waits at most).
+#[test]
+fn t4538_a_long_job_stops_within_its_step_under_pressure() {
+    let _v = VOTES.lock().unwrap_or_else(|e| e.into_inner());
+    reset_longest_stretch_for_tests();
+    const STEPS: usize = 400;
+    let step = Duration::from_millis(5);
+    let done = Arc::new(AtomicUsize::new(0));
+    let lane = Lane::open("t4538:long", Class::Background);
+    {
+        let done = done.clone();
+        lane.post(move |_| {
+            for _ in 0..STEPS {
+                // deep code: no Ctx at hand, the thread's job is reached through checkpoint_here
+                if checkpoint_here() {
+                    return;
+                }
+                std::thread::sleep(step);
+                done.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+    }
+    until("the long job runs", || done.load(Ordering::SeqCst) >= 10);
+    let pressed = Vote::new(why::PRESSED);
+    pressed.set(true);
+    // the step under way ends, then the job stands at its next checkpoint
+    let at = done.load(Ordering::SeqCst);
+    let mut stood = 0;
+    for _ in 0..200 {
+        std::thread::sleep(step);
+        stood = done.load(Ordering::SeqCst);
+        if stood == at + 1 || stood == at {
+            continue;
+        }
+        break;
+    }
+    assert!(stood <= at + 1, "the job ran {} steps past the vote: no checkpoint stopped it", stood - at);
+    assert!(stood < STEPS, "the job ran to its end under the pressure");
+    drop(pressed);
+    assert!(lane.wait_idle(crate::test_deadline()));
+    assert_eq!(done.load(Ordering::SeqCst), STEPS, "the job did not go on when the pressure dropped");
+    // a checkpoint every step: the longest stretch is a step's, not the job's
+    let longest = longest_stretch(Class::Background);
+    // the job's whole length is STEPS steps; a stretch of half of it would mean the checkpoints were not inside
+    assert!(longest >= step && longest < step * (STEPS as u32 / 2), "the stretch between checkpoints was {longest:?}, not a step's");
 }
