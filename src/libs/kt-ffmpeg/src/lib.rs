@@ -953,6 +953,18 @@ pub fn available_encoders() -> Vec<AvailableEncoder> {
     }
 }
 
+/// Is the encoder `name` in the loaded FFmpeg's build (found-defects 1186: a test that forces a device encoder asks
+/// this, not the text of a failure). `false` — not built in, or FFmpeg is not loaded.
+pub fn encoder_built(name: &str) -> bool {
+    match init() {
+        Ok((Backend::V6(api), _)) => v6::encoder_built(api, name),
+        Ok((Backend::V7(api), _)) => v7::encoder_built(api, name),
+        Ok((Backend::V8(api), _)) => v8::encoder_built(api, name),
+        Ok((Backend::V9(api), _)) => v9::encoder_built(api, name),
+        Err(_) => false,
+    }
+}
+
 /// What the loaded FFmpeg can write, for the render settings (render-settings D2): asked once per
 /// opening of the window. Empty when FFmpeg is not loaded.
 pub fn availability() -> format::Availability {

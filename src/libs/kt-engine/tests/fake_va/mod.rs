@@ -33,6 +33,12 @@ pub fn in_fake_driver(test: &str, mode: &str) -> Option<(String, String)> {
         eprintln!("{test} skipped: needs FFmpeg on Linux and a device");
         return None;
     }
+    // asked of the FFmpeg, before the child (found-defects 1186): a child whose work never fails loudly (a prerender
+    // that retries) waited out its guard instead of printing the text the skip below reads
+    if !kt_media::muxer::encoder_built("h264_vaapi") {
+        eprintln!("{test} skipped: this FFmpeg has no h264_vaapi");
+        return None;
+    }
     let dir = tempfile::tempdir().unwrap();
     let (driver, node) = fake_va(dir.path());
     let log = dir.path().join("driver.log");
