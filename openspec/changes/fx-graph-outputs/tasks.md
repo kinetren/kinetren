@@ -8,7 +8,7 @@
 
 ## 2. Sound
 - [x] 2.1 `process_split`, `band_split` (LR4 and linear phase), Merge Sum of N; t4306 (`src/libs/kt-engine/tests/band_split.rs`) — done: `process_split`, the sound plan's extra outputs and `band_split` LR4 (D7); Merge Sum of N (D9: `SlotInputs.more`, t4304b, t4306d; the editor's further sockets, t4308b); the linear phase (D10: complementary FIRs by FFT, 85 ms reported, t4306e; the window's Phase row, t4308c)
-- [ ] 2.2 the outputs of `filter`, `slowed_reverb`, `delay`, `stereo_width`, the dynamics' gain (D4) — written: filter "reject", width mid/side as (M,M)/(S,−S), echo and reverb dry/wet parts weighed by the mix, gate/limiter/compressor "gain" (makeup out); plain `process` keeps its bytes (a const-generic `run`); t4306b/t4306c, run after stage 26's finish
+- [x] 2.2 the outputs of `filter`, `slowed_reverb`, `delay`, `stereo_width`, the dynamics' gain (D4) — written: filter "reject", width mid/side as (M,M)/(S,−S), echo and reverb dry/wet parts weighed by the mix, gate/limiter/compressor "gain" (makeup out); plain `process` keeps its bytes (a const-generic `run`); t4306b/t4306c green (2026-12-09), t973c keeps every kind's sound
 
 ## 3. Picture
 - [x] 3.1 a second target per extra output of a pass; the greenscreen's matte and spill, `channels` and `channels_merge`; t4307 (`src/libs/kt-engine/tests/fx_graph_render.rs`) — the second target (`barrier::Node::Out`, `GpuCtx.outputs`) and the greenscreen's matte done (D8); `channels`/`channels_merge` done (D11: named picture inputs, `Slot::In`, t4307b byte for byte, t4308d by mouse); the spill output (t4307c) and the Y/Cb/Cr split and join (t4307d) done
