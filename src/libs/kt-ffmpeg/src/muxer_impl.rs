@@ -190,6 +190,7 @@ pub fn probe_output(api: &'static Api, path: &str) -> Result<crate::format::Outp
         while (api.av_read_frame)(fmt, pkt) >= 0 {
             if (*pkt).stream_index == vidx {
                 out.packets.push(((*pkt).pts, (*pkt).dts, ((*pkt).flags & 1) != 0, (*pkt).size.max(0) as u32));
+                out.video_data.push(if (*pkt).data.is_null() { Vec::new() } else { std::slice::from_raw_parts((*pkt).data, (*pkt).size.max(0) as usize).to_vec() });
                 dur += (*pkt).duration;
             }
             (api.av_packet_unref)(pkt);
@@ -427,6 +428,8 @@ pub struct Muxer {
     send_fails: Option<usize>,
     /// A cached render's plan and the writer of its GOPs (cached-final-render D5); `None` — packets go straight on.
     gops: Option<(crate::gop::GopPlan, crate::gop::GopWriter)>,
+    /// A cached render's fingerprint text (D3): the encoder's facts and the caller's lines.
+    fingerprint: Option<String>,
 }
 
 unsafe impl Send for Muxer {}
@@ -831,8 +834,34 @@ impl Muxer {
         let colour = (form.matrix_at(width as u32, height as u32), form.range);
         let conv = VideoConverter::new(api, width, height, vpix, colour)?;
         // the encoder's parameter sets, for an IDR that carries none of its own (D5 step 2)
+        // the fingerprint (D3): what decides the bitstream as the encoder opened, then the caller's lines
+        let fingerprint = plan.as_ref().map(|p| {
+            let (profile, level) = unsafe { ((*venc).profile, (*venc).level) };
+            let v = unsafe { (api.avcodec_version)() };
+            let facts = [
+                ("container", form.container.av_name().to_string()),
+                ("codec", format!("{:?}", form.video)),
+                ("encoder", enc_name.to_string()),
+                ("avcodec", format!("{}.{}", v >> 16, (v >> 8) & 0xff)),
+                ("profile", profile.to_string()),
+                ("level", level.to_string()),
+                ("pix_fmt", input_pix.name().to_string()),
+                ("size", format!("{width}x{height}")),
+                ("rate", format!("{}/{}", cfg.frame_rate.num, cfg.frame_rate.den)),
+                ("rate_mode", format!("{rate:?}")),
+                ("rate_value", if rate == RateMode::Quality { cfg.quality.to_string() } else { bps.to_string() }),
+                ("max_bitrate", format!("{:?}", form.max_bitrate)),
+                ("keyint_tenths", form.keyint_tenths.to_string()),
+                ("b_frames", form.b_frames.to_string()),
+                ("speed", format!("{:?}", form.speed)),
+                ("depth", format!("{:?}", form.depth)),
+                ("matrix", format!("{:?}", colour.0)),
+                ("range", format!("{:?}", colour.1)),
+            ];
+            crate::gop::fingerprint_text(&facts) + &p.fingerprint
+        });
         let gops = plan.map(|p| {
-            let mut w = crate::gop::GopWriter::new(p.codec, p.fingerprint.clone());
+            let mut w = crate::gop::GopWriter::new(p.codec, fingerprint.clone().unwrap_or_default());
             unsafe {
                 if !(*venc).extradata.is_null() && (*venc).extradata_size > 0 {
                     w.set_params(std::slice::from_raw_parts((*venc).extradata, (*venc).extradata_size as usize));
@@ -876,7 +905,13 @@ impl Muxer {
             broken: None,
             send_fails: crate::hw_seam::get().send_fails,
             gops,
+            fingerprint,
         })
+    }
+
+    /// A cached render's fingerprint text (D3), `None` for any other file.
+    pub fn fingerprint(&self) -> Option<&str> {
+        self.fingerprint.as_deref()
     }
 
     pub fn encoder_name(&self) -> &str {
@@ -972,9 +1007,10 @@ impl Muxer {
         }
         self.video_pts += self.frame_ticks;
         let f = if self.hw.is_some() { self.hwframe } else { frame };
-        // a planned GOP start is an I picture, which the forced-IDR option makes an IDR (D4)
+        // a planned GOP start is an I picture, which the forced-IDR option makes an IDR (D4); the frame's number is its
+        // pts, as the drain reads it back (2.1 G3)
         if let Some((p, _)) = &self.gops {
-            let at = self.sent[0] as u32;
+            let at = ((self.video_pts - self.frame_ticks) / self.frame_ticks.max(1)) as u32;
             unsafe { (*f).pict_type = if p.starting_at(at).is_some() { AV_PICTURE_TYPE_I } else { AV_PICTURE_TYPE_NONE } };
         }
         self.encode(f, true)
@@ -1167,10 +1203,9 @@ impl Muxer {
         match r {
             Ok(()) => self.gops = Some((plan, w)),
             Err(e) => {
-                // the GOP refused is written as the encoder gave it, and so is everything after
-                if matches!(e, crate::gop::GopError::NotIdr(_)) {
-                    out.push(packet);
-                }
+                // the GOP refused is written as the encoder gave it, and so is everything after: the packet that met the
+                // error was never pushed, whichever step refused (a close at `begin`, or the push), and goes on here (2.1 G1)
+                out.push(packet);
                 self.report.gops_off = Some(e.to_string());
             }
         }

@@ -1094,6 +1094,16 @@ impl Muxer {
         }
     }
 
+    /// A cached render's fingerprint text (cached-final-render D3), `None` for any other file.
+    pub fn fingerprint(&self) -> Option<&str> {
+        match self {
+            Muxer::V6(m) => m.fingerprint(),
+            Muxer::V7(m) => m.fingerprint(),
+            Muxer::V8(m) => m.fingerprint(),
+            Muxer::V9(m) => m.fingerprint(),
+        }
+    }
+
     pub fn encoder_name(&self) -> &str {
         match self {
             Muxer::V6(m) => m.encoder_name(),

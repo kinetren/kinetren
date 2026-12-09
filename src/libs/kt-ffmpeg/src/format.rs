@@ -375,6 +375,9 @@ pub struct OutputProbe {
     pub chapters: Vec<(f64, f64, String)>,
     /// The video packets in decode order: (pts, dts, keyframe, size).
     pub packets: Vec<(i64, i64, bool, u32)>,
+    /// The video packets' bytes, as the file holds them (length-prefixed in MP4 and Matroska): a cached render's index is
+    /// read back and its GOPs' hashes checked from them (cached-final-render 2.1 G2).
+    pub video_data: Vec<Vec<u8>>,
     /// Seconds of video (the packets' span at the stream's time base).
     pub video_secs: f64,
 }

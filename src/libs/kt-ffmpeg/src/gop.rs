@@ -45,6 +45,31 @@ pub struct Packet {
     pub key: bool,
 }
 
+/// The fingerprint's text (D3): one `key=value` line per fact that decides the bitstream, in the order given. It is
+/// kept in the file's first SEI, so a mismatch names its line.
+pub fn fingerprint_text<K: AsRef<str>>(facts: &[(K, String)]) -> String {
+    facts.iter().map(|(k, v)| format!("{}={v}\n", k.as_ref())).collect()
+}
+
+/// The fingerprint: xxh3 of its text.
+pub fn fingerprint(text: &str) -> u64 {
+    xxhash_rust::xxh3::xxh3_64(text.as_bytes())
+}
+
+/// Why two fingerprints differ: the first line of `theirs` that `ours` lacks or has another value for ("other bitrate:
+/// 8000 / 12000" in the window), `None` when they are equal.
+pub fn fingerprint_differs(ours: &str, theirs: &str) -> Option<(String, String, String)> {
+    let get = |t: &str, k: &str| t.lines().find_map(|l| l.split_once('=').filter(|(a, _)| *a == k).map(|(_, v)| v.to_string()));
+    let keys = ours.lines().chain(theirs.lines()).filter_map(|l| l.split_once('=').map(|(k, _)| k.to_string()));
+    for k in keys {
+        let (a, b) = (get(ours, &k), get(theirs, &k));
+        if a != b {
+            return Some((k, a.unwrap_or_default(), b.unwrap_or_default()));
+        }
+    }
+    None
+}
+
 /// What a cached render asks of its muxer (D4): the codec, each planned GOP as (first frame, frames), every frame's id
 /// and the fingerprint's text.
 #[derive(Debug, Clone, PartialEq, Eq)]
