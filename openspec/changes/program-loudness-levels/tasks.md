@@ -49,6 +49,8 @@
       `Project::track_gain`), `reconcile_levels` at every root and reel, `ProgramStage.trim_db`. `SetGain` and
       `SetTrackProps` no longer touch the list. Remove `matched`, `MatchMark` (`SetMatchMarks` went with 5.4a). Format by content (D16);
       t4540, t4545
+      (spec-features' A3 on K5, before the branch: a mark — `loud.track.{i}.mark`, the event chip — has no hover and
+      nothing to act on since Clear match went; if 5.1 slips past a master merge, it gets its hover by rule 10)
 - [ ] 5.2 kt-engine: the audio builder and the probe read `track_gain`; `program::level` (events, where an equal sound is
       measured once, short ones with their like; staged tracks' compensation; reels bottom-up; the program stage last;
       only what is missing or stale); the switch's job and its undo (t4550); `clip_sound`/`track_sound` with the person's part at 0; the stage plays computed +

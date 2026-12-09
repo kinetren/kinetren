@@ -1124,7 +1124,13 @@ mod key_tests {
         });
         let id = MediaId(1);
         project.media.push(kt_model::MediaRef::new(id, file.to_string_lossy()));
-        let svc = ThumbService::start(&project, None);
+        // a cache folder of its own: with none named, the service caches in the process's untitled folder once any
+        // harness has set the data root, and a thumbnail another test made at this key answered the request with no
+        // decode at all (7 checkpoints: red after the harness tests, green alone; found-defects 1036)
+        let dir = std::env::temp_dir().join(format!("kt-t4538b-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let svc = ThumbService::start(&project, Some(dir.join("t4538b.ktren")));
         // the service's own lane counts (a count per class took every neighbour's thumbnails, strips and cells too)
         let before = svc.lane.checkpoints();
         let key = ThumbKey { media: id, t: 11 * 90_000 };
@@ -1135,6 +1141,8 @@ mod key_tests {
         // its one step with none inside (an FFmpeg call), and the kt-time half (t4538) proves a vote stops at the next
         let reached = svc.lane.checkpoints() - before;
         assert!(reached >= 30, "the thumbnail's decode reached {reached} checkpoints: not one between its packets");
+        drop(svc);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

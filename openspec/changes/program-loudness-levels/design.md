@@ -538,13 +538,13 @@ auto-leveling on, and only then does the program set the levels everywhere.
 - **t4501.** The play measurement:
   - a clean 1× play of the project lands the same gain as "Match the program" (±0.05 dB);
   - a starved play, a seek, a 2× play, an edit during play and a partial play are each refused, with their reason.
-- **t4502.** Track match. Three tracks of different loudness are matched to −14/−22/−18. Each stem measures its target ±0.3 with
-  the others muted, and one Undo restores the gains.
-- **t4503.** Matched marks:
-  - a hand edit clears the mark;
-  - Clear match restores the gain;
-  - an event's fingerprint moving shows the amber sign;
-  - the file and OTIO round-trip.
+- **t4502.** *Retired by the owner's K5 (5.4a): the track match goes; its successor is the switch's levels, t4542.* Track
+  match. Three tracks of different loudness were matched to −14/−22/−18, each stem measuring its target ±0.3 with the
+  others muted, and one Undo restoring the gains.
+- **t4503.** *Retired by the owner's K5 (5.4a): nothing makes a mark; its successors are t4540, t4545 and t4547b, and until
+  5.1 removes the marks t4634/t4634b hold what a file carries (round trips, a hand edit, a removal).* Matched marks:
+  a hand edit cleared the mark; Clear match restored the gain; an event's fingerprint moving showed the amber sign; the
+  file and OTIO round-tripped.
 - **t4504.** Scoped measurement. A region of the golden project measured alone equals a render of that region measured by the
   render report.
 - **t4505.** Render normalization:

@@ -1519,7 +1519,7 @@ impl Band {
                 | Command::SetSettings { .. }
                 | Command::SetLoudness { .. }
                 | Command::SetProgram { .. }
-                    | Command::AddMorpher(_)
+                | Command::AddMorpher(_)
                 | Command::RemoveMorpher { .. }
                 | Command::SetMorpher(_)
                 | Command::BakeMorpher { .. }

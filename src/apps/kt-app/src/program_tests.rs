@@ -88,10 +88,28 @@ fn fresh(h: &mut Harness<'static, KtApp>) {
 /// t3922: Streaming is set in Project settings → the program is matched from the row under the meters: the
 /// stage has a gain, what was measured and reaches the target, and one Undo takes it away. (The owner's K5,
 /// kkt-26.12.09 line 18: the "Match loudness…" window this test once matched the lines in is gone, with its
-/// remembered pick; the "Auto-level loudness" switch replaces it, t4540–t4550.)
+/// remembered pick, and neither the event's menu nor the track's offers it; the "Auto-level loudness" switch replaces
+/// it, t4540–t4550.)
 #[test]
 fn t3922_the_target_and_the_program() {
     let mut h = scene();
+    // no Match in the event's menu nor in the track's (K5): each menu is seen open, its Match items are not there
+    let g = h.state().tl_geom.clone().unwrap();
+    let y = g.lane_top(ClipKind::Audio, 0) + 20.0;
+    for (at, guard, gone) in [
+        (2 * S, "clip.menu.reset_gain", &["clip.menu.match", "clip.menu.clear_match"][..]),
+        (11 * S, "track.menu.props", &["track.menu.match", "track.menu.match_track", "track.menu.clear_match"][..]),
+    ] {
+        crate::widgets::field_probe::clear_seen();
+        crate::reach_tests::right_click(&mut h, egui::pos2(g.tick_to_x(at), y));
+        assert!(shown(guard), "scene guard: the menu at {at} did not open");
+        for probe in gone {
+            assert!(!shown(probe), "“{probe}” is offered again");
+        }
+        h.key_press(egui::Key::Escape);
+        h.step();
+        h.step();
+    }
     h.state_mut().open_project_settings();
     h.step();
     h.step();

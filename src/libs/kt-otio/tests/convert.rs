@@ -3377,3 +3377,26 @@ fn t4394b_a_stills_origin_in_the_exchange_file() {
     assert_eq!(back.still_of, Some(origin), "the origin round trips");
     assert_eq!(save_project(&b.project, &b.retained, None), text, "write idempotence");
 }
+
+/// t4634b (program-loudness-levels 5.4a, spec-features' A2 on K5; capability `project-format`): until 5.1 removes them,
+/// the match marks a project carries travel in the timeline's envelope and read back; none, nothing is written.
+#[test]
+fn t4634b_the_marks_a_file_carries_in_the_exchange_file() {
+    kt_plugins_builtin::install();
+    let mut p = rich_project();
+    let text0 = save_project(&p, &Retained::default(), None);
+    assert!(!text0.contains("\"matched\""));
+    let id = p.clips.iter().find(|c| c.kind == ClipKind::Audio).map(|c| c.id).expect("an audio event");
+    p.matched = vec![kt_model::MatchMark {
+        target: kt_model::MarkTarget::Clip(id),
+        target_lufs: -14.0,
+        measured_lufs: -19.5,
+        gain_before: -3.0,
+        sound: 77,
+    }];
+    p.validate().unwrap();
+    let text = save_project(&p, &Retained::default(), None);
+    let b = load_project(&text, None).expect("readable");
+    assert_eq!(b.project.matched, p.matched, "the marks round trip");
+    assert_eq!(save_project(&b.project, &b.retained, None), text, "write idempotence");
+}
