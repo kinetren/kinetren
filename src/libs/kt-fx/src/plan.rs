@@ -697,11 +697,6 @@ pub fn plan_graph_in(
     }
 }
 
-/// A slot whose barrier exists for its outputs (`Decl::barrier_for_outputs`, fx-graph-outputs D12): its line is its tap's.
-fn barrier_for_outputs(f: &FxInstance) -> bool {
-    matches!(f, FxInstance::Plugin(s) if s.manifest().decl.barrier_for_outputs)
-}
-
 /// The chain position a slot op starts at.
 fn op_start(o: &PlanOp) -> Option<usize> {
     match o {
@@ -734,37 +729,34 @@ fn same_op(a: &PlanOp, b: &PlanOp) -> bool {
     }
 }
 
-/// An output made beside its window (fx-graph-outputs D12's fix (b), found-defects 941): reading the output of a slot
-/// whose barrier exists for its outputs must not change the picture. The cut plan stands that slot as its own op and
-/// splits the geometry window or the point-wise run it fused into, so the picture is resampled twice. Here the window
-/// stays whole, as with nothing read, and the output is made by a side program in front of it: the window's input
-/// held, the cut plan's own ops from the window's start through the slot's barrier (so the output is the cut plan's
-/// byte for byte, in the coordinates the slot counts in), its outputs held, the input loaded back. Taken only where it
-/// is exact: one such slot, every op at 1x and the cut plan's ops up to the window the same as the whole plan's;
-/// otherwise the cut plan stands (found-defects 941 names what that costs).
+/// An output made beside the line (fx-graph-outputs D12's fix (b), found-defects 941; D13.5, spec-engine's K3):
+/// reading a slot's output must not change the picture. The cut plan holds the output right after the slot, a graph
+/// position, so a geometry window or a point-wise run its tap fused into is split there (the picture resampled twice),
+/// and a K× stretch round a barrier stops there (its K back to 1). Here the line is the plan with nothing read, and the
+/// output is made by a side program in front of where the two plans part: the frame there held, the cut plan's own ops
+/// from there through the slot's op (so the output is the cut plan's byte for byte, in the coordinates and at the K the
+/// slot has there), its outputs held, the frame loaded back. A read that changes nothing before the slot's op keeps the
+/// cut plan, which is then the line. One such slot, and a register to spare; otherwise the cut plan stands.
 fn outputs_beside(fx: &[FxInstance], g: &Lowered, mut cut: ChainPlan, plan: impl Fn(&Lowered) -> ChainPlan) -> ChainPlan {
     let read_out = |b: &Vec<GraphStep>| b.iter().any(|s| matches!(s, GraphStep::Hold { out, .. } if *out > 0));
-    let mut slots = (0..fx.len()).filter(|&k| barrier_for_outputs(&fx[k]) && g.before.get(k + 1).is_some_and(read_out));
+    let mut slots = (0..fx.len()).filter(|&k| g.before.get(k + 1).is_some_and(read_out));
     let (Some(k), None) = (slots.next(), slots.next()) else { return cut };
     if g.regs + 1 > kt_model::fx_graph::MAX_HELD {
         return cut;
     }
-    let at_1x = |p: &ChainPlan| p.ops.iter().all(|o| !matches!(o, PlanOp::Barrier { res_scale, .. } | PlanOp::PointRun { res_scale, .. } if *res_scale != 1));
     let mut whole = g.clone();
     whole.before[k + 1].retain(|s| !matches!(s, GraphStep::Hold { out, .. } if *out > 0));
     let fused = plan(&whole);
-    if !at_1x(&cut) || !at_1x(&fused) {
+    // where the two plans part, and the slot's own op in the cut one: a read output that changes nothing before its
+    // slot's op changes nothing (the cut plan IS the line then); one that does — a window or a run its tap fused into,
+    // the slot's K× from the stretch round it — is made beside it
+    let Some(b) = cut.ops.iter().position(|o| matches!(o, PlanOp::Barrier { idx, .. } if *idx == k)) else { return cut };
+    let c = cut.ops.iter().zip(&fused.ops).position(|(x, y)| !same_op(x, y)).unwrap_or(cut.ops.len().min(fused.ops.len()));
+    if c > b {
         return cut;
     }
-    // the window that takes the slot in, and where the cut plan starts it
-    let Some(c) = fused.ops.iter().position(|o| matches!(o, PlanOp::Run { i, j, .. } | PlanOp::PointRun { i, j, .. } if *i <= k && k < *j)) else {
-        return cut;
-    };
-    let i = op_start(&fused.ops[c]).unwrap_or(k);
-    let a = cut.ops.iter().position(|o| op_start(o) == Some(i));
-    let b = cut.ops.iter().position(|o| matches!(o, PlanOp::Barrier { idx, .. } if *idx == k));
-    let (Some(a), Some(b)) = (a, b) else { return cut };
-    if a != c || b < a || !cut.ops[a..b].iter().all(|o| op_start(o).is_some()) || !cut.ops[..a].iter().zip(&fused.ops[..c]).all(|(x, y)| same_op(x, y)) {
+    let Some(i) = fused.ops.get(c).and_then(op_start) else { return cut };
+    if !cut.ops[c..b].iter().all(|o| op_start(o).is_some()) {
         return cut;
     }
     // the outputs the slot's op gives: the holds right after it
@@ -777,7 +769,7 @@ fn outputs_beside(fx: &[FxInstance], g: &Lowered, mut cut: ChainPlan, plan: impl
         })
         .collect();
     let input = g.regs;
-    let side: Vec<PlanOp> = cut.ops.drain(a..=b).collect();
+    let side: Vec<PlanOp> = cut.ops.drain(c..=b).collect();
     let mut ops = fused.ops;
     let window = ops.split_off(c);
     ops.push(PlanOp::Hold { reg: input, at: i, out: 0 });

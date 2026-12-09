@@ -2754,6 +2754,11 @@ not_picture = "{0} no tiene imagen que leer"
 not_sound = "{0} no tiene sonido que leer"
 
 [fxout]
+scene = "Luz de la escena"
+sensor = "Pozo del sensor (electrones)"
+readout = "Lectura (códigos del ADC)"
+raw = "Raw (con balance de blancos)"
+demosaic = "RGB tras el demosaico"
 red = "Rojo"
 green = "Verde"
 blue = "Azul"
