@@ -95,6 +95,8 @@ macro_rules! ffmpeg_api {
             avcodec::av_packet_alloc: unsafe extern "C" fn() -> *mut ffi::AVPacket,
             avcodec::av_packet_free: unsafe extern "C" fn(*mut *mut ffi::AVPacket),
             avcodec::av_packet_unref: unsafe extern "C" fn(*mut ffi::AVPacket),
+            // a cached render's packets written back from its GOP writer (cached-final-render D5)
+            avcodec::av_new_packet: unsafe extern "C" fn(*mut ffi::AVPacket, c_int) -> c_int,
             avcodec::av_packet_rescale_ts:
                 unsafe extern "C" fn(*mut ffi::AVPacket, ffi::AVRational, ffi::AVRational),
 

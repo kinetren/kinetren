@@ -1651,6 +1651,15 @@ pub trait Plugin: Send + Sync {
     fn compute_shaders(&self) -> Vec<compute::Shader> {
         Vec::new()
     }
+    /// Whether a kernel of this plugin reads the timeline position (`TapCtx::burst_index`, `GpuCtx::burst_index`, a
+    /// barrier's or a stream's): a frame's picture then depends on WHERE it stands, and a cached render's picture key
+    /// holds the tick (cached-final-render D2). `true` unless the plugin says no: a wrong `false` brings back a stale
+    /// frame, a wrong `true` only re-renders one (t3335 holds every `false`).
+    fn reads_time(&self) -> bool {
+        true
+    }
+    // No `reads_progress`: no kernel's context carries the event's progress, so a plugin has nothing to answer
+    // (cached-final-render 1.2 review F1). It comes back, defaulting to `true`, with the first context that does.
 }
 
 /// The tail of an audio plugin in frames — ONE home of the formula: the registry, the static

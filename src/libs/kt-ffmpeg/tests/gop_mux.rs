@@ -1,0 +1,184 @@
+//! cached-final-render D4, D5 at the muxer: a cached render's encoder starts a closed GOP at every planned start and
+//! nowhere else, and MP4 names its in-band parameter sets (`avc3`). The whole file's checks (the index read back, a
+//! decode from any IDR) are t3325/t3326 in kt-engine; this is the muxer's half, on libx264.
+
+use kt_ffmpeg::gop::{FrameId, GopPlan};
+use kt_ffmpeg::nal::Codec;
+
+const W: u32 = 64;
+const H: u32 = 36;
+
+fn cfg(path: &std::path::Path, container: kt_ffmpeg::format::Container) -> kt_ffmpeg::MuxConfig {
+    cfg_of(path, container, kt_ffmpeg::format::VideoCodec::H264, "libx264")
+}
+
+fn cfg_of(
+    path: &std::path::Path,
+    container: kt_ffmpeg::format::Container,
+    video: kt_ffmpeg::format::VideoCodec,
+    encoder: &str,
+) -> kt_ffmpeg::MuxConfig {
+    kt_ffmpeg::MuxConfig {
+        path: path.to_string_lossy().into(),
+        width: W,
+        height: H,
+        frame_rate: kt_ffmpeg::Rate::whole(25),
+        time_base: None,
+        quality: 20,
+        video_bitrate: None,
+        audio_bitrate: 0,
+        force_encoder: Some(encoder.into()),
+        threads: 1,
+        format: kt_ffmpeg::format::OutputFormat {
+            container,
+            video,
+            audio: kt_ffmpeg::format::AudioCodec::None,
+            ..Default::default()
+        },
+    }
+}
+
+#[test]
+fn a_cached_render_places_its_idrs_where_planned() {
+    if kt_ffmpeg::backend_info().is_none() {
+        eprintln!("no system FFmpeg, skipped");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("kt-gop-mux-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // three GOPs of uneven length: an edit's cuts, not the encoder's spacing
+    let gops = vec![(0u32, 10u32), (10, 7), (17, 13)];
+    let n = 30;
+    let plan = GopPlan {
+        codec: Codec::H264,
+        gops: gops.clone(),
+        ids: (0..n).map(|i| FrameId { picture: 1000 + i, salt: 7 }).collect(),
+        fingerprint: "codec=h264".into(),
+    };
+    for (container, name) in [(kt_ffmpeg::format::Container::Mkv, "g.mkv"), (kt_ffmpeg::format::Container::Mp4, "g.mp4")] {
+        let path = dir.join(name);
+        let Ok(mut m) = kt_ffmpeg::Muxer::open_gops(&cfg(&path, container), plan.clone()) else {
+            eprintln!("this FFmpeg has no libx264, skipped");
+            return;
+        };
+        for i in 0..n {
+            // a picture that changes every frame, and a hard cut at each planned start
+            let shade = (i * 7 % 200) as u8;
+            let rgba = [shade, 255 - shade, (i * 31 % 256) as u8, 255].repeat((W * H) as usize);
+            m.write_video(&rgba).unwrap();
+        }
+        assert_eq!(m.open_report().gops_off, None, "{name}: the mode held");
+        m.finish().unwrap();
+        let probe = kt_ffmpeg::probe_output(&path.to_string_lossy()).unwrap();
+        let mut pts: Vec<i64> = probe.packets.iter().map(|p| p.0).collect();
+        pts.sort();
+        assert_eq!(pts.len(), n as usize, "{name}: every frame written");
+        let step = pts.windows(2).map(|w| w[1] - w[0]).filter(|d| *d > 0).min().unwrap();
+        let keys: Vec<i64> = {
+            let mut k: Vec<i64> = probe.packets.iter().filter(|p| p.2).map(|p| (p.0 - pts[0]) / step).collect();
+            k.sort();
+            k
+        };
+        assert_eq!(keys, gops.iter().map(|g| g.0 as i64).collect::<Vec<_>>(), "{name}: keyframes at the planned starts only");
+        if name.ends_with("mp4") {
+            assert_eq!(probe.video_tag, u32::from_le_bytes(*b"avc3"), "{name}: the sample entry names in-band parameter sets");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn frames(m: &mut kt_ffmpeg::Muxer, n: u64) {
+    for i in 0..n {
+        let shade = (i * 7 % 200) as u8;
+        let rgba = [shade, 255 - shade, (i * 31 % 256) as u8, 255].repeat((W * H) as usize);
+        m.write_video(&rgba).unwrap();
+    }
+}
+
+/// The file's packets as Annex B access units, in decode order: what the muxer stored, length-prefixed or not.
+fn annexb(data: &[u8]) -> Vec<u8> {
+    if data.starts_with(&[0, 0, 0, 1]) || data.starts_with(&[0, 0, 1]) {
+        data.to_vec()
+    } else {
+        kt_ffmpeg::nal::to_annexb(kt_ffmpeg::nal::split_prefixed(data, 4).expect("4-byte lengths"))
+    }
+}
+
+/// 2.1 review G2: the index is read back from the FILE, and each GOP's hash verifies there — the muxers rewrite units
+/// (HEVC's parameter-set filter, each muxer its own) — for H.264 and HEVC in Matroska and MP4.
+#[test]
+fn the_index_verifies_in_the_file() {
+    if kt_ffmpeg::backend_info().is_none() {
+        eprintln!("no system FFmpeg, skipped");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("kt-gop-file-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let gops = vec![(0u32, 10u32), (10, 7), (17, 13)];
+    let n = 30u64;
+    use kt_ffmpeg::format::{Container, VideoCodec};
+    let mut ran = 0;
+    for (video, encoder, codec) in [(VideoCodec::H264, "libx264", Codec::H264), (VideoCodec::H265, "libx265", Codec::Hevc)] {
+        for container in [Container::Mkv, Container::Mp4] {
+            let path = dir.join(format!("{encoder}.{}", if container == Container::Mkv { "mkv" } else { "mp4" }));
+            let plan = GopPlan { codec, gops: gops.clone(), ids: (0..n).map(|i| FrameId { picture: 0x0000_0100 + i, salt: 3 }).collect(), fingerprint: "device=test\n".into() };
+            let Ok(mut m) = kt_ffmpeg::Muxer::open_gops(&cfg_of(&path, container, video, encoder), plan.clone()) else {
+                eprintln!("{encoder}: not in this FFmpeg, skipped");
+                continue;
+            };
+            frames(&mut m, n);
+            assert_eq!(m.open_report().gops_off, None, "{encoder}: the mode held");
+            let text = m.fingerprint().unwrap().to_string();
+            m.finish().unwrap();
+            let probe = kt_ffmpeg::probe_output(&path.to_string_lossy()).unwrap();
+            let aus: Vec<Vec<u8>> = probe.video_data.iter().map(|d| annexb(d)).collect();
+            let starts: Vec<usize> = probe.packets.iter().enumerate().filter(|(_, p)| p.2).map(|(i, _)| i).collect();
+            assert_eq!(starts.len(), gops.len(), "{encoder} {container:?}: one keyframe a GOP");
+            for (k, &s) in starts.iter().enumerate() {
+                let e = starts.get(k + 1).copied().unwrap_or(aus.len());
+                let idx = kt_ffmpeg::gop::read_index(codec, &aus[s]).unwrap_or_else(|| panic!("{encoder} {container:?}: GOP {k} has no index"));
+                assert_eq!((idx.first, idx.ids.len() as u32), gops[k], "{encoder} {container:?}: GOP {k}'s place");
+                assert_eq!(idx.ids, plan.ids[gops[k].0 as usize..(gops[k].0 + gops[k].1) as usize], "{encoder} {container:?}: GOP {k}'s ids");
+                let hash = kt_ffmpeg::gop::gop_hash_annexb(codec, aus[s..e].iter().map(Vec::as_slice));
+                assert_eq!(hash, idx.hash, "{encoder} {container:?}: GOP {k}'s hash in the file");
+                assert_eq!(idx.fingerprint.is_some(), k == 0, "{encoder} {container:?}: the fingerprint in the first GOP only");
+            }
+            let first = kt_ffmpeg::gop::read_index(codec, &aus[0]).unwrap();
+            assert_eq!(first.fingerprint.as_deref(), Some(text.as_str()));
+            assert!(text.ends_with("device=test\n") && text.contains(&format!("encoder={encoder}")), "{text}");
+            ran += 1;
+        }
+    }
+    assert!(ran >= 2, "scene guard: at least libx264 ran in both containers");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 2.1 review G1: a GOP that cannot be indexed ends the mode, and every packet of the encoder still reaches the file in
+/// its order: the first GOP is planned two frames longer than the next start leaves it, so its close at that start fails.
+#[test]
+fn a_failed_gop_loses_no_packet() {
+    if kt_ffmpeg::backend_info().is_none() {
+        eprintln!("no system FFmpeg, skipped");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("kt-gop-fail-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("f.mkv");
+    let plan = GopPlan { codec: Codec::H264, gops: vec![(0, 12), (10, 20)], ids: vec![FrameId::NONE; 32], fingerprint: String::new() };
+    let Ok(mut m) = kt_ffmpeg::Muxer::open_gops(&cfg(&path, kt_ffmpeg::format::Container::Mkv), plan) else {
+        eprintln!("no libx264, skipped");
+        return;
+    };
+    frames(&mut m, 30);
+    let off = m.open_report().gops_off.clone();
+    m.finish().unwrap();
+    assert!(off.as_deref().is_some_and(|w| w.contains("12")), "the mode ended, naming the GOP: {off:?}");
+    let probe = kt_ffmpeg::probe_output(&path.to_string_lossy()).unwrap();
+    assert_eq!(probe.packets.len(), 30, "every packet of the encoder is in the file");
+    let keys: Vec<usize> = probe.packets.iter().enumerate().filter(|(_, p)| p.2).map(|(i, _)| i).collect();
+    assert!(keys.contains(&0) && keys.len() >= 2, "the IDR at the failed start is in the file: {keys:?}");
+    let mut dts: Vec<i64> = probe.packets.iter().map(|p| p.1).collect();
+    let sorted = { let mut d = dts.clone(); d.sort(); d };
+    assert_eq!(std::mem::take(&mut dts), sorted, "in the encoder's order");
+    let _ = std::fs::remove_dir_all(&dir);
+}

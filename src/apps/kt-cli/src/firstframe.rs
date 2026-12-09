@@ -104,6 +104,7 @@ pub fn run(args: &[String]) -> i32 {
             src_scale: 1,
             input: kt_engine::video_plan::LayerInput::Frame(Some(frame.clone())),
             fx: kt_engine::LayerChain::Borrowed(fx),
+            event: 0,
             fx_hash: tick as u64,
             u: 0.5,
             cam3d: None,

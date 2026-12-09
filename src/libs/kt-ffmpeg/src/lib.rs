@@ -12,11 +12,13 @@ pub mod api;
 pub mod colour;
 pub mod encoders;
 pub mod format;
+pub mod gop;
 pub mod hdr;
 pub mod hw_trial;
 pub mod layout;
 pub mod surface;
 pub mod loader;
+pub mod nal;
 pub mod search;
 
 /// The process-wide threads of a video decoder opened from now on: 0 asks libavcodec's auto
@@ -1055,6 +1057,9 @@ pub struct OpenReport {
     pub skipped: Vec<(String, String)>,
     /// The device the opened encoder uses (a render node), if it needs one.
     pub device: Option<String>,
+    /// A cached render's index ended for this file, and why (cached-final-render D4): the encoder gave no IDR at a
+    /// planned start, or a GOP could not be indexed. The file is written on without its index from there.
+    pub gops_off: Option<String>,
 }
 
 /// MP4 muxer — dynamic dispatch by version.
@@ -1073,6 +1078,29 @@ impl Muxer {
             Backend::V7(api) => v7::Muxer::open(api, cfg).map(Muxer::V7),
             Backend::V8(api) => v8::Muxer::open(api, cfg).map(Muxer::V8),
             Backend::V9(api) => v9::Muxer::open(api, cfg).map(Muxer::V9),
+        }
+    }
+
+    /// `open` for a cached render (cached-final-render D4, D5): the encoder starts a closed GOP with an IDR at every
+    /// planned start and nowhere else, its parameter sets stand in the stream (`avc3`/`hev1` in MP4/MOV), and every GOP
+    /// carries our SEI. H.264 and H.265 only.
+    pub fn open_gops(cfg: &MuxConfig, plan: gop::GopPlan) -> Result<Muxer, FfError> {
+        let (backend, _) = init().map_err(FfError::NotFound)?;
+        match backend {
+            Backend::V6(api) => v6::Muxer::open_with(api, cfg, Some(plan)).map(Muxer::V6),
+            Backend::V7(api) => v7::Muxer::open_with(api, cfg, Some(plan)).map(Muxer::V7),
+            Backend::V8(api) => v8::Muxer::open_with(api, cfg, Some(plan)).map(Muxer::V8),
+            Backend::V9(api) => v9::Muxer::open_with(api, cfg, Some(plan)).map(Muxer::V9),
+        }
+    }
+
+    /// A cached render's fingerprint text (cached-final-render D3), `None` for any other file.
+    pub fn fingerprint(&self) -> Option<&str> {
+        match self {
+            Muxer::V6(m) => m.fingerprint(),
+            Muxer::V7(m) => m.fingerprint(),
+            Muxer::V8(m) => m.fingerprint(),
+            Muxer::V9(m) => m.fingerprint(),
         }
     }
 

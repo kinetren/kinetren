@@ -225,6 +225,12 @@ Render graph, decode scheduler, transport, prefetch, export. The core builds wit
   dropped in a running program commits it (t3611). What changes the state it looks up notifies its wake: a
   composite's cost, Play, pause, a published build, a quality (found-defects 974); a look-up the person broke off is
   made again at their rest, and `set_notify` tells the interface when the bars may be brighter.
+- **A frame has two keys, and a new field a kernel is given goes into BOTH** (cached-final-render D2, t3335): the
+  moment key (`moment_key`, the preview's and the disk tier's) holds the PLACE; the picture key (`picture_key`, a cached
+  render's) holds only what the kernels get — the leaf's name and the source's own time, the resolved chain, masks,
+  camera, lead, a reel's sub-plan — the tick per LAYER only under a chain whose plugin reads time, and per mix under a
+  transition whose plugin does (`chain_reads`, `put_mix_time`); the progress only under `CamMotion` (no plugin kernel
+  is given it). A place field (the tick, start, `source_in`, `fx_hash`, a reel's revision) never enters the picture key.
 - **An offline job adopts its sources' names** (`export::adopt_sources`, found-defects 1068, t4138, guard t3613):
   every `BurstCache` of its own, before the first decode, with the renderer told of them. A memo of the process (the
   stream fronts) is keyed by what a cache says of its sources; one that says nothing is keyed by a media id.
@@ -543,7 +549,10 @@ opening. This is not a regression — the key is a function of the model, not of
   both ask `wand_paths::material_range` and `path_key`, never a range of their own. **An offline path that builds a
   renderer calls `export::follow_wands`** after it adopts its sources (both export bodies do), or its seeds stand at
   their keys while the preview shows them following. The pass lays under its `lane`: a new caller of the laying goes
-  through `WandFollow::lay_for`. t4622–t4624b.
+  through `WandFollow::lay_for`. The interface asks what the pass published (`mask_state`: laid, the first lost frame;
+  `seed_paths` over the sources the pass opened), never a source of its own; `WandPaths::generation` moves with
+  every path kept, for a reader that keeps a result made before a path was known (the effect cells). A path passes
+  through its key exactly (the key's sub-pixel offset rides on every sample, found-defects 1029). t4622–t4624b.
 
 ## One build per project version, shared (edit-without-rebuild)
 

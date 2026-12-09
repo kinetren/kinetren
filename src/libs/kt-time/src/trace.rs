@@ -645,6 +645,8 @@ pub mod job {
     /// The disk prerender's composite of a moment at rest (render-cache-disk D4): `a` the moment's
     /// tick, `b` its device ns, `c` 1 written, 0 light (not written), 2 abandoned.
     pub const PRERENDER: u32 = 14;
+    /// A cached render's GOP plan (cached-final-render D4): `a` the frames it named.
+    pub const CACHED_PLAN: u32 = 15;
 }
 
 /// `DecodeOpen.aux` (device-decode-sources D7).

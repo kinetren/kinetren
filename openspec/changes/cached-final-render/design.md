@@ -33,14 +33,19 @@ whose media has the same id, or of the same one after its file was replaced, rea
 
 1. `out_w`, `out_h`; per layer its role, `alpha_k`, `scale_alpha`, fade (`k`, mix, incoming) or dissolve (`k`, mix): `put_mix` as today;
 2. per source: the leaf's key and `cache_idx` (the source's own time), the blend pair the same way; the RESOLVED chain (each slot's `Debug`: the
-   values the curves gave), the wiring, the reads recursively, the evaluated masks, `src_scale`, the lead, `cam3d`, `blend_mode`, the matte (track-stream-stage);
+   values the curves gave), the wiring, the reads recursively, the evaluated masks, `src_scale`, the lead, `cam3d`, `blend_mode`. The matte of track-stream-stage is not a field yet: it joins this list (and
+   `put_src_picture`) when `LayerSrc.matte` lands (1.2 review F3);
 3. a subtree: `blend`, `nest_scale`, its plan recursively. Not its `seq`, `content_hash`, `inner_t`;
-4. `u`, only where a slot of the chain reads progress; the plan's `t`, only where a slot or a transition reads time.
+4. `u`, only where a slot of the LAYER's chain reads progress — today only `CamMotion` (no plugin's kernel is given
+   the progress); the plan's `t` per LAYER, only where a slot of that layer's chain reads time, and per mix only where the
+   transition's plugin does (none of ours: their kernels are given no tick). A neighbour's grain does not rename a layer.
 
 Not hashed: `fx_hash`, the tick, start/length/`source_in`: what they decide is in 2 and 4 already.
 
-**Who reads time or progress** is a fact of the plugin: `Plugin::reads_time()` and `Plugin::reads_progress()`, both `true` by default (safe); a plugin whose kernel's parameters do not use `ctx.burst_index` / `u`
-answers `false`. Geometry and the colour families are `false`; noise, the camera, the tape, VHS stay `true` (the files that name `burst_index` today: `fx-video-camera`, `fx-video-stylize`,
+**Who reads time** is a fact of the plugin: `Plugin::reads_time()`, `true` by default (safe); a plugin whose kernels do not use
+`burst_index` answers `false`. There is no `reads_progress` (1.2 review F1): no kernel's context carries the progress, so a
+plugin has nothing to answer, and a default `true` would have keyed every chain by `u` and renamed a trimmed event's
+frames. Geometry and the colour families are `false`; noise, the camera, the tape, VHS stay `true` (the files that name `burst_index` today: `fx-video-camera`, `fx-video-stylize`,
 `fx-video-tape`). t3335 holds it: for every plugin that answers `false` the cooked parameters, taps and geometry primitives are byte-equal at three ticks and three progresses over
 the passport's corners. `CamMotion` (core) reads progress. A stream stage's key holds its absolute positions (its losses are seeded by them): it does not move, and that is said.
 
@@ -58,10 +63,14 @@ its renders; a changed kernel is in the salt of the frames it runs in. Not `thre
 ## D4. The GOP plan: a function of the timeline
 
 Before anything is decoded, `gop_plan(video, cache, range, q) -> Vec<Gop { first, len, ids: Vec<FrameId> }>` asks every frame's `probe_plan` (keys without frames: a stream stage by `key_only`).
-A GOP starts at frame 0, at every frame whose `shape(plan)` differs from the frame's before, and every `keyint` frames FROM that start. `shape` hashes the layers' roles, sources, reels, the
-plugin ids of the chains, the wiring and which transition is running: not values. Counting from the shape's start, not from 0, keeps the GOPs of a shot that moved.
+A GOP starts at frame 0, at every frame whose `shape(plan)` differs from the frame's before, and every `keyint` frames FROM that start. `shape` hashes the layers' roles, sources, the event each
+is of (its `fx_hash`: two events of one source and one chain still meet at a cut), reels, the plugin ids of the chains, the
+wiring and which transition is running: not the values a frame's curves give. Counting from the shape's start, not from 0, keeps the GOPs of a shot that moved.
 
-Cost: a plan per frame; measured on the showcase in the trace (a `Job` span `cached_plan`), done on the export's thread, cancellable between frames. A frame without a picture key (a placeholder,
+Cost: a plan per frame, done on the export's thread, cancellable between frames, a `Job` span `cached_plan` in the trace. Measured
+(2026-12-09, release, `kt-cli --trace DIR export show.ktren out.mkv libx264 --cached --time` on the showcase, footage in
+`/dev/shm`, llvmpipe): the plan named 1060 frames in 3.7 ms, against 41.24 s of the whole export — 0.01 %. A probe plan asks no
+frame, so the plan costs keys, not pictures. A frame without a picture key (a placeholder,
 a leaf without a name) has `FrameId::NONE`: its GOP is never copied and never offered.
 
 **The encoder under this mode**: `Muxer::set_gops(starts)`: the frame at a start gets `pict_type = I` and the encoder its forced-IDR option (`forced-idr=1` for libx264, libx265, nvenc;

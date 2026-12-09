@@ -20259,6 +20259,7 @@ fn t965_encoder_combo_and_progress_row_follow_the_device() {
         tried: Vec::new(),
         skipped: Vec::new(),
         device: Some("/dev/dri/renderD128".into()),
+        gops_off: None,
     };
     h.state_mut()
         .render_job

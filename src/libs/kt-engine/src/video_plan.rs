@@ -87,6 +87,9 @@ pub struct LayerSrc<'a> {
     pub reads: Vec<(usize, LayerSrc<'a>)>,
     /// Names the chain in the executor's keys.
     pub fx_hash: u64,
+    /// The event the layer is of, the same on every frame of it: its chain's hash before a stream stage mixes in the
+    /// decoded frame's key (`fx_hash` then moves every frame). A cached render's shape reads it (cached-final-render D4).
+    pub event: u64,
     /// Clip progress 0..1 (CamMotion).
     pub u: f64,
     /// Some — the chain has a 3D effect (the camera is resolved by t). Since R.44
@@ -422,6 +425,7 @@ pub fn chain_plan_with<'a>(
         input: LayerInput::Frame(Some(frame)),
         fx: LayerChain::Borrowed(fx),
         fx_hash,
+        event: fx_hash,
         u,
         cam3d,
         blend: None,

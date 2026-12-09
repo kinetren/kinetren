@@ -29,9 +29,9 @@ Why: the owner, kkt-26.12.05 H23 — "нормальный magic wand котор
 
 #### Scenario: Loss is said, at its time
 - **WHEN** the disc crosses the picture's right edge, from frame 39 (its edge reaches the picture's) to frame 41 (gone)
-- **THEN** the seed is lost at a frame of 39–42 and holds its last position after it; the mask row says "lost at" with that frame's time in the error style, and a click on that time moves the playhead there
-- **PATH** open the event's mask row after the pass → the row reads "lost at" and the loss frame's time in red → click the time → the playhead jumps to that frame, the outline stands where the disc last was
-- **TEST** t4623 (`src/libs/kt-engine/tests/wand_follow.rs`), t4625 (`src/apps/kt-app/src/maskctl_tests.rs`)
+- **THEN** the seed is lost at a frame of 39–42 and holds its last position after it; the pass's row state names the earliest frame where a span of the wand is lost (walked from its key), the mask row says "Lost at" with that frame's time in the error style, its hint says what to do (a key where the light changed, or a wider tolerance), and a click on that time moves the playhead there
+- **PATH** open the event's mask row after the pass → the row reads "Lost at" and the loss frame's time in red → hover it → the status line says to put a key where the light changed or widen the tolerance → click the time → the playhead jumps to that frame, the outline stands where the disc last was
+- **TEST** t4623 (`src/libs/kt-engine/tests/wand_follow.rs`), t4625 (`src/apps/kt-app/src/mask_tests.rs`)
 
 #### Scenario: The pass runs while a loop plays; the export lays first
 - **WHEN** a seed keyed at frames 10 and 50 is put while a loop over frames 45–55 plays; then a render of the event starts before the path is complete
@@ -40,12 +40,33 @@ Why: the owner, kkt-26.12.05 H23 — "нормальный magic wand котор
 - **TEST** t4624, t4624b (`src/libs/kt-engine/tests/wand_follow.rs`), t4631 (`src/apps/kt-app/src/layout_tests.rs`)
 
 #### Scenario: The row, the path and the switch
-- **WHEN** a wand is made on the moving disc in the preview, the paused frame is moved through the event, and "Follow the picture" is switched off
-- **THEN** the region stays on the disc at every frame visited, the seed's path ±1 s is drawn with its reference dot; off, the seed stands at its key and the file holds `follow: false`
-- **PATH** pause on the moving disc → right click → Mask → Magic wand → click the disc → the outline appears and the row says "Following… N %" then nothing → drag the playhead → the outline stays on the disc, a thin path line with a dot at the click → untick "Follow the picture" in the row → the outline falls off the disc on other frames
-- **TEST** t4625 (`src/apps/kt-app/src/maskctl_tests.rs`)
+- **WHEN** a wand is made on a disc in the preview, the paused frame is moved through the event, and "Track its region" is switched off
+- **THEN** the click keys the seed on that frame; the seed's handle and its region's outline stand where the path has it on the frame on screen; the seed's path ±1 s is drawn with its reference dot and passes through the key exactly; off is one step, and every seed stands at its keys with the file holding `follow: false`
+- **PATH** pause on the disc → right click → Mask → Magic wand → click the disc → the outline appears and the row says "Tracking its region: N %" then nothing → drag the playhead → the outline stays on the disc, a thin path line with a dot at the click → untick "Track its region" in the row → the outline falls off the disc on other frames
+- **TEST** t4625 (`src/apps/kt-app/src/mask_tests.rs`)
 
 #### Scenario: Rest costs nothing
-- **WHEN** the heavy showcase holds a following wand on an event and one on a track, the path is known, the program is paused, the mouse moves over a static place, and the mask row is open
-- **THEN** no job runs, no frame is composed for the wand, and the processor stays at rest as in t3540's idle check
+- **WHEN** the heavy showcase holds a following wand on an event and a static wand on a track (D8.2), the path is known, the program is paused, the mouse moves over a static place, and the mask row is open
+- **THEN** no job runs, no frame is composed for either wand (the track's wand asks the pass for nothing at all), and the processor stays at rest as in t3540's idle check
 - **TEST** t4626 (`src/apps/kt-app/src/idle_tests.rs`)
+
+### Requirement: A wand follows on every event, and a track's wand stands still and says why
+A wand on any event SHALL follow: on an event of one file, generator or title in that source's frames; on a composition
+instance and on an event whose effect chain warps time, in the event's own composed output at the timeline frames (one
+sub-composite and one readback per frame of the pass, the path keyed by the plan's key). A wand on a track SHALL NOT
+follow, as no track mask holds a key; its row SHALL carry no switch and its hover SHALL say that it stands still and
+where a moving region is tracked (on the event, or on a composition instance). Where the pass does not follow a wand,
+its row SHALL NOT show the switch on: the switch is greyed with the reason in its hover.
+Why: the owner, kkt-26.12.05 H23; no option keyed to one event kind (2026-11-29); a track has no time domain for masks
+(`automation` design). wand-follow D8.
+
+#### Scenario: A composition instance and a time-warped event follow
+- **WHEN** the moving disc is placed in a composition whose instance carries a wand seeded on the disc at frame 30; separately the disc's event carries a reverse-speed effect and a wand seeded at frame 30
+- **THEN** the pass lays both paths over the composed output, one readback per frame of the pass; at frames 0, 30 and 59 each region covers the disc within one analysis pixel; the paths are kept under the plan's key and survive a restart as a file's path does
+- **TEST** t4627, t4628 (`src/libs/kt-engine/tests/wand_follow.rs`)
+
+#### Scenario: A track's wand stands still and says why; nothing reads on where nothing follows
+- **WHEN** a wand is made on a track over the moving disc; the pass runs; the track's Masks row is hovered; and (before 2.4 lands) a composition instance's wand row is opened
+- **THEN** the pass lays nothing for the track's wand and its region is the colour's at every frame from the one seed position; the track's row has no switch and its hover says the masks of a track stand still and to make the wand on the event or on a composition instance; the instance's switch is greyed with its reason
+- **PATH** open the track window → Masks → Magic wand → click the disc → the outline appears, no "Tracking its region" in the row → hover the wand's row → the status line says a track's masks stand still and where to track a moving object → drag the playhead → the outline stays where the colour is, the seed stands still
+- **TEST** t4629 (`src/libs/kt-engine/tests/wand_follow.rs`), t4625 (`src/apps/kt-app/src/mask_tests.rs`)

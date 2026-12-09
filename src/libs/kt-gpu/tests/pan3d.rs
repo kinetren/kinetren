@@ -54,6 +54,7 @@ fn layer<'a>(fx: &'a [FxInstance], frame: &Arc<VideoFrame>, id: u64) -> PlanLaye
             src_scale: 1,
             input: kt_engine::video_plan::LayerInput::Frame(Some(frame.clone())),
             fx: kt_engine::LayerChain::Borrowed(fx),
+            event: 0,
             fx_hash: id,
             u: 0.5,
             cam3d: Some(Cam3d { cam: CameraParams::default(), world_scale: 1.0 }),
