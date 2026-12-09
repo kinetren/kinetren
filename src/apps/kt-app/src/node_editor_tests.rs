@@ -2051,6 +2051,103 @@ fn t4308d_a_channel_join_is_wired_by_mouse() {
     assert_eq!((s.main, s.second, s.more), (FxIn::Out(0, 1), Some(FxIn::Out(0, 2)), kt_model::More::of(&[FxIn::Out(0, 3)])), "the join does not read red, green and blue");
 }
 
+/// t4308e (fx-graph-outputs D5, 4.1): the crossover's band view. Band split's form shows its bands on the audible range
+/// with a line at each crossover; a line dragged by the mouse moves that crossover in the model (through the same write
+/// as the number field), and it stops short of its neighbour, so the bands keep their order.
+/// - **PATH** effects window of an audio event with a Band split → a strip of three tinted bands over the spectrum with
+///   two lines → drag the first line to the right → the low band grows and the number field shows the new frequency →
+///   drag it on past the second line → it stops just before it
+#[test]
+fn t4308e_the_crossover_is_dragged_on_its_band_view() {
+    crate::plugins::install();
+    let mut h = harness();
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:sine"));
+        let mut c = clip(1, ClipKind::Audio, vec![FxInstance::plugin("band_split").expect("band_split")]);
+        c.link_group = None;
+        p.clips.push(c);
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+        app.open_fx_editor(ClipId(1));
+    }
+    for _ in 0..3 {
+        h.step();
+    }
+    let param = |h: &Harness<'_, KtApp>, n: &str| event(h).fx[0].get_param(n).expect("a band_split row");
+    assert!(crate::widgets::field_probe::rect_of("band_graph").is_some(), "Band split's form shows no band view");
+    assert!(crate::widgets::field_probe::rect_of("band_graph.cross.1").is_some(), "three bands show no second crossover line");
+    assert!(crate::widgets::field_probe::rect_of("band_graph.cross.2").is_none(), "three bands show a third crossover line");
+    let (low0, mid0) = (param(&h, "low_hz"), param(&h, "mid_hz"));
+    let from = at("band_graph.cross.0");
+    drag(&mut h, from, from + egui::vec2(40.0, 0.0));
+    let low1 = param(&h, "low_hz");
+    assert!(low1 > low0 * 1.2, "the first line dragged right did not raise the crossover: {low0} → {low1}");
+    assert_eq!(param(&h, "mid_hz"), mid0, "the drag moved the other crossover");
+    let from = at("band_graph.cross.0");
+    let past = at("band_graph.cross.1") + egui::vec2(60.0, 0.0);
+    drag(&mut h, from, egui::pos2(past.x, from.y));
+    let low2 = param(&h, "low_hz");
+    assert!(low2 < mid0 && low2 > low1, "the crossover passed its neighbour or did not follow: {low1} → {low2} against {mid0}");
+}
+
+/// t4308f (fx-graph-outputs 4.1, spec-features' B1): the band view draws and bounds the crossovers the kernel plays
+/// (`fx_audio_tone::band_freqs`), not the stored rows: with the three set within 5 % of each other, or out of order,
+/// each line is drawn in the played order, and dragging each line either way never panics (the bounds of a line
+/// with no room between its neighbours used to cross) and leaves the played crossovers in order.
+/// - **PATH** effects window of an audio event with a Band split whose three crossovers stand at 1000, 1050 and
+///   1100 Hz → three lines close together in order → drag each line right, then left → each stops at its neighbour
+#[test]
+fn t4308f_crowded_or_disordered_crossovers_drag_without_a_panic() {
+    crate::plugins::install();
+    for (what, set) in [("crowded", [1000.0, 1050.0, 1100.0]), ("disordered", [1500.0, 500.0, 300.0])] {
+        let mut h = harness();
+        {
+            let app = h.state_mut();
+            let mut p = app.model.project().clone();
+            p.media.push(MediaRef::new(MediaId(1), "synth:sine"));
+            let mut split = FxInstance::plugin("band_split").expect("band_split");
+            assert!(split.set_param("bands", 4.0));
+            for (n, v) in ["low_hz", "mid_hz", "high_hz"].iter().zip(set) {
+                assert!(split.set_param(n, v), "{what}: {n}");
+            }
+            let mut c = clip(1, ClipKind::Audio, vec![split]);
+            c.link_group = None;
+            p.clips.push(c);
+            p.validate().unwrap();
+            app.model = TimelineModel::new(p);
+            app.open_fx_editor(ClipId(1));
+        }
+        for _ in 0..3 {
+            h.step();
+        }
+        let xs = || (0..3).map(|i| at(&format!("band_graph.cross.{i}")).x).collect::<Vec<_>>();
+        let drawn = xs();
+        assert!(drawn.windows(2).all(|w| w[0] < w[1]), "{what}: the lines are not drawn in the played order: {drawn:?}");
+        let played_now = |h: &Harness<'_, KtApp>| {
+            let c = event(h);
+            fx_audio_tone::band_freqs(["low_hz", "mid_hz", "high_hz"].map(|n| c.fx[0].get_param(n).expect("a crossover") as f32))
+        };
+        // a line with room follows the drag: the highest dragged right (spec-features' advisory: the order alone holds
+        // by `band_freqs` whatever the view does)
+        let before = played_now(&h)[2];
+        let from = at("band_graph.cross.2");
+        drag(&mut h, from, from + egui::vec2(80.0, 0.0));
+        assert!(played_now(&h)[2] > before * 1.1, "{what}: the highest line dragged right did not move: {before} → {}", played_now(&h)[2]);
+        for i in 0..3 {
+            for dx in [80.0, -80.0] {
+                let from = at(&format!("band_graph.cross.{i}"));
+                drag(&mut h, from, from + egui::vec2(dx, 0.0));
+                let played = played_now(&h);
+                assert!(played.windows(2).all(|w| w[1] >= w[0] * 1.05 - 0.5), "{what}: line {i} by {dx}: the played crossovers left their order: {played:?}");
+                let drawn = xs();
+                assert!(drawn.windows(2).all(|w| w[0] < w[1]), "{what}: line {i} by {dx}: the lines crossed on screen: {drawn:?}");
+            }
+        }
+    }
+}
+
 /// t4607 (found-defects 937's walk, spec-features' advisory on window-fold-guard): a long chain's banded overview drawn
 /// smaller to fit its share of the window keeps its scale while the window is made smaller by its edge: no frame of
 /// the drag shows the bands at full size again (the scale started over at every change of the room); a window made

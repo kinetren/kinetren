@@ -150,7 +150,11 @@ impl Edges {
                     rgb("color_b"),
                 ],
                 rows: vec![row(Store::U32, false), row(Store::U32, true), row(Store::U8, true), row(Store::U8, true), row(Store::U8, true)],
-                decl: barrier_decl(),
+                decl: Decl {
+                    // the edge map as a wire of its own (fx-graph-outputs D4)
+                    outputs: &[kt_plugin_api::OutputDecl { name_key: "fxout.edges", kind: kt_plugin_api::OutputKind::Matte }],
+                    ..barrier_decl()
+                },
                 ui: UiDecl { name: "Edges", category_key: "fxreg.cat.style", keywords_key: "fxreg.kw.edges", variants: EDGES_VARIANTS, ..UiDecl::default() },
             },
         }
@@ -178,14 +182,14 @@ impl BarrierKernel for Edges {
         &[include_str!("edges.wgsl")]
     }
 
-    /// One pass: `u` = (w, h, threshold, stride ×K, colour).
+    /// One pass: `u` = (w, h, threshold, stride ×K, colour, mode); the edge map's output, when a wire reads it, the
+    /// same pass in its matte mode over the barrier's input.
     fn gpu(&self, k: &Cooked, g: &GpuCtx, out: &mut Vec<Node>) {
-        out.push(Node::Pass {
-            shader: 0,
-            inputs: [Slot::Prev, Slot::None, Slot::None],
-            u: [g.w, g.h, k[0] as u32, k[1] as u32 * g.res_scale, k[2] as u32, k[3] as u32, k[4] as u32, 0],
-            f: [0.0; 8],
-        });
+        let u = |mode: u32| [g.w, g.h, k[0] as u32, k[1] as u32 * g.res_scale, k[2] as u32, k[3] as u32, k[4] as u32, mode];
+        out.push(Node::Pass { shader: 0, inputs: [Slot::Prev, Slot::None, Slot::None], u: u(0), f: [0.0; 8] });
+        if g.outputs & 1 != 0 {
+            out.push(Node::Out { out: 1, shader: 0, inputs: [Slot::Src, Slot::None, Slot::None], u: u(1), f: [0.0; 8] });
+        }
     }
 }
 

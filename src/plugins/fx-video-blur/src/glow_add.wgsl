@@ -1,7 +1,9 @@
 // The final stage of bloom: o + up·s·tint with
 // a cap of 255 and TRUNCATION (not rounding).
 // T0 = original, T1 = upscaled small mip.
-// u0 = (threshold, 0, 0, 0); f0 = (s, tint_r, tint_g, tint_b).
+// u0 = (threshold, mode, 0, 0); f0 = (s, tint_r, tint_g, tint_b).
+// mode 1: the bloom as an output of its own (fx-graph-outputs D4): the light the glow adds, opaque, truncated as the
+// sum is, so the picture plus the bloom (an Add merge) is the glow's line output where nothing clips.
 // threshold = 0 and a white tint give the former formula, byte for byte.
 
 @fragment
@@ -18,6 +20,10 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
         wgt = clamp(f32(luma - th) / f32(th), 0.0, 1.0);
     }
     let k = vec3<f32>(s * wgt) * P.f0.yzw / 255.0;
+    if (P.u0.y == 1u) {
+        let l = vec3<u32>(min(vec3<f32>(f32(u.r) * k.x, f32(u.g) * k.y, f32(u.b) * k.z), vec3<f32>(255.0)));
+        return vec4<u32>(l, 255u);
+    }
     let rgb = vec3<u32>(vec3<f32>(
         min(f32(c.r) + f32(u.r) * k.x, 255.0),
         min(f32(c.g) + f32(u.g) * k.y, 255.0),

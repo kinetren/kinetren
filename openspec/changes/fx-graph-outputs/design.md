@@ -53,6 +53,13 @@ across branches is fx-graph-dag's rule).
 A node shows its extra outputs as dots on its right edge under the main one, each with its name on hover; a wire from one is
 coloured by its kind (picture, matte, sound). Pull an output to empty space: the picker opens, as from the main output.
 The crossover's form has a band view with the frequencies dragged on the spectrum (the EQ graph's widget).
+Built (4.1, 2026-12-08, `band_graph.rs`): a strip of the bands tinted on the EQ graph's log axis (`hz_to_u`), a line at
+each crossover the bands count shows, at the frequencies the kernel PLAYS (`fx_audio_tone::band_freqs`, shared with
+`set_freqs`: the stored rows may overlap or stand out of order); a line follows the pointer within its row's range and
+stops 5 % short of its neighbour, and with no room it stays (found-defects 940, t4308f), so the bands keep their order; it writes where the number field writes (`eq_graph::write`, the base or the
+selected key). A line is grabbed by the PRESS, not where egui calls it a drag (past its threshold): the first cut missed
+its 6-point grab by that, and the EQ graph's points took the same fix (t4308e, live `node_graph_outputs` step
+"crossover").
 
 ## D6. Format and OTIO
 
@@ -179,4 +186,46 @@ The crossover's form has a band view with the frequencies dragged on the spectru
 - **The registry-wide cycles** (found-defects 938): t1052 and t329 hold every barrier kind to the deleted CPU
   composite's stored frames in the registry's order; the split and join kinds (`kt_plugins_builtin::CHANNEL_ROUTING`)
   are routing and stand out of them, held by t4307b and t4307d.
-- **Not yet**: the rest of D4's picture rows (3.2).
+- **3.2, first part (2026-12-08)**: `edges` gives its map as a matte (the line strength past the threshold,
+  uncoloured, in every channel; its own pass in a matte mode over the barrier's input; t4307e: it is the strength the
+  line output draws in white); `glow` gives its bloom as an opaque picture (the light it adds, truncated as the sum
+  is; the upscaled mip kept by `Save(0)`; t4307f: the picture plus the bloom by an Add merge is the glow within one
+  code value, and a glow of strength 0 with the wire read gives black).
+- **3.2, second part (2026-12-08)**: `vhs_tape` gives the played-back signal's halves, the luma after the playback
+  filter and the chroma after its stage, each through the frame pass in a mode (`u1.w`: 1 the luma with no colour,
+  2 the chroma on a mid grey); the chroma is kept (`Save(5)`) only when a wire reads a half. t4307g: the luma output
+  is grey and is the line output's BT.601 luma within two code values where the line did not clip; the chroma's luma
+  stands near 128.
+- **Not yet, with why**:
+  - `camera_isp`'s stage pictures: the View row does not only pick a stage, it changes the pipeline (a luma or chroma
+    view turns YUV on upstream, `Plan::new`), so a stage as an output is not a signal the line's own run holds. It
+    needs, per wired stage, a `Save` where the line's run passes it and a view pass in the stage's own format, and
+    for the views that change the pipeline a decision (offer only the stages the line's run passes through). A
+    design question of the device, not 3.2's mechanics.
+  - `datamosh`'s vectors: Datamosh is a stream stage (datamosh-codec-path D4): it runs on the CPU in the plan's common
+    code and hands both executors its bytes as the layer's pre-FX frame; outputs exist on barrier graphs and taps
+    only. A vectors output needs the stream stage to hand a second frame (the motion field it already computes), a
+    change of the stream contract.
+  - the vignette's mask: its next step is D12's form B (spec-engine's N1 on c399edd9): the slot stays a tap, fused as
+    now, and runs a barrier graph only while a wire reads its mask; the stored-frame cycles then see the tap they
+    always did, and the barrier's line output is held to the tap byte for byte by a test of its own. Not 938 as a
+    wall: the form that keeps the class out.
+
+## D12. An output's barrier inside the stored-frame cycles (found-defects 938's class)
+
+The vignette is a positioned tap: it has no barrier graph, and outputs live on barrier graphs. Giving it a barrier
+for its mask puts a NEW barrier kind into t1052's loop ("every registered barrier under a strength") and changes what
+t329 runs for it, and both hold every kind to the deleted CPU composite's frames, stored in the registry's order: a
+new barrier takes the next kind's frame (938). The same holds for any tap kind that gains an output.
+
+Options, for the owner's or the orchestrator's word:
+- **A. Store its frames.** Not possible as the cycles stand: the frames are the deleted CPU composite's, there is
+  nothing to re-store them from; a GPU frame stored as the reference is a reference of the code under test.
+- **B. The barrier runs only for its outputs** (recommended). A `Decl` flag (`barrier_for_outputs`) says the kind's
+  line is its tap's and its barrier exists for the outputs; the planner runs the barrier only when a wire reads an
+  output, and the stored-frame cycles leave such kinds, as `CHANNEL_ROUTING` leaves the routing ones (938). Its own
+  test holds the barrier's line output to the tap's byte for byte (the same `tap_vignette` text in both) and the
+  mask to `1 − strength·ww` at known points. Nothing stored moves; one flag, one test per kind.
+- **C. Outputs on taps.** A tap writes a second target in the fused pass. The fused pass's register budget and its
+  K× supersampling (an output at K× must be resolved like the line) make it a change of the geometry series, not
+  of outputs.

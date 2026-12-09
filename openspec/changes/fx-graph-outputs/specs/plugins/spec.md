@@ -95,6 +95,16 @@ Why: D4's row "a channel join puts them back" — processing one channel apart n
 - **THEN** the frame's red is the key colour's excess of the picture as it came into the key, pixel by pixel, within one code value
 - **TEST** t4307c (`src/libs/kt-engine/tests/fx_graph_render.rs`)
 
+#### Scenario: An edge map and a bloom as outputs
+- **WHEN** an edge detector's map is read by a channel join's red, and a glow's bloom is added back to the picture by an Add merge, at the glow's strength and at 0
+- **THEN** the map is the line strength the detector draws in white; the picture plus the bloom is the glow within one code value; at strength 0 the bloom is black
+- **TEST** t4307e, t4307f (`src/libs/kt-engine/tests/fx_graph_render.rs`)
+
+#### Scenario: A tape's luma and chroma as outputs
+- **WHEN** a VHS tape's luma and chroma outputs are read
+- **THEN** the luma is a grey picture, the line output's BT.601 luma within two code values where the line did not clip; the chroma's luma stands near mid grey and it carries colour
+- **TEST** t4307g (`src/libs/kt-engine/tests/fx_graph_render.rs`)
+
 #### Scenario: A Y/Cb/Cr split joined back
 - **WHEN** a picture is split into Y, Cb and Cr and joined back, and joined with only its luma wired
 - **THEN** the joined picture equals the picture within two code values; with only luma it is the picture's BT.709 grey
@@ -105,3 +115,9 @@ Why: D4's row "a channel join puts them back" — processing one channel apart n
 - **THEN** the sockets are named Green and Blue, Blue appears once Green is wired, and the join reads the three
 - **PATH** an event with a Channel split and a Channel join → hover the join's second socket → "Green" in the status line → drag the split's green dot onto it → a "Blue" socket appears → drag the split's blue dot onto it → the join reads red, green and blue
 - **TEST** t4308d (`src/apps/kt-app/src/node_editor_tests.rs`)
+
+#### Scenario: The crossover is dragged on its band view
+- **WHEN** a Band split's form is open and its first crossover line is dragged right, then on past the second line
+- **THEN** the band view shows a line per crossover the bands count has; the first drag raises the low crossover in the model and leaves the others; the second stops before its neighbour
+- **PATH** effects window of an audio event with a Band split → a strip of three tinted bands over the spectrum with two lines → drag the first line to the right → the low band grows and the number field shows the new frequency → drag it on past the second line → it stops just before it
+- **TEST** t4308e (`src/apps/kt-app/src/node_editor_tests.rs`), live scenario `node_graph_outputs`

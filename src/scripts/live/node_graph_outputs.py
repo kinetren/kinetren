@@ -13,6 +13,7 @@ PATH (plugins spec, "A band wired on by mouse"):
 6. drag from the High band's dot onto the Sum's free "Input 3" socket → the Sum reads it again ("more" in the file);
 7. hover the wire into Input 3 → its middle is published as the other wires' are;
 8. click the Band split node → its Phase row → "Linear (85 ms delay)" → the file holds the linear phase.
+9. drag the band view's first crossover line to the right → the low band widens, the file holds the higher crossover.
 """
 import json
 import os
@@ -164,6 +165,30 @@ def main(out):
             return found[0] if found else None
         app.expect(app.until(lambda: phase() == "linear"), f"the file holds the linear phase: {phase()}")
         app.step("phase", "the Band split's Phase → Linear (85 ms delay): its bands sum to the input exactly, 85 ms late")
+
+        # the crossover's band view (fx-graph-outputs D5, 4.1): its first line dragged right moves the low crossover
+        def crossover():
+            c = json.loads(app.saved_text())
+            found = []
+            def walk(n):
+                if isinstance(n, dict):
+                    if n.get("kind") == "band_split":
+                        found.append(n.get("low_hz", 200.0))
+                    for v in n.values():
+                        walk(v)
+                elif isinstance(n, list):
+                    for v in n:
+                        walk(v)
+            walk(c)
+            return found[0] if found else None
+        # aimed by the places the view publishes: the pointer comes over the view, then onto its first line
+        app.hover_probe("band_graph", "the band view stands under the slot's form")
+        app.hover_probe("band_graph.cross.0", "the band view shows its first crossover line")
+        before = crossover()
+        x, y = center(app, "band_graph.cross.0")
+        app.drag(x, y, x + 60, y)
+        app.expect(app.until(lambda: (crossover() or 0) > (before or 200.0) * 1.2), f"the dragged line raised the low crossover in the file: {before} → {crossover()}")
+        app.step("crossover", "the band view's first line dragged right → the low band widens, the file holds the higher crossover")
     return app.done()
 
 
