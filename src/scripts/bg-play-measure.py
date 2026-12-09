@@ -111,6 +111,10 @@ def one(case, run, out, proj, play_s):
             "busy_at_space": ",".join(busy0),
             "jobs_in_play": jobs_done(s1) - jobs_done(s0),
             "low_cpu_ms": (low_ticks(s1) - low_ticks(s0)) * 10,
+            # which class's jobs ran, and every thread group that worked during the play (ms): where a job's time went
+            "classes_in_play": {k: [b - a for a, b in zip(s0["sched"]["classes"][k], v)]
+                                for k, v in s1["sched"]["classes"].items() if v != s0["sched"]["classes"][k]},
+            "threads_ms": {k: (v - s0["ticks"].get(k, 0)) * 10 for k, v in s1["ticks"].items() if v > s0["ticks"].get(k, 0)},
             "pressed_share": round((g1["pressed_ms"] - g0["pressed_ms"]) / (dt * 1000), 3),
             "work_over_s": None if over_at is None else round(over_at, 1),
         }

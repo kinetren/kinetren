@@ -170,7 +170,11 @@ underrun.
   - No run counts an underrun, and V-fps matches A's.
   - V-skipped is above A's spread (29–53) in two runs (B 57, C 58), so by this section's own rule the signs would be
     tightened. The lowered CPU column says the background is not the cause. B ran no measurable processor time
-    (0 ms) and still skipped 48–57. C's background ran 460–770 ms over ~20 s: 2–4 % of one core against the
+    (0 ms) and still skipped 48–57. Its one job in the play is the `media-watch` lane's pump (class Background):
+    the play's start pokes it, and it runs a few `exists()` calls over the project's files. A rerun of B with the
+    per-class counts and every thread group's time showed background 1 queued, 1 started, 1 done, with no lowered
+    tick. A lane has no thread of its own (its pump runs on a pool worker), so the job ran under one 10 ms tick and the
+    column saw everything there was. C's background ran 460–770 ms over ~20 s: 2–4 % of one core against the
     process's ~2000 %. Its most active runs (770 ms) skipped 27 and 43. Under `PRESSED` the lowered thread stands at
     its checkpoint, and running it has nice +10 against llvmpipe's ~20 threads at nice 0.
   - So the excess is the rasterizer's own noise, and the signs are not tightened on it. A play where the background
