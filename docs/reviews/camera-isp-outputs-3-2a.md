@@ -113,3 +113,7 @@ beside the line and at K 2 in it. Camera ISP is one of the idle-load guard's hea
 project). So D13.5 should say that a wired camera output costs about one more camera run at the slot's K, and the
 node editor's hint for the dot can say the same. The rule that the program at rest costs nothing is not touched:
 the cost is per composed frame, not at rest.
+- 88f8acb0: the cost is in D13.5 and the dot's hint is task 4.3. One word for 4.3: the second run happens wherever
+  `outputs_beside` makes a side program, a geometry window or a point-wise run included, not only behind a K× chain.
+  So the effect graph should ask the plan "is this slot's output made beside the line" rather than read the slot's
+  K. One fact answers every axis of 941 and 945.
