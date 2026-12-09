@@ -35,6 +35,11 @@
 ## 3. The copy
 
 - [ ] 3.1 `reuse`, the verification; `Muxer::copy_gop`, flush and reopen; t3328, t3329
+      (done but t3328, which needs 3.2's spans: `reuse` pure with its refusals, t3329; `kt_ffmpeg::read_gops` (D6) and
+      `read_gop` + `CopiedGop::verifies`; `Muxer::copy_gop` drains the encoder and reopens the same candidate
+      (`reopen_video`: a drained libx264 cannot be flushed back), restamps our SEI with the new first frame, and gives the
+      copy decode times from its own pts order less the encoder's delay — Matroska keeps none; the muxer's half in
+      `tests/gop_mux.rs`, with and without B-frames, MP4 and Matroska)
 - [ ] 3.2 spans in `export_pipeline` and the serial export, the pre-roll per span, the counts; t3327, t3330, t3331; t1451, t2805, t3998 green; commit
 
 ## 4. The window and kt-cli

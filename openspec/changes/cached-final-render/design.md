@@ -111,7 +111,9 @@ one file merge.
 **Copying**: `Muxer::copy_gop(&CopiedGop)`: drop the old SEI, write ours with the NEW first frame; pts/dts in frames: `pts' = pts − their_first + first`, the same for dts (the source's dts are decode order minus the delay of its B-frames; the
 fingerprint has the same B-frames, so the delay is the same and dts stay ascending across spans: the writer asserts it and errs otherwise). Before a copy the encoder is
 flushed (`send_frame(NULL)`, drained to EOF); after it a fresh one is opened by `open_encoder(spec, …)`, the part of `Muxer::open` that makes the context, taken out; a VAAPI context keeps its device and frames.
-The reopened encoder's pts continue on the file's grid.
+The reopened encoder's pts continue on the file's grid. The copy's dts are not read from the file: Matroska keeps none, so the k-th packet decodes at the GOP's k-th smallest pts
+less the encoder's reorder delay (`has_b_frames`) — what the reopened encoder gives its own packets, so dts ascend. The
+`cached_plan` span covers the whole plan: the renderer's build, the names and the wands' paths as well as the keys.
 
 ## D8. The pipeline
 

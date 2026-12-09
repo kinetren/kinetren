@@ -31,8 +31,6 @@ pub fn gop_plan(
     made: &Made,
     cancel: &dyn Fn() -> bool,
 ) -> Option<Planned> {
-    let mut span = kt_time::trace::span(kt_time::trace::Ev::Job);
-    span.aux(kt_time::trace::job::CACHED_PLAN).a(frames as u64);
     let keyint = keyint.max(1);
     let (mut gops, mut ids) = (Vec::new(), Vec::with_capacity(frames as usize));
     let (mut start, mut last) = (0u32, None);
@@ -85,6 +83,9 @@ pub(crate) fn plan_for(
     backends: &crate::export::ExportBackends,
     cancel: &std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<Option<GopPlan>, String> {
+    // the whole plan in the span: the renderer's build, the names, the wands' paths and the frames' keys (review 2.2)
+    let mut span = kt_time::trace::span(kt_time::trace::Ev::Job);
+    span.aux(kt_time::trace::job::CACHED_PLAN);
     let codec = codec_of(form.video).ok_or("a cached render needs H.264 or H.265")?;
     let device = backends.video_gpu.as_ref().ok_or("no device")?.info().clone();
     let mut gens: Vec<(kt_model::MediaId, Box<dyn kt_media::MediaSource>)> =
@@ -105,6 +106,7 @@ pub(crate) fn plan_for(
     let (r0, r1) = range.unwrap_or((Tick(0), crate::export::project_range(project)));
     let first = video.grid.align_floor(r0);
     let frames = crate::export::video_frames_in(fps, r0, r1) as u32;
+    span.a(frames as u64);
     let made = Made::of(kt_media::ffmpeg::backend_info().map_or(0, |b| b.avcodec_version.0));
     let stop = || cancel.load(std::sync::atomic::Ordering::Acquire);
     let Some((gops, ids)) =
@@ -163,7 +165,7 @@ pub fn reuse(gops: &[(u32, u32)], ids: &[FrameId], ours: &str, cands: &[Candidat
     let mut used = vec![false; cands.len()];
     let mut partial = vec![false; cands.len()];
     let mut spans: Vec<Span> = Vec::new();
-    let mut push = |s: Span, spans: &mut Vec<Span>| match (spans.last_mut(), s) {
+    let push = |s: Span, spans: &mut Vec<Span>| match (spans.last_mut(), s) {
         (Some(Span::Render(r)), Span::Render(n)) if r.end == n.start => r.end = n.end,
         (Some(Span::Copy { file, their_first, frames }), Span::Copy { file: f, their_first: t, frames: n })
             if *file == f && frames.end == n.start && *their_first + (frames.end - frames.start) == t =>

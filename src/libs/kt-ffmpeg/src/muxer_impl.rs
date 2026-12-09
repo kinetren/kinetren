@@ -200,6 +200,67 @@ pub fn read_gops(api: &'static Api, path: &str) -> Result<crate::gop::FileGops, 
     Ok(out)
 }
 
+/// One GOP of a file, read whole for a copy (cached-final-render D7): from its key packet at `key_pts` (the stream's
+/// time base, as `read_gops` gave it) to the next key packet, its index from its SEI. `None` — no index there.
+pub fn read_gop(api: &'static Api, path: &str, key_pts: i64) -> Result<Option<crate::gop::CopiedGop>, FfError> {
+    let cpath = CString::new(path).map_err(|_| FfError::Av("path contains NUL".into()))?;
+    let mut fmt: *mut ffi::AVFormatContext = core::ptr::null_mut();
+    let r = unsafe { (api.avformat_open_input)(&mut fmt, cpath.as_ptr(), core::ptr::null(), core::ptr::null_mut()) };
+    if r < 0 {
+        return Err(averr(api, "opening the file", r));
+    }
+    unsafe {
+        let close = |mut fmt: *mut ffi::AVFormatContext| (api.avformat_close_input)(&mut fmt);
+        if (api.avformat_find_stream_info)(fmt, core::ptr::null_mut()) < 0 {
+            close(fmt);
+            return Err(FfError::Av("no stream info".into()));
+        }
+        let Some(vidx) = (0..(*fmt).nb_streams as usize).find(|&i| (*(**(*fmt).streams.add(i)).codecpar).codec_type == ffi::AVMEDIA_TYPE_VIDEO) else {
+            close(fmt);
+            return Ok(None);
+        };
+        let st = *(*fmt).streams.add(vidx);
+        let codec = match (*(*st).codecpar).codec_id {
+            ffi::AV_CODEC_ID_H264 => crate::nal::Codec::H264,
+            ffi::AV_CODEC_ID_HEVC => crate::nal::Codec::Hevc,
+            _ => {
+                close(fmt);
+                return Ok(None);
+            }
+        };
+        let (tb, fr) = ((*st).time_base, (*st).r_frame_rate);
+        let frame = if tb.num > 0 && fr.num > 0 { (tb.den as i64 * fr.den as i64) / (tb.num as i64 * fr.num as i64) } else { 0 };
+        if frame == 0 || (api.av_seek_frame)(fmt, vidx as c_int, key_pts, 1) < 0 {
+            close(fmt);
+            return Ok(None);
+        }
+        let to_frames = |t: i64| (t - key_pts + frame / 2).div_euclid(frame);
+        let pkt = (api.av_packet_alloc)();
+        let mut packets: Vec<crate::gop::Packet> = Vec::new();
+        while (api.av_read_frame)(fmt, pkt) >= 0 {
+            let mine = (*pkt).stream_index == vidx as c_int;
+            let key = (*pkt).flags & 1 != 0;
+            let (pts, dts) = ((*pkt).pts, (*pkt).dts);
+            let data = if !mine || (*pkt).data.is_null() { Vec::new() } else { std::slice::from_raw_parts((*pkt).data, (*pkt).size.max(0) as usize).to_vec() };
+            (api.av_packet_unref)(pkt);
+            if !mine || (packets.is_empty() && (!key || pts < key_pts - frame / 2)) {
+                continue;
+            }
+            if key && !packets.is_empty() {
+                break;
+            }
+            // a container that keeps no decode times (Matroska) gives the GOP's decode order as it stands
+            let dts = if dts == i64::MIN { pts } else { dts };
+            packets.push(crate::gop::Packet { data: crate::gop::as_annexb(&data), pts: to_frames(pts), dts: to_frames(dts), key });
+        }
+        let mut pkt = pkt;
+        (api.av_packet_free)(&mut pkt);
+        close(fmt);
+        let Some(index) = packets.first().and_then(|p| crate::gop::read_index(codec, &p.data)) else { return Ok(None) };
+        Ok(Some(crate::gop::CopiedGop { index, packets }))
+    }
+}
+
 /// Read back what a written file holds (t2802).
 pub fn probe_output(api: &'static Api, path: &str) -> Result<crate::format::OutputProbe, FfError> {
     let cpath = CString::new(path).map_err(|_| FfError::Av("path contains NUL".into()))?;
@@ -1298,6 +1359,113 @@ impl Muxer {
             }
         }
         out.into_iter().try_for_each(|p| self.write_video_packet(p))
+    }
+
+    /// A GOP of an earlier file into this one at frame `first` (cached-final-render D7): the encoder is drained, the GOP's
+    /// packets written in their decode order with pts and dts moved by the same offset and our SEI naming its new first
+    /// frame, and a fresh encoder of the same candidate is opened for the next planned start (`reopen_video`; a drained
+    /// libx264 cannot be flushed back to life).
+    pub fn copy_gop(&mut self, gop: &crate::gop::CopiedGop, first: u32) -> Result<(), FfError> {
+        let api = self.api;
+        if self.gops.is_none() {
+            return Err(FfError::Av("not a cached render".into()));
+        }
+        // drain what the encoder holds, through the GOP writer, then open it again
+        if self.sent[0] > 0 {
+            unsafe { (api.avcodec_send_frame)(self.venc, core::ptr::null()) };
+            self.drain(self.venc, self.vstream_idx, self.vtb)?;
+            self.reopen_video()?;
+        }
+        let Some((plan, mut w)) = self.gops.take() else { return Ok(()) };
+        let mut out = Vec::new();
+        let closed = w.close(&mut |p| out.push(p));
+        let first_of_file = self.bytes[0] == 0 && out.is_empty();
+        for p in out {
+            self.write_video_packet(p)?;
+        }
+        if let Err(e) = closed {
+            self.report.gops_off = Some(e.to_string());
+            return Ok(());
+        }
+        let codec = plan.codec;
+        let idx = crate::gop::GopIndex {
+            first,
+            ids: gop.index.ids.clone(),
+            hash: gop.index.hash,
+            fingerprint: if first_of_file { self.fingerprint.clone() } else { None },
+        };
+        if first_of_file {
+            w.fingerprint_written();
+        }
+        let base = first as i64;
+        // decode times from the GOP's own order: the k-th packet decodes at the k-th smallest pts less the encoder's
+        // reorder delay — what this encoder gives its own packets, so dts ascend across the spans; Matroska keeps no
+        // decode times to copy (it gave pts for dts and broke the order with B-frames)
+        let delay = unsafe { (*self.venc).has_b_frames.max(0) as i64 };
+        let mut order: Vec<i64> = gop.packets.iter().map(|p| p.pts).collect();
+        order.sort_unstable();
+        for (k, p) in gop.packets.iter().enumerate() {
+            let data = if k == 0 { crate::gop::restamp(codec, &p.data, &idx) } else { p.data.clone() };
+            self.write_video_packet(crate::gop::Packet {
+                data,
+                pts: (p.pts + base) * self.frame_ticks,
+                dts: (order[k] - delay + base) * self.frame_ticks,
+                key: p.key,
+            })?;
+        }
+        // the next encoded frame stands after the copy, on the file's grid
+        self.video_pts = (base + gop.index.ids.len() as i64) * self.frame_ticks;
+        self.gops = Some((plan, w));
+        Ok(())
+    }
+
+    /// A fresh video encoder of the candidate that opened (cached-final-render D7): the same codec, the context's settings
+    /// as the cascade set them, the device's frames, and the options it opened with. Not a second trial: the same
+    /// candidate, so the stream's parameters stand.
+    fn reopen_video(&mut self) -> Result<(), FfError> {
+        let api = self.api;
+        unsafe {
+            let old = self.venc;
+            let codec = (*old).codec;
+            let ctx = (api.avcodec_alloc_context3)(codec);
+            if ctx.is_null() {
+                return Err(FfError::Av("reopening the encoder: no context".into()));
+            }
+            (*ctx).width = (*old).width;
+            (*ctx).height = (*old).height;
+            (*ctx).time_base = (*old).time_base;
+            (*ctx).framerate = (*old).framerate;
+            (*ctx).pix_fmt = (*old).pix_fmt;
+            (*ctx).gop_size = (*old).gop_size;
+            (*ctx).max_b_frames = (*old).max_b_frames;
+            (*ctx).chroma_sample_location = (*old).chroma_sample_location;
+            (*ctx).colorspace = (*old).colorspace;
+            (*ctx).color_range = (*old).color_range;
+            (*ctx).color_primaries = (*old).color_primaries;
+            (*ctx).color_trc = (*old).color_trc;
+            (*ctx).flags = (*old).flags;
+            (*ctx).bit_rate = (*old).bit_rate;
+            if let Some(hw) = self.hw {
+                (*ctx).hw_frames_ctx = (hw.av_buffer_ref)(self.hw_frames);
+            }
+            let mut opts: *mut ffi::AVDictionary = core::ptr::null_mut();
+            for (k, v) in &self.report.options {
+                let (ck, cv) = (CString::new(k.as_str()).unwrap(), CString::new(v.as_str()).unwrap());
+                (api.av_dict_set)(&mut opts, ck.as_ptr(), cv.as_ptr(), 0);
+            }
+            let r = (api.avcodec_open2)(ctx, codec, &mut opts);
+            (api.av_dict_free)(&mut opts);
+            if r < 0 {
+                let mut ctx = ctx;
+                (api.avcodec_free_context)(&mut ctx);
+                return Err(averr(api, "reopening the encoder", r));
+            }
+            let mut old = old;
+            (api.avcodec_free_context)(&mut old);
+            self.venc = ctx;
+        }
+        self.sent[0] = 0;
+        Ok(())
     }
 
     /// The GOP a cached render holds, to the file (the end of the video).
