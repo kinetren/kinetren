@@ -67,3 +67,25 @@ format 6. It costs one more assertion and pins the format 6 copy.
   always finding a pass ≤ YUV, the fallback is never taken.
 - The paired sound is untouched, and right to be.
 - t933 is red from Cyrillic in orch that comes from elsewhere. Not this branch.
+
+## Re-review: 03af1554
+
+- **K2 is closed.** t4307k has "View 8 or 9 with luma wired equals the same View unwired" at K = 1.
+- **The guard is right.** `sensor = … && g.outputs == 0` keeps every `Out` and the kept View stage on the frame grid
+  at any K, with the same bytes by t2310. t4307k2's second half checks the nodes: no sensor-grid pass, and `Out(6)`
+  present.
+- **K1 is answered by a fact that brings back D12's question.** The plan keeps a read output's hold at 1×, so the same
+  K× chain puts the camera at K 2 with nothing wired and at K 1 with luma read. t4307k2 proves that. But then wiring
+  luma changes the camera's `res_scale` from 2 to 1. The camera's line is no longer the same work, and in general not
+  the same picture, because the K× supersampling is gone. D12's rule says reading an output never changes the line,
+  and 3.3 met it for the geometry window by making the output beside the uncut window (`outputs_beside`). D13.5 says
+  nothing about the line here.
+
+  **K3 (blocks until stated).** Either:
+  - (a) keep the line: the camera stays at K 2 and its `Out` is brought to 1× as the line is, in the 3.3 manner; or
+  - (b) state it in D13.5 as D12 states its window case, and measure it: a test with the K× chain (the `at_k` scene
+    of t4307k2) comparing the line with luma read against unread. Byte for byte if equal; if not, within the class
+    D13.5 names (`FrameTol`), with the measured number.
+
+  (a) is the consistent answer. (b) is acceptable if the difference is measured and small. What cannot stand is a
+  wire that silently changes the camera's picture.
