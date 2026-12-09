@@ -41,3 +41,19 @@ header and the blank line after it. Now 3.1 and 3.2 sit under section 2. Put the
   calling thread, as it does now. If the closure ever moves to another thread, the checkpoint is silently a no-op, and
   t4538b then catches it.
 - After N1 and N2 the 2.3 row is closed. Stage 4 (release measurements through heavy.sh) is next.
+
+## Re-review: 51c6f208 (on 3ef76aa4)
+
+Verdict: **merge-ok**. N1 and N2 are closed.
+
+- N1: each lane now keeps its own count (`Lane::checkpoints`), and the job's `Ctx` holds an `Arc` to it. The global
+  count per class is gone. t4538b reads the count of its own `ThumbService`'s lane. The analysis lane is shared by
+  the whole process, so t4538c reads `analysis::lane()` and also runs `own_process!`. Both halves are needed, and both
+  are there.
+- N2: the section 3 heading is back.
+- 3ef76aa4, read in passing:
+  - `KT_BG_DURING_PLAY=0` adds `PLAYING` to the reasons that pause a class. It is read once and is a measurement
+    switch, not a setting, on the `KT_FULL_PAINT` precedent. It is case A of D5.
+  - `Pressure::up_ms` gives the share of time the vote was up.
+  - `paused_under` stops being `const`. Nothing needed it in a const context.
+  - The doc of `why::pausing` ("`PLAYING` pauses nothing") is still true without the switch.
