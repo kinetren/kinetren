@@ -276,6 +276,25 @@ impl Plugin for Datamosh {
     }
 }
 
+/// The applied vectors as a block picture (fx-graph-outputs D14): one fragment per layer pixel, its block by the
+/// carrier's map `x·codec/(vis·bs)`, its vector by `carry_scale` (half away from zero), RGBA8 rows of `u.y` words.
+/// u = (w, h, stride words, grid w, grid h, bs, codec w, codec h, vis w, vis h, kind: 0 vectors / 1 intra / 2 still).
+const VECTORS_PICTURE: &str = "struct U { w: u32, h: u32, stride: u32, gw: u32, gh: u32, bs: u32, cw: u32, ch: u32, vw: u32, vh: u32, kind: u32, pad: u32 };\n\
+    @group(0) @binding(0) var<uniform> u: U;\n\
+    @group(0) @binding(1) var<storage, read> mv: array<i32>;\n\
+    @group(0) @binding(2) var<storage, read_write> o: array<u32>;\n\
+    fn carry(v: i32, num: u32, den: u32) -> i32 { let a = v * i32(num); let d = i32(den); if (a >= 0) { return (2 * a + d) / (2 * d); } return -((-2 * a + d) / (2 * d)); }\n\
+    @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3<u32>) {\n\
+    if (id.x >= u.w || id.y >= u.h) { return; }\n\
+    var r = 128u; var g = 128u; var b = 0u;\n\
+    if (u.kind == 1u) { b = 255u; } else if (u.kind == 0u) {\n\
+    let bx = min(id.x * u.cw / (u.vw * u.bs), u.gw - 1u); let by = min(id.y * u.ch / (u.vh * u.bs), u.gh - 1u);\n\
+    let i = (by * u.gw + bx) * 2u;\n\
+    let vx = carry(mv[i], u.vw, u.cw); let vy = carry(mv[i + 1u], u.vh, u.ch);\n\
+    if (abs(vx) > 127 || abs(vy) > 127) { b = 128u; }\n\
+    r = u32(128 + clamp(vx, -127, 127)); g = u32(128 + clamp(vy, -127, 127)); }\n\
+    o[id.y * u.stride + id.x] = r | (g << 8u) | (b << 16u) | (255u << 24u);\n}\n";
+
 impl StreamKernel for Datamosh {
     fn lines(&self, p: &[f64]) -> u32 {
         mosh::Rows::from(p).lines
@@ -321,6 +340,63 @@ impl StreamKernel for Datamosh {
         let _cross = kt_plugin_api::stream::cross(pic.bytes() as u64, w.min(pic.w as u32) as u64 * h.min(pic.h as u32) as u64 * 4, kt_plugin_api::stream::cross_where::KERNEL);
         pic.to_rgba(w, h, out);
         Some(StreamOut { w: w.min(pic.w as u32), h: h.min(pic.h as u32), key })
+    }
+
+    /// The vectors the broken decoder applied at frame `n` as a block picture at the layer's size (fx-graph-outputs
+    /// D14): R = 128 + dx, G = 128 + dy in layer pels (the carrier's `carry_scale` and block map), B 0 exact, 128
+    /// clamped to ±127, 255 an intra block. Drawn on the device from the vectors the walk kept beside the frame, left
+    /// there when the frame was held; with no compute host nothing moved, and the picture says so.
+    fn render_outputs(
+        &self,
+        p: &[f64],
+        input: &dyn StreamInput,
+        n: i64,
+        memo: &StreamMemo,
+        wanted: u8,
+        held: bool,
+    ) -> Vec<kt_plugin_api::stream::StreamExtra> {
+        use kt_plugin_api::stream::{ExtraPic, StreamExtra};
+        if wanted & 1 == 0 {
+            return Vec::new();
+        }
+        let r = mosh::Rows::from(p);
+        let (vw, vh) = input.size();
+        let Some(host) = kt_plugin_api::compute::host() else {
+            // `render` passed the source through: every block stands still
+            let still: Vec<u8> = (0..vw * vh).flat_map(|_| [128, 128, 0, 255]).collect();
+            return vec![StreamExtra { out: 1, w: vw, h: vh, key: 0x5717_0000, pic: ExtraPic::Bytes(std::sync::Arc::new(still)) }];
+        };
+        let key = mosh::vectors_key(mosh::key(r, input, n));
+        let Some(v) = memo.get::<walk::Vectors>(key) else { return Vec::new() };
+        let (pw, ph) = mosh::padded(input);
+        let (cw, ch) = input.coded();
+        let (kind, bs, mv): (u32, usize, kt_plugin_api::compute::Init<'_>) = match &*v {
+            walk::Vectors::Intra => (1, r.cfg.bs, kt_plugin_api::compute::Init::Zero(8)),
+            walk::Vectors::Still => (2, r.cfg.bs, kt_plugin_api::compute::Init::Zero(8)),
+            walk::Vectors::Held(h, bs) => (0, *bs, kt_plugin_api::compute::Init::Held(h)),
+            walk::Vectors::Bytes(b, bs) => (0, *bs, kt_plugin_api::compute::Init::Bytes(b)),
+        };
+        let stride = kt_plugin_api::stream::extra_row_bytes(vw);
+        let u: Vec<u8> = [vw, vh, stride / 4, (pw / bs) as u32, (ph / bs) as u32, bs as u32, cw, ch, vw, vh, kind, 0]
+            .iter()
+            .flat_map(|x| x.to_le_bytes())
+            .collect();
+        use kt_plugin_api::compute::{Buf, Init, Job, Step};
+        let len = stride as u64 * vh as u64;
+        let buffers = [mv, Init::Zero(len)];
+        let steps = [Step { name: "datamosh:vectors-picture", shader: VECTORS_PICTURE, uniform: &u, read: &[Buf(0)], write: &[Buf(1)], groups: [vw.div_ceil(8), vh.div_ceil(8), 1] }];
+        let pic = if held && host.keeps() {
+            let Ok((_, mut kept)) = host.run_keeping(&Job { buffers: &buffers, steps: &steps, reads: &[] }, &[Buf(1)]) else { return Vec::new() };
+            let Some(h) = kept.pop() else { return Vec::new() };
+            ExtraPic::Held(h)
+        } else {
+            let Ok(mut got) = host.run(&Job { buffers: &buffers, steps: &steps, reads: &[Buf(1)] }) else { return Vec::new() };
+            let Some(rows) = got.pop() else { return Vec::new() };
+            let (row, stride) = ((vw * 4) as usize, stride as usize);
+            let packed: Vec<u8> = (0..vh as usize).flat_map(|y| rows[y * stride..y * stride + row].iter().copied()).collect();
+            ExtraPic::Bytes(std::sync::Arc::new(packed))
+        };
+        vec![StreamExtra { out: 1, w: vw, h: vh, key, pic }]
     }
 
     fn render_held(&self, p: &[f64], input: &dyn StreamInput, n: i64, memo: &StreamMemo) -> Option<kt_plugin_api::stream::HeldStreamOut> {

@@ -523,6 +523,11 @@ pub fn out_size(r: &Rows, lay: &dyn StreamLayout) -> (u32, u32) {
     if r.sharp { lay.size() } else { lay.coded() }
 }
 
+/// The memo's key of the applied vectors of the frame keyed `frame` (fx-graph-outputs D14).
+pub fn vectors_key(frame: u64) -> u64 {
+    kt_plugin_api::stream::mix(frame, 0x07EC_7012_5D14)
+}
+
 /// The carrier's geometry at a position's rows.
 pub(crate) fn carry_cfg(r: &Rows, lay: &dyn StreamLayout) -> codec::Carry {
     let (w, h) = padded(lay);
