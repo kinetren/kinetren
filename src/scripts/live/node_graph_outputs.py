@@ -181,7 +181,9 @@ def main(out):
                         walk(v)
             walk(c)
             return found[0] if found else None
-        app.expect(app.until(lambda: field(app, "band_graph.cross.0") is not None), "the band view shows its first crossover line")
+        # aimed by the places the view publishes: the pointer comes over the view, then onto its first line
+        app.hover_probe("band_graph", "the band view stands under the slot's form")
+        app.hover_probe("band_graph.cross.0", "the band view shows its first crossover line")
         before = crossover()
         x, y = center(app, "band_graph.cross.0")
         app.drag(x, y, x + 60, y)
