@@ -2202,3 +2202,51 @@ fn t4482c_a_lost_device_s_kept_target_frees_nothing_of_the_new_renderer() {
     kept.free(&mut r_new, &new.device);
     assert!(r_new.texture(&preview).is_some(), "the old device's kept target unregistered the new renderer's preview");
 }
+
+/// t4535 (background-during-play D2, the rule against inversion; found-defects 1165's class): while the project plays,
+/// the pausable lanes' work (here the effect cells of a heavy event: decode, render on the offline device, the cell
+/// cache) runs on the lowered pool and takes no lock of the play's path — the window's or the preview's device, its
+/// engine, its GL gate, its frame state — so the render never waits behind a thread the system runs last.
+/// - **PATH** select an event carrying Datamosh and VHS Tape, press Play, open its effects window, click "+ effect…":
+///   the cells fill in while the project plays, and the play does not stall
+#[test]
+fn t4535_the_lanes_take_no_play_lock_while_playing() {
+    crate::alone::own_process!();
+    use egui_kittest::kittest::Queryable;
+    use kt_model::*;
+    crate::plugins::install();
+    if kt_gpu::offline_engine().is_none() {
+        eprintln!("skipped: no offline device");
+        return;
+    }
+    kt_plugin_api::compute::install(kt_gpu::compute::open);
+    crate::i18n::set_lang(crate::i18n::Lang::En);
+    let mut h = crate::layout_tests::harness();
+    let app = h.state_mut();
+    let p = mosh_scene(app.model.project().clone());
+    app.model = kt_model::TimelineModel::new(p);
+    app.push_project_to_player();
+    app.player.play();
+    app.open_fx_editor(ClipId(1));
+    for ed in app.fx_editors.iter_mut() {
+        ed.opened_at -= crate::fx_thumbs::DECODE_GUARD * 2;
+    }
+    h.step();
+    h.step();
+    let add = crate::i18n::tr(crate::i18n::k::fxreg::ADD).to_string();
+    h.get_by_label(&add).click();
+    h.step();
+    let deadline = kt_time::test_deadline();
+    let mut quiet = 0;
+    while quiet < 5 {
+        h.step();
+        quiet = if h.state().fx_thumbs.pending() { 0 } else { quiet + 1 };
+        assert!(std::time::Instant::now() < deadline, "the cells never settled while playing");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(h.state().player.transport.is_playing(), "scene guard: the project played throughout");
+    assert!(kt_time::work::count(kt_time::work::Work::FxThumb) > 0, "scene guard: the cells rendered while playing");
+    let taken = kt_time::sched::play_locks_taken_lowered();
+    assert!(taken.is_empty(), "a lowered worker took the play's locks: {taken:?}");
+    h.state_mut().player.pause();
+}

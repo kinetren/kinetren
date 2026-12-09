@@ -16,7 +16,7 @@
 
 - [x] 2.1 The player raises `PRESSED` on a starved ring, a skipped frame or a slow pass, held `PRESS_HOLD` after the last;
       read where each is already known; t4534
-- [ ] 2.2 The inversion walk of D6 in code: every lane's job reaches a play-path lock only through an aside or the arbiter;
+- [x] 2.2 (`sched::note_play_lock` from `kt_gpu::holds::lock` for the window's and the preview's device records any play-path lock a `sched-low` worker takes; t4535 runs the effect cells of a heavy event while playing and finds none; t4535b the control. Walked: the lanes render on the offline engine (headless role, no play-path lock); the copies' lowered `make` holds its own state, a constant-time read of `raised`, its own source, encoder and file, and the cache folder's lock only tried) The inversion walk of D6 in code: every lane's job reaches a play-path lock only through an aside or the arbiter;
       t4535
 - [ ] 2.3 (in part: `sched::checkpoint_here` and the per-class stretch; the decoders' packet loops, the offline render's frame and block loops, the copies held by pressure, not by the play; t4538 at the scheduler) Checkpoints at most ~50 ms of work apart in every pausable lane's job (the poster's passes, a thumbnail's
       packets, an analysis' blocks, a strip's frames, a copy's frames; found-defects 1183); t4538

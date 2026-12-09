@@ -125,6 +125,8 @@ pub fn class_paused(class: Class) -> bool {
 pub mod why_cancel {
     /// The lane's owner closed it (a service dropped with its project).
     pub const CLOSED: u32 = 1;
+    /// Not a cancel: a lowered worker took a play-path lock (background-during-play D2, t4535), `a` the lock's name.
+    pub const LOW_PLAY_LOCK: u32 = 9;
     /// A newer job replaced it.
     pub const SUPERSEDED: u32 = 2;
     /// Its token was cancelled by whoever posted it.
@@ -294,6 +296,36 @@ thread_local! {
     /// The job this worker runs now: deep code with no `Ctx` (a decoder's packet loop, a render's passes) reaches its
     /// checkpoint through [`checkpoint_here`].
     static CURRENT: std::cell::RefCell<Option<Ctx>> = const { std::cell::RefCell::new(None) };
+}
+
+thread_local! {
+    /// This thread is a worker of the lowered pool (background-during-play D2).
+    static IN_LOW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The play-path locks a lowered pool's worker took, `"<lock> by <thread>"` (t4535 reads them).
+static LOW_PLAY_LOCKS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Whether this thread is a worker of the lowered pool.
+pub fn in_lowered_pool() -> bool {
+    IN_LOW.with(|l| l.get())
+}
+
+/// A lock the play's path takes (the preview's or the window's device: its engine, its GL gate, its frame state) is
+/// being taken by this thread. The rule against inversion (background-during-play D2, found-defects 1165's class): a
+/// lowered worker SHALL NOT hold one, or the render waits behind a thread the system runs last; it goes through an
+/// aside or the arbiter. A taking by a lowered worker is recorded and traced, and t4535 requires none.
+pub fn note_play_lock(what: &str) {
+    if in_lowered_pool() {
+        let who = std::thread::current().name().unwrap_or("?").to_string();
+        trace::ev(Ev::SchedCancel).aux(why_cancel::LOW_PLAY_LOCK).a(trace::name(what) as u64).emit();
+        LOW_PLAY_LOCKS.lock().unwrap_or_else(|e| e.into_inner()).push(format!("{what} by {who}"));
+    }
+}
+
+/// The play-path locks lowered workers took so far.
+pub fn play_locks_taken_lowered() -> Vec<String> {
+    LOW_PLAY_LOCKS.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// The longest stretch between two checkpoints of a job so far, in µs, by class (background-during-play 2.3): the bound
@@ -653,6 +685,7 @@ impl Sched {
             // (it would inherit the nice and could not raise it back, deadline-thread-priority)
             for i in 0..self.low {
                 let _ = std::thread::Builder::new().name(format!("sched-low-{i}")).spawn(move || {
+                    IN_LOW.with(|l| l.set(true));
                     let _ = crate::prio::ask(crate::prio::Want::Pool);
                     self.worker(i, true)
                 });

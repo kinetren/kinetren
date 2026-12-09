@@ -613,3 +613,18 @@ fn t4538_a_long_job_stops_within_its_step_under_pressure() {
     // the job's whole length is STEPS steps; a stretch of half of it would mean the checkpoints were not inside
     assert!(longest >= step && longest < step * (STEPS as u32 / 2), "the stretch between checkpoints was {longest:?}, not a step's");
 }
+
+/// Test t4535b (background-during-play D2, the control of t4535): a play-path lock taken on a lowered worker is recorded
+/// with its name and thread; taken on a normal worker it is not.
+#[test]
+fn t4535b_a_lowered_worker_taking_a_play_lock_is_recorded() {
+    let _v = VOTES.lock().unwrap_or_else(|e| e.into_inner());
+    let bg = Lane::open("t4535b:bg", Class::Background);
+    let ans = Lane::open("t4535b:ans", Class::Answer);
+    bg.post(|_| note_play_lock("t4535b lock (lowered)"));
+    ans.post(|_| note_play_lock("t4535b lock (normal)"));
+    assert!(bg.wait_idle(crate::test_deadline()) && ans.wait_idle(crate::test_deadline()));
+    let taken = play_locks_taken_lowered();
+    assert!(taken.iter().any(|t| t.starts_with("t4535b lock (lowered) by sched-low-")), "not recorded: {taken:?}");
+    assert!(!taken.iter().any(|t| t.starts_with("t4535b lock (normal)")), "a normal worker's lock recorded: {taken:?}");
+}
