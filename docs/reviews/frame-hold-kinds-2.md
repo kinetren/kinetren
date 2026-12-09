@@ -52,3 +52,22 @@ What holds:
 - Key repeat pastes again, as egui-winit does when the clipboard holds text.
 - Ctrl+Shift+V and Ctrl+Alt+V are pastes in both egui-winit and the patch, and kt-app binds neither.
 - The preferences' key capture (`prefs_window.rs:150`) hears the key the same way.
+
+## Re-review: 9c650d67
+
+Verdict: **merge-ok**. V1 and V2 are closed. One follow-up stays open, below.
+
+- `reads_as_paste` is a pure function, exported the same way as `pace`, and t4608 tests it from kt-app. That is how to
+  test a vendored crate that is not a member of the workspace.
+- V1: the logical key comes first, through `egui::Key::from_name`, and the physical place counts only when that gives
+  nothing. This is egui-winit's `logical.or(physical)`. A Dvorak `.` on V's place is not a paste, and t4608 has the
+  case.
+- V2: a synthetic press and a release are not pastes.
+- Not a finding: `OtherNamed` stands in for "a named key that egui maps". egui-winit leaves a few named keys unmapped
+  (media keys), and for those it would fall back to the physical place. No such key sits at V's or Insert's place, so
+  the two agree.
+- **Follow-up, not blocking this commit:** one run of the live `freeze_frame` before the fix was red without a FAILURE
+  line. `said.txt` stopped after the `sleep` line, and the next run overwrote the evidence. Four runs since are green.
+  The test-stability rule says a red is a cause to find, not noise to rerun. So the run goes into found-defects as an
+  open row with what is known (the scenario, the last line written, no verdict, the evidence lost), and that kind of
+  red should keep its evidence next time, for example by copying `target/live-out` aside on a red.
