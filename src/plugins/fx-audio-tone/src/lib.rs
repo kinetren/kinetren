@@ -776,6 +776,18 @@ fn bands_used(p: &ParamValues) -> usize {
     (p.get(0).round() as usize).clamp(2, 4) - 1
 }
 
+/// The crossover frequencies a Band split plays (fx-graph-outputs 4.1): the rows' ranges overlap and each field
+/// writes alone, so the stored values may stand within 5 % of each other or out of order; each crossover is held at
+/// least 5 % above the one below it. One function for the kernel (`set_freqs`) and the band view that draws them.
+pub fn band_freqs([f1, f2, f3]: [f32; 3]) -> [f32; 3] {
+    let f2 = f2.max(f1 * BAND_GAP);
+    let f3 = f3.max(f2 * BAND_GAP);
+    [f1, f2, f3]
+}
+
+/// The least ratio between two neighbouring crossovers.
+pub const BAND_GAP: f32 = 1.05;
+
 /// The crossover (fx-graph-outputs, the owner's band-split example, `kkt-26.11.29` line 20): two to four bands
 /// split at movable frequencies. The low band is the line output, the others the extra outputs. Minimum phase:
 /// Linkwitz–Riley 4th-order filters, merged by Sum they give back the input in magnitude (each lower band passes
@@ -901,10 +913,8 @@ struct BandSplitNode {
 
 impl BandSplitNode {
     /// The frequencies in order (each at least a little above the one below), the filters tuned for them.
-    fn set_freqs(&mut self, [f1, f2, f3]: [f32; 3]) {
-        let f2 = f2.max(f1 * 1.05);
-        let f3 = f3.max(f2 * 1.05);
-        self.freqs = [f1, f2, f3];
+    fn set_freqs(&mut self, f: [f32; 3]) {
+        self.freqs = band_freqs(f);
         self.retune();
     }
 

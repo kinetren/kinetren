@@ -722,6 +722,151 @@ fn t4307d_split_ycbcr_join_back() {
     }
 }
 
+/// t4307e (fx-graph-outputs D4, 3.2): an edge detector's map is an output: read by a channel join's red, it is the
+/// lines' strength the detector's own line output draws in white over an opaque picture, pixel for pixel.
+#[test]
+fn t4307e_the_edges_map_is_an_output() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let t = Tick(0);
+    let edges = || FxInstance::plugin("edges").expect("edges");
+    let join = || FxInstance::plugin("channels_merge").expect("channels_merge");
+    let line = compose(&project(vec![clip(1, 0, vec![duotone(), edges()], vec![], BlendMode::Normal)]), t);
+    let wired = vec![SlotInputs::default(), SlotInputs::default(), SlotInputs { main: FxIn::Out(1, 1), ..Default::default() }];
+    let map = compose(&project(vec![clip(1, 0, vec![duotone(), edges(), join()], wired, BlendMode::Normal)]), t);
+    assert!(line.chunks(4).any(|p| p[0] > 40), "scene guard: the duotone has no edges");
+    let worst = line.chunks(4).zip(map.chunks(4)).map(|(a, b)| a[0].abs_diff(b[0])).max().unwrap_or(0);
+    assert_eq!(worst, 0, "the edge map is not the lines' strength");
+}
+
+/// t4307f (fx-graph-outputs D4, 3.2): a glow's bloom is an output: the picture plus the bloom (an Add merge) is the
+/// glow's line output within one code value (the light truncated apart from the sum), and the bloom is black with the
+/// glow's strength at 0.
+#[test]
+fn t4307f_a_glow_s_bloom_is_an_output() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let t = Tick(0);
+    let glow = |strength: f64| {
+        let mut g = FxInstance::plugin("glow").expect("glow");
+        assert!(g.set_param("strength", strength), "the glow has no strength");
+        g
+    };
+    let line = compose(&project(vec![clip(1, 0, vec![duotone(), glow(0.6)], vec![], BlendMode::Normal)]), t);
+    let plain = compose(&project(vec![clip(1, 0, vec![duotone()], vec![], BlendMode::Normal)]), t);
+    let summed = |strength: f64| {
+        let fx = vec![duotone(), glow(strength), merge(BlendMode::Add, 1.0)];
+        let w = vec![SlotInputs::default(), SlotInputs::default(), SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Out(1, 1)), ..Default::default() }];
+        compose(&project(vec![clip(1, 0, fx, w, BlendMode::Normal)]), t)
+    };
+    let sum = summed(0.6);
+    assert!(line != plain, "scene guard: the glow changes nothing");
+    let worst = line.chunks(4).zip(sum.chunks(4)).map(|(a, b)| (0..3).map(|c| a[c].abs_diff(b[c])).max().unwrap_or(0)).max().unwrap_or(0);
+    assert!(worst <= 1, "the picture plus its bloom is not the glow: off by {worst}");
+    let dark = summed(0.0);
+    let worst0 = plain.chunks(4).zip(dark.chunks(4)).map(|(a, b)| (0..3).map(|c| a[c].abs_diff(b[c])).max().unwrap_or(0)).max().unwrap_or(0);
+    assert_eq!(worst0, 0, "a glow of strength 0 gave light");
+}
+
+/// t4307g (fx-graph-outputs D4, 3.2): a VHS tape's played-back signal gives its two halves as outputs. The luma is a
+/// grey picture whose value is the line output's own BT.601 luma within two code values (where the line's colour did not
+/// clip); the chroma stands on a mid
+/// grey (its luma near 128) and carries colour where the tape's picture does.
+#[test]
+fn t4307g_a_tape_s_luma_and_chroma_are_outputs() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let t = Tick(0);
+    let tape = || FxInstance::plugin("vhs_tape").expect("vhs_tape");
+    let line = compose(&project(vec![clip(1, 0, vec![duotone(), tape()], vec![], BlendMode::Normal)]), t);
+    let half = |k: u8| {
+        // the half read by a Merge at full mix over the line: the frame IS the half
+        let fx = vec![duotone(), tape(), merge(BlendMode::Normal, 1.0)];
+        let w = vec![SlotInputs::default(), SlotInputs::default(), SlotInputs { main: FxIn::Slot(1), second: Some(FxIn::Out(1, k)), ..Default::default() }];
+        compose(&project(vec![clip(1, 0, fx, w, BlendMode::Normal)]), t)
+    };
+    let y601 = |p: &[u8]| 0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32;
+    let luma = half(1);
+    let mut compared = 0;
+    for (l, p) in luma.chunks(4).zip(line.chunks(4)) {
+        assert!(l[0].abs_diff(l[1]) <= 1 && l[2].abs_diff(l[1]) <= 1, "the luma output is not grey: {l:?}");
+        // where the line's colour clipped, its luma is not the signal's: compared only where no channel did
+        if p[..3].iter().all(|&c| c > 0 && c < 255) {
+            compared += 1;
+            assert!((l[1] as f32 - y601(p)).abs() <= 2.0, "the luma output is not the line's luma: {l:?} against {p:?}");
+        }
+    }
+    assert!(compared * 4 > luma.len() / 4, "scene guard: the line clipped nearly everywhere ({compared} pixels compared)");
+    let chroma = half(2);
+    assert!(chroma.chunks(4).all(|p| (y601(p) - 127.5).abs() <= 3.0), "the chroma output does not stand on a mid grey");
+    assert!(chroma.chunks(4).any(|p| p[0].abs_diff(p[2]) > 8), "scene guard: the chroma output carries no colour");
+}
+
+/// t4307h (fx-graph-outputs D12, found-defects 938's class): a vignette's mask is an output from a barrier that runs only
+/// while a wire reads it. With the mask read, the line (now the barrier's) is the tap's line byte for byte — read by a
+/// channel join's red beside the mask in its green — and the mask is `255·(1 − strength·smoothstep)` at every pixel
+/// within one code value; with nothing read the slot is the tap it always was.
+#[test]
+fn t4307h_a_vignette_s_mask_is_an_output_beside_its_tap() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let t = Tick(0);
+    let vignette = || FxInstance::plugin("vignette").expect("vignette");
+    let join = || FxInstance::plugin("channels_merge").expect("channels_merge");
+    let tap = compose(&project(vec![clip(1, 0, vec![duotone(), vignette()], vec![], BlendMode::Normal)]), t);
+    let fx = vec![duotone(), vignette(), join()];
+    let w = vec![SlotInputs::default(), SlotInputs::default(), SlotInputs { main: FxIn::Slot(1), second: Some(FxIn::Out(1, 1)), ..Default::default() }];
+    let both = compose(&project(vec![clip(1, 0, fx, w, BlendMode::Normal)]), t);
+    let worst = tap.chunks(4).zip(both.chunks(4)).map(|(a, b)| a[0].abs_diff(b[0])).max().unwrap_or(0);
+    assert_eq!(worst, 0, "with its mask read, the vignette's line is not the tap's");
+    let (st, ra, so) = (0.5f32, 0.7f32, 0.45f32);
+    let mut dark = 0;
+    for (i, p) in both.chunks(4).enumerate() {
+        let (x, y) = ((i as u32 % W) as f32, (i as u32 / W) as f32);
+        let (dx, dy) = ((x + 0.5) / W as f32 - 0.5, (y + 0.5) / H as f32 - 0.5);
+        let r = ((2.0 * dx).powi(2) + (2.0 * dy).powi(2)).sqrt() / 2f32.sqrt();
+        let tt = ((r - ra) / so).clamp(0.0, 1.0);
+        let want = (255.0 * (1.0 - st * tt * tt * (3.0 - 2.0 * tt))).round() as u8;
+        assert!(p[1].abs_diff(want) <= 1, "the mask at ({x}, {y}) is {} against {want}", p[1]);
+        dark += usize::from(want < 250);
+    }
+    assert!(dark > 0, "scene guard: the vignette darkens nothing");
+}
+
+/// t4307i (fx-graph-outputs D12): a positional vignette between two geometry nodes, its mask wired, is cut out of the
+/// geometry window its tap fused into (`Lowered::cuts`), so the frame is the unwired chain's within the class
+/// (`FrameTol::BILINEAR`), not byte for byte: two resamples stand where the fused window had one. The mask is read by a
+/// merge at mix 0, which leaves the picture as it was; the same wiring at mix 1 shows the output runs.
+#[test]
+fn t4307i_a_wired_vignette_cut_out_of_a_geometry_window_stays_in_its_class() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let t = Tick(0);
+    let vignette = || FxInstance::plugin("vignette").expect("vignette");
+    let line = || vec![duotone(), FxInstance::geometry_at(0.05, -0.04, 1.3), vignette(), FxInstance::geometry_zoom(1.15)];
+    let plain = compose(&project(vec![clip(1, 0, line(), vec![], BlendMode::Normal)]), t);
+    let wired = |mix: f64| {
+        let fx = [line(), vec![merge(BlendMode::Normal, mix)]].concat();
+        let mut w = vec![SlotInputs::default(); 4];
+        w.push(merged(FxIn::Slot(3), FxIn::Out(2, 1)));
+        compose(&project(vec![clip(1, 0, fx, w, BlendMode::Normal)]), t)
+    };
+    let cut = wired(0.0);
+    kt_gpu::assert_frames_close(&plain, &cut, W, H, kt_gpu::FrameTol::BILINEAR, "t4307i the wired vignette's frame");
+    assert!(cut != plain, "scene guard: the wired vignette is the fused window's byte for byte, nothing was cut");
+    let unvignetted = compose(
+        &project(vec![clip(1, 0, vec![duotone(), FxInstance::geometry_at(0.05, -0.04, 1.3), FxInstance::geometry_zoom(1.15)], vec![], BlendMode::Normal)]),
+        t,
+    );
+    assert!(unvignetted != plain, "scene guard: the vignette changes nothing");
+    assert!(wired(1.0) != plain, "scene guard: the mask read at mix 1 is the picture, its output did not run");
+}
+
 /// t4307b (fx-graph-outputs D4, D11): a channel split's outputs joined back by a channel join — red into its main
 /// input, green, blue and alpha into its further ones — compose the same frame as the chain without them, byte for
 /// byte; an opaque picture joins back without its alpha wire; a channel left out of the join changes the frame.

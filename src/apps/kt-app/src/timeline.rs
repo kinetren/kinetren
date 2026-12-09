@@ -4660,10 +4660,10 @@ impl KtApp {
                             .and_then(|t| {
                                 let a = p.clips.iter().find(|c| Some(c.id) == t.a)?;
                                 let b = p.clips.iter().find(|c| Some(c.id) == t.b)?;
-                                Some(x_to_tick(pos.x).clamp(
-                                    a.start.0 + MIN_CLIP_DURATION.0,
-                                    b.start.0 + b.duration.0 - MIN_CLIP_DURATION.0,
-                                ))
+                                // two short events overlapping deeply leave the joint no room: the bounds never cross
+                                // (fx-graph-outputs 4.1's class walk: `i64::clamp` panics on `lo > hi`)
+                                let lo = a.start.0 + MIN_CLIP_DURATION.0;
+                                Some(x_to_tick(pos.x).clamp(lo, (b.start.0 + b.duration.0 - MIN_CLIP_DURATION.0).max(lo)))
                             })
                             .unwrap_or(orig_at)
                     };

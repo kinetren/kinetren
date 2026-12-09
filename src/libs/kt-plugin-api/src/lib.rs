@@ -991,6 +991,11 @@ pub struct Decl {
     /// wet sum to its line output, a filter's reject to the input without the pass, a dynamics' gain is no sound
     /// at all: joined to the line, each would double or undo the effect, so they are not parts in this sense.
     pub joins_back: bool,
+    /// A point-wise kind whose barrier graph exists for its OUTPUTS only (fx-graph-outputs D12, found-defects 938's
+    /// class): its line is its tap's, fused as every tap; the host runs the barrier only while a wire reads an output,
+    /// and the stored-frame cycles (t1052, t329) see the tap they always did. Every future output on a tap kind takes
+    /// this form. Its own test holds the barrier's line to the tap byte for byte.
+    pub barrier_for_outputs: bool,
     /// The picture inputs the kind takes past its main one (fx-graph-outputs D11), each named: the first is the
     /// slot's second socket, the rest its further ones; a barrier graph reads them as `Slot::In(k)`. A channel
     /// join takes three (green, blue, alpha). At most `1 + MAX_MORE_INPUTS`.
@@ -1074,6 +1079,7 @@ impl Default for Decl {
             outputs: &[],
             outputs_used: None,
             joins_back: false,
+            barrier_for_outputs: false,
             inputs: &[],
             main_input: None,
             gone_rows: &[],
@@ -1583,7 +1589,7 @@ pub fn fuses_in_runs(p: &dyn Plugin) -> bool {
     m.media == Media::VideoFx
         && m.decl.video_class == Some(VideoClass::PointWise)
         && matches!(m.decl.gpu, Gpu::Wgsl(_))
-        && p.barrier().is_none()
+        && (p.barrier().is_none() || m.decl.barrier_for_outputs)
 }
 
 /// Why a point-wise tap's WGSL cannot be pasted into another pass (fused-pointwise-runs), or `None`:
@@ -1773,6 +1779,12 @@ impl Registry {
         // a picture's extra output is a pass of the node's barrier graph (fx-graph-outputs D2)
         if !sound && !m.decl.outputs.is_empty() && (p.barrier().is_none() || m.decl.gpu == Gpu::None) {
             return refuse("a picture output on a kind with no barrier graph");
+        }
+        // a barrier for outputs only stands beside a tap, for outputs (fx-graph-outputs D12)
+        if m.decl.barrier_for_outputs
+            && (m.decl.video_class != Some(VideoClass::PointWise) || p.barrier().is_none() || p.video().is_none() || m.decl.outputs.is_empty())
+        {
+            return refuse("a barrier for outputs on a kind that is no tap with a barrier and outputs");
         }
         if self.get(m.media.family(), &m.id).is_some() {
             return refuse("an id registered twice in its family");

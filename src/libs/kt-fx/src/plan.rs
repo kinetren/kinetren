@@ -111,6 +111,9 @@ impl Lowered {
                     || self.merges[i].is_some()
                     || self.inputs[i].is_some()
                     || self.ins[i].iter().any(Option::is_some)
+                    // a slot whose extra output a wire reads stands as its own op: a run or a window that took it in
+                    // would make its line and no output (fx-graph-outputs D12: a tap kind's output barrier)
+                    || self.before.get(i + 1).is_some_and(|b| b.iter().any(|s| matches!(s, GraphStep::Hold { out, .. } if *out > 0)))
             })
             .collect()
     }

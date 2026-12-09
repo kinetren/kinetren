@@ -189,6 +189,12 @@ impl VhsTape {
                     pair: Some("vhs_tape_sound"),
                     // the deck's sound rows: the picture never reads them
                     foreign_rows: &["audio_out", "linear_tracks", "dolby", "ac_gap", "ac_spacing", "bias", "rec_level_db"],
+                    // the played-back signal's two halves as wires of their own (fx-graph-outputs D4): the luma after
+                    // the playback filter and the chroma after its stage, each through the frame pass alone
+                    outputs: &[
+                        kt_plugin_api::OutputDecl { name_key: "fxout.luma", kind: kt_plugin_api::OutputKind::Picture },
+                        kt_plugin_api::OutputDecl { name_key: "fxout.chroma", kind: kt_plugin_api::OutputKind::Picture },
+                    ],
                     ..Decl::default()
                 },
                 ui: UiDecl {
@@ -434,12 +440,19 @@ fn graph(d: &Deck, g: &GpuCtx, out: &mut Vec<Node>) {
         out.push(at(of_std(sh::S7, st.std), [Slot::Prev, n, n], [0, w, 0, 0, 0, 0, 0, 0], [0.0; 8], w, h));
         out.push(Node::Save(4));
         out.push(at(of_std(sh::S8, st.std), [Slot::Saved(3), Slot::Saved(1), n], [0, w, 0, 0, 0, 0, 0, 0], [u.fcu_n, u.cu_line, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], w, h));
-        out.push(Node::Pass {
-            shader: sh::FIN,
-            inputs: [Slot::Saved(4), Slot::Prev, Slot::Saved(1)],
-            u: [g.w, g.h, w, h, u.m, u.a, u.comb_rows, 0],
-            f: [0.0; 8],
-        });
+        // the chroma kept for the halves' outputs, only when a wire reads one
+        let halves = g.outputs & 3 != 0;
+        if halves {
+            out.push(Node::Save(5));
+        }
+        let fin = |mode: u32| [g.w, g.h, w, h, u.m, u.a, u.comb_rows, mode];
+        out.push(Node::Pass { shader: sh::FIN, inputs: [Slot::Saved(4), Slot::Prev, Slot::Saved(1)], u: fin(0), f: [0.0; 8] });
+        // the luma alone (no colour) and the chroma alone (on a mid grey), through the same frame pass
+        for (k, mode) in [(1u8, 1u32), (2, 2)] {
+            if g.outputs & (1 << (k - 1)) != 0 {
+                out.push(Node::Out { out: k, shader: sh::FIN, inputs: [Slot::Saved(4), Slot::Saved(5), Slot::Saved(1)], u: fin(mode), f: [0.0; 8] });
+            }
+        }
     }
 }
 

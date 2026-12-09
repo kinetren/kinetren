@@ -311,7 +311,9 @@ impl RollingGraph {
             pinned_y: f32,
         }
         let min_gap = 12.0;
-        let (top, bottom) = (g.top() + 7.0, g.bottom() - 7.0);
+        // a graph lower than its two margins keeps them crossed: never clamp over crossed bounds (fx-graph-outputs 4.1's
+        // class walk: `f32::clamp` panics on `top > bottom`)
+        let (top, bottom) = (g.top() + 7.0, (g.bottom() - 7.0).max(g.top() + 7.0));
         let mut pins: Vec<Pin> = self
             .series
             .iter()

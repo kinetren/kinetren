@@ -53,6 +53,13 @@ across branches is fx-graph-dag's rule).
 A node shows its extra outputs as dots on its right edge under the main one, each with its name on hover; a wire from one is
 coloured by its kind (picture, matte, sound). Pull an output to empty space: the picker opens, as from the main output.
 The crossover's form has a band view with the frequencies dragged on the spectrum (the EQ graph's widget).
+Built (4.1, 2026-12-08, `band_graph.rs`): a strip of the bands tinted on the EQ graph's log axis (`hz_to_u`), a line at
+each crossover the bands count shows, at the frequencies the kernel PLAYS (`fx_audio_tone::band_freqs`, shared with
+`set_freqs`: the stored rows may overlap or stand out of order); a line follows the pointer within its row's range and
+stops 5 % short of its neighbour, and with no room it stays (found-defects 940, t4308f), so the bands keep their order; it writes where the number field writes (`eq_graph::write`, the base or the
+selected key). A line is grabbed by the PRESS, not where egui calls it a drag (past its threshold): the first cut missed
+its 6-point grab by that, and the EQ graph's points took the same fix (t4308e, live `node_graph_outputs` step
+"crossover").
 
 ## D6. Format and OTIO
 
@@ -179,4 +186,73 @@ The crossover's form has a band view with the frequencies dragged on the spectru
 - **The registry-wide cycles** (found-defects 938): t1052 and t329 hold every barrier kind to the deleted CPU
   composite's stored frames in the registry's order; the split and join kinds (`kt_plugins_builtin::CHANNEL_ROUTING`)
   are routing and stand out of them, held by t4307b and t4307d.
-- **Not yet**: the rest of D4's picture rows (3.2).
+- **3.2, first part (2026-12-08)**: `edges` gives its map as a matte (the line strength past the threshold,
+  uncoloured, in every channel; its own pass in a matte mode over the barrier's input; t4307e: it is the strength the
+  line output draws in white); `glow` gives its bloom as an opaque picture (the light it adds, truncated as the sum
+  is; the upscaled mip kept by `Save(0)`; t4307f: the picture plus the bloom by an Add merge is the glow within one
+  code value, and a glow of strength 0 with the wire read gives black).
+- **3.2, second part (2026-12-08)**: `vhs_tape` gives the played-back signal's halves, the luma after the playback
+  filter and the chroma after its stage, each through the frame pass in a mode (`u1.w`: 1 the luma with no colour,
+  2 the chroma on a mid grey); the chroma is kept (`Save(5)`) only when a wire reads a half. t4307g: the luma output
+  is grey and is the line output's BT.601 luma within two code values where the line did not clip; the chroma's luma
+  stands near 128.
+- **Not yet, with why**:
+  - `camera_isp`'s stage pictures: the View row does not only pick a stage, it changes the pipeline (a luma or chroma
+    view turns YUV on upstream, `Plan::new`), so a stage as an output is not a signal the line's own run holds. It
+    needs, per wired stage, a `Save` where the line's run passes it and a view pass in the stage's own format, and
+    for the views that change the pipeline a decision (offer only the stages the line's run passes through). A
+    design question of the device, not 3.2's mechanics.
+  - `datamosh`'s vectors: Datamosh is a stream stage (datamosh-codec-path D4): it runs on the CPU in the plan's common
+    code and hands both executors its bytes as the layer's pre-FX frame; outputs exist on barrier graphs and taps
+    only. A vectors output needs the stream stage to hand a second frame (the motion field it already computes), a
+    change of the stream contract.
+  - the vignette's mask: BUILT in D12's form B (the slot stays a fused tap and runs its barrier only while a wire reads
+    the mask; t4307h).
+
+## D12. An output's barrier inside the stored-frame cycles (found-defects 938's class)
+
+The vignette is a positioned tap: it has no barrier graph, and outputs live on barrier graphs. Giving it a barrier
+for its mask puts a NEW barrier kind into t1052's loop ("every registered barrier under a strength") and changes what
+t329 runs for it, and both hold every kind to the deleted CPU composite's frames, stored in the registry's order: a
+new barrier takes the next kind's frame (938). The same holds for any tap kind that gains an output.
+
+**Decision (the orchestrator, 2026-12-08, on spec-engine's N1): B**, built:
+- `Decl::barrier_for_outputs` (kt-plugin-api), refused by the registry on a kind that is not a tap with a barrier and
+  outputs. Such a kind still fuses in point-wise runs (`fuses_in_runs`) and geometry windows: its line is its tap's.
+- The host runs its barrier graph only while a wire reads an output (kt-gpu's barrier arm); a slot whose extra output
+  a wire reads is a cut of the lowered graph (`Lowered::cuts`), so no run or window takes it in and loses the output.
+- The stored-frame cycles leave such kinds (t1052's loop; t329 sees the tap, as always).
+- Its own test holds the barrier's line to the tap's byte for byte and checks the output (t4307h for the vignette's
+  mask: `255·(1 − strength·smoothstep)` within one code value).
+- **The choice is in the key** (spec-engine's check on 947ddc1c): tap or barrier follows only whether a wire reads an
+  output, that is the slot's wiring, and a clip's wiring joins its layer key (`kt-engine` `video.rs`, "the wiring joins
+  the key only when present"): a wire added or removed is another key, so a composite kept in the tap's form is never
+  handed out for the barrier's, nor back.
+- **Byte for byte outside a geometry window, within the class inside it** (spec-engine's F1 on ddbcaaad). Outside a
+  window the barrier's line is the tap's byte for byte (t4307h). Inside one, a wired slot runs as its own pass, so
+  the window it fused into is split in two and the picture is resampled twice where the fused window resampled once.
+  The frame then differs from the unwired chain's, but stays within `FrameTol::BILINEAR` (t4307i: geometry → wired
+  vignette → geometry, both zooms cropping, the frames unequal). The plan owns the split
+  (invariant 7, spec-engine on 8092a75e). The output's hold after the slot cuts behind it; `Lowered::cuts` cuts in
+  front of it. Without that second cut, a point-wise run in front takes the slot in as its tap, and the plan holds a
+  mask that nothing makes (t4307j, red without the line). kt-gpu's barrier arm only carries out what the plan
+  decided.
+  **Not within the class: a picture's own edge inside the frame.** Measured at 64×36: geometry at 0.8 → wired vignette
+  → geometry at 1.15. The shrunk picture's alpha edge is resampled twice, |Δ| up to 109 along a line 1–2 px wide,
+  5.8 % of the pixels above 2. Any barrier between two geometry nodes does the same, and the fusion of geometry
+  series exists to avoid it (R.44). Wiring the mask is what puts the barrier there. The rule that reading an output
+  does not change the picture decides it (the orchestrator, 2026-12-09): found-defects 941, fixed by (b), the mask as a
+  pass of its own beside the uncut window (task 3.3); until then this exception stands.
+- **The rule for every future output on a tap kind**: this form, never a barrier that runs always.
+
+The options weighed:
+- **A. Store its frames.** Not possible as the cycles stand: the frames are the deleted CPU composite's, there is
+  nothing to re-store them from; a GPU frame stored as the reference is a reference of the code under test.
+- **B. The barrier runs only for its outputs** (recommended). A `Decl` flag (`barrier_for_outputs`) says the kind's
+  line is its tap's and its barrier exists for the outputs; the planner runs the barrier only when a wire reads an
+  output, and the stored-frame cycles leave such kinds, as `CHANNEL_ROUTING` leaves the routing ones (938). Its own
+  test holds the barrier's line output to the tap's byte for byte (the same `tap_vignette` text in both) and the
+  mask to `1 − strength·ww` at known points. Nothing stored moves; one flag, one test per kind.
+- **C. Outputs on taps.** A tap writes a second target in the fused pass. The fused pass's register budget and its
+  K× supersampling (an output at K× must be resolved like the line) make it a change of the geometry series, not
+  of outputs.
