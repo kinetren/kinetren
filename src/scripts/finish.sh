@@ -153,6 +153,7 @@ fi
 # real XTest gestures. Without Xvfb it simply skips, breaking nothing;
 # NO_LIVE=1 turns it off explicitly (for example when you run finish.sh in a loop).
 if [ -z "${NO_LIVE:-}" ] && command -v Xvfb > /dev/null; then
+    LIVE_RAN=1
     if stage "live scenarios" ./scripts/live-check.sh; then
         echo "live scenarios: ok"
     else
@@ -165,6 +166,7 @@ if [ -z "${NO_LIVE:-}" ] && command -v Xvfb > /dev/null; then
     fi
 elif [ -z "${NO_LIVE:-}" ]; then
     echo "live scenarios skipped: no Xvfb (sudo apt install xvfb openbox)"
+    LIVE_WHY="no Xvfb"
 fi
 
 # THE CI'S CONTAINER JOBS, HERE TOO (found-defects 850 d; the owner, kkt-26.12.09 K3: "этапы делают тестирование но
@@ -196,6 +198,7 @@ if [ -z "${NO_CONTAINER_TESTS:-}" ] && command -v docker > /dev/null; then
     done
 elif [ -z "${NO_CONTAINER_TESTS:-}" ]; then
     echo "container tests skipped: no docker (the CI's ffmpeg9 and windows jobs are not reproduced here)"
+    CONTAINERS_WHY="no docker"
 fi
 
 clean_targets() {
@@ -224,6 +227,34 @@ echo
 # Price of the check: the stage table, the total and the budget of five minutes (R.68).
 python3 scripts/finish-budget.py --report "$TIMES"
 echo
+
+# THE STATUS OF EVERY JOB, for the master merge to read (found-defects 850; the orchestrator's proposal on 20e39252):
+# one line each, `<job>\t<ok|red|not-run>\t<why>`, in target/finish-status. A job that did not run is `not-run` with its
+# reason (no Xvfb, no docker, no room beside the other sessions' work, asked off), never silently absent
+{
+    printf 'workspace\t%s\t\n' "$([ -n "${WS_FAILED:-}" ] && echo red || echo ok)"
+    if [ -n "${LIVE_RAN:-}" ]; then
+        printf 'live\t%s\t\n' "$([ -n "${LIVE_FAILED:-}" ] && echo red || echo ok)"
+    else
+        printf 'live\tnot-run\t%s\n' "${LIVE_WHY:-asked off (NO_LIVE)}"
+    fi
+    if [ "$REBUILD" = 1 ]; then
+        printf 'rebuild\t%s\t\n' "$([ -n "${REBUILD_FAILED:-}" ] && echo red || echo ok)"
+    else
+        printf 'rebuild\tnot-run\toptional, not asked (--rebuild-check)\n'
+    fi
+    for key in ffmpeg9 windows; do
+        if [ -n "${CONTAINERS_WHY:-}" ] || [ -n "${NO_CONTAINER_TESTS:-}" ]; then
+            printf '%s\tnot-run\t%s\n' "$key" "${CONTAINERS_WHY:-asked off (NO_CONTAINER_TESTS)}"
+        elif [[ " ${NOT_RUN:-} " == *" $key "* ]]; then
+            printf '%s\tnot-run\tno room beside the other sessions'"'"' work\n' "$key"
+        elif { [ "$key" = ffmpeg9 ] && [ -n "${FFMPEG9_FAILED:-}" ]; } || { [ "$key" = windows ] && [ -n "${WINDOWS_FAILED:-}" ]; }; then
+            printf '%s\tred\t\n' "$key"
+        else
+            printf '%s\tok\t\n' "$key"
+        fi
+    done
+} > target/finish-status
 
 # Red is named BY ITS OWN NAME (R.55): one flag stood on three stages,
 # and a fall of the GPU was printed as “live scenarios red” — the report lied
