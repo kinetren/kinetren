@@ -579,7 +579,8 @@ fn chain_ops(
         fx, graph.as_ref(), &input_wh, src_w, src_h, src_scale, out_w, out_h, u, cam3d, t.0, &stops, lead,
     );
     // a register's frame: (size, the alpha fold there)
-    let mut regs: Vec<(u32, u32, bool, bool)> = vec![(0, 0, false, false); graph.as_ref().map_or(0, |g| g.regs)];
+    // the plan's count: an output made beside its window holds the window's input in one more (fx-graph-outputs D12)
+    let mut regs: Vec<(u32, u32, bool, bool)> = vec![(0, 0, false, false); plan.regs];
     let s = src_scale.max(1);
     let in_logical = (src_w / s, src_h / s);
     // the chain position the next plan op starts at (mask points are emitted at positions)

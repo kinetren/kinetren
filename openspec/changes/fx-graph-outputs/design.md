@@ -228,21 +228,30 @@ new barrier takes the next kind's frame (938). The same holds for any tap kind t
   output, that is the slot's wiring, and a clip's wiring joins its layer key (`kt-engine` `video.rs`, "the wiring joins
   the key only when present"): a wire added or removed is another key, so a composite kept in the tap's form is never
   handed out for the barrier's, nor back.
-- **Byte for byte outside a geometry window, within the class inside it** (spec-engine's F1 on ddbcaaad). Outside a
-  window the barrier's line is the tap's byte for byte (t4307h). Inside one, a wired slot runs as its own pass, so
-  the window it fused into is split in two and the picture is resampled twice where the fused window resampled once.
-  The frame then differs from the unwired chain's, but stays within `FrameTol::BILINEAR` (t4307i: geometry → wired
-  vignette → geometry, both zooms cropping, the frames unequal). The plan owns the split
-  (invariant 7, spec-engine on 8092a75e). The output's hold after the slot cuts behind it; `Lowered::cuts` cuts in
-  front of it. Without that second cut, a point-wise run in front takes the slot in as its tap, and the plan holds a
-  mask that nothing makes (t4307j, red without the line). kt-gpu's barrier arm only carries out what the plan
-  decided.
-  **Not within the class: a picture's own edge inside the frame.** Measured at 64×36: geometry at 0.8 → wired vignette
-  → geometry at 1.15. The shrunk picture's alpha edge is resampled twice, |Δ| up to 109 along a line 1–2 px wide,
-  5.8 % of the pixels above 2. Any barrier between two geometry nodes does the same, and the fusion of geometry
-  series exists to avoid it (R.44). Wiring the mask is what puts the barrier there. The rule that reading an output
-  does not change the picture decides it (the orchestrator, 2026-12-09): found-defects 941, fixed by (b), the mask as a
-  pass of its own beside the uncut window (task 3.3); until then this exception stands.
+- **Reading an output changes nothing in the picture** (the orchestrator, 2026-12-09, on found-defects 941; fix (b),
+  task 3.3). Outside a geometry window the barrier's line is the tap's byte for byte (t4307h). Inside one, the
+  first form cut the window round the wired slot, so the picture was resampled twice. Inside the frame that stayed
+  within `FrameTol::BILINEAR`. A shrunk picture's own edge in the frame moved: at 64×36, geometry 0.8 → wired
+  vignette → geometry 1.15, |Δ| up to 109 along the 1–2 px alpha edge, 5.8 % of the pixels above 2.
+  Now the plan makes the output BESIDE the window (`plan::outputs_beside`):
+  - The window and the point-wise run stay the unwired chain's.
+  - A side program in front of the window makes the output. It holds the window's input in one more register
+    (`ChainPlan::regs`), then runs the cut plan's own ops from the window's start through the slot's barrier.
+  - The outputs are held, and the input is loaded back.
+  - So the output is the cut form's byte for byte, counted in the coordinates the slot counts in (spec-engine's note
+    on 2fe7a384). The picture is the unwired chain's byte for byte, both zooms cropping and the edge scene alike
+    (t4307i, red on the cut form). The mask stands where the vignette darkens: with no geometry after it, the bare
+    picture times the mask is the vignetted one (t4307i).
+  - The plan decides; kt-gpu runs the ops (invariant 7, t4307j: the program behind a geometry node and behind a
+    point-wise run).
+  - Taken only where exact: one such slot in the chain, every op at 1×, a register to spare under `MAX_HELD`, and the
+    cut plan's ops up to the window the same as the whole plan's. Elsewhere the cut form stands. That is a chain at
+    a decode step or K× supersampling, or two such slots, and there the edge case of 941 remains.
+  - `Lowered::cuts` keeps its line for the cut form: without it a point-wise run in front takes the slot in, and
+    the plan holds an output nothing makes.
+  - Class walk: every other picture output belongs to a barrier kind (greenscreen, edges, glow, the tape, the
+    channel splits), which never fuses into a window, so reading it cuts nothing. The sound outputs leave the line's
+    bytes as they were (`process_split`, t4306).
 - **The rule for every future output on a tap kind**: this form, never a barrier that runs always.
 
 The options weighed:

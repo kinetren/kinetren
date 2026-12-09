@@ -256,6 +256,9 @@ pub struct ChainPlan {
     /// Each slot's further picture inputs (`Lowered::ins`, D11): the executor binds them as `Slot::In(k)` of the
     /// slot's barrier. Empty for a line.
     pub ins: Vec<PicIns>,
+    /// The registers the ops use: the lowering's, and one more where an output is made beside its window
+    /// (`outputs_beside`).
+    pub regs: usize,
 }
 
 /// The END of the WINDOW of a geo run started at geo effect `i`: geo steps (no more than
@@ -686,6 +689,99 @@ pub fn plan_graph_in(
     stops: &[usize],
     lead: Option<LeadCtx>,
 ) -> ChainPlan {
+    let plan = |g: Option<&Lowered>| plan_graph_cut(fx, g, input_wh, in_w, in_h, in_scale, out_w, out_h, u, cam3d, burst_index, stops, lead);
+    let cut = plan(graph);
+    match graph {
+        Some(g) if in_scale <= 1 => outputs_beside(fx, g, cut, |g2| plan(Some(g2))),
+        _ => cut,
+    }
+}
+
+/// A slot whose barrier exists for its outputs (`Decl::barrier_for_outputs`, fx-graph-outputs D12): its line is its tap's.
+fn barrier_for_outputs(f: &FxInstance) -> bool {
+    matches!(f, FxInstance::Plugin(s) if s.manifest().decl.barrier_for_outputs)
+}
+
+/// The chain position a slot op starts at.
+fn op_start(o: &PlanOp) -> Option<usize> {
+    match o {
+        PlanOp::Run { i, .. } | PlanOp::PointRun { i, .. } => Some(*i),
+        PlanOp::Barrier { idx, .. } => Some(*idx),
+        _ => None,
+    }
+}
+
+/// An output made beside its window (fx-graph-outputs D12's fix (b), found-defects 941): reading the output of a slot
+/// whose barrier exists for its outputs must not change the picture. The cut plan stands that slot as its own op and
+/// splits the geometry window or the point-wise run it fused into, so the picture is resampled twice. Here the window
+/// stays whole, as with nothing read, and the output is made by a side program in front of it: the window's input
+/// held, the cut plan's own ops from the window's start through the slot's barrier (so the output is the cut plan's
+/// byte for byte, in the coordinates the slot counts in), its outputs held, the input loaded back. Taken only where it
+/// is exact: one such slot, every op at 1x and the cut plan's ops up to the window the same as the whole plan's;
+/// otherwise the cut plan stands (found-defects 941 names what that costs).
+fn outputs_beside(fx: &[FxInstance], g: &Lowered, mut cut: ChainPlan, plan: impl Fn(&Lowered) -> ChainPlan) -> ChainPlan {
+    let read_out = |b: &Vec<GraphStep>| b.iter().any(|s| matches!(s, GraphStep::Hold { out, .. } if *out > 0));
+    let mut slots = (0..fx.len()).filter(|&k| barrier_for_outputs(&fx[k]) && g.before.get(k + 1).is_some_and(read_out));
+    let (Some(k), None) = (slots.next(), slots.next()) else { return cut };
+    if g.regs + 1 > kt_model::fx_graph::MAX_HELD {
+        return cut;
+    }
+    let at_1x = |p: &ChainPlan| p.ops.iter().all(|o| !matches!(o, PlanOp::Barrier { res_scale, .. } | PlanOp::PointRun { res_scale, .. } if *res_scale != 1));
+    let mut whole = g.clone();
+    whole.before[k + 1].retain(|s| !matches!(s, GraphStep::Hold { out, .. } if *out > 0));
+    let fused = plan(&whole);
+    if !at_1x(&cut) || !at_1x(&fused) {
+        return cut;
+    }
+    // the window that takes the slot in, and where the cut plan starts it
+    let Some(c) = fused.ops.iter().position(|o| matches!(o, PlanOp::Run { i, j, .. } | PlanOp::PointRun { i, j, .. } if *i <= k && k < *j)) else {
+        return cut;
+    };
+    let i = op_start(&fused.ops[c]).unwrap_or(k);
+    let a = cut.ops.iter().position(|o| op_start(o) == Some(i));
+    let b = cut.ops.iter().position(|o| matches!(o, PlanOp::Barrier { idx, .. } if *idx == k));
+    let (Some(a), Some(b)) = (a, b) else { return cut };
+    if a != c || b < a || !cut.ops[a..b].iter().all(|o| op_start(o).is_some()) {
+        return cut;
+    }
+    // the outputs the slot's op gives: the holds right after it
+    let outs: Vec<(usize, u8)> = cut.ops[b + 1..]
+        .iter()
+        .take_while(|o| matches!(o, PlanOp::Hold { .. } | PlanOp::Load { .. }))
+        .filter_map(|o| match o {
+            PlanOp::Hold { reg, out, .. } if *out > 0 => Some((*reg, *out)),
+            _ => None,
+        })
+        .collect();
+    let input = g.regs;
+    let side: Vec<PlanOp> = cut.ops.drain(a..=b).collect();
+    let mut ops = fused.ops;
+    let window = ops.split_off(c);
+    ops.push(PlanOp::Hold { reg: input, at: i, out: 0 });
+    ops.extend(side);
+    ops.extend(outs.into_iter().map(|(reg, out)| PlanOp::Hold { reg, at: i, out }));
+    ops.push(PlanOp::Load { reg: input, at: i });
+    ops.extend(window);
+    ChainPlan { ops, ins: fused.ins, regs: g.regs + 1 }
+}
+
+/// `plan_graph_in` with every graph position a stop, the outputs made where their slots stand.
+#[allow(clippy::too_many_arguments)]
+fn plan_graph_cut(
+    fx: &[FxInstance],
+    graph: Option<&Lowered>,
+    input_wh: &[(u32, u32)],
+    in_w: u32,
+    in_h: u32,
+    in_scale: u32,
+    out_w: u32,
+    out_h: u32,
+    u: f64,
+    cam3d: Option<Cam3d>,
+    burst_index: i64,
+    stops: &[usize],
+    lead: Option<LeadCtx>,
+) -> ChainPlan {
     let (mow, moh) = (out_w.max(2), out_h.max(2));
     let s = in_scale.max(1);
     debug_assert!(
@@ -759,7 +855,7 @@ pub fn plan_graph_in(
                 RawKind::Input { k, at } => ops.push(PlanOp::Input { k, at }),
             }
         }
-        return ChainPlan { ops, ins: graph.map(|g| g.ins.clone()).unwrap_or_default() };
+        return ChainPlan { ops, ins: graph.map(|g| g.ins.clone()).unwrap_or_default(), regs: graph.map_or(0, |g| g.regs) };
     }
     let mut ops = Vec::with_capacity(raw.len());
     let (mut w, mut h) = (in_w, in_h);
@@ -847,7 +943,7 @@ pub fn plan_graph_in(
             }
         }
     }
-    ChainPlan { ops, ins: graph.map(|g| g.ins.clone()).unwrap_or_default() }
+    ChainPlan { ops, ins: graph.map(|g| g.ins.clone()).unwrap_or_default(), regs: graph.map_or(0, |g| g.regs) }
 }
 
 fn graph_op(st: &GraphStep, at: usize) -> PlanOp {

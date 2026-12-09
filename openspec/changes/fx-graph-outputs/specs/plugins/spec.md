@@ -110,14 +110,14 @@ Why: D4's row "a channel join puts them back" — processing one channel apart n
 - **THEN** with the mask read, the vignette's line is its tap's line byte for byte and the mask is `255·(1 − strength·smoothstep)` within one code value; with nothing read the slot is the fused tap it always was, and the stored-frame cycles leave the kind
 - **TEST** t4307h (`src/libs/kt-engine/tests/fx_graph_render.rs`)
 
-#### Scenario: A wired tap inside a geometry window
-- **WHEN** a vignette between two geometry nodes has its mask read, and both zooms crop
-- **THEN** the frame differs from the unwired chain's (the window is split in two) and stays within `FrameTol::BILINEAR` of it
+#### Scenario: Reading a tap's output inside a geometry window changes nothing
+- **WHEN** a vignette between two geometry nodes has its mask read by a merge at mix 0, with both zooms cropping or with the shrunk picture's edge in the frame
+- **THEN** the frame is the unwired chain's byte for byte, and the mask stands where the vignette darkens
 - **TEST** t4307i (`src/libs/kt-engine/tests/fx_graph_render.rs`)
 
-#### Scenario: The plan cuts round a read output
-- **WHEN** a vignette whose mask is read stands after a geometry node, or after a point-wise run
-- **THEN** the plan stands it as its own op with no window or run around it, and holds its mask right after it; with nothing read it fuses as before
+#### Scenario: The plan makes a read output beside its window
+- **WHEN** a vignette whose mask is read stands after a geometry node, or in a point-wise run
+- **THEN** the window or the run is the unwired chain's, and a side program in front of it holds its input, runs the slot as its own op, holds the mask and loads the input back
 - **TEST** t4307j (`src/libs/kt-fx/tests/graph_outputs.rs`)
 
 #### Scenario: A Y/Cb/Cr split joined back
