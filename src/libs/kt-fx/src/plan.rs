@@ -711,6 +711,26 @@ fn op_start(o: &PlanOp) -> Option<usize> {
     }
 }
 
+/// Two ops the same by value: a geometry run by its slots, its kind of execution and the frame it makes.
+fn same_op(a: &PlanOp, b: &PlanOp) -> bool {
+    let made = |e: &GeomExec| match e {
+        GeomExec::Fused(p) => Some((p.out_w, p.out_h)),
+        GeomExec::Legacy => None,
+    };
+    match (a, b) {
+        (PlanOp::Run { i, j, exec }, PlanOp::Run { i: i2, j: j2, exec: e2 }) => (i, j) == (i2, j2) && made(exec) == made(e2),
+        (PlanOp::Barrier { idx, res_scale }, PlanOp::Barrier { idx: i2, res_scale: r2 }) => (idx, res_scale) == (i2, r2),
+        (PlanOp::PointRun { i, j, res_scale }, PlanOp::PointRun { i: i2, j: j2, res_scale: r2 }) => (i, j, res_scale) == (i2, j2, r2),
+        (PlanOp::Snapshot, PlanOp::Snapshot) => true,
+        (PlanOp::Mix { idx }, PlanOp::Mix { idx: i2 }) => idx == i2,
+        (PlanOp::Hold { reg, at, out }, PlanOp::Hold { reg: r2, at: a2, out: o2 }) => (reg, at, out) == (r2, a2, o2),
+        (PlanOp::Load { reg, at }, PlanOp::Load { reg: r2, at: a2 }) => (reg, at) == (r2, a2),
+        (PlanOp::Merge { idx, fg, matte }, PlanOp::Merge { idx: i2, fg: f2, matte: m2 }) => (idx, fg, matte) == (i2, f2, m2),
+        (PlanOp::Input { k, at }, PlanOp::Input { k: k2, at: a2 }) => (k, at) == (k2, a2),
+        _ => false,
+    }
+}
+
 /// An output made beside its window (fx-graph-outputs D12's fix (b), found-defects 941): reading the output of a slot
 /// whose barrier exists for its outputs must not change the picture. The cut plan stands that slot as its own op and
 /// splits the geometry window or the point-wise run it fused into, so the picture is resampled twice. Here the window
@@ -741,7 +761,7 @@ fn outputs_beside(fx: &[FxInstance], g: &Lowered, mut cut: ChainPlan, plan: impl
     let a = cut.ops.iter().position(|o| op_start(o) == Some(i));
     let b = cut.ops.iter().position(|o| matches!(o, PlanOp::Barrier { idx, .. } if *idx == k));
     let (Some(a), Some(b)) = (a, b) else { return cut };
-    if a != c || b < a || !cut.ops[a..b].iter().all(|o| op_start(o).is_some()) {
+    if a != c || b < a || !cut.ops[a..b].iter().all(|o| op_start(o).is_some()) || !cut.ops[..a].iter().zip(&fused.ops[..c]).all(|(x, y)| same_op(x, y)) {
         return cut;
     }
     // the outputs the slot's op gives: the holds right after it
