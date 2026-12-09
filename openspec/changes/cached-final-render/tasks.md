@@ -13,11 +13,18 @@
 ## 1. Names
 
 - [x] 1.1 (change-free branch `adopt-sources`, 2026-11-25) `adopt_sources` in every offline cache (D1); t4138 (red today: two exports of two projects with one media id and Posterize before Datamosh in one process); row 1068 closed; commit alone
-- [ ] 1.2 `Plugin::{reads_time, reads_progress}`, the `false` answers; `picture_key`, `shape`; t3335, t4139; `cargo test -p kt-plugin-api -p kt-engine` and the plugin crates; commit
+- [x] 1.2 `Plugin::{reads_time, reads_progress}`, the `false` answers; `picture_key`, `shape`; t3335, t4139; `cargo test -p kt-plugin-api -p kt-engine` and the plugin crates; commit
+      (review F1–F3: `reads_progress` removed — no kernel is given the progress; the tick per layer and per mix; transitions answer `false`; the matte joins when it exists)
 
 ## 2. The file
 
-- [ ] 2.1 `kt-ffmpeg/src/nal.rs`, `gop.rs` (SEI, `GopWriter`, hash); t4140; `Muxer::set_gops`, forced IDR per encoder, `open_encoder` taken out, `avc3`/`hev1`
+- [x] 2.1 `kt-ffmpeg/src/nal.rs`, `gop.rs` (SEI, `GopWriter`, hash); t4140; `Muxer::set_gops`, forced IDR per encoder, `open_encoder` taken out, `avc3`/`hev1`
+      (done: `Muxer::open_gops(cfg, GopPlan)` in place of `set_gops` — the plan's longest GOP is the encoder's `gop_size`, so
+      it must be known at the open; an I picture at each planned start, `forced-idr`/`forced_idr` per encoder, libx264
+      `sc_threshold=0`, libx265 `scenecut=0:open-gop=0`, `AV_CODEC_FLAG_CLOSED_GOP`; the drain hands video packets to the
+      `GopWriter`, a GOP that cannot be indexed is written as given and names itself in `OpenReport.gops_off`; `avc3`/`hev1`
+      in MP4/MOV; the muxer's half checked on libx264 by `tests/gop_mux.rs`. `open_encoder` taken out moves to 3.1, its
+      first user: the reopen after a copied GOP)
 - [ ] 2.2 `gop_plan` (kt-engine `cached_render.rs`), the fingerprint; t3322, t3323, t3325, t3326, t3324
 - [ ] 2.3 `Tenant::Render`, `renders/`; the reader of a table and of SEIs; the strip; t3870, t4141; commit
 

@@ -187,3 +187,183 @@ fn put_plan(h: &mut Xxh3, plan: &FramePlan<'_>) {
         }
     }
 }
+
+/// The PICTURE key of a frame (cached-final-render D2): what its kernels are given, with no place in it. A shot that
+/// moved, or an event whose tail was trimmed, keeps it at its new place; [`moment_key`] (the preview's, the disk tier's)
+/// holds the place and stays as it is. `None` unless every leaf is named and its name outlives the process
+/// ([`FramePlan::durable`]).
+///
+/// Not hashed: the timeline tick, the event's start, length and `source_in`, `fx_hash`, a reel's or a track stage's
+/// revision and inner tick — what they decide reaches the kernels through the fields that are hashed (the source's own
+/// time, the resolved chain, the sub-plan). The tick is hashed only for a layer whose chain reads time, the progress
+/// only for one whose chain reads progress ([`chain_reads`]).
+pub fn picture_key(plan: &FramePlan<'_>) -> Option<u64> {
+    if !plan.durable() {
+        return None;
+    }
+    let mut h = Xxh3::new();
+    put_picture(&mut h, plan);
+    Some(h.digest())
+}
+
+/// Whether a chain reads the timeline position and the event's progress. The position: each slot's plugin says so
+/// (`Plugin::reads_time`; one not installed is read as yes). The progress reaches no plugin's kernel (review F1): of the
+/// core slots `CamMotion` reads it, and a slot nothing can run is read as reading both.
+pub fn chain_reads(fx: &[kt_model::FxInstance]) -> (bool, bool) {
+    use kt_model::FxInstance as F;
+    fx.iter().fold((false, false), |(t, u), f| match f {
+        F::Plugin(p) => (t || p.plugin().is_none_or(|pl| pl.reads_time()), u),
+        F::CamMotion { .. } => (t, true),
+        F::LayerMix { .. } | F::Geometry { .. } | F::Merge { .. } => (t, u),
+        F::Missing(_) => (true, true),
+    })
+}
+
+fn put_picture(h: &mut Xxh3, plan: &FramePlan<'_>) {
+    h.update(&plan.out_w.to_le_bytes());
+    h.update(&plan.out_h.to_le_bytes());
+    for layer in &plan.layers {
+        match layer {
+            PlanLayer::One { src, alpha_k, scale_alpha, fade } => {
+                h.update(&[1u8, *scale_alpha as u8]);
+                h.update(&alpha_k.to_le_bytes());
+                match fade {
+                    None => h.update(&[0u8]),
+                    Some(f) => {
+                        h.update(&[1u8, f.incoming as u8]);
+                        h.update(&f.k.to_le_bytes());
+                        put_mix(h, &f.mix);
+                        put_mix_time(h, &f.mix, plan);
+                    }
+                }
+                put_src_picture(h, src, plan);
+            }
+            PlanLayer::Dissolve { a, b, k, alpha_k, mix } => {
+                h.update(&[2u8]);
+                h.update(&k.to_le_bytes());
+                h.update(&alpha_k.to_le_bytes());
+                put_mix(h, mix);
+                put_mix_time(h, mix, plan);
+                put_src_picture(h, a, plan);
+                put_src_picture(h, b, plan);
+            }
+        }
+    }
+}
+
+fn put_src_picture(h: &mut Xxh3, s: &LayerSrc<'_>, plan: &FramePlan<'_>) {
+    // the frame by its name and the source's own time: not the media id, a number of this project
+    h.update(&s.leaf.key.to_le_bytes());
+    h.update(&s.cache_idx.to_le_bytes());
+    match &s.blend {
+        None => h.update(&[0u8]),
+        Some(b) => {
+            h.update(&[1u8]);
+            h.update(&b.leaf.key.to_le_bytes());
+            h.update(&b.cache_idx.to_le_bytes());
+            h.update(&b.k.to_le_bytes());
+        }
+    }
+    // the chain as its kernels get it: the values the curves gave at this frame
+    put_debug(h, &&*s.fx);
+    if !s.fx_in.is_empty() {
+        put_debug(h, &s.fx_in);
+    }
+    for (slot, r) in &s.reads {
+        h.update(&(*slot as u64).to_le_bytes());
+        put_src_picture(h, r, plan);
+    }
+    if !s.masks.is_empty() {
+        put_debug(h, &s.masks);
+    }
+    h.update(&s.src_scale.to_le_bytes());
+    put_cam3d(h, &s.cam3d);
+    put_lead(h, &s.lead);
+    h.update(&[s.blend_mode as u8]);
+    let (time, progress) = chain_reads(&s.fx);
+    if time {
+        h.update(b"t");
+        h.update(&plan.t.0.to_le_bytes());
+    }
+    if progress {
+        h.update(b"u");
+        h.update(&s.u.to_bits().to_le_bytes());
+    }
+    if let LayerInput::Nest(n) = &s.input {
+        // the sub-plan as its kernels get it: not its address, revision or inner tick
+        h.update(&[2u8, n.blend as u8]);
+        h.update(&n.nest_scale.to_le_bytes());
+        put_picture(h, &n.plan);
+    }
+}
+
+/// The tick, where the transition's plugin reads time (review F2): none of ours does, their kernels are given no tick.
+fn put_mix_time(h: &mut Xxh3, m: &TransMix, plan: &FramePlan<'_>) {
+    let reads = crate::transitions::plugin_id(m.mode).is_some_and(|id| {
+        kt_model::plugin_slot::registry().get(kt_plugin_api::Family::Transition, id).is_none_or(|p| p.reads_time())
+    });
+    if reads {
+        h.update(b"t");
+        h.update(&plan.t.0.to_le_bytes());
+    }
+}
+
+/// The SHAPE of a frame (cached-final-render D4): what its layers are — their roles, sources, reels, the plugin ids of
+/// their chains, the wiring, which transition runs — and not the values. A cached render starts a GOP wherever the
+/// shape differs from the frame before: at a cut, an effect added, a transition's start or end.
+pub fn shape(plan: &FramePlan<'_>) -> u64 {
+    let mut h = Xxh3::new();
+    put_shape(&mut h, plan);
+    h.digest()
+}
+
+fn put_shape(h: &mut Xxh3, plan: &FramePlan<'_>) {
+    for layer in &plan.layers {
+        match layer {
+            PlanLayer::One { src, fade, .. } => {
+                h.update(&[1u8]);
+                if let Some(f) = fade {
+                    h.update(&[1u8, f.incoming as u8]);
+                    put_mix_kind(h, &f.mix);
+                }
+                put_src_shape(h, src);
+            }
+            PlanLayer::Dissolve { a, b, mix, .. } => {
+                h.update(&[2u8]);
+                put_mix_kind(h, mix);
+                put_src_shape(h, a);
+                put_src_shape(h, b);
+            }
+        }
+    }
+}
+
+/// A transition by its kind, not its numbers.
+fn put_mix_kind(h: &mut Xxh3, m: &TransMix) {
+    match crate::transitions::plugin_id(m.mode) {
+        Some(id) => h.update(id.as_bytes()),
+        None => h.update(&m.mode.to_le_bytes()),
+    }
+    h.update(&[0u8]);
+}
+
+fn put_src_shape(h: &mut Xxh3, s: &LayerSrc<'_>) {
+    h.update(&s.source.0.to_le_bytes());
+    for f in s.fx.iter() {
+        h.update(f.tag().as_bytes());
+        h.update(&[0u8]);
+    }
+    if !s.fx_in.is_empty() {
+        put_debug(h, &s.fx_in);
+    }
+    for (slot, r) in &s.reads {
+        h.update(&(*slot as u64).to_le_bytes());
+        put_src_shape(h, r);
+    }
+    h.update(&[s.blend_mode as u8, s.blend.is_some() as u8]);
+    if let LayerInput::Nest(n) = &s.input {
+        h.update(&[2u8]);
+        h.update(&n.seq.0.to_le_bytes());
+        put_shape(h, &n.plan);
+    }
+}
