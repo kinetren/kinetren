@@ -67,3 +67,15 @@ P1 is closed.
 - The 27 `LayerSrc` literals have the new field, and `cargo check --workspace --all-targets` is clean.
 
 Verdict: **merge-ok once P2's number is in D4**, sent separately. Nothing else is open.
+
+## Re-review: d93c963d (P2)
+
+Verdict: **merge-ok.** P2 is in D4: 1060 frames named in 3.7 ms, against a 41.24 s export (0.01 %), release, on the
+showcase. The plan costs keys, not pictures. `kt-cli export --cached` is the start of 4.2, and what is left of it is
+recorded in tasks.
+
+One sentence for D4, not blocking. The `cached_plan` span covers `gop_plan`'s loop only. `plan_for` first builds its
+own renderer, adopts the sources and runs `follow_wands`, all outside the span. On a project with a wand seed,
+`follow_wands` can take seconds when the paths are not laid yet. Either put the span round the whole of `plan_for`,
+or write both numbers: the loop, and `plan_for` as a whole. The 0.01 % then holds for what a person waits before
+the first frame.
