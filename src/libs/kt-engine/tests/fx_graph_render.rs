@@ -837,6 +837,36 @@ fn t4307h_a_vignette_s_mask_is_an_output_beside_its_tap() {
     assert!(dark > 0, "scene guard: the vignette darkens nothing");
 }
 
+/// t4307i (fx-graph-outputs D12): a positional vignette between two geometry nodes, its mask wired, is cut out of the
+/// geometry window its tap fused into (`Lowered::cuts`), so the frame is the unwired chain's within the class
+/// (`FrameTol::BILINEAR`), not byte for byte: two resamples stand where the fused window had one. The mask is read by a
+/// merge at mix 0, which leaves the picture as it was; the same wiring at mix 1 shows the output runs.
+#[test]
+fn t4307i_a_wired_vignette_cut_out_of_a_geometry_window_stays_in_its_class() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let t = Tick(0);
+    let vignette = || FxInstance::plugin("vignette").expect("vignette");
+    let line = || vec![duotone(), FxInstance::geometry_at(0.05, -0.04, 1.3), vignette(), FxInstance::geometry_zoom(1.15)];
+    let plain = compose(&project(vec![clip(1, 0, line(), vec![], BlendMode::Normal)]), t);
+    let wired = |mix: f64| {
+        let fx = [line(), vec![merge(BlendMode::Normal, mix)]].concat();
+        let mut w = vec![SlotInputs::default(); 4];
+        w.push(merged(FxIn::Slot(3), FxIn::Out(2, 1)));
+        compose(&project(vec![clip(1, 0, fx, w, BlendMode::Normal)]), t)
+    };
+    let cut = wired(0.0);
+    kt_gpu::assert_frames_close(&plain, &cut, W, H, kt_gpu::FrameTol::BILINEAR, "t4307i the wired vignette's frame");
+    assert!(cut != plain, "scene guard: the wired vignette is the fused window's byte for byte, nothing was cut");
+    let unvignetted = compose(
+        &project(vec![clip(1, 0, vec![duotone(), FxInstance::geometry_at(0.05, -0.04, 1.3), FxInstance::geometry_zoom(1.15)], vec![], BlendMode::Normal)]),
+        t,
+    );
+    assert!(unvignetted != plain, "scene guard: the vignette changes nothing");
+    assert!(wired(1.0) != plain, "scene guard: the mask read at mix 1 is the picture, its output did not run");
+}
+
 /// t4307b (fx-graph-outputs D4, D11): a channel split's outputs joined back by a channel join — red into its main
 /// input, green, blue and alpha into its further ones — compose the same frame as the chain without them, byte for
 /// byte; an opaque picture joins back without its alpha wire; a channel left out of the join changes the frame.

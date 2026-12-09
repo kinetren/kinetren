@@ -228,6 +228,16 @@ new barrier takes the next kind's frame (938). The same holds for any tap kind t
   output, that is the slot's wiring, and a clip's wiring joins its layer key (`kt-engine` `video.rs`, "the wiring joins
   the key only when present"): a wire added or removed is another key, so a composite kept in the tap's form is never
   handed out for the barrier's, nor back.
+- **Byte for byte outside a geometry window, within the class inside it** (spec-engine's F1 on ddbcaaad). Outside a
+  window the barrier's line is the tap's byte for byte (t4307h). Inside one, a wired slot runs as its own pass, so
+  the window it fused into is split in two and the picture is resampled twice where the fused window resampled once.
+  The frame then differs from the unwired chain's, but stays within `FrameTol::BILINEAR` (t4307i: geometry → wired
+  vignette → geometry, both zooms cropping, the frames unequal). kt-gpu's barrier arm is what splits the window:
+  t4307i stays the same with the `Lowered::cuts` line taken out.
+  **Not within the class: a picture's own edge inside the frame.** Measured at 64×36: geometry at 0.8 → wired vignette
+  → geometry at 1.15. The shrunk picture's alpha edge is resampled twice, |Δ| up to 109 along a line 1–2 px wide,
+  5.8 % of the pixels above 2. Any barrier between two geometry nodes does the same, and the fusion of geometry
+  series exists to avoid it (R.44). Wiring the mask is what puts the barrier there.
 - **The rule for every future output on a tap kind**: this form, never a barrier that runs always.
 
 The options weighed:
