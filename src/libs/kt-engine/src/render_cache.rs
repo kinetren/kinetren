@@ -740,7 +740,7 @@ fn put_rows(h: &mut Xxh3, plan: &FramePlan<'_>) {
         for (_, r) in &s.reads {
             src(h, r);
         }
-        if let LayerInput::Nest(n) = &s.input {
+        if let LayerInput::Nest(n) = s.input.base() {
             put_rows(h, &n.plan);
         }
     }
@@ -857,7 +857,7 @@ fn plugins_of<'p>(plan: &'p FramePlan<'_>, out: &mut BTreeSet<(u8, &'p str)>, dr
         for (_, r) in &s.reads {
             src(r, out, drew);
         }
-        if let LayerInput::Nest(n) = &s.input {
+        if let LayerInput::Nest(n) = s.input.base() {
             plugins_of(&n.plan, out, drew);
         }
     }

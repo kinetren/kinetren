@@ -126,7 +126,14 @@ fn put_src(h: &mut Xxh3, s: &LayerSrc<'_>) {
     put_cam3d(h, &s.cam3d);
     put_lead(h, &s.lead);
     h.update(&[s.blend_mode as u8]);
-    match &s.input {
+    // the extra outputs a wire reads (fx-graph-outputs D14): which, and what each is
+    for e in s.input.outputs() {
+        h.update(&[3u8, e.out]);
+        h.update(&e.key.to_le_bytes());
+        h.update(&e.w.to_le_bytes());
+        h.update(&e.h.to_le_bytes());
+    }
+    match s.input.base() {
         // named by its leaf: neither its presence nor its size says more
         LayerInput::Frame(_) | LayerInput::Held(_) if s.leaf.key != 0 => h.update(&[1u8]),
         LayerInput::Frame(None) => h.update(&[0u8]),
@@ -154,6 +161,7 @@ fn put_src(h: &mut Xxh3, s: &LayerSrc<'_>) {
             h.update(&n.inner_t.0.to_le_bytes());
             put_plan(h, &n.plan);
         }
+        LayerInput::Outputs(..) => {}
     }
 }
 
