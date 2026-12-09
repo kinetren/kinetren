@@ -57,3 +57,18 @@ I would take (b). A bound of 0 on a shared stand is the kind of check that goes 
   beside it. Its render thread has to produce sound in real time against the neighbours' load. found-defects 1185
   (t3826 under load) is the same class. If t4537 goes red under load, the cause to look for is the neighbours, not the
   lowered pool.
+
+## Re-review: 0749df79
+
+Verdict: **merge-ok.** M1 and M2 are closed. One sentence is asked for below; it does not block.
+
+- M1: the "lowered CPU" column now measures what the background really ran. On the heavy showcase, A, B and C were
+  each re-measured three times. C ran 460–770 ms over about 20 s, and its most active runs skipped 27 and 43 frames;
+  B ran 0 ms and still skipped 48–57. So V-skipped does not move with the background, and not tightening the signs
+  rests on this measurement now. D5 also states the rule for the next time: a play where the background ran
+  measurably and V-skipped moved with it is a defect of the signs. The FFmpeg frame threads that a lowered job starts
+  are counted elsewhere, and D5 says so.
+- M2: D4 now describes the scenario as written. V-skipped is held by D5's measurement, not by the live step.
+- One sentence for D5: B did one job in play with 0 ms of lowered CPU. Name that job's lane and the thread it ran on.
+  If it finished within one 10 ms tick, the 0 is true. If it ran on a thread outside `sched-low-*`/`copy-make` (a
+  pump's own thread), the column did not see it, and B's argument weakens. C's argument stands either way.
