@@ -13,6 +13,9 @@ use kt_media::muxer::gop::{FrameId, GopPlan};
 use kt_media::muxer::nal::Codec;
 use kt_time::Tick;
 
+/// A plan's GOPs as (first frame, frames), and every frame's id.
+pub type Planned = (Vec<(u32, u32)>, Vec<FrameId>);
+
 /// The GOPs of `frames` frames from `first`, a frame `step` ticks apart (D4): (first frame, frames) each, and every
 /// frame's id ([`FrameId::NONE`] for one with no picture key: its GOP is never copied). `None` — cancelled between
 /// two frames.
@@ -27,7 +30,7 @@ pub fn gop_plan(
     keyint: u32,
     made: &Made,
     cancel: &dyn Fn() -> bool,
-) -> Option<(Vec<(u32, u32)>, Vec<FrameId>)> {
+) -> Option<Planned> {
     let mut span = kt_time::trace::span(kt_time::trace::Ev::Job);
     span.aux(kt_time::trace::job::CACHED_PLAN).a(frames as u64);
     let keyint = keyint.max(1);

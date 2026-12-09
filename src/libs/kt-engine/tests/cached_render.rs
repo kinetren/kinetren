@@ -413,9 +413,10 @@ fn t4139_a_shot_that_moved_keeps_its_key() {
         let t = SEC + f * FRAME;
         assert_ne!(key(&va, &ca, t - trim), key(&vb, &cb, t), "frame {f} under grain kept its key");
     }
-    // the shape is the same at the same frames, and differs at a cut
-    assert_eq!(shape(&va.probe_plan(&ca, Tick(0), Q)), shape(&vb.probe_plan(&cb, Tick(0), Q)));
-    assert_ne!(shape(&vb.probe_plan(&cb, Tick(0), Q)), shape(&vb.probe_plan(&cb, Tick(SEC), Q)), "a cut changes the shape");
+    // the shape holds inside a shot and changes at a cut, of the same source and plugins too
+    let sh = |t: i64| shape(&vb.probe_plan(&cb, Tick(t), Q));
+    assert_eq!(sh(0), sh(10 * FRAME), "inside a shot");
+    assert_ne!(sh(2 * SEC - FRAME), sh(2 * SEC), "a cut changes the shape");
 
     // the same bytes at the new place
     let Some(exec) = gpu() else { return };
@@ -457,7 +458,7 @@ fn edit_of(cuts: &[(i64, f64)]) -> Project {
     for (i, (len, warmth)) in cuts.iter().enumerate() {
         let mut c = ev(i as u64 + 1, 0, at, *len, 1);
         c.source_in = Tick(i as i64 * 2 * SEC);
-        c.fx = vec![plugin("color_grade", &[("temperature", *warmth)])];
+        c.fx = vec![plugin("color_grade", &[("brightness", *warmth)])];
         p.clips.push(c);
         at += len;
     }

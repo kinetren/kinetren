@@ -836,11 +836,12 @@ impl Muxer {
         // the encoder's parameter sets, for an IDR that carries none of its own (D5 step 2)
         // the fingerprint (D3): what decides the bitstream as the encoder opened, then the caller's lines
         let fingerprint = plan.as_ref().map(|p| {
+            use crate::format::FingerprintName;
             let (profile, level) = unsafe { ((*venc).profile, (*venc).level) };
             let v = unsafe { (api.avcodec_version)() };
             let facts = [
                 ("container", form.container.av_name().to_string()),
-                ("codec", format!("{:?}", form.video)),
+                ("codec", form.video.fingerprint_name().to_string()),
                 ("encoder", enc_name.to_string()),
                 ("avcodec", format!("{}.{}", v >> 16, (v >> 8) & 0xff)),
                 ("profile", profile.to_string()),
@@ -848,15 +849,15 @@ impl Muxer {
                 ("pix_fmt", input_pix.name().to_string()),
                 ("size", format!("{width}x{height}")),
                 ("rate", format!("{}/{}", cfg.frame_rate.num, cfg.frame_rate.den)),
-                ("rate_mode", format!("{rate:?}")),
+                ("rate_mode", rate.fingerprint_name().to_string()),
                 ("rate_value", if rate == RateMode::Quality { cfg.quality.to_string() } else { bps.to_string() }),
-                ("max_bitrate", format!("{:?}", form.max_bitrate)),
+                ("max_bitrate", form.max_bitrate.map_or("none".to_string(), |b| b.to_string())),
                 ("keyint_tenths", form.keyint_tenths.to_string()),
                 ("b_frames", form.b_frames.to_string()),
-                ("speed", format!("{:?}", form.speed)),
-                ("depth", format!("{:?}", form.depth)),
-                ("matrix", format!("{:?}", colour.0)),
-                ("range", format!("{:?}", colour.1)),
+                ("speed", form.speed.fingerprint_name().to_string()),
+                ("depth", form.depth.fingerprint_name().to_string()),
+                ("matrix", colour.0.fingerprint_name().to_string()),
+                ("range", colour.1.fingerprint_name().to_string()),
             ];
             crate::gop::fingerprint_text(&facts) + &p.fingerprint
         });

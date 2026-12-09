@@ -308,8 +308,8 @@ fn put_mix_time(h: &mut Xxh3, m: &TransMix, plan: &FramePlan<'_>) {
     }
 }
 
-/// The SHAPE of a frame (cached-final-render D4): what its layers are — their roles, sources, reels, the plugin ids of
-/// their chains, the wiring, which transition runs — and not the values. A cached render starts a GOP wherever the
+/// The SHAPE of a frame (cached-final-render D4): what its layers are — their roles, sources and events, reels, the
+/// plugin ids of their chains, the wiring, which transition runs — and not the values a frame's curves give. A cached render starts a GOP wherever the
 /// shape differs from the frame before: at a cut, an effect added, a transition's start or end.
 pub fn shape(plan: &FramePlan<'_>) -> u64 {
     let mut h = Xxh3::new();
@@ -349,6 +349,9 @@ fn put_mix_kind(h: &mut Xxh3, m: &TransMix) {
 
 fn put_src_shape(h: &mut Xxh3, s: &LayerSrc<'_>) {
     h.update(&s.source.0.to_le_bytes());
+    // the event the layer is of: a cut between two events of one source and one chain is a cut (`fx_hash` names the
+    // event by its place and chain, the same on every frame of it)
+    h.update(&s.fx_hash.to_le_bytes());
     for f in s.fx.iter() {
         h.update(f.tag().as_bytes());
         h.update(&[0u8]);
