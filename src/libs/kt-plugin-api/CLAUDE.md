@@ -127,3 +127,7 @@ keyed by `(Family, id)`. Depends on kt-time and serde ONLY (libm only as t4181's
 - **A kernel that runs a compute shader names it** (pipeline-prewarm D6): `Plugin::compute_shaders`
   (Datamosh), `Kind::with_shader` for a generator drawn by `shader_frame` — the same constant the frame
   passes. An unnamed shader compiles inside the job that first needs it; t2123 runs every generator kind.
+- **`Plugin::reads_time` / `reads_progress` answer `false` only where no kernel reads the position** (`TapCtx`,
+  `GpuCtx` or a barrier's `burst_index`; the progress reaches no kernel today) — cached-final-render D2. A wrong `false`
+  brings a stale frame back into a cached render; t3335 cooks every `false` plugin at three ticks over its passport's
+  corners. A plugin that starts reading time drops its `false`.

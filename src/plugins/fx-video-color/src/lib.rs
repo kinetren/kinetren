@@ -65,6 +65,13 @@ impl Default for Posterize {
 }
 
 impl Plugin for Posterize {
+    // a picture of its parameters only: no kernel reads the position or the progress (cached-final-render D2, t3335)
+    fn reads_time(&self) -> bool {
+        false
+    }
+    fn reads_progress(&self) -> bool {
+        false
+    }
     fn manifest(&self) -> &Manifest {
         &self.m
     }
@@ -132,6 +139,13 @@ impl Default for ColorGrade {
 }
 
 impl Plugin for ColorGrade {
+    // a picture of its parameters only: no kernel reads the position or the progress (cached-final-render D2, t3335)
+    fn reads_time(&self) -> bool {
+        false
+    }
+    fn reads_progress(&self) -> bool {
+        false
+    }
     fn manifest(&self) -> &Manifest {
         &self.m
     }
@@ -193,6 +207,13 @@ impl Default for Duotone {
 }
 
 impl Plugin for Duotone {
+    // a picture of its parameters only: no kernel reads the position or the progress (cached-final-render D2, t3335)
+    fn reads_time(&self) -> bool {
+        false
+    }
+    fn reads_progress(&self) -> bool {
+        false
+    }
     fn manifest(&self) -> &Manifest {
         &self.m
     }
@@ -265,6 +286,13 @@ impl Default for Vignette {
 }
 
 impl Plugin for Vignette {
+    // a picture of its parameters only: no kernel reads the position or the progress (cached-final-render D2, t3335)
+    fn reads_time(&self) -> bool {
+        false
+    }
+    fn reads_progress(&self) -> bool {
+        false
+    }
     fn manifest(&self) -> &Manifest {
         &self.m
     }
@@ -500,6 +528,13 @@ impl Default for Greenscreen {
 }
 
 impl Plugin for Greenscreen {
+    // a picture of its parameters only: no kernel reads the position or the progress (cached-final-render D2, t3335)
+    fn reads_time(&self) -> bool {
+        false
+    }
+    fn reads_progress(&self) -> bool {
+        false
+    }
     fn manifest(&self) -> &Manifest {
         &self.m
     }
@@ -628,6 +663,13 @@ impl Default for MatteView {
 }
 
 impl Plugin for MatteView {
+    // a picture of its parameters only: no kernel reads the position or the progress (cached-final-render D2, t3335)
+    fn reads_time(&self) -> bool {
+        false
+    }
+    fn reads_progress(&self) -> bool {
+        false
+    }
     fn manifest(&self) -> &Manifest {
         &self.m
     }
@@ -717,6 +759,13 @@ impl Default for Channels {
 }
 
 impl Plugin for Channels {
+    // a picture of its parameters only: no kernel reads the position or the progress (cached-final-render D2, t3335)
+    fn reads_time(&self) -> bool {
+        false
+    }
+    fn reads_progress(&self) -> bool {
+        false
+    }
     fn manifest(&self) -> &Manifest {
         &self.m
     }
@@ -795,6 +844,13 @@ impl Default for ChannelsMerge {
 }
 
 impl Plugin for ChannelsMerge {
+    // a picture of its parameters only: no kernel reads the position or the progress (cached-final-render D2, t3335)
+    fn reads_time(&self) -> bool {
+        false
+    }
+    fn reads_progress(&self) -> bool {
+        false
+    }
     fn manifest(&self) -> &Manifest {
         &self.m
     }
