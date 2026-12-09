@@ -11245,7 +11245,9 @@ pub enum HintKind {
 /// Write a hint to the frame accumulator where `&mut self` is not available
 /// (inside the ui closures of panels). It does NOT create a pop-up (item 14 of round 8).
 pub fn hint_into(out: &mut Option<String>, r: egui::Response, text: &str) -> egui::Response {
-    if r.hovered() {
+    // a disabled control is never `hovered()` in egui, and its hint is the one that says why it is greyed (rule 33,
+    // wand-follow D8.4): under the pointer it gives its hint too
+    if r.hovered() || (!r.enabled() && r.contains_pointer()) {
         *out = Some(text.to_string());
     }
     r

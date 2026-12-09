@@ -764,11 +764,16 @@ impl kt_media::MediaSource for GoneDisc {
 /// Test t4625 (wand-follow D2, D5): a wand's seed is keyed where it is put; its row in the Geometry node says the region
 /// is tracked and, once laid, where the seed is lost, in the error style; a click there moves the cursor to that frame;
 /// back on the key's frame the paused picture shows the seed's path; unticking the switch is one step and leaves every
-/// seed at its keys.
+/// seed at its keys. A track's wand has no switch and its row says why (D8.2); a composition instance's wand, which the
+/// pass skips until 2.4, shows its switch greyed with the reason (D8.4, spec-features' B1 on 3.1).
 /// - **PATH** right click on the picture → "Mask" → "Magic wand" → click the red disc → a seed with its ring → the
 ///   effects window's Geometry node → "Masks" → the wand's row: "Track its region" ticked, "Lost at 00:00:…" in red
 ///   where the disc goes → click it → the cursor stands on that frame → back on the seed's frame the picture shows its
-///   path, a thin line with a dot on the key → untick "Track its region" → the seeds stand where they were put
+///   path, a thin line with a dot on the key → untick "Track its region" → the seeds stand where they were put → the
+///   track window → Masks: the track's wand row has no "Track its region"; hover it → the status line says a track's
+///   masks stand still and to make the wand on the event or a composition instance → collapse the event into a
+///   composition and make a wand on its instance → its "Track its region" is greyed; hover it → the status line says a
+///   composition's instance is not tracked yet
 #[test]
 fn t4625_the_wand_row_tracks_and_says_where_it_is_lost() {
     if crate::layout_tests::no_device() {
@@ -850,4 +855,64 @@ fn t4625_the_wand_row_tracks_and_says_where_it_is_lost() {
     let MaskShape::Wand { seeds, .. } = picture(&h, clip)[0].shape.clone() else { unreachable!() };
     assert!(seeds.iter().all(|s| !s.follow), "the switch did not stop following: {seeds:?}");
     assert_eq!(h.state().model.undo_depth(), depth + 1, "the switch is one step");
+
+    // a track's wand (wand-follow D8.2): no switch, and its row says its masks stand still and where to track
+    let wand = picture(&h, clip)[0].clone();
+    h.state_mut().fx_editors.clear();
+    let tid = h.state().model.project().track_at(kt_model::LaneKind::Video, c.lane).unwrap().id;
+    let still = Mask { auto: Vec::new(), ..wand.clone() };
+    assert!(h.state_mut().apply(Command::SetTrackMasks { id: tid, masks: vec![still] }), "the track took no wand");
+    h.state_mut().open_track_window(tid);
+    for _ in 0..6 {
+        h.step();
+    }
+    let r = h.get_by_label(crate::i18n::tr(crate::i18n::k::masks::RECT)).rect();
+    wheel_down(&mut h, r.center() - egui::vec2(0.0, 120.0));
+    assert!(h.query_by_label(follow).is_none(), "a track's wand offers \"{follow}\"");
+    let fill = crate::widgets::field_probe::rect_of("masks.row.0.fill").expect("the track's wand row");
+    h.hover_at(egui::pos2(fill.right() + 12.0, fill.center().y));
+    h.step();
+    h.step();
+    let said = &h.state().status_line_shown.0;
+    assert_eq!(said, crate::i18n::tr(crate::i18n::k::masks::FOLLOW_TRACK_STILL), "the track's wand row does not say it stands still");
+    h.state_mut().track_win = None;
+    h.step();
+
+    // a composition's instance (D8.4, until 2.4 follows its composed output): its switch is greyed, with its reason
+    h.state_mut().selected.clear();
+    h.state_mut().selected.insert(clip);
+    h.state_mut().collapse_selection();
+    h.step();
+    let inst = {
+        let p = h.state().model.project();
+        p.clips.iter().find(|e| matches!(p.source(e.media), Some(kt_model::Source::Seq(_)))).map(|e| e.id).expect("the collapse made no instance")
+    };
+    let mut masks = h.state().model.clip(inst).unwrap().masks.clone();
+    let mut keyed = wand.clone();
+    if let MaskShape::Wand { seeds, .. } = &mut keyed.shape {
+        seeds.iter_mut().for_each(|s| s.follow = true);
+    }
+    masks.picture = vec![keyed];
+    assert!(h.state_mut().apply(Command::SetMasks { id: inst, masks }), "the instance took no wand");
+    let deadline = kt_time::test_deadline();
+    while h.state().player.wand_follow().mask_state((inst, None, wand.id)).and_then(|s| s.unfollowed).is_none() {
+        h.step();
+        assert!(std::time::Instant::now() < deadline, "the pass never said the instance's wand is not followed");
+    }
+    h.state_mut().open_fx_editor(inst);
+    if let Some(ed) = h.state_mut().fx_editors.first_mut() {
+        ed.selected.insert(inst, crate::widgets::ChainSel::Lead);
+    }
+    for _ in 0..4 {
+        h.step();
+    }
+    let r = h.get_by_label(crate::i18n::tr(crate::i18n::k::masks::MODE_SUBTRACT)).rect();
+    wheel_down(&mut h, r.center() - egui::vec2(0.0, 120.0));
+    let sw = crate::widgets::field_probe::rect_of("masks.row.0.follow").expect("the instance's wand row has its switch");
+    let n = h.get_by_label(follow);
+    assert!(egui_kittest::kittest::NodeT::accesskit_node(&n).is_disabled(), "the instance's switch is not greyed");
+    h.hover_at(sw.center());
+    h.step();
+    h.step();
+    assert_eq!(h.state().status_line_shown.0, crate::i18n::tr(crate::i18n::k::masks::FOLLOW_OFF_COMPOSITION), "the greyed switch does not say why");
 }
