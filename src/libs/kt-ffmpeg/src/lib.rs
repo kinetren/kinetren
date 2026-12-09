@@ -966,6 +966,26 @@ pub fn availability() -> format::Availability {
 }
 
 /// Read back what a written file holds (t2802): our own libav reader, never an external binary.
+/// One GOP of a file, read whole for a copy (cached-final-render D7).
+pub fn read_gop(path: &str, key_pts: i64) -> Result<Option<gop::CopiedGop>, FfError> {
+    match init().map_err(FfError::NotFound)? {
+        (Backend::V6(api), _) => v6::read_gop(api, path, key_pts),
+        (Backend::V7(api), _) => v7::read_gop(api, path, key_pts),
+        (Backend::V8(api), _) => v8::read_gop(api, path, key_pts),
+        (Backend::V9(api), _) => v9::read_gop(api, path, key_pts),
+    }
+}
+
+/// A cached render's index from a file's own SEIs (cached-final-render D6).
+pub fn read_gops(path: &str) -> Result<gop::FileGops, FfError> {
+    match init().map_err(FfError::NotFound)? {
+        (Backend::V6(api), _) => v6::read_gops(api, path),
+        (Backend::V7(api), _) => v7::read_gops(api, path),
+        (Backend::V8(api), _) => v8::read_gops(api, path),
+        (Backend::V9(api), _) => v9::read_gops(api, path),
+    }
+}
+
 pub fn probe_output(path: &str) -> Result<format::OutputProbe, FfError> {
     match init().map_err(FfError::NotFound)? {
         (Backend::V6(api), _) => v6::probe_output(api, path),
@@ -1091,6 +1111,16 @@ impl Muxer {
             Backend::V7(api) => v7::Muxer::open_with(api, cfg, Some(plan)).map(Muxer::V7),
             Backend::V8(api) => v8::Muxer::open_with(api, cfg, Some(plan)).map(Muxer::V8),
             Backend::V9(api) => v9::Muxer::open_with(api, cfg, Some(plan)).map(Muxer::V9),
+        }
+    }
+
+    /// A GOP of an earlier file into this cached render at frame `first` (cached-final-render D7).
+    pub fn copy_gop(&mut self, gop: &gop::CopiedGop, first: u32) -> Result<(), FfError> {
+        match self {
+            Muxer::V6(m) => m.copy_gop(gop, first),
+            Muxer::V7(m) => m.copy_gop(gop, first),
+            Muxer::V8(m) => m.copy_gop(gop, first),
+            Muxer::V9(m) => m.copy_gop(gop, first),
         }
     }
 

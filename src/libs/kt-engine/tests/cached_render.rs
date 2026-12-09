@@ -698,3 +698,36 @@ fn t3326_mp4_keeps_parameter_sets_in_the_stream() {
     assert!(ran >= 1);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Test t3329 (cached-final-render D7): a partial or foreign match is rendered. One earlier file matches all but one
+/// frame of a GOP, another matches wholly with another bitrate: neither GOP is copied, and the reasons are a partial GOP
+/// and the bitrate's line. A whole match of the same fingerprint is copied, and neighbouring copies of one file merge.
+#[test]
+fn t3329_a_partial_or_foreign_match_is_rendered() {
+    use kt_engine::cached_render::{Candidate, Refusal, Span, reuse};
+    use kt_media::muxer::gop::{FrameId, GopIndex, fingerprint_text};
+    let id = |i: u64| FrameId { picture: 1000 + i, salt: 9 };
+    let ids: Vec<FrameId> = (0..20).map(id).collect();
+    let gops = vec![(0u32, 10u32), (10, 10)];
+    let text = |rate: &str| fingerprint_text(&[("codec", "h264".to_string()), ("rate_value", rate.to_string()), ("cached", "1".to_string())]);
+    let ours = text("8000");
+    let gop = |first: u32, ids: Vec<FrameId>| (first as i64, GopIndex { first, ids, hash: 1, fingerprint: None });
+    // all but one frame of the first GOP
+    let mut almost = ids[..10].to_vec();
+    almost[4] = id(999);
+    let partial = Candidate { path: "a.mkv".into(), fingerprint: ours.clone(), gops: vec![gop(0, almost)] };
+    let foreign = Candidate { path: "b.mkv".into(), fingerprint: text("12000"), gops: vec![gop(0, ids[..10].to_vec()), gop(10, ids[10..].to_vec())] };
+    let (spans, why) = reuse(&gops, &ids, &ours, &[partial.clone(), foreign.clone()]);
+    assert_eq!(spans, vec![Span::Render(0..20)], "neither GOP is copied");
+    assert_eq!(why, vec![(0, Refusal::PartialGop), (1, Refusal::Other("rate_value".into(), "8000".into(), "12000".into()))]);
+    // the same file at our bitrate: both GOPs copied, as one span
+    let whole = Candidate { fingerprint: ours.clone(), ..foreign.clone() };
+    let (spans, why) = reuse(&gops, &ids, &ours, &[partial, whole]);
+    assert_eq!(spans, vec![Span::Copy { file: 1, their_first: 0, frames: 0..20 }]);
+    assert_eq!(why, vec![(0, Refusal::PartialGop)]);
+    // a frame with no picture key never matches
+    let mut unnamed = ids.clone();
+    unnamed[12] = FrameId::NONE;
+    let (spans, _) = reuse(&gops, &unnamed, &ours, &[Candidate { fingerprint: ours.clone(), ..foreign }]);
+    assert_eq!(spans, vec![Span::Copy { file: 0, their_first: 0, frames: 0..10 }, Span::Render(10..20)]);
+}
