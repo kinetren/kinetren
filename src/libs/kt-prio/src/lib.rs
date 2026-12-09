@@ -121,14 +121,6 @@ mod tests {
         #[cfg(target_os = "linux")]
         assert_eq!(linux::nice_of(current_tid()), Ok(before));
     }
-}
-
-/// Test t4177 (deadline-thread-priority D2, D3; runs on the Windows CI runner): another thread of this process, named by
-/// its thread id as the sound callback's is, gets `TIME_CRITICAL` through a real handle, read back (cpal's own call passed
-/// the id as a handle and left the callback at normal priority); the asking thread itself is untouched.
-#[cfg(all(test, windows))]
-mod windows_tests {
-    use super::*;
 
     /// t4532b (background-during-play D2): a lowered pool's worker is lowered as a background thread AND put in the idle
     /// I/O class, read back from the system; the test's own thread is untouched.
@@ -151,6 +143,15 @@ mod windows_tests {
         assert_eq!(io >> 13, 3, "the pool worker's I/O class is not idle: {io}");
         assert_eq!(linux::nice_of(current_tid()), Ok(before));
     }
+}
+
+/// Test t4177 (deadline-thread-priority D2, D3; runs on the Windows CI runner): another thread of this process, named by
+/// its thread id as the sound callback's is, gets `TIME_CRITICAL` through a real handle, read back (cpal's own call passed
+/// the id as a handle and left the callback at normal priority); the asking thread itself is untouched.
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+
 
     #[test]
     fn t4177_the_device_thread_is_time_critical_read_back() {
