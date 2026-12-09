@@ -176,8 +176,9 @@ frame.
 
 Tests (3.2b):
 - t4307m: a synthetic pan by (+4, −2) pels through Datamosh at default settings. Every inter block's vector reads
-  (+4, −2) (128+4, 128−2) with B = 0, and intra blocks have B = 255. A block under `mv_scale` 16 is clamped and has
-  B = 128. With the vectors unwired no compute pass runs and the line's bytes are the same.
+  (+4, −2) (128+4, 128−2) with B = 0, and intra blocks have B = 255. A second scene pans by (+8, 0) under `mv_scale` 16 with the history at the layer's size: 8 · 16 = 128 layer pels,
+  past 127, so its inter blocks are clamped to 127 and have B = 128 (spec-engine on 240de1b6: (+4, −2) × 16 is
+  (64, −32), inside the range). With the vectors unwired no compute pass runs and the line's bytes are the same.
 - t4307n: wired into a Merge at mix 0, the frame is the unwired chain's byte for byte.
 
 Settled with spec-engine (review db861a5b): (a) 8 bits with the clamp flagged in B; (b) `preheld` in `Lowered` and
