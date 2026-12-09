@@ -65,38 +65,30 @@ fn t4305_an_output_nobody_reads_costs_nothing() {
     assert_eq!(stripped, before, "reading the matte changed the plan beyond its hold");
 }
 
-/// Test t4307j (fx-graph-outputs D12; the plan owns the cut, invariant 7): a vignette between two geometry nodes fuses
-/// into their window while nothing reads its mask; with the mask read the plan stands it as its own op, the window
-/// split before and after it, and holds the mask right after it. kt-gpu's barrier arm only carries out what the plan
-/// decided.
+/// Test t4307j (fx-graph-outputs D12's fix (b), found-defects 941; the plan decides, invariant 7): a read output of a
+/// slot whose barrier exists for its outputs is made BESIDE the window that slot fuses into. The window stays the one
+/// of the unwired chain, and a side program in front of it makes the output: the window's input held, the cut plan's
+/// ops through the slot's barrier, the output held, the input loaded back. Holds behind a geometry node and behind a
+/// point-wise run.
 #[test]
-fn t4307j_the_plan_cuts_a_window_round_a_read_output() {
+fn t4307j_a_read_output_is_made_beside_its_window() {
     kt_plugins_builtin::install();
     let vignette = || FxInstance::plugin("vignette").unwrap();
     let merge = || FxInstance::Merge { mode: MergeMode::Blend(BlendMode::Normal), mix: 0.0 };
-    let line = vec![FxInstance::geometry_at(0.05, -0.04, 1.3), vignette(), FxInstance::geometry_zoom(1.15), merge()];
-    let plain = vec![SlotInputs::default(); 4];
-    let mut wired = plain.clone();
-    wired[3] = SlotInputs { main: FxIn::Slot(2), second: Some(FxIn::Out(1, 1)), matte: None, ..Default::default() };
-    let before = ops(&line, &plain);
-    let after = ops(&line, &wired);
-    // a window `geo{i}..{j}` (half-open) that takes slot 1 in
-    let takes_in = |o: &String| {
-        o.strip_prefix("geo").and_then(|r| r.split_once("..")).is_some_and(|(i, j)| i.parse::<usize>().unwrap() <= 1 && j.parse::<usize>().unwrap() > 1)
+    // the vignette is slot 1, the merge the last slot reading the slot before it and the mask
+    let case = |line: Vec<FxInstance>| {
+        let n = line.len();
+        let plain = vec![SlotInputs::default(); n];
+        let mut wired = plain.clone();
+        wired[n - 1] = SlotInputs { main: FxIn::Slot((n - 2) as _), second: Some(FxIn::Out(1, 1)), matte: None, ..Default::default() };
+        (ops(&line, &plain), ops(&line, &wired))
     };
-    assert!(before.iter().any(takes_in), "scene guard: the vignette did not fuse into the geometry window: {before:?}");
-    assert!(!after.iter().any(takes_in), "a window took the wired vignette in: {after:?}");
-    let at = after.iter().position(|o| o.starts_with("bar1@")).expect("the wired vignette stands as its own op");
-    assert!(after[at + 1..].iter().take_while(|o| o.starts_with("hold")).any(|o| o.ends_with(":1")), "the mask is not held right after the vignette: {after:?}");
-    // a point-wise run before it: the hold after the vignette cuts only AFTER it, so the plan cuts before it too
-    // (`Lowered::cuts`), or the run takes the vignette in as its tap and its mask is never made
-    let line = vec![FxInstance::plugin("duotone").unwrap(), vignette(), merge()];
-    let plain = vec![SlotInputs::default(); 3];
-    let mut wired = plain.clone();
-    wired[2] = SlotInputs { main: FxIn::Slot(1), second: Some(FxIn::Out(1, 1)), matte: None, ..Default::default() };
-    let before = ops(&line, &plain);
-    assert!(before.iter().any(|o| o.starts_with("run0..")), "scene guard: no point-wise run: {before:?}");
-    let after = ops(&line, &wired);
-    let at = after.iter().position(|o| o.starts_with("bar1@")).unwrap_or_else(|| panic!("a run took the wired vignette in: {after:?}"));
-    assert!(after[at + 1..].iter().take_while(|o| o.starts_with("hold")).any(|o| o.ends_with(":1")), "the mask is not held right after the vignette: {after:?}");
+    // behind a geometry node: the window geo0..3 takes the vignette in, wired or not
+    let (before, after) = case(vec![FxInstance::geometry_at(0.05, -0.04, 1.3), vignette(), FxInstance::geometry_zoom(1.15), merge()]);
+    assert_eq!(before, ["geo0..3"], "scene guard: the vignette does not fuse into the geometry window");
+    assert_eq!(after, ["hold1", "geo0..1", "bar1@1", "hold0:1", "load1", "geo0..3", "merge3<0"], "the mask beside the window");
+    // behind a point-wise run: the run keeps the vignette's tap, the side program runs the duotone and the vignette alone
+    let (before, after) = case(vec![FxInstance::plugin("duotone").unwrap(), vignette(), merge()]);
+    assert_eq!(before, ["run0..2@1"], "scene guard: no point-wise run");
+    assert_eq!(after, ["hold1", "bar0@1", "bar1@1", "hold0:1", "load1", "run0..2@1", "merge2<0"], "the mask beside the run");
 }

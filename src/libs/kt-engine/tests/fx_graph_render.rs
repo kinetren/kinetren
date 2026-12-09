@@ -837,34 +837,60 @@ fn t4307h_a_vignette_s_mask_is_an_output_beside_its_tap() {
     assert!(dark > 0, "scene guard: the vignette darkens nothing");
 }
 
-/// t4307i (fx-graph-outputs D12): a positional vignette between two geometry nodes, its mask wired, is cut out of the
-/// geometry window its tap fused into (`Lowered::cuts`), so the frame is the unwired chain's within the class
-/// (`FrameTol::BILINEAR`), not byte for byte: two resamples stand where the fused window had one. The mask is read by a
-/// merge at mix 0, which leaves the picture as it was; the same wiring at mix 1 shows the output runs.
+/// t4307i (fx-graph-outputs D12's fix (b), found-defects 941): reading the mask of a vignette between two geometry
+/// nodes changes nothing in the picture. The mask is read by a merge at mix 0, which leaves the picture as it was, and
+/// the frame is the unwired chain's byte for byte: the geometry window is not cut, and the mask is made beside it.
+/// Holds when both zooms crop, and when the shrunk picture's own edge stands in the frame (where a cut window moved
+/// it by up to 109). The mask stands where the vignette darkens: with no geometry after it, the picture without the
+/// vignette times the mask is the picture with it.
 #[test]
-fn t4307i_a_wired_vignette_cut_out_of_a_geometry_window_stays_in_its_class() {
+fn t4307i_reading_a_vignette_s_mask_inside_a_geometry_window_changes_nothing() {
     if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
         return;
     }
     let t = Tick(0);
     let vignette = || FxInstance::plugin("vignette").expect("vignette");
-    let line = || vec![duotone(), FxInstance::geometry_at(0.05, -0.04, 1.3), vignette(), FxInstance::geometry_zoom(1.15)];
-    let plain = compose(&project(vec![clip(1, 0, line(), vec![], BlendMode::Normal)]), t);
-    let wired = |mix: f64| {
-        let fx = [line(), vec![merge(BlendMode::Normal, mix)]].concat();
-        let mut w = vec![SlotInputs::default(); 4];
-        w.push(merged(FxIn::Slot(3), FxIn::Out(2, 1)));
-        compose(&project(vec![clip(1, 0, fx, w, BlendMode::Normal)]), t)
-    };
-    let cut = wired(0.0);
-    kt_gpu::assert_frames_close(&plain, &cut, W, H, kt_gpu::FrameTol::BILINEAR, "t4307i the wired vignette's frame");
-    assert!(cut != plain, "scene guard: the wired vignette is the fused window's byte for byte, nothing was cut");
-    let unvignetted = compose(
-        &project(vec![clip(1, 0, vec![duotone(), FxInstance::geometry_at(0.05, -0.04, 1.3), FxInstance::geometry_zoom(1.15)], vec![], BlendMode::Normal)]),
-        t,
-    );
-    assert!(unvignetted != plain, "scene guard: the vignette changes nothing");
-    assert!(wired(1.0) != plain, "scene guard: the mask read at mix 1 is the picture, its output did not run");
+    for (first, second) in [(1.3, 1.15), (0.8, 1.15)] {
+        let line = || vec![duotone(), FxInstance::geometry_at(0.05, -0.04, first), vignette(), FxInstance::geometry_zoom(second)];
+        let plain = compose(&project(vec![clip(1, 0, line(), vec![], BlendMode::Normal)]), t);
+        let wired = |mix: f64| {
+            let fx = [line(), vec![merge(BlendMode::Normal, mix)]].concat();
+            let mut w = vec![SlotInputs::default(); 4];
+            w.push(merged(FxIn::Slot(3), FxIn::Out(2, 1)));
+            compose(&project(vec![clip(1, 0, fx, w, BlendMode::Normal)]), t)
+        };
+        let read = wired(0.0);
+        let worst = plain.iter().zip(&read).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
+        assert_eq!(worst, 0, "zooms {first}, {second}: reading the mask moved the picture by up to {worst}");
+        let unvignetted = compose(
+            &project(vec![clip(1, 0, vec![duotone(), FxInstance::geometry_at(0.05, -0.04, first), FxInstance::geometry_zoom(second)], vec![], BlendMode::Normal)]),
+            t,
+        );
+        assert!(unvignetted != plain, "scene guard: the vignette changes nothing");
+        assert!(wired(1.0) != plain, "scene guard: the mask read at mix 1 is the picture, its output did not run");
+        // the mask stands where the vignette darkens: with no geometry after it, the picture without the vignette
+        // times the mask is the picture with it
+        let at_slot = |vig: bool, read: bool| {
+            let mut fx = vec![duotone(), FxInstance::geometry_at(0.05, -0.04, first)];
+            fx.extend(vig.then(vignette));
+            let mut w = Vec::new();
+            if read {
+                // a channel join reads the mask as its green, as t4307h does
+                fx.push(FxInstance::plugin("channels_merge").expect("channels_merge"));
+                w = vec![SlotInputs::default(); 3];
+                w.push(SlotInputs { main: FxIn::Slot(2), second: Some(FxIn::Out(2, 1)), ..Default::default() });
+            }
+            compose(&project(vec![clip(1, 0, fx, w, BlendMode::Normal)]), t)
+        };
+        let (dark, bare, mask) = (at_slot(true, false), at_slot(false, false), at_slot(true, true));
+        let mut seen = 0;
+        for ((d, b), m) in dark.chunks(4).zip(bare.chunks(4)).zip(mask.chunks(4)).filter(|((_, b), _)| b[3] == 255) {
+            let want = (b[0] as f32 * m[1] as f32 / 255.0).round() as u8;
+            assert!(d[0].abs_diff(want) <= 2, "zoom {first}: the vignette darkens {} → {} where the mask says {}", b[0], d[0], m[1]);
+            seen += usize::from(m[1] < 250);
+        }
+        assert!(seen > 0, "scene guard: the mask darkens nothing at zoom {first}");
+    }
 }
 
 /// t4307b (fx-graph-outputs D4, D11): a channel split's outputs joined back by a channel join — red into its main
