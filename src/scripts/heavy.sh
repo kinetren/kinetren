@@ -38,21 +38,69 @@ fi
 # sessions' own processes and the system's Docker (the review's defaults)
 total_kb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
 total_g=$((total_kb / 1024 / 1024))
+# a virtual machine whose host takes memory back (virtio_balloon): MemTotal is what is left now, and it may shrink under
+# a run already started, which no slice can bound (found-defects 849: 16.6 GB ballooned away on 2026-12-09). Said, so
+# a red under a small machine is read as the host's, not the code's
+balloon_kb=$(awk '/^Balloon:/ {print $2}' /proc/meminfo)
+if [ "${balloon_kb:-0}" -gt $((1024 * 1024)) ] && [ -z "${KT_HEAVY_INSIDE:-}" ]; then
+    echo "heavy.sh: the host's balloon holds $((balloon_kb / 1024 / 1024)) GB of this machine; ${total_g} GB are left, the ceilings follow them" >&2
+fi
 heavy_g="${KT_HEAVY_MAX_G:-$((total_g > 16 ? total_g - 10 : total_g / 2))}"
-session_max="${KT_SESSION_MAX:-14G}"
-session_g="${session_max%G}"
+# a session never above the whole slice: under a balloon the slice may be smaller than the session's default
+session_g="${KT_SESSION_MAX:-14G}"
+session_g="${session_g%G}"
+[ "$session_g" -gt "$heavy_g" ] && session_g="$heavy_g"
+session_max="${session_g}G"
+# what is free now, against the session's bound: a smaller machine than assumed is said at once, before the run
+avail_g=$(( $(awk '/^MemAvailable:/ {print $2}' /proc/meminfo) / 1024 / 1024 ))
+if [ "$avail_g" -lt "$session_g" ] && [ -z "${KT_HEAVY_INSIDE:-}" ]; then
+    echo "heavy.sh: only ${avail_g} GB are free now, under the session's ${session_g} GB: the run may be killed for memory" >&2
+fi
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$((session_g * 2 / 3 > 1 ? session_g * 2 / 3 : 1))}"
 export NEXTEST_TEST_THREADS="${NEXTEST_TEST_THREADS:-$CARGO_BUILD_JOBS}"
 has_systemd() {
     command -v systemd-run > /dev/null && systemctl --user show-environment > /dev/null 2>&1
 }
 
+if [ "$1" = "--container-size" ]; then
+    # the bound a container stage asks for: the session's, and never more than the slice can give up (2 GB stay)
+    c=$((heavy_g > 4 ? heavy_g - 2 : 2))
+    echo "$((session_g < c ? session_g : c))G"
+    exit 0
+fi
 if [ "$1" = "--yield" ]; then
     # a container outside the slice: the slice's ceiling is lowered by its size while it runs, and set back after
     size="${2%G}"
     shift 2
     if has_systemd; then
-        systemctl --user set-property --runtime kinetren-heavy.slice MemoryMax="$((heavy_g > size + 2 ? heavy_g - size : 2))G" MemorySwapMax=0
+        # one container at a time on the machine (the review's N1 on 779fcd20): two yields did not add up, and the
+        # first to end gave the whole ceiling back while the second still ran
+        lock="${XDG_RUNTIME_DIR:-/tmp}/kinetren-heavy-yield.lock"
+        exec 8> "$lock"
+        if ! flock -n 8; then
+            echo "heavy.sh: another container stage holds the machine's container slot; waiting for it" >&2
+            flock 8
+        fi
+        target=$((heavy_g > size + 2 ? heavy_g - size : 2))
+        # the slice's work must fit under the lowered ceiling first (F2): lowered at once, the kernel would take the
+        # difference from the other sessions' builds and the OOM killer would end one of them, a red that looks like a
+        # defect. Waited for, bounded: past the bound the ceiling is lowered anyway, and said
+        waited=0
+        while :; do
+            now=$(systemctl --user show kinetren-heavy.slice -p MemoryCurrent --value 2> /dev/null || echo 0)
+            [[ "$now" =~ ^[0-9]+$ ]] || now=0
+            [ "$now" -lt $((target * 1024 * 1024 * 1024)) ] && break
+            if [ "$waited" -ge 600 ]; then
+                # lowered anyway, the ceiling would kill the other sessions' work (the review of 89f32261): the stage
+                # does not run, and says why, rather than take the room by killing
+                echo "heavy.sh: the slice still holds $((now / 1024 / 1024 / 1024)) GB after 10 min, over the ${target} GB the container leaves it: the container stage does not run now (the machine is too small for it beside the other sessions' work)" >&2
+                exit 75
+            fi
+            [ $((waited % 60)) -eq 0 ] && echo "heavy.sh: waiting for the slice's work ($((now / 1024 / 1024 / 1024)) GB) to fit under ${target} GB before the container" >&2
+            sleep 5
+            waited=$((waited + 5))
+        done
+        systemctl --user set-property --runtime kinetren-heavy.slice MemoryMax="${target}G" MemorySwapMax=0
         trap 'systemctl --user set-property --runtime kinetren-heavy.slice MemoryMax="${heavy_g}G" MemorySwapMax=0' EXIT
     fi
     "$@"
