@@ -97,3 +97,13 @@ Not findings:
   - (a) the clamp marked with B = 128, plus the range where it cannot happen;
   - (b) `preheld` in `Lowered` and carried by `ChainPlan`;
   - E4 (a compute pass instead of a readback).
+
+## Re-review: 240de1b6
+
+Verdict: **merge-ok for the design. E1–E4, (a) and (b) are written in as reviewed.** One arithmetic point for t4307m:
+
+- t4307m says "a block under `mv_scale` 16 is clamped and has B = 128". With the test's pan of (+4, −2) and the
+  history at the layer's size, ×16 gives (64, −32). That is inside ±127, so the block reads B = 0. For the clamp case
+  the test needs a vector whose scaled length passes 127: a pan of at least 8 pels at ×16 (8·16 = 128), or a history
+  smaller than the layer that brings `vis/codec` in. State that scene in the test's line, or the test checks a clamp
+  that does not happen.
