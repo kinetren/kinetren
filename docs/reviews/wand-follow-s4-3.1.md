@@ -73,3 +73,24 @@ switch with the reason in its hover. This is one catalog key ×5, and t4625 gets
 The 3.2 decision is wand-follow design D8, on branch `claude/spec-features-wand-follow-s4-r2` (from orch). A track's wand stays
 static, like every track mask, with a hover saying why and where to track. D8 also adds A4's text, which supersedes my
 "no text needed".
+
+## Re-check: 3.1b at 5ef0212f (wand-follow-s4b, from orch 71054fcc) — merge-ok 5ef0212f
+
+- **B1 fixed (found-defects 1034).**
+  - `followed_file` is the one place that decides a skip. The pass's walk and the row's state both ask it, so they
+    cannot disagree.
+  - `publish` gives a skipped wand `MaskState::unfollowed` with its reason and reads no frames (t4629: zero reads, and
+    the time-warped event published as unfollowed).
+  - The row draws the switch greyed and unticked, with "…not tracked yet: its region stays where its points are put"
+    as its hint, and shows no progress and no loss mark.
+- **D8.4, the track's wand.** It has no switch. Hovering anywhere along the wand's row puts "A track's masks stand
+  still: … on its event or on a composition instance" in the status line, after the row's own controls' hints. There
+  is no new line (rules 10, 13, 33). t4625 covers the track case and the instance case.
+- **The class found on the way is right:** egui never reports a disabled widget as hovered, so every greyed control's
+  hint was lost. `hint_into` now also gives the hint of a disabled widget under the pointer (`contains_pointer`
+  respects the layers above it), and rule 10 records it.
+  - Advisory: with the hints now visible, a disabled control whose hint describes its action rather than why it is
+    greyed reads as rule 33 half-done. Walk those hints when one is touched; this does not block.
+- i18n: 3 keys × 5 catalogs.
+- A1–A3 are recorded under 3.2.
+- The t4506 red is from the base and is fixed by 0c09022f.
