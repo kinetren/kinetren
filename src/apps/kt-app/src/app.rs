@@ -13120,6 +13120,7 @@ impl eframe::App for KtApp {
                         v
                     });
                 }
+                crate::bench::Cmd::Measure => self.measure_scope(),
                 crate::bench::Cmd::GpuBusy(count) => {
                     // on GL the window's device is the UI thread's alone (gl-context-holder): nothing of
                     // the program submits there off it, so there is nothing to stand in for
