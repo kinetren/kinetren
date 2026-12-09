@@ -477,6 +477,12 @@ pub fn hw_report(api: &'static Api) -> crate::HwReport {
 
 /// Encoders available in the system (for the UI): present in this FFmpeg; a device candidate
 /// only with a device that opens, named (D6) — the encoder itself is not opened here.
+/// Is the encoder `name` in this FFmpeg's build at all (no device asked, nothing opened)?
+pub fn encoder_built(api: &'static Api, name: &str) -> bool {
+    let Ok(c) = CString::new(name) else { return false };
+    !unsafe { (api.avcodec_find_encoder_by_name)(c.as_ptr()) }.is_null()
+}
+
 pub fn available_encoders(api: &'static Api) -> Vec<crate::AvailableEncoder> {
     codec_encoders(api, crate::format::VideoCodec::H264)
 }

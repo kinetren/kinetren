@@ -844,6 +844,11 @@ fn t1556_the_upload_decodes_to_the_frames_it_was_given() {
         eprintln!("t1556 skipped: needs FFmpeg on Linux");
         return;
     }
+    // asked of the FFmpeg before the child, not read from its output (found-defects 1186)
+    if !kt_media::muxer::encoder_built("h264_vaapi") {
+        eprintln!("t1556 skipped: this FFmpeg has no h264_vaapi");
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let (driver, node) = fake_va(dir.path());
     let out = std::process::Command::new(std::env::current_exe().unwrap())

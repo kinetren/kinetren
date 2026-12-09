@@ -196,6 +196,11 @@ fn t3129_segments_decode_on_the_device_the_processor_only_without_one() {
     if !cfg!(target_os = "linux") {
         return;
     }
+    // asked of the FFmpeg before the child, not read from its output (found-defects 1186)
+    if !kt_media::muxer::encoder_built("h264_vaapi") {
+        eprintln!("t3129 skipped: this FFmpeg has no h264_vaapi");
+        return;
+    }
     let driver = dir.path().join("ktfake_drv_video.so");
     let source = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/fake_va/ktfake_drv_video.c");
     let built = ["cc", "clang"].iter().any(|cc| {
@@ -287,6 +292,11 @@ fn on_fake_device(test: &str, env: &[(&str, &str)]) -> Option<(String, String)> 
     }
     if !cfg!(target_os = "linux") || kt_ffmpeg::rescan().is_err() {
         eprintln!("{test} skipped: needs FFmpeg on Linux");
+        return None;
+    }
+    // asked of the FFmpeg before the child, not read from its output (found-defects 1186)
+    if !kt_media::muxer::encoder_built("h264_vaapi") {
+        eprintln!("{test} skipped: this FFmpeg has no h264_vaapi");
         return None;
     }
     let dir = tempfile::tempdir().unwrap();

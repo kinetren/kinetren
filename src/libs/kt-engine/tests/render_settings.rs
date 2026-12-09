@@ -274,9 +274,13 @@ fn t2803_what_a_candidate_cannot_do_is_named() {
     }
     assert_eq!(probe(&dir.path().join("a.mp4")).pix_fmt, "yuv420p10le");
 
-    let forced = ExportOptions { force_encoder: Some("h264_vaapi".into()), format: ten, ..Default::default() };
-    let e = export(&p, &dir.path().join("b.mp4"), &forced).unwrap_err();
-    assert!(e.contains("h264_vaapi: no 10-bit input"), "{e}");
+    // a forced candidate THIS FFmpeg has (found-defects 1186: an FFmpeg built without VAAPI names h264_vaapi "not in
+    // this FFmpeg build", which is true and not this check)
+    if let Some(n) = present.iter().find(|n| *n == "h264_vaapi").or(present.first()) {
+        let forced = ExportOptions { force_encoder: Some(n.clone()), format: ten, ..Default::default() };
+        let e = export(&p, &dir.path().join("b.mp4"), &forced).unwrap_err();
+        assert!(e.contains(&format!("{n}: no 10-bit input")), "{e}");
+    }
 
     // CBR through libx264's HRD: the file's rate is the asked one
     let out = dir.path().join("c.mp4");

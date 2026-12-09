@@ -535,6 +535,11 @@ fn t4100_the_checkbox_turns_card_decoding_off_and_on() {
             eprintln!("t4100 skipped: needs FFmpeg on Linux");
             return;
         }
+        // asked of the FFmpeg before the child, not read from its output (found-defects 1186)
+        if !kt_media::muxer::encoder_built("h264_vaapi") {
+            eprintln!("t4100 skipped: this FFmpeg has no h264_vaapi");
+            return;
+        }
         let dir = temp_store("t4100");
         let driver = dir.join("ktfake_drv_video.so");
         let source = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/fake_va/ktfake_drv_video.c");
