@@ -214,6 +214,14 @@ fn the_index_is_read_by_the_key_frames_alone() {
         assert!(read.by_index, "{name}: the container's index led the read");
         assert!(read.packets_read < n as usize, "{name}: {} packets read for 3 GOPs of {n} frames", read.packets_read);
     }
+    // a file with no index of ours: an empty answer, not an error, after its first key packet (3.1 review R2)
+    let plain = dir.join("plain.mkv");
+    let mut m = kt_ffmpeg::Muxer::open(&cfg(&plain, kt_ffmpeg::format::Container::Mkv)).unwrap();
+    frames(&mut m, n);
+    m.finish().unwrap();
+    let read = kt_ffmpeg::read_gops(&plain.to_string_lossy()).expect("a plain file reads without an error");
+    assert!(read.gops.is_empty() && read.fingerprint().is_none(), "a plain file is no cached render");
+    assert!(read.packets_read <= 2, "a plain file is read to its first key packet only: {}", read.packets_read);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

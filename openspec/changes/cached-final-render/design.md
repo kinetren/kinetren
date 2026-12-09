@@ -98,13 +98,20 @@ never touched.
 (versioned, checksummed). A listed file whose size or mtime differs is not a candidate. The SEI is the truth for any other file: "Look in folder…" reads the first GOP's key packet, and each index says how many
 frames its GOP holds, so the next key frame is sought by its time and read forward to (`kt_ffmpeg::read_gops`; no decode, no
 full read: MP4 lands on the key frame, Matroska's cues name clusters, not every key frame, so it reads from the cluster
-before). Then it writes the table. A table evicted from the folder is read from the SEIs again.
+before). Then it writes the table. A file whose first key packet carries no index of ours reads as an empty answer, not an error, and that one packet is all
+that is read: "Look in folder…" lists it as "not a cached render" (3.1 review R2). A table evicted from the folder is read from the SEIs again.
 
 ## D7. Matching and copying
 
 `reuse(gops, candidates) -> Vec<Span>`, pure: spans `Render(first..end)` and `Copy { file, their_first, first..end }`. A planned GOP is a copy when ONE candidate GOP with an equal fingerprint has the same number of frames
 and the same ids in order. Candidates are ordered by fingerprint text, then by the table's hash: first match wins, never time or disk order. Neighbouring copies from
 one file merge.
+
+**A rate bound by a buffer copies nothing** (3.1 review R1, decided by the orchestrator): a GOP coded under CBR or a maximum
+bitrate is shaped by its own file's buffer (VBV), and the encoder reopened after a copy starts its buffer anew, so the joint
+may break the stream's buffer model (HRD) for a strict player or a broadcast. Such a render refuses every candidate with
+`Refusal::RateBuffer` — "the rate is bound by a buffer: a copied GOP may break it at the seam" — and renders whole; quality
+mode (CRF/CQ) copies.
 
 **Verification**: before the first frame is composed, every GOP to be copied is read whole and its hash compared (a `Job` span `cached_verify`); one that differs becomes a `Render` span and the summary says so.
 

@@ -152,6 +152,10 @@ pub enum Refusal {
     Other(String, String, String),
     /// A GOP of it holds some of a planned GOP's frames, not all of them in its order.
     PartialGop,
+    /// Our render keeps a rate buffer (CBR, or a maximum bitrate: the encoder's VBV): a GOP coded against its own file's
+    /// buffer, spliced into ours behind a reopened encoder that starts its buffer anew, may break the stream's buffer
+    /// model at the joint (3.1 review R1). Nothing is copied in such a render; quality mode copies.
+    RateBuffer,
 }
 
 /// Which planned GOPs are copies (D7), pure: a planned GOP is copied when one candidate GOP with the same fingerprint holds
@@ -159,6 +163,12 @@ pub enum Refusal {
 /// [`Candidate::order`]; the first match wins; neighbouring copies of one file merge. The refusals name each candidate that
 /// gave nothing, with its reason, in the candidates' given order.
 pub fn reuse(gops: &[(u32, u32)], ids: &[FrameId], ours: &str, cands: &[Candidate]) -> (Vec<Span>, Vec<(usize, Refusal)>) {
+    // a rate buffer copies nothing: every candidate is refused for it (R1)
+    let line = |k: &str| ours.lines().find_map(|l| l.strip_prefix(k).and_then(|v| v.strip_prefix('=')));
+    if line("rate_mode") == Some("cbr") || line("max_bitrate").is_some_and(|m| m != "none") {
+        let all = gops.first().zip(gops.last()).map_or(0..0, |(a, b)| a.0..b.0 + b.1);
+        return (if all.is_empty() { Vec::new() } else { vec![Span::Render(all)] }, (0..cands.len()).map(|c| (c, Refusal::RateBuffer)).collect());
+    }
     let mut order: Vec<usize> = (0..cands.len()).collect();
     order.sort_by_key(|&i| cands[i].order());
     let same: Vec<bool> = cands.iter().map(|c| c.fingerprint == ours).collect();
