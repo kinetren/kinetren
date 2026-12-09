@@ -73,9 +73,20 @@ pub struct WandFollow {
 /// A wand in the project: its event, the list (`None` the picture's, `Some(i)` the effect slot's) and its id.
 pub type MaskAt = (kt_model::ClipId, Option<usize>, kt_model::MaskId);
 
+/// Why the pass does not follow a wand (wand-follow D8.4): its row greys the switch and says this.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unfollowed {
+    /// The event is a composition's instance: it has no file to follow in until its composed output is followed (2.4).
+    Composition,
+    /// The event's chain warps time: its frames are not its source's (2.4).
+    TimeWarp,
+}
+
 /// What a wand's row says of its following seeds (wand-follow D5).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct MaskState {
+    /// The pass does not follow this wand, and why; `laid` and `lost_at` say nothing then.
+    pub unfollowed: Option<Unfollowed>,
     /// Every span of its seeds is laid.
     pub laid: bool,
     /// The first timeline frame where a seed is lost (the earliest of every span's first lost frame, walked from its
@@ -175,8 +186,16 @@ impl WandFollow {
     fn publish(&self, project: &kt_model::Project, step: i64) -> bool {
         let idents = self.idents.lock().unwrap().clone();
         let mut states: HashMap<MaskAt, MaskState> = HashMap::new();
+        // the wands the pass skips, with their reason (D8.4): their rows do not show the switch on
+        for c in project.clips.iter().filter(|c| c.kind == ClipKind::Video) {
+            if let Err(Some(why)) = followed_file(project, c) {
+                for (slot, m) in wands_of(c) {
+                    states.insert((c.id, slot, m.id), MaskState { unfollowed: Some(why), ..Default::default() });
+                }
+            }
+        }
         for_spans(project, None, step, |id, _| idents.get(&id).copied(), |c, slot, m, _, span, key| {
-            let st = states.entry((c.id, slot, m.id)).or_insert(MaskState { laid: true, lost_at: None });
+            let st = states.entry((c.id, slot, m.id)).or_insert(MaskState { laid: true, ..Default::default() });
             let Some(path) = self.paths.get(key).filter(|p| p.len() >= span.len(step)) else {
                 st.laid = false;
                 return;
@@ -351,18 +370,11 @@ fn for_spans(
 ) {
     let touched = |c: &kt_model::ClipEvent| range.is_none_or(|(a, b)| c.start < b && a < c.start + c.duration);
     for c in project.clips.iter().filter(|c| c.kind == ClipKind::Video && touched(c)) {
-        if c.fx.iter().any(|f| f.warps_time()) {
-            continue;
-        }
-        // each wand with the list it stands in: `None` the picture's, `Some(i)` the slot's
-        let lists = c.masks.picture.iter().map(|m| (None, m));
-        let lists = lists.chain(c.masks.slots.iter().enumerate().flat_map(|(i, l)| l.iter().map(move |m| (Some(i), m))));
-        let wands: Vec<(Option<usize>, &kt_model::Mask)> = lists.filter(|(_, m)| m.shape.is_wand()).collect();
+        let wands = wands_of(c);
         if wands.is_empty() {
             continue;
         }
-        // the source's single home (`Project::source`, t426b): a composition's instance has no file to follow a wand in
-        let Some(kt_model::Source::File(m)) = project.source(c.media) else { continue };
+        let Ok(m) = followed_file(project, c) else { continue };
         let path = m.path.clone();
         let Some((id, size)) = ident(c.media, &path) else { continue };
         let (lo, hi) = material_range(c.source_in, c.start, c.duration, c.reversed, step);
@@ -375,6 +387,27 @@ fn for_spans(
                 }
             }
         }
+    }
+}
+
+/// The event's wands with the list each stands in: `None` the picture's, `Some(i)` the slot's.
+fn wands_of(c: &kt_model::ClipEvent) -> Vec<(Option<usize>, &kt_model::Mask)> {
+    let lists = c.masks.picture.iter().map(|m| (None, m));
+    let lists = lists.chain(c.masks.slots.iter().enumerate().flat_map(|(i, l)| l.iter().map(move |m| (Some(i), m))));
+    lists.filter(|(_, m)| m.shape.is_wand()).collect()
+}
+
+/// The file whose frames the pass follows an event's wands in, or why it does not (`None`: a source the project does
+/// not hold, nothing to say). The one home of the skip: the pass's walk and the row's state ask it.
+fn followed_file<'a>(project: &'a kt_model::Project, c: &kt_model::ClipEvent) -> Result<&'a kt_model::MediaRef, Option<Unfollowed>> {
+    if c.fx.iter().any(|f| f.warps_time()) {
+        return Err(Some(Unfollowed::TimeWarp));
+    }
+    // the source's single home (`Project::source`, t426b): a composition's instance has no file to follow a wand in
+    match project.source(c.media) {
+        Some(kt_model::Source::File(m)) => Ok(m),
+        Some(kt_model::Source::Seq(_)) => Err(Some(Unfollowed::Composition)),
+        None => Err(None),
     }
 }
 
