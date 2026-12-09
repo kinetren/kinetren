@@ -67,7 +67,10 @@ A GOP starts at frame 0, at every frame whose `shape(plan)` differs from the fra
 is of (its `fx_hash`: two events of one source and one chain still meet at a cut), reels, the plugin ids of the chains, the
 wiring and which transition is running: not the values a frame's curves give. Counting from the shape's start, not from 0, keeps the GOPs of a shot that moved.
 
-Cost: a plan per frame; measured on the showcase in the trace (a `Job` span `cached_plan`), done on the export's thread, cancellable between frames. A frame without a picture key (a placeholder,
+Cost: a plan per frame, done on the export's thread, cancellable between frames, a `Job` span `cached_plan` in the trace. Measured
+(2026-12-09, release, `kt-cli --trace DIR export show.ktren out.mkv libx264 --cached --time` on the showcase, footage in
+`/dev/shm`, llvmpipe): the plan named 1060 frames in 3.7 ms, against 41.24 s of the whole export — 0.01 %. A probe plan asks no
+frame, so the plan costs keys, not pictures. A frame without a picture key (a placeholder,
 a leaf without a name) has `FrameId::NONE`: its GOP is never copied and never offered.
 
 **The encoder under this mode**: `Muxer::set_gops(starts)`: the frame at a start gets `pict_type = I` and the encoder its forced-IDR option (`forced-idr=1` for libx264, libx265, nvenc;

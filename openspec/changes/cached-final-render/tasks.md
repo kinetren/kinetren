@@ -41,6 +41,7 @@
 
 - [ ] 4.1 the section, the strip, the summary, "Remove the render index"; i18n ×5; reach, layout, font tests; live `cached_render` (a screenshot per step); t3332, t3334, t3871
 - [ ] 4.2 `kt-cli export --cached [--look]`, `strip-index`; t3333; `trace … export` prints the spans
+      (begun: `kt-cli export --cached` exists, for 2.2's measurement of the plan; `--look`, `strip-index`, t3333 and the spans' print are left)
 - [ ] 4.3 What's new ("a second render of a project copies what did not change"); F-EXP-003; registry X1, U5; the idle check with the section open; commit
 
 ## 5. The draft
