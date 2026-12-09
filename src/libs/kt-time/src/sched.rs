@@ -243,6 +243,8 @@ pub struct Ctx {
     class: Class,
     lane: Token,
     job: Token,
+    /// Its lane's checkpoint count ([`Lane::checkpoints`]).
+    checks: Arc<AtomicU64>,
 }
 
 impl Ctx {
@@ -276,6 +278,7 @@ impl Ctx {
     pub fn checkpoint(&self) -> bool {
         // the stretch of work since the last checkpoint, for the bound a pause waits at most (2.3, t4538)
         note_stretch(self.class);
+        self.checks.fetch_add(1, Ordering::Relaxed);
         let r = self.checkpoint_inner();
         LAST_CHECK.with(|l| l.set(Some(Instant::now())));
         r
@@ -361,16 +364,7 @@ pub fn checkpoint_here() -> bool {
     })
 }
 
-/// Checkpoints reached so far, by class (t4538b counts a job's).
-static CHECKS: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
-
-/// The checkpoints jobs of `class` reached so far.
-pub fn checkpoints(class: Class) -> u64 {
-    CHECKS[class as usize].load(Ordering::Relaxed)
-}
-
 fn note_stretch(class: Class) {
-    CHECKS[class as usize].fetch_add(1, Ordering::Relaxed);
     LAST_CHECK.with(|l| {
         if let Some(t) = l.get() {
             LONGEST_STRETCH_US[class as usize].fetch_max(t.elapsed().as_micros() as u64, Ordering::Relaxed);
@@ -427,6 +421,9 @@ pub struct Lane {
     token: Token,
     st: Mutex<LaneSt>,
     idle: Condvar,
+    /// The checkpoints its jobs reached so far: a lane's own, so a test counts its job's and not a neighbour's of the
+    /// same class (a count per class grew with every test of the process, found-defects 1022's class).
+    checks: Arc<AtomicU64>,
 }
 
 /// The owner's handle of a lane: dropping it closes the lane (its queued jobs are cancelled, its
@@ -519,6 +516,7 @@ impl Lane {
             token: Token::new(),
             st: Mutex::new(LaneSt::default()),
             idle: Condvar::new(),
+            checks: Arc::new(AtomicU64::new(0)),
         }))
     }
 
@@ -527,6 +525,11 @@ impl Lane {
         let l = Lane::open(name, class);
         l.st().pump = Some(Arc::new(pump));
         l
+    }
+
+    /// The checkpoints this lane's jobs reached so far (t4538b, t4538c).
+    pub fn checkpoints(&self) -> u64 {
+        self.checks.load(Ordering::Relaxed)
     }
 
     pub fn name(&self) -> &'static str {
@@ -828,7 +831,7 @@ impl Sched {
         }
         counts[1].fetch_add(1, Ordering::Relaxed);
         work::bump(Work::SchedJob);
-        let ctx = Ctx { id, class: lane.class, lane: lane.token.clone(), job };
+        let ctx = Ctx { id, class: lane.class, lane: lane.token.clone(), job, checks: lane.checks.clone() };
         // the job is this thread's current one for its deep checkpoints (2.3), cleared when it ends
         struct Current;
         impl Drop for Current {

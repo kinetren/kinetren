@@ -1125,15 +1125,15 @@ mod key_tests {
         let id = MediaId(1);
         project.media.push(kt_model::MediaRef::new(id, file.to_string_lossy()));
         let svc = ThumbService::start(&project, None);
-        let visible = kt_time::sched::Class::Visible;
-        let before = kt_time::sched::checkpoints(visible);
+        // the service's own lane counts (a count per class took every neighbour's thumbnails, strips and cells too)
+        let before = svc.lane.checkpoints();
         let key = ThumbKey { media: id, t: 11 * 90_000 };
         svc.request(key);
         assert!(svc.wait_idle(), "the thumbnail's lane never ran");
         assert!(matches!(svc.state(&key), ThumbState::Ready(_)), "scene guard: the thumbnail was made");
         // 11 s of a 30 fps file read from its keyframe: a checkpoint per packet is hundreds; the open of the source is
         // its one step with none inside (an FFmpeg call), and the kt-time half (t4538) proves a vote stops at the next
-        let reached = kt_time::sched::checkpoints(visible) - before;
+        let reached = svc.lane.checkpoints() - before;
         assert!(reached >= 30, "the thumbnail's decode reached {reached} checkpoints: not one between its packets");
     }
 

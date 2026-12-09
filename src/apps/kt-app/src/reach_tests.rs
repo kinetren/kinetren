@@ -10393,6 +10393,8 @@ fn t4630_a_test_that_reads_the_process_trace_runs_alone() {
 ///   moving, and a play short of time holds it between chunks
 #[test]
 fn t4538c_an_analysis_reaches_checkpoints_between_its_chunks() {
+    // the analysis lane is the process's one: no other test's analysis may count here
+    crate::alone::own_process!();
     use kt_model::*;
     crate::plugins::install();
     let mut h = crate::layout_tests::harness();
@@ -10408,8 +10410,8 @@ fn t4538c_an_analysis_reaches_checkpoints_between_its_chunks() {
         app.push_project_to_player();
     }
     h.step();
-    let background = kt_time::sched::Class::Background;
-    let before = kt_time::sched::checkpoints(background);
+    // the analysis lane's own count: the app's index, posters and strips of the same class count elsewhere
+    let before = crate::analysis::lane().checkpoints();
     h.state_mut().match_program();
     let deadline = kt_time::test_deadline();
     loop {
@@ -10420,6 +10422,6 @@ fn t4538c_an_analysis_reaches_checkpoints_between_its_chunks() {
         assert!(std::time::Instant::now() < deadline, "the program's loudness never finished");
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    let reached = kt_time::sched::checkpoints(background) - before;
+    let reached = crate::analysis::lane().checkpoints() - before;
     assert!(reached >= 5, "the program's loudness reached {reached} checkpoints: not one between its chunks");
 }

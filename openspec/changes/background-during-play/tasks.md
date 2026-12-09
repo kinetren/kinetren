@@ -20,7 +20,10 @@
       t4535
 - [x] 2.3 Checkpoints at most ~50 ms of work apart in every pausable lane's job (the poster's passes, a thumbnail's
       packets, an analysis' blocks, a strip's frames, a copy's frames; found-defects 1183); t4538
-      (done: `sched::checkpoint_here`, counted per class; the decoders between packets, a thumbnail between its open, decode and encode, the offline render between frames and blocks (strips, posters), an analysis between chunks through `BgCtl::should_stop`; copies held by pressure, each make on a lowered leaf. t4538 at the scheduler (stops within a step), t4538b a real thumbnail's decode (hundreds of checkpoints), t4538c the program's loudness (one per chunk). The step with none inside: the open of an FFmpeg source, ~40 ms in debug)
+      (done: `sched::checkpoint_here`, counted per lane (`Lane::checkpoints`: a count per class took the neighbours' jobs, the class of found-defects 1022); the decoders between packets, a thumbnail between its open, decode and encode, the offline render between frames and blocks (strips, posters), an analysis between chunks through `BgCtl::should_stop`; copies held by pressure, each make on a lowered leaf. t4538 at the scheduler (stops within a step), t4538b a real thumbnail's decode (hundreds of checkpoints), t4538c the program's loudness (one per chunk). The step with none inside: the open of an FFmpeg source, ~40 ms in debug)
+
+## 3. What is said
+
 - [x] 3.1 Diagnostics' scheduler line names `PRESSED` and since when
 - [x] 3.2 The analysis bar: moves while playing, says it waits only under `PRESSED`; `ui-classes-12-05`'s bar requirement
       edited in place (or MODIFIED here if archived first); t3756 rewritten, t4536
