@@ -889,31 +889,63 @@ per minute of audio).
 - **THEN** the pyramid's digest equals the one printed before the change
 - **TEST** t2175 (`src/libs/kt-media/tests/peak_acc.rs`)
 
-### Requirement: Background work runs on one scheduler and pauses while playing
+### Requirement: Background work runs on one scheduler and yields to the play
 Every background service — file thumbnails, effect cells, posters, composition strips, offline
 analysis, the index, the media watch, autosave — and every job that answers a person's gesture (a
 save, a media open, a decoder released) SHALL run as a job on one scheduler: job classes in a fixed
 order (now, answer, near, visible, background, offline), each producer on its own lane (its own
-order, one job at a time), a pool sized from this machine's cores at run time (a quarter of them, 3
-to 6) that always keeps one worker for the person's answers, cancellation by tokens (a lane closes
-with its owner), per-class counters. While a player plays or an export runs, the visible and
-background classes SHALL start nothing and a running job SHALL wait at its next checkpoint; they
-resume when playback stops. The one exception is the insurance autosave (capability `durability`, "The insurance autosave reaches the recovery file while playing"). A worker with nothing to run SHALL park with no clock. A ready LRU of
-thumbnails or effect cells SHALL never evict what the last two UI frames drew. Decoder owners stay
-threads of their own (invariant 5); a lane's job drops any source it opened before it ends.
+order, one job at a time), cancellation by tokens (a lane closes with its owner), per-class counters.
+The now, answer, near and offline classes SHALL run on a pool sized from this machine's cores at run
+time (a quarter of them, 3 to 6); the visible and background classes SHALL run on a second pool of
+lowered workers (a quarter of the cores, 1 to 3), each lowered in CPU and I/O priority at its start and
+creating no thread, so a person's answer never waits behind background work and background work never
+competes with the play as an equal. A playing player SHALL NOT pause the visible and background
+classes; while the play is short of time — the audio ring below a third of its target, a preview frame
+skipped, or an audio pass over three quarters of the time it covers — the player SHALL raise a pressure
+vote, held a second after the last sign, and while it or an export runs the visible and background
+classes SHALL start nothing and a running job SHALL wait at its next checkpoint. A job on the lowered pool
+SHALL NOT hold a lock, a gate or a device queue that the play path takes; it reaches them through a
+normal-priority aside or the arbiter. The insurance autosave runs on a lane no vote holds (capability
+`durability`). A worker with nothing to run SHALL park with no clock. A ready LRU of thumbnails or
+effect cells SHALL never evict what the last two UI frames drew. Decoder owners stay threads of their
+own (invariant 5); a lane's job drops any source it opened before it ends.
 Why: the owner, kkt-26.11.08 H15 (the scheduler may pause thumbnails, analysis and the index while
-playing): "Да"; `docs/engine-audit.md` §2b counted about ten queue disciplines and seven timers at
-rest; a filmstrip wider than its cap ordered its own pictures round in a circle (row 114).
+playing): "Да" — a permission; kkt-26.12.05 line 37 (H28): "анализ не завершится пока я не остановлю
+проигрывание... и мне об этом даже не говорится нигде а я сижу жду", read under kkt-26.12.06 I2: "мы
+делаем кэширование даже НЕ В ПОКОЕ!" — an analysis, a peak pyramid and a thumbnail are cached results, and
+in a region loop they never ended; `docs/engine-audit.md` §2b counted about ten queue disciplines and
+seven timers at rest; a filmstrip wider than its cap ordered its own pictures round in a circle (row 114).
 
 #### Scenario: Lanes are FIFO one at a time, classes run in order, an answer never waits
-- **WHEN** sixty jobs go to one lane; a pump is kicked many times over its own queue; the pool's capped slots are held while a visible, a background and an answer job are queued
-- **THEN** the lane runs them in order, never two at once; the kicks coalesce; the answer runs at once, then visible before background when a slot frees
+- **WHEN** sixty jobs go to one lane; a pump is kicked many times over its own queue; the lowered pool's slots are held while a visible, a background and an answer job are queued
+- **THEN** the lane runs them in order, never two at once; the kicks coalesce; the answer runs at once on the normal pool, then visible before background when a lowered slot frees
 - **TEST** t2230 (`src/libs/kt-time/src/sched/tests.rs`)
 
+#### Scenario: The background classes run on lowered workers
+- **WHEN** a background job, a visible job, an answer job and a now job are posted
+- **THEN** the background and visible jobs run on `sched-low` workers, lowered at their start and creating no thread; the answer and now jobs never land there
+- **TEST** t4532 (`src/libs/kt-time/src/sched/tests.rs`), t4532b (`src/libs/kt-prio/src/lib.rs`: the worker's processor priority and its idle I/O class, read back from the kernel)
+
 #### Scenario: Playing pauses the background classes
-- **WHEN** a visible job runs to a checkpoint while a player's vote is up, and visible and background jobs are queued meanwhile
-- **THEN** the checkpoint waits and nothing starts while an answer job runs; when the vote drops all of them run
-- **TEST** t2231 (`src/libs/kt-time/src/sched/tests.rs`)
+<!-- the name is kept for the archive; since background-during-play: playing pauses nothing, pressure pauses the background classes -->
+- **WHEN** a visible job runs to a checkpoint while a player's playing vote is up, and visible and background jobs are queued; then a pressure vote is raised, then dropped
+- **THEN** under the playing vote alone they all run; under the pressure vote the checkpoint waits and nothing starts while an answer job runs, and it holds a second after the last raise; when it drops all of them run
+- **TEST** t4533 (`src/libs/kt-time/src/sched/tests.rs`), t2231 (`src/libs/kt-time/src/sched/tests.rs`, rewritten: an export's vote pauses them as before)
+
+#### Scenario: The play raises pressure only when it is short of time
+- **WHEN** a play starves its output ring; separately a preview frame is skipped; separately an audio pass takes more than three quarters of the time it covers; and separately a play keeps up
+- **THEN** each of the first three raises the pressure vote; the play that keeps up raises none
+- **TEST** t4534 (`src/libs/kt-engine/tests/player_dynamic.rs`)
+
+#### Scenario: A lowered job never holds what the play waits for
+- **WHEN** the effect cells of a heavy event are computed on the lanes while the project plays; separately a lowered worker takes a play-path lock on purpose
+- **THEN** the play-path locks (the window's and the preview's device, `kt_gpu::holds`) record no `sched-low` taker during the play; the control's lock is recorded with its thread
+- **TEST** t4535 (`src/apps/kt-app/src/idle_tests.rs`), t4535b (`src/libs/kt-time/src/sched/tests.rs`)
+
+#### Scenario: A long job stops at its next checkpoint under pressure
+- **WHEN** a pressure vote is raised while a lowered job runs a long body that checks in between its steps; a real thumbnail of a 12 s file is decoded to its 11th second; the program's loudness is measured
+- **THEN** the job stops within one step of its own work, never at its end, and goes on when the vote drops; the thumbnail's lane reaches a checkpoint between its packets (hundreds), the analysis lane one per chunk; each test counts its own lane's checkpoints, not its class's
+- **TEST** t4538 (`src/libs/kt-time/src/sched/tests.rs`), t4538b (`src/apps/kt-app/src/thumbs.rs`), t4538c (`src/apps/kt-app/src/reach_tests.rs`)
 
 #### Scenario: Cancellation, supersede, a panic
 - **WHEN** a lane closes with a job running and one queued; five keyed saves are queued behind a held one; a token is cancelled while its job waits at a paused checkpoint; a job panics
@@ -931,15 +963,17 @@ rest; a filmstrip wider than its cap ordered its own pictures round in a circle 
 - **TEST** t2237 (`src/apps/kt-app/src/thumbs.rs`)
 
 #### Scenario: Thumbnails wait out playback
-- **WHEN** a thumbnail is asked while a player plays
-- **THEN** it is not made while playing, it is made after, and the service has no thread of its own
+<!-- the name is kept for the archive; since background-during-play: a thumbnail asked while playing is made while playing, and waits out pressure -->
+- **WHEN** a thumbnail is asked while a player plays; then again under a pressure vote
+- **THEN** the first is made while playing, on a lowered worker; the second waits and is made when the vote drops; the service has no thread of its own
 - **TEST** t2238 (`src/apps/kt-app/src/thumbs.rs`)
 
 #### Scenario: A person plays while thumbnails and waveforms are pending
-- **WHEN** the heavy showcase project has just opened (its files being indexed, its filmstrips ordered), Space starts playback, the timeline is zoomed with Ctrl+wheel, then Space stops it
-- **THEN** while playing the background classes are paused, work waits and no visible or background job starts; after the pause they resume and everything drains
-- **PATH** open the heavy project → the filmstrips and waveforms start filling in; press Space → it plays, the filmstrips stop filling in; Ctrl+wheel over the timeline → the view zooms, the new thumbnails wait; press Space → playback stops and the waiting thumbnails and waveforms fill in
-- **TEST** live `sched_pause` (`src/scripts/live/sched_pause.py`)
+<!-- the showcase, not the heavy one: on the live stand (llvmpipe) the heavy one plays at a few frames a second, every skipped frame raises the pressure and its background rightly waits the whole play (D5) -->
+- **WHEN** the showcase project has just opened (its files being indexed, its filmstrips ordered) and loops, Space starts playback and the timeline zooms; then pressure is forced and the timeline zooms again; then it drops
+- **THEN** while playing, visible and background jobs start; under the forced pressure none starts and the new thumbnails wait; after it they start again and the pending work drains while the play goes on; no callback underrun is counted; a stop after it draws no frame
+- **PATH** open the project → the filmstrips and waveforms start filling in; press Space → it plays, and they keep filling in; the pressure is forced → the filling stops, the new thumbnails wait; the pressure drops → the filling goes on and finishes while it plays; press Space → playback stops and nothing more is drawn
+- **TEST** live `sched_pause` (`src/scripts/live/sched_pause.py`), t4537 (`src/libs/kt-engine/tests/player_dynamic.rs`)
 
 ### Requirement: One memory ledger over every cache that holds pictures, mixes or device buffers
 Every cache that holds decoded frames, kept composites, stream history, a kept final mix or device
