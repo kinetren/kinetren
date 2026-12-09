@@ -178,19 +178,25 @@ fn t3923_an_edit_marks_the_program_as_changed() {
     assert!(!shown("program.changed"), "the mark goes when it is matched");
 }
 
-/// t4203: the measuring job stands while the player plays and goes on after it; a sound edited before it
-/// ends drops its result with a notice, and no gain is written; asked again it lands.
+/// t4203 (background-during-play D3): the measuring job waits while the play is short of time (its pressure vote) and
+/// goes on after it; a sound edited before it ends drops its result with a notice, and no gain is written; asked again
+/// it lands. A play alone holds nothing (t4506): the test holds the job by the pressure itself, raised every frame —
+/// a play alone let the job end before the edit when the machine was idle, and the old "the play holds it" was green
+/// alone and red under load only by that race (found-defects 1032).
 #[test]
-fn t4203_the_job_yields_to_playback_and_to_edits() {
+fn t4203_the_job_yields_to_pressure_and_to_edits() {
     crate::alone::own_process!();
     let mut h = scene();
+    let short = |h: &Harness<'static, KtApp>| h.state().player.shared.pressure.raise(kt_engine::player::press_sign::SKIP);
     h.state_mut().player.play();
+    short(&h);
     h.step();
     h.state_mut().match_program();
     for _ in 0..40 {
+        short(&h);
         h.step();
         std::thread::sleep(std::time::Duration::from_millis(5));
-        assert!(!idle(h.state()) && h.state().model.doc().program.is_none(), "the job ran while the player played");
+        assert!(!idle(h.state()) && h.state().model.doc().program.is_none(), "the job ran under the play's pressure");
     }
     assert!(h.state_mut().apply(Command::SetGain { id: ClipId(1), gain_db: -3.0 }));
     h.state_mut().player.pause();
@@ -203,29 +209,49 @@ fn t4203_the_job_yields_to_playback_and_to_edits() {
     assert!(h.state().model.doc().program.is_some(), "asked again it lands");
 }
 
-/// t4506 (program-loudness-levels D5, the owner's H27 and H28): "Match the program" shows its bar in the program
-/// window; a play holds it and the window says so and that playing it through measures it too; stopped, the bar
-/// moves on; a render holds it with its own reason.
-/// - **PATH** click the readout → the Loudness panel → "Match the program" → a bar → Space: "Paused while the project
-///   plays" on the bar and "Playing it through to the end measures it too" under it → Space: the line goes, the bar
-///   moves on → a render runs: "Paused while the render runs"
+/// t4506 (program-loudness-levels D5 under background-during-play D3, the owner's H27 and H28): "Match the program"
+/// shows its bar in the program window; a play alone does not hold it, and nothing says it waits; while the play is
+/// short of time its pressure holds it and the window says so, and that playing it through measures it too; the
+/// pressure gone, the waiting words go while the play goes on; a render holds it with its own reason.
+/// - **PATH** click the readout → the Loudness panel → "Match the program" → a bar → Space: the bar moves on, and
+///   "Playing it through to the end measures it too" stands under it → the play falls short of time: "Waiting while the
+///   play needs the machine: it goes on after" on the bar → it keeps up again: the words go, the bar moves on → a
+///   render runs: "Paused while the render runs"
 #[test]
 fn t4506_the_measuring_job_says_why_it_waits() {
     crate::alone::own_process!();
     let mut h = scene();
+    let texts = |h: &Harness<'static, KtApp>| crate::reach_tests::painted_texts(h).into_iter().map(|t| t.src).collect::<Vec<_>>();
+    let play = tr(k::win::ANALYSIS_PAUSED_PLAY);
+    let pressed = |h: &Harness<'static, KtApp>| h.state().player.shared.pressure.is_up();
+    let short = |h: &Harness<'static, KtApp>| h.state().player.shared.pressure.raise(kt_engine::player::press_sign::SKIP);
     press(&mut h, "program.row");
     assert!(h.state().program_win, "the readout opens the Loudness panel");
+    // the play short of time from its first frame, so the job is held while the window is read
     h.state_mut().player.play();
+    short(&h);
     h.step();
     press(&mut h, "program.match");
     for _ in 0..3 {
+        short(&h);
         h.step();
     }
-    let texts = |h: &Harness<'static, KtApp>| crate::reach_tests::painted_texts(h).into_iter().map(|t| t.src).collect::<Vec<_>>();
-    let play = tr(k::win::ANALYSIS_PAUSED_PLAY);
     assert!(shown("program.progress"), "the job has no bar");
-    assert!(texts(&h).iter().any(|t| t.contains(play)), "the bar does not say the play holds it: {:?}", texts(&h));
+    assert!(texts(&h).iter().any(|t| t.contains(play)), "under the play's pressure the bar does not say what holds it: {:?}", texts(&h));
     assert!(shown("program.play_measures"), "nothing says the play measures it too");
+    // the pressure gone, the play alone holds nothing: the words go with it (said exactly while it is up — the
+    // harness's own play may be short of time too)
+    let deadline = kt_time::test_deadline();
+    while pressed(&h) && !idle(h.state()) {
+        h.step();
+        assert!(std::time::Instant::now() < deadline, "the play's pressure never went down");
+    }
+    for _ in 0..3 {
+        h.step();
+        let up = pressed(&h);
+        assert_eq!(h.state().analysis_held() == Some(k::win::ANALYSIS_PAUSED_PLAY), up && !idle(h.state()), "the hold is said {} the pressure", if up { "without" } else { "against" });
+        assert!(up || !texts(&h).iter().any(|t| t.contains(play)), "the play alone is said to hold the job: {:?}", texts(&h));
+    }
     h.state_mut().player.pause();
     until(&mut h, "the job never went on after the play", idle);
     fresh(&mut h);
@@ -253,8 +279,9 @@ fn t4506_the_measuring_job_says_why_it_waits() {
 /// while "Match the program" waits for the play, the analysis window SHOWS its bar and the line saying the play
 /// measures it too — not a title and Cancel over a body fitted to nothing; the same when the window comes back from an
 /// earlier, shorter opening.
-/// - **PATH** Space → click the readout → "Match the program" → the analysis window at the bottom right: the bar
-///   "Paused while the project plays" and under it "Playing it through to the end measures it too", then Cancel
+/// - **PATH** Space → click the readout → "Match the program" while the play is short of time → the analysis window at
+///   the bottom right: the bar "Waiting while the play needs the machine: it goes on after" and under it "Playing it
+///   through to the end measures it too", then Cancel
 #[test]
 fn t4510_the_waiting_analysis_shows_its_bar_and_line() {
     crate::alone::own_process!();
@@ -277,12 +304,18 @@ fn t4510_the_waiting_analysis_shows_its_bar_and_line() {
     h.state_mut().analysis.open = false;
     h.step();
     press(&mut h, "program.row");
+    // the play's pressure holds the job while the window is read (a play alone holds nothing since
+    // background-during-play: the job could end before the read)
+    let short = |h: &Harness<'static, KtApp>| h.state().player.shared.pressure.raise(kt_engine::player::press_sign::SKIP);
     h.state_mut().player.play();
+    short(&h);
     h.step();
     press(&mut h, "program.match");
     for _ in 0..4 {
+        short(&h);
         h.step();
     }
+    short(&h);
     fresh(&mut h);
     assert!(h.state().analysis.open, "the analysis window did not open");
     assert!(seen("analysis.bar") > 10.0, "waiting for the play, the analysis window's bar is not seen");
@@ -425,8 +458,8 @@ fn t4508_measure_match_a_track_use_a_play_render_normalized() {
 /// t4511 (UI checklist 7; spec-features' advisory on 1c2a2559: the analysis bar's text was cut mid-word at 260 points):
 /// what holds an analysis stands under its bar, wrapped and whole; a progress bar's own text (the FFmpeg download, the
 /// render's measuring) is one row within the bar, cut with an ellipsis, in every language.
-/// - **PATH** Space → click the readout → "Match the program" → the analysis window: "0%" on the bar, "Paused while the
-///   project plays: it goes on when you stop" wrapped under it, whole
+/// - **PATH** Space → click the readout → "Match the program" while the play is short of time → the analysis window:
+///   "0%" on the bar, "Waiting while the play needs the machine: it goes on after" wrapped under it, whole
 #[test]
 fn t4511_a_bar_text_fits_its_bar() {
     let ctx = egui::Context::default();

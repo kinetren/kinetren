@@ -19,22 +19,23 @@ with it. program-loudness-levels D6.
 - **TEST** t4508 (`src/apps/kt-app/src/program_tests.rs`); a live scenario with screenshots is written with the panel
 
 ### Requirement: A measuring job says why it waits
-The material-analysis window SHALL show each job's bar, and while the scheduler holds a job it SHALL say why from the
-pause reason ("Waiting: playback is running", "Waiting: a render is running"); while a play of the job's scope runs it
-SHALL say that playing it through measures it too.
+The material-analysis window SHALL show each job's bar, and while the scheduler holds a job it SHALL say why: the play's
+pressure ("Waiting while the play needs the machine: it goes on after") or a render ("Paused while the render runs: it
+goes on when the render ends"); a play that keeps up holds nothing and SHALL say nothing (background-during-play D3).
+While a play of the job's scope runs it SHALL say that playing it through measures it too.
 Why: the owner, з10 (H27, H28): no bar, and the analysis waited for the play to stop with nothing saying so.
 program-loudness-levels D5.
 
 #### Scenario: Play during "Match the program"
-- **WHEN** "Match the program" runs, Play is pressed, then a render starts after the play stops
-- **THEN** the window shows its bar, then "Waiting: playback is running" and the play-measures-it line, then "Waiting: a render is running"
-- **PATH** click the readout → Loudness panel → Program stage → "Match the program" → the analysis window shows a bar → press Space → the window reads "Waiting: playback is running — playing it through to the end measures it too" → press Space → the bar moves again
+- **WHEN** "Match the program" runs, Play is pressed and the play falls short of time, then keeps up again, then a render starts after the play stops
+- **THEN** the window shows its bar and the play-measures-it line; under the play's pressure "Waiting while the play needs the machine: it goes on after"; the pressure gone, the waiting words go while the play goes on (said exactly while the pressure is up); then "Paused while the render runs"
+- **PATH** click the readout → Loudness panel → Program stage → "Match the program" → the analysis window shows a bar → press Space → "Playing it through to the end measures it too" under the bar → the play falls short of time: "Waiting while the play needs the machine: it goes on after" → it keeps up: the words go, the bar moves on → press Space → a render runs: "Paused while the render runs"
 - **TEST** t4506 (`src/apps/kt-app/src/program_tests.rs`)
 
 #### Scenario: The waiting analysis window shows its bar and line
 - **WHEN** "Match the program" waits for a play, the analysis window having stood shorter in an earlier opening
 - **THEN** the window's bar and the line saying the play measures it too are both in view, not a title and Cancel over a body fitted to nothing
-- **PATH** press Space → click the readout → "Match the program" → the analysis window at the bottom right shows the bar "Paused while the project plays" and under it "Playing it through to the end measures it too", then Cancel
+- **PATH** press Space → click the readout → "Match the program" while the play is short of time → the analysis window at the bottom right shows the bar "Waiting while the play needs the machine: it goes on after" and under it "Playing it through to the end measures it too", then Cancel
 - **TEST** t4510 (`src/apps/kt-app/src/program_tests.rs`); live `loudness_meter` reads the bar's seen height
 
 ### Requirement: A window first stands clear of the menu bar
@@ -53,7 +54,7 @@ bin hidden (UI checklist 15 and 30); the walk found 13 more windows standing the
 #### Scenario: A bar's text fits its bar
 - **WHEN** an analysis waits in the 260-point analysis window, or the FFmpeg download or the render's measuring shows its bar, in each of the five languages
 - **THEN** what holds the analysis stands under its bar, wrapped and whole; a bar's own text is one row within the bar, cut with an ellipsis, never mid-word by the bar's edge
-- **PATH** Space → click the readout → "Match the program" → the analysis window: "0%" on the bar, "Paused while the project plays: it goes on when you stop" wrapped under it, whole
+- **PATH** Space → click the readout → "Match the program" while the play is short of time → the analysis window: "0%" on the bar, "Waiting while the play needs the machine: it goes on after" wrapped under it, whole
 - **TEST** t4511 (`src/apps/kt-app/src/program_tests.rs`)
 
 ### Requirement: A leveled event shows both parts of its level and edits only the person's

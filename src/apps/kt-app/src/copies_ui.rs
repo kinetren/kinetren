@@ -287,7 +287,7 @@ impl KtApp {
     pub(crate) fn bind_camera(&mut self, id: MediaId, camera: Option<PathBuf>) {
         let Some(root) = self.cache_folder() else { return };
         let base = self.project_path.as_deref().and_then(|p| p.parent().map(PathBuf::from));
-        let Some(path) = self.model.doc().media.iter().find(|m| m.id == id).map(|m| m.path.clone()) else { return };
+        let Some(path) = self.model.doc().file(id).map(|m| m.path.clone()) else { return };
         let path = PathBuf::from(crate::util::resolve_media_path(base.as_deref(), &path));
         let (answer, reply) = kt_time::sched::Answer::new();
         crate::app::media_lane().post(move |_| {
