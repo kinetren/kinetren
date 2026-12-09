@@ -116,7 +116,12 @@ the View row:
    - the VIEW pass at the end reads `Saved(n)` instead of `Prev`, so the line is still the View's picture.
 
    With nothing wired the truncation is today's.
-5. **The paired sound** (`camera_isp_sound`, the mic) is untouched: the outputs are the picture's stages, and the
+5. **K and the sensor grid** (spec-engine's K1 on 03b557db). A read output's hold is a graph position, and the plan
+   keeps graph positions at 1×. So a camera whose stage is read is planned at K 1 even behind a K× chain (t4307k2).
+   Its graph asked at K > 1 with an output takes the frame-grid form: no pass on the sensor grid, every `Out` and the
+   View's kept stage on the frame's grid, the same bytes (t2310). A View with no format of its own (demosaic, lens
+   correction) with a later stage read is kept and shown through the RGB copy, its line byte for byte (t4307k).
+6. **The paired sound** (`camera_isp_sound`, the mic) is untouched: the outputs are the picture's stages, and the
    device state they come from is the picture's own run.
 
 Tests (3.2a):

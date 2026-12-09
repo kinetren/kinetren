@@ -960,6 +960,11 @@ fn t4307k_a_camera_s_stage_is_an_output_as_its_view_shows_it() {
     for out in 1..=7u8 {
         assert!(camera_read(0.0, &[], out, 0.0) == plain, "reading output {out} changed the line");
     }
+    // a View with no format of its own (demosaic, lens correction: the stage is RGB) with a later stage read: the
+    // stage is kept and shown through the RGB copy, the line its View's picture byte for byte (spec-engine's K2)
+    for view in [8.0, 9.0] {
+        assert!(camera_read(view, &[], 6, 0.0) == line(view), "View {view} with the luma read changed the line");
+    }
     // the View on the scene, the demosaiced RGB read: the line is still the scene's view
     assert!(camera_read(1.0, &[], 5, 0.0) == line(1.0), "a wired later stage changed the View's line");
     assert!(camera_read(1.0, &[], 5, 1.0) == line(8.0), "the later stage read past the View is not its picture");

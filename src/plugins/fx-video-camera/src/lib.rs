@@ -1287,7 +1287,10 @@ impl BarrierKernel for CameraIsp {
     fn gpu_values(&self, p: &[f64], g: &GpuCtx, out: &mut Vec<Node>) {
         let c = Plan::new(p, g.res_scale, g.burst_index);
         let passes = c.passes();
-        let sensor = c.k > 1 && kt_plugin_api::cpu::specialized();
+        // the sensor-grid form only with no stage output read (fx-graph-outputs D13, spec-engine's K1 on 03b557db): a
+        // read output's hold is a graph position, which the plan keeps at 1x, so the two never meet; were they to,
+        // the frame-grid form (t2310: the same bytes) keeps every `Out` and the View's kept stage on the frame's grid
+        let sensor = c.k > 1 && kt_plugin_api::cpu::specialized() && g.outputs == 0;
         let (sw, sh) = (g.w.div_ceil(c.k), g.h.div_ceil(c.k));
         // with defocus the unprocessing decodes 17 taps × 3 channels a pixel: its transfer is a table
         // of the 256 byte values made on the device by the same function first (per-sample-costs, row

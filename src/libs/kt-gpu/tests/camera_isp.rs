@@ -500,3 +500,37 @@ fn t2683_the_curve_table_is_the_per_tap_forms_bytes() {
     }
     assert!(differ.is_empty(), "the curve table moved bytes: {differ:#?}");
 }
+
+/// t4307k2 (fx-graph-outputs D13, spec-engine's K1 on 03b557db): a camera whose stage output a wire reads is planned
+/// at K 1, behind the same K× chain that puts it at K 2 unread (its output's hold is a graph position, at 1×); and its
+/// graph asked at K 2 with an output takes the frame-grid form, no pass on the sensor grid.
+#[test]
+fn t4307k2_a_read_stage_output_keeps_the_camera_at_k1() {
+    kt_plugins_builtin::install();
+    let cam = FxInstance::plugin("camera_isp").expect("camera_isp");
+    let (fx, got) = at_k(&cam, 2, W, H);
+    assert_eq!(got, 2, "scene guard: the unread camera is not at K 2");
+    let mut wired = fx.clone();
+    wired.push(FxInstance::Merge { mode: kt_model::MergeMode::Blend(kt_model::BlendMode::Normal), mix: 0.0 });
+    let fx_in = vec![
+        kt_model::SlotInputs::default(),
+        kt_model::SlotInputs::default(),
+        kt_model::SlotInputs::default(),
+        kt_model::SlotInputs { main: kt_model::FxIn::Slot(2), second: Some(kt_model::FxIn::Out(1, 6)), ..Default::default() },
+    ];
+    let g = kt_fx::plan::lower(&wired, &fx_in);
+    let plan = kt_fx::plan::plan_graph_in(&wired, g.as_ref(), &[], W, H, 1, W, H, 0.5, None, 90_000, &[], None);
+    let k = plan.ops.iter().find_map(|op| match op {
+        kt_fx::plan::PlanOp::Barrier { idx: 1, res_scale } => Some(*res_scale),
+        _ => None,
+    });
+    assert_eq!(k, Some(1), "the camera with its luma read is not at K 1");
+    let reg = kt_plugin_api::installed().expect("installed");
+    let kind = reg.get(kt_plugin_api::Family::Fx, "camera_isp").expect("camera_isp");
+    let defaults = kt_plugin_api::ParamValues::defaults(&kind.manifest().passport).0;
+    let mut nodes = Vec::new();
+    let gx = kt_plugin_api::barrier::GpuCtx { w: 194, h: 110, res_scale: 2, alpha: None, src_has_alpha: false, burst_index: 0, outputs: 1 << 5, inputs: 0 };
+    kind.barrier().expect("a barrier").gpu_values(&defaults, &gx, &mut nodes);
+    assert!(!nodes.iter().any(|n| matches!(n, kt_plugin_api::barrier::Node::PassAt { w, .. } if *w != 256)), "a pass on the sensor grid with an output read: {nodes:?}");
+    assert!(nodes.iter().any(|n| matches!(n, kt_plugin_api::barrier::Node::Out { out: 6, .. })), "no luma output");
+}
