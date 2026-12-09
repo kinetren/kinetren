@@ -44,7 +44,9 @@ goes here, with its date, in the same turn.
   with red live, workspace or container stages (only its guards fail it), so "green" is what the orchestrator reads in
   its summary. Before `git merge --no-ff` into master: no stage red, and no CI job "NOT run" (no room, no Docker) —
   such a job is run alone once the room is there (`ffmpeg-test.sh`, `windows-test.sh` with the other sessions' heavy
-  work stopped), or its gap is named to the owner. Every heavy run goes through `src/scripts/heavy.sh`
+  work stopped), or its gap is named to the owner. The merge reads `src/target/finish-status` (one line per job:
+  workspace, live, rebuild, ffmpeg9, windows — ok, red or not-run with its reason): no `red`, and no `not-run` without a
+  reason named to the owner (`rebuild` not asked is allowed by default). Every heavy run goes through `src/scripts/heavy.sh`
   (found-defects 849: the machine is a KVM guest whose memory balloon can shrink it under the work, owner-checks C26).
 - **After merging code into orch, `cargo check --workspace --all-targets`** before the next merge (2026-12-09: a
   wand-follow merge broke the workspace's test build unseen; the per-crate tests of its branch could not show it).
