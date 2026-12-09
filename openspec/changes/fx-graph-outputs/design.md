@@ -201,7 +201,8 @@ frame.
        everywhere (128, 128, 0), which says so.
    - **The memo.** A frame served from the memo is not walked again, so the vectors picture of a shown frame is kept
      with it (its own memo key: the frame's, the bits read), as `walk.rs` keeps the shown picture held
-     (`hold && k == n`).
+     (`hold && k == n`). It counts in the same bound and the same memory account as the held picture, so a wire never
+     grows the memo past its limit (spec-engine on 6ebccac0).
    - The line is the unwired one byte for byte: the main frame is untouched.
 5. **Determinism and cost.** The vectors are integers from the walk that already makes the picture, so the same
    bytes run to run (invariant 11, exact). An unread output costs no readback and no picture.
