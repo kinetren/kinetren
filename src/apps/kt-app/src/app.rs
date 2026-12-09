@@ -321,6 +321,8 @@ pub struct KtApp {
     pub seen_stalls: u64,
     /// Since when a Play has waited for its sound device to open (P1): `None` while it plays or rests.
     pub device_wait_since: Option<std::time::Instant>,
+    /// The live bench's pressure seam (`press 1`): a held pressure vote (background-during-play D4).
+    pub bench_press: Option<kt_time::sched::Vote>,
     /// What a click on a track header's free area jumped from: its double click is a rename,
     /// and the rename gives the view back (the same way as the triple click on an event).
     pub gutter_jump_from: Option<(f64, i64)>,
@@ -1157,6 +1159,7 @@ impl KtApp {
             paused_at: None,
             seen_stalls: 0,
             device_wait_since: None,
+            bench_press: None,
             gutter_jump_from: None,
             target_track: None,
             marker_edge_from: 0,
@@ -1575,6 +1578,7 @@ impl KtApp {
             paused_at: None,
             seen_stalls: 0,
             device_wait_since: None,
+            bench_press: None,
             gutter_jump_from: None,
             target_track: None,
             marker_edge_from: 0,
@@ -12840,9 +12844,11 @@ impl KtApp {
                     .show(ui, |ui| {
                     let top = ui.cursor().top();
                     // the play's pressure holds the background (background-during-play D3): said, and since when
+                    // any pressure vote (the player's, or the live bench's seam)
                     let pressure = &self.player.shared.pressure;
-                    if pressure.is_up() {
-                        let since = kt_time::trace::now_ns().saturating_sub(pressure.last_ns()) as f64 / 1e9;
+                    if kt_time::sched::paused() & kt_time::sched::why::PRESSED != 0 {
+                        let last = pressure.last_ns();
+                        let since = if last == 0 { 0.0 } else { kt_time::trace::now_ns().saturating_sub(last) as f64 / 1e9 };
                         let r = ui.weak(crate::tf!(k::perf::PRESSED_SINCE, format!("{since:.1}")));
                         crate::widgets::field_probe::note("diag.pressed", r.rect);
                     }
@@ -13107,6 +13113,13 @@ impl eframe::App for KtApp {
                     }
                 }
                 crate::bench::Cmd::UiStall(ms) => std::thread::sleep(std::time::Duration::from_millis(ms)),
+                crate::bench::Cmd::Press(on) => {
+                    self.bench_press = on.then(|| {
+                        let v = kt_time::sched::Vote::new(kt_time::sched::why::PRESSED);
+                        v.set(true);
+                        v
+                    });
+                }
                 crate::bench::Cmd::GpuBusy(count) => {
                     // on GL the window's device is the UI thread's alone (gl-context-holder): nothing of
                     // the program submits there off it, so there is nothing to stand in for

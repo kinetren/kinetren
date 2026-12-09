@@ -69,7 +69,12 @@ owner's H13 rule is "no tuning to one machine". Pressure is what the play itself
   - Where a job must touch one of them, it does so through a normal-priority aside, as `read_kept_aside` does, or
     through the arbiter, which holds no lock across a wait.
   - D6's walk names, for each lane, what it touches.
-  - t4535 guards the rule by the trace: no play-path lock is waited on while a `sched-low` thread holds it.
+  - t4535 guards the rule at the taker: `kt_time::sched::note_play_lock`, called by `kt_gpu::holds::lock` for the
+    window's and the preview's device (the engine, the GL gate, the frame state), records any such lock a `sched-low`
+    worker takes, and a play with the lanes working must record none (t4535b is the detector's control).
+  - Outside that check, on purpose: the burst cache's insert lock and the ledger's lock, because a lowered worker holds
+    them for a constant time only (a map insert, a counter). Whoever puts longer work under either of them moves it
+    under `holds::lock`'s check first, or the render will wait behind a thread the system runs last.
 
 ## D3. What is said
 
