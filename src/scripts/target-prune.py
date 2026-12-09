@@ -27,9 +27,13 @@ import sys
 SRC = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 TARGET = os.environ.get("CARGO_TARGET_DIR") or os.path.join(SRC, "target")
 DEBUG = os.path.join(TARGET, "debug")
+# through heavy.sh (found-defects 849): when the tree is not fresh these BUILD it, the whole workspace's test
+# binaries, and a build outside the heavy slice is the one a global OOM can take the desktop down with (heavy.sh
+# runs it as is inside an outer heavy.sh, and where there is no systemd)
+HEAVY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "heavy.sh")
 BUILDS = [
-    ["cargo", "test", "--workspace", "--no-run", "--message-format=json"],
-    ["cargo", "build", "-p", "kt-app", "-p", "kt-cli", "--message-format=json"],
+    [HEAVY, "cargo", "test", "--workspace", "--no-run", "--message-format=json"],
+    [HEAVY, "cargo", "build", "-p", "kt-app", "-p", "kt-cli", "--message-format=json"],
 ]
 STEM = re.compile(r"^(.+)-([0-9a-f]{16})(\..*)?$")
 
@@ -39,7 +43,7 @@ def needed_stems():
     for cmd in BUILDS:
         out = subprocess.run(cmd, cwd=SRC, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         if out.returncode != 0:
-            sys.exit(f"target-prune: `{' '.join(cmd[:3])}` failed — nothing pruned (fix the build first)")
+            sys.exit(f"target-prune: `{' '.join(cmd[1:4])}` failed — nothing pruned (fix the build first)")
         for line in out.stdout.splitlines():
             try:
                 msg = json.loads(line)
