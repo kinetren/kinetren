@@ -30,10 +30,11 @@ Why: the owner, kkt-26.12.05 lines 36–37 (H27): "в окне анализа м
 пока я не остановлю проигрывание... и мне об этом даже не говорится".
 
 #### Scenario: Playing holds the analysis, and the window says so
-- **WHEN** an analysis reports 40 %, then the project plays, then stops
-- **THEN** the bar reads 40 %; playing, it adds that the analysis waits while the project plays; stopped, that goes
-- **PATH** Program loudness › Measure → the analysis window: a bar with its percentage → Space → the bar says it waits while the project plays → Space → the words go
-- **TEST** t3756 (`src/apps/kt-app/src/reach_tests.rs`)
+<!-- the name is kept; since background-during-play (archived 2026-12-09) a play no longer holds an analysis, its pressure does -->
+- **WHEN** an analysis reports 40 %, then the project plays; then the play's pressure is up; then it drops
+- **THEN** the bar reads 40 % and keeps moving while the project plays, with no waiting words; under the pressure it adds that the analysis waits while the play needs the machine; when the pressure drops the words go
+- **PATH** Program loudness › Measure → the analysis window: a bar with its percentage → Space → the bar moves on → the play falls short of time → the bar says it waits while the play needs the machine → the play keeps up again → the words go and the bar moves
+- **TEST** t3756 (`src/apps/kt-app/src/reach_tests.rs`, rewritten by background-during-play), t4536 (`src/apps/kt-app/src/reach_tests.rs`)
 
 ### Requirement: The render's findings are its range's, and none is a dead end
 The render window SHALL list the edit's findings within the range the render covers and say that they are the edit's

@@ -642,3 +642,21 @@ render's surfaces have a bound of their own and resting previews give theirs bac
 jump hands over at the jump (`sought`), a part that does not open never fails a read; a damaged picture is the processor's, because
 it conceals and a device does what its driver does; the disk tier's segments share a proof by their coding. Refused: NV12 through swscale with the kind in the key (two frames per key), a device per
 decoder, the surface straight into wgpu (the caches hold host frames), the device's own scaling (another filter).
+
+## Background work goes on during play (background-during-play, archived 2026-12-09)
+
+The owner (2026-12-06, kkt-26.12.05 H28): "мы делаем кэширование даже НЕ В ПОКОЕ". One-scheduler's playing vote paused
+the visible and background classes for every play, so an analysis never finished until Stop. Now a play pauses nothing:
+the play's PRESSURE does (`why::PRESSED`). The player raises it on its own signs of being short of time: a ring below a
+third, an audio pass over 75 % of the time it covers (both judged per burst), and a skipped preview frame raised by the
+app. It holds `PRESS_HOLD` (1 s) after the last sign and drops at a pause. The two classes run on a lowered pool
+(`sched-low-*`: a quarter of the cores, 1 to 3; nice +10 and idle I/O, Windows' background mode). Every lane's long job
+checks in between its steps (`checkpoint_here`, counted per lane), so a vote stops it within a step: a decoder between
+packets, a thumbnail between open, decode and encode, a render between frames and blocks, an analysis per chunk. Copies
+are held by the pressure and make on a lowered leaf. A lowered worker taking a play-path lock is recorded
+(`note_play_lock`, t4535). Refused: a priority alone with no vote (a lowered thread still takes memory bandwidth and a
+GL gate from a play short of time); pausing per lane (the pressure is the play's, not a lane's). The measurement
+(release, plain and heavy showcase, `src/scripts/bg-play-measure.py`, `KT_BG_DURING_PLAY=0` as the "before") and its
+verdict are D5 of `openspec/changes/archive/2026-12-09-background-during-play/design.md`: a play that keeps up finishes
+the pending work within a second of play at no cost; a play short of time keeps the pressure up and its work waits, as
+before.
