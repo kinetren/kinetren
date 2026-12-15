@@ -3245,4 +3245,8 @@ Match button are removed with their tests (one path, nothing baked); the heavy.s
 4. **"очень важно соблюдать шишки которые мы встречали, учитывать спеки, подходы и т.д."** Rule: a session that starts
    in another tool is not a new project. It starts from this file, `docs/orchestrator.md`, `docs/found-defects.md`, the
    root and crate `CLAUDE.md` and the OpenSpec specs; a brief that omits them is a defect of the brief.
+5. An hour later: "чет там всё рассыпалось-остановилось.. давай потихоньку в два чата тогда работать.." — four chats at
+   once was too many. Rule: at most two chats work at a time (two executors, or one executor and the reviewer); a third
+   starts when one has ended its turn. Nothing in an executor's chat may wait on a click unnoticed: the orchestrator
+   prunes targets itself.
 

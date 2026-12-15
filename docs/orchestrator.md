@@ -163,7 +163,13 @@ stay; the tools differ:
   build" is not a report — read the chat's last message (`ReadSession`) and `ps` for its worktree before saying it
   stopped.
 - **A report is the chat's last message.** Reviews and verdicts are carried by the orchestrator (`SendToSession`), as
-  before: four chats — three executors and one reviewer (`spec`), which does what spec-engine and spec-features did.
+  before. The reviewer is one chat (`spec`), which does what spec-engine and spec-features did.
+- **At most two chats work at a time** (the owner, the same day, an hour after four had started: "чет там всё
+  рассыпалось-остановилось.. давай потихоньку в два чата тогда работать", kkt-26.12.15 L5): two executors, or one
+  executor and the reviewer; a third starts when one has ended its turn. **An executor does not prune**: the
+  orchestrator prunes targets and removes `incremental`. A command in a chat of its own can stop on the owner's click
+  without a visible reason — fx-graph's prune stood 19 minutes while the same command in features-slow's chat ran
+  without a question.
 - **Heavy runs of a whole crate, the workspace, a container, wine or a live check take the machine's lock**
   (`flock "$XDG_RUNTIME_DIR/kinetren-heavy.lock" scripts/heavy.sh …`): three fresh chats would otherwise start three
   at once. A filtered test run, `cargo check` and clippy go free.
@@ -181,8 +187,10 @@ stay; the tools differ:
 **Stage 28, where it stands (2026-12-15).** master is Stage 27 (`d83b48d6`); orch is `42669039`; the last finish run
 (`target/finish-status`) is green except the Windows job: 46 reds (found-defects 851), split — the 33 kt-app
 interface tests to fx-graph, eight of GPU, export and math to mosh-sharp, eight of paths and folders to features-slow.
-Open beside them: found-defects 1187 (the LLVM gate, written, never built), 1039–1041 (fixed, never run), the dot
-memo's A1' (edited, never built), 944. The stage closes on a finish run with both container jobs green.
+Found-defects 1039–1041 are fixed and run (`0d033067` on `full-run-reds`: the full run of kt-app 954 of 954), the dot
+memo's A1' is built and committed (`0a27e0d0` on `fx-outputs-dot-memo`: 179 of 179); both wait for the review and the
+merge. The LLVM gate of found-defects 1187 is still uncommitted in mosh-sharp's worktree, its chat parked when the
+number was cut to two; 944 is open. The stage closes on a finish run with both container jobs green.
 
 ## A UI review is against the whole checklist (2026-12-05)
 
