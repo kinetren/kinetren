@@ -1865,7 +1865,7 @@ Loading SHALL name a frame that is waited for and can come. While a video device
 place stays under Loading (a compose asks the frames' decodes before it looks for an executor). With
 no video device at all, or a lost one, nothing is asked and nothing is loading: no scrim, no Loading
 clock, no retries — the program rests, and the Performance line ("FX: no device", "FX: GPU lost: …")
-and the notice say why (found-defects 950). A picture shown before the loss stays as it was held.
+and the notice say why (found-defects 1188). A picture shown before the loss stays as it was held.
 Why: kkt-26.11.14 M1 — "пустое, нигде не допустима частичный показ и введение в заблуждение, частичный
 показ - это опять лишняя работа по отрисовке!!" (found-defects 461: the first picture of a fresh preview
 was presented incomplete, `show_incomplete: !shown_any`, because the scrim was drawn only over a picture).
@@ -1878,7 +1878,7 @@ was presented incomplete, `show_incomplete: !shown_any`, because the scrim was d
 
 #### Scenario: No video device, or a lost one, is no load
 - **WHEN** no video device stands and none is on its way, or the device that stood is lost
-- **THEN** the preview asks no frame and nothing is loading: the place of a picture not yet shown is empty with no scrim, no clock asks for a frame (a rest past an hour; after an edit only the autosave's clock), and the Performance line says why. Before found-defects 950 every ask was answered with no picture and read as a frame still loading: "Loading" for ever, and its clock and the retries woke the program after every change
+- **THEN** the preview asks no frame and nothing is loading: the place of a picture not yet shown is empty with no scrim, no clock asks for a frame (a rest past an hour; after an edit only the autosave's clock), and the Performance line says why. Before found-defects 1188 every ask was answered with no picture and read as a frame still loading: "Loading" for ever, and its clock and the retries woke the program after every change
 - **PATH** a machine with no video device: the program starts → the preview's place is empty and says nothing → an edit → still nothing, the program rests → the device is lost on another machine → one notice says the picture is off, no Loading stands over the picture held
 - **TEST** t4615 (`src/apps/kt-app/src/idle_tests.rs`; its scene removes the executor itself, so it is red on the old code on any machine), t1833, t3003, t3006, t3221, t3236, t3281 (`src/apps/kt-app/src/idle_tests.rs`: green where no device stands)
 

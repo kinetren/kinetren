@@ -880,7 +880,7 @@ key moved every lap only with them left out. 1920×1080 linear 20–80 s: nothin
 7852 and 7855 MB of frames, 0 V-fps on this machine in both. The time of an edit to the first complete picture was not
 measured as a pair (no tool does it on both builds); t4113 holds the order and the decode counts.
 
-## Nothing is asked where nothing can compose (win-ui-reds, found-defects 950; 2026-12-15)
+## Nothing is asked where nothing can compose (win-ui-reds, found-defects 1188; 2026-12-15)
 
 - **What a person saw.** Without a usable video device, or after the GPU was lost, the preview's place said "Loading"
   for ever, and after every change the program asked the frame again and again (the retries: 250 ms doubling to 8 s,
@@ -907,3 +907,11 @@ measured as a pair (no tool does it on both builds); t4113 holds the order and t
 - **The clocks a test sees without a device.** A rest past an hour with no edit; after an edit the autosave's
   clock asks one frame in 30 s (under test its write is a day ahead; the wake is not); after a warning the status
   line asks its end in 6 s. t4615 names each.
+- **What leaned on the old behaviour.** Three tests took their scene's incomplete frame from the missing device
+  itself (t1832: "the scene must hold an incomplete frame"; t541 accepted an incomplete key as its no-device scene;
+  t905 read the picture of a loop). They were green under wine only through the defect; after the fix they wait for
+  ever where no device stands. They skip now, as the thirteen of stage 28's job do. A test whose scene needs an
+  incomplete frame needs a device, or a source that is not opened (as t1832's does on a machine with one).
+- **Evidence.** Under wine (dc0cb916): 37 of 37 passed in 3 s, 16 lines `skipped: no video device`, one
+  `skipped: no wgpu adapter` (t3634). On the host: the whole crate 958 of 958 with a device, 956 of 958 in 21 s
+  with no video device and no sound device.

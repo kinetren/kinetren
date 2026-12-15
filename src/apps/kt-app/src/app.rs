@@ -3161,7 +3161,7 @@ impl KtApp {
         wake.extend(self.blocked_track.iter().map(|(_, at)| plus(left(*at, ttl))));
         wake.extend(self.refused_obstacle.iter().map(|(_, at)| plus(left(*at, ttl))));
         // an incomplete frame: its scrim, then its next try with nothing new in the cache (with no device at all, or a
-        // lost one, nothing is incomplete: nothing is asked — found-defects 950)
+        // lost one, nothing is incomplete: nothing is asked — found-defects 1188)
         if let Some(t0) = self.incomplete_since {
             if t0.elapsed() < LOADING_SCRIM {
                 wake.push(plus(left(t0, LOADING_SCRIM)));
@@ -8621,7 +8621,7 @@ impl KtApp {
         // they are decoded by the time the device stands, and the place under Loading is the truth until then
         // (found-defects 990). With no device at all, or a lost one, every ask is answered with no picture, and each
         // answer was read as a frame still loading: the scrim said Loading for ever, and its clock and the retries woke
-        // the program after every change (found-defects 950). Nothing is asked then until an executor stands; the key's
+        // the program after every change (found-defects 1188). Nothing is asked then until an executor stands; the key's
         // device asks the frame anew (found-defects 990).
         let compose = self.player.video_executor_ready() || self.gpu_building.is_some();
         let need = (changed || retry) && compose;

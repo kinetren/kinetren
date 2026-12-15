@@ -766,7 +766,7 @@ fn t2333_a_save_on_a_busy_disk_blocks_nothing() {
 
 /// Test t3634 (found-defects 990): the preview's device stands long after the opening — on a loaded llvmpipe 42 s. The
 /// device's arrival moves nothing in the cache: the preview stayed empty until a click. The executor is part of the
-/// frame's key: once it is set the frame is asked and shown. Since found-defects 950 an executor that is absent for
+/// frame's key: once it is set the frame is asked and shown. Since found-defects 1188 an executor that is absent for
 /// good asks nothing (each ask came back with no picture, and the preview loaded for ever): nothing is asked and
 /// nothing loads until the device stands — and the device is then what asks.
 /// - **PATH** a project opens on a slow software device → the preview stays empty under Loading while the device is

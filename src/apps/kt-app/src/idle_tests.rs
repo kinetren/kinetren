@@ -90,7 +90,7 @@ fn t1831_each_release_has_its_own_row() {
 /// Test t1832 (E2, E8): a frame that came out incomplete is not composed again on every UI frame.
 /// The harness opens no source, so every composite is incomplete and nothing ever arrives: the
 /// frames below are the mouse moving over a picture that lacks something. Each used to pay the
-/// whole chain. An incomplete frame needs a device to answer the ask (found-defects 950: with none
+/// whole chain. An incomplete frame needs a device to answer the ask (found-defects 1188: with none
 /// nothing is asked), so the test skips where none stands.
 #[test]
 fn t1832_a_moving_pointer_does_not_recompose_an_incomplete_frame() {
@@ -1488,7 +1488,7 @@ fn t3903_a_detached_window_is_not_painted_with_the_main_window() {
     h.state_mut().player.play();
     h.step();
     // the sound device of THIS machine answers the start now: it opens, or says once that it cannot (a runner, a
-    // container without a card: found-defects 951), and its notice is news to the window once, like the start. The
+    // container without a card: found-defects 1189), and its notice is news to the window once, like the start. The
     // measurement begins when the device has answered (red on a machine without a sound card before: 3 against 2)
     crate::layout_tests::step_until(&mut h, "the sound device's answer to Play", |a| {
         a.notices.len() > notices
@@ -2280,7 +2280,7 @@ fn t4535_the_lanes_take_no_play_lock_while_playing() {
     h.state_mut().player.pause();
 }
 
-/// t4615 (found-defects 950): with no executor to compose on the preview rests. The compose thread answers every ask
+/// t4615 (found-defects 1188): with no executor to compose on the preview rests. The compose thread answers every ask
 /// with no picture when none stands (no video device) or the one that stands is poisoned (a lost GPU), and the preview
 /// read each answer as a frame still loading: Loading for ever, its clock and the retries waking the program after every
 /// change (six idle tests red in stage 28's Windows job under wine; the same on this host with the Vulkan devices

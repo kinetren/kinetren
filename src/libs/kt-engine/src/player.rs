@@ -1552,7 +1552,7 @@ impl Player {
     }
 
     /// Whether a frame asked now can be composed at all: an executor stands and is not poisoned. `false` — no video
-    /// device, or a lost one: the compose thread would answer every ask with no picture (found-defects 950).
+    /// device, or a lost one: the compose thread would answer every ask with no picture (found-defects 1188).
     pub fn video_executor_ready(&self) -> bool {
         let g = self.video_gpu.lock().unwrap();
         g.poisoned.is_none() && g.exec.is_some()

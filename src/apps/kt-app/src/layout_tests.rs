@@ -10751,7 +10751,7 @@ fn t540_title_preset_sets_everything_in_one_step() {
 #[test]
 fn t541_param_edit_repaints_the_preview_without_moving_the_playhead() {
     use kt_model::*;
-    // the consequence is read off the preview's key, and without a device no key comes (found-defects 950)
+    // the consequence is read off the preview's key, and without a device no key comes (found-defects 1188)
     if crate::layout_tests::no_device() {
         return;
     }
@@ -18709,7 +18709,7 @@ fn t863_the_system_frame_hides_our_window_buttons_and_edges() {
 /// output is replaced by the test's own clock (the callback's consumed frames and a
 /// 200 ms latency, a wine/WASAPI-sized buffer), so the run does not depend on a sound
 /// card. Before the change the picture froze on the region's last frames until a click.
-/// The preview's picture is what is read, so the test needs a video device (found-defects 950).
+/// The preview's picture is what is read, so the test needs a video device (found-defects 1188).
 #[test]
 fn t905_preview_follows_the_loop_when_play_starts_outside() {
     use kt_model::*;
