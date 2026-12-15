@@ -153,3 +153,48 @@ changed in silence:
 - S2. The briefs' common part and "Disk" (`docs/orchestrator.md:254-256`) disagree on a target over 40 GB: the doc
   says the executor deletes `target/debug/deps` too, the brief says never by hand, report and stop. The brief's way
   stops the executor; say which.
+
+## Re-check: 2e214e7fd512c8edc99e15bbc654f9d0f0327642 and 45b2590a45356e4f29404e635109bba35bd6a24a — merge-ok 2e214e7fd512c8edc99e15bbc654f9d0f0327642
+
+Read only. F1 was found by the first real run (938fdd9b) and is closed: `--check` shifts its word
+(`windows-test.sh:61`) and hands cargo its arguments as they are (`:67`). In 45b2590a the filter reaches nextest as it
+was written (`:91-93`, a single-quoted script and `"$@"`): right.
+
+**The advisories.** Done, each read in the commit: A1 (`windows-test.sh:33-36`: the tests and `--sh` refuse a tree
+without `target/win-container` unless `KT_WIN_TARGET_NEW=1` is set), A2 (`--check` fetches nothing), A3 ("TYPE-CHECK",
+`:14`), A4 ("about 1 GB; it goes when the branch is done"), A5 (the root `CLAUDE.md:71`, `:180-181`), A6
+(`CLAUDE.md:182-188`, `AGENTS.md:9-10`), A7 (`CLAUDE.md:189-190`; the owner's word is on record,
+`docs/user-feedback.md:1722`, `:1733`), A9 (`docs/orchestrator.md:175-176`), A10 (`:194-196`), A11 (the status
+paragraph; row 851 carries the measurement), A12 (`:292-295`), A13 (`brief-part-common.md:39`), A14 (`:189-190`).
+Open: A8, the guard on the two links and the pointer of `AGENTS.md`. Give it a row in `docs/found-defects.md`, since
+a row is what reaches an executor.
+
+**The gate's measure (`heavy.sh:92-106`).** The intent of F2 holds: the ceiling comes down only when what the slice
+cannot give back is under it.
+- `anon + shmem` is what no swap can reclaim: anonymous memory, tmpfs and shared anonymous mappings (the bench's
+  footage in `/dev/shm`, the tests' temporary files where `/tmp` is tmpfs). It is read from `memory.stat` of the
+  slice's own cgroup (`ControlGroup`), which counts the sessions' slices below it. On this machine (kernel 7.0,
+  cgroup v2) the lines are `anon`, `shmem`, `anon_thp`, `shmem_thp`, so the exact match sums no huge page twice. Read
+  while I wrote this: `anon` 0, `shmem` 0, `file` 8.80 GB, `kernel` 0.19 GB, `memory.current` 8.99 GB — the gate's
+  sum is 0 KB where the old measure read 9 GB.
+- What is still charged to the slice and not given back at once: (1) `file_dirty` and `file_writeback`, the slice's
+  until the disk takes them: a charge past the ceiling then waits on writeback, and on a disk that stands it can end
+  in the slice's OOM; (2) the kernel lines the kernel never gives back — `slab_unreclaimable`, `kernel_stack`,
+  `percpu`, `sock`, `vmalloc`: a few MB here (of `kernel` 0.19 GB, 0.191 GB is `slab_reclaimable`, which it does
+  give back); (3) mlocked file pages (`unevictable`, 0 here).
+- The gate passes with any sum under `target`, and the ceiling then leaves the slice `target` less that sum for all
+  of the above. So widen the sum by (1) and (2), or compare against `target` less a margin: the 2 GB that
+  `--container-size` leaves (`heavy.sh:67`) is the container's own. (A15.)
+
+**Stale beside it**
+- A16. The root file and the common brief still tell an executor to prune: `CLAUDE.md:61-65`, `:193`, `:244`, and
+  `brief-part-common.md:29` ("After each commit: `python3 scripts/target-prune.py` and `rm -rf
+  target/debug/incremental`"), against "An executor does not prune" (`docs/orchestrator.md:169`, 465bce76). The same
+  brief says "three chats" (`:22`) and "at the top of `src/apps/kt-app/CLAUDE.md`" (`:37`).
+- A17. `AGENTS.md:9-10` names "Classes the owner repeated, numbered" for items 1–43: that heading
+  (`src/apps/kt-app/CLAUDE.md:418`) holds 28–43, and 1–27 stand above it. Name the section ("UI/UX is made FOR THE
+  USER", `:362`).
+- A18. `docs/orchestrator.md:292-295`: who reads a design the one reviewer writes, when the orchestrator asks for
+  one, is still unsaid.
+- A19. The refusal passes an empty `target/win-container` (`windows-test.sh:33`). The triple's folder,
+  `target/win-container/x86_64-pc-windows-gnu`, which only cargo makes, says that a build was really started here.
