@@ -18,6 +18,6 @@
 
 ## 4. Windows
 
-- [ ] 4.1 `scripts/windows-test.sh --check` green in this worktree (the compile of the workspace and its tests for Windows) — not run on 2026-12-15: heavy.sh's gate for a container stage stood its ten minutes on the slices' page cache and exited 75 (found-defects 1048); the Windows compile of this tree is not proved here
+- [x] 4.1 `scripts/windows-test.sh --check` green in this worktree (the compile of the workspace and its tests for Windows) — on de876a45, with orch's gate that reads anonymous memory (2e214e7f): type-checked in 2m 02s; twice before it, without orch's fix of the gate, the stage stood its ten minutes on the slices' page cache and exited 75 (found-defects 1048, fixed)
 - [ ] 4.2 the orchestrator: the eight tests under wine on the sha (the filter of the wine request) — t3721, t3722, t3826, t3838, t985, t986, t3310, t2979; a red is read and fixed on this branch
 - [ ] 4.3 the orchestrator: `src/scripts/finish.sh` on the merged tree; the change is archived and the "why" goes to `openspec/specs/media-index/design.md`

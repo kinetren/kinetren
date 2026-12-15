@@ -139,7 +139,7 @@ two runs of the `ffmpeg` binary (`export_options.rs`, t2792, t4127) were green u
   a failure, as it does for the other fifty.
 - [The wine run is the orchestrator's: nothing here ran under wine] → the wine request names the eight tests;
   a red is read there, on this branch.
-- [The Windows compile was not proved in this tree] → `windows-test.sh --check` could not start on 2026-12-15:
-  heavy.sh's gate for a container stage waited on the slices' page cache and exited 75 (found-defects 1048). The
-  change touches no platform-specific code (a `Mutex<Option<File>>`, the `image` crate, a `cfg` on a test module),
-  and the orchestrator's wine run compiles the tree first; a compile error there is fixed on this branch.
+- [The Windows compile] → `windows-test.sh --check` type-checked the workspace and its tests on de876a45 (2m 02s),
+  with no warning in the changed lines. Twice before, on 8b63eda3, the stage did not start: heavy.sh's gate for a
+  container stage waited on the slices' page cache and exited 75 (found-defects 1048, fixed on orch 2e214e7f: the
+  gate reads anonymous and shared memory). Linking and running are the orchestrator's wine run.
