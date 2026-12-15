@@ -88,12 +88,16 @@ fn t1831_each_release_has_its_own_row() {
 }
 
 /// Test t1832 (E2, E8): a frame that came out incomplete is not composed again on every UI frame.
-/// The harness has no device, so every composite is incomplete and nothing ever arrives: the
+/// The harness opens no source, so every composite is incomplete and nothing ever arrives: the
 /// frames below are the mouse moving over a picture that lacks something. Each used to pay the
-/// whole chain.
+/// whole chain. An incomplete frame needs a device to answer the ask (found-defects 950: with none
+/// nothing is asked), so the test skips where none stands.
 #[test]
 fn t1832_a_moving_pointer_does_not_recompose_an_incomplete_frame() {
     crate::alone::own_process!();
+    if crate::layout_tests::no_device() {
+        return;
+    }
     let (mut h, _) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
     h.state_mut().push_project_to_player();
     h.state_mut().player.seek(kt_time::Tick(10_000));
@@ -252,6 +256,9 @@ fn t4390_the_empty_frame_after_a_move_replays_the_events() {
 #[test]
 fn t4391_a_pointer_move_over_a_static_place_paints_nothing() {
     crate::alone::own_process!();
+    if crate::layout_tests::no_device() {
+        return;
+    }
     use eframe::still_frame::{AFTER_MOVE, Start, check_cost, skipped, unchanged};
     let (mut h, g) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
     until_preview_still(&mut h);
@@ -1344,6 +1351,9 @@ fn t4124_a_frame_wakes_the_preview_and_the_prefetch() {
 #[test]
 fn t4447_four_canvases_open_cost_nothing_at_rest() {
     crate::alone::own_process!();
+    if crate::layout_tests::no_device() {
+        return;
+    }
     use kt_model::*;
     crate::plugins::install();
     let mut h = rest_harness();
@@ -1473,10 +1483,23 @@ fn t3903_a_detached_window_is_not_painted_with_the_main_window() {
     }
     assert_eq!(asks(), first, "a pointer over the main window repainted the detached window");
     // playing: the main window paints its frames, the window over a still chain none
+    let opens = h.state().audio.as_ref().map_or(0, |a| a.ctl().opens.load(std::sync::atomic::Ordering::Relaxed));
+    let notices = h.state().notices.len();
     h.state_mut().player.play();
     h.step();
+    // the sound device of THIS machine answers the start now: it opens, or says once that it cannot (a runner, a
+    // container without a card: found-defects 951), and its notice is news to the window once, like the start. The
+    // measurement begins when the device has answered (red on a machine without a sound card before: 3 against 2)
+    crate::layout_tests::step_until(&mut h, "the sound device's answer to Play", |a| {
+        a.notices.len() > notices
+            || a.audio.as_ref().is_some_and(|o| o.ctl().opens.load(std::sync::atomic::Ordering::Relaxed) > opens)
+    });
+    for _ in 0..2 {
+        h.step();
+    }
+    let refused = u64::from(h.state().notices.len() > notices);
     let playing = asks();
-    assert_eq!(playing, first + 1, "the start of play is news to the window once");
+    assert_eq!(playing, first + 1 + refused, "the start of play is news to the window once (a sound device that cannot open: once more)");
     for _ in 0..60 {
         h.step();
         std::thread::sleep(Duration::from_millis(5));
@@ -1558,6 +1581,9 @@ fn t3903b_a_detached_window_showing_the_playhead_follows_it() {
 #[test]
 fn t4600_a_window_over_the_timeline_hides_it_from_the_pointer() {
     crate::alone::own_process!();
+    if crate::layout_tests::no_device() {
+        return;
+    }
     let (mut h, _) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
     // more video tracks than the timeline shows: its vertical scrollbar stands
     {
@@ -1624,6 +1650,9 @@ fn t4600_a_window_over_the_timeline_hides_it_from_the_pointer() {
 #[test]
 fn t4601_entering_an_event_paints_once() {
     crate::alone::own_process!();
+    if crate::layout_tests::no_device() {
+        return;
+    }
     use eframe::still_frame::{Start, unchanged};
     let (mut h, _) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
     // 100 ticks a point: the events stand at 0–500, 1000–1500 and 2000–2500 px, the gap and the second event's start
@@ -2249,4 +2278,92 @@ fn t4535_the_lanes_take_no_play_lock_while_playing() {
     let taken = kt_time::sched::play_locks_taken_lowered();
     assert!(taken.is_empty(), "a lowered worker took the play's locks: {taken:?}");
     h.state_mut().player.pause();
+}
+
+/// t4615 (found-defects 950): with no executor to compose on the preview rests. The compose thread answers every ask
+/// with no picture when none stands (no video device) or the one that stands is poisoned (a lost GPU), and the preview
+/// read each answer as a frame still loading: Loading for ever, its clock and the retries waking the program after every
+/// change (six idle tests red in stage 28's Windows job under wine; the same on this host with the Vulkan devices
+/// hidden). Now nothing is asked and nothing is waited for; an executor that stands asks the picture anew. The scene
+/// removes the executor itself, so the old code is red on any machine.
+/// - **PATH** a machine with no video device: the program starts → the preview's place is empty, no "Loading" in it,
+///   the Performance line says "FX: no device" → an edit → nothing loads, the program rests → a device stands → the
+///   picture appears
+#[test]
+fn t4615_with_no_executor_the_preview_asks_nothing_and_rests() {
+    crate::alone::own_process!();
+    crate::plugins::install();
+    let mut h = rest_harness();
+    // eight frames, and on each: nothing is asked and nothing loads
+    fn still(h: &mut Harness<'_, KtApp>, what: &str) {
+        for _ in 0..8 {
+            h.step();
+            let a = h.state();
+            assert!(a.preview_asked.is_none(), "{what}: a frame was asked with no executor to compose it");
+            assert!(a.incomplete_since.is_none(), "{what}: the preview loads with no executor to compose it");
+        }
+    }
+    // nothing asks for a frame before `not_before`: no scrim at 180 ms and no retry up to 8 s (both were the defect)
+    fn rest(h: &Harness<'_, KtApp>, what: &str, not_before: Duration) {
+        let d = next_repaint(h);
+        assert!(d >= not_before, "{what}: the program asks for a frame in {d:?}",);
+    }
+    // no video device
+    h.state_mut().player.set_video_gpu(None);
+    still(&mut h, "no video device");
+    rest(&h, "no video device", Duration::from_secs(3600));
+    // an edit of the project changes the key: still nothing is asked. The autosave's clock is the one frame an edit
+    // asks for (t1833; under test its write is a day ahead): nothing shorter may
+    assert!(h.state_mut().apply(kt_model::Command::AddMedia { id: kt_model::MediaId(1), path: "synth:ramp".into() }), "scene: the edit");
+    still(&mut h, "no video device, after an edit");
+    rest(&h, "no video device, after an edit", Duration::from_secs(h.state().autosave_secs));
+    // a lost GPU: the loss is said once (t185), then the same rest
+    struct DeadGpu(kt_engine::GpuBackendInfo);
+    impl kt_engine::VideoGpuExec for DeadGpu {
+        fn execute_into(&self, _p: &kt_engine::FramePlan<'_>, _o: &mut Vec<u8>) -> Result<bool, kt_engine::GpuExecError> {
+            Err(kt_engine::GpuExecError::DeviceLost)
+        }
+        fn info(&self) -> &kt_engine::GpuBackendInfo {
+            &self.0
+        }
+    }
+    h.state_mut().player.set_video_gpu(Some(std::sync::Arc::new(DeadGpu(kt_engine::GpuBackendInfo {
+        name: "lost".into(),
+        backend: "Test".into(),
+        software: true,
+        driver: String::new(),
+    }))));
+    crate::layout_tests::step_until(&mut h, "the loss of the GPU is noticed", |a| a.gpu_fx_lost_notified);
+    assert!(matches!(h.state().player.video_backend(), kt_engine::VideoBackendStatus::Poisoned { .. }), "scene: the GPU is not lost");
+    assert!(!h.state().player.video_executor_ready(), "scene: a poisoned executor is not ready");
+    // the loss said once (t185), nothing is asked of the lost GPU again and again, and nothing loads
+    let said = |h: &Harness<'_, KtApp>| {
+        h.state()
+            .notices
+            .iter()
+            .filter(|n| n.text == crate::tf!(crate::i18n::k::msg::VIDEO_FX_GPU_LOST, "DeviceLost"))
+            .count()
+    };
+    still(&mut h, "a lost GPU");
+    assert_eq!(said(&h), 1, "the loss is said once, then no more");
+    // the loss's warning line goes away by itself (t1833): its end is the one frame left to ask for — no retry's
+    let d = next_repaint(&h);
+    assert!(
+        d > crate::app::COMPOSE_RETRY_MIN && d <= Duration::from_millis(STATUS_TTL_MS + 5),
+        "a lost GPU: the program asks for a frame in {d:?}"
+    );
+    // the line's end passed: from here only the autosave's clock asks
+    if let Some((_, at)) = h.state_mut().status.as_mut() {
+        *at = std::time::Instant::now() - Duration::from_millis(STATUS_TTL_MS + 10);
+    }
+    h.step();
+    still(&mut h, "a lost GPU, its warning line gone");
+    rest(&h, "a lost GPU", Duration::from_secs(h.state().autosave_secs));
+    // an executor that stands asks the picture anew (found-defects 990); without a device on this machine the half
+    // cannot run: the two above already did
+    if let Some(engine) = kt_gpu::offline_engine() {
+        h.state_mut().player.set_video_gpu(Some(engine));
+        crate::layout_tests::step_until(&mut h, "the picture after an executor stood", |a| a.preview_current);
+        assert!(h.state().player.video_executor_ready());
+    }
 }

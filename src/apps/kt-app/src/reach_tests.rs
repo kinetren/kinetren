@@ -6583,6 +6583,9 @@ fn welcome_project(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
 #[test]
 fn t3642_a_poster_is_skipped_while_pipelines_warm() {
     crate::alone::own_process!();
+    if crate::layout_tests::no_device() {
+        return;
+    }
     crate::plugins::install();
     let store_dir = welcome_store("t3642-store");
     let projects = welcome_store("t3642-projects");
@@ -9213,6 +9216,9 @@ fn probe(name: &str) -> egui::Rect {
 /// track's Vignette from the track's window, both rings. Each drag is one undo step; nothing during playback.
 #[test]
 fn t3598_twirl_corner_pin_and_a_track_vignette_by_their_handles() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
     use kt_model::FxInstance;
     crate::plugins::install();
     // --- the Twirl

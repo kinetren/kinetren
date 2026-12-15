@@ -70,6 +70,11 @@ program.
 - **THEN** the warning is shown exactly once, the preview has no picture until the end of the session, and the backend status is honest
 - **TEST** t185 (`src/apps/kt-app/src/layout_tests.rs`)
 
+#### Scenario: A test that reads the picture skips where no video device stands
+- **WHEN** the interface's tests run where no video device stands — the Windows job under wine, the real `windows-latest` runner (WARP only, which the engine refuses)
+- **THEN** every test that reads the picture, the poster, the reel strips, the render or the preview's stillness skips at once, each printing `skipped: no video device` (`layout_tests::no_device`, as the GPU tests do), and none of them waits for a picture that cannot come; `KT_REQUIRE_GPU=1` turns the skip into a failure, so a runner that has the device stays honest
+- **TEST** t1312, t3123, t3124, t3125, t3598, t3642, t4229, t4391, t4447, t4600, t4601, t600, t640 (`src/apps/kt-app/src/*_tests.rs`; thirteen tests red in stage 28's Windows job under wine, found-defects 949); t1832 (`src/apps/kt-app/src/idle_tests.rs`), t541, t905 (`src/apps/kt-app/src/layout_tests.rs`: green under wine only through found-defects 950 — their scene took the incomplete frame the missing device answered; a whole run of the crate with no device on the host found them)
+
 ### Requirement: The GPU is held to stored frames, only through tolerance classes
 The tests SHALL hold the GPU to the stored frames of the last CPU composite in
 `src/libs/kt-gpu/references/`, read through `kt_gpu::reference`, exclusively through
@@ -1553,10 +1558,16 @@ build and warm work on the window's device made egui's paint wait for it (gl-con
 - **TEST** t2744 live scenario `src/scripts/live/gpufx.py`
 
 #### Scenario: The device stands late, and the picture comes with no click
-- **WHEN** the preview's executor is set long after the opening, when the frame was answered with no picture, the retries passed their limit and the cache holds every frame (found-defects 990)
-- **THEN** the frame is asked again at once and shown: the executor's epoch (`Player::video_gpu_epoch`) is part of the preview's key, as the project and the content are
+- **WHEN** the preview's executor is set long after the opening (found-defects 990)
+- **THEN** the frame is asked at once and shown: the executor's epoch (`Player::video_gpu_epoch`) is part of the preview's key, as the project and the content are. While a device is on its way (`KtApp::gpu_building`) frames are asked as ever: a compose asks the frames' decodes before it looks for an executor, so they are decoded by the time the device stands, and the place under Loading is the truth until then
 - **PATH** a project opens on a slow software device → the preview stays empty under Loading while the device is prepared → the device stands → the picture appears with no click
 - **TEST** t3634 (`src/apps/kt-app/src/ui_wait_tests.rs`); live t2743 `src/scripts/live/gl_stall.py`
+
+#### Scenario: With no video device, or a lost one, the preview loads nothing and rests
+- **WHEN** no video device stands (`VideoBackendStatus::Missing`) and none is on its way, or the one that stood is lost (poisoned)
+- **THEN** no frame is asked (`preview_asked` stays empty), nothing is loading (`incomplete_since` stays empty: no scrim, no retry clock), the program rests, and the panel's line and the notice say why; an executor that stands asks the picture anew
+- **PATH** a machine with no video device: the program starts → the preview's place is empty, no "Loading" in it, the Performance line says "FX: no device" → an edit → nothing loads, the program rests → on another machine the device is lost: one notice says so, the place is empty, nothing loads
+- **TEST** t4615 (`src/apps/kt-app/src/idle_tests.rs`; its scene removes the executor itself, red on the old code on any machine), t1833, t3003, t3006, t3221, t3236, t3281 (`src/apps/kt-app/src/idle_tests.rs`: green where no device stands; each asked a frame within 131–176 ms under wine in stage 28's Windows job)
 
 ### Requirement: Every wait for a device names its own submission
 A thread that waits for what it submitted SHALL wait for that submission's index: a read-back frame, a

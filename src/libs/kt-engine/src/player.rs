@@ -1551,6 +1551,13 @@ impl Player {
         self.video_gpu.lock().unwrap().epoch
     }
 
+    /// Whether a frame asked now can be composed at all: an executor stands and is not poisoned. `false` — no video
+    /// device, or a lost one: the compose thread would answer every ask with no picture (found-defects 950).
+    pub fn video_executor_ready(&self) -> bool {
+        let g = self.video_gpu.lock().unwrap();
+        g.poisoned.is_none() && g.exec.is_some()
+    }
+
     /// Status of the video backend for the notice/performance panel.
     /// What `video_backend` answers, as a number a watch thread can read without the player (0 missing, 1 a device,
     /// 2 a device lost): Diagnostics' GPU line moves with it (kt-app hover-rest-2).

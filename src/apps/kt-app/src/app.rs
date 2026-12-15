@@ -3160,7 +3160,8 @@ impl KtApp {
         wake.extend(self.error_status.iter().map(|(_, at)| plus(left(*at, ttl))));
         wake.extend(self.blocked_track.iter().map(|(_, at)| plus(left(*at, ttl))));
         wake.extend(self.refused_obstacle.iter().map(|(_, at)| plus(left(*at, ttl))));
-        // an incomplete frame: its scrim, then its next try with nothing new in the cache
+        // an incomplete frame: its scrim, then its next try with nothing new in the cache (with no device at all, or a
+        // lost one, nothing is incomplete: nothing is asked — found-defects 950)
         if let Some(t0) = self.incomplete_since {
             if t0.elapsed() < LOADING_SCRIM {
                 wake.push(plus(left(t0, LOADING_SCRIM)));
@@ -8616,7 +8617,14 @@ impl KtApp {
         let retry = !changed
             && self.preview_key.is_some_and(|k| !k.2)
             && (self.compose_news(key_tick) || self.compose_retry_timed_out());
-        let need = changed || retry;
+        // A device on its way is asked as ever: a compose asks the frames' decodes before it looks for an executor, so
+        // they are decoded by the time the device stands, and the place under Loading is the truth until then
+        // (found-defects 990). With no device at all, or a lost one, every ask is answered with no picture, and each
+        // answer was read as a frame still loading: the scrim said Loading for ever, and its clock and the retries woke
+        // the program after every change (found-defects 950). Nothing is asked then until an executor stands; the key's
+        // device asks the frame anew (found-defects 990).
+        let compose = self.player.video_executor_ready() || self.gpu_building.is_some();
+        let need = (changed || retry) && compose;
         self.preview_content = content;
         self.preview_project = project;
         self.preview_device = device;
@@ -8750,8 +8758,22 @@ impl KtApp {
             let old = std::mem::replace(&mut self.preview_buf, rgba);
             self.player.give_back_preview_buffer(old);
         }
+        if !compose {
+            // nothing is asked, so nothing is waited for. An ask made before the executor went is answered and taken above:
+            // it is not a picture, and not a frame still loading either
+            self.preview_asked = None;
+            if self.preview_key.is_some_and(|k| !k.2) {
+                self.preview_key = None;
+            }
+            self.preview_catching_up = 0;
+            complete = true;
+        }
         self.preview_current = self.preview_asked.is_none() && self.preview_key == Some((key_now.0, key_now.1, true));
-        if complete {
+        if !compose {
+            // no device at all, or a lost one, is no load: nothing is waited for, so no scrim and no clock stand over
+            // the empty place or the picture held — the panel's line and the notice say why
+            self.incomplete_since = None;
+        } else if complete {
             self.incomplete_since = None;
         } else {
             if self.incomplete_since.is_none() {
