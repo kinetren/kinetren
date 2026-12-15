@@ -1355,13 +1355,12 @@ mod key_tests {
         assert!(!src.contains(concat!("open_source_", "for(")) && !src.contains(concat!("open_for_", "device(")));
     }
 
-    /// A small PNG by FFmpeg.
+    /// A small PNG, written here with the `image` crate: the check is that a still decodes on the processor, not how
+    /// the file was made, and the `ffmpeg` binary of PATH is a Linux program under wine (found-defects 1046).
     fn image_file(path: &std::path::Path) {
-        let ok = std::process::Command::new("ffmpeg")
-            .args(["-v", "error", "-y", "-f", "lavfi", "-i", "color=red:size=64x36:duration=1", "-frames:v", "1"])
-            .arg(path)
-            .status();
-        assert!(ok.is_ok_and(|s| s.success()));
+        image::RgbaImage::from_pixel(64, 36, image::Rgba([255, 0, 0, 255]))
+            .save_with_format(path, image::ImageFormat::Png)
+            .expect("the PNG is written");
     }
 
     /// file; the key is a multiple of the step and stable within a bucket; scrubbing is monotonic.

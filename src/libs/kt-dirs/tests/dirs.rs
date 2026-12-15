@@ -159,8 +159,17 @@ fn t3721_a_run_of_ours_has_a_data_directory_of_its_own() {
     // a session's XDG_DATA_HOME is the person's directory too
     let xdg = linux(&[("XDG_DATA_HOME", "/home/u/data"), ("HOME", "/home/u")]);
     assert_eq!(tool_dir_of(&xdg, Some("/w/t".into())), PathBuf::from("/w/t/run-data"));
-    let chosen = linux(&[("KINETREN_DATA_DIR", "/x"), ("HOME", "/home/u")]);
-    assert_eq!(tool_dir_of(&chosen, Some("/w/t".into())), PathBuf::from("/x"));
+    // an explicit choice wins. The override is read by the HOST's rules (`is_absolute`): it is a real path of the
+    // machine that reads it, as `resolve`'s doc says and t851 gives it — a POSIX literal is absolute only on a POSIX
+    // host, and under wine it was not (found-defects 1042). `resolve`'s own rule for the planned OS (`posix_abs`)
+    // is for XDG_DATA_HOME and HOME
+    let own = std::env::temp_dir().join("kt-t3721-chosen");
+    let own: &'static str = Box::leak(own.to_string_lossy().into_owned().into_boxed_str());
+    let chosen = linux(&[("KINETREN_DATA_DIR", own), ("HOME", "/home/u")]);
+    assert_eq!(tool_dir_of(&chosen, Some("/w/t".into())), PathBuf::from(own));
+    // a relative choice is none on every host
+    let relative = linux(&[("KINETREN_DATA_DIR", "rel"), ("HOME", "/home/u")]);
+    assert_eq!(tool_dir_of(&relative, Some("/w/t".into())), PathBuf::from("/w/t/run-data"));
     // the rig
     assert_eq!(rig_without_data_dir(&home), None, "a person's start");
     assert_eq!(rig_without_data_dir(&linux(&[("KT_GEOM_DUMP", "/g"), ("HOME", "/home/u")])), Some("KT_GEOM_DUMP"));

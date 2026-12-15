@@ -1409,7 +1409,10 @@ mod records_tests {
     #[test]
     fn t985_posters_render_into_the_store_never_into_the_project_folder() {
         crate::alone::own_process!();
-        crate::plugins::install();
+        // the poster is composed on the offline video device: without one there is none to find (found-defects 1045)
+        if crate::layout_tests::no_device() {
+            return;
+        }
         let store = tmp("t985p-store");
         let projects = tmp("t985p-projects");
         let path = projects.join(format!("edit.{}", kt_model::project_file::EXTENSION));
