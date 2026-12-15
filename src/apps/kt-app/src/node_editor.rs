@@ -401,12 +401,12 @@ enum Op {
 /// What a layout is made of: the wiring, the devices, the lanes, the time kinds.
 type LaidKey = (Strip, Vec<(usize, usize)>, bool, Vec<bool>);
 
-/// The plan's answer for an extra output's dot (`kt_fx::plan::reads_beside`) and the chain, wiring and place it was
-/// asked for.
+/// The plan's answer for an extra output's dot (`kt_fx::plan::reads_beside`) and the chain, strip (its wiring) and
+/// place it was asked for.
 #[derive(Clone)]
 struct BesideMemo {
     fx: Vec<kt_model::FxInstance>,
-    wiring: Vec<kt_model::SlotInputs>,
+    strip: Strip,
     at: usize,
     beside: bool,
 }
@@ -1570,21 +1570,22 @@ pub fn chain_graph(
             // asked of the plan only while the dot is hovered, and once per chain, wiring and place (spec-features' A1:
             // a plan at every repaint while the pointer moved over the dot), kept beside the view
             let beside = resp.hovered() && !edit.fx[i].is_audio() && {
-                let mine: Vec<usize> = (0..of.len()).filter(|j| of[*j] == of[i]).collect();
-                let at = mine.iter().position(|j| *j == i).unwrap_or(0);
-                let wiring = strip.wiring(of[i]);
+                // a hovered frame allocates nothing (spec-features' A1'): the lane's slots are walked, not collected, and
+                // the wiring is keyed by the strip it comes from
+                let mine = || (0..of.len()).filter(|j| of[*j] == of[i]);
+                let at = mine().position(|j| j == i).unwrap_or(0);
                 let memo_id = egui::Id::new((&id, "beside", i, k));
                 let kept = ui.data(|d| d.get_temp::<std::sync::Arc<BesideMemo>>(memo_id)).filter(|m| {
-                    m.at == at && m.wiring == wiring && m.fx.len() == mine.len() && mine.iter().zip(&m.fx).all(|(j, f)| edit.fx[*j] == *f)
+                    m.at == at && m.strip == strip && m.fx.len() == mine().count() && mine().zip(&m.fx).all(|(j, f)| edit.fx[j] == *f)
                 });
                 match kept {
                     Some(m) => m.beside,
                     None => {
-                        let fx: Vec<kt_model::FxInstance> = mine.iter().map(|j| edit.fx[*j].clone()).collect();
+                        let fx: Vec<kt_model::FxInstance> = mine().map(|j| edit.fx[j].clone()).collect();
                         #[cfg(test)]
                         seen::BESIDE_ASKED.with(|n| n.set(n.get() + 1));
-                        let beside = kt_fx::plan::reads_beside(&fx, &wiring, at, k);
-                        ui.data_mut(|d| d.insert_temp(memo_id, std::sync::Arc::new(BesideMemo { fx, wiring, at, beside })));
+                        let beside = kt_fx::plan::reads_beside(&fx, &strip.wiring(of[i]), at, k);
+                        ui.data_mut(|d| d.insert_temp(memo_id, std::sync::Arc::new(BesideMemo { fx, strip: strip.clone(), at, beside })));
                         beside
                     }
                 }
