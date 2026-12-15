@@ -84,19 +84,33 @@ if [ "$1" = "--yield" ]; then
         target=$((heavy_g > size + 2 ? heavy_g - size : 2))
         # the slice's work must fit under the lowered ceiling first (F2): lowered at once, the kernel would take the
         # difference from the other sessions' builds and the OOM killer would end one of them, a red that looks like a
-        # defect. Waited for, bounded: past the bound the ceiling is lowered anyway, and said
+        # defect. Waited for, bounded: past the bound the ceiling is lowered anyway, and said.
+        # Work is the slice's anonymous and shared memory, not `MemoryCurrent`: that counts the page cache of every
+        # target a session has read and written, which the kernel reclaims when the ceiling comes down. On 2026-12-15 a
+        # gate that read `MemoryCurrent` refused every container stage for an hour while the slice held 22 GB of page
+        # cache and 1 MB of work (found-defects 1048, features-slow)
+        slice_work_kb() {
+            local cg stat
+            cg=$(systemctl --user show kinetren-heavy.slice -p ControlGroup --value 2> /dev/null) || cg=
+            stat="/sys/fs/cgroup${cg}/memory.stat"
+            if [ -n "$cg" ] && [ -r "$stat" ]; then
+                awk '$1 == "anon" || $1 == "shmem" { s += $2 } END { print int(s / 1024) }' "$stat"
+            else
+                echo $(( $(systemctl --user show kinetren-heavy.slice -p MemoryCurrent --value 2> /dev/null || echo 0) / 1024 ))
+            fi
+        }
         waited=0
         while :; do
-            now=$(systemctl --user show kinetren-heavy.slice -p MemoryCurrent --value 2> /dev/null || echo 0)
+            now=$(slice_work_kb)
             [[ "$now" =~ ^[0-9]+$ ]] || now=0
-            [ "$now" -lt $((target * 1024 * 1024 * 1024)) ] && break
+            [ "$now" -lt $((target * 1024 * 1024)) ] && break
             if [ "$waited" -ge 600 ]; then
                 # lowered anyway, the ceiling would kill the other sessions' work (the review of 89f32261): the stage
                 # does not run, and says why, rather than take the room by killing
-                echo "heavy.sh: the slice still holds $((now / 1024 / 1024 / 1024)) GB after 10 min, over the ${target} GB the container leaves it: the container stage does not run now (the machine is too small for it beside the other sessions' work)" >&2
+                echo "heavy.sh: the slice still holds $((now / 1024 / 1024)) GB of work after 10 min, over the ${target} GB the container leaves it: the container stage does not run now (the machine is too small for it beside the other sessions' work)" >&2
                 exit 75
             fi
-            [ $((waited % 60)) -eq 0 ] && echo "heavy.sh: waiting for the slice's work ($((now / 1024 / 1024 / 1024)) GB) to fit under ${target} GB before the container" >&2
+            [ $((waited % 60)) -eq 0 ] && echo "heavy.sh: waiting for the slice's work ($((now / 1024 / 1024)) GB) to fit under ${target} GB before the container" >&2
             sleep 5
             waited=$((waited + 5))
         done
