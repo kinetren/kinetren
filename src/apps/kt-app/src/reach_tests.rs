@@ -5127,10 +5127,12 @@ fn t885_seen_list_is_not_told_again() {
 /// without DLLs and accepts a complete one — on Linux the system FFmpeg under its SONAMEs,
 /// on Windows the pinned gyan.dev build — and the clip shows frames without a restart.
 ///
-/// Needs a process of its own (nextest): in a shared `cargo test` process another test has
-/// already loaded FFmpeg for good, and the test says so and stops.
+/// A process of its own (found-defects 1041): it points the search at an empty folder through the
+/// process's environment, and in a shared `cargo test` process a neighbour loading FFmpeg in that window got
+/// "not found" for the rest of the run; and there another test may have loaded FFmpeg for good already.
 #[test]
 fn t850_ffmpeg_window_from_not_found_to_playing() {
+    crate::alone::own_process!();
     use crate::i18n::{k, tr};
     use egui_kittest::kittest::Queryable;
     if kt_ffmpeg::is_loaded() {
