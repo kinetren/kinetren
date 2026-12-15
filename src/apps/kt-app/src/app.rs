@@ -11243,12 +11243,23 @@ pub enum HintKind {
 }
 
 /// Write a hint to the frame accumulator where `&mut self` is not available
-/// (inside the ui closures of panels). It does NOT create a pop-up (item 14 of round 8).
+/// (inside the ui closures of panels). It does NOT create a pop-up (item 14 of round 8). The text
+/// is a catalog string or a `&str` that exists already; a text with words of its own (`tf!`,
+/// `format!`, a name a function returns as a `String`) goes through [`hint_when`], which makes it
+/// where the hint shows (found-defects 947: made before this call, it is an allocation on every
+/// frame, hovered or not).
 pub fn hint_into(out: &mut Option<String>, r: egui::Response, text: &str) -> egui::Response {
+    hint_when(out, r, || text.to_string())
+}
+
+/// [`hint_into`] for a text that is made: `text` runs only on a frame that shows the hint, and
+/// what it returns is written to the accumulator without a second copy (t4613 reads every
+/// `hint_into` call: none of them makes its own words).
+pub fn hint_when(out: &mut Option<String>, r: egui::Response, text: impl FnOnce() -> String) -> egui::Response {
     // a disabled control is never `hovered()` in egui, and its hint is the one that says why it is greyed (rule 33,
     // wand-follow D8.4): under the pointer it gives its hint too
     if r.hovered() || (!r.enabled() && r.contains_pointer()) {
-        *out = Some(text.to_string());
+        *out = Some(text());
     }
     r
 }

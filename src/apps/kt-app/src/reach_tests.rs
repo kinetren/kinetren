@@ -10446,3 +10446,190 @@ fn t4538c_an_analysis_reaches_checkpoints_between_its_chunks() {
     let reached = crate::analysis::lane().checkpoints() - before;
     assert!(reached >= 5, "the program's loudness reached {reached} checkpoints: not one between its chunks");
 }
+
+/// t4613 (spec's F1 on fx-outputs-dot-memo, found-defects 947): a hint's text is made on the frame that shows it.
+/// `hint_into` takes its text ready, so a `tf!`, a `format!` or a `String` made for its argument is an allocation on
+/// EVERY frame, hovered or not: the effect graph's input sockets and extra output dots did it, and the source
+/// substitution's dot. A text with words of its own goes through `app::hint_when`, which makes it where the hint
+/// shows; a plain `tr(..)` or a `&'static str` stays with `hint_into`. Read from the sources: no counter counts
+/// allocations (`Work` counts work). The other half is the consequence: a socket under the pointer still names itself
+/// in the status line.
+/// - **PATH** open an event's effects with a Vignette between two Geometry nodes → hover the last Geometry's input
+///   socket → the status line says "In: drag the wire away to move it or take it off"; with the pointer away from
+///   the graph no hint's words are made at all
+#[test]
+fn t4613_a_hints_text_is_made_on_the_frame_that_shows_it() {
+    /// What makes a `String` of its own.
+    const MAKES: [&str; 6] = ["tf!(", "format!(", ".to_string()", ".to_owned()", ".clone()", "String::"];
+    /// How many calls the reader must find at least: a file silently cut by the comment stripper, or a broken
+    /// reader, is noticed, never green by seeing nothing.
+    const CALLS_SEEN: usize = 60;
+
+    /// The index after a string or character literal starting at `i`, when one does.
+    fn after_literal(b: &[u8], i: usize) -> Option<usize> {
+        match b.get(i)? {
+            b'"' => {
+                let mut j = i + 1;
+                while j < b.len() && b[j] != b'"' {
+                    j += if b[j] == b'\\' { 2 } else { 1 };
+                }
+                Some((j + 1).min(b.len()))
+            }
+            b'\'' if b.get(i + 1) == Some(&b'\\') => Some(i + 4),
+            b'\'' if b.get(i + 2) == Some(&b'\'') => Some(i + 3),
+            _ => None,
+        }
+    }
+
+    /// The index of the parenthesis closing the one at `open`.
+    fn close_paren(src: &str, open: usize) -> Option<usize> {
+        let b = src.as_bytes();
+        let (mut depth, mut i) = (0usize, open);
+        while i < b.len() {
+            if let Some(after) = after_literal(b, i) {
+                i = after;
+                continue;
+            }
+            match b[i] {
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return (b[i] == b')').then_some(i);
+                    }
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        None
+    }
+
+    /// The arguments of a call, cut at the commas of its own depth.
+    fn args(src: &str) -> Vec<&str> {
+        let (mut out, mut depth, mut from) = (Vec::new(), 0i32, 0usize);
+        let b = src.as_bytes();
+        let mut i = 0;
+        while i < b.len() {
+            if let Some(after) = after_literal(b, i) {
+                i = after;
+                continue;
+            }
+            match b[i] {
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => depth -= 1,
+                b',' if depth == 0 => {
+                    out.push(&src[from..i]);
+                    from = i + 1;
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        if from < src.len() {
+            out.push(&src[from..]);
+        }
+        out
+    }
+
+    /// What the nearest `let var = …;` above `call` was bound to: its initializer up to the statement's `;`.
+    fn binding(src: &str, call: usize, var: &str) -> Option<String> {
+        let head = &src[..call];
+        let mut at = head.len();
+        while let Some(found) = head[..at].rfind("let ") {
+            at = found;
+            let rest = &head[found + 4..];
+            let rest = rest.strip_prefix("mut ").unwrap_or(rest);
+            if !rest.starts_with(var) || !rest[var.len()..].starts_with([' ', ':']) {
+                continue;
+            }
+            let b = rest.as_bytes();
+            let (mut depth, mut start) = (0i32, None);
+            let mut i = 0;
+            while i < b.len() {
+                if let Some(after) = after_literal(b, i) {
+                    i = after;
+                    continue;
+                }
+                match b[i] {
+                    b'(' | b'[' | b'{' => depth += 1,
+                    b')' | b']' | b'}' => depth -= 1,
+                    b'=' if depth == 0 && start.is_none() => start = Some(i + 1),
+                    b';' if depth == 0 => return start.map(|s| rest[s..i].to_string()),
+                    _ => {}
+                }
+                i += 1;
+            }
+        }
+        None
+    }
+
+    let makes = |t: &str| MAKES.iter().any(|m| t.contains(m));
+    let (mut bad, mut seen) = (Vec::<String>::new(), 0usize);
+    for (name, src) in crate::font_tests::sources() {
+        let src = strip_comments(&src);
+        let mut from = 0;
+        while let Some(at) = src[from..].find("hint_into(") {
+            let call = from + at;
+            from = call + "hint_into(".len();
+            // the definition itself
+            if src[..call].ends_with("fn ") {
+                continue;
+            }
+            let Some(end) = close_paren(&src, call + "hint_into".len()) else { continue };
+            seen += 1;
+            let text = args(&src[call + "hint_into(".len()..end]).get(2).copied().unwrap_or("").trim();
+            if text.is_empty() {
+                continue;
+            }
+            // `&text`: the words were made above, where the variable is bound
+            let var = text.trim_start_matches('&');
+            let bound = (!var.is_empty() && !var.contains(['(', ' ', '.'])).then(|| binding(&src, call, var)).flatten();
+            if makes(text) || bound.as_deref().is_some_and(makes) {
+                let line = src[..call].bytes().filter(|b| *b == b'\n').count() + 1;
+                bad.push(format!("{name}:{line}: hint_into(…, {text})"));
+            }
+        }
+    }
+    assert!(seen >= CALLS_SEEN, "the reader found {seen} calls of `hint_into`, fewer than {CALLS_SEEN}: a file was cut or the reader broke");
+    assert!(
+        bad.is_empty(),
+        "a hint's text is made on every frame, hovered or not: its words go through `app::hint_when`\n  {}",
+        bad.join("\n  ")
+    );
+    // and the door really is there
+    let app = std::fs::read_to_string(workspace_root().join("apps/kt-app/src/app.rs")).expect("app.rs");
+    assert!(app.contains("pub fn hint_when("), "a hint with words of its own has no door");
+    // and the words the person reads are still there: an input socket under the pointer names itself in the status
+    // line (this half is green on the old code too: the words were made on every frame; the half above is the red)
+    use kt_model::*;
+    crate::plugins::install();
+    let mut h = crate::layout_tests::harness_lang_dt(crate::i18n::Lang::En, None);
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+        let mut c = crate::node_editor_tests::clip(
+            1,
+            ClipKind::Video,
+            vec![FxInstance::geometry_at(0.05, -0.04, 1.3), FxInstance::plugin("vignette").unwrap(), FxInstance::geometry_zoom(1.15)],
+        );
+        c.link_group = None;
+        p.clips.push(c);
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+        app.open_fx_editor(ClipId(1));
+    }
+    for _ in 0..3 {
+        h.step();
+    }
+    let socket = (0..8).find_map(|i| crate::widgets::field_probe::rect_of(&format!("fx.in.{i}"))).expect("no input socket");
+    h.hover_at(socket.center());
+    for _ in 0..3 {
+        h.step();
+    }
+    let shown = h.state().status_line_shown.0.clone();
+    // a Geometry node's main input is "In" (no declared name of its own): the socket's whole sentence
+    let said = crate::tf!(crate::i18n::k::fx::graph::IN_SOCKET_HINT, crate::i18n::tr(crate::i18n::k::fx::graph::INPUT));
+    assert!(shown.contains(&said), "an input socket under the pointer does not name itself in the status line: {shown:?}, wanted {said:?}");
+}
