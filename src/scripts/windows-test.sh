@@ -88,6 +88,6 @@ fi
     -e WINEPREFIX=/kt/src/target/wineprefix -e HOME=/tmp \
     -e KT_FFMPEG_WIN_DIR=/kt/src/target/ffmpeg-win/9.0.2 \
     -e 'KINETREN_FFMPEG_DIR=Z:\kt\src\target\ffmpeg-win\9.0.2' \
-    "$IMAGE" bash -c "set -euo pipefail
+    "$IMAGE" bash -c 'set -euo pipefail
 scripts/fetch-ffmpeg-win.sh
-cargo nextest run --target x86_64-pc-windows-gnu --workspace --no-fail-fast $*"
+cargo nextest run --target x86_64-pc-windows-gnu --workspace --no-fail-fast "$@"' _ "$@"
