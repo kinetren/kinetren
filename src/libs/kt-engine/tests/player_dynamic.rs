@@ -856,6 +856,8 @@ fn t4534_the_play_raises_its_pressure_on_its_signs_and_only_then() {
         let (stop, shared, transport) = (stop.clone(), shared.clone(), player.transport.clone());
         // the device wakes the render thread when it takes frames, as the app's output does
         let wake = player.wake();
+        // it drains flushes itself: a start writes nothing while one is pending (found-defects 946)
+        shared.drains_flush.store(true, Ordering::Release);
         std::thread::spawn(move || {
             while !stop.load(Ordering::Acquire) {
                 if shared.flush.swap(false, Ordering::AcqRel) {

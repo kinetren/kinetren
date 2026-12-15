@@ -112,14 +112,15 @@ impl Transport {
     }
 
     /// Jump. Bumps generation.
-    pub fn seek_frames(&self, frame: i64) {
+    /// The generation this seek made (another seek may follow before the caller reads `generation()`).
+    pub fn seek_frames(&self, frame: i64) -> u64 {
         self.playhead_frames.store(frame, Ordering::Release);
         self.last_seek.store(frame, Ordering::Release);
         // the generation this seek makes, named before it is published: a reader of it finds the mark already there
         if self.is_playing() {
             self.sought_playing.store(self.generation.load(Ordering::Acquire) + 1, Ordering::Release);
         }
-        self.generation.fetch_add(1, Ordering::AcqRel);
+        self.generation.fetch_add(1, Ordering::AcqRel) + 1
     }
 
     /// Was the seek that made `generation` made while playing?
@@ -127,8 +128,8 @@ impl Transport {
         self.sought_playing.load(Ordering::Acquire) == generation
     }
 
-    pub fn seek(&self, t: Tick) {
-        self.seek_frames(t.to_audio_frames());
+    pub fn seek(&self, t: Tick) -> u64 {
+        self.seek_frames(t.to_audio_frames())
     }
 }
 

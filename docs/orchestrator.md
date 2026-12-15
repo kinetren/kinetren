@@ -102,6 +102,8 @@ Every brief carries the standing rules, because executors start fresh:
   scheduler/ledger/arbiter, keys a cache without what now determines it, ignores a stop/held/reset
   flag, or is a tool measuring the old behaviour. A walk of threads or tenants alone missed eleven
   times in stages 9–10 (`docs/engine-audit.md`, "Class-walk revision 2026-11");
+- **A session that starts in another tool reads its handover first** (2026-12-15): the last continuation summary of
+  the session whose work it takes (see "In ZCode"), beside the files above; the brief says which of its orders are void;
 - do not merge into `master`; report ONCE, in Russian, when done (no interim notes); a question
   for the owner goes into that report, addressed to the orchestrator, which carries it; the report
   ends with "Найдено, не исправлено" (see "What executors find and leave").
@@ -139,6 +141,48 @@ for the owner and another 50 minutes unmerged, while the last word to him was "t
   for. On every turn the owner writes, free slots are filled first, from the stage's list; when
   the current stage's work no longer fills three slots, the next stage's work that touches other
   files starts early.
+
+## In ZCode (2026-12-15)
+
+The owner moved the work from Claude Code to ZCode ("Мы переехали на другой ИИ", kkt-26.12.15). The rules above
+stay; the tools differ:
+
+- **ZCode loads `AGENTS.md`, not `CLAUDE.md`**, and does not see `.claude/commands` or `.claude/skills`. The root
+  `AGENTS.md` points at the rules; `.agents/commands/opsx` and `.agents/skills` link the OpenSpec commands and skills.
+  Both reach a session only from the main checkout, so once `master` carries them (stage 28's merge); until then, and
+  always for a worktree's older tree, the brief says what to read.
+- **Every chat starts in the main checkout** (the workspace is `kinotrain.9`, on `master`). A brief names the
+  worktree by absolute path and says that nothing is edited, committed or built in the main checkout.
+- **A chat is started with `CreateSession`** (the project as `ListProjects` prints it, the owner's default model) and
+  named at once with `RenameSession`, so the owner sees who works. `SendToSession` to a busy chat queues its message
+  for the end of its turn: nothing reaches a working chat at once.
+- **The wake is `WaitSessions`** on the chat's last operation, five minutes at a time, in a loop; `ListSessions` says
+  who is idle between the waits. The old tools (`SendMessage` with `notify_when_idle`, `ListAgents`,
+  `mcp__ccd_session_mgmt__list_sessions`) do not exist here, and `src/scripts/executor-watch.py` reads Claude Code's
+  transcripts. The lesson of "Never let a stopped executor stand" stands whole: a turn that ends on "waiting for the
+  build" is not a report — read the chat's last message (`ReadSession`) and `ps` for its worktree before saying it
+  stopped.
+- **A report is the chat's last message.** Reviews and verdicts are carried by the orchestrator (`SendToSession`), as
+  before: four chats — three executors and one reviewer (`spec`), which does what spec-engine and spec-features did.
+- **Heavy runs of a whole crate, the workspace, a container, wine or a live check take the machine's lock**
+  (`flock "$XDG_RUNTIME_DIR/kinetren-heavy.lock" scripts/heavy.sh …`): three fresh chats would otherwise start three
+  at once. A filtered test run, `cargo check` and clippy go free.
+- **The tests under wine are run by the orchestrator** (found-defects 851): a Windows test build is 49 GB and the
+  disk has room for one, in this worktree. An executor proves a Windows compile in its own tree
+  (`scripts/windows-test.sh --check`) and ends its turn with the sha and the nextest filter; the orchestrator
+  checks the sha out here (`git checkout --detach <sha>`: a checkout touches only the files that differ, so cargo's
+  fingerprints stay true), runs `scripts/windows-test.sh <filter>` (or `--sh <command>` for a look under wine), returns
+  to `orch-26-11-01` and sends the result. A target directory is never shared between two worktrees: both mount at
+  `/kt`, and the older tree's files would read as fresh beside the younger tree's outputs.
+- **The old sessions' state**: `/home/e/.config/Claude/side-session-notes/local_cdd61969-aef3-4ffe-8dce-51ca43d10397/`
+  — `handover-<name>.md` is each Claude Code session's last continuation summary (its orders of the moment are void),
+  beside the reviews and analyses written since November.
+
+**Stage 28, where it stands (2026-12-15).** master is Stage 27 (`d83b48d6`); orch is `42669039`; the last finish run
+(`target/finish-status`) is green except the Windows job: 46 reds (found-defects 851), split — the 33 kt-app
+interface tests to fx-graph, eight of GPU, export and math to mosh-sharp, eight of paths and folders to features-slow.
+Open beside them: found-defects 1187 (the LLVM gate, written, never built), 1039–1041 (fixed, never run), the dot
+memo's A1' (edited, never built), 944. The stage closes on a finish run with both container jobs green.
 
 ## A UI review is against the whole checklist (2026-12-05)
 

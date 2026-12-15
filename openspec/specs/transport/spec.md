@@ -674,6 +674,11 @@ on the owner's project, ~12 ms after builder-cost-guard).
 - **THEN** nothing is rendered again while the end moves; once it has stood still for a ring's length (or at the next Play) the sound is rendered again from the playhead, once: each step flushed the ring and cut the effects' tails, a stutter for as long as the edge was dragged (spec-engine's F2)
 - **TEST** t3668 (`src/libs/kt-engine/tests/mix_settle_player.rs`)
 
+#### Scenario: A render again from where the play stands counts the device's last quantum
+- **WHEN** the device handed out a quantum as the pause came, the render thread has not counted it yet, and a loop end is moved into the sound rendered ahead (or the loop is switched off) on the pause
+- **THEN** the play stands at the pause plus that quantum and goes on from there: the playhead was read before the render thread's pass and the seek's generation dropped the count, so the play went on up to two quanta before the pause under load (found-defects 946, t3665 red in a container job). Every seek or reset at the current playhead folds `consumed_frames` under `AudioShared::fold` first, and a quantum a callback in flight counts after that fold counts at the seek's generation too
+- **TEST** t4610, t4611 (`src/libs/kt-engine/tests/mix_settle_player.rs`)
+
 ### Requirement: A frame is composed by the renderer of its state
 A preview composite (and the recheck of the kept moments) SHALL use the build of the newest state
 handed over; when that build has not landed, the compose thread SHALL wait for it, never the UI

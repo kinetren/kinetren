@@ -89,6 +89,8 @@ fn device(
         let have = cache.coverage(kt_cache::SourceId(1), kt_cache::BurstKind::Audio, at..to);
         have.iter().map(|r| r.end - r.start).sum::<i64>() == to - at
     };
+    // it drains flushes itself: a start writes nothing while one is pending (found-defects 946)
+    shared.drains_flush.store(true, Ordering::Release);
     std::thread::spawn(move || {
         let mut heard = Vec::new();
         while !stop.load(Ordering::Acquire) {

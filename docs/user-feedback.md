@@ -3232,3 +3232,17 @@ He set the balloon on the host ("проставил баллон"): the machine 
 with options: what, where, when, why, consequences, short. Answers: the old "Match loudness…" window and the track's
 Match button are removed with their tests (one path, nothing baked); the heavy.sh rule goes into the root CLAUDE.md.
 
+## 2026-12-15 — the move to ZCode (verbatim: `docs/ktprompts/kkt-26.12.15.txt`, rows L1–L4)
+
+"Мы переехали на другой ИИ." The work goes on in three or four chats of the new one.
+1. **"понять на чем закончили"**: before anything starts, the state is read from git and from the five Claude Code
+   sessions' transcripts; each session's last continuation summary is kept as a handover file (`docs/orchestrator.md`,
+   "In ZCode").
+2. **"продолжать в 3-4 чатах"**: three executors and one reviewer; the old roles keep their names, worktrees and branches.
+3. **"может быть нужно что-то проработать для ИИ агентов"**: ZCode loads `AGENTS.md`, not `CLAUDE.md`, and does not see
+   `.claude/commands` or `.claude/skills`. The root `AGENTS.md` points at the rules, `docs/orchestrator.md` has the
+   mechanics of the new tool.
+4. **"очень важно соблюдать шишки которые мы встречали, учитывать спеки, подходы и т.д."** Rule: a session that starts
+   in another tool is not a new project. It starts from this file, `docs/orchestrator.md`, `docs/found-defects.md`, the
+   root and crate `CLAUDE.md` and the OpenSpec specs; a brief that omits them is a defect of the brief.
+

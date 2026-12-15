@@ -26,6 +26,11 @@ pub fn hw_report() -> Option<HwReport> {
     kt_ffmpeg::hw_report()
 }
 
+/// Is the encoder `name` in the loaded FFmpeg's build (no device asked).
+pub fn encoder_built(name: &str) -> bool {
+    kt_ffmpeg::encoder_built(name)
+}
+
 /// What the loaded FFmpeg can write, for the render settings (render-settings D2).
 pub fn availability() -> format::Availability {
     kt_ffmpeg::availability()

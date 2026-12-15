@@ -107,11 +107,12 @@ that is read: "Look in folder…" lists it as "not a cached render" (3.1 review 
 and the same ids in order. Candidates are ordered by fingerprint text, then by the table's hash: first match wins, never time or disk order. Neighbouring copies from
 one file merge.
 
-**A rate bound by a buffer copies nothing** (3.1 review R1, decided by the orchestrator): a GOP coded under CBR or a maximum
-bitrate is shaped by its own file's buffer (VBV), and the encoder reopened after a copy starts its buffer anew, so the joint
-may break the stream's buffer model (HRD) for a strict player or a broadcast. Such a render refuses every candidate with
-`Refusal::RateBuffer` — "the rate is bound by a buffer: a copied GOP may break it at the seam" — and renders whole; quality
-mode (CRF/CQ) copies.
+**Only quality mode copies** (3.1 review R1, decided by the orchestrator; narrowed on the re-review): a GOP coded to a target
+bitrate is shaped by its own file's buffer (VBV/HRD) — under CBR or a maximum bitrate, and on the device encoders (nvenc, qsv,
+amf, VAAPI) under any bitrate — and the encoder reopened after a copy starts its buffer anew, so the joint may break the
+stream's buffer model for a strict player or a broadcast. A render whose `rate_mode` is not `quality` refuses every candidate
+with `Refusal::RateBuffer` — "the rate is bound by a buffer: a copied GOP may break it at the seam" — and renders whole; quality
+mode (CRF/CQ) copies, for every encoder alike, with no list of which encoders buffer.
 
 **Verification**: before the first frame is composed, every GOP to be copied is read whole and its hash compared (a `Job` span `cached_verify`); one that differs becomes a `Render` span and the summary says so.
 
