@@ -828,6 +828,19 @@ exception to "the program at rest costs nothing". Full record: `openspec/changes
   of the player, not a lane: the quiet is a deadline, and a lane has no clock. The frame shown at an
   opening is measured too, so opening a heavy project prerenders its slow run around the playhead.
 - **D5 — the export never reads it** (invariant 11; row 773 holds the open question).
+- **D6 — a segment that goes takes its open reader with it** (found-defects 1194). Windows removes no file
+  whose handle the process still holds, and the reader thread keeps up to four readers open by path: a
+  segment removed while its reader stayed open left its file behind, and the test that removes a
+  truncated segment found it still there. Two things were wrong. The reader thread pushed back a reader
+  whose frame had failed — it keeps the same handle and serves nothing; it is dropped now, before the miss
+  is answered. And a removal never asked the thread: the store now sends it a `Forget` for the path and
+  waits for the answer before `drop_segment` or `make_room` removes the files. Walked, every removal of a
+  segment's files: a failed read (`get`), a frame of another salt (`find`), the making of room, a segment
+  the cache folder drops itself — its cycle out of room, Delete — whose removal the folder does without
+  asking the store; for those the store lets the reader go and finishes the removal when `sync` takes the
+  folder's list of the dropped. Not members: a segment `commit` drops unfinished or for want of room (no
+  reader was ever made for it) and what `open` removes before the thread exists. The wait is the reader
+  thread's queue, a decode long, and happens once per drop.
 - **Measured** (release, llvmpipe, a one-second VHS Tape + Camera ISP loop): without the tier no lap was
   whole in 20 s (V-fps 5.6, 9.5 cores); the restart over the store showed every lap whole from lap 0
   (V-fps 25.0, 0 incomplete, 0.2 cores). The `idle` live scenario on the heavy project rests at 1 % of a

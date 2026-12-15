@@ -21,6 +21,18 @@ fn cli() -> Command {
     Command::new(kt_cli_exe())
 }
 
+/// The child refused for want of a video device (found-defects 1190): under wine no adapter loads, and a Windows
+/// runner's only rasterizer is WARP, which kt-gpu refuses. A test that needs the device skips with the child's words;
+/// `KT_REQUIRE_GPU=1` fails it, on a machine that has the device.
+fn no_video_device(stderr: &str) -> bool {
+    if !stderr.contains("no video device") {
+        return false;
+    }
+    assert_ne!(std::env::var("KT_REQUIRE_GPU").as_deref(), Ok("1"), "KT_REQUIRE_GPU=1, but: {stderr}");
+    eprintln!("skipped: {stderr}");
+    true
+}
+
 #[test]
 fn t151_cli_otio_workflows() {
     kt_plugins_builtin::install();
@@ -233,6 +245,11 @@ fn t290_probe_reports_what_layers_changed() {
     // after item 294 the starvation of the ring is heard as silence, not as slowdown, and without a
     // number there is nothing to compare it with
     let timed = cli().args(["probe", path.to_str().unwrap(), "0", "2", "--time"]).output().unwrap();
+    // only the timed half composes on a video device: without one it refuses (found-defects 1190); the probe above ran
+    if no_video_device(&String::from_utf8_lossy(&timed.stderr)) {
+        let _ = std::fs::remove_dir_all(&dir);
+        return;
+    }
     assert!(timed.status.success(), "{}", String::from_utf8_lossy(&timed.stderr));
     let timed = String::from_utf8_lossy(&timed.stdout);
     assert!(
@@ -1710,6 +1727,11 @@ fn t2086_export_without_a_display_does_not_crash() {
             .args(["export", project.to_str().unwrap(), out.to_str().unwrap(), "libx264"])
             .output()
             .unwrap();
+        // an export composes on a video device: without one it refuses before it opens anything (found-defects 1190)
+        if no_video_device(&String::from_utf8_lossy(&r.stderr)) {
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        }
         assert!(r.status.success(), "run {i}: {:?}\n{}", r.status, String::from_utf8_lossy(&r.stderr));
         assert!(std::fs::metadata(&out).map(|m| m.len() > 0).unwrap_or(false), "run {i}: no file");
     }
@@ -1741,6 +1763,11 @@ fn t2808_kt_cli_export_writes_what_its_flags_ask() {
         (r.status.success(), format!("{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr)))
     };
     let (ok, all) = run(&["--container", "mkv", "--audio", "flac", "--set", "keyint=1", "--set", "title=Demo", "--fps", "25"]);
+    // an export composes on a video device: without one it refuses before it opens anything (found-defects 1190)
+    if no_video_device(&all) {
+        let _ = std::fs::remove_dir_all(&dir);
+        return;
+    }
     assert!(ok, "{all}");
     let f = kt_media::muxer::probe_output(out.to_str().unwrap()).unwrap();
     assert!(f.format.contains("matroska"), "{f:?}");

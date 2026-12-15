@@ -5,6 +5,7 @@ month, newest first.
 
 ## kt26.12
 
+- **Removed cache files no longer stay behind on Windows.** When the program removes a stored preview stretch from its cache folder — a damaged one, one it makes room for, or when you delete the cache — the file is gone at once; before, a file the program was still reading from could stay on disk after it had been counted as removed.
 - **An unnamed project's cache does not outlive its first save on Windows.** After the first save of a project that had no name, the cache folder the program kept for it in your data folder is removed at once, as on Linux; before, it stayed there until the next start of the program.
 - **Match loudness… is gone.** The old Match loudness… window, the Match… and Clear match buttons on the Loudness panel's track rows and the same items in the event and track menus are removed: one automatic loudness leveling is coming in their place. Match the program under the meters, the measurement of a play and a normalized render stay as they were; a gain an earlier match set stays where it is.
 - **Datamosh shows its motion.** The Datamosh node has a Motion vectors output: a picture of the motion its broken decoder applies, block by block, which you can wire into another node to see it or drive an effect with it. Reading it changes nothing in the moshed picture.

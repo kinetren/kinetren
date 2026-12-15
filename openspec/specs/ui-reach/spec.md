@@ -1705,7 +1705,7 @@ Why: a run waited the whole guard on four stands with an empty log and nothing s
 
 #### Scenario: A dead program and a dead editor are named and end the wait
 - **WHEN** the diagnosis is run on a process that ended with code 3 and on a stand-in supervisor whose child is killed, with no askable display
-- **THEN** the first is dead and named "ended (code 3)" with its first log line; the live one is "still starting" while its child lives and dead, "the editor process ended", once the child ends; the stand and `kt_live` ask it in their window waits and print the start line
+- **THEN** the first is dead and named "ended (code 3)" with its first log line; the live one is "still starting" while its child lives and dead, "the editor process ended", once the child ends; the stand and `kt_live` ask it in their window waits and print the start line; the stand-ins are the live rig's and run on Linux (under Windows the test skips them with that reason and reads the two texts)
 - **TEST** t3239 (`src/apps/kt-cli/tests/dist_guard.rs`)
 
 ### Requirement: Edit and the bin create a generator by the selected track
