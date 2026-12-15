@@ -172,7 +172,8 @@ stay; the tools differ:
   without a question.
 - **Heavy runs of a whole crate, the workspace, a container, wine or a live check take the machine's lock**
   (`flock "$XDG_RUNTIME_DIR/kinetren-heavy.lock" scripts/heavy.sh …`): three fresh chats would otherwise start three
-  at once. A filtered test run, `cargo check` and clippy go free.
+  at once. A filtered test run, `cargo check` and clippy go free. This is a rule of briefs: no script takes that
+  lock (`heavy.sh` itself holds only the container slot, `kinetren-heavy-yield.lock`).
 - **The tests under wine are run by the orchestrator** (found-defects 851): a Windows test build is 49 GB and the
   disk has room for one, in this worktree. An executor proves a Windows compile in its own tree
   (`scripts/windows-test.sh --check`) and ends its turn with the sha and the nextest filter; the orchestrator
@@ -183,14 +184,19 @@ stay; the tools differ:
 - **The old sessions' state**: `/home/e/.config/Claude/side-session-notes/local_cdd61969-aef3-4ffe-8dce-51ca43d10397/`
   — `handover-<name>.md` is each Claude Code session's last continuation summary (its orders of the moment are void),
   beside the reviews and analyses written since November.
+- **A chat that is not open in the owner's window answers `proto.sessionNotFound`** to `SendToSession`, although
+  `ListSessions` names it: `OpenSession` on it, then send again (2026-12-15, fx-graph after the restart).
+- **Not known whether ZCode removes a worktree when its chat is archived or deleted** (2026-12-15): a chat whose
+  worktree holds uncommitted work is never archived; the work is committed or copied out first.
 
-**Stage 28, where it stands (2026-12-15).** master is Stage 27 (`d83b48d6`); orch is `42669039`; the last finish run
-(`target/finish-status`) is green except the Windows job: 46 reds (found-defects 851), split — the 33 kt-app
-interface tests to fx-graph, eight of GPU, export and math to mosh-sharp, eight of paths and folders to features-slow.
-Found-defects 1039–1041 are fixed and run (`0d033067` on `full-run-reds`: the full run of kt-app 954 of 954), the dot
-memo's A1' is built and committed (`0a27e0d0` on `fx-outputs-dot-memo`: 179 of 179); both wait for the review and the
-merge. The LLVM gate of found-defects 1187 is still uncommitted in mosh-sharp's worktree, its chat parked when the
-number was cut to two; 944 is open. The stage closes on a finish run with both container jobs green.
+**Stage 28, where it stands (2026-12-15).** master is Stage 27 (`d83b48d6`); orch was `42669039` at the move and
+moves with each merge (`git log orch-26-11-01`); the last finish run (`target/finish-status`) is green except the
+Windows job: 46 reds (found-defects 851; the list is `windows-reds-s28.txt` in the notes folder), split — the 29
+kt-app interface tests to fx-graph, nine of GPU, export and math to mosh-sharp, eight of paths and folders to
+features-slow. Found-defects 1039–1041 are fixed, run (the full run of kt-app 954 of 954) and merged (0ab493f1); the
+dot memo's A1' (`0a27e0d0` on `fx-outputs-dot-memo`) is built and is being corrected to its review. The LLVM gate of
+found-defects 1187 is still uncommitted in mosh-sharp's worktree, its chat parked when the number was cut to two;
+944 is open. The stage closes on a finish run with both container jobs green.
 
 ## A UI review is against the whole checklist (2026-12-05)
 
@@ -282,6 +288,11 @@ are spec sessions: they study the code and the specs, write `docs/features/` not
 proposals and designs, and revise specs, on their own branches, with no code and no `apply`. Their
 designs wait for the owner's questions to be answered (rows in `owner-checks.md`) and are then taken by
 an executor. A free executor gets its next work in the same turn.
+
+In ZCode (2026-12-15) there is ONE reviewer chat (`spec`), which does both reviews and writes no design unless the
+orchestrator asks for one. Its numbers are spec-engine's (t3300–t3399, t3800–t3899, t4100–t4199, t4500–t4599; rows
+1050–1099); spec-features' blocks (t3400–t3599, t3900–t4099, t4200–t4299, t4300–t4399, t4400–t4499; rows 1100–1149)
+stay reserved for interface designs.
 
 **Test numbers by block** (2026-11-20, after three collisions in one day): each session takes numbers only
 from its own block: fx-graph t3200–t3299, spec-engine t3300–t3399, spec-features t3400–t3599, mosh-sharp
