@@ -1214,11 +1214,10 @@ fn graph(
         && let Some((ci, ki)) = view.key_at(hp)
         && let Some(key) = curves.get(ci).and_then(|c| c.keys.get(ki))
     {
-        // the key's place, then how to select keys and move them together (curve-key-selection)
-        crate::app::hint_into(
-            hover,
-            resp.clone(),
-            &format!(
+        // the key's place, then how to select keys and move them together (curve-key-selection); the words are made
+        // where the hint shows (found-defects 947)
+        crate::app::hint_when(hover, resp.clone(), || {
+            format!(
                 "{} · {}",
                 crate::tf!(
                     k::fx::KEY_AT,
@@ -1226,8 +1225,8 @@ fn graph(
                     format!("{:.0}", ctx.frac(key.t) * 100.0)
                 ),
                 tr(k::fx::KEY_SELECT_HINT)
-            ),
-        );
+            )
+        });
     } else if let Some(hp) = resp.hover_pos()
         && hp.y >= plot.top()
         && curves.get(view.active).and_then(|c| seg_index_at(c, t_of(hp.x))).is_some()

@@ -2225,3 +2225,61 @@ fn t4609_an_output_dot_says_when_reading_it_runs_the_effect_twice() {
     assert!(!key.contains(&tail), "a lone key's matte dot says it runs twice: {key}");
     assert!(!key.is_empty(), "scene guard: the matte dot says nothing");
 }
+
+/// t4612 (spec-features' A1 on fx-graph-outputs 4.3): the dot's hover asks the plan once per chain, wiring and place,
+/// never at each repaint while the pointer moves over it; a change of the chain asks it again, and the words follow.
+/// - **PATH** open an event's effects with a Vignette between two Geometry nodes → hover the Vignette's mask dot and
+///   move the pointer over it → the status line says reading it runs the Vignette a second time, and nothing is
+///   planned again while the pointer moves → the event's last Geometry node is removed → the status line names the
+///   mask only
+#[test]
+fn t4612_a_dot_asks_the_plan_once_per_chain() {
+    crate::plugins::install();
+    let mut h = crate::layout_tests::harness_lang_dt(crate::i18n::Lang::En, None);
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+        let mut c = clip(
+            1,
+            ClipKind::Video,
+            vec![FxInstance::geometry_at(0.05, -0.04, 1.3), FxInstance::plugin("vignette").unwrap(), FxInstance::geometry_zoom(1.15)],
+        );
+        c.link_group = None;
+        p.clips.push(c);
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+        app.open_fx_editor(ClipId(1));
+    }
+    for _ in 0..3 {
+        h.step();
+    }
+    let dot = (0..8).find_map(|i| crate::widgets::field_probe::rect_of(&format!("fx.out.{i}.1"))).expect("no mask dot on the Vignette");
+    let beside = tr(k::fx::graph::OUT_EXTRA_BESIDE_HINT);
+    let tail = beside.split_once("{0}").map_or(beside, |(_, t)| t).to_string();
+    let asked = || crate::node_editor::seen::BESIDE_ASKED.with(|n| n.get());
+    let before = asked();
+    for n in 0..12 {
+        // the pointer moves within the dot: every frame repaints
+        h.hover_at(dot.center() + egui::vec2((n % 3) as f32 - 1.0, 0.0));
+        h.step();
+    }
+    assert!(h.state().status_line_shown.0.contains(&tail), "scene guard: the mask's dot does not say it runs twice");
+    assert_eq!(asked() - before, 1, "the hover planned at every repaint");
+    // the chain changes under the pointer: asked again, and the words follow
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.clips.edit_all().for_each(|c| {
+            c.fx.pop();
+        });
+        app.model = TimelineModel::new(p);
+        app.open_fx_editor(ClipId(1));
+    }
+    for _ in 0..3 {
+        h.hover_at(dot.center());
+        h.step();
+    }
+    assert_eq!(asked() - before, 2, "a changed chain kept the former answer");
+    assert!(!h.state().status_line_shown.0.contains(&tail), "the words kept the former chain's answer");
+}

@@ -148,7 +148,8 @@ pub fn dot(ui: &mut egui::Ui, at: egui::Pos2, id: egui::Id, name: &str, set: boo
         ui.painter().circle_stroke(at, radius, egui::Stroke::new(1.2, color));
     }
     crate::widgets::field_probe::note(probe, r);
-    let resp = crate::app::hint_into(hover, resp, &crate::tf!(k::fxsrc::DOT_HINT, name));
+    // the words are made on the frame that shows them (found-defects 947)
+    let resp = crate::app::hint_when(hover, resp, || crate::tf!(k::fxsrc::DOT_HINT, name));
     resp.drag_started_by(egui::PointerButton::Primary) || resp.clicked()
 }
 

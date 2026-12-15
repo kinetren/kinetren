@@ -828,6 +828,12 @@ Why: D4's row "a channel join puts them back" — processing one channel apart n
 - **PATH** open an event's effects with a Vignette between two Geometry nodes → hover the Vignette's mask dot → the status line names the mask and says reading it runs the Vignette a second time, the picture kept → open an event with a Greenscreen alone → hover its matte dot → the status line names the matte and nothing more
 - **TEST** t4307r (`src/libs/kt-fx/tests/graph_outputs.rs`), t4609 (`src/apps/kt-app/src/node_editor_tests.rs`)
 
+#### Scenario: A dot's hover plans once per chain
+- **WHEN** the pointer moves over an extra output's dot for many frames, then the chain changes under it
+- **THEN** the plan is asked once for the chain, wiring and place, never at each repaint (spec-features' A1 on 4.3), and asked again once the chain changed, the words following its answer
+- **PATH** open an event's effects with a Vignette between two Geometry nodes → hover the Vignette's mask dot and move the pointer over it → the status line says reading it runs the Vignette a second time, and nothing is planned again while the pointer moves → the event's last Geometry node is removed → the status line names the mask only
+- **TEST** t4612 (`src/apps/kt-app/src/node_editor_tests.rs`)
+
 #### Scenario: A Y/Cb/Cr split joined back
 - **WHEN** a picture is split into Y, Cb and Cr and joined back, and joined with only its luma wired
 - **THEN** the joined picture equals the picture within two code values; with only luma it is the picture's BT.709 grey
