@@ -1316,7 +1316,7 @@ impl KtApp {
             render_job: None,
             frame_save: Default::default(),
             render_setup: Default::default(),
-            last_autosave: std::time::Instant::now(),
+            last_autosave: autosave_from(),
             hover_hint: None,
             child_hint: None,
             child_probes: Default::default(),
@@ -1736,7 +1736,7 @@ impl KtApp {
             render_job: None,
             frame_save: Default::default(),
             render_setup: Default::default(),
-            last_autosave: std::time::Instant::now(),
+            last_autosave: autosave_from(),
             hover_hint: None,
             child_hint: None,
             child_probes: Default::default(),
@@ -2413,7 +2413,7 @@ impl KtApp {
         // rewrote the whole project every 30 seconds without a single edit.
         let due = self.autosave_rx.is_none() && self.autosave_due();
         if (self.dirty_content || self.dirty_ui) && due {
-            self.last_autosave = std::time::Instant::now();
+            self.last_autosave = autosave_from();
             let ui = Some(self.ui_state());
             self.model.set_ui_state(ui);
             let target = self.recovery_target();
@@ -10150,6 +10150,15 @@ pub enum TransportAction {
 /// The autosave interval (item 4 of round 11): it was 4 s — a constant write of the whole
 /// project on the UI thread at any sneeze, like moving a region.
 pub const AUTOSAVE_SECS: u64 = 30;
+
+/// Where the autosave's interval counts from: now in the program; a day ahead under test (found-defects 1040), where
+/// the 30 s wall-clock timer fired in a loaded run and wrote the view state into the document between a test's
+/// snapshot of the project and its comparison ("the view reached the model", t3563, t3564). A test of the autosave
+/// sets `last_autosave` back itself, as it did.
+fn autosave_from() -> std::time::Instant {
+    let now = std::time::Instant::now();
+    if cfg!(test) { now + std::time::Duration::from_secs(86_400) } else { now }
+}
 pub const STATUS_TTL_MS: u64 = 6000;
 pub const DOUBLE_PAUSE_MS: u128 = 400;
 /// How long to hold space before it becomes “acceleration”, not

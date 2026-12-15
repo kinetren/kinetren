@@ -213,6 +213,10 @@ fn t3731_a_save_waits_for_the_lock_without_freezing() {
         assert!(said, "nothing says what the save waits for");
         assert!(!path.exists(), "saved before whose file it is was known");
         if answers {
+            // the bound counts from here: the lock answers within it. A loaded run's frames before this line had taken
+            // past `LOCK_WAIT` of wall clock, the save went on without the lock and its late answer came after the
+            // check below (found-defects 1039)
+            h.state_mut().lock_ask.as_mut().unwrap().since = std::time::Instant::now();
             drop(held);
             let deadline = kt_time::test_deadline();
             while !(path.exists() && h.state().saving.is_none()) {
