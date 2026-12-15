@@ -660,3 +660,14 @@ GL gate from a play short of time); pausing per lane (the pressure is the play's
 verdict are D5 of `openspec/changes/archive/2026-12-09-background-during-play/design.md`: a play that keeps up finishes
 the pending work within a second of play at no cost; a play short of time keeps the pressure up and its work waits, as
 before.
+
+## A folder the program removes is let go first (win-paths-folders, archived 2026-12-15)
+
+Why: found-defects 1044 — Windows removes no file while a handle of the process holds it, Linux unlinks it. The cache
+folder of an untitled project survived its first save until the next start's sweep: `carry` removed it while its owner
+lock was open. In the program other lanes hold that folder at the moment of the first save (the disk tier, the heard
+mix, a copy's source, the index's stores), so letting the lock go had to be the carry's own act, not the dropping of
+one reference. The walk of every removal and of every rename over a file outside tests — where the handle already went
+first, what is left to the system's answer, and found-defects 1047 found by it — is the archived change's design (D1 and
+the class walks); the requirement is in the spec, its test t3838. The same change closed the Windows job's other reds of
+paths and folders (found-defects 1042, 1043, 1045, 1046), all of the tests.
