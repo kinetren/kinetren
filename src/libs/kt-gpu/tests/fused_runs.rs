@@ -364,9 +364,20 @@ fn t2515_the_memo_key_names_the_run_forms() {
     let fx = vec![instance("vignette", true), instance("color_grade", true)];
     let p = plan(&f, &fx);
     let mut out = Vec::new();
-    e.execute_into(&p, &mut out).unwrap();
-    e.execute_into(&p, &mut out).unwrap();
-    assert_eq!(e.last_cost().passes, 0, "the second ask is served from the memo");
+    // the first frame asks a shape no frame met: the worker compiles it beside these asks, and when the forms move
+    // between two asks the plan is composed once more (the half below, found-defects 1187: a shadow kept with its
+    // pipelines no longer opens for a second run, so the watched device's compile follows the asking frame at once).
+    // Once nothing compiles, the second of two asks is the memo's.
+    let mut pairs = 0;
+    loop {
+        e.execute_into(&p, &mut out).unwrap();
+        e.execute_into(&p, &mut out).unwrap();
+        if e.last_cost().passes == 0 {
+            break;
+        }
+        pairs += 1;
+        assert!(pairs < 16, "the second ask is never served from the memo (the worker still warming: {})", e.warming());
+    }
     // a shape no test asked compiles: every run form's revision moves
     let rev = kt_gpu::forms_revision();
     e.prewarm_point_runs(&[vec!["duotone".into(), "posterize".into(), "duotone".into()]]);

@@ -407,6 +407,29 @@ export devices, the compute host's device and pipes (row 64), every device's `ca
   `engine-build`, `offline-engine`, the shadow), the compute host's `open_device` and `prepare`
   (`compute-warm`); the frame paths are synchronous and stay as D6 left them. t2129 reproduces it: 1 of
   3 child exits died by SIGSEGV with the hook off, 9 of 9 clean with it.
+- **On a CPU adapter every LLVM use of the process passes one gate** (found-defects 1187, change `llvm-gate-1187`):
+  in the FFmpeg 9 container (Ubuntu 22.04: Mesa 23.2, libLLVM-15) the warm worker faulted twice inside LLVM's code
+  generation (`ilist<MachineInstr>::addNodeToList`; a jump onto its own stack), mid-test and during the exit's
+  wait, while other threads of the process compiled, drew or dropped devices of the same adapter: every
+  lavapipe device shares one screen and one LLVM, and a known LLVM codegen crash of that Mesa under llvmpipe
+  is gone with Mesa 24 / LLVM 18 (Launchpad 2072335). Our design made the concurrency: a shadow device
+  opened, compiled for and destroyed on every run of the worker, in-frame compiles of the settled form,
+  engines built on threads, an export's device per frame worker. `llvm_gate`: a re-entrant process gate
+  on a CPU adapter, passed by every pipeline creation (`render_pipe` — the engine's set, a run shape's, a
+  geometry shape's —, the compute host's `pipe` and `compile`, the held planes', the surface's planes'),
+  `Compiled::compile`, the warm draws and the drop of a `Compiled` and of an engine's frame state. A card has
+  none. Its holder never waits for a frame (the worker waits for the frames, then passes), takes no lock a frame
+  holds (`inner`, `runs`, `shapes`, a compute slot, `KEPT`, the gl gate — always taken before it) and reads no
+  file: the disk tier's read is before the pass. Not gated, and named so the walk keeps them: a frame's first
+  draw of a pipeline (the driver's variant compile on the queue thread — a gate around every frame was rejected,
+  an export's devices per frame worker exist to compose in parallel on llvmpipe), the interface's own pipeline
+  (made before any engine of ours), a device dropped with no pipeline of ours on it. **The shadow lives as long
+  as its `Compiled`** (D2b's per-run shadow was one of the concurrent users) **and moves no run form**
+  (`cache_only`): kept, it compiles a shape at once while the frame that asked it still composes on the watched
+  device, and its `forms_moved` left that frame out of the memo — t2515 red 3 of 3 on lavapipe until the shadow's
+  compile stopped moving the revision and t2515 asks its pair again while a shape compiles. `KT_LLVM_GATE=0`,
+  `KT_GPU_SHADOW=0` and `KT_GPU_SHADOW=run` (the shadow per run, as before) are measurement switches for the
+  container's stands, never settings. The walk and the lock order: the change's design. t4551, t4552, t2515.
 
 ## A kept moment is reached without the work that made it (structured-telemetry, archived 2026-11-09)
 

@@ -25,6 +25,10 @@ pub mod surface;
 pub mod runs;
 pub mod seeds;
 mod warm;
+#[doc(hidden)]
+pub mod llvm_gate;
+#[doc(hidden)]
+pub use compiled::shadow_opens;
 
 pub use context::{trace_device, 
     AdapterFact, DrivingCard, GpuContext, GpuInitError, adapter_facts, display_power_preference, driving_cards,
