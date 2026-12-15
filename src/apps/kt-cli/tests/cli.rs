@@ -1862,21 +1862,34 @@ fn t3722_a_run_of_ours_writes_nothing_into_the_persons_directory() {
     let dir = std::env::temp_dir().join(format!("kt-cli-t3722-{}", std::process::id()));
     let home = dir.join("home");
     std::fs::create_dir_all(&home).unwrap();
-    let run = |args: &[&str]| {
-        let o = cli()
+    let of = |args: &[&str]| {
+        cli()
             .args(args)
             .env("HOME", &home)
             .env_remove("XDG_DATA_HOME")
             .env_remove("KINETREN_DATA_DIR")
             .output()
-            .unwrap();
+            .unwrap()
+    };
+    let run = |args: &[&str]| {
+        let o = of(args);
         assert!(o.status.success(), "{args:?}: {}", String::from_utf8_lossy(&o.stderr));
     };
     let project = dir.join("demo.kt");
     let wav = dir.join("demo.wav");
     run(&["demo", project.to_str().unwrap()]);
     run(&["render", project.to_str().unwrap(), wav.to_str().unwrap()]);
-    run(&["pause-scan", project.to_str().unwrap(), "20", "--size", "64x36"]);
+    // pause-scan composes on a video device and refuses without one before it touches a file (found-defects 1045:
+    // red under wine, where no adapter is). The refusal is taken, as t3821 takes it; `KT_REQUIRE_GPU=1` fails it
+    let scan = ["pause-scan", project.to_str().unwrap(), "20", "--size", "64x36"];
+    let o = of(&scan);
+    let err = String::from_utf8_lossy(&o.stderr).to_string();
+    if err.contains("no video device") {
+        assert_ne!(std::env::var("KT_REQUIRE_GPU").as_deref(), Ok("1"), "KT_REQUIRE_GPU=1, but: {err}");
+        eprintln!("skipped: pause-scan: {err}");
+    } else {
+        assert!(o.status.success(), "{scan:?}: {err}");
+    }
     if cfg!(target_os = "linux") {
         let real = home.join(".local/share");
         assert!(!real.exists(), "a run of ours wrote into the person's directory: {real:?}");

@@ -6632,6 +6632,10 @@ fn t986_welcome_window_templates_recent_whats_new_and_the_switch() {
     crate::alone::own_process!();
     // the lesson sandbox is built by kt_model::demo, which uses plugin effects (one test per process)
     crate::plugins::install();
+    // the recent card's poster is composed on the offline video device: without one there is none (found-defects 1045)
+    if crate::layout_tests::no_device() {
+        return;
+    }
     use crate::i18n::{k, tr};
     use egui_kittest::kittest::Queryable;
     let store_dir = welcome_store("t986-store");

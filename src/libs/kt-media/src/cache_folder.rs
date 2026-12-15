@@ -384,8 +384,8 @@ pub struct Folder {
     cap: AtomicU64,
     inner: Mutex<Inner>,
     pub(crate) paths: Mutex<crate::index::PathMap>,
-    /// The untitled folder's owner lock, held for the process's life.
-    _owner: Option<std::fs::File>,
+    /// The untitled folder's owner lock, held from the open until the folder moves or goes ([`Folder::release_owner`]).
+    owner: Mutex<Option<std::fs::File>>,
     seams: Mutex<Seams>,
     /// The process-wide clear number of this folder's last clear (0 — never): a job begun before it writes nothing here.
     cleared: AtomicU64,
@@ -438,6 +438,19 @@ impl Folder {
         lock(open_folders()).get(&key).cloned()
     }
 
+    /// Let the owner's lock go, whoever else keeps the folder open: the folder is about to be removed, and Windows
+    /// removes no file while a handle of this process holds it (found-defects 1044). A lane's own handle of the
+    /// folder stays good for what it still reads.
+    fn release_owner(&self) {
+        let owner = lock(&self.owner).take();
+        drop(owner);
+    }
+
+    /// For tests: whether the owner's lock is held.
+    pub fn owner_held_for_tests(&self) -> bool {
+        lock(&self.owner).is_some()
+    }
+
     /// Forget every open folder that lies at or under `dir`: its place moves or goes.
     pub fn forget(dir: &Path) {
         lock(open_folders()).retain(|_, f| !f.root.starts_with(dir));
@@ -482,7 +495,7 @@ impl Folder {
             cap: AtomicU64::new(cap),
             inner: Mutex::default(),
             paths: Mutex::default(),
-            _owner: owner,
+            owner: Mutex::new(owner),
             seams: Mutex::default(),
             cleared: AtomicU64::new(0),
         };
@@ -1288,8 +1301,14 @@ pub fn carry(from: &Path, to: &Path, was: Option<&Path>, now: &Path) -> std::io:
     }
     if moves {
         Folder::forget(&src.root);
-        let _ = std::fs::remove_dir_all(&src.root);
-        registry::remove(&src.root);
+        let root = src.root.clone();
+        // Windows removes no file while a handle holds it, and the owner's stays open for as long as the folder
+        // lives: it goes first, whoever else keeps the folder (a lane's store, the disk tier), or the untitled
+        // folder outlives the first save until the next start's sweep (found-defects 1044)
+        src.release_owner();
+        drop(src);
+        let _ = std::fs::remove_dir_all(&root);
+        registry::remove(&root);
     }
     Ok(())
 }
