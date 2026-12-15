@@ -36,7 +36,7 @@ goes here, with its date, in the same turn.
   прогнать после каждой стадии, а не на каждом окончании отдельного запроса"). An executor ends
   with its own checks: the tests named in its specs, `cargo test` of the crates it touched (the
   whole workspace when it touched a core crate), clippy, its own live scenario
-  (`scripts/live-check.sh <name>`), `scripts/target-prune.py`. It does NOT run `finish.sh`. The
+  (`scripts/live-check.sh <name>`), `scripts/target-prune.py` (in ZCode the orchestrator prunes: "In ZCode"). It does NOT run `finish.sh`. The
   orchestrator runs `finish.sh` on the merged tree when the stage's last change is merged and
   reports the version with the stage.
 - **The master merge waits for every CI job reproduced** (2026-12-09, the owner's kkt-26.12.09 K3: "как так получается
@@ -85,7 +85,7 @@ Every brief carries the standing rules, because executors start fresh:
   scenario with a `- **PATH**` line for UI work, a What's new line for anything a person notices;
 - an OpenSpec change, a commit per stage in English, no `Co-Authored-By` or any AI attribution,
   author `log <log@kinetren.com>`;
-- no `finish.sh` (see above); `target-prune.py` after each commit; the disk is short;
+- no `finish.sh` (see above); `target-prune.py` after each commit (in ZCode the orchestrator prunes: "In ZCode"); the disk is short;
 - our fixtures and the free showcase footage, never the owner's projects;
 - imitation is not simulation; a simulated device that records sound simulates both halves;
 - an old file that stopped loading is fixed in the import door; a model change OTIO cannot express
@@ -267,7 +267,7 @@ The owner, kkt-26.12.05 H34: "я по прежнему напоминаю что
   worktrees). Prune targets; remove merged worktrees.
 - **A target stays under 40 GB** (2026-12-01: the disk hit 100 % twice in a day with three executors
   building; builds died with ENOSPC and a written file came out empty). After every commit an executor
-  runs target-prune and deletes `target/debug/incremental`; over 40 GB it deletes `target/debug/deps`
+  runs target-prune and deletes `target/debug/incremental` (in ZCode the orchestrator does, see "In ZCode"); over 40 GB it deletes `target/debug/deps`
   too. Feature switches that double the artefacts (frozen vs std math) are built one at a time.
 
 ## Reports to the owner
@@ -292,7 +292,9 @@ an executor. A free executor gets its next work in the same turn.
 In ZCode (2026-12-15) there is ONE reviewer chat (`spec`), which does both reviews and writes no design unless the
 orchestrator asks for one. Its numbers are spec-engine's (t3300–t3399, t3800–t3899, t4100–t4199, t4500–t4599; rows
 1050–1099); spec-features' blocks (t3400–t3599, t3900–t4099, t4200–t4299, t4300–t4399, t4400–t4499; rows 1100–1149)
-stay reserved for interface designs.
+stay reserved for interface designs. A design it writes at the orchestrator's request is read by the orchestrator
+against the owner's words and the rows of `owner-checks.md`, and by the executor that will apply it before the
+apply: no second spec session reads it.
 
 **Test numbers by block** (2026-11-20, after three collisions in one day): each session takes numbers only
 from its own block: fx-graph t3200–t3299, spec-engine t3300–t3399, spec-features t3400–t3599, mosh-sharp

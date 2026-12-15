@@ -85,16 +85,19 @@ if [ "$1" = "--yield" ]; then
         # the slice's work must fit under the lowered ceiling first (F2): lowered at once, the kernel would take the
         # difference from the other sessions' builds and the OOM killer would end one of them, a red that looks like a
         # defect. Waited for, bounded: past the bound the ceiling is lowered anyway, and said.
-        # Work is the slice's anonymous and shared memory, not `MemoryCurrent`: that counts the page cache of every
-        # target a session has read and written, which the kernel reclaims when the ceiling comes down. On 2026-12-15 a
-        # gate that read `MemoryCurrent` refused every container stage for an hour while the slice held 22 GB of page
-        # cache and 1 MB of work (found-defects 1048, features-slow)
+        # Work is what the kernel cannot take back when the ceiling comes down (no swap): the slice's anonymous and
+        # shared memory, the file pages that are dirty or in write-back, and the kernel's unreclaimable memory
+        # (`memory.stat`) — not `MemoryCurrent`: that counts the page cache of every target a session has read and
+        # written, which the kernel reclaims when the ceiling comes down. On 2026-12-15 a gate that read
+        # `MemoryCurrent` refused every container stage for an hour while the slice held 22 GB of page cache and
+        # 1 MB of work (found-defects 1048, features-slow); the dirty pages and the kernel's part were named by
+        # spec's review of 2e214e7f (A15)
         slice_work_kb() {
             local cg stat
             cg=$(systemctl --user show kinetren-heavy.slice -p ControlGroup --value 2> /dev/null) || cg=
             stat="/sys/fs/cgroup${cg}/memory.stat"
             if [ -n "$cg" ] && [ -r "$stat" ]; then
-                awk '$1 == "anon" || $1 == "shmem" { s += $2 } END { print int(s / 1024) }' "$stat"
+                awk 'BEGIN { n = split("anon shmem file_dirty file_writeback slab_unreclaimable kernel_stack pagetables sec_pagetables percpu sock vmalloc unevictable", k, " "); for (i = 1; i <= n; i++) want[k[i]] = 1 } $1 in want { s += $2 } END { print int(s / 1024) }' "$stat"
             else
                 echo $(( $(systemctl --user show kinetren-heavy.slice -p MemoryCurrent --value 2> /dev/null || echo 0) / 1024 ))
             fi

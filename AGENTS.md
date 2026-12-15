@@ -7,7 +7,8 @@ rules live in one place and are not repeated here.
    the build and the tests, `heavy.sh`, the disk, commits, the class rule, What's new. They are mandatory.
 2. **Before editing a crate, read its `CLAUDE.md`** (`src/libs/*/CLAUDE.md`, `src/apps/*/CLAUDE.md`) and the specs it
    names (`openspec/specs/<cap>/spec.md`, `design.md` next to it). For interface work: the UI checklist in
-   `src/apps/kt-app/CLAUDE.md` ("Classes the owner repeated, numbered", items 1–43).
+   `src/apps/kt-app/CLAUDE.md`, the section "UI/UX is made FOR THE USER" — its "Checklist before closing ANY UI
+   item" (items 1–27) and "Classes the owner repeated, numbered" (items 28–43).
 3. **Before any interface or behaviour change — `docs/user-feedback.md`:** what the owner asked for, in his words, and
    what he decided. A limit, mode or look set at his request is not changed without a new request.
 4. **The orchestrating session follows `docs/orchestrator.md`.** An executor's brief carries the rules it needs;

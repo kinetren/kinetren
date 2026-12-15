@@ -62,7 +62,9 @@ python3 scripts/subset-fonts.py  # CJK/Arabic font subsets from the translation 
                            # tree needs; the rest goes). A fresh build is ~14 GB, but every
                            # core edit leaves new copies of ~96 test binaries: one agent day
                            # grew a worktree's target to 142 GB. finish.sh runs it; a
-                           # session runs it after every committed stage too
+                           # session runs it after every committed stage too (in ZCode the
+                           # orchestrator prunes the sessions' targets: docs/orchestrator.md,
+                           # "In ZCode")
 ./scripts/windows-test.sh  # (make windows-test) the workspace tests for Windows under
                            # wine; the windows-latest CI job runs the same archive.
                            # A test build for Windows is 49 GB and the disk has room for
@@ -190,7 +192,8 @@ reasons and history are in the `design.md` next to it. Here — one line each, t
   over by its sha.
 - **The disk is short** (owner, 2026-10-30 and 2026-11-01). A worktree's `target` is ~14 GB fresh
   and grows with every core edit. So:
-  - `scripts/target-prune.py` runs after every committed stage;
+  - `scripts/target-prune.py` runs after every committed stage (in ZCode the orchestrator runs it over the sessions'
+    targets: a command in a chat of its own can wait on the owner's click — `docs/orchestrator.md`, "In ZCode");
   - a worktree whose branch is merged is removed (`git worktree remove`);
   - no `--deep`-style rebuilds just to measure.
 - **A merged feature or visible fix writes its line into What's new in the same merge** (owner,
@@ -241,7 +244,8 @@ reasons and history are in the `design.md` next to it. Here — one line each, t
   `finish.sh` runs once per STAGE on the merged tree, by the orchestrator** (owner, 2026-11-03:
   "finish.sh надо прогнать после каждой стадии, а не на каждом окончании отдельного запроса"): an
   executor ends with the tests of its specs, `cargo test` of what it touched, clippy, its own live
-  scenario and target-prune — not finish.sh. The orchestrator's instructions: `docs/orchestrator.md`.
+  scenario — not finish.sh; target-prune is the session's, in ZCode the orchestrator's. The orchestrator's
+  instructions: `docs/orchestrator.md`.
 - **The dev profile keeps `debug = 1`** (change ci-speedup, D8): line tables and function names,
   as the release profiles. Full debug info took the target from 14 GB to 27 GB, and an edit that
   relinks the test binaries waited on the disk. `"line-tables-only"` is not enough: a crash report

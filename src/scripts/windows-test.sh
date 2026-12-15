@@ -29,8 +29,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.." # src/
 
-# the one tree with room for a Windows test build (the header): the tests and --sh refuse a tree without it
-if [ "${1:-}" != "--check" ] && [ ! -d target/win-container ] && [ -z "${KT_WIN_TARGET_NEW:-}" ]; then
+# the one tree with room for a Windows test build (the header): the tests and --sh refuse a tree without it. The
+# triple's folder, which only cargo makes, is the sign: an empty target/win-container says nothing
+if [ "${1:-}" != "--check" ] && [ ! -d target/win-container/x86_64-pc-windows-gnu ] && [ -z "${KT_WIN_TARGET_NEW:-}" ]; then
     echo "windows-test.sh: this tree has no target/win-container. A test build for Windows is 49 GB and the disk has room for one, the orchestrator's: the tests under wine are run there, on the committed sha (docs/orchestrator.md, \"In ZCode\"). A session proves its Windows change here with: scripts/windows-test.sh --check. KT_WIN_TARGET_NEW=1 builds a new target in this tree, on the caller's own responsibility for the disk" >&2
     exit 2
 fi
