@@ -48,6 +48,7 @@ REGISTRY="$(scripts/cargo-registry.sh "$IMAGE")"
 # the session's bound, never more than the machine's heavy slice can give up (a balloon may have made it small)
 CMAX="$("$(dirname "$0")/heavy.sh" --container-size)"
 if [ "${1:-}" = "--check" ]; then
+    shift
     "$(dirname "$0")/heavy.sh" --yield "$CMAX" docker run --rm --memory="$CMAX" --memory-swap="$CMAX" --network=host -u "$UID_GID" -v "$PWD/..:/kt" -w /kt/src \
         -e CARGO_BUILD_JOBS -e CARGO_INCREMENTAL=0 \
         -v "$REGISTRY:/usr/local/cargo/registry" \
