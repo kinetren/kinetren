@@ -10588,8 +10588,12 @@ fn t4538c_an_analysis_reaches_checkpoints_between_its_chunks() {
 /// EVERY frame, hovered or not: the effect graph's input sockets and extra output dots did it, and the source
 /// substitution's dot. A text with words of its own goes through `app::hint_when`, which makes it where the hint
 /// shows; a plain `tr(..)` or a `&'static str` stays with `hint_into`. Read from the sources: no counter counts
-/// allocations (`Work` counts work). The other half is the consequence: a socket under the pointer still names itself
-/// in the status line.
+/// allocations (`Work` counts work). The reader asks for the door, not for the property: a text made under
+/// `hovered()` and then passed to `hint_into` (`if r.hovered() { let text = tf!(..); hint_into(h, r, &text) }`) is
+/// right and is marked all the same; and the reader is blind to a `String` that a function returns, to a text that
+/// comes through a parameter, and to another door. That other door — a bare `on_hover_text`, a tooltip the
+/// requirement forbids and the theme's `tooltip_delay` mutes — is held below by its count (spec's A1 and A2 on
+/// 6ab596b7). The other half is the consequence: a socket under the pointer still names itself in the status line.
 /// - **PATH** open an event's effects with a Vignette between two Geometry nodes → hover the last Geometry's input
 ///   socket → the status line says "In: drag the wire away to move it or take it off"; with the pointer away from
 ///   the graph no hint's words are made at all
@@ -10597,9 +10601,13 @@ fn t4538c_an_analysis_reaches_checkpoints_between_its_chunks() {
 fn t4613_a_hints_text_is_made_on_the_frame_that_shows_it() {
     /// What makes a `String` of its own.
     const MAKES: [&str; 6] = ["tf!(", "format!(", ".to_string()", ".to_owned()", ".clone()", "String::"];
-    /// How many calls the reader must find at least: a file silently cut by the comment stripper, or a broken
-    /// reader, is noticed, never green by seeing nothing.
-    const CALLS_SEEN: usize = 60;
+    /// How many calls the reader must find at least: today's count (66, read by hand beside the reader on
+    /// 4c357d3b, none lost). A file silently cut by the comment stripper, or a broken reader, is noticed, never
+    /// green by seeing nothing; a call removed is noticed too, and then the number is lowered by hand.
+    const CALLS_SEEN: usize = 66;
+    /// The other door, held by its count: a bare `on_hover_text` in the interface's sources. Seven today; the
+    /// change `dot-memo-popups` takes them (found-defects 1200), and then the number is zero.
+    const BARE_POPUPS: usize = 7;
 
     /// The index after a string or character literal starting at `i`, when one does.
     fn after_literal(b: &[u8], i: usize) -> Option<usize> {
@@ -10701,9 +10709,10 @@ fn t4613_a_hints_text_is_made_on_the_frame_that_shows_it() {
     }
 
     let makes = |t: &str| MAKES.iter().any(|m| t.contains(m));
+    let sources = crate::font_tests::sources();
     let (mut bad, mut seen) = (Vec::<String>::new(), 0usize);
-    for (name, src) in crate::font_tests::sources() {
-        let src = strip_comments(&src);
+    for (name, src) in &sources {
+        let src = strip_comments(src);
         let mut from = 0;
         while let Some(at) = src[from..].find("hint_into(") {
             let call = from + at;
@@ -10730,8 +10739,31 @@ fn t4613_a_hints_text_is_made_on_the_frame_that_shows_it() {
     assert!(seen >= CALLS_SEEN, "the reader found {seen} calls of `hint_into`, fewer than {CALLS_SEEN}: a file was cut or the reader broke");
     assert!(
         bad.is_empty(),
-        "a hint's text is made on every frame, hovered or not: its words go through `app::hint_when`\n  {}",
+        "a hint's words are made where the reader cannot see that only a hovered frame makes them: they go through `app::hint_when`\n  {}",
         bad.join("\n  ")
+    );
+    // the other door: a bare `on_hover_text` is a tooltip the requirement forbids, muted by the theme, so what it
+    // has to say is said nowhere — the count holds it out
+    let popups: Vec<String> = sources
+        .iter()
+        .flat_map(|(name, src)| {
+            let src = strip_comments(src);
+            let mut from = 0;
+            let mut found = Vec::new();
+            while let Some(at) = src[from..].find("on_hover_text(") {
+                let line = src[..from + at].bytes().filter(|b| *b == b'\n').count() + 1;
+                found.push(format!("{name}:{line}"));
+                from += at + "on_hover_text(".len();
+            }
+            found
+        })
+        .collect();
+    assert_eq!(
+        popups.len(),
+        BARE_POPUPS,
+        "the interface's sources hold {} bare `on_hover_text` calls, held at {BARE_POPUPS}: {}\n(one came back, or one left and the number is lowered by hand)",
+        popups.len(),
+        popups.join(", ")
     );
     // and the door really is there
     let app = std::fs::read_to_string(workspace_root().join("apps/kt-app/src/app.rs")).expect("app.rs");
