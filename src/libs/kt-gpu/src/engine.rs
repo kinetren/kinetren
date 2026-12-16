@@ -1624,7 +1624,8 @@ impl GpuFxEngine {
         // a shadow device (pipeline-prewarm D2b) for a watched software rasterizer, on Vulkan: the gain
         // (the driver's disk cache carrying the code over) was measured there; on GL each device needs
         // an EGL instance of its own (segv-crashes), and the shadow's would buy nothing measured
-        let shadow = info.software && !export && ai.backend == wgpu::Backend::Vulkan;
+        // `KT_GPU_SHADOW=0`: none, a measurement switch for the container's stands (found-defects 1187)
+        let shadow = info.software && !export && ai.backend == wgpu::Backend::Vulkan && std::env::var("KT_GPU_SHADOW").as_deref() != Ok("0");
         let role = if keep {
             crate::errors::role::DISPLAY
         } else if export {
@@ -2408,6 +2409,8 @@ impl Drop for GpuFxEngine {
     /// this device's gate: every gated call runs on a reference its caller keeps.
     fn drop(&mut self) {
         let _gate = self.compiled.gl_gate();
+        // on a CPU adapter the frame state's pipelines and textures go inside the LLVM gate (found-defects 1187)
+        let _llvm = self.compiled.llvm();
         // SAFETY: dropped once, here; nothing reads `inner` after
         unsafe { std::mem::ManuallyDrop::drop(&mut self.inner) };
     }
@@ -4176,6 +4179,7 @@ impl Inner {
         u.u[..3].copy_from_slice(&[hs.pw, w, h]);
         self.stage(offset, &u.bytes());
         if self.held_pipe.is_none() {
+            let _llvm = self.c.llvm();
             self.held_pipe = Some(held_pipeline(&self.device));
         }
         let (pipe, layout) = self.held_pipe.as_ref().expect("made above");
