@@ -3250,3 +3250,19 @@ Match button are removed with their tests (one path, nothing baked); the heavy.s
    starts when one has ended its turn. Nothing in an executor's chat may wait on a click unnoticed: the orchestrator
    prunes targets itself.
 
+
+## 2026-12-16 — the reports, master and the other specs (verbatim: `docs/ktprompts/kkt-26.12.16.txt`, rows M1–M3)
+
+A day after the move, at 23:17: "Принимаешь отчеты? Ничего сейчас чаты не делают..." — the orchestrator's chat had stood
+35 hours on his approval of a command of its own.
+1. **"Принимаешь отчеты?"** Rule: the reports of the chats are read before anything else at the start of a turn. A
+   command of the orchestrator's that can stop on a click never stands in the way of the work: it runs in the
+   background, and the orchestrator deletes only a build cache inside the workspace — a scratch folder outside it is
+   the owner's.
+2. **"не смержино ничего в мастер"**: a stage is not closed by its branches; it is closed when master carries it. Rule:
+   what a stage waits on (a wine run, a carried review, a merge, the finish run) is the orchestrator's first work,
+   before new briefs.
+3. **"Там и другие спеки есть их тоже надо продолжать делать."** The open changes go on beside a stage's follow-ups,
+   two chats at a time, and the build queue is kept against the current orch (it stood two weeks old). While the
+   finish run holds the machine, an executor does the propose phase — reading, documents, specs — and builds after
+   "builds allowed".

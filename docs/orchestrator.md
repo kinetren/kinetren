@@ -188,15 +188,34 @@ stay; the tools differ:
   `ListSessions` names it: `OpenSession` on it, then send again (2026-12-15, fx-graph after the restart).
 - **Not known whether ZCode removes a worktree when its chat is archived or deleted** (2026-12-15): a chat whose
   worktree holds uncommitted work is never archived; the work is committed or copied out first.
+- **A command that waits for the owner's click stops the whole orchestra** (2026-12-16, kkt-26.12.16 M1). The
+  orchestrator's `rm -rf` of a scratch folder outside the workspace stood on his approval from 2026-12-15 12:25 to
+  2026-12-16 23:17: two reports lay unread (a verdict and a wine request), three chats were idle, master got nothing.
+  Rules: the reports of the chats are read first at every turn; the orchestrator deletes only a build cache inside the
+  workspace (`cargo clean`, `target/debug/incremental`), by a command in the background — a background task that never
+  completes was refused, and the turn goes on; a scratch folder outside the workspace is left to the owner.
+- **What a stage waits on is the orchestrator's first work** (kkt-26.12.16 M2: "не смержино ничего в мастер"): a wine
+  run, a carried review, a merge and the finish run go before new briefs; a stage is closed when master carries it.
+- **The build images stand on a base taken by digest** (2026-12-16): `src/packaging/Dockerfile` names `ubuntu:22.04`
+  by `ARG UBUNTU_DIGEST`. The tag had moved upstream and every stage began to build again — on a mirror at 0.5 MB/s an
+  hour before the first cargo. A newer base is a change of its own in a quiet window; the way is written in the file.
+  The orchestrator's wine run (a script outside the tree, `wine-run.sh`: the sha checked out in this worktree, run,
+  the tree back on the branch) overlays `heavy.sh`, `windows-test.sh` and that Dockerfile from orch's tip onto the sha
+  under test: tooling, not the code.
+- **A window with no builds**: while the orchestrator's finish run holds the machine, an executor gets the propose
+  phase of its next change (reading, documents, specs, source edits: no cargo, nextest, docker or live check), ends
+  its turn with the proposal's sha, and gets "builds allowed" when the run is over. The disk is read before a wine
+  run (`df -h /media/e/developer`): on 2026-12-16 it stood at 19 GB free; `cargo clean` of two idle trees and two
+  `incremental` folders gave 97.
 
-**Stage 28, where it stands (2026-12-15).** master is Stage 27 (`d83b48d6`); orch was `42669039` at the move and
-moves with each merge (`git log orch-26-11-01`); the last finish run (`target/finish-status`) is green except the
-Windows job: 46 reds (found-defects 851; the list is `windows-reds-s28.txt` in the notes folder), split — the 29
-kt-app interface tests to fx-graph, nine of GPU, export and math to mosh-sharp, eight of paths and folders to
-features-slow. Found-defects 1039–1041 are fixed, run (the full run of kt-app 954 of 954) and merged (0ab493f1); the
-dot memo's A1' (`0a27e0d0` on `fx-outputs-dot-memo`) is built and is being corrected to its review. The LLVM gate of
-found-defects 1187 is still uncommitted in mosh-sharp's worktree, its chat parked when the number was cut to two;
-944 is open. The stage closes on a finish run with both container jobs green.
+**Stage 28, where it stands (2026-12-17, 00:10).** master is Stage 27 (`d83b48d6`); orch moves with each merge
+(`git log orch-26-11-01`). The last finish run (`target/finish-status`) is green except the Windows job; its 46 reds
+(found-defects 851) are closed on orch or on a branch at its review: eight of paths and folders (1042–1048, merged
+`448016a7`), 29 of the interface (948, 949, 1188, 1189; merged `4c357d3b`), nine of GPU, export and math on
+`win-gpu-export` (`9eb6c3a2`: under wine 12 of 12 on 2026-12-17, at the reviewer's). The LLVM gate of found-defects
+1187 is committed on that branch (`370263b0`); its three stands in the FFmpeg 9 container are the orchestrator's,
+after the finish run. The stage closes on a finish run with both container jobs green, the merge to master and the
+release builds; the other open changes go on beside it (kkt-26.12.16 M3).
 
 ## A UI review is against the whole checklist (2026-12-05)
 
@@ -303,6 +322,12 @@ t3600–t3699, features-slow t3700–t3799, spec-engine's second block t3800–t
 **found-defects rows by block** (2026-11-20, after rows 819–823 were taken twice): fx-graph 900–949,
 mosh-sharp 950–999, features-slow 1000–1049, spec-engine 1050–1099, spec-features 1100–1149; the
 orchestrator takes the next free number below 900.
+
+**Blocks since 2026-12-16** (fx-graph's rows 900–949 ran full and its t4600–t4619 is used to t4615; mosh-sharp's rows
+had moved to 1150–1199, features-slow's tests to t4620–t4639): fx-graph rows 1200–1249, tests t3200–t3299 and
+t4640–t4799; features-slow rows 1250–1299, tests t4800–t4899 (what is left of t3700–t3799 and t4620–t4639 stays its
+own); mosh-sharp rows 1150–1199, tests t3600–t3699 (and t4551, t4552) and t4900–t4999; the reviewer keeps
+spec-engine's and spec-features' blocks (t3300–t3599, t3800–t4099, t4100–t4499, t4500–t4599) and rows 1050–1149.
 
 **A design-only change names a planned live scenario without its path** ("planned live scenario `scopes`"):
 the guards t804 and t799 read active changes too, so a path to a scenario not yet written turns orch red.
