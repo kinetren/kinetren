@@ -524,6 +524,9 @@ fn radial_scene() -> Harness<'static, KtApp> {
 /// writes the pair as one history step and the crosshair follows.
 #[test]
 fn t3123_an_effect_centre_is_dragged_on_the_preview() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
     let mut h = radial_scene();
     let img = h.state().preview_img_rect;
     let r = crate::widgets::field_probe::rect_of("fx.center").expect("the centre crosshair is drawn");
@@ -541,6 +544,9 @@ fn t3123_an_effect_centre_is_dragged_on_the_preview() {
 /// Test t3124: with a curve on the centre the drag writes the key at the playhead, not the base.
 #[test]
 fn t3124_a_centre_with_a_curve_gets_its_key_at_the_playhead() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
     let mut h = radial_scene();
     {
         let app = h.state_mut();
@@ -569,6 +575,9 @@ fn t3124_a_centre_with_a_curve_gets_its_key_at_the_playhead() {
 /// five catalogs.
 #[test]
 fn t3125_the_crosshair_only_where_a_centre_is() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
     crate::plugins::install();
     crate::widgets::field_probe::forget("fx.center");
     let mut h = fx_scene(FxInstance::blur(8), false);

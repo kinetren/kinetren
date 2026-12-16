@@ -198,6 +198,12 @@ change without a new one.
 - **THEN** no egui layer has the `Tooltip` order
 - **TEST** t83 (`src/apps/kt-app/src/layout_tests.rs`)
 
+#### Scenario: A hint's words are made on the frame that shows it
+- **WHEN** the effects graph is drawn frame after frame with the pointer away from it, and then the pointer comes over an input socket or over an extra output's dot
+- **THEN** no frame makes a text that nobody reads: a hint with words of its own (`tf!`, `format!`, a name a function returns as a `String`) goes through `app::hint_when`, which makes it where the status line shows it, and the words under the pointer are the catalog's own — a socket names itself, an output's dot names the output (t4613 reads every `hint_into` call of the interface's sources and hovers a socket; it was red on the old code at four sites)
+- **PATH** open an event's effects with a Vignette between two Geometry nodes → hover the last Geometry's input socket → the status line says "In: drag the wire away to move it or take it off" → move the pointer off the graph → the status line goes back to its standby line
+- **TEST** t4613 (`src/apps/kt-app/src/reach_tests.rs`), t4609 (`src/apps/kt-app/src/node_editor_tests.rs`)
+
 ### Requirement: Paired ways of doing one action — one body; an action has one door
 An action available through a gesture, a menu item, a button and a key SHALL be executed by ONE
 body that accounts for the context identically (region, selection, reel). Publishing a parameter of a

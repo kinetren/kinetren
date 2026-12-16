@@ -3160,7 +3160,8 @@ impl KtApp {
         wake.extend(self.error_status.iter().map(|(_, at)| plus(left(*at, ttl))));
         wake.extend(self.blocked_track.iter().map(|(_, at)| plus(left(*at, ttl))));
         wake.extend(self.refused_obstacle.iter().map(|(_, at)| plus(left(*at, ttl))));
-        // an incomplete frame: its scrim, then its next try with nothing new in the cache
+        // an incomplete frame: its scrim, then its next try with nothing new in the cache (with no device at all, or a
+        // lost one, nothing is incomplete: nothing is asked — found-defects 1188)
         if let Some(t0) = self.incomplete_since {
             if t0.elapsed() < LOADING_SCRIM {
                 wake.push(plus(left(t0, LOADING_SCRIM)));
@@ -8616,7 +8617,14 @@ impl KtApp {
         let retry = !changed
             && self.preview_key.is_some_and(|k| !k.2)
             && (self.compose_news(key_tick) || self.compose_retry_timed_out());
-        let need = changed || retry;
+        // A device on its way is asked as ever: a compose asks the frames' decodes before it looks for an executor, so
+        // they are decoded by the time the device stands, and the place under Loading is the truth until then
+        // (found-defects 990). With no device at all, or a lost one, every ask is answered with no picture, and each
+        // answer was read as a frame still loading: the scrim said Loading for ever, and its clock and the retries woke
+        // the program after every change (found-defects 1188). Nothing is asked then until an executor stands; the key's
+        // device asks the frame anew (found-defects 990).
+        let compose = self.player.video_executor_ready() || self.gpu_building.is_some();
+        let need = (changed || retry) && compose;
         self.preview_content = content;
         self.preview_project = project;
         self.preview_device = device;
@@ -8750,8 +8758,22 @@ impl KtApp {
             let old = std::mem::replace(&mut self.preview_buf, rgba);
             self.player.give_back_preview_buffer(old);
         }
+        if !compose {
+            // nothing is asked, so nothing is waited for. An ask made before the executor went is answered and taken above:
+            // it is not a picture, and not a frame still loading either
+            self.preview_asked = None;
+            if self.preview_key.is_some_and(|k| !k.2) {
+                self.preview_key = None;
+            }
+            self.preview_catching_up = 0;
+            complete = true;
+        }
         self.preview_current = self.preview_asked.is_none() && self.preview_key == Some((key_now.0, key_now.1, true));
-        if complete {
+        if !compose {
+            // no device at all, or a lost one, is no load: nothing is waited for, so no scrim and no clock stand over
+            // the empty place or the picture held — the panel's line and the notice say why
+            self.incomplete_since = None;
+        } else if complete {
             self.incomplete_since = None;
         } else {
             if self.incomplete_since.is_none() {
@@ -11245,12 +11267,23 @@ pub enum HintKind {
 }
 
 /// Write a hint to the frame accumulator where `&mut self` is not available
-/// (inside the ui closures of panels). It does NOT create a pop-up (item 14 of round 8).
+/// (inside the ui closures of panels). It does NOT create a pop-up (item 14 of round 8). The text
+/// is a catalog string or a `&str` that exists already; a text with words of its own (`tf!`,
+/// `format!`, a name a function returns as a `String`) goes through [`hint_when`], which makes it
+/// where the hint shows (found-defects 947: made before this call, it is an allocation on every
+/// frame, hovered or not).
 pub fn hint_into(out: &mut Option<String>, r: egui::Response, text: &str) -> egui::Response {
+    hint_when(out, r, || text.to_string())
+}
+
+/// [`hint_into`] for a text that is made: `text` runs only on a frame that shows the hint, and
+/// what it returns is written to the accumulator without a second copy (t4613 reads every
+/// `hint_into` call: none of them makes its own words).
+pub fn hint_when(out: &mut Option<String>, r: egui::Response, text: impl FnOnce() -> String) -> egui::Response {
     // a disabled control is never `hovered()` in egui, and its hint is the one that says why it is greyed (rule 33,
     // wand-follow D8.4): under the pointer it gives its hint too
     if r.hovered() || (!r.enabled() && r.contains_pointer()) {
-        *out = Some(text.to_string());
+        *out = Some(text());
     }
     r
 }

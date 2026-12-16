@@ -915,3 +915,39 @@ The peak falls by less than the frames: it is reached while the loop is still co
 key moved every lap only with them left out. 1920×1080 linear 20–80 s: nothing is held there and nothing changed —
 7852 and 7855 MB of frames, 0 V-fps on this machine in both. The time of an edit to the first complete picture was not
 measured as a pair (no tool does it on both builds); t4113 holds the order and the decode counts.
+
+## Nothing is asked where nothing can compose (win-ui-reds, found-defects 1188; 2026-12-15)
+
+- **What a person saw.** Without a usable video device, or after the GPU was lost, the preview's place said "Loading"
+  for ever, and after every change the program asked the frame again and again (the retries: 250 ms doubling to 8 s,
+  back to 250 ms whenever the cache moved). Six idle tests were red in stage 28's Windows job under wine; the host
+  reproduces it with the Vulkan devices hidden (`VK_DRIVER_FILES=/nonexistent/vk.json
+  VK_ICD_FILENAMES=/nonexistent/vk.json WGPU_BACKEND=vulkan`).
+- **The mechanism.** The compose thread answers every ask with no picture when no executor stands
+  (`compose_queue.rs`: `answer.unwrap_or((parts.quality(), false))`), and `draw_preview` read each answer as a
+  frame still loading: the key incomplete, `incomplete_since` set, the scrim after 180 ms, `rest_wake` asking for
+  the scrim's moment and the next retry.
+- **Three states of the device, one place.** On its way (`KtApp::gpu_building`: the engine-build thread runs):
+  asked as ever, and Loading is the truth. Ready (`Player::video_executor_ready`: an executor stands and is not
+  poisoned): as ever. None for good, or lost: nothing is asked and nothing is waited for — no scrim, no clock, no
+  retries; the Performance line ("FX: no device", "FX: GPU lost: …") and the notice say why. The device's epoch in
+  the key (found-defects 990) asks the frame anew when an executor stands.
+- **Why the state on its way asks.** `compose_at` submits the frame's decodes before it looks for an executor, so
+  they are decoded by the time the device stands. The first cut of the fix asked nothing in that state either:
+  t3634 (found-defects 990's test) waited for an answer in the whole run and took the deadline — a design error the
+  run caught, in the fix and not in the test.
+- **What stays as found.** After a loss the picture shown before it stays on screen, as it stayed before under a
+  false Loading; the notice says the picture is off until a restart. An empty place would be the honest one. No
+  path clears the texture today (a closed project's picture stays until the next frame), so it is a product
+  decision, not taken here.
+- **The clocks a test sees without a device.** A rest past an hour with no edit; after an edit the autosave's
+  clock asks one frame in 30 s (under test its write is a day ahead; the wake is not); after a warning the status
+  line asks its end in 6 s. t4615 names each.
+- **What leaned on the old behaviour.** Three tests took their scene's incomplete frame from the missing device
+  itself (t1832: "the scene must hold an incomplete frame"; t541 accepted an incomplete key as its no-device scene;
+  t905 read the picture of a loop). They were green under wine only through the defect; after the fix they wait for
+  ever where no device stands. They skip now, as the thirteen of stage 28's job do. A test whose scene needs an
+  incomplete frame needs a device, or a source that is not opened (as t1832's does on a machine with one).
+- **Evidence.** Under wine (dc0cb916): 37 of 37 passed in 3 s, 16 lines `skipped: no video device`, one
+  `skipped: no wgpu adapter` (t3634). On the host: the whole crate 958 of 958 with a device, 956 of 958 in 21 s
+  with no video device and no sound device.
