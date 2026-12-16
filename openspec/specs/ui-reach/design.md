@@ -796,3 +796,51 @@ not know the generators' sources.
 Unindented (window-chrome T8), a chain's body started 4 points inside the window, under its 8-point resize edge: a curve's
 first key stands at the graph's left edge, the edge took its click and the selection stayed (live `curve_keys`). The fold
 has a margin of 10 points with no line.
+
+## A hint's words are made on the frame that shows it (fx-outputs-dot-memo, found-defects 947, 2026-12-15)
+
+**The mechanism.** A draw path that formats what only a hover needs allocates on every frame, hovered or not.
+`app::hint_into(out, r, text)` takes its text ready and copies it when the hint shows; the effect graph's extra
+output dots and input sockets built theirs first — `tf!` is `String::with_capacity` — so every frame of the graph
+paid one text per dot and two per socket (a `String` from `socket_name`, then `tf!`), and the dot's name a linear
+`key_by_name` on top. The subject of 0a27e0d0 said "a frame with an output dot hovered allocates nothing": the memo's
+check did not; the hint did (spec's F1).
+
+**The door.** `app::hint_when(out, r, text)` takes a closure and runs it only where `hint_into` would show the hint
+(hovered, or disabled and under the pointer); `hint_into` goes through it, so when a hint shows is decided in one
+place, and the shown text is written without a second copy. A plain `tr(..)` or a `&'static str` stays with
+`hint_into`.
+
+**The class walk** (every path that shows a hint, by grep of `hint_into(`, `hint(`, `hint_key(`, `hover_hint =`,
+`on_hover_text(` over kt-app's sources):
+- Fixed, two lines each: `chain_graph`'s extra-output dot (the name and the text now made under the hover),
+  `chain_graph`'s input sockets, `source_ui::dot` (the source substitution's dot, drawn by `chain_graph`), and the
+  curve key's hint (`automation.rs`, under its own `if let`; `hover_pos()` is `Some` only while hovered, so the same
+  frames show it).
+- The same shape in the same function, fixed with them: the layout memo's key was built on every frame (a clone of
+  the strip, of the pairs and a `Vec`) to be compared; it is compared where the kept layout holds it.
+- Checked, nothing to do: the 66 other `hint_into` calls pass a catalog string — `tr(..)`, or a local or a field
+  (`Row::hint`, `HeadSlot::hint`) that reading finds given `tr(..)` where it is made; t4613 holds them all. `KtApp::hint_key`
+  builds its text only while hovered (the form kt-app's CLAUDE.md names); every direct `hover_hint = Some(tf!(..))`
+  stands inside a hover or a gesture (`stretch_ui.rs`, `source_ui.rs`, the graph's lane ends, the formula field).
+- Left open with its cost, by reading (row 947): the bare `on_hover_text` (seven sites: a `String` on every frame
+  for a `&str`, and a `Tooltip` layer when hovered, which the requirement above the scenario forbids); the
+  Preferences window's two checkboxes make `hint_text`'s `String` on every frame while the window is open; the
+  picker's axis hint is formatted on every frame of a drag of the strength axis; and `chain_graph`'s other work per
+  frame — the probes' names (`field_probe::note(&format!(..))`: fourteen sites in the graph, eighty-six in kt-app;
+  the `format!` runs in the product although `note` returns at once without a dump or a test build), the sockets'
+  `tail` (`String` per socket), `sockets()` (`Vec` per node, once more per socket), the context boxes' texts.
+
+**The guard.** t4613 reads every `hint_into(` call of the interface's sources: its text argument must not be made
+with `tf!`, `format!`, `to_string`, `to_owned`, `clone` or `String::`, nor be a variable bound to one of those; and it
+requires the door (`pub fn hint_when(`) to exist and at least sixty calls to be read (a file silently cut by the
+comment stripper is noticed, never green by seeing nothing). It was red on the old code at the four sites above. Its
+other half is the consequence: an input socket under the pointer names itself in the status line.
+
+**Not a measurement.** t4612 counts the plan's asks, not allocations: it cannot tell the old memo check from the new,
+and no counter of the harness counts allocations (`Work` counts work). The gain here is by reading; the load of a
+hover over the graph is measured when the row's rest is taken (a live scenario and a load measurement were not run
+for this change: it can only take work away).
+
+**Rejected.** `hint_into` taking `&'static str` (the compiler would refuse every made text): it turns two legitimate
+sites into `hint_when` by force and says nothing useful at the error; a reader names the four sites and the door.

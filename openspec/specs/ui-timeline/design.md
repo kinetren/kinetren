@@ -736,3 +736,18 @@ Measured in the live `idle` with a frame log (each painted frame's first differi
   The walk over the other live monitors found none asking frames at rest: the meters fall and release, the loudness
   light is one-shot, thumbnails ask while work is alive, the FFmpeg download's bar asks while bytes arrive, the
   notices and the bell ask nothing of their own (rest_wake holds every timed wake; none of theirs). t4602.
+
+## A test build takes the program's frame (win-ui-reds, found-defects 948; 2026-12-15)
+
+- **What was red.** Stage 28's Windows job runs the test build under wine. `window_frame::current` asked
+  `under_wine()` alone, so the harness's app had the system frame there: no window buttons of ours, no resize
+  edges, no drag strip. Nine tests looked for them (t1709, t76 twice, t83, t85, t86, t129, t101, t3937). On Linux
+  the build was always borderless, so no host run saw it.
+- **The rule.** `wine_decides(under_wine, test_build)`: wine decides for the program only. The harness has no
+  window manager, and its tests press our buttons and drag our edges, as the program has them on Linux and on real
+  Windows. `KT_DECORATIONS` still wins where a test sets it (t863).
+- **Why not a harness switch.** The frame is one decision asked by everything that depends on it (the window
+  builder, the buttons, the edges, the no-resize zone). A second switch per test would be a second decision; the
+  build's kind is the one fact that tells the harness from the program.
+- **Class walk.** `under_wine()` has one use in kt-app, this one. No other place asks wine for a look.
+- **t4614** holds the rule's table and reads the harness's own app; its second half was red under wine only.
