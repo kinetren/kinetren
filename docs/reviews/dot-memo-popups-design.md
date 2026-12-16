@@ -184,3 +184,72 @@ a question to pass to the owner: item 33 is his answer already.
   it should; t4640 shows it.
 - The host runs, `windows-test.sh --check`, and the red-on-old-code of t4640–t4643: phase 2's.
 - Where a mask's name and a crumb's name are whole today: not read (F1b) — the author's table says.
+
+## Re-check: the second reading — adfa432e35d4257f74e6b78b482a318d7f85f5c5 (2026-12-17)
+
+Reviewer: spec. Scope: `git diff 37c92b80..adfa432e` — the change's four files, `docs/found-defects.md` (1200 rewritten,
+1202 and 1203 new) and the five catalogues (`msg.preset_factory`, their line 1156). Read only; nothing built or run. From
+an export of the tip: `openspec validate --all --strict` is 92 of 92, and the change is valid; the delta carries every
+scenario of the main spec's two requirements. The fonts' character maps and epaint were read from the commit and from
+the registry.
+
+**Verdict: merge-ok adfa432e35d4257f74e6b78b482a318d7f85f5c5 as a design — builds are allowed.** F1–F5 are closed and A1–A6
+stand where they should; no blocker; three advisories (A7–A9), none of them before the build.
+
+### The findings, one by one
+
+- **F1 — closed** (`design.md:29-62`). The table is by places: every place of my list is a row with how it is cut and
+  where its name is whole, and I read the verdicts again: the rename doors of a crumb (`bin_panel.rs:1386`,
+  `timeline.rs:7432`), the context box's window (`node_editor.rs:1305`), the track's field (`track_window.rs:215`), the
+  three kind cells (`gen_ui.rs:694`, `transition_editor.rs:182`, `fx_registry.rs:946`). The third form of a preset's name
+  exists and is taken: `preview_cell(.., "", &r.name, ..)` at `fx_registry.rs:999`, with the variant's hint on its
+  Response (`:1008`). A mask's name is never cut by the program: `next_mask_name` makes "<stem> N"
+  (`kt-model/src/mask.rs:901-906`), the stems are at most seven letters ("Палочка") in the five catalogues, and nothing
+  else writes a mask's name.
+- **F2 — closed.** `Galley::elided` is public — "Set to true the text was truncated due to `TextWrapping::max_rows`"
+  (`epaint-0.36.1/src/text/text_layout_types.rs:750-751`) — set where a row is dropped (`text/text_layout.rs:596-598`,
+  `:658-660`, `:725-726`), and the overflow character then replaces the last glyph (`:147-152`). `elided_name` returns
+  the finished galley (`widgets.rs:2397`), as `node_name` and a cell's caption do. t3759 already reads `.elided` off a
+  painted text (`reach_tests.rs:10284`): the precedent. The WHEN says "cut with an ellipsis — whatever its count of
+  letters" (`spec.md:36`); task 1.3 holds a name under 22 letters on a chip.
+- **F3 — closed.** The four files say one thing (`design.md:119-149`, `proposal.md:36-38`, `:64-66`, `tasks.md:27-35`,
+  `spec.md:50-51`, `:56-57`, `:98-102`): Preferences' form, the word `k::controls::code::COPY`, a hint of its own (the
+  precedent's says "Keep this code…"), 560 and [400, 120] unchanged, no exception for Arabic. The PATH's double-click is
+  right on a wrapped label too: a word is selected in `galley.text()`, which is the whole text
+  (`text_layout_types.rs:1012-1014`, `text_cursor_state.rs:108-129`).
+- **F4 — closed.** The sentence left the general requirement (`spec.md:5`); the FFmpeg requirement carries the hash
+  alone (`:50-51`); D6 names the rest with its verdicts (`design.md:177-184`) and row 1203 holds the walk.
+- **F5 — closed.** Five catalogues changed (`ar.toml`, `en.toml`, `es.toml`, `ru.toml`, `zh-Hans.toml:1156`); the one use
+  is `fx_registry.rs:861`; Delete's words stand. By reading the bundled fonts' character maps at the tip, every non-ASCII
+  character of the Arabic line — its damma is used elsewhere in the catalogue — and of the Chinese line is in the subsets
+  (255 and 977 code points), and none of t3759's denied phrases (`reach_tests.rs:10246-10253`) is in the new words. The
+  guards themselves are phase 2's.
+- **A1** `spec.md:77`; **A2** `spec.md:20-21` and task 1.1; **A3** tasks 2.2 and 3.3; **A4** `proposal.md:64-66`;
+  **A5** task 2.1 and `spec.md:102`; **A6** row 1200.
+- The five questions are answered in the design as recommended: Q1 in D1, Q2 at `design.md:108-115` (the name alone
+  beyond the strip), Q3 in D3, Q4 by the table, Q5 in the tasks' header.
+- Rows 1200–1203 are on the branch and none of them on orch; 1204 is the next free.
+
+### Advisories
+
+- A7. `design.md:97-107`, task 1.4. A caption's galley is local to `preview_cell` (`fx_registry.rs:610-628`), which
+  returns `(Response, Option<..>)`. Say how `elided` comes out of it — one more return, or a small struct — so that phase 2
+  does not invent two ways for the three call sites (`:843`, `:946`, `:999`).
+- A8. `spec.md:31` ("each line fits the status strip"), `design.md:86-87`. t4640 runs in one language. The longest of
+  each key's five lines is the one to measure — `preset_factory`: ru, 51 characters; `delete_preset_hint`: en, 58;
+  `slot_hint` behind a name: ru, 67 — or the fit is a unit check over the five catalogues, a laid-out line against
+  `self.statusbar_rect` (`app.rs:3209`), which needs no hover.
+- A9. The author's "found, not fixed" about `tomllib` is a defect with a class of three, and it needs a row. In each of
+  the five catalogues the table `[trn]` has the keys `kind`, `dir`, `shape` (`en.toml:1316-1318`) and the tables
+  `[trn.kind]`, `[trn.dir]`, `[trn.shape]` stand further down (`:1338`, `:1379`, `:1385`): a key that is also a table is
+  not strict TOML, and `tomllib` refuses every file at 1338. It is there since cc671cd3 (2026-09-06); `build.rs` reads
+  line by line, so the product is right, and a strict reader — an editor, a linter, a script that ever parses the
+  catalogues — is not. One row; the fix is a rename of three keys or three tables and their uses. Rows 47 and 134 twice
+  are B8 of `win-ui-reds.md`, the orchestrator's.
+
+### Not verified
+
+- All of phase 2: the red-on-old-code of t4640–t4643, the catalog and font guards over the changed key, the host runs,
+  `windows-test.sh --check`, the three measurements the design names (the strip's width, the hash at 400, a catalogue
+  word in an 80-point cell).
+- That the new hint lines fit the strip in the four languages t4640 does not run in (A8).
