@@ -19,9 +19,12 @@
 #
 # The base is taken by digest, not by the tag (2026-12-16): the tag `22.04` moves upstream, and
 # when it does every stage builds again from the base — the Windows image began with the toolchain,
-# mingw and wine once more, at the mirror's speed, and the CI's caches, keyed by this file, go
-# with it. A newer base is a change of its own, in a quiet window: `docker pull ubuntu:22.04`,
-# `docker inspect --format '{{index .RepoDigests 0}}' ubuntu:22.04` prints the digest to put here.
+# mingw and wine once more, at the mirror's speed; the CI's caches are keyed by this file, so the
+# rebuild that follows is paid there too. A newer base is a change of its own, in a quiet window
+# (once a stage is enough: the base's own fixes come only with a new digest). `docker pull
+# ubuntu:22.04`, then `docker inspect --format '{{index .RepoDigests 0}}' ubuntu:22.04` prints
+# `ubuntu@sha256:…`: what follows the `@` goes here. Try it first without touching the file:
+# `docker build --build-arg UBUNTU_DIGEST=sha256:… --target windows -t kinetren-build:trial …`.
 ARG UBUNTU_DIGEST=sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
 FROM ubuntu:22.04@${UBUNTU_DIGEST} AS base
 ARG RUST_TOOLCHAIN=1.97.1
