@@ -833,14 +833,18 @@ exception to "the program at rest costs nothing". Full record: `openspec/changes
   segment removed while its reader stayed open left its file behind, and the test that removes a
   truncated segment found it still there. Two things were wrong. The reader thread pushed back a reader
   whose frame had failed — it keeps the same handle and serves nothing; it is dropped now, before the miss
-  is answered. And a removal never asked the thread: the store now sends it a `Forget` for the path and
-  waits for the answer before `drop_segment` or `make_room` removes the files. Walked, every removal of a
-  segment's files: a failed read (`get`), a frame of another salt (`find`), the making of room, a segment
-  the cache folder drops itself — its cycle out of room, Delete — whose removal the folder does without
-  asking the store; for those the store lets the reader go and finishes the removal when `sync` takes the
-  folder's list of the dropped. Not members: a segment `commit` drops unfinished or for want of room (no
-  reader was ever made for it) and what `open` removes before the thread exists. The wait is the reader
-  thread's queue, a decode long, and happens once per drop.
+  is answered. And a removal never asked the thread: the store now sends it a `Forget` for the path. The
+  form that waits — the thread drops the reader and answers — stands before `drop_segment` or `make_room`
+  removes the files. The form that hands over stands in the lookups: `sync` forgets what the cache folder
+  dropped and hands each segment over with its two paths, and the thread lets the reader go and finishes
+  the removal at its turn. Walked, every removal of a segment's files: a failed read (`get`), a frame of
+  another salt (`find`), the making of room, a segment the cache folder drops itself — its cycle out of
+  room, Delete — whose removal the folder does without asking the store. Not members: a segment `commit`
+  drops unfinished or for want of room (no reader was ever made for it) and what `open` removes before
+  the thread exists. Walked with its thread too (win-gpu-export-reds D5): `sync` runs on the displayed
+  frame's thread (`may_hold`), on the interface's and on the render-cache thread's, so it waits for no
+  reader and touches no file; until the thread's turn the reader stays among the four, and on Windows its
+  files stay too.
 - **Measured** (release, llvmpipe, a one-second VHS Tape + Camera ISP loop): without the tier no lap was
   whole in 20 s (V-fps 5.6, 9.5 cores); the restart over the store showed every lap whole from lap 0
   (V-fps 25.0, 0 incomplete, 0.2 cores). The `idle` live scenario on the heavy project rests at 1 % of a

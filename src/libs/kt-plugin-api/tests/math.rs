@@ -5,8 +5,9 @@
 //! of glibc, 200 000 points a function), t1982 and t2682 (the cheaper forms to the bit on every float).
 //!
 //! The classes (found-defects 1191, the Windows job under wine): two ulps of the result everywhere; the
-//! periodic `sin`, `cos` and `sincos` in ulps of 1.0, the size of their range — near a zero of the function a
-//! last bit of the argument reduction is thousands of ulps of a result that is almost zero; `pow` of the
+//! periodic `sin`, `cos` and `sincos` in the lesser of the result's ulps and the ulps of 1.0, the size of
+//! their range — near a zero of the function a last bit of the argument reduction is thousands of ulps of a
+//! result that is almost zero, and away from the zeros the result's own ulps stay the measure; `pow` of the
 //! wine stand's CRT at 700, twice what it measured (its `pow` is its own C: 350 ulps at the worst).
 
 use kt_plugin_api::math;
@@ -41,6 +42,13 @@ fn ulps_of_one(a: f64, b: f64) -> u64 {
         return 0;
     }
     ((a - b).abs() / f64::EPSILON).ceil() as u64
+}
+
+/// A periodic function's tally: the lesser of the result's ulps and the ulps of 1.0. Near a zero the first is
+/// thousands, for a last bit of the argument reduction; away from the zeros the second alone would let four ulps
+/// of a 0.5 pass as two (the review's A5 on the first writing).
+fn periodic(a: f64, b: f64) -> u64 {
+    ulps64(a, b).min(ulps_of_one(a, b))
 }
 
 /// A forward's bound in the units its tally keeps: two, the former math's rounding; `pow` of the CRT under wine —
@@ -87,7 +95,7 @@ impl Tally {
 }
 
 #[test]
-fn t4181_the_forwards_stay_within_two_ulps_of_the_former_math() {
+fn t4181_the_forwards_stay_within_their_class_of_the_former_math() {
     const N: usize = 20_000;
     let mut all = Vec::new();
     macro_rules! one32 {
@@ -116,7 +124,7 @@ fn t4181_the_forwards_stay_within_two_ulps_of_the_former_math() {
             let mut t = Tally::new($name);
             for x in sweep($lo, $hi, N) {
                 let (a, b): (f64, f64) = ($ours(x), $former(x));
-                t.add(ulps_of_one(a, b), || format!("{x:e}: std {a:e}, former {b:e}"));
+                t.add(periodic(a, b), || format!("{x:e}: std {a:e}, former {b:e}"));
             }
             all.push(t);
         }};

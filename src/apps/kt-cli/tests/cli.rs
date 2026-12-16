@@ -21,16 +21,45 @@ fn cli() -> Command {
     Command::new(kt_cli_exe())
 }
 
-/// The child refused for want of a video device (found-defects 1190): under wine no adapter loads, and a Windows
-/// runner's only rasterizer is WARP, which kt-gpu refuses. A test that needs the device skips with the child's words;
-/// `KT_REQUIRE_GPU=1` fails it, on a machine that has the device.
+/// The child refused with "no video device" (found-defects 1190): a skip only where the test's own process makes no
+/// engine either — under wine no adapter loads, and a Windows runner's only rasterizer is WARP, which kt-gpu refuses.
+/// kt-cli wraps every error of making the context and the engine in these words, so on a machine that has the device a
+/// defect hides behind them: there the test fails with the child's words (the review's F2; t4900). `KT_REQUIRE_GPU=1`
+/// fails the skip too.
 fn no_video_device(stderr: &str) -> bool {
     if !stderr.contains("no video device") {
         return false;
     }
+    assert!(
+        kt_gpu::testkit::no_gpu(kt_plugins_builtin::install),
+        "the child refused with \"no video device\" and this process makes an engine: a defect hides behind the words\n{stderr}"
+    );
     assert_ne!(std::env::var("KT_REQUIRE_GPU").as_deref(), Ok("1"), "KT_REQUIRE_GPU=1, but: {stderr}");
     eprintln!("skipped: {stderr}");
     true
+}
+
+/// What a panic said.
+fn said(e: &(dyn std::any::Any + Send)) -> String {
+    e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default()
+}
+
+/// Test t4900 (the review's F2 on found-defects 1190): the skip for want of a video device has teeth on a machine that
+/// has the device. kt-cli wraps every error of making the engine in "no video device", so the words alone prove
+/// nothing: where this process makes an engine, a child that refused with them fails the test instead of skipping it.
+#[test]
+fn t4900_the_no_device_skip_needs_the_device_to_be_missing() {
+    let words = "no video device: a device that is there and refused a pipeline";
+    let asked = std::panic::catch_unwind(|| no_video_device(words));
+    let message = asked.as_ref().err().map(|e| said(e.as_ref())).unwrap_or_default();
+    match (kt_gpu::testkit::no_gpu(kt_plugins_builtin::install), std::env::var("KT_REQUIRE_GPU").as_deref() == Ok("1")) {
+        (false, _) => assert!(
+            message.contains("a defect hides behind the words") && message.contains(words),
+            "the words alone took the test for a skip on a machine that has the device: {asked:?} {message}"
+        ),
+        (true, false) => assert!(matches!(asked, Ok(true)), "without a device the child's words skip: {message}"),
+        (true, true) => assert!(message.contains("KT_REQUIRE_GPU=1"), "under the flag the skip fails: {message}"),
+    }
 }
 
 #[test]

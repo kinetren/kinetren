@@ -218,8 +218,10 @@ Render graph, decode scheduler, transport, prefetch, export. The core builds wit
   `render-cache-read` thread owns the readers (invariant 5). A segment that goes takes its open reader with
   it: `DiskStore::forget` makes the thread drop the reader of a path before `drop_segment` or `make_room`
   removes the files (Windows removes no file a handle holds); a reader whose frame failed is dropped, not
-  kept; a segment the cache folder drops itself (its cycle, Delete) is let go by `sync` when it takes the
-  folder's list (found-defects 1194; t3687, t3688, t3689). Tests use `RawSegments`. Reads before composing:
+  kept; a segment the cache folder drops itself (its cycle, Delete) is forgotten by `sync` and handed to the
+  thread with its two paths — the thread lets the reader go and removes the files at its turn. A lookup
+  waits for no reader and touches no file: it runs on the displayed frame's thread (found-defects 1194;
+  t3687, t3688, t3689, t4901). Tests use `RawSegments`. Reads before composing:
   the producer (before its decoded check), `show_kept`, the bytes path (`disk_bytes`); a restored moment
   is kept under its present key. Writes only by the player's `render-cache` thread at
   rest: moments the cost map measured at least half a frame period and their unmeasured neighbours,

@@ -20,5 +20,22 @@
 ## 3. Wine
 - [ ] 3.1 the orchestrator's run under wine of the twelve tests
       (`-E 'test(/^(t2086_|t2808_|t290_|t3239_|t1980_|t4622b_|t4624b_|t4181_)/) | test(/::(t2980_|t3687_|t3688_|t3689_)/)'` —
-      the unit tests carry their module path); rows 1190–1195 get its evidence
+      the unit tests carry their module path); rows 1190–1195 get its evidence. Green on `9eb6c3a2`, 12 of 12
+      (2026-12-17); once more on the sha of section 4, with t4900 and t4901
 - [ ] 3.2 archive the change; `src/scripts/finish.sh` is the orchestrator's (once per stage)
+
+## 4. The review's fixes (2026-12-17)
+- [x] 4.1 F1: a lookup hands a dropped segment over to the reader thread and waits for nobody — t4901, red on the
+      first writing; the callers walked with their threads (design D5); t3689 takes the thread's turn before it looks
+- [x] 4.2 F2: the no-device skip needs the device to be missing in the test's own process — t4900, red on the first
+      writing; with the no-device stand-in the four skip, with `KT_REQUIRE_GPU=1` they fail
+- [x] 4.3 A5: a periodic function's tally is the lesser of the result's ulps and the ulps of 1.0; t4181 is named for
+      its classes
+- [x] 4.4 A6, A9, A1, A4: What's new says when a removed file is gone; row 1192 names a real Windows runner as
+      t1980's judge; row 1187 has the stands' three readings, written before they run; the gate's design D3 says what
+      its holder waits for
+- [x] 4.5 `cargo check --workspace --all-targets` green; clippy of the four touched crates clean on the touched files;
+      the seven touched integration tests and the fourteen render-cache unit tests green on the host
+- [ ] 4.6 the class of the reader thread and the edited tests on the fixes; `scripts/windows-test.sh --check` — both
+      take the machine's lock, held by the stands of 1187 (2026-12-17, 00:44 —)
+- [ ] 4.7 A2: the gate's price on the host's lavapipe, with and without `KT_LLVM_GATE=0`, a cold cache — the same lock

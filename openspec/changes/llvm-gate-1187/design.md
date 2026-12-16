@@ -73,8 +73,11 @@ and `open_shadow`. `compute_check` (`compile_check`) goes through it as well.
 - The holder never waits for a frame: `warm_slots` calls `wait_frames` before `warm_batch`; `compile_run` and
   `compile_shape` compile their pipeline, call `wait_frames`, then pass (a frame that starts after the wait waits
   for one warm draw behind it, which ends by itself); `Compiled::compile` runs on a device nothing composes on yet.
-  What the holder may wait for: its own submission, the error scopes of what it created, the ring's room (a waiter
-  completes the oldest piece on that piece's device — gpu-arbiter, row 662), another user's compile.
+  What the holder may wait for: the warm worker's submission — and with it everything the device's queue holds
+  before it, for the wait of a submission returns when the queue has run down to it (`warm.rs`, `warm wait`:
+  `crate::wait_for(device, sub)`), so the holder stands as long as the draws ahead of it; the error scopes of
+  what it created; the ring's room (a waiter completes the oldest piece on that piece's device — gpu-arbiter,
+  row 662); another user's compile.
 - No file under it: `DiskCache::open`'s read is before the pass in `Compiled::compile`; `DiskCache::save` is the
   worker's last act of a run, outside any pass (found-defects 835).
 

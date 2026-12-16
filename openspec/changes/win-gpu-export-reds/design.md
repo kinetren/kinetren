@@ -26,6 +26,15 @@ first half (what layers changed) runs everywhere; only `--time` composes frames.
 Why a skip and not a bound: nothing is measured — the program cannot compose a frame without an adapter, and a
 stand without one cannot answer the question the test asks.
 
+The review's F2 on the first writing: the skip believed the child's words, and `kt-cli` wraps every error of making
+the context and the engine in them (`src/apps/kt-cli/src/main.rs:884`, `:1134`, `:1236`, `:1256`) — a child that
+has the device and failed for another reason took the test for a skip. `no_video_device` skips only when the child
+refused and `kt_gpu::testkit::no_gpu(kt_plugins_builtin::install)` says, in the test's own process, that no engine
+can be made; on a machine with the device the test fails with the child's words. t4900 says the three cases — the
+words alone where an engine can be made fail; without the device they skip; under `KT_REQUIRE_GPU=1` without the
+device they fail — and is red on the code before ("the words alone took the test for a skip on a machine that has
+the device").
+
 Walked: the other kt-cli tests that start the program and were green under wine in the same run (t151, t3621,
 t3640, t3660, t3722 after 1045, t3810, t3821, t387, t389, t4130, t4355, t4368, t740b): none met the refusal.
 1045's walk stands: the commands that compose (`preview`, `firstframe`, `passcost`, `fusecost`) refuse with the
@@ -44,6 +53,11 @@ and on 98.95 % of the points — not a rounding of a last bit but another implem
 there, `pow` is given 700: twice what the stand showed, so a worse `pow` still fails. Every other forward keeps
 two ulps (the `f32` ones showed 0 under wine). The test asserts its classes (`(2, 2, 700)`) so the rule itself
 is tested.
+
+The review's A5 on the first writing: in ulps of 1.0 alone a periodic function lost the result's measure away from
+the zeros — four ulps of a result near 0.5 would pass as two. The tally of `sin`, `cos` and `sincos` is the lesser
+of the result's ulps and the ulps of 1.0 (`periodic` in `math.rs`): near a zero the second is small, away from them
+the first. And the test is named for its classes, not for two ulps: `pow` of the wine stand's CRT is judged at 700.
 
 Not measured: a real Windows' UCRT. The bound names wine, not Windows: a UCRT farther than two ulps from the
 frozen functions would fail there, and that red would be true.
@@ -79,32 +93,56 @@ Two mechanisms:
 
 1. the thread pushed a reader whose frame had failed back among the open ones. It kept the handle and served
    nothing. It is dropped now, before the miss is answered (t3687);
-2. a removal never asked the thread. `ReadAsk` is an enum; `ReadAsk::Forget(path, reply)` makes the thread drop
-   the reader of that path and answer. `DiskStore::forget` sends it and waits for the answer, holding no lock of
-   the index while it waits. The thread takes no lock of the store, so nothing can circle.
+2. a removal never asked the thread. `ReadAsk` is an enum; `ReadAsk::Forget { video, manifest, reply }` makes
+   the thread drop the reader of that video, remove the two files when `manifest` is given, and answer `reply`
+   when there is one. The thread takes no lock of the store, so nothing can circle. Two forms of the ask:
+   - **the form that waits** — `DiskStore::forget`: the thread drops the reader and answers, and the caller
+     removes the files itself right after. It belongs to those about to remove: `drop_segment`, `make_room`.
+   - **the form that hands over** — `DiskStore::hand_over`: the thread drops the reader and removes the files
+     itself, at its turn; the caller has gone on. It belongs to a lookup, which forgets the index and asks
+     nothing more (`sync`).
+
+   The first writing of the fix had the waiting form in `sync` too, and the review's F1 found whose thread
+   `sync` runs on. After Delete, `cache clear` or a cycle the displayed frame's first lookup waited for the
+   reader thread once per dropped segment — a queue a decode long — and removed two files there, against
+   `may_hold`'s "the displayed frame asks nothing. No file is touched" and the checklist's item 12. t4901 is
+   red on that code: a reader whose `Drop` stands on a latch held the answer for the test's whole deadline.
 
 | Where a segment's files are removed | A reader may be open | Now |
 |---|---|---|
-| `get`: the frame did not read back → `drop_segment` | yes, the failed one | dropped by the thread first; then `Forget`, then the files |
-| `find`: a frame of another salt → `drop_segment` | yes, read under its salt before | `Forget`, then the files |
-| `make_room`: the least recently used segment | yes | `Forget`, then the files |
-| the cache folder's cycle, or Delete (`kt-media`'s `drop_for`, `clear`): the folder removes the files itself | yes | `sync` takes the folder's list of the dropped, lets each reader go and removes the files again (t3689) |
+| `get`: the frame did not read back → `drop_segment` | yes, the failed one | dropped by the thread first; then the waiting `Forget`, then the files |
+| `find`: a frame of another salt → `drop_segment` | yes, read under its salt before | the waiting `Forget`, then the files |
+| `make_room`: the least recently used segment | yes | the waiting `Forget`, then the files |
+| the cache folder's cycle, or Delete (`kt-media`'s `drop_for`, `clear`): the folder removes the files itself | yes | `sync` takes the folder's list of the dropped, forgets the index and hands each segment over with its two paths; the thread lets the reader go and removes the files at its turn (t3689, t4901) |
 | `commit`: a segment left empty, failed, or for want of room | no: a new name, never read | — |
 | `open`: a manifest without its video, a video without its manifest, a layout of another format | no: the thread does not exist yet | — |
 | `remove_former` | the former builds' folder | — |
+
+**Who asks, and from which thread.** Every lookup hands over and waits for nothing; the waiting form stands
+only where its caller removes the files itself.
+
+| The way in | The thread | What it meets |
+|---|---|---|
+| `PreviewParts::restore_in_time` → `RenderCache::may_hold` → `DiskStore::indexed` → `sync` (`player.rs`, the frame's plan) | the displayed frame's thread | the hand-over only: no wait, no file |
+| `Player::final_video_runs`, `disk_video_runs` → `disk_moments` → `RenderCache::holds` → `DiskStore::holds` → `sync` | the interface's thread (`app.rs`, the bars) | the hand-over only |
+| `PreviewParts::restore` → `contains` → `sync`, then `find`; and `get` → `sync`, then `drop_segment` on a failed read | the reads' lane `render-cache-restore` (`read_within`) and the render-ahead producer (`render_ahead.rs`, `restore_from_disk`) | the hand-over in `sync`; where a frame of another salt or a failed read makes a segment go, the waiting form — on a lane that waits for its own read anyway |
+| `knows` → `RenderCache::holds`; the scan's, `offered`'s, the prerender's and the outcome's `contains`; `begin` → `room_for` and `commit` → `make_room` | the render-cache thread | the hand-over in `sync`; the waiting form before its own removals |
+| `RenderCache::store` → `DiskStore::open` with a cap smaller than the store holds | whoever opens the store: the render-cache thread, the reads' lane, the render-ahead producer | `make_room`'s waiting form with nothing to wait for: no reader thread exists yet |
 
 The last row of the walk was found by it, not by wine: on Linux the folder's removal succeeds with the reader
 open, and the reader simply stayed until four newer ones pushed it out; on Windows the file would have stayed,
 counted by nobody (the folder dropped its entry, the store forgot its index). t3689 is red on the code before
 for the reader that stayed ("the reader of a segment the folder dropped is still open"), green with the fix.
 
-The wait in `sync` is the reader thread's queue — a decode long — and happens once per drop: `take_dropped`
-empties the list. A segment dropped by the folder is finished at the store's next ask; until then the reader
-stays, as any of the four would.
+A segment the folder dropped is handed over at the store's next ask and finished at the reader thread's next
+turn: until then its reader stays among the four, and on Windows its files stay too. No asking thread is held
+by it (t4901). t3689 takes the thread's turn — an ask of the waiting form, answered after the hand-over —
+before it looks.
 
 Shown red on the code before: t3687 ("the reader that failed is still open"), t3688 (both its halves: "the
-segment's reader is still open"), t3689. t2980 passes on Linux with and without the fix: Linux removes an open
-file just the same, so its red was Windows's alone.
+segment's reader is still open"), t3689; and t4901 on the first writing of the fix ("the lookup waited for the
+reader thread"). t2980 passes on Linux with and without the fix: Linux removes an open file just the same, so
+its red was Windows's alone.
 
 ## D6 — a test waits for what it reads (1195)
 
