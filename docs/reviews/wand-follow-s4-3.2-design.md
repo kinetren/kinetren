@@ -333,3 +333,33 @@ process of the job, so a test of the shadow itself skips with its reason (t4552)
 - Everything of 2.4 that only a build and a run tell (the first section's list stands).
 - keep-first on Windows: the refusal of a removal was never run (the change's own words, `design.md:104-105`).
 
+
+## Re-check: 90b4964ad758a5dfc28362a1516517fbbd913fb5 — 2.4's design re-worked (features-slow, inside `23c44268`) — 2026-12-17
+
+**merge-ok 90b4964ad758a5dfc28362a1516517fbbd913fb5 — wand-follow 2.4 as a design; builds are allowed for 2.4's code.**
+Scope: `git diff 545a6d26..90b4964a` — the design's D9.1–D9.8, the delta of `video-fx`, tasks 2.4/3.2/3.3, keep-first's
+design (B1, B2). From an export of `23c44268`: `openspec validate --all --strict` is 93 of 93.
+
+- **F1 is closed as asked.** The delta's fifth scenario of the second requirement — "An event's wand follows inside a
+  composition as on the root" — with its `TEST t4636 (`src/libs/kt-engine/tests/wand_follow.rs`)`
+  (`openspec/changes/wand-follow/specs/video-fx/spec.md:80-83`). Task 2.4 has it under "Red first": t4627, t4628 and
+  t4636 "are red on the code before by construction … shown so, then green", t4636's clause "no composite and no
+  readback, the file's key". The number is free on the tree.
+- **A1–A6 are taken, each where it belongs:** A1 — D9.2–D9.3: a composition is a source, so an instance under a
+  time-stretch effect follows in its source's frames; the requirement has the scenario for the time-stretched event
+  (t4628) and t4627 carries the case "the instance under Slowed reads the same path". A2 — D9.1 (`design.md:345-346`)
+  and task 2.4(e): an inner span is keyed and laid on its composition's grid and ordered by the root ticks of the
+  instance nearest the playhead; an export lays the missing spans. A3 — D9.4 (`:450`) and the task's measurement: the
+  composites the pass adds and the builds the second renderer adds, and whether the builder-cost guard counts it. A4 —
+  task 2.4(f): i18n ×5, `follow_off_composition` reworded, `follow_off_warp` gone, `follow_off_executor` new (D9.7).
+  A5 — D9.1 (`:369`): `wand_engine()` is lazy, asked when a following wand on a composition is first to lay. A6 —
+  D9.7: the row's own format with the frames, "00:12:05.200 F06" (`:513`, `:545`).
+- D9.8 says what the revision rejected, in its place.
+
+**What the code's review will look for**, by the task's own words: the red of t4627, t4628 and t4636 on the code before,
+shown; the class walk in the code as in D9.1 and D9.5 — the eleven readers, and no fourth editor left; kt-app t4625's
+composition case flipped with its PATH; t4627 skipping with its reason where there is no device and red under
+`KT_REQUIRE_GPU=1`; the waits bounded by `kt_time::test_deadline()`; D9.4's numbers measured on the heavy showcase and
+written into the row; What's new's line for the wand's follow — the gap named at the stage's close — in 3.3.
+
+Not verified: everything of 2.4 that only a build and a run tell; the code is not written.
