@@ -52,6 +52,13 @@ fails on the audio thread under wine, and its six-second line lands after the te
 `rest-wake-t4507`: the test waits for the device's answer and ages the line, as t4615 does). So: the fix, a wine run,
 a third finish run (about 50 minutes), then master and the release builds.
 
+**An update of 2026-12-17 (10:35, orch `c2e43ecc`).** The fix is there — fx-graph's `0622fecc` (branch
+`rest-wake-t4507`, row 1204): the test waits for the Play's device answer and for the pause's settle before it reads the
+rest, and ages the warning's line as t4615 does; the assertions are as they were. merge-ok at the reviewer's
+(`docs/reviews/rest-wake-t4507.md`). The orchestrator's wine loop on that sha (six runs) began at 10:23:42: the first
+two green; its count goes into row 1204. Then the merge and the third finish run — both container jobs green, the C rows,
+the registry, the guards before master.
+
 **The sections of the old file.** Kept under their names, their text as it stood: "Areas", "Findings while ordering",
 "Defects of kt-app…", "Claims of his…", "Tests of spec-features", "Tests of spec-engine" (each with a dated line
 saying what was added). "The cache changes as one order" is kept with a dated update. Renamed, their matter carried
