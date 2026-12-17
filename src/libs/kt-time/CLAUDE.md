@@ -15,7 +15,10 @@ The time model of the whole engine. Zero dependencies (except serde).
   lock or an allocation (after its first record, which names the thread), one writer that parks when a
   drain finds nothing, bounded ring files under the data directory. Rules: a new event is APPENDED to
   `Ev` (the numbers are in files) with its fields documented and its row in the change's class walk;
-  the audio CALLBACK records nothing (the render thread may); a text record (`push_text`, `machine`,
+  the audio CALLBACK records nothing (the render thread may); a test's `testing::capture` takes the WHOLE process's records for its window (its lock only keeps
+  two captures apart): a test that counts a kind or says "none" over it, or installs a process-wide test setting, starts
+  with `own_process!` (kt-app's `alone.rs`, borrowed by `#[path]`) or filters to its own ids, causes or names — `cargo
+  test` runs a binary's tests as threads of one process (found-defects 1022); a text record (`push_text`, `machine`,
   `journal`) locks and allocates — never from the render thread's loop; nothing records at rest (a
   hover UI frame must not); a thread that does work for a frame sets `with_cause(frame)`. The questions
   live in `kt-cli trace` (`apps/kt-cli/src/trace_query.rs`), not here.

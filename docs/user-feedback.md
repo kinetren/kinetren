@@ -3204,3 +3204,65 @@ item because his example selected every other event: "зачем блядь? я 
 item, mode or option is derived from an incidental detail of his example** (how he selected, which numbers he used, which
 word he cut); the design answers the general need (here: editing the edges of ANY selection together), and every control it
 adds must stand on a use of its own. The orchestrator checks a design for such copies before relaying it.
+
+## 2026-12-09 — kkt-26.12.09 (verbatim: `docs/ktprompts/kkt-26.12.09.txt`, rows K1–K3)
+
+1. **The machine fell over out of memory** ("У нас система по ОЗУ упала. Продолжай."): the sessions' heavy runs share
+   one memory nobody bounds (found-defects 849). Rule: heavy work runs inside a bounded budget; a run beside another
+   must not be able to take the machine down.
+2. **Fix the tests the CI fails, and run all of them** (`fails/26.11.30/ci-fails.txt`, dumps of about 30.11 he had not
+   mentioned before).
+3. **"как так получается что у нас этапы делают тестирование но при этом не падают а в ci падают"**: a stage that is
+   green while the CI is red is a defect of the stage check (found-defects 850). Rule: the stage's check runs what the
+   CI runs, in the CI's configuration, or names each difference with its reason.
+
+## 2026-12-09 — answer on C23, loudness (verbatim: `docs/ktprompts/kkt-26.12.09.txt` line 9, row K4)
+
+Variant A (one programme stage, levels on tracks and events) is enough; no leveler. But "я против чтобы я полностью всё
+выравнивал": the algorithms set the levels everywhere, he only corrects them, and "пересчет сделать 100500раз и коррекции
+все равно оставались пользовательские (а не «запекались»)". Rule: a computed level and the person's correction are kept
+apart; a re-analysis replaces only what the program computed, never what he set.
+
+Follow-up (line 14): "не надо прям совсем автоматом делать - сделай чтобы явное действие было для включения
+автоподгонки". The automatic levels start only after an explicit action of his; nothing is leveled by itself.
+
+## 2026-12-09 — the balloon, and two answers (verbatim: `docs/ktprompts/kkt-26.12.09.txt`, rows K5, K6)
+
+He set the balloon on the host ("проставил баллон"): the machine keeps 36 GB. He asked for every open question at once,
+with options: what, where, when, why, consequences, short. Answers: the old "Match loudness…" window and the track's
+Match button are removed with their tests (one path, nothing baked); the heavy.sh rule goes into the root CLAUDE.md.
+
+## 2026-12-15 — the move to ZCode (verbatim: `docs/ktprompts/kkt-26.12.15.txt`, rows L1–L4)
+
+"Мы переехали на другой ИИ." The work goes on in three or four chats of the new one.
+1. **"понять на чем закончили"**: before anything starts, the state is read from git and from the five Claude Code
+   sessions' transcripts; each session's last continuation summary is kept as a handover file (`docs/orchestrator.md`,
+   "In ZCode").
+2. **"продолжать в 3-4 чатах"**: three executors and one reviewer; the old roles keep their names, worktrees and branches.
+3. **"может быть нужно что-то проработать для ИИ агентов"**: ZCode loads `AGENTS.md`, not `CLAUDE.md`, and does not see
+   `.claude/commands` or `.claude/skills`. The root `AGENTS.md` points at the rules, `docs/orchestrator.md` has the
+   mechanics of the new tool.
+4. **"очень важно соблюдать шишки которые мы встречали, учитывать спеки, подходы и т.д."** Rule: a session that starts
+   in another tool is not a new project. It starts from this file, `docs/orchestrator.md`, `docs/found-defects.md`, the
+   root and crate `CLAUDE.md` and the OpenSpec specs; a brief that omits them is a defect of the brief.
+5. An hour later: "чет там всё рассыпалось-остановилось.. давай потихоньку в два чата тогда работать.." — four chats at
+   once was too many. Rule: at most two chats work at a time (two executors, or one executor and the reviewer); a third
+   starts when one has ended its turn. Nothing in an executor's chat may wait on a click unnoticed: the orchestrator
+   prunes targets itself.
+
+
+## 2026-12-16 — the reports, master and the other specs (verbatim: `docs/ktprompts/kkt-26.12.16.txt`, rows M1–M3)
+
+A day after the move, at 23:17: "Принимаешь отчеты? Ничего сейчас чаты не делают..." — the orchestrator's chat had stood
+35 hours on his approval of a command of its own.
+1. **"Принимаешь отчеты?"** Rule: the reports of the chats are read before anything else at the start of a turn. A
+   command of the orchestrator's that can stop on a click never stands in the way of the work: it runs in the
+   background, and the orchestrator deletes only a build cache inside the workspace — a scratch folder outside it is
+   the owner's.
+2. **"не смержино ничего в мастер"**: a stage is not closed by its branches; it is closed when master carries it. Rule:
+   what a stage waits on (a wine run, a carried review, a merge, the finish run) is the orchestrator's first work,
+   before new briefs.
+3. **"Там и другие спеки есть их тоже надо продолжать делать."** The open changes go on beside a stage's follow-ups,
+   two chats at a time, and the build queue is kept against the current orch (it stood two weeks old). While the
+   finish run holds the machine, an executor does the propose phase — reading, documents, specs — and builds after
+   "builds allowed".

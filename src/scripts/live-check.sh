@@ -22,6 +22,9 @@
 #
 # Screenshots and logs — target/live-out/<scenario>/, emptied before each run; a lone retry keeps
 # the red first try in target/live-out/<scenario>/first-try/ (test-hygiene).
+# inside the machine's memory bound (found-defects 849): the script runs itself again through heavy.sh, in the user
+# slice whose ceiling the OOM killer keeps to, so a run beside other sessions cannot take the desktop down
+[ -n "${KT_HEAVY_INSIDE:-}" ] || exec "$(dirname "$0")/heavy.sh" "$0" "$@"
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -75,14 +78,33 @@ fi
 
 mkdir -p "$out"
 rm -rf "$out/verdicts"
+# THE SECOND-TRY JOURNAL (the orchestrator's step 2 of stage 28): every scenario green only on its lone retry is written
+# here, and finish.sh fails while one of them has no found-defects row naming it. The retry stays; an unrecorded
+# first-try red no longer passes in silence. Also appended to target/second-tries.log, the history across runs
+: > "$out/second-tries.txt"
+# THE DISK BEFORE THE RUN (found-defects 1161): a cache folder keeps the larger of 2 GB and a fiftieth of its disk free
+# (kt-media `cache_folder.rs`, RESERVE), and under it every write is skipped. Ten runs went red on "nothing kept" while
+# other sessions filled the disk; the scenarios' verdicts now name the skipped writes, and the run says it up front
+if read -r avail size < <(df -B1 --output=avail,size "$out" 2> /dev/null | tail -1); then
+    reserve=$((size / 50))
+    [ "$reserve" -lt 2000000000 ] && reserve=2000000000
+    if [ "$avail" -lt "$reserve" ]; then
+        echo "DISK UNDER THE CACHE RESERVE: $((avail / 1000000000)) GB free, the cache folders keep $((reserve / 1000000000)) GB: scenarios that write the cache will find no room" >&2
+    fi
+fi
 
 want=("$@")
+# ALONE AFTER THE SET (spec-engine C1): scenarios that meet the user's sound server. The parallel stands run on the
+# wall-clock device (found-defects 1176: four stands opening the one server waited up to 49 s for an open), so the
+# real device's measure is one scenario run by itself once the set is done. Named on the command line, it runs as asked.
+alone=()
 if [ ${#want[@]} -eq 0 ]; then
     # kt_live.py — the frame, worker.py — the worker, balance.py — the distribution by
     # cost, `_*.py` — stand-in scenarios of the guards (t801/t802): none of these are
     # scenarios, and they are not part of the common run
     mapfile -t want < <(cd "$scenarios_dir" && ls *.py \
-        | grep -v -E '^(kt_live|worker|balance|_.*)\.py$' | sed 's/\.py$//')
+        | grep -v -E '^(kt_live|worker|balance|idle_real|_.*)\.py$' | sed 's/\.py$//')
+    [ -f "$scenarios_dir/idle_real.py" ] && alone=(idle_real)
 fi
 
 # How many workers. One kt-app in software rendering holds a load of about seven
@@ -121,12 +143,22 @@ for ((w = 0; w < workers; w++)); do
 done
 
 for p in "${pids[@]}"; do wait "$p" || true; done
+for name in "${alone[@]}"; do
+    echo "alone after the set: $name"
+    run_worker 0 "$name" || true
+    want+=("$name")
+done
 
 verdicts="$out/verdicts"
 reds=()
+lone_reds=()
 for name in "${want[@]}"; do
     if [ "$(cat "$verdicts/$name" 2> /dev/null || echo fail)" != ok ]; then
-        reds+=("$name")
+        case " ${alone[*]} " in
+            # it already ran alone: a second lone try would be a plain retry
+            *" $name "*) lone_reds+=("$name") ;;
+            *) reds+=("$name") ;;
+        esac
     fi
 done
 
@@ -144,7 +176,11 @@ if [ ${#slept_files[@]} -gt 0 ]; then
         "${slept_files[@]}"
 fi
 
+if [ ${#lone_reds[@]} -gt 0 ]; then
+    echo "RED (run alone after the set): ${lone_reds[*]}" >&2
+fi
 if [ ${#reds[@]} -eq 0 ]; then
+    [ ${#lone_reds[@]} -gt 0 ] && exit 1
     echo "live scenarios: ${#want[@]} of ${#want[@]} green"
     exit 0
 fi
@@ -155,6 +191,12 @@ fi
 # stream”. Now the machine enforces it, not the agent’s memory. A silent
 # re-run has no right to exist — otherwise flakiness becomes invisible.
 if [ "$workers" = 1 ]; then
+    # the red's evidence beside its folder (found-defects 944): the next run of the scenario empties `<scenario>/`, and
+    # a red with no FAILURE line was lost so; `<scenario>.red-<time>/` is never emptied by a run
+    stamp=$(date +%Y%m%d-%H%M%S)
+    for name in "${reds[@]}"; do
+        [ -d "$out/$name" ] && cp -r "$out/$name" "$out/$name.red-$stamp" && echo "the red's folder kept: $out/$name.red-$stamp" >&2
+    done
     echo "RED (the run is already single-process): ${reds[*]}" >&2
     exit 1
 fi
@@ -175,11 +217,17 @@ done
 for name in "${reds[@]}"; do
     case " ${again[*]} " in
         *" $name "*) ;;
-        *) echo "PASSED ON THE SECOND TRY (alone): $name — analyze the scenario (first try: $out/$name/first-try)" ;;
+        *)
+            echo "PASSED ON THE SECOND TRY (alone): $name — analyze the scenario (first try: $out/$name/first-try)"
+            line="$name	$(date -u +%Y-%m-%dT%H:%M:%SZ)	$(git -C "$root" rev-parse --short HEAD 2> /dev/null || echo ?)	$out/$name/first-try"
+            echo "$line" >> "$out/second-tries.txt"
+            echo "$line" >> "$root/target/second-tries.log"
+            ;;
     esac
 done
 
 if [ ${#again[@]} -eq 0 ]; then
+    [ ${#lone_reds[@]} -gt 0 ] && exit 1
     echo "live scenarios: green (some on the second try)"
     exit 0
 fi

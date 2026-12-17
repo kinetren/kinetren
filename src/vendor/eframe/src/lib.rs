@@ -197,6 +197,17 @@ pub use native::macos::WindowChromeMetrics;
 #[cfg(not(target_arch = "wasm32"))]
 #[cfg(feature = "wgpu_no_default_features")]
 pub use native::wgpu_integration::still_frame;
+#[cfg(feature = "wgpu_no_default_features")]
+pub use native::partial;
+/// kinetren patch (`KINETREN.md`): a floor between the frames the app's context asks for.
+#[cfg(not(target_arch = "wasm32"))]
+#[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
+pub use native::pace;
+
+/// kinetren patch (`KINETREN.md`): the paste key with an empty system clipboard.
+#[cfg(not(target_arch = "wasm32"))]
+#[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
+pub use native::paste_key;
 
 #[cfg(not(target_arch = "wasm32"))]
 #[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]

@@ -1281,6 +1281,12 @@ pub(crate) mod field_probe {
         SEEN.with(|v| v.borrow_mut().clear());
     }
 
+    /// Every place noted since `clear_seen`, by name.
+    #[cfg(test)]
+    pub(crate) fn seen() -> Vec<(String, egui::Rect)> {
+        SEEN.with(|v| v.borrow().iter().map(|(n, r)| (n.clone(), *r)).collect())
+    }
+
     /// The union of every place noted since `clear_seen`.
     #[cfg(test)]
     pub(crate) fn seen_union() -> egui::Rect {

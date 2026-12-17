@@ -1,0 +1,19 @@
+The owner's message of 2026-12-09, after the machine went down out of memory, verbatim.
+
+У нас система по ОЗУ упала. Продолжай.
+Тут нужно тесты починить (и вообще наверное стоит все тесты прогнать), если честно я не понимаю как так получается что у нас этапы делают тестирование но при этом не падают а в ci падают. Это дампы ошибок примерно за 30.11 но я о них не говорил: fails/26.11.30/ci-fails.txt
+
+The owner's answer of the same day to C23 (the loudness question, after the orchestrator explained variant A — matching
+tracks and events by hand plus one programme stage — and variant B — a leveler effect on the programme stage), verbatim:
+
+A хватает, выравниватель не нужен, но если что - я против чтобы я полностью всё выравнивал.. типо нужно же чтобы алгоритмы проставляли выравнивания везде и их уже можно было подкорректировать.. причем так, чтобы можно было еще пересчет сделать 100500раз и коррекции все равно оставались пользовательские (а не "запекались")
+
+The owner's follow-up of the same day, after hearing the revision would have the program set the levels by itself
+(verbatim):
+
+не надо прям совсем автоматом делать - сделай чтобы явное действие было для включения автоподгонки..
+
+The owner's answers of the same day to two questions put to him with options (2026-12-09, chosen options verbatim):
+
+Громкость (K4), what to do with the old "Match loudness…" window and the track's Match button: Убрать старое (Рекомендую)
+The heavy.sh rule in the root CLAUDE.md: Вписать (Рекомендую)

@@ -20,6 +20,7 @@ pub mod incremental;
 pub mod listen;
 pub mod render_ahead;
 pub mod moment_key;
+pub mod cached_render;
 pub mod render_cache;
 pub mod compose_queue;
 pub mod picture;
@@ -32,6 +33,8 @@ pub mod preview_cost;
 pub mod transitions;
 pub mod transport;
 pub mod video;
+pub mod wand_follow;
+pub mod wand_paths;
 pub mod video_plan;
 
 pub mod worker;

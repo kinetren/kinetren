@@ -2,6 +2,9 @@
 //! records when a job's submission was made and when it ran on the device, on the trace's clock.
 //! Its own test binary: the arbiter's switch is process-wide. Without a wgpu adapter: skip.
 
+// the trace and the counters are the process's, and `cargo test` runs this file's tests in one
+#[path = "../../../apps/kt-app/src/alone.rs"]
+mod alone;
 use std::time::{Duration, Instant};
 
 use kt_gpu::arbiter;
@@ -48,6 +51,7 @@ fn spin(host: &dyn ComputeHost, name: &str, n: u32) {
 /// job submitted behind a long one starts late by about the long one's run.
 #[test]
 fn t2357_a_jobs_device_start_is_on_the_cpu_clock() {
+    alone::own_process!();
     let _one = one();
     let Some(host) = device() else { return };
     // both jobs go in flight at once: the late start is the queue's, not an admission's
@@ -163,6 +167,7 @@ fn host_has_timestamps(host: &ComputeDevice) -> bool {
 /// Waiting for each piece's completion before admitting the next does neither.
 #[test]
 fn t2436_a_walk_keeps_the_device_fed() {
+    alone::own_process!();
     let _one = one();
     arbiter::set_enabled(true);
     let Some(host) = device() else { return };
@@ -205,6 +210,7 @@ fn t2436_a_walk_keeps_the_device_fed() {
 /// pieces share a start.
 #[test]
 fn t2437_concurrent_jobs_keep_their_own_starts() {
+    alone::own_process!();
     let _one = one();
     arbiter::set_enabled(true);
     let Some(host) = device() else { return };
@@ -246,6 +252,7 @@ fn t2437_concurrent_jobs_keep_their_own_starts() {
 /// the next job calibrates again and places its record.
 #[test]
 fn t2623_a_job_past_the_calibrations_age_places_no_record_on_it() {
+    alone::own_process!();
     let _one = one();
     arbiter::set_enabled(true);
     let Some(host) = device() else { return };

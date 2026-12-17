@@ -78,6 +78,7 @@ fn plan(w: u32, h: u32, bytes: usize, id: u64) -> FramePlan<'static> {
         src_scale: 1,
         input: kt_engine::video_plan::LayerInput::Frame(Some(fr)),
         fx: kt_engine::LayerChain::Owned(Vec::new()),
+        event: 0,
         fx_hash: id,
         u: 0.5,
         cam3d: None,

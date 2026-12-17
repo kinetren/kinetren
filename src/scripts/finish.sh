@@ -18,6 +18,9 @@
 #   scripts/finish.sh --release  # plus the release tarball in a container
 #   scripts/finish.sh --deep     # plus cleanup of intermediate objects
 #   scripts/finish.sh --rebuild-check  # plus t977: an edit of a plugin kernel rebuilds no core crate
+# inside the machine's memory bound (found-defects 849): the script runs itself again through heavy.sh, in the user
+# slice whose ceiling the OOM killer keeps to, so a run beside other sessions cannot take the desktop down
+[ -n "${KT_HEAVY_INSIDE:-}" ] || exec "$(dirname "$0")/heavy.sh" "$0" "$@"
 set -euo pipefail
 cd "$(dirname "$0")/.." # src/
 
@@ -150,14 +153,52 @@ fi
 # real XTest gestures. Without Xvfb it simply skips, breaking nothing;
 # NO_LIVE=1 turns it off explicitly (for example when you run finish.sh in a loop).
 if [ -z "${NO_LIVE:-}" ] && command -v Xvfb > /dev/null; then
+    LIVE_RAN=1
     if stage "live scenarios" ./scripts/live-check.sh; then
         echo "live scenarios: ok"
     else
         echo "LIVE SCENARIOS FAILED (screenshots: target/live-out)" >&2
         LIVE_FAILED=1
     fi
+    # a scenario green only on its lone retry needs its found-defects row (stage 28's second-try journal)
+    if ! python3 scripts/second-tries.py "${KT_LIVE_OUT:-target/live-out}/second-tries.txt"; then
+        LIVE_FAILED=1
+    fi
 elif [ -z "${NO_LIVE:-}" ]; then
     echo "live scenarios skipped: no Xvfb (sudo apt install xvfb openbox)"
+    LIVE_WHY="no Xvfb"
+fi
+
+# THE CI'S CONTAINER JOBS, HERE TOO (found-defects 850 d; the owner, kkt-26.12.09 K3: "этапы делают тестирование но
+# при этом не падают а в ci падают"): the FFmpeg 9 job and the Windows job ran only in the CI, and their reds were
+# found there. They run in Docker images cached by the Dockerfile's hash; without Docker they are said skipped.
+# NO_CONTAINER_TESTS=1 skips them on purpose (a loop of finish.sh runs, say).
+if [ -z "${NO_CONTAINER_TESTS:-}" ] && command -v docker > /dev/null; then
+    # exit 75 is heavy.sh's "no room": the container could not get its memory beside the other sessions' work without
+    # killing it (found-defects 849), so the job was NOT RUN, which is not a red test
+    for job in "ffmpeg9 FFmpeg 9 tests (the CI's ffmpeg9 job) ffmpeg-test.sh" "windows Windows tests under wine (the CI's windows job) windows-test.sh"; do
+        key=${job%% *}
+        script=${job##* }
+        what=${job#* }
+        what=${what% *}
+        rc=0
+        stage "$what" "./scripts/$script" || rc=$?
+        case "$rc" in
+            0) echo "$what: ok" ;;
+            75)
+                echo "$what: NOT RUN — no room beside the other sessions' work (see heavy.sh's line above)" >&2
+                NOT_RUN="${NOT_RUN:-} $key"
+                ;;
+            *)
+                echo "${what^^}: FAILED" >&2
+                [ "$key" = ffmpeg9 ] && FFMPEG9_FAILED=1
+                [ "$key" = windows ] && WINDOWS_FAILED=1
+                ;;
+        esac
+    done
+elif [ -z "${NO_CONTAINER_TESTS:-}" ]; then
+    echo "container tests skipped: no docker (the CI's ffmpeg9 and windows jobs are not reproduced here)"
+    CONTAINERS_WHY="no docker"
 fi
 
 clean_targets() {
@@ -187,12 +228,43 @@ echo
 python3 scripts/finish-budget.py --report "$TIMES"
 echo
 
+# THE STATUS OF EVERY JOB, for the master merge to read (found-defects 850; the orchestrator's proposal on 20e39252):
+# one line each, `<job>\t<ok|red|not-run>\t<why>`, in target/finish-status. A job that did not run is `not-run` with its
+# reason (no Xvfb, no docker, no room beside the other sessions' work, asked off), never silently absent
+{
+    printf 'workspace\t%s\t\n' "$([ -n "${WS_FAILED:-}" ] && echo red || echo ok)"
+    if [ -n "${LIVE_RAN:-}" ]; then
+        printf 'live\t%s\t\n' "$([ -n "${LIVE_FAILED:-}" ] && echo red || echo ok)"
+    else
+        printf 'live\tnot-run\t%s\n' "${LIVE_WHY:-asked off (NO_LIVE)}"
+    fi
+    if [ "$REBUILD" = 1 ]; then
+        printf 'rebuild\t%s\t\n' "$([ -n "${REBUILD_FAILED:-}" ] && echo red || echo ok)"
+    else
+        printf 'rebuild\tnot-run\toptional, not asked (--rebuild-check)\n'
+    fi
+    for key in ffmpeg9 windows; do
+        if [ -n "${CONTAINERS_WHY:-}" ] || [ -n "${NO_CONTAINER_TESTS:-}" ]; then
+            printf '%s\tnot-run\t%s\n' "$key" "${CONTAINERS_WHY:-asked off (NO_CONTAINER_TESTS)}"
+        elif [[ " ${NOT_RUN:-} " == *" $key "* ]]; then
+            printf '%s\tnot-run\tno room beside the other sessions'"'"' work\n' "$key"
+        elif { [ "$key" = ffmpeg9 ] && [ -n "${FFMPEG9_FAILED:-}" ]; } || { [ "$key" = windows ] && [ -n "${WINDOWS_FAILED:-}" ]; }; then
+            printf '%s\tred\t\n' "$key"
+        else
+            printf '%s\tok\t\n' "$key"
+        fi
+    done
+} > target/finish-status
+
 # Red is named BY ITS OWN NAME (R.55): one flag stood on three stages,
 # and a fall of the GPU was printed as “live scenarios red” — the report lied
 # about WHAT broke, and sent people to look in the wrong place.
 [ -n "${LIVE_FAILED:-}" ] && echo "WARNING: live scenarios red — see target/live-out"
 [ -n "${WS_FAILED:-}" ] && echo "WARNING: workshop tests red — see target/finish-workspace-fail.log"
 [ -n "${REBUILD_FAILED:-}" ] && echo "WARNING: rebuild check red (t977) — a plugin edit recompiled a core crate"
+[ -n "${FFMPEG9_FAILED:-}" ] && echo "WARNING: FFmpeg 9 tests red — the CI's ffmpeg9 job"
+[ -n "${WINDOWS_FAILED:-}" ] && echo "WARNING: Windows tests red — the CI's windows job"
+[ -n "${NOT_RUN:-}" ] && echo "WARNING: the CI's${NOT_RUN} job(s) NOT reproduced in this stage: no memory for the container beside the other sessions' work"
 echo "VERSION: $FULL$DIRTY"
 echo "run: $(pwd)/target/debug/kinetren"
 
@@ -213,6 +285,8 @@ python3 "$(dirname "$0")/specs-user-path.py" --check || exit 1
 # the owner's claims registry (R.71, t823): every numbered item of docs/ktprompts/*.txt has a
 # row with a state from the closed set, a `done` names a live test, a `question` asks
 python3 "$(dirname "$0")/ktprompts-index.py" --check || exit 1
+# a test that reads the process's trace runs alone or names why it may not (found-defects 1022)
+python3 "$(dirname "$0")/capture-guard.py" --check || exit 1
 # guards of the live check (R.68): waiting instead of sleep, and live coverage —
 # how many places in the program the person has NOT touched with the mouse ONCE
 python3 "$(dirname "$0")/live-sleeps.py" --check || exit 1

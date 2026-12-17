@@ -35,10 +35,6 @@ pub enum AnalysisKind {
     Loudness(MediaId),
     /// "Match the program" (loudness-norms): the whole edit's mix.
     Program,
-    /// "Match loudness" of chosen events.
-    Clips,
-    /// "Match track loudness" (program-loudness-levels D3).
-    Tracks,
     /// A scope's loudness reading (D2): it moves nothing.
     Reading,
     /// "Analyze" of a chroma key (chroma-key-upgrade D7).
@@ -52,7 +48,7 @@ impl AnalysisKind {
         match self {
             AnalysisKind::Loudness(m) => vec![m],
             // their staleness is the sound's own fingerprint, carried by the result
-            AnalysisKind::Program | AnalysisKind::Clips | AnalysisKind::Tracks | AnalysisKind::Reading => Vec::new(),
+            AnalysisKind::Program | AnalysisKind::Reading => Vec::new(),
             // the revision it was asked at, carried by the result
             AnalysisKind::Key(_) => Vec::new(),
         }
@@ -70,17 +66,6 @@ pub enum AnalysisOut {
     },
     /// `None` — the mix is silent.
     Program(Option<kt_model::ProgramStage>),
-    Clips {
-        matched: kt_engine::program::Matched,
-        /// What was heard when it was asked.
-        sound: u64,
-    },
-    Tracks {
-        matched: kt_engine::program::TracksMatched,
-        target: f64,
-        /// What was heard when it was asked.
-        sound: u64,
-    },
     Reading {
         scope: u8,
         range: (kt_time::Tick, kt_time::Tick),
@@ -397,7 +382,7 @@ mod sidechain_tests {
         let k = AnalysisKind::Loudness(MediaId(1));
         match k {
             AnalysisKind::Loudness(m) => assert_eq!(m, MediaId(1)),
-            AnalysisKind::Program | AnalysisKind::Clips | AnalysisKind::Tracks | AnalysisKind::Reading | AnalysisKind::Key(_) => unreachable!(),
+            AnalysisKind::Program | AnalysisKind::Reading | AnalysisKind::Key(_) => unreachable!(),
         }
         assert_eq!(k.media(), vec![MediaId(1)], "volume still names its own media");
 

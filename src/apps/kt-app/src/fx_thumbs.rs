@@ -103,6 +103,10 @@ pub struct Scene {
     pub t: kt_time::Tick,
     pub base: Option<std::path::PathBuf>,
     pub index_db: Option<std::path::PathBuf>,
+    /// The player's wand paths (wand-follow D4's walk): read, never laid; a seed whose path is not known leaves the
+    /// cell's frame incomplete (Loading). The store's generation is in the cell's key (`for_scene`), so a cell that
+    /// could not complete is asked again once a path lands.
+    pub wand: Option<Arc<kt_engine::wand_paths::WandPaths>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -430,7 +434,10 @@ impl<'a> PickerCtx<'a> {
     pub fn for_scene(svc: &'a FxThumbService, scene: Scene, decode_ok: bool) -> PickerCtx<'a> {
         let t = scene.t.0;
         let mut pv = PickerCtx::new(svc, FxThumbBase::Pattern, Vec::new(), 0.0, t, None);
-        pv.base = FxThumbBase::Scene { rev: scene.rev, place: scene.place.tag(), t };
+        // a path kept since moves the key (spec-engine's note on S4 3.0): the generation only moves where wands follow
+        let paths = scene.wand.as_ref().map_or(0, |w| w.generation());
+        let rev = scene.rev ^ paths.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        pv.base = FxThumbBase::Scene { rev, place: scene.place.tag(), t };
         pv.scene = Some(scene);
         pv.decode_ok = decode_ok;
         pv
@@ -799,6 +806,7 @@ pub(crate) struct SceneCtx {
     cache: Arc<kt_cache::BurstCache>,
     memo: Arc<kt_plugin_api::stream::StreamMemo>,
     builds: kt_engine::incremental::BuildMemo,
+    wand: Option<Arc<kt_engine::wand_paths::WandPaths>>,
 }
 
 impl SceneCtx {
@@ -812,6 +820,7 @@ impl SceneCtx {
             cache: Arc::new(kt_cache::BurstCache::new(kt_cache::CacheConfig { max_audio_bytes: 1, max_video_bytes: 64 << 20 })),
             memo: Arc::new(kt_plugin_api::stream::StreamMemo::new(kt_engine::export::EXPORT_STREAM_MEMO_BYTES)),
             builds: Default::default(),
+            wand: scene.wand.clone(),
         }
     }
 
@@ -820,6 +829,7 @@ impl SceneCtx {
         let mut video = kt_engine::incremental::with_memo(&mut self.builds, || kt_engine::VideoRenderer::new_with_facts(p, facts));
         video.set_stream_memo(self.memo.clone());
         video.set_source_idents(self.cache.ident_reader());
+        video.set_wand_paths(self.wand.clone());
         video
     }
 
@@ -831,7 +841,7 @@ impl SceneCtx {
             if !self.tried.insert(m) {
                 continue;
             }
-            let s = if let Some(r) = self.project.media.iter().find(|r| r.id == m) {
+            let s = if let Some(r) = self.project.file(m) {
                 let path = crate::util::resolve_media_path(scene.base.as_deref(), &r.path);
                 // a missing file is its placeholder, as in the editor (catch-up-shows-loading D6)
                 // one picture: the processor
@@ -1332,7 +1342,7 @@ mod tests {
     }
 
     fn scene(p: kt_model::Project, place: Place, t: i64) -> Scene {
-        Scene { project: Arc::new(p), rev: 1, place, t: kt_time::Tick(t), base: None, index_db: None }
+        Scene { project: Arc::new(p), rev: 1, place, t: kt_time::Tick(t), base: None, index_db: None, wand: None }
     }
 
     fn mirror() -> FxInstance {

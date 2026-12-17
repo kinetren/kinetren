@@ -13,7 +13,7 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 from kt_live import Live, geometry, project_with_clips, require_tools  # noqa: E402
 
-GRAPHS = ("diag.graph.quality", "diag.graph.decode", "diag.graph.churn")
+GRAPHS = ("diag.graph.quality", "diag.graph.decode", "diag.graph.churn", "diag.graph.disk")
 
 
 def main(out):
@@ -22,7 +22,8 @@ def main(out):
     with Live("diagnostics", out, project=proj) as app:
         # the owner's working width: at 1440 the bottom row cuts the gauge button off at the right
         # edge (the toolbar-width follow-up the lessons scenario names too)
-        app.resize(1900, 1000)
+        # the whole screen's height: the four graphs at their floor (cache-graphs D2) leave room under the window only there
+        app.resize(1900, 1080)
         win = geometry()
         g = app.geom()
         bin_ = g["bin"]
@@ -36,25 +37,39 @@ def main(out):
         )
         app.step("column", "the left column: only the media bin, down to the bottom")
 
-        # --- 2. the gauge opens Diagnostics with three graphs ---------------------------------
+        # --- 2. the gauge opens Diagnostics with four graphs (the Disk cache one since cache-graphs D2) -----------
         app.click_probe("tb.diag", "the gauge button of the toolbar")
         app.expect(app.has_probe("win.diag"), "the gauge opened the Diagnostics window")
         app.expect(
             app.has_probe("diag.graph.quality")
             and app.has_probe("diag.graph.decode")
-            and app.has_probe("diag.graph.churn"),
-            "the three graphs are drawn: Quality, FFmpeg activity, Cache churn",
+            and app.has_probe("diag.graph.churn")
+            and app.has_probe("diag.graph.disk"),
+            "the four graphs are drawn: Quality, FFmpeg activity, Cache churn, Disk cache",
         )
         rects = [app._probe_rect(g) for g in GRAPHS]
         w = app._probe_rect("win.diag")
         app.expect(
             all(r["y"] >= w["y"] and r["y"] + r["h"] <= w["y"] + w["h"] for r in rects if r),
-            "the three graphs are inside the window",
+            "the four graphs are inside the window",
         )
         app.expect(
-            rects[0]["y"] < rects[1]["y"] < rects[2]["y"], "the graphs stand one under another"
+            rects[0]["y"] < rects[1]["y"] < rects[2]["y"] < rects[3]["y"], "the graphs stand one under another"
         )
-        app.step("diagnostics-open", "Diagnostics: Performance rows, occupancy, three graphs, the log")
+        # the disk graph's line: what the folder holds against its cap, the drops, the frames tier's state
+        app.expect(app.has_probe("diag.disk.text"), "the Disk cache graph has its line")
+        app.hover_probe("diag.disk.text", "the disk graph's line")
+        app.hover_probe("diag.graph.disk", "the Disk cache graph")
+        app.step("diagnostics-open", "Diagnostics: Performance rows, occupancy, four graphs (the Disk cache one with its line), the log")
+
+        # the play's pressure holds the background work (background-during-play D3): Diagnostics says so while it is up.
+        # The bench's seam holds the vote, as a play short of time would
+        app._wait_ctl(app._ctl("press", "1"))
+        app.expect(app.until(lambda: app.has_probe("diag.pressed", tries=2)), "Diagnostics says the background waits under the pressure")
+        app.hover_probe("diag.pressed", "the pressure's line")
+        app.step("diagnostics-pressed", "the pressure up: Diagnostics says the background work waits")
+        app._wait_ctl(app._ctl("press", "0"))
+        app.expect(app.wait_gone("diag.pressed"), "the pressure's line went with the vote")
 
         # --- 2b. the memory numbers say what they count (frames-cache-growth, found-defects 397):
         # the status bar's frames against their bound and the program's memory, each with its hint;
@@ -76,7 +91,7 @@ def main(out):
         app.key("space")
         # three seconds of playback: the sampler pushes six samples into every graph
         app.wait_playhead(lambda t: t > 3 * 90000, "three seconds played", timeout=15.0)
-        app.step("playing", "while playing the three graphs draw their lines")
+        app.step("playing", "while playing the graphs draw their lines")
         app.key("space")
 
         # --- 4. the corner drag makes the graphs taller -----------------------------------------
@@ -87,16 +102,18 @@ def main(out):
         app.drag(cx, cy, cx + 160, cy + 140)
         app.settle()
         w2 = app._probe_rect("win.diag")
-        app.expect(w2["h"] > w["h"] + 60, f"the corner drag enlarged the window: {w['h']:.0} → {w2['h']:.0}")
+        grown = w2["h"] - w["h"]
+        app.expect(grown > 40, f"the corner drag enlarged the window: {w['h']:.0f} → {w2['h']:.0f}")
         h1 = [app._probe_rect(g)["h"] for g in GRAPHS]
-        app.expect(all(b > a + 15 for a, b in zip(h0, h1)), f"each graph grew: {h0} → {h1}")
+        # the graphs share three quarters of the growth (diagnostics-three-graphs D2, a fourth graph since cache-graphs D2)
+        app.expect(all(b - a >= 0.75 / len(GRAPHS) * grown - 2 for a, b in zip(h0, h1)), f"each graph took its share of {grown:.0f}: {h0} → {h1}")
         app.expect(app.has_probe("diag.log"), "the problem log is drawn")
         log = app._probe_rect("diag.log")
         app.expect(
             log is not None and log["y"] + log["h"] <= w2["y"] + w2["h"] + 1,
             "the problem log stays inside the enlarged window",
         )
-        app.step("enlarged", "the window dragged larger: the three graphs stretched, the log stays at the bottom")
+        app.step("enlarged", "the window dragged larger: the four graphs stretched, the log stays at the bottom")
 
         # --- 5. Esc closes it, View → Diagnostics… opens it again ------------------------------
         app.key("Escape")

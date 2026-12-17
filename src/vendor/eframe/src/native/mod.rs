@@ -17,3 +17,12 @@ mod glow_integration;
 
 #[cfg(feature = "wgpu_no_default_features")]
 pub(crate) mod wgpu_integration;
+
+/// kinetren patch (partial-repaint): the kept target and the partial paint.
+#[cfg(feature = "wgpu_no_default_features")]
+pub mod partial;
+/// kinetren patch (`KINETREN.md`): a floor between asked frames.
+pub mod pace;
+
+/// kinetren patch (`KINETREN.md`): the paste key with an empty system clipboard.
+pub mod paste_key;

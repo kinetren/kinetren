@@ -53,11 +53,26 @@ The programme's integrated loudness IS one number. That part of our design was r
 - H27 and H28 are defects. The design fixes what they must do (D5): the bar, and "waiting: playback runs", with the play
   measurement as the way out.
 
+## Revision of 2026-12-09 (kkt-26.12.09 K4)
+
+The owner's answer to C23: variant A, with no leveler. But "алгоритмы проставляли выравнивания везде", and his corrections
+must survive any number of re-analyses, "а не «запекались»". What is built writes each match into the person's own gain,
+so the next match overwrites his edit. The revision (design D10–D17):
+- keeps every computed level (an event's, a track stage's compensation, the program stage's gain) apart from the person's
+  part, and hears their sum;
+- levels everything once the person turns "Auto-level loudness" on (line 14: "явное действие … для включения
+  автоподгонки"; off by default; turning it off stops the computed parts being heard and keeps his corrections): every audio event to its track's aim (Dialogue, Music, Effects, a number,
+  Off), at the root and in every reel, then the staged tracks, then the program stage. "Level again" re-analyses on
+  request, and only what is new or changed since;
+- never re-levels by itself;
+- moves the marks into the computed layer through the import door, the heard sound unchanged.
+
 ## Capabilities
 
 - `audio-render`: the live meter, scoped measurement, the play measurement, the track match, the matched marks.
 - `export`: the per-render normalization step and its report.
 - `ui-reach`: the readout, the panel, the paths.
+- `project-format` (revision): the computed levels apart, the import of the older marks.
 
 ## Impact
 

@@ -45,8 +45,8 @@ def main(out):
     before = sorted(os.listdir(home))
     with Live("cache_folder", out, project=proj, own_process=True) as app:
         app.until(lambda: entries(root, "peaks") > 0 and entries(root, "thumbs") > 0, timeout=120)
-        app.expect(entries(root, "peaks") > 0, "the waveforms were kept in the folder beside the project")
-        app.expect(entries(root, "thumbs") > 0, "the filmstrips were kept there")
+        app.expect_on_disk(entries(root, "peaks") > 0, "the waveforms were kept in the folder beside the project")
+        app.expect_on_disk(entries(root, "thumbs") > 0, "the filmstrips were kept there")
         app.expect(all(os.path.exists(os.path.join(root, f)) for f in ("CACHEDIR.TAG", "README.txt", ".gitignore")),
                    "the folder says what it is")
         # the stand's own export beside the project is not the cache's
@@ -109,7 +109,7 @@ def main(out):
         f.write(f"{root}\t0\t0\t3000000\t{proj}\n")
     with Live("cache_folder_restart", out, project=proj, own_process=True) as app:
         app.until(lambda: entries(root, "peaks") > 0, timeout=120)
-        app.expect(entries(root, "peaks") > 0, "after a restart what was deleted is computed and kept again")
+        app.expect_on_disk(entries(root, "peaks") > 0, "after a restart what was deleted is computed and kept again")
         app.until(lambda: not os.path.exists(old), timeout=60)
         app.expect(not os.path.exists(old), "the old result gave its place")
         app.until(lambda: any("is full" in n for n in app.geom().get("notices", [])), timeout=30)

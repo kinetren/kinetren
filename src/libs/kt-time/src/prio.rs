@@ -15,6 +15,9 @@ pub enum Want {
     Render = 2,
     /// A thread with no deadline: lowered, so it loses to the render under contention.
     Background = 3,
+    /// A worker of the scheduler's lowered pool (background-during-play D2): lowered CPU as `Background`, and the idle
+    /// I/O class where the system has one, so a thumbnail's or an index's reads lose to the play's decode too.
+    Pool = 4,
 }
 
 /// What the system granted.

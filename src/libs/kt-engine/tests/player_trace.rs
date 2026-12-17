@@ -1,12 +1,16 @@
 //! t2439 (gpu-throughput D6, capability `telemetry`, found-defects 486): the player's edit record
 //! names the model's revision it took.
 
+// the trace and the counters are the process's, and `cargo test` runs this file's tests in one
+#[path = "../../../apps/kt-app/src/alone.rs"]
+mod alone;
 use kt_model::{Project, ProjectSettings};
 use kt_time::trace::{self, Ev};
 
 /// t2439: `set_project_at` records the model's revision in `a` and the player's version in `b`.
 #[test]
 fn t2439_an_edit_names_its_revision() {
+    alone::own_process!();
     let p = Project::new(ProjectSettings {
         fps: 30,
         width: 320,

@@ -47,11 +47,23 @@ const PREFETCH_AUDIO_LOOKAHEAD_FRAMES: i64 = 2 * AUDIO_SAMPLE_RATE as i64; // 2 
 
 /// The part shared with the audio callback: ring + consumption counter + flush.
 pub struct AudioShared {
+    /// When a loop region's end moved into the sound rendered ahead is rendered again from the playhead: once the end
+    /// has stood still for a ring's length (spec-engine's F2 of H31: a drag re-rendered on every frame, cutting the
+    /// reverb's tail each time). The prefetch thread renders it then, a Play at once. Never read by the callback.
+    pub region_due: Mutex<Option<std::time::Instant>>,
     /// The program stage's deepest reduction since it was read, hundredths of a decibel (the stage's
     /// light takes it with a swap).
     pub program_cut: AtomicU32,
     /// Frames actually consumed by the callback (for advancing the playhead).
     pub consumed_frames: AtomicI64,
+    /// The direction and the region the render thread folds `consumed_frames` into the playhead with, held while it
+    /// folds. A seek to where the play stands from another thread folds under it first what the device handed out
+    /// since the render thread's last pass (found-defects 946: read before that pass, the playhead stood those
+    /// quanta behind, the seek's generation dropped them, and the play went on from before the pause). Never read
+    /// by the callback.
+    pub fold: Mutex<(i64, Option<(i64, i64)>)>,
+    /// The generation of the last seek to where the play stands (`seek_where_it_stands`), set under `fold`.
+    pub in_place_gen: AtomicU64,
     /// A request to the callback to discard everything from the ring (after a seek).
     pub flush: AtomicBool,
     /// Callback underruns (the ring was empty while playing).
@@ -86,6 +98,112 @@ pub struct AudioShared {
     /// thread measures it and writes `play` aux `first_sound` (play-start-and-prefetch D5).
     pub play_at_ns: AtomicU64,
     pub first_sound_us: AtomicU64,
+    /// The sound device is being opened or resumed for a Play and has not called back yet (found-defects 1176 P1):
+    /// the time rightly stands before the first frame (invariant 6), and that is the device's wait, not a stall of
+    /// the picture or the sound — the stall watch does not count it, and the UI says what it waits for. Set and
+    /// cleared by the device's owner (the app's output thread); a test that pops the ring by hand leaves it unset.
+    pub device_waiting: AtomicBool,
+    /// The play's pressure (background-during-play D1): raised on a sign that the play is short of time, it holds the
+    /// `visible` and `background` classes a second after the last sign. A play alone holds nothing.
+    pub pressure: Pressure,
+}
+
+/// The burst of a pass from which its slowness is judged (background-during-play D1, the review's S1).
+const SLOW_FROM_BURSTS: usize = 4;
+
+/// How long the pressure holds after its last sign: the background stops for a while instead of flapping.
+pub const PRESS_HOLD: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// The signs that a play is short of time (background-during-play D1), each read where it is already known.
+pub mod press_sign {
+    /// The output ring fell below a third of its room at a render pass.
+    pub const RING: usize = 0;
+    /// The display skipped a preview frame (what V-skipped counts).
+    pub const SKIP: usize = 1;
+    /// An audio pass took more than 75 % of the time its bursts cover.
+    pub const SLOW: usize = 2;
+}
+
+/// The pressure vote and when it was last raised. Raised by the render thread (the ring, a slow pass) and by the
+/// display (a skipped frame); relaxed by the render thread's passes once [`PRESS_HOLD`] has gone by, and at a pause.
+pub struct Pressure {
+    vote: kt_time::sched::Vote,
+    last_ns: AtomicU64,
+    /// Signs seen so far, by kind ([`press_sign`]): the test and the trace read them.
+    signs: [AtomicU64; 3],
+    /// When the vote last went up (`now_ns`, 0 while down), and the time it was up before: the measurement's share of
+    /// `PRESSED` (background-during-play D5).
+    up_at: AtomicU64,
+    up_ns: AtomicU64,
+}
+
+impl Default for Pressure {
+    fn default() -> Self {
+        Pressure {
+            vote: kt_time::sched::Vote::new(kt_time::sched::why::PRESSED),
+            last_ns: AtomicU64::new(0),
+            signs: Default::default(),
+            up_at: AtomicU64::new(0),
+            up_ns: AtomicU64::new(0),
+        }
+    }
+}
+
+impl Pressure {
+    /// A sign of `kind`: the vote goes up (or stays up) for [`PRESS_HOLD`] from now.
+    pub fn raise(&self, kind: usize) {
+        self.last_ns.store(kt_time::trace::now_ns().max(1), Ordering::Release);
+        self.signs[kind].fetch_add(1, Ordering::Relaxed);
+        if !self.vote.is_up() {
+            self.up_at.store(kt_time::trace::now_ns().max(1), Ordering::Release);
+            self.vote.set(true);
+            kt_time::trace::ev(kt_time::trace::Ev::Play).aux(kt_time::trace::play::PRESSED).a(kind as u64).emit();
+        }
+    }
+
+    /// The hold is over since the last sign: the vote goes down.
+    pub fn relax(&self) {
+        if self.vote.is_up() {
+            let last = self.last_ns.load(Ordering::Acquire);
+            if kt_time::trace::now_ns().saturating_sub(last) >= PRESS_HOLD.as_nanos() as u64 {
+                self.down();
+            }
+        }
+    }
+
+    /// Down at once (a pause, a stop).
+    pub fn release(&self) {
+        self.down();
+    }
+
+    fn down(&self) {
+        let at = self.up_at.swap(0, Ordering::AcqRel);
+        if at != 0 {
+            self.up_ns.fetch_add(kt_time::trace::now_ns().saturating_sub(at), Ordering::Relaxed);
+        }
+        self.vote.set(false);
+    }
+
+    /// How long the vote has been up so far, in ms (the measurement's share of `PRESSED`).
+    pub fn up_ms(&self) -> u64 {
+        let at = self.up_at.load(Ordering::Acquire);
+        let now = if at != 0 { kt_time::trace::now_ns().saturating_sub(at) } else { 0 };
+        (self.up_ns.load(Ordering::Relaxed) + now) / 1_000_000
+    }
+
+    pub fn is_up(&self) -> bool {
+        self.vote.is_up()
+    }
+
+    /// When the vote was last raised (`kt_time::trace::now_ns`), 0 — never.
+    pub fn last_ns(&self) -> u64 {
+        self.last_ns.load(Ordering::Acquire)
+    }
+
+    /// Signs seen so far of `kind`.
+    pub fn signs(&self, kind: usize) -> u64 {
+        self.signs[kind].load(Ordering::Relaxed)
+    }
 }
 
 /// Peak levels of what goes into the ring (f32 bits; the UI does dB,
@@ -290,6 +408,9 @@ pub struct Player {
     /// The copies of heavy sources (persistent-cache).
     copies: Arc<crate::copies::Copies>,
     copies_thread: Option<std::thread::JoinHandle<()>>,
+    /// The follow pass (wand-follow D4) and its thread.
+    wand: Arc<crate::wand_follow::WandFollow>,
+    wand_thread: Option<std::thread::JoinHandle<()>>,
 }
 
 /// State of the preview GPU executor (R.29).
@@ -356,8 +477,11 @@ impl Player {
         let cache = Arc::new(BurstCache::new(config));
         let transport = Arc::new(Transport::new());
         let shared = Arc::new(AudioShared {
+            region_due: Mutex::new(None),
             program_cut: AtomicU32::new(0),
             consumed_frames: AtomicI64::new(0),
+            fold: Mutex::new((1, None)),
+            in_place_gen: AtomicU64::new(0),
             flush: AtomicBool::new(false),
             callback_underruns: AtomicU64::new(0),
             playback_rate: AtomicU32::new(1.0f32.to_bits()),
@@ -368,6 +492,8 @@ impl Player {
             drains_flush: AtomicBool::new(false),
             play_at_ns: AtomicU64::new(0),
             first_sound_us: AtomicU64::new(0),
+            device_waiting: AtomicBool::new(false),
+            pressure: Pressure::default(),
         });
         let meters = Arc::new(Meters { peak_l: AtomicU32::new(0), peak_r: AtomicU32::new(0) });
         let master_gain = Arc::new(AtomicU32::new(1.0f32.to_bits()));
@@ -399,6 +525,8 @@ impl Player {
         let content_version = Arc::new(AtomicU64::new(0));
         let worker_spawns = Arc::new(AtomicU64::new(0));
         let copies = Arc::new(crate::copies::Copies::default());
+        // the follow pass and the store of its paths, which every preview renderer reads (wand-follow D3, D4)
+        let wand = Arc::new(crate::wand_follow::WandFollow::default());
         let media = Arc::new(MediaParts {
             workers: workers.clone(),
             natives: natives.clone(),
@@ -411,6 +539,7 @@ impl Player {
             gen_lock: Mutex::new(()),
             raised: Mutex::default(),
             copies: copies.clone(),
+            wand_paths: wand.paths.clone(),
             sounds: Mutex::new(sounds),
         });
         // The opening builds once, here; every later version is built on `engine-build`. The
@@ -559,6 +688,15 @@ impl Player {
                 .spawn(move || crate::mix_disk::run_writer(disk, builds, transport, stop, me))
                 .expect("spawn mix-disk")
         };
+        let wand_thread = {
+            let (f, parts, stop) = (wand.clone(), parts.clone(), stop.clone());
+            let me = kt_time::rest::Actor::new("wand-follow");
+            f.wake.heard_by(&me);
+            std::thread::Builder::new()
+                .name("wand-follow".into())
+                .spawn(move || crate::wand_follow::run(f, parts, stop, me))
+                .expect("spawn wand-follow")
+        };
         let copies_thread = {
             let (c, parts, media, stop) = (copies.clone(), parts.clone(), media.clone(), stop.clone());
             let me = kt_time::rest::Actor::new("source-copies");
@@ -615,6 +753,7 @@ impl Player {
                 wake: wake.clone(),
                 composer: composer.clone(),
                 render_cache: render_cache.clone(),
+                wand: wand.clone(),
                 memo,
                 me: kt_time::rest::Actor::new("engine-build"),
             };
@@ -669,6 +808,8 @@ impl Player {
             render_cache_writer: Some(render_cache_writer),
             copies,
             copies_thread: Some(copies_thread),
+            wand,
+            wand_thread: Some(wand_thread),
         };
         if deferred {
             player.set_project(project);
@@ -862,6 +1003,11 @@ impl Player {
     }
 
     /// The copies of heavy sources.
+    /// The follow pass of wand seeds (wand-follow D4): its configuration, progress and paths.
+    pub fn wand_follow(&self) -> Arc<crate::wand_follow::WandFollow> {
+        self.wand.clone()
+    }
+
     pub fn copies(&self) -> Arc<crate::copies::Copies> {
         self.copies.clone()
     }
@@ -869,6 +1015,18 @@ impl Player {
     /// The disk tier (its counts, tests, the bench).
     pub fn render_cache(&self) -> Arc<crate::render_cache::RenderCache> {
         self.render_cache.clone()
+    }
+
+    /// Both disk tiers' work so far (cache-graphs D2): the frames' and the kept mix's.
+    pub fn disk_counts(&self) -> crate::render_cache::DiskCounts {
+        let mut c = self.render_cache.disk_counts();
+        let d = &self.mix_coverage.disk;
+        let l = |a: &std::sync::atomic::AtomicU64| a.load(Ordering::Relaxed);
+        c.m_hit = l(&d.restored);
+        c.m_miss = l(&d.missed);
+        c.read_bytes += l(&d.read_bytes);
+        c.write_bytes += l(&d.write_bytes);
+        c
     }
 
     /// What the disk tier holds for the moment `t` of the current build at the preview's quality, on
@@ -934,6 +1092,10 @@ impl Player {
     }
 
     pub fn play(&self) {
+        // an end moved into the rendered sound on the pause: rendered again from the playhead before the sound starts
+        if self.shared.region_due.lock().unwrap().take().is_some() {
+            seek_where_it_stands(&self.shared, &self.transport, &self.workers, &self.wake);
+        }
         self.flight.push(crate::flight::Ev::Play, self.transport.playhead_frames(), 0);
         self.shared.first_sound_us.store(0, Ordering::Release);
         self.shared.play_at_ns.store(kt_time::trace::now_ns().max(1), Ordering::Release);
@@ -943,6 +1105,7 @@ impl Player {
         self.wake.notify();
         self.render_cache.wake.notify();
         self.copies.wake.notify();
+        self.wand.wake.notify();
         // the frame on screen is the producer's first moment (render-ahead D2)
         self.ahead.kick();
     }
@@ -951,9 +1114,13 @@ impl Player {
         self.flight.push(crate::flight::Ev::Pause, self.transport.playhead_frames(), 0);
         self.transport.set_playing(false);
         self.bg_pause.set(false);
+        // the play's pressure goes with it (background-during-play D1)
+        self.shared.pressure.release();
         self.wake.notify();
         self.render_cache.wake.notify();
         self.copies.kick();
+        // a span waiting for the play goes on at the pause (wand-follow D4)
+        self.wand.wake.notify();
     }
 
     /// Preview master volume (linear; mute = 0).
@@ -980,7 +1147,28 @@ impl Player {
     /// the builder thread when a new version lands.
     pub fn set_loop_region(&self, region: Option<TickRange>) {
         let frames = region.map(|r| (r.start.to_audio_frames(), r.end.to_audio_frames()));
-        *self.loop_region.lock().unwrap() = frames;
+        let former = std::mem::replace(&mut *self.loop_region.lock().unwrap(), frames);
+        // the sound rendered ahead of the playhead wrapped at the former end: when the former or the new end lies in
+        // it, it is rendered again from the playhead, which does not move (the owner's kkt-26.12.05 H31: an end moved
+        // on a pause played the former region's wrap, "shifted"), once the end stood still for a ring's length or at the
+        // next Play. An end moved further than the ring reaches costs nothing, so dragging an edge while the loop plays
+        // does not restart it, and a drag near the playhead renders once, when it stops
+        if former != frames {
+            let head = self.transport.playhead_frames();
+            let ahead = 2 * RING_CAPACITY_FRAMES as i64;
+            let near = |r: Option<(i64, i64)>| r.is_some_and(|(_, end)| end >= head && end <= head + ahead);
+            if near(former) || near(frames) {
+                if self.transport.is_playing() {
+                    // heard: once the end stands still, so a drag does not flush the ring and the effects' tails at
+                    // every frame
+                    *self.shared.region_due.lock().unwrap() = Some(std::time::Instant::now() + REGION_SETTLE);
+                    self.wake.notify();
+                } else {
+                    // nothing is heard on a pause: at once, from where the play stands
+                    seek_where_it_stands(&self.shared, &self.transport, &self.workers, &self.wake);
+                }
+            }
+        }
         self.cache.unpin_all();
         if let Some((s, _)) = frames {
             let built = self.builds.latest();
@@ -1054,16 +1242,7 @@ impl Player {
     }
 
     pub fn seek(&self, t: Tick) {
-        // the flush BEFORE the generation: a render thread that sees the new generation sees the
-        // flush, and holds the start's pass until the consumer drained it (D3)
-        self.shared.flush.store(true, Ordering::Release);
-        self.transport.seek(t);
-        // workers drop requests of old generations
-        let generation = self.transport.generation();
-        for w in self.workers.read().unwrap().values() {
-            w.cancel_generations_below(generation);
-        }
-        self.wake.notify();
+        seek_all(&self.shared, &self.transport, &self.workers, &self.wake, t);
     }
 
     /// Add a media source WITHOUT recreating the player: a new MediaWorker
@@ -1235,8 +1414,8 @@ impl Player {
     /// but the plan is indifferent to the path — the renderers know only `MediaId`.
     pub fn set_media_path(&self, media: kt_model::MediaId, path: &str) {
         let mut w = self.builds.want.lock().unwrap();
-        if w.project.media.iter().any(|m| m.id == media && m.path != path)
-            && let Some(m) = Arc::make_mut(&mut w.project).media.iter_mut().find(|m| m.id == media)
+        if w.project.file(media).is_some_and(|m| m.path != path)
+            && let Some(m) = Arc::make_mut(&mut w.project).file_mut(media)
         {
             m.path = path.to_string();
         }
@@ -1370,6 +1549,13 @@ impl Player {
     /// one is asked again when this moves — nothing in the cache does when the device arrives.
     pub fn video_gpu_epoch(&self) -> u64 {
         self.video_gpu.lock().unwrap().epoch
+    }
+
+    /// Whether a frame asked now can be composed at all: an executor stands and is not poisoned. `false` — no video
+    /// device, or a lost one: the compose thread would answer every ask with no picture (found-defects 1188).
+    pub fn video_executor_ready(&self) -> bool {
+        let g = self.video_gpu.lock().unwrap();
+        g.poisoned.is_none() && g.exec.is_some()
     }
 
     /// Status of the video backend for the notice/performance panel.
@@ -1540,8 +1726,10 @@ impl Player {
     }
 
     /// This player's playing holds the background work (its own vote, not the process's mask).
+    /// The background classes are held by this player: its play's pressure is up (background-during-play D1; a play
+    /// alone holds nothing).
     pub fn holds_background(&self) -> bool {
-        self.bg_pause.is_up()
+        self.shared.pressure.is_up()
     }
 
     /// Record a moment's cost as the preview would (a test of the render window).
@@ -1641,6 +1829,8 @@ pub type KeptReader = Box<dyn FnOnce() -> Option<crate::render_cache::Picture> +
 /// One moment the disk tier may hold: the display's key, the durable one, the size, the quality and the state asked at.
 struct Restorable {
     t: Tick,
+    /// The grid's frame step: what a heavy moment is measured against.
+    step: i64,
     key: u64,
     disk: crate::render_cache::DiskKey,
     size: (u32, u32),
@@ -1676,6 +1866,13 @@ pub(crate) struct PreviewParts {
 }
 
 impl PreviewParts {
+    /// What a frame shows changed with no edit (a followed seed's path laid, wand-follow D4): the preview composes again,
+    /// as after a source's retune.
+    pub(crate) fn content_moved(&self) {
+        self.content_version.fetch_add(1, Ordering::AcqRel);
+        self.wake.notify();
+    }
+
     pub(crate) fn compose(
         &self,
         t: Tick,
@@ -2074,6 +2271,7 @@ impl PreviewParts {
             return Some(r.key);
         }
         if !self.rc.may_hold(display.info(), r.disk) {
+            self.note_disk_miss(&r);
             return None;
         }
         let (parts, exec) = (self.clone(), display.clone());
@@ -2089,7 +2287,19 @@ impl PreviewParts {
         let state = self.kept_state(q);
         let plan = video.probe_plan(&self.cache, t, q);
         // kept under the moment's own key: a composed one replaces it
-        Some(Restorable { t, key: display.present_key(&plan)?, disk: self.rc.key(&plan)?, size: (plan.out_w, plan.out_h), q, state })
+        let step = video.grid.frame_step();
+        Some(Restorable { t, step, key: display.present_key(&plan)?, disk: self.rc.key(&plan)?, size: (plan.out_w, plan.out_h), q, state })
+    }
+
+    /// F-miss (cache-graphs D2, spec-engine's F1): a moment the tier should hold and does not — one the display keeps,
+    /// or one measured heavy at this size; a light moment never was the tier's. Once per moment and state: the
+    /// displayed frame and the producer ask every lap, and the graph shows what the writer has yet to catch up with.
+    fn note_disk_miss(&self, r: &Restorable) {
+        let kept = self.shown.lock().unwrap().get(&r.t.0).is_some_and(|(_, p, c)| (*p, *c) == r.state);
+        let heavy = || self.preview_costs.lock().unwrap().heavy_at(r.t, r.size, self.rc.heavy(r.step));
+        if kept || heavy() {
+            self.rc.note_miss_once(r.t.0, r.state);
+        }
     }
 
     /// The store's picture of `r` into the display's memo: opens the store and reads the disk.
@@ -2097,6 +2307,7 @@ impl PreviewParts {
         use kt_time::trace::{self, render_cache as k, Ev};
         let store = self.rc.store(display.info())?;
         if !store.contains(r.disk) {
+            self.note_disk_miss(&r);
             return None;
         }
         // one read of a moment at a time: the displayed frame and the render-ahead producer may ask it at once, and the
@@ -2130,9 +2341,15 @@ impl PreviewParts {
             }
         }
         let mut span = trace::span(Ev::RenderCache);
+        self.rc.note_disk_read();
         let pic = store.get(r.disk);
+        // a picture read is read, kept or dropped for its size (spec-engine's N2)
+        if let Some(p) = &pic {
+            self.rc.note_read(store.frame_bytes(p.w, p.h));
+        }
         let Some(pic) = pic.filter(|p| (p.w, p.h) == r.size) else {
             span.cancel();
+            self.note_disk_miss(&r);
             return None;
         };
         display.keep(r.key, pic.w, pic.h, &pic.rgba);
@@ -2192,6 +2409,16 @@ impl PreviewParts {
     }
 
     /// The moment `t` at the quality `q` is kept under `key` (cached-range-plays): the bars show it.
+    /// The display no longer holds the composite of `t` kept under `key`: it leaves the kept set, unless it was kept
+    /// again under another key since (found-defects 1175).
+    pub(crate) fn forget_kept(&self, t: i64, key: u64) {
+        let mut shown = self.shown.lock().unwrap();
+        if shown.get(&t).is_some_and(|e| e.0 == key) {
+            shown.remove(&t);
+            self.shown_gen.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
     pub(crate) fn note_kept(&self, t: Tick, key: u64, q: Quality) {
         let state = self.kept_state(q);
         let entry = (key, state.0, state.1);
@@ -2362,6 +2589,24 @@ impl Player {
         (runs, pending)
     }
 
+    /// The moments the disk tier holds for the current state, as runs (cache-graphs D3): the part of
+    /// [`Player::final_video_runs`] that survives a restart, drawn in a darker band.
+    pub fn disk_video_runs(&self) -> Vec<std::ops::Range<i64>> {
+        let parts = self.preview_parts();
+        let now = parts.kept_state(parts.quality());
+        let step = self.video_grid().frame_step();
+        let mut moments = self.render_cache.disk_moments(now);
+        moments.sort_unstable();
+        let mut runs: Vec<std::ops::Range<i64>> = Vec::new();
+        for t in moments {
+            match runs.last_mut() {
+                Some(r) if r.end >= t => r.end = r.end.max(t + step),
+                _ => runs.push(t..t + step),
+            }
+        }
+        runs
+    }
+
     /// Changes when what plays without work may have changed (a new kept moment, a published
     /// final mix): a part of the bars' stamp.
     pub fn final_stamp(&self) -> u64 {
@@ -2412,6 +2657,7 @@ impl Drop for Player {
         self.mix_coverage.disk.wake.notify();
         self.render_cache.write_wake.notify();
         self.copies.wake.notify();
+        self.wand.wake.notify();
         // Every join is BOUNDED (close-while-busy, kkt-26.11.18 T1): a prefetch pass walking a
         // Datamosh history ran 37 s on the owner's iGPU, and the close waited for it until he
         // killed the process. Each thread sees the stop at its next check (the history walk at its
@@ -2444,6 +2690,10 @@ impl Drop for Player {
         // a copy job stops before its next frame
         if let Some(t) = self.copies_thread.take() {
             kt_time::shutdown::join("source-copies", t, until);
+        }
+        // a span stops before its next frame
+        if let Some(t) = self.wand_thread.take() {
+            kt_time::shutdown::join("wand-follow", t, until);
         }
         // The render/prefetch threads are finished (or left behind); the preview's thread may still
         // hold the map
@@ -2488,6 +2738,48 @@ struct RenderCtx {
 /// regression item 27: previously adding a file recreated the Player and reset
 /// the whole warmed cache). Writing locks — only short ones, from the UI thread.
 type Workers = Arc<std::sync::RwLock<HashMap<MediaId, MediaWorker>>>;
+
+/// How long a loop region's end must stand still before the sound rendered ahead is rendered again: the ring's length.
+const REGION_SETTLE: std::time::Duration = std::time::Duration::from_micros(RING_CAPACITY_FRAMES as u64 * 1_000_000 / 48_000);
+
+/// What the callback handed out since the last fold, counted into the playhead (invariant 6). Called with
+/// `AudioShared::fold` held, whose value it is given.
+fn fold_consumed(shared: &AudioShared, transport: &Transport, (dir, region): (i64, Option<(i64, i64)>)) -> i64 {
+    let consumed = shared.consumed_frames.swap(0, Ordering::AcqRel);
+    if consumed > 0 {
+        transport.advance_frames_wrapped(consumed * dir, region);
+    }
+    consumed
+}
+
+/// A seek to where the play stands, the frames the device handed out since the render thread's last pass counted
+/// first (found-defects 946): a pause, a loop end moved into the sound rendered ahead, and Play went on from before
+/// the pause by those quanta. Every "render again from the playhead" goes through it, never through
+/// `seek(playhead())`.
+/// A callback filling its buffer as it runs counts after this fold; the generation it makes is named in
+/// `AudioShared::in_place_gen`, and the render thread folds that count at the generation instead of dropping it
+/// (spec-engine's F1 on 946: playing, the settle lost the quantum in flight).
+fn seek_where_it_stands(shared: &AudioShared, transport: &Transport, workers: &Workers, wake: &Wake) {
+    let fold = shared.fold.lock().unwrap();
+    fold_consumed(shared, transport, *fold);
+    // the generation THIS seek made: a plain seek (it takes no fold) may come between, and its place is its own
+    // (spec-engine's R1)
+    let made = seek_all(shared, transport, workers, wake, Tick::from_audio_frames(transport.playhead_frames()));
+    shared.in_place_gen.store(made, Ordering::Release);
+}
+
+/// A seek: the flush BEFORE the generation, so a render thread that sees the new generation sees the flush and holds the
+/// start's pass until the consumer drained it (D3); the workers drop requests of older generations.
+fn seek_all(shared: &AudioShared, transport: &Transport, workers: &Workers, wake: &Wake, t: Tick) -> u64 {
+    shared.flush.store(true, Ordering::Release);
+    let made = transport.seek(t);
+    let generation = transport.generation();
+    for w in workers.read().unwrap().values() {
+        w.cancel_generations_below(generation);
+    }
+    wake.notify();
+    made
+}
 /// Facts about open sources (R.46 item 321 — native, R.56 item 448 —
 /// proceduralness): only the open source knows them, and the renderer needs them
 /// on every rebuild.
@@ -2565,6 +2857,16 @@ pub fn hold_start_bursts_for_tests(ms: u64) {
     START_BURST_HOLD_MS.store(ms, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// How long the render thread stands after each burst of a pass that is not a start's (tests only, t4534): a slow pass
+/// made to happen on any machine. Zero in the product.
+static PASS_BURST_HOLD_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Hold the render thread by `ms` after each burst of a running play's pass (tests only).
+#[doc(hidden)]
+pub fn hold_pass_bursts_for_tests(ms: u64) {
+    PASS_BURST_HOLD_MS.store(ms, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// The sources the player raised and what it knows of them, shared by the UI thread (a file
 /// added, replaced, retuned) and the builder thread (the generator sources of a version).
 /// See [`Player::sources`].
@@ -2611,6 +2913,8 @@ pub(crate) struct MediaParts {
     /// to a raise.
     raised: Mutex<HashMap<MediaId, u64>>,
     copies: Arc<crate::copies::Copies>,
+    /// The followed wand seeds' paths (wand-follow D3): every preview renderer of a build reads them.
+    wand_paths: Arc<crate::wand_paths::WandPaths>,
     /// What each media's SOUND is, taken at its raise (durable-history-and-mix D5): a picture swapped for
     /// a copy keeps it, a retuned generator loses it (its sound moved with values the raise did not
     /// name). A media without one keeps no mix on disk.
@@ -2857,7 +3161,7 @@ fn build_version(
             // a whole-project build behind a read guard
             let facts = media.natives.read().unwrap().clone();
             let audio = Arc::new(AudioRenderer::new(project));
-            let video = Arc::new(preview_video(project, &facts, cache));
+            let video = Arc::new(preview_video(project, &facts, cache, &media.wand_paths));
             let sound = project.program.map(|_| crate::program::sound(project));
             crate::builds::Built { seq, version, project: project.clone(), audio, video, sound, cost: Default::default() }
         })
@@ -2879,13 +3183,15 @@ struct BuildCtx {
     wake: Arc<Wake>,
     composer: Arc<crate::compose_queue::Composer>,
     render_cache: Arc<crate::render_cache::RenderCache>,
+    /// The follow pass: a build may hold seeds whose paths are not laid (wand-follow D4).
+    wand: Arc<crate::wand_follow::WandFollow>,
     memo: crate::incremental::BuildMemo,
 }
 
 /// The `engine-build` thread: the newest want, built once and published; the probe's states
 /// synced and the loop's head pinned with the new renderer; the render thread and the UI woken.
 fn build_loop(ctx: BuildCtx) {
-    let BuildCtx { builds, media, cache, probe, loop_region, wake, composer, render_cache, mut memo, me } = ctx;
+    let BuildCtx { builds, media, cache, probe, loop_region, wake, composer, render_cache, wand, mut memo, me } = ctx;
     let mut done = builds.built_seq();
     while builds.next_want(done, &me).is_some() {
         builds.wait_gate();
@@ -2931,6 +3237,8 @@ fn build_loop(ctx: BuildCtx) {
         // the moments of it that lie on disk (found-defects 974): nothing else tells the tier of an edit
         // that leaves the picture on screen as it is
         render_cache.wake.notify();
+        // a key put, moved or a tolerance edited: the follow pass lays what the store lacks (wand-follow D4)
+        wand.wake.notify();
         composer.wake_ui();
     }
 }
@@ -3118,12 +3426,21 @@ fn audio_render_loop(ctx: RenderCtx) {
             start_wait = None;
             last_generation = generation;
             store.reset_all(); // pre-roll at the next read
+            {
+                // a seek where the play stands: what the callback in flight counted after its fold is of the same place
+                // and counts (found-defects 946, F1); any other seek goes to a place of its own and drops it
+                let fold = shared.fold.lock().unwrap();
+                if shared.in_place_gen.load(Ordering::Acquire) == generation {
+                    fold_consumed(&shared, &transport, *fold);
+                } else {
+                    shared.consumed_frames.store(0, Ordering::Release);
+                }
+            }
             render_head = transport.playhead_frames();
             mix.fx_reset(render_head);
             program.reset();
             // whether the seek cut a play is the seeker's mark, not the state when this thread noticed it (found-defects 1013)
             live_m.restart(transport.sought_while_playing(generation), &live);
-            shared.consumed_frames.store(0, Ordering::Release);
             flight.push(crate::flight::Ev::Seek, render_head, 0);
         }
 
@@ -3146,6 +3463,8 @@ fn audio_render_loop(ctx: RenderCtx) {
             starting = true;
             start_wait = None;
             store.reset_all();
+            // what the device handed out of the former direction counts first (found-defects 946)
+            fold_consumed(&shared, &transport, *shared.fold.lock().unwrap());
             render_head = transport.playhead_frames();
             mix.fx_reset(render_head);
             program.reset();
@@ -3180,6 +3499,8 @@ fn audio_render_loop(ctx: RenderCtx) {
             // playhead, Loop switched off/on during playback) = a mini-seek without a
             // generation bump: the ring and render_head lived in another coordinate
             // system (the armed render_head leads the playhead by laps).
+            // what the device handed out of the former coordinate system counts first (found-defects 946)
+            fold_consumed(&shared, &transport, *shared.fold.lock().unwrap());
             flight.push(crate::flight::Ev::Reset, transport.playhead_frames(), 0);
             store.reset_all();
             render_head = transport.playhead_frames();
@@ -3194,7 +3515,13 @@ fn audio_render_loop(ctx: RenderCtx) {
         last_effective_some = effective_some;
         // we advance the playhead by what the callback consumed (with the sign of the
         // direction; the wrap with loop works both ways — test 43)
-        let consumed = shared.consumed_frames.swap(0, Ordering::AcqRel);
+        let (consumed, before, after) = {
+            let mut fold = shared.fold.lock().unwrap();
+            *fold = (dir, effective_region);
+            let before = transport.playhead_frames();
+            let consumed = fold_consumed(&shared, &transport, *fold);
+            (consumed, before, transport.playhead_frames())
+        };
         // Play's first sound: the first frames a callback handed out after it (D5)
         let plays = shared.plays.load(Ordering::Acquire);
         if plays != plays_seen {
@@ -3209,9 +3536,6 @@ fn audio_render_loop(ctx: RenderCtx) {
             kt_time::trace::ev(kt_time::trace::Ev::Play).aux(kt_time::trace::play::FIRST_SOUND).b(us).emit();
         }
         if consumed > 0 {
-            let before = transport.playhead_frames();
-            transport.advance_frames_wrapped(consumed * dir, effective_region);
-            let after = transport.playhead_frames();
             // region wrap: the head jumped AGAINST the direction of play
             if (dir > 0 && after < before) || (dir < 0 && after > before) {
                 flight.push(crate::flight::Ev::Wrap, after, 0);
@@ -3237,7 +3561,9 @@ fn audio_render_loop(ctx: RenderCtx) {
             // sticking: playing, but the head stands still (defect 8.3 — “frames
             // are visible, no sound, playback freezes”).
             let rate = f32::from_bits(shared.playback_rate.load(Ordering::Acquire));
-            if let Some(idle) = stall.tick(now, transport.is_playing(), rate, head) {
+            // the device still opening is no stall: the head stands before the first frame by design (P1)
+            let waiting = shared.device_waiting.load(Ordering::Acquire);
+            if let Some(idle) = stall.tick(now, transport.is_playing() && !waiting, rate, head) {
                 flight.push(crate::flight::Ev::Stall, idle as i64, head);
             }
         }
@@ -3422,6 +3748,15 @@ fn audio_render_loop(ctx: RenderCtx) {
             // render_looped_with (the wrap does NOT bump the generation — FX live)
             let mut room = producer.slots();
             let mut pass_bursts = 0;
+            // the play's pressure (background-during-play D1): the ring below a third of its room once the sound runs,
+            // read here where the pass sees it; never in the callback (invariant 6)
+            let sounding = transport.is_playing() && !hold && shared.first_sound_us.load(Ordering::Acquire) != 0;
+            let cap = producer.buffer().capacity();
+            if sounding && cap.saturating_sub(room) < cap / 3 {
+                shared.pressure.raise(press_sign::RING);
+            }
+            shared.pressure.relax();
+            let pass_began = std::time::Instant::now();
             while !hold && room >= chunk.len() {
                 let stats = if dir < 0 {
                     kt_time::work::bump(kt_time::work::Work::AudioRender);
@@ -3500,11 +3835,28 @@ fn audio_render_loop(ctx: RenderCtx) {
                 pass_bursts += 1;
                 let held_ms = if whole_pass && pass_bursts <= RING_CAPACITY_FRAMES / AUDIO_BURST_FRAMES {
                     START_BURST_HOLD_MS.load(Ordering::Relaxed)
+                } else if !whole_pass {
+                    PASS_BURST_HOLD_MS.load(Ordering::Relaxed)
                 } else {
                     0
                 };
                 if held_ms > 0 {
                     std::thread::sleep(std::time::Duration::from_millis(held_ms));
+                }
+                // an audio pass taking more than 75 % of the time its bursts cover, judged at each burst: a render slower
+                // than the device never ends its pass (the device frees room as fast as it is filled), so a check at the
+                // pass's end would never come (the start's whole pass aside: it fills the ring before the first sound)
+                if sounding && !whole_pass {
+                    let covered = pass_bursts as f64 * AUDIO_BURST_FRAMES as f64 / AUDIO_SAMPLE_RATE as f64;
+                    // judged from the fourth burst (~85 ms covered): one slow burst for its own reason (a reverb's first
+                    // block after a seek, a chain rebuilt) is no play short of time (the review's S1 on 63926330)
+                    if pass_bursts >= SLOW_FROM_BURSTS && pass_began.elapsed().as_secs_f64() > 0.75 * covered {
+                        shared.pressure.raise(press_sign::SLOW);
+                    }
+                    // and the ring, at each burst too: a pass that never ends drains it without another pass's start
+                    if cap.saturating_sub(producer.slots()) < cap / 3 {
+                        shared.pressure.raise(press_sign::RING);
+                    }
                 }
                 if whole_pass {
                     start_pass.extend_from_slice(&chunk);
@@ -3979,7 +4331,7 @@ pub fn stream_far_frames(video: &VideoRenderer, t: Tick, q: Quality, region: Opt
 }
 
 /// The live preview's renderer: its stream stages paced to the player's cache (decode-request-storm).
-fn preview_video(p: &Project, facts: &crate::SourceFacts, cache: &Arc<BurstCache>) -> VideoRenderer {
+fn preview_video(p: &Project, facts: &crate::SourceFacts, cache: &Arc<BurstCache>, wand: &Arc<crate::wand_paths::WandPaths>) -> VideoRenderer {
     let mut vr = VideoRenderer::new_with_facts(p, facts);
     // the GPU rings bound what stands in front of the display by this project's frame (gpu-arbiter D3)
     kt_time::sched::set_frame_period_ns(vr.grid.frame_step().max(1) as u64 * 1_000_000_000 / kt_time::TICK_HZ as u64);
@@ -3987,6 +4339,7 @@ fn preview_video(p: &Project, facts: &crate::SourceFacts, cache: &Arc<BurstCache
     // the cap the memory ledger moves after this build (frames-cache-growth)
     vr.set_stream_cap(cache.video_cap_reader());
     vr.set_source_idents(cache.ident_reader());
+    vr.set_wand_paths(Some(wand.clone()));
     vr
 }
 
@@ -4083,7 +4436,7 @@ fn prefetch_loop(
         // playing, a stream stage short of history (the decoder fills it, nothing notifies) or a
         // state that just moved: a pass every 100 ms; else park until something notifies (it woke
         // every 100 ms on a pause before)
-        if transport.is_playing() || stream_pending || recheck_pending || !skipped {
+        if transport.is_playing() || stream_pending || recheck_pending || !skipped || shared.region_due.lock().unwrap().is_some() {
             {
             let d = std::time::Duration::from_millis(100);
             wake.due_for(&me, d);
@@ -4098,6 +4451,14 @@ fn prefetch_loop(
         seen = wake.seen();
         if stop.load(Ordering::Acquire) {
             return;
+        }
+        // a loop end that stood still long enough in the rendered sound: rendered again from the playhead, once
+        let settled = {
+            let mut due = shared.region_due.lock().unwrap();
+            if due.is_some_and(|d| std::time::Instant::now() >= d) { due.take() } else { None }
+        };
+        if settled.is_some() {
+            seek_where_it_stands(&shared, &transport, &workers, &wake);
         }
         tell_loop(&video_gpu, &builds, &loop_region, &mut loop_told);
         // playing: the producer looks for moments to compose ahead (render-ahead D2)
@@ -4953,5 +5314,55 @@ mod varispeed_tests {
         // REVERSE: decrease is the norm, increase is a rollback
         assert_eq!(super::preview_key_step(Some(9000), 6000, step, -1, false), (6000, 0, false));
         assert_eq!(super::preview_key_step(Some(9000), 12_000, step, -1, false), (9000, 0, true));
+    }
+}
+
+#[cfg(test)]
+mod forget_kept_tests {
+    use super::Player;
+    use kt_media::Quality;
+    use kt_model::{Project, ProjectSettings};
+    use kt_time::Tick;
+
+    /// t3674 (found-defects 1175, spec-engine's T2): a moment the display let go leaves the kept set when the key it was
+    /// let go under is the one kept, and stays when the moment was kept again under another key since; one that left
+    /// is not among the kept moments (so the prerender, which writes only those, does not offer it) until the display
+    /// keeps it again.
+    #[test]
+    fn t3674_a_forgotten_moment_leaves_the_kept_set_until_kept_again() {
+        let p = Project::new(ProjectSettings {
+            fps: 30,
+            width: 320,
+            height: 180,
+            sample_rate: 48000,
+            pitch_engine: Default::default(),
+            default_shape: Default::default(),
+            conform: Default::default(),
+            settings_explicit: false,
+        });
+        let (player, _ring) = Player::new(p, vec![]);
+        let parts = player.preview_parts();
+        let q = Quality { width: 320, height: 180 };
+        let (t, u) = (90_000, 93_000);
+        parts.note_kept(Tick(t), 11, q);
+        parts.note_kept(Tick(u), 21, q);
+        assert!(parts.kept_moments(q).contains(&t));
+        // let go under its own key: it leaves, and only it
+        let g = parts.shown_gen();
+        parts.forget_kept(t, 11);
+        assert!(!parts.kept_moments(q).contains(&t), "a moment let go under its key stayed kept");
+        assert!(parts.kept_moments(q).contains(&u), "forgetting one moment dropped another");
+        assert!(parts.shown_gen() > g, "the bars were not told the kept set changed");
+        // not offered again by itself: a second forget, or time, brings nothing back
+        parts.forget_kept(t, 11);
+        assert!(!parts.kept_moments(q).contains(&t));
+        // kept again by the display: back in the set
+        parts.note_kept(Tick(t), 12, q);
+        assert!(parts.kept_moments(q).contains(&t), "a moment kept again is not offered");
+        // a let-go that names the former key after the moment was kept again under a new one: it stays
+        let g = parts.shown_gen();
+        parts.forget_kept(t, 11);
+        assert!(parts.kept_moments(q).contains(&t), "a stale let-go dropped a moment kept again since");
+        assert_eq!(parts.shown_gen(), g, "a stale let-go moved the kept set");
     }
 }

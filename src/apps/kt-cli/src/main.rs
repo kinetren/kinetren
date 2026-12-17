@@ -1065,6 +1065,7 @@ fn export_log_line(l: &kt_engine::export::ExportLog) -> String {
             to.0 as f64 / 90_000.0
         ),
         ExportLog::Phase(ExportPhase::Video) => "phase: video".into(),
+        ExportLog::Phase(ExportPhase::Follow) => "phase: magic wand tracking its region".into(),
         ExportLog::Phase(ExportPhase::Audio) => "phase: audio".into(),
         ExportLog::Phase(ExportPhase::Finalize) | ExportLog::Finalizing => {
             "finalizing the file".into()
@@ -1122,6 +1123,7 @@ fn pause_scan(
     }
     let end = to.unwrap_or(kt_engine::export::project_range(project).0 as f64 / kt_time::TICK_HZ as f64);
     let (player, _ring) = kt_engine::Player::new(project.clone(), sources);
+    player.wand_follow().set_config(Some(wand_config(path)));
     let q = size.unwrap_or(kt_media::Quality {
         width: project.settings.width,
         height: project.settings.height,
@@ -1245,6 +1247,7 @@ fn preview_run(
         }
     }
     let (player, ring) = kt_engine::Player::new(project.clone(), sources);
+    player.wand_follow().set_config(Some(wand_config(path)));
     let q = size.unwrap_or(kt_media::Quality {
         width: project.settings.width,
         height: project.settings.height,
@@ -1666,6 +1669,27 @@ fn media_store(project: &str) -> Option<kt_media::index::MediaStore> {
 /// `--cache-dir DIR` of this run.
 static CACHE_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
 
+/// The wand's follow as the editor sets it (wand-follow D4's walk): its own sources through the project's index, its
+/// paths kept in the project's cache folder. A following seed is laid and read as in the editor, so a file the CLI
+/// writes equals the app's (invariant 7). The paths of a loaded project are resolved already.
+fn wand_config(project_path: &str) -> kt_engine::wand_follow::Config {
+    let path = project_path.to_string();
+    kt_engine::wand_follow::Config {
+        open: std::sync::Arc::new(move |p| {
+            let mut db = media_store(&path);
+            kt_media::factory::open_source(p, db.as_mut(), kt_media::factory::Purpose::Facts).ok()
+        }),
+        root: Some(cache_dir(project_path)),
+    }
+}
+
+/// A follow of its own for an export (no player): it lays what the range lacks before the first frame.
+fn wand_follow(project_path: &str) -> std::sync::Arc<kt_engine::wand_follow::WandFollow> {
+    let w = std::sync::Arc::new(kt_engine::wand_follow::WandFollow::default());
+    w.set_config(Some(wand_config(project_path)));
+    w
+}
+
 fn cache_dir(project: &str) -> std::path::PathBuf {
     CACHE_DIR.get().cloned().unwrap_or_else(|| kt_media::cache_folder::beside(std::path::Path::new(project)))
 }
@@ -1978,7 +2002,7 @@ fn run(args: &[String]) -> i32 {
                     if let Some(src) = f.source_mut(id) {
                         let d = src.info().duration;
                         if d.0 > 0 {
-                            if let Some(m) = project.media.iter_mut().find(|m| m.id == id) {
+                            if let Some(m) = project.file_mut(id) {
                                 m.duration = Some(d);
                             }
                         }
@@ -1991,7 +2015,7 @@ fn run(args: &[String]) -> i32 {
             if !colours.is_empty() {
                 println!("-- colour --");
                 for (id, said) in &colours {
-                    let path = project.media.iter().find(|m| m.id == *id).map_or("", |m| m.path.as_str());
+                    let path = project.file(*id).map_or("", |m| m.path.as_str());
                     println!("  {}: {said}", path.rsplit('/').next().unwrap_or(path));
                 }
             }
@@ -2237,7 +2261,7 @@ fn run(args: &[String]) -> i32 {
                     return 1;
                 }
             };
-            let backends = kt_engine::ExportBackends { video_gpu, ..Default::default() };
+            let backends = kt_engine::ExportBackends { video_gpu, wand: Some(wand_follow(input)), ..Default::default() };
             let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             let target = kt_media::Quality { width: size.0, height: size.1 };
             let still = match kt_engine::still::render_still(&project, sources, target, kt_time::Tick::from_secs_f64(at), &backends, &cancel) {
@@ -2264,7 +2288,7 @@ fn run(args: &[String]) -> i32 {
         Some("export") => {
             let (Some(input), Some(output)) = (args.get(1), args.get(2)) else {
                 eprintln!(
-                    "usage: kt-cli export <in.ktren> <out.mp4|.mov|.mkv|.webm> [encoder] [--time] [--serial] [--encoder-threads N] [--range FROM_S TO_S]\n\
+                    "usage: kt-cli export <in.ktren> <out.mp4|.mov|.mkv|.webm> [encoder] [--time] [--serial] [--cached] [--encoder-threads N] [--range FROM_S TO_S]\n\
                      \x20      [--container C] [--video V] [--rate R] [--quality Q] [--bitrate B] [--audio A] [--size WxH] [--fps N]\n\
                      \x20      [--set key=value]…   keys: {}",
                     kt_engine::export_settings::KEYS.join(", ")
@@ -2275,6 +2299,8 @@ fn run(args: &[String]) -> i32 {
             // --serial: the former one-thread export, the "before" of every such measurement
             let time = args.iter().any(|a| a == "--time");
             let serial = args.iter().any(|a| a == "--serial");
+            // --cached: a cached render (cached-final-render D4): GOPs where the edit's shape changes, the index in its SEIs
+            let cached = args.iter().any(|a| a == "--cached");
             // the same encoder threads on both sides of a comparison (export-pipeline-determinism D5)
             let encoder_threads = args
                 .iter()
@@ -2336,6 +2362,7 @@ fn run(args: &[String]) -> i32 {
             let opts = kt_engine::ExportOptions {
                 force_encoder: encoder,
                 serial,
+                cached,
                 encoder_threads,
                 profile: profile.clone(),
                 tight: kt_gpu::memory::tight(free, project.settings.width, project.settings.height),
@@ -2388,7 +2415,7 @@ fn run(args: &[String]) -> i32 {
                 output,
                 range,
                 &opts,
-                &kt_engine::ExportBackends { video_gpu, video_gpu_more: engines, ..Default::default() },
+                &kt_engine::ExportBackends { video_gpu, video_gpu_more: engines, wand: Some(wand_follow(input)), ..Default::default() },
                 &std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
                 &std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
                 // the log facts, in English, on stderr (render-window-v1-parity, D1)
@@ -2567,6 +2594,12 @@ fn open_render_sources<R>(free: Option<u64>, w: u32, h: u32, open: impl FnOnce()
     };
     kt_ffmpeg::with_decode_settings(settings, open)
 }
+
+// a test that reads what the process has one of (the trace, the ledger) runs in a process of its own; at the test end, as
+// every `#[cfg(test)]` item: the source guards read a file up to its first one (t3613)
+#[cfg(test)]
+#[path = "../../kt-app/src/alone.rs"]
+mod alone;
 
 #[cfg(test)]
 mod export_tests {

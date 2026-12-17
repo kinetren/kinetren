@@ -36,3 +36,42 @@
 - [x] 4.2 The render preset's normalization (`normalize=off|project|<LUFS>/<dBTP>`, the window's Normalize row, kt-cli), measured
       before the export with its own bar, its report line (D8); t4505, t4508
 - [x] 4.3 Guide (`docs/guide/export.md` Loudness) and What's new
+
+## 5. The revision of 2026-12-09: computed levels and the person's corrections (kkt-26.12.09 K4)
+
+> DESIGN (spec-features, 2026-12-09, orch `0f1ea4a5`). Read design D10–D17 and the deltas' new requirements (audio-render,
+> ui-reach, project-format). Tests t4540–t4550. By the owner's K4, t4502 and t4503/t4503b/t4503c are retired: their
+> assertions ("a hand edit drops the mark", "Clear match restores the gain before", "a track's stem matched to its target")
+> are the behaviour he refused. Their places are t4540, t4542, t4545 and t4547b.
+
+- [ ] 5.1 kt-model: `Level`/`LevelTarget`/`Computed`, `Project.levels` and `Sequence.levels` (swapped by `swap_reel`),
+      `SetLevels`, `Project.auto_level`, the door (only while on: `resolve_reel` adds `add_event_gain(gain_db, computed.db)` held at +6.02 dB;
+      `Project::track_gain`), `reconcile_levels` at every root and reel, `ProgramStage.trim_db`. `SetGain` and
+      `SetTrackProps` no longer touch the list. Remove `matched`, `MatchMark` (`SetMatchMarks` went with 5.4a). Format by content (D16);
+      t4540, t4545
+      (spec-features' A3 on K5, before the branch: a mark — `loud.track.{i}.mark`, the event chip — has no hover and
+      nothing to act on since Clear match went; if 5.1 slips past a master merge, it gets its hover by rule 10)
+- [ ] 5.2 kt-engine: the audio builder and the probe read `track_gain`; `program::level` (events, where an equal sound is
+      measured once, short ones with their like; staged tracks' compensation; reels bottom-up; the program stage last;
+      only what is missing or stale); the switch's job and its undo (t4550); `clip_sound`/`track_sound` with the person's part at 0; the stage plays computed +
+      trim. `match_clips` and `match_tracks` become its parts; t4541–t4544, t4546
+- [ ] 5.3 kt-otio: two `KT_FIXES` rows (marks → computed parts, the stage's total → trim), the reader's refusal of the old
+      keys naming the import item; the export's heard gain and `metadata["kt"]["levels"]`; t4547, t4547b. Rewrite the
+      "What OTIO export loses" row
+- [ ] 5.4 kt-app: the "Auto-level loudness" switch (panel top, Edit menu; on = one undo step with its job's levels) and
+      "Level again" (panel, event and track menus; greyed with its reason while off), the panel's count, the track rows' aim and
+      stage part, the program row's computed gain and trim; the level line's tick, the chip with the correction, the hover;
+      "Remove my correction", "Leveled by the program"; remove the "Match loudness…" window, the track row's Match and
+      "Clear match"; five catalogs; t4548, t4549, the t4508 path as rewritten; live `loudness_levels` with a screenshot per
+      step
+- [x] 5.4a (the owner's K5, kkt-26.12.09 line 18 "Убрать старое", index row K5) the removal half of 5.4, ahead of the
+      switch: the "Match loudness…" window (events and the track header's menu), the track row's "Match…", "Clear match"
+      (the panel, the event and track menus) and the panel's selection section go, with their catalog keys ×5, the
+      remembered pick (`match_pick`), the windows-registry row and the live steps (`loudness_meter`, `render_norms`);
+      t4502, t4503, t4503b, t4503c are retired by K5; t3922 and t4508 lose their window parts (their program, play and
+      render parts stand); the main specs' requirements that offered the window are MODIFIED in the ui-reach and
+      audio-render deltas. `SetMatchMarks` goes too: nothing creates it any more (t252). The model's marks
+      (`matched`, `MatchMark`, the event chip: what a file carries) stay for 5.1, the engine's `match_clips`/`match_tracks`
+      for 5.2
+- [ ] 5.5 Guide (`docs/guide/export.md` Loudness: the two parts, "not a leveler") and a What's new line in human words. Line 14 answered the
+      open question: nothing levels by itself; an explicit switch turns auto-level on.

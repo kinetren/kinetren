@@ -11,6 +11,7 @@ UI invariants earned through the rounds 4–5 (details and test numbers — item
 ## Redraw and frame cost (items 38–40, 53, 57)
 
 - **At rest no frame is asked for at all** (idle-cpu; the tick of 4 Hz is gone). A background thread that has something to show calls `wake::now()` or, for a stream of small results, `wake::soon()`; a state on a clock adds its moment to `KtApp::rest_wake`. New code that polls a result inside the frame with neither of these shows it only when the mouse moves. The Diagnostics window alone samples on a clock, twice a second.
+- **While something moves, the cadence is a ceiling** (found-defects 1177). A frame's own "draw again" (an ease, a texture just filled) is `wake::repaint(ctx)` and a detached window's ask for the main one `wake::repaint_root(ctx)`, not `ctx.request_repaint()`: both land on the next frame of the play's 16 ms cadence instead of starting one. On a screen with no vsync an immediate ask is a whole frame more; one per composed picture drew ~460 frames a second. The live dump's `ui_causes` names who asked each frame. **A short delayed repaint goes through `wake::after`**: egui takes its predicted frame time (1/60 s) off every `request_repaint_after`, so a 16 ms ask is a frame at once and a cadence built on it runs back to back (~460 frames a second, found-defects 1177). **egui's own asks are held to the same cadence** by the vendored eframe's `pace` floor, which `wake::pace` and `wake::frame_began` set every frame (found-defects 1028: a floating scroll bar's fade asked ~40 frames back to back while playing); a cadence red in a live scenario names the worst second's askers (`ui_play_worst`). The floor is the ceiling for every frame while playing, `wake::paced` places our own asks on the same moment: a change of the period or of the frame's start goes into both (`wake::paced_at` and `eframe::pace::due`; t4632, t3670, t3684).
 - **The work counters are the verdict, not percent** (`kt_time::work`, read by the load watch and the live scenario `idle`). This machine rasterizes in software: most of the UI thread's frame goes to the driver's queue submit, which a card does not have. A new kind of work gets a `Work` row. `wake::news()` answers 0 under `cfg!(test)`: the harness's apps share a process.
 - **A hover frame does not lay the events out** (`EventPaint`). Frames with only pointer motion replay the events as meshes until the set of rectangles under the pointer changes; any other frame drops them, so its stamp has to name only what changes between two hover frames: a wake, the cache's epoch, the revision, the view.
 - **A frame costs what is visible, not the project** (ui-frame-cost, t1912–t1914, live `ui_frame`). A drawing path never calls `model.document()` (a copy of the whole project): it reads `model.doc()`, or `model.doc_arc()` when it keeps it across its own `&mut` drawing. A per-event question goes to the per-state index (`KtApp::tl_facts()` → `EventIndex`: `hits(t0, t1)`, `in_draw_order`, `by_id`, `tails`), never to a walk of `clips`; a per-media one to `media_uses()`/`bin_list`. The bin draws only the cards its scroll shows. `frame_cost` measures each stage on the UI thread's own clock (Diagnostics "UI frame", the journal's LOAD record, `<dump>.load.json` `frame`): read it before and after a change to a draw path.
@@ -18,11 +19,13 @@ UI invariants earned through the rounds 4–5 (details and test numbers — item
   `src/vendor/eframe/KINETREN.md`): llvmpipe painted the whole window on every pointer move and on the empty frames
   after it, ~400 % of a core for a hover over a static place; now ~30 %. An empty frame within
   `eframe::still_frame::AFTER_MOVE` of a move belongs to it — the timeline's `EventPaint` uses the same window. A look that follows the pointer (a hover tint, a jump
-  zone's gradient, a hint) still paints, since its frame differs. **A texture this program draws into itself**
-  (`register_native_texture`: the preview's display and glow) calls `eframe::still_frame::touch()` whenever it holds a
-  new picture or is registered again (`PreviewDisplay::sync`), or a pointer move over the preview during playback would
-  leave the old frame on screen; a new such texture does the same, and only in the ROOT viewport (one flag for the
-  process; a deferred viewport needs its own). t4391 walks the timeline, the status bar, the preview, the bin and the
+  zone's gradient, a hint) still paints, since its frame differs. **A painted frame costs its damage** (partial-repaint):
+  the vendored eframe draws only the shapes that differ from the last painted frame into a kept texture of the window's
+  size (one per painted viewport) and presents it whole. **A texture this program draws into itself**
+  (`register_native_texture`: the preview's display and glow) calls `eframe::still_frame::touch_texture(id)` with its
+  id whenever its pixels change or it is registered again (`PreviewDisplay::sync`, a composite taken), or the kept
+  window keeps the old picture there; a new such texture does the same. Plain `touch()` repaints every viewport in
+  full. The clear colour stays opaque (`App::clear_color`): the partial path needs it. t4391 walks the timeline, the status bar, the preview, the bin and the
   effect graph on the frames' own clock. What still paints under a hover is legitimate change, each frame a whole window
   on llvmpipe (found-defects 847, open: painting only the changed part).
 - **A look (or a key) that answers the pointer asks by LAYER** (`ui.rect_contains_pointer`, `ctx.layer_id_at`), never by
@@ -380,7 +383,7 @@ An item of the checklist without the mark "closed by test N" is a request for a 
 7. **The text fits.** *(closed by t255; the truncation helper is one for all places — `widgets::elided_name`.)* A long name does not stick out of its zone and does not overlap someone else's: measure `layout_no_wrap` + `galley.size()` and decide (truncate with an ellipsis / a label with a backing / wrap), rather than hope for "usually short".
 8. **The widget is fitted into the program, not "put in".** A standard `TextEdit`/`Slider`/`ComboBox` in the middle of a branded toolbar is sloppy work — the input is drawn in the same rectangle and with the same font as the value it replaces. The user's wording: "you must not just slap an input field in there".
 9. **Nothing superfluous appeared.** No checkboxes "out of place" (modes — as icons, as in file managers), no obvious labels ("zoom:", "FPS:"), no textual duplication of what is visible through the highlight of a button.
-10. **The hint is exactly one and in one place** (item 14 of R.8): the bottom right of the status bar through `KtApp::hint()`, the priority hover → mode → message → the standby line. There are no pop-up popups or instruction overlays in the program.
+10. **The hint is exactly one and in one place** (item 14 of R.8): the bottom right of the status bar through `KtApp::hint()`, the priority hover → mode → message → the standby line. There are no pop-up popups or instruction overlays in the program. A greyed control's hint is the one that says why it is greyed: egui never reports a disabled widget `hovered()`, so `app::hint_into` asks `contains_pointer()` for one (found-defects 1034, t4625); a new hint path for a control that can be disabled goes through it.
 11. **Non-printable characters are checked against the font** — see the separate section below. A square placeholder for the user = you did not check.
 12. **Background work does not get in the way.** Autosave / re-ordering of thumbnails / invalidation of caches are not done during a gesture or playback and do not jerk the interface more often than a human needs.
 13. **DO NOT WASTE SPACE (the requirement of item 4 of R.12).** Before creating a new strip, row or column, you must check whether this can be placed in an ALREADY occupied spot: on the same row in a different color, in a gap of a line, over the background, to the right of existing text, in a field that is already empty. A strip across the whole width of the screen for the sake of a caption that appears rarely is a defect, even if "it is neater that way". The references: the name of a marker is written on the time caption row (not in its own strip — item 3 of R.12), the name of a bin group — in a gap of the top frame line, the long name of a track — as a label over the start of the track. The user's screen is more valuable than your convenience in layout.
@@ -1244,6 +1247,12 @@ Where to look in the code: `track_window.rs` (the ducking section), `pubparam.rs
   holding the menu a right click over an event opened nothing (found by t1276).
 - `font_tests::sources()` cuts every file at its FIRST `#[cfg(test)]`: UI code appended after a test
   module is invisible to t100/t125 (the menu body was, and t125 called its keys unused).
+- **A following wand seed stands on its path** (wand-follow D5): `mask_controls` puts each following seed of the
+  owner's wands at the path's sample of the frame on screen (`KtApp::wand_paths_of`, asked once per model revision and
+  store generation), so the handle, the contour (the contour memo is keyed by the plan's seed positions) and a drag's
+  start agree with the picture; `write_mask_gesture` puts every seed the gesture did not move back on its keys
+  first. A new gesture on a wand goes through it, or every seed is keyed at the frame. The row reads
+  `WandFollow::mask_state` and `progress`; it opens no source. t4625.
 
 ## The effect chain is a node editor (fx-graph v1b)
 

@@ -391,6 +391,7 @@ fn t3253_a_standing_frame_names_what_it_waited_for() {
 /// `trace memory` prints both sizings and the stream tenant's last cap.
 #[test]
 fn t2300_the_ledger_is_in_the_trace_and_the_query_reads_it() {
+    crate::alone::own_process!();
     use kt_time::mem::{Ledger, Tenant};
     const MB: u64 = 1 << 20;
     let l: &'static Ledger = Box::leak(Box::new(Ledger::new()));

@@ -194,8 +194,10 @@ pub fn draw(
 
     // --- gestures ---------------------------------------------------------
     // the primary button's: a middle drag moves no point (canvas-view D7)
+    // the point under the PRESS, not under the pointer when egui calls it a drag (past its threshold; the crossover's
+    // band view missed its line by it, fx-graph-outputs 4.1)
     if resp.drag_started_by(egui::PointerButton::Primary)
-        && let Some(pos) = resp.interact_pointer_pos()
+        && let Some(pos) = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos())
         && let Some(i) = (0..3).find(|i| pos.distance(centers[*i]) <= 9.0)
     {
         ui.ctx().memory_mut(|m| m.data.insert_temp(id, i));
@@ -282,12 +284,12 @@ fn shown(f: &FxInstance, bind: &Option<&mut crate::widgets::CurveBind<'_>>, name
     }
 }
 
-fn fmt_hz(hz: f64) -> String {
+pub(crate) fn fmt_hz(hz: f64) -> String {
     if hz >= 1000.0 { format!("{:.2}k Hz", hz / 1000.0) } else { format!("{hz:.0} Hz") }
 }
 
-/// Write the value to the same place the numeric field would write it.
-fn write(
+/// Write the value to the same place the numeric field would write it (the crossover's band view writes through it too).
+pub(crate) fn write(
     f: &mut FxInstance,
     bind: &mut Option<&mut crate::widgets::CurveBind<'_>>,
     name: &str,

@@ -63,6 +63,7 @@ pub(crate) fn ask(want: Want, tid: Option<i64>) -> Got {
     let tid = tid.unwrap_or_else(crate::current_tid);
     match want {
         Want::Background => background(tid),
+        Want::Pool => pool(tid),
         Want::Render => raise(tid),
         Want::Device => realtime(tid),
     }
@@ -83,6 +84,22 @@ fn background(tid: i64) -> Got {
         Ok(v) if v == to => Got::Granted { by: "setpriority", level: v },
         Ok(v) => Got::Refused(format!("asked nice {to}, the system has {v}")),
         Err(e) => Got::Refused(e),
+    }
+}
+
+/// The lowered pool's worker (background-during-play D2): lowered as `Background`, then the idle I/O class
+/// (`ioprio_set`, IOPRIO_CLASS_IDLE): its reads wait while anything else reads. Any thread may give up its I/O priority.
+fn pool(tid: i64) -> Got {
+    let got = background(tid);
+    const IOPRIO_WHO_PROCESS: libc::c_long = 1;
+    const IOPRIO_CLASS_IDLE: libc::c_long = 3;
+    const IOPRIO_CLASS_SHIFT: libc::c_long = 13;
+    // SAFETY: a system call on a thread of this process, no memory passed
+    let io = unsafe { libc::syscall(libc::SYS_ioprio_set, IOPRIO_WHO_PROCESS, tid as libc::c_long, IOPRIO_CLASS_IDLE << IOPRIO_CLASS_SHIFT) };
+    match (got, io) {
+        (Got::Granted { by: _, level }, 0) => Got::Granted { by: "setpriority+ioprio", level },
+        (Got::Granted { .. }, _) => Got::Refused(format!("lowered, but the idle I/O class refused: {}", errno())),
+        (other, _) => other,
     }
 }
 

@@ -177,7 +177,8 @@ impl CanvasView {
     pub fn fit_of(viewport: egui::Rect, content: DRect, opts: &CanvasOpts) -> (D2, D2) {
         let room_w = (viewport.width() - 2.0 * opts.pad).max(1.0) as f64;
         let room_h = (viewport.height() - 2.0 * opts.pad).max(1.0) as f64;
-        let top = opts.zoom.1.min(opts.fit_max);
+        // never a clamp over crossed bounds: `CanvasOpts` comes from several callers (found-defects 940's walk)
+        let top = opts.zoom.1.min(opts.fit_max).max(opts.zoom.0);
         let zx = (room_w / content.width().max(1e-9)).clamp(opts.zoom.0, top);
         let z = match opts.axes {
             Axes::Both => {
@@ -226,7 +227,7 @@ impl CanvasView {
         // the canvas point under the anchor as the view is SHOWN now
         let c = D2::new(self.pan.x + at.x / self.zoom.x, self.pan.y + at.y / self.zoom.y);
         let base = self.to.map_or(self.zoom, |e| e.zoom);
-        let zx = (base.x * factor).clamp(opts.zoom.0, opts.zoom.1);
+        let zx = (base.x * factor).clamp(opts.zoom.0, opts.zoom.1.max(opts.zoom.0));
         let z = match opts.axes {
             Axes::Both => D2::new(zx, zx),
             Axes::X => D2::new(zx, self.zoom.y),
@@ -386,7 +387,7 @@ impl CanvasView {
         }
         let dt = ctx.input(|i| i.stable_dt) as f64;
         if self.advance(dt, viewport) {
-            ctx.request_repaint();
+            crate::wake::repaint(&ctx);
         }
         (self.xf(viewport), resp)
     }

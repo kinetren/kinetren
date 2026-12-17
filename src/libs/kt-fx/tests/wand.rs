@@ -36,7 +36,7 @@ fn picture(id: u64) -> WandPicture {
 
 fn shape(seeds: &[(u32, f64, f64, bool)], range: bool, fill: bool) -> MaskShape {
     MaskShape::Wand {
-        seeds: seeds.iter().map(|&(id, x, y, sub)| Seed { id, x: x / W as f64, y: y / H as f64, sub }).collect(),
+        seeds: seeds.iter().map(|&(id, x, y, sub)| Seed { id, x: x / W as f64, y: y / H as f64, sub, follow: true }).collect(),
         tol: 12.0,
         range,
         space: WandSpace::Rgb,

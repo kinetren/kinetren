@@ -583,6 +583,9 @@ pub mod play {
     /// render's start (ticks), `b` the frames run through the stages and discarded, `c` µs it took.
     /// Written by the render thread and an offline render, never the callback.
     pub const STAGE_PREROLL: u32 = 19;
+    /// The play's pressure went up (background-during-play D1): `a` the sign (0 the ring, 1 a skipped frame, 2 a slow
+    /// pass). Its fall is not written: it follows a second after the last sign.
+    pub const PRESSED: u32 = 20;
 }
 
 /// `MixChunk.aux`.
@@ -642,6 +645,8 @@ pub mod job {
     /// The disk prerender's composite of a moment at rest (render-cache-disk D4): `a` the moment's
     /// tick, `b` its device ns, `c` 1 written, 0 light (not written), 2 abandoned.
     pub const PRERENDER: u32 = 14;
+    /// A cached render's GOP plan (cached-final-render D4): `a` the frames it named.
+    pub const CACHED_PLAN: u32 = 15;
 }
 
 /// `DecodeOpen.aux` (device-decode-sources D7).
@@ -765,6 +770,7 @@ pub mod cache_folder {
             2 => "copies",
             3 => "reels",
             4 => "media",
+            5 => "paths",
             _ => "?",
         }
     }
@@ -1406,6 +1412,13 @@ pub fn uninstall() {
 
 /// How long [`flush`] waits at most: a panic hook must not hold a dying process longer.
 pub const FLUSH_LIMIT: Duration = Duration::from_secs(2);
+
+/// How many records are taken and not yet written: the writer is a lowered thread, and on a loaded machine it writes
+/// earlier records seconds later (found-defects 1172: the live `idle` read their late write as recording at rest).
+pub fn unwritten() -> u64 {
+    let texts = TEXTS_PUSHED.load(Ordering::Acquire).saturating_sub(TEXTS_DONE.load(Ordering::Acquire));
+    HEAD.load(Ordering::Acquire).saturating_sub(DRAINED.load(Ordering::Acquire)) + texts
+}
 
 /// Wait until everything recorded so far is in the file (a panic hook, a close), at most
 /// [`FLUSH_LIMIT`]. `false` — the writer stands (a busy disk) and the tail is not there yet.

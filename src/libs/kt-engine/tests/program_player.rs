@@ -10,6 +10,10 @@ use kt_time::{AUDIO_CHANNELS, Tick};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+/// t4202 counts audio renders process-wide (`kt_time::work`): every test here builds a player and renders, so each holds
+/// this, or a sibling's bursts land in its count (red beside them, green alone: found-defects 1035).
+static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 const CH: usize = AUDIO_CHANNELS;
 const SEC: i64 = 48_000;
 /// The device's callback (PipeWire's quantum).
@@ -85,6 +89,8 @@ fn device(
         let have = cache.coverage(kt_cache::SourceId(1), kt_cache::BurstKind::Audio, at..to);
         have.iter().map(|r| r.end - r.start).sum::<i64>() == to - at
     };
+    // it drains flushes itself: a start writes nothing while one is pending (found-defects 946)
+    shared.drains_flush.store(true, Ordering::Release);
     std::thread::spawn(move || {
         let mut heard = Vec::new();
         while !stop.load(Ordering::Acquire) {
@@ -137,6 +143,7 @@ fn hear_to(player: &Player, ring: rtrb::Consumer<f32>, from: i64, n: usize, end:
 /// limiter acts; a stage under its ceiling gives the play without one, sample for sample.
 #[test]
 fn t3919b_the_play_and_the_export_are_one_sound() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let from = SEC + 696;
     let n = 2 * SEC as usize;
     let range = Some((Tick::from_audio_frames(from), Tick::from_audio_frames(from + n as i64)));
@@ -169,6 +176,7 @@ fn t3919b_the_play_and_the_export_are_one_sound() {
 /// above the material's own, and the loop goes on.
 #[test]
 fn t4202_a_gain_change_keeps_the_kept_mix() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let p = project(Some(ProgramStage { gain_db: -9.0, measured: None }));
     let (player, ring) = Player::new(p.clone(), vec![(MediaId(1), source())]);
     let (listen, stop) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
@@ -223,6 +231,7 @@ fn t4202_a_gain_change_keeps_the_kept_mix() {
 /// rest, and Reset clears it.
 #[test]
 fn t4500_the_live_meter_equals_the_pass() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     use kt_fx::audio::loudness::LoudnessMeter;
     let p = project(Some(ProgramStage { gain_db: 9.0, measured: None }));
     let end = kt_engine::export::project_range(&p).to_audio_frames();
@@ -269,6 +278,7 @@ fn t4500_the_live_meter_equals_the_pass() {
 /// started late, one whose sound changed and one that starved are each refused with their reason.
 #[test]
 fn t4501_a_clean_play_is_a_measurement() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     use kt_engine::program::{PlayRefusal, play_measurement, stage_from};
     let p = project(None);
     let end = kt_engine::export::project_range(&p).to_audio_frames();

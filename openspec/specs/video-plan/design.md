@@ -407,6 +407,36 @@ export devices, the compute host's device and pipes (row 64), every device's `ca
   `engine-build`, `offline-engine`, the shadow), the compute host's `open_device` and `prepare`
   (`compute-warm`); the frame paths are synchronous and stay as D6 left them. t2129 reproduces it: 1 of
   3 child exits died by SIGSEGV with the hook off, 9 of 9 clean with it.
+- **On a CPU adapter every LLVM use of the process passes one gate** (found-defects 1187, change `llvm-gate-1187`):
+  in the FFmpeg 9 container (Ubuntu 22.04: Mesa 23.2, libLLVM-15) the warm worker faulted twice inside LLVM's code
+  generation (`ilist<MachineInstr>::addNodeToList`; a jump onto its own stack), mid-test and during the exit's
+  wait, while other threads of the process compiled, drew or dropped devices of the same adapter: every
+  lavapipe device shares one screen and one LLVM, and a known LLVM codegen crash of that Mesa under llvmpipe
+  is gone with Mesa 24 / LLVM 18 (Launchpad 2072335). Our design made the concurrency: a shadow device
+  opened, compiled for and destroyed on every run of the worker, in-frame compiles of the settled form,
+  engines built on threads, an export's device per frame worker. `llvm_gate`: a re-entrant process gate
+  on a CPU adapter, passed by every pipeline creation (`render_pipe` — the engine's set, a run shape's, a
+  geometry shape's —, the compute host's `pipe` and `compile`, the held planes', the surface's planes'),
+  `Compiled::compile`, the warm draws and the drop of a `Compiled` and of an engine's frame state. A card has
+  none. Its holder never waits for a frame (the worker waits for the frames, then passes), takes no lock a frame
+  holds (`inner`, `runs`, `shapes`, a compute slot, `KEPT`, the gl gate — always taken before it) and reads no
+  file: the disk tier's read is before the pass. Not gated, and named so the walk keeps them: a frame's first
+  draw of a pipeline (the driver's variant compile on the queue thread — a gate around every frame was rejected,
+  an export's devices per frame worker exist to compose in parallel on llvmpipe), the interface's own pipeline
+  (made before any engine of ours), a device dropped with no pipeline of ours on it. **The shadow lives as long
+  as its `Compiled`** (D2b's per-run shadow was one of the concurrent users) **and moves no run form**
+  (`cache_only`): kept, it compiles a shape at once while the frame that asked it still composes on the watched
+  device, and its `forms_moved` left that frame out of the memo — t2515 red 3 of 3 on lavapipe until the shadow's
+  compile stopped moving the revision and t2515 asks its pair again while a shape compiles. `KT_LLVM_GATE=0`,
+  `KT_GPU_SHADOW=0` and `KT_GPU_SHADOW=run` (the shadow per run, as before) are measurement switches for the
+  container's stands, never settings. **With the gate merged the full job faulted twice** (t663 and t3444, after
+  `test result: ok`, in the exit's wait, the thread `pipeline-warm` at one instruction of libLLVM-15): the gate did
+  not cure 1187 — a frame's first draw of a pipeline is not under it by design, and the tests' frames drew on the
+  same engine. Without the shadow the full job faulted too (t2151: two devices in one process) — the shadow is one user of LLVM
+  among others. The FFmpeg 9 test image stands where no such fault was seen (Ubuntu 24.04 — its Dockerfile is `37901d32`'s; the
+  first job on it green, 1013 of 1013) — row 1187 says what: what is left without a witness, the cure and the gate's
+  removal decided with it. The walk and the lock order: the
+  change's design. t4551, t4552, t2515.
 
 ## A kept moment is reached without the work that made it (structured-telemetry, archived 2026-11-09)
 
@@ -805,6 +835,23 @@ exception to "the program at rest costs nothing". Full record: `openspec/changes
   of the player, not a lane: the quiet is a deadline, and a lane has no clock. The frame shown at an
   opening is measured too, so opening a heavy project prerenders its slow run around the playhead.
 - **D5 — the export never reads it** (invariant 11; row 773 holds the open question).
+- **D6 — a segment that goes takes its open reader with it** (found-defects 1194). Windows removes no file
+  whose handle the process still holds, and the reader thread keeps up to four readers open by path: a
+  segment removed while its reader stayed open left its file behind, and the test that removes a
+  truncated segment found it still there. Two things were wrong. The reader thread pushed back a reader
+  whose frame had failed — it keeps the same handle and serves nothing; it is dropped now, before the miss
+  is answered. And a removal never asked the thread: the store now sends it a `Forget` for the path. The
+  form that waits — the thread drops the reader and answers — stands before `drop_segment` or `make_room`
+  removes the files. The form that hands over stands in the lookups: `sync` forgets what the cache folder
+  dropped and hands each segment over with its two paths, and the thread lets the reader go and finishes
+  the removal at its turn. Walked, every removal of a segment's files: a failed read (`get`), a frame of
+  another salt (`find`), the making of room, a segment the cache folder drops itself — its cycle out of
+  room, Delete — whose removal the folder does without asking the store. Not members: a segment `commit`
+  drops unfinished or for want of room (no reader was ever made for it) and what `open` removes before
+  the thread exists. Walked with its thread too (win-gpu-export-reds D5): `sync` runs on the displayed
+  frame's thread (`may_hold`), on the interface's and on the render-cache thread's, so it waits for no
+  reader and touches no file; until the thread's turn the reader stays among the four, and on Windows its
+  files stay too.
 - **Measured** (release, llvmpipe, a one-second VHS Tape + Camera ISP loop): without the tier no lap was
   whole in 20 s (V-fps 5.6, 9.5 cores); the restart over the store showed every lap whole from lap 0
   (V-fps 25.0, 0 incomplete, 0.2 cores). The `idle` live scenario on the heavy project rests at 1 % of a
@@ -879,3 +926,39 @@ The peak falls by less than the frames: it is reached while the loop is still co
 key moved every lap only with them left out. 1920×1080 linear 20–80 s: nothing is held there and nothing changed —
 7852 and 7855 MB of frames, 0 V-fps on this machine in both. The time of an edit to the first complete picture was not
 measured as a pair (no tool does it on both builds); t4113 holds the order and the decode counts.
+
+## Nothing is asked where nothing can compose (win-ui-reds, found-defects 1188; 2026-12-15)
+
+- **What a person saw.** Without a usable video device, or after the GPU was lost, the preview's place said "Loading"
+  for ever, and after every change the program asked the frame again and again (the retries: 250 ms doubling to 8 s,
+  back to 250 ms whenever the cache moved). Six idle tests were red in stage 28's Windows job under wine; the host
+  reproduces it with the Vulkan devices hidden (`VK_DRIVER_FILES=/nonexistent/vk.json
+  VK_ICD_FILENAMES=/nonexistent/vk.json WGPU_BACKEND=vulkan`).
+- **The mechanism.** The compose thread answers every ask with no picture when no executor stands
+  (`compose_queue.rs`: `answer.unwrap_or((parts.quality(), false))`), and `draw_preview` read each answer as a
+  frame still loading: the key incomplete, `incomplete_since` set, the scrim after 180 ms, `rest_wake` asking for
+  the scrim's moment and the next retry.
+- **Three states of the device, one place.** On its way (`KtApp::gpu_building`: the engine-build thread runs):
+  asked as ever, and Loading is the truth. Ready (`Player::video_executor_ready`: an executor stands and is not
+  poisoned): as ever. None for good, or lost: nothing is asked and nothing is waited for — no scrim, no clock, no
+  retries; the Performance line ("FX: no device", "FX: GPU lost: …") and the notice say why. The device's epoch in
+  the key (found-defects 990) asks the frame anew when an executor stands.
+- **Why the state on its way asks.** `compose_at` submits the frame's decodes before it looks for an executor, so
+  they are decoded by the time the device stands. The first cut of the fix asked nothing in that state either:
+  t3634 (found-defects 990's test) waited for an answer in the whole run and took the deadline — a design error the
+  run caught, in the fix and not in the test.
+- **What stays as found.** After a loss the picture shown before it stays on screen, as it stayed before under a
+  false Loading; the notice says the picture is off until a restart. An empty place would be the honest one. No
+  path clears the texture today (a closed project's picture stays until the next frame), so it is a product
+  decision, not taken here.
+- **The clocks a test sees without a device.** A rest past an hour with no edit; after an edit the autosave's
+  clock asks one frame in 30 s (under test its write is a day ahead; the wake is not); after a warning the status
+  line asks its end in 6 s. t4615 names each.
+- **What leaned on the old behaviour.** Three tests took their scene's incomplete frame from the missing device
+  itself (t1832: "the scene must hold an incomplete frame"; t541 accepted an incomplete key as its no-device scene;
+  t905 read the picture of a loop). They were green under wine only through the defect; after the fix they wait for
+  ever where no device stands. They skip now, as the thirteen of stage 28's job do. A test whose scene needs an
+  incomplete frame needs a device, or a source that is not opened (as t1832's does on a machine with one).
+- **Evidence.** Under wine (dc0cb916): 37 of 37 passed in 3 s, 16 lines `skipped: no video device`, one
+  `skipped: no wgpu adapter` (t3634). On the host: the whole crate 958 of 958 with a device, 956 of 958 in 21 s
+  with no video device and no sound device.

@@ -70,13 +70,23 @@ def main(out):
         app.expect(app.has_probe("diag.pcache.writing"), "Diagnostics say the cache is being written while it plays")
         # the shot first: the row's ending leaves once the writer has caught up
         app.step("writing", "Diagnostics: the frames row ends with “· writing (libx264)” while the loop plays")
-        app.hover_probe("diag.pcache.writing", "the frames row while it writes")
+        # the row itself: its "writing" ending (and its probe) leaves once the writer catches up, and the screenshot above
+        # already shows it
+        app.hover_probe("diag.pcache.frames", "the frames row")
         app.key("Escape")
+        # the switch beside the preview quality says it too, and its hover names the folder and the encoder (cache-graphs D3)
+        app.expect(app.has_probe("pcache.state"), "the Persistent cache switch says the tier's state")
+        before = app.geom().get("status", "")
+        app.hover_probe("pcache.state", "the switch's state while it writes")
+        app.until(lambda: app.geom().get("status", "") != before, timeout=10)
+        said = app.geom().get("status", "")
+        app.expect("libx264" in said or "264" in said, f"the hover names the encoder: {said!r}")
+        app.step("switch-state", "beside the quality the switch reads what the disk keeps (“writing — processor encoder” while a segment is open); its hover names the folder and the encoder")
         # most of the loop's moments: the display keeps what it shows, a slow lap skips some, the next laps keep them
         want = fps * 3 // 4
         app.until(lambda: cache_files(out) >= want, timeout=600)
         written = cache_files(out)
-        app.expect(written >= want, f"the loop's moments reached the disk while it played: {written} of {fps}")
+        app.expect_on_disk(written >= want, f"the loop's moments reached the disk while it played: {written} of {fps}")
         app.expect(app.playing(), "the play still runs: nothing waited for a rest")
         app.step("playing", f"the loop plays; {written} of its moments are on disk already")
         # closed while playing

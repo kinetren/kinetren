@@ -90,6 +90,28 @@ pub fn encode_still(still: &Still, kind: StillKind) -> std::io::Result<Vec<u8>> 
     Ok(out)
 }
 
+/// The still with its alpha, as a PNG (frame-hold-kinds D2): a picture hold stands in its event's place, so where the
+/// event does not cover the frame it stays transparent and the tracks below show through (a saved frame stays RGB, G21).
+/// The export's frame is premultiplied; a PNG's alpha is straight, so each colour is divided back by its alpha, and a
+/// pixel with none is black and transparent.
+pub fn encode_still_alpha(still: &Still) -> std::io::Result<Vec<u8>> {
+    use image::ImageEncoder;
+    let straight: Vec<u8> = still
+        .rgba
+        .chunks_exact(4)
+        .flat_map(|p| {
+            let a = p[3] as u32;
+            let un = |c: u8| (c as u32 * 255 + a / 2).checked_div(a).map_or(0, |v| v.min(255) as u8);
+            [un(p[0]), un(p[1]), un(p[2]), p[3]]
+        })
+        .collect();
+    let mut out = Vec::new();
+    image::codecs::png::PngEncoder::new_with_quality(&mut out, image::codecs::png::CompressionType::Default, image::codecs::png::FilterType::Adaptive)
+        .write_image(&straight, still.w, still.h, image::ExtendedColorType::Rgba8)
+        .map_err(|e| std::io::Error::other(e.to_string()))?;
+    Ok(out)
+}
+
 /// Write `bytes` to `path` whole or not at all: a temporary file beside it, renamed over it (the poster's rule). A
 /// failure leaves neither the file nor the temporary.
 pub fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {

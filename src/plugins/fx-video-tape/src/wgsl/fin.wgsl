@@ -1,6 +1,7 @@
 // vhs_tape, the frame (`sim::fin`): the time-base shift per grid row, the bilinear read, the comb on
 // chroma, BT.601 back to RGB, opaque. T0 = luma (stage 7), T1 = U|V (stage 8), T2 = the line table.
-// u0 = (frame w, frame h, W, H), u1 = (M, A, comb rows).
+// u0 = (frame w, frame h, W, H), u1 = (M, A, comb rows, mode). Mode 1: the luma alone (no colour, a grey picture);
+// mode 2: the chroma alone, on a mid grey (fx-graph-outputs D4: the played-back signal's halves as outputs).
 
 fn lum(x: i32, y: i32) -> f32 { return ld0f(x, y); }
 fn uvc(x: i32, y: i32) -> vec2<f32> {
@@ -41,9 +42,15 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
     let wy = gy - f32(y0);
     let a = grid_row(xo, ow, y0);
     let b = grid_row(xo, ow, y1);
-    let yy = a.x + (b.x - a.x) * wy;
-    let uu = a.y + (b.y - a.y) * wy;
-    let vv = a.z + (b.z - a.z) * wy;
+    var yy = a.x + (b.x - a.x) * wy;
+    var uu = a.y + (b.y - a.y) * wy;
+    var vv = a.z + (b.z - a.z) * wy;
+    if (P.u1.w == 1u) {
+        uu = 0.0;
+        vv = 0.0;
+    } else if (P.u1.w == 2u) {
+        yy = 0.5;
+    }
     let r = yy + vv * (1.0 / 0.877);
     let bl = yy + uu * (1.0 / 0.492);
     let g = (yy - 0.299 * r - 0.114 * bl) * (1.0 / 0.587);

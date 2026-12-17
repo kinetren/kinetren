@@ -160,6 +160,7 @@ fn t2901_a_changing_count_writes_the_frames_of_one_device() {
         video_gpu: Some(kt_gpu::test_engine().unwrap() as Arc<dyn VideoGpuExec>),
         video_gpu_more: more,
         devices: kt_engine::export::DeviceCount::Script(vec![1, 3, 2, 3, 1]),
+        wand: None,
     };
     let prof = kt_engine::export::ExportProfile::default();
     let mut got = Hashes::default();
@@ -435,6 +436,7 @@ fn t3314_the_export_reads_back_planes_and_stays_reproducible() {
                 video_gpu: Some(kt_gpu::test_engine().unwrap() as Arc<dyn VideoGpuExec>),
                 video_gpu_more: more,
                 devices: kt_engine::export::DeviceCount::Script(vec![3]),
+                wand: None,
             }
         };
         for (what, backends) in [("one device", single.clone()), ("one device again", single.clone()), ("three devices", several())] {

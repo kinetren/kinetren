@@ -84,10 +84,14 @@ impl PreviewCosts {
         self.at_size_where(size, |_| true)
     }
 
-    /// [`Self::at_size`] of the moments the person's preview measured: what the disk prerender plans from.
-    pub fn seen_at_size(&self, size: (u32, u32)) -> BTreeMap<i64, u64> {
+    /// [`Self::at_size`] as the disk prerender plans from it: every moment the person's preview measured, and every
+    /// moment the prerender measured LIGHT (it ends a run's reach, found-defects 826); only the prerender's own heavy
+    /// measurements are left out, so they seed no reach (found-defects 1019, spec-engine's F1).
+    pub fn planned_at_size(&self, size: (u32, u32), heavy_ns: u64) -> BTreeMap<i64, u64> {
         let seen: std::collections::BTreeSet<i64> = self.at.iter().filter(|(_, s)| s.seen).map(|(k, _)| k.0).collect();
-        self.at_size_where(size, |t| seen.contains(&t))
+        let mut all = self.at_size(size);
+        all.retain(|t, ns| seen.contains(t) || *ns < heavy_ns);
+        all
     }
 
     fn at_size_where(&self, (w, h): (u32, u32), keep: impl Fn(i64) -> bool) -> BTreeMap<i64, u64> {
@@ -105,6 +109,22 @@ impl PreviewCosts {
             out.insert(t, ns);
         }
         out
+    }
+
+    /// Whether the moment `t` was measured at least `heavy_ns` at `w`×`h` (at its own size, or scaled from the nearest
+    /// as `at_size` does): a moment the disk tier should hold (cache-graphs D2). Looks at `t`'s own records only.
+    pub fn heavy_at(&self, t: Tick, (w, h): (u32, u32), heavy_ns: u64) -> bool {
+        let want = (w as f64 * h as f64).max(1.0);
+        let mut best: Option<(f64, u64)> = None;
+        for (&(_, sw, sh), s) in self.at.range((t.0, 0, 0)..=(t.0, u32::MAX, u32::MAX)) {
+            let px = sw as f64 * sh as f64;
+            let far = if (sw, sh) == (w, h) { -1.0 } else { (px / want).max(want / px) };
+            if best.is_none_or(|b| far < b.0) {
+                let ns = if far < 0.0 { s.ns } else { (s.ns as f64 * want / px) as u64 };
+                best = Some((far, ns));
+            }
+        }
+        best.is_some_and(|(_, ns)| ns >= heavy_ns)
     }
 
     /// The cost over `[a, b)`, or `None` when no moment there was measured.

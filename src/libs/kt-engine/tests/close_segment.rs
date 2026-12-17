@@ -3,6 +3,9 @@
 //! trace says what is lost, and the next open removes the file. A process of its own: what ends is the
 //! process's. Without an adapter: skip.
 
+// the trace and the counters are the process's, and `cargo test` runs this file's tests in one
+#[path = "../../../apps/kt-app/src/alone.rs"]
+mod alone;
 use kt_engine::Player;
 use kt_engine::render_cache::{Config, Made, RawSegments};
 use kt_media::segment::{SegmentCodec, SegmentReader, SegmentWriter};
@@ -94,6 +97,7 @@ fn player(root: &Path, codec: Arc<dyn SegmentCodec>) -> Option<Player> {
 
 #[test]
 fn t3611_a_process_that_ends_leaves_the_open_segment() {
+    alone::own_process!();
     kt_plugins_builtin::install();
     let root = tempfile::tempdir().unwrap();
     let gate = Arc::new(Gate::default());

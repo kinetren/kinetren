@@ -2,6 +2,9 @@
 //! playing, one producer composes the moments ahead and keeps them on the display's executor, and the
 //! display only presents. t2334, t2335, t2336, t2920, t2925. Without a wgpu adapter: skip.
 
+// the trace and the counters are the process's, and `cargo test` runs this file's tests in one
+#[path = "../../../apps/kt-app/src/alone.rs"]
+mod alone;
 use kt_engine::{FramePlan, GpuBackendInfo, GpuExecError, Player, PresentOptions, VideoGpuExec};
 use kt_media::{MediaSource, Quality};
 use kt_model::demo::{DemoSources, demo_project};
@@ -82,6 +85,7 @@ fn passes(player: &Player, n: u64) {
 /// later presents are replays. The producer's jobs ask no decode.
 #[test]
 fn t2334_a_loop_shown_in_part_becomes_all_kept() {
+    alone::own_process!();
     let Some((player, moments)) = player(0.37) else { return };
     let Some(side) = kt_gpu::side_engine() else { return };
     for t in moments.iter().step_by(4) {

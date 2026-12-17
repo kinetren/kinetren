@@ -33,11 +33,12 @@ With the loop on, it starts from the region start when the playhead is outside t
 | Keys | Action |
 |---|---|
 | <kbd>S</kbd> | split at the playhead: the selected events, or every event under the playhead when nothing is selected |
-| <kbd>H</kbd> | hold the frame at the playhead: each selected event the playhead crosses, and its linked partners, stands on that frame for 2 s and keeps its length; nothing after it moves (in our style; the others leave it unbound) |
+| <kbd>H</kbd> | hold the frame at the playhead: each selected event the playhead crosses, and its linked partners, stands on that frame for 2 s and keeps its length; nothing after it moves. With the toolbar's auto-ripple armed the event grows by 2 s and what follows moves (in our style; the others leave it unbound) |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd> | delete the selected morphers and cameras; otherwise every event crossing the region; otherwise the selected events |
 | <kbd>Ctrl</kbd>+<kbd>C</kbd> | copy what was pointed at last: a region set after the selection is copied with its events, cropped to it; an event clicked after the region is copied with its linked partners, whole, or its part under a region that crops it; with no region, the selected events. The status line says which was copied |
 | <kbd>Ctrl</kbd>+<kbd>X</kbd> | cut: copy as <kbd>Ctrl</kbd>+<kbd>C</kbd> does, then remove what it took — the region's interior on every track, the event's part, or the selected events; nothing after it moves unless the toolbar's auto-ripple button is armed. <kbd>Ctrl</kbd>+<kbd>V</kbd> puts it at the playhead |
 | <kbd>Ctrl</kbd>+<kbd>V</kbd> | paste at the playhead, on the track under the mouse; the playhead moves to the end of the pasted block, so pasting again chains copies |
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd> | copy the frame the preview shows: it becomes a still card in the bin, and a 2 s event of it goes to the clipboard for <kbd>Ctrl</kbd>+<kbd>V</kbd> (in our style; the others leave it unbound) |
 | <kbd>F</kbd> | ripple after the edit, on the tracks it touched: what the last delete, cut, region cut, edge trim or paste freed closes up (or what it took opens), in the same undo step; refused with the reason when something else was done after it (also **Edit › Ripple after the edit**, with the markers-and-areas scope too) |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | the same ripple on every track, with the markers and areas |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> | undo |
@@ -115,9 +116,15 @@ in the menu of a track's empty space.
 | <kbd>Ctrl</kbd>+drag on empty space | rubber-band selection |
 | click an event | select it and move the playhead there |
 | <kbd>Ctrl</kbd>+click an event | add it to the selection or take it out; the playhead stays |
+| <kbd>Shift</kbd>+click an event | select the run from the last clicked event to it on its track; the status line says how many |
 | drag an event | move it, the selection moves together; drop it over a neighbour for a crossfade |
-| <kbd>Ctrl</kbd> while dragging | switch the magnet off |
-| drag an event's edge | trim |
+| <kbd>Ctrl</kbd> while dragging (pressed after the drag starts) | switch the magnet off |
+| drag an event's edge | trim; on a selected event, the same edge of every selected event moves with it. Each edge also catches the places where its source was cut (where any event of the same file starts or ends), drawn as a green line; when the dragged edge lands on such a cut, every other edge steps over as many cuts of its own file. The event that cannot go further stops the others and turns red |
+| <kbd>Ctrl</kbd>+drag an event's edge | stretch: the event keeps showing the same material, its speed follows the length (a Slowed slot is added where there is none); the magnet stays on; on a selected event every selected event's same edge; it stops, red, at 32× and 0.01×; a frozen frame trims instead |
+| double-click an event's edge | grow it to the neighbour on its track, or to the end of its material; on a selected event, every selected event's same edge; the status line says what ran out of material |
+| <kbd>Shift</kbd> or <kbd>Alt</kbd>+drag an event's body | slip: the material moves under the event, its place and length stay; it stops, red, at the material's ends |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd> or <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+drag an event's body | slide: the event moves and its butt-joined neighbours give way; the ends of the run stay |
+| <kbd>Shift</kbd> or <kbd>Alt</kbd>+drag the edge between two butt-joined events | roll: the cut moves, both events trim by the same amount |
 | drag a top corner of an event | fade at that edge |
 | drag the level line | opacity (video) / gain (audio), down to mute at the bottom; on a low row or a short event the same press moves the event, and the level is in the right-click menu |
 | double-click the level line | full opacity / 0 dB |
@@ -258,6 +265,9 @@ The keys that differ from the program's own:
 | <kbd>Ctrl</kbd>+<kbd>M</kbd> | render |
 | <kbd>F</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | ripple after the edit: the affected tracks / every track with the markers and areas |
 | <kbd>Ctrl</kbd>+<kbd>L</kbd> | the auto-ripple button's next mode: off, affected tracks, with markers and areas, all tracks |
+| <kbd>A</kbd> / <kbd>Shift</kbd>+<kbd>A</kbd> | the file selected in the bin onto the selected track: its start at the playhead / its end at the playhead |
+| click on a track's name | select the track the bin's file lands on (click again to let it go) |
+| double click on a bin card | place the file at the playhead (a click only selects the card) |
 
 ### Like Premiere Pro
 
@@ -272,6 +282,10 @@ The keys that differ from the program's own:
 | <kbd>Backslash</kbd> | the whole project in view |
 | <kbd>Ctrl</kbd>+<kbd>M</kbd> | render |
 | <kbd>Alt</kbd>+wheel | zoom around the mouse |
+| <kbd>,</kbd> / <kbd>.</kbd> | insert / overwrite with the file selected in the bin at the playhead on the selected track: insert cuts the event there and moves what follows right by the file's length |
+| click on empty track space | clear the selection; the playhead moves from the ruler |
+| click on a track's name | select the track the bin's file lands on (click again to let it go) |
+| double click on a bin card | place the file at the playhead (a click only selects the card) |
 
 ### Like DaVinci Resolve
 
@@ -287,6 +301,10 @@ The keys that differ from the program's own:
 | wheel | scroll tracks |
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>=</kbd> / <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>-</kbd> / <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>0</kbd> | the whole interface larger / smaller / back to 100% (<kbd>Ctrl</kbd>+<kbd>=</kbd> zooms the timeline here) |
 | <kbd>Alt</kbd>+wheel | zoom around the mouse |
+| <kbd>F9</kbd> / <kbd>F10</kbd> / <kbd>F12</kbd> | insert / overwrite / place on top with the file selected in the bin at the playhead: on top takes the top track, or a new one above it when that is taken there |
+| click on empty track space | clear the selection; the playhead moves from the ruler |
+| click on a track's name | select the track the bin's file lands on (click again to let it go) |
+| double click on a bin card | place the file at the playhead (a click only selects the card) |
 
 ### Like Final Cut Pro
 

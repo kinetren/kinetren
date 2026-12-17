@@ -15,6 +15,9 @@
 #              target/dist-out/kinetren-<version>-windows-x86_64.zip + .sha256
 #              + LATEST-windows. No FFmpeg DLL is ever packed: the program finds the
 #              user's FFmpeg or downloads gyan.dev's build on a click.
+# inside the machine's memory bound (found-defects 849): the script runs itself again through heavy.sh, in the user
+# slice whose ceiling the OOM killer keeps to, so a run beside other sessions cannot take the desktop down
+[ -n "${KT_HEAVY_INSIDE:-}" ] || exec "$(dirname "$0")/heavy.sh" "$0" "$@"
 set -euo pipefail
 cd "$(dirname "$0")/.." # src/
 

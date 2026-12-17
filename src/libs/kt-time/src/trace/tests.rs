@@ -168,3 +168,25 @@ fn t4119_a_held_writer_is_named_not_read_past() {
     assert_eq!(runs.iter().flat_map(|r| &r.recs).filter(|r| r.id == id).count(), 50);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Test t3664 (found-defects 1172): what is taken and not yet written is counted, records and names alike; the count
+/// is zero once the writer caught up. A reader that measures the trace's growth waits for it.
+#[test]
+fn t3664_the_unwritten_records_are_counted() {
+    let _g = testing::lock();
+    let dir = tmp("t3664");
+    install(Config::new(Some(dir.clone()), "t3664"));
+    testing::flush();
+    assert_eq!(unwritten(), 0, "a caught-up writer left records");
+    let p = testing::pause_writer();
+    let id = next_id();
+    for k in 0..20 {
+        ev(Ev::Edit).id(id).a(k).emit();
+    }
+    let _ = name("t3664 a name of its own");
+    assert!(unwritten() >= 21, "the held records and the name are not counted: {}", unwritten());
+    drop(p);
+    testing::flush();
+    assert_eq!(unwritten(), 0, "the writer caught up and records are still counted");
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -65,6 +65,10 @@ impl Default for Posterize {
 }
 
 impl Plugin for Posterize {
+    // a picture of its parameters only: no kernel reads the position (cached-final-render D2, t3335)
+    fn reads_time(&self) -> bool {
+        false
+    }
     fn manifest(&self) -> &Manifest {
         &self.m
     }
@@ -132,6 +136,10 @@ impl Default for ColorGrade {
 }
 
 impl Plugin for ColorGrade {
+    // a picture of its parameters only: no kernel reads the position (cached-final-render D2, t3335)
+    fn reads_time(&self) -> bool {
+        false
+    }
     fn manifest(&self) -> &Manifest {
         &self.m
     }
@@ -193,6 +201,10 @@ impl Default for Duotone {
 }
 
 impl Plugin for Duotone {
+    // a picture of its parameters only: no kernel reads the position (cached-final-render D2, t3335)
+    fn reads_time(&self) -> bool {
+        false
+    }
     fn manifest(&self) -> &Manifest {
         &self.m
     }
@@ -240,6 +252,10 @@ impl Vignette {
                     video_class: Some(VideoClass::PointWise),
                     gpu: Gpu::Wgsl(include_str!("vignette.wgsl")),
                     positioned: true,
+                    // the darkening's mask as a wire of its own (fx-graph-outputs D4), from a barrier that runs only
+                    // while the wire is read: the line stays the fused tap (D12)
+                    outputs: &[kt_plugin_api::OutputDecl { name_key: "fxout.mask", kind: kt_plugin_api::OutputKind::Matte }],
+                    barrier_for_outputs: true,
                     ..Decl::default()
                 },
                 ui: UiDecl { name: "Vignette", category_key: "fxreg.cat.style", keywords_key: "fxreg.kw.vignette", variants: VIGNETTE_VARIANTS, handles: VIGNETTE_HANDLES, ..UiDecl::default() },
@@ -261,11 +277,40 @@ impl Default for Vignette {
 }
 
 impl Plugin for Vignette {
+    // a picture of its parameters only: no kernel reads the position (cached-final-render D2, t3335)
+    fn reads_time(&self) -> bool {
+        false
+    }
     fn manifest(&self) -> &Manifest {
         &self.m
     }
     fn video(&self) -> Option<&dyn VideoKernel> {
         Some(self)
+    }
+    fn barrier(&self) -> Option<&dyn BarrierKernel> {
+        Some(self)
+    }
+}
+
+impl BarrierKernel for Vignette {
+    fn shaders(&self) -> &'static [&'static str] {
+        &[concat!(include_str!("vignette.wgsl"), include_str!("vignette_out.wgsl"))]
+    }
+
+    fn pass_names(&self) -> &'static [&'static str] {
+        &["vignette"]
+    }
+
+    /// The line as the tap's own pass makes it, and the mask when a wire reads it (D12: the host runs this graph only
+    /// then). The stage is the frame the barrier runs at, as for the tap's own pass.
+    fn gpu_values(&self, p: &[f64], g: &GpuCtx, out: &mut Vec<Node>) {
+        let n = Vignette::numbers(p);
+        let f = [0.0, n[0] as f32, n[1] as f32, n[2] as f32, 0.0, 0.0, g.w as f32, g.h as f32];
+        let none = [Slot::Prev, Slot::None, Slot::None];
+        out.push(Node::Pass { shader: 0, inputs: none, u: [0; 8], f });
+        if g.outputs & 1 != 0 {
+            out.push(Node::Out { out: 1, shader: 0, inputs: [Slot::Src, Slot::None, Slot::None], u: [1, 0, 0, 0, 0, 0, 0, 0], f });
+        }
     }
 }
 
@@ -471,6 +516,10 @@ impl Default for Greenscreen {
 }
 
 impl Plugin for Greenscreen {
+    // a picture of its parameters only: no kernel reads the position (cached-final-render D2, t3335)
+    fn reads_time(&self) -> bool {
+        false
+    }
     fn manifest(&self) -> &Manifest {
         &self.m
     }
@@ -599,6 +648,10 @@ impl Default for MatteView {
 }
 
 impl Plugin for MatteView {
+    // a picture of its parameters only: no kernel reads the position (cached-final-render D2, t3335)
+    fn reads_time(&self) -> bool {
+        false
+    }
     fn manifest(&self) -> &Manifest {
         &self.m
     }
@@ -688,6 +741,10 @@ impl Default for Channels {
 }
 
 impl Plugin for Channels {
+    // a picture of its parameters only: no kernel reads the position (cached-final-render D2, t3335)
+    fn reads_time(&self) -> bool {
+        false
+    }
     fn manifest(&self) -> &Manifest {
         &self.m
     }
@@ -766,6 +823,10 @@ impl Default for ChannelsMerge {
 }
 
 impl Plugin for ChannelsMerge {
+    // a picture of its parameters only: no kernel reads the position (cached-final-render D2, t3335)
+    fn reads_time(&self) -> bool {
+        false
+    }
     fn manifest(&self) -> &Manifest {
         &self.m
     }

@@ -11,8 +11,12 @@
 mod alone;
 mod analysis;
 mod app;
+mod mass_edges;
+mod stretch_ui;
+mod place_ui;
 mod ripple_ui;
 mod save_frame;
+mod frame_hold;
 mod source_ui;
 mod audio_out;
 mod listen;
@@ -49,6 +53,7 @@ mod frame_cost_tests;
 mod envclip;
 mod exit_watch;
 mod deck_face;
+mod band_graph;
 mod eq_graph;
 mod ffmpeg_setup;
 #[cfg(test)]
@@ -88,6 +93,8 @@ mod program_ui;
 mod program_tests;
 #[cfg(test)]
 mod save_frame_tests;
+#[cfg(test)]
+mod frame_hold_tests;
 mod project_lock;
 mod plugins;
 mod pubparam;
@@ -95,6 +102,12 @@ mod pubparam;
 mod reach_tests;
 #[cfg(test)]
 mod ripple_ui_tests;
+#[cfg(test)]
+mod mass_edges_tests;
+#[cfg(test)]
+mod stretch_ui_tests;
+#[cfg(test)]
+mod preset_look_tests;
 #[cfg(test)]
 mod gen_audio_tests;
 #[cfg(test)]

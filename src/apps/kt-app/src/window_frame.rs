@@ -29,10 +29,18 @@ pub fn decide(kt_decorations: Option<&str>, under_wine: bool) -> Frame {
     }
 }
 
-/// The decision for this process (computed once).
+/// The decision for this process (computed once). A test build is the program's look — borderless, with our row —
+/// whatever wine's window manager does with a borderless window (found-defects 948): the harness has no window
+/// manager, and its tests press our buttons and drag our edges, as the program has them on Linux and on real Windows.
+/// A test of the system frame sets `KtApp::window_frame` itself (t863).
 pub fn current() -> Frame {
     static FRAME: std::sync::OnceLock<Frame> = std::sync::OnceLock::new();
-    *FRAME.get_or_init(|| decide(std::env::var("KT_DECORATIONS").ok().as_deref(), under_wine()))
+    *FRAME.get_or_init(|| decide(std::env::var("KT_DECORATIONS").ok().as_deref(), wine_decides(under_wine(), cfg!(test))))
+}
+
+/// Whether wine decides the frame of the process at hand: the program's yes (the owner, 2026-10-26), a test build's no.
+pub fn wine_decides(under_wine: bool, test_build: bool) -> bool {
+    under_wine && !test_build
 }
 
 /// Running under wine? wine's `ntdll` exports `wine_get_version`, Windows' does not — the
@@ -123,5 +131,24 @@ mod tests {
         // the former meaning stays: any non-empty value other than 0 asks for the system frame
         assert_eq!(decide(Some("yes"), false), Frame::System);
         assert_eq!(decide(Some(""), true), Frame::System, "an empty value is not set");
+    }
+
+    /// t4614 (found-defects 948): a test build takes the program's frame, never wine's — the harness has no window
+    /// manager, and its tests press our buttons and drag our edges. Under wine they were red in stage 28's Windows job:
+    /// nine tests found no Close button, no resize cursor, no drag strip. The first half is the rule; the second reads
+    /// the harness's own app, and is red on the old code under wine only (on Linux the build was always borderless).
+    #[test]
+    fn t4614_a_test_build_takes_the_program_s_frame() {
+        assert!(wine_decides(true, false), "the program under wine is the owner's: the system frame");
+        assert!(!wine_decides(true, true), "a test build under wine takes the system frame");
+        assert!(!wine_decides(false, false) && !wine_decides(false, true), "wine decides where it does not run");
+        assert_eq!(decide(None, wine_decides(true, true)), Frame::Borderless);
+        assert_eq!(decide(None, wine_decides(true, false)), Frame::System);
+        assert_eq!(decide(Some("0"), wine_decides(true, false)), Frame::Borderless, "the variable still wins in the program");
+        // the harness's app is built with the program's frame (unless the variable asks for another)
+        if std::env::var("KT_DECORATIONS").map_or(true, |v| v.trim().is_empty()) {
+            let h = crate::layout_tests::harness();
+            assert_eq!(h.state().window_frame, Frame::Borderless, "the harness app draws with another frame");
+        }
     }
 }

@@ -721,7 +721,7 @@ pub fn run(args: &[String], force: bool) -> i32 {
             1,
             "Wand 1",
             kt_model::MaskShape::Wand {
-                seeds: vec![kt_model::Seed { id: 0, x: 0.5, y: 0.5, sub: false }],
+                seeds: vec![kt_model::Seed { id: 0, x: 0.5, y: 0.5, sub: false, follow: true }],
                 tol: 30.0,
                 range: false,
                 space: kt_model::WandSpace::Rgb,

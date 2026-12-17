@@ -142,10 +142,38 @@ pub(crate) struct Compiled {
     /// The adapter, and whether the worker warms a shadow device first (D2b).
     info: wgpu::AdapterInfo,
     shadow: bool,
+    /// A shadow device itself: compiled for the driver's cache, and no frame composes on it, so a run shape it
+    /// compiles moves no run form. Kept with its pipelines (found-defects 1187), it compiles a shape while the frame
+    /// that asked it still composes on the watched device; a move of the revision there left that frame out of the
+    /// memo, and the next one was composed again (t2515 red on lavapipe).
+    cache_only: bool,
     /// The device's role, as `holds` names it (gl-context-holder).
     role: &'static str,
     /// On GL, the gate every call of ours into this device passes first (gl-context-holder D4).
     gl_gate: Option<Mutex<()>>,
+    /// A CPU adapter: every LLVM use passes the process's one gate (`llvm_gate`, found-defects 1187).
+    llvm_gated: bool,
+    /// The shadow device (D2b), opened at the warm worker's first job and kept as long as these pipelines: opened and
+    /// dropped on every run of the worker, it was a device made, compiled for and destroyed on the shared screen again
+    /// and again (found-defects 1187).
+    shadow_dev: std::sync::OnceLock<Option<Box<Compiled>>>,
+    /// Taken in `drop` and declared LAST: the pipelines and the shadow drop inside the LLVM gate.
+    drop_pass: Option<crate::llvm_gate::Pass>,
+}
+
+impl Drop for Compiled {
+    fn drop(&mut self) {
+        self.drop_pass = Some(crate::llvm_gate::pass(self.llvm_gated, self.role));
+    }
+}
+
+/// Shadow devices opened since the process started (tests, t4552).
+static SHADOW_OPENS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Shadow devices opened since the process started (t4552).
+#[doc(hidden)]
+pub fn shadow_opens() -> usize {
+    SHADOW_OPENS.load(Ordering::Acquire)
 }
 
 /// A frame composing on the device (`Compiled::frame`): the warm worker waits for it to end.
@@ -250,8 +278,10 @@ pub(crate) fn main_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_pipe(
     role: &'static str,
+    llvm_gated: bool,
     device: &wgpu::Device,
     layout: &wgpu::PipelineLayout,
     cache: Option<&wgpu::PipelineCache>,
@@ -260,6 +290,7 @@ fn render_pipe(
     format: wgpu::TextureFormat,
 ) -> wgpu::RenderPipeline {
     // one wgpu call holding the device: on GL the context lock, through the GLSL link
+    let _llvm = crate::llvm_gate::pass(llvm_gated, role);
     let _hold = crate::holds::hold(role, "create pipeline");
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some(name),
@@ -300,13 +331,13 @@ pub(crate) fn for_device(
     role: &'static str,
 ) -> Result<Arc<Compiled>, GpuInitError> {
     if !keep {
-        return Ok(Arc::new(Compiled::compile(device, queue, info, shadow, role)?));
+        return Ok(Arc::new(Compiled::compile(device, queue, info, shadow, false, role)?));
     }
     let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(c) = kept.iter().find(|c| *c.device == **device) {
         return Ok(c.clone());
     }
-    let c = Arc::new(Compiled::compile(device, queue, info, shadow, role)?);
+    let c = Arc::new(Compiled::compile(device, queue, info, shadow, false, role)?);
     kept.push(c.clone());
     Ok(c)
 }
@@ -317,6 +348,7 @@ impl Compiled {
         queue: &Arc<wgpu::Queue>,
         info: &wgpu::AdapterInfo,
         shadow: bool,
+        cache_only: bool,
         role: &'static str,
     ) -> Result<Compiled, GpuInitError> {
         let _hold = crate::holds::within(role, "compile pipelines");
@@ -324,8 +356,12 @@ impl Compiled {
         // the exit waits for it (D10)
         let _busy = crate::exit::busy().ok_or_else(|| GpuInitError::Unsupported("the process is exiting".into()))?;
         let src = sources();
+        // outside the gate: a frame waiting for it never stands behind a disk (found-defects 835)
         let cache = crate::pipeline_cache::DiskCache::open(device, info, "engine", src.hash());
         let pc = cache.as_ref().map(|c| c.get());
+        // the whole set on a CPU adapter: no other LLVM use of the process beside it (found-defects 1187)
+        let llvm_gated = crate::llvm_gate::gated(info.device_type);
+        let _llvm = crate::llvm_gate::pass(llvm_gated, role);
         // Two scopes: a shader the backend's compiler rejects (FXC on D3D12: "not natively
         // addressable", windows-build) is an INTERNAL error, not a validation one. With only
         // the validation scope it escaped to the default handler, which panics — a crash on
@@ -343,7 +379,7 @@ impl Compiled {
         let pipes: Vec<wgpu::RenderPipeline> = src
             .fixed
             .iter()
-            .map(|(name, body)| (!crate::exit::exiting()).then(|| render_pipe(role, device, &pipe_layout, pc, name, format!("{COMMON}\n{body}"), FORMAT)))
+            .map(|(name, body)| (!crate::exit::exiting()).then(|| render_pipe(role, llvm_gated, device, &pipe_layout, pc, name, format!("{COMMON}\n{body}"), FORMAT)))
             .collect::<Option<_>>()
             .ok_or_else(exiting)?;
         let plugin_pipes: Vec<wgpu::RenderPipeline> = src
@@ -351,11 +387,11 @@ impl Compiled {
             .iter()
             .map(|(name, body, word, _)| {
                 (!crate::exit::exiting())
-                    .then(|| render_pipe(role, device, &pipe_layout, pc, name, format!("{COMMON}\n{body}"), if *word { WORD_FORMAT } else { FORMAT }))
+                    .then(|| render_pipe(role, llvm_gated, device, &pipe_layout, pc, name, format!("{COMMON}\n{body}"), if *word { WORD_FORMAT } else { FORMAT }))
             })
             .collect::<Option<_>>()
             .ok_or_else(exiting)?;
-        let display_pipe = render_pipe(role, device, &pipe_layout, pc, "display", format!("{COMMON}\n{DISPLAY}"), DISPLAY_FORMAT);
+        let display_pipe = render_pipe(role, llvm_gated, device, &pipe_layout, pc, "display", format!("{COMMON}\n{DISPLAY}"), DISPLAY_FORMAT);
         // The merged geometry pass (R.44): the GEOM_UNIFORM_BYTES uniform does not fit into
         // the shared layout (128 B) — its own layout and pipe from the same arena buffer.
         let geom_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -379,7 +415,7 @@ impl Compiled {
             bind_group_layouts: &[Some(&geom_layout)],
             immediate_size: 0,
         });
-        let geom_pipe = render_pipe(role, device, &geom_pipe_layout, pc, "geom_fused", src.fused.clone(), FORMAT);
+        let geom_pipe = render_pipe(role, llvm_gated, device, &geom_pipe_layout, pc, "geom_fused", src.fused.clone(), FORMAT);
         let validation = pollster::block_on(err_scope.pop());
         let internal = pollster::block_on(internal_scope.pop());
         if let Some(e) = validation.or(internal) {
@@ -415,8 +451,12 @@ impl Compiled {
             frame_done: Condvar::new(),
             info: info.clone(),
             shadow,
+            cache_only,
             role,
             gl_gate: (info.backend == wgpu::Backend::Gl).then(|| Mutex::new(())),
+            llvm_gated,
+            shadow_dev: std::sync::OnceLock::new(),
+            drop_pass: None,
         })
     }
 
@@ -427,6 +467,11 @@ impl Compiled {
     /// stall — makes the others wait instead of killing them. Elsewhere `None`: no lock to share.
     pub(crate) fn gl_gate(&self) -> Option<std::sync::MutexGuard<'_, ()>> {
         self.gl_gate.as_ref().map(|g| crate::holds::lock(g, "gl gate", Some(self.role)))
+    }
+
+    /// On a CPU adapter, pass the process's LLVM gate (found-defects 1187); elsewhere nothing.
+    pub(crate) fn llvm(&self) -> crate::llvm_gate::Pass {
+        crate::llvm_gate::pass(self.llvm_gated, self.role)
     }
 
     /// A frame starts composing on the device; it ends when the guard drops.
@@ -450,16 +495,20 @@ impl Compiled {
     /// compiles lands in the driver's disk cache, so this device's warm draw of the same code is a
     /// load. `None` — no such device (another adapter answers, the device does not open).
     fn open_shadow(&self) -> Option<Compiled> {
+        SHADOW_OPENS.fetch_add(1, Ordering::AcqRel);
         let ctx = crate::context::GpuContext::new_headless().ok()?;
         let i = &ctx.adapter_info;
         if (i.name.as_str(), i.backend, i.driver_info.as_str()) != (self.info.name.as_str(), self.info.backend, self.info.driver_info.as_str()) {
             return None;
         }
-        Compiled::compile(&ctx.device, &ctx.queue, i, false, crate::errors::role::HEADLESS).ok()
+        Compiled::compile(&ctx.device, &ctx.queue, i, false, true, crate::errors::role::HEADLESS).ok()
     }
 
     pub(crate) fn plane_pipes(&self) -> &[wgpu::RenderPipeline; 2] {
-        self.plane_pipes.get_or_init(|| crate::surface::pipes(&self.device, &self.layout))
+        self.plane_pipes.get_or_init(|| {
+            let _llvm = self.llvm();
+            crate::surface::pipes(&self.device, &self.layout)
+        })
     }
 
     fn index(&self, s: Slot) -> usize {
@@ -705,13 +754,20 @@ impl Compiled {
     fn run(self: Arc<Self>) {
         // rest-is-said D1: it works until its queue is empty, then ends
         let _me = kt_time::rest::Actor::new("pipeline-warm");
-        // the exit waits for this guard (D10); the shadow, declared after it, goes first
+        // the exit waits for this guard (D10); dropped after the worker's reference, which may be the pipelines' last
         let busy = crate::exit::busy();
-        // opened at the first job of a run that wants it, dropped with the run
-        let mut shadow: Option<Option<Compiled>> = None;
-        let shadow_of = |me: &Compiled| -> Option<Compiled> { if me.shadow { me.open_shadow() } else { None } };
+        self.jobs(busy.is_some());
+        drop(self);
+        drop(busy);
+    }
+
+    /// The warm worker's jobs until its queue is empty. `busy` — the exit did not refuse the worker.
+    fn jobs(&self, busy: bool) {
+        // `KT_GPU_SHADOW=run`: the shadow of one run, as before found-defects 1187 (a measurement switch)
+        let per_run = std::env::var("KT_GPU_SHADOW").as_deref() == Ok("run");
+        let mut own: Option<Option<Box<Compiled>>> = None;
         loop {
-            let job = if busy.is_none() || crate::exit::exiting() {
+            let job = if !busy || crate::exit::exiting() {
                 // the process is exiting: drop the queue, warm nothing more
                 self.work.lock().unwrap_or_else(|e| e.into_inner()).queue.clear();
                 None
@@ -720,21 +776,21 @@ impl Compiled {
             };
             match job {
                 Some(Job::Slots(slots)) => {
-                    if let Some(sh) = shadow.get_or_insert_with(|| shadow_of(&self)) {
+                    if let Some(sh) = self.shadow_for(per_run, &mut own) {
                         // one pipeline a submission there too: the exit waits for one draw, not all (D10)
                         sh.warm_slots(&slots);
                     }
                     self.warm_slots(&slots)
                 }
                 Some(Job::Shape(h)) => {
-                    if let Some(sh) = shadow.get_or_insert_with(|| shadow_of(&self)) {
+                    if let Some(sh) = self.shadow_for(per_run, &mut own) {
                         sh.compile_shape(h);
                     }
                     let _gate = self.gl_gate();
                     self.compile_shape(h)
                 }
                 Some(Job::Run(key)) => {
-                    if let Some(sh) = shadow.get_or_insert_with(|| shadow_of(&self)) {
+                    if let Some(sh) = self.shadow_for(per_run, &mut own) {
                         sh.compile_run(&key);
                     }
                     let _gate = self.gl_gate();
@@ -754,6 +810,13 @@ impl Compiled {
                 }
             }
         }
+    }
+
+    /// The shadow (D2b): opened at the first job that wants it and kept with these pipelines (found-defects 1187); with
+    /// `per_run`, the run's own (`own`), dropped when the run ends.
+    fn shadow_for<'a>(&'a self, per_run: bool, own: &'a mut Option<Option<Box<Compiled>>>) -> Option<&'a Compiled> {
+        let open = || if self.shadow { self.open_shadow().map(Box::new) } else { None };
+        if per_run { own.get_or_insert_with(open).as_deref() } else { self.shadow_dev.get_or_init(open).as_deref() }
     }
 
     /// Warm `slots` one pipeline per submission, each after the frames composing now: a frame
@@ -791,6 +854,7 @@ impl Compiled {
             .collect();
         let _hold = crate::holds::within(self.role, "warm draw");
         let _gate = self.gl_gate();
+        let _llvm = self.llvm();
         self.kit.draw(&self.device, &self.queue, &list);
         for &i in slots {
             self.warm[i].store(true, Ordering::Release);
@@ -808,7 +872,7 @@ impl Compiled {
             let text = crate::runs::run_text(&ids, &taps);
             let internal = self.device.push_error_scope(wgpu::ErrorFilter::Internal);
             let validation = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
-            let p = render_pipe(self.role, &self.device, &self.geom_pipe_layout, self.cache.as_ref().map(|c| c.get()), "point_run", text, FORMAT);
+            let p = render_pipe(self.role, self.llvm_gated, &self.device, &self.geom_pipe_layout, self.cache.as_ref().map(|c| c.get()), "point_run", text, FORMAT);
             let failed = pollster::block_on(validation.pop()).is_some() | pollster::block_on(internal.pop()).is_some();
             (!failed).then_some(p)
         })
@@ -821,6 +885,8 @@ impl Compiled {
             let mut span = kt_time::trace::span(kt_time::trace::Ev::Warm);
             span.aux(kt_time::trace::name("pointwise:run"));
             self.wait_frames();
+            // after the frames: a frame never waits for the gate behind a worker that waits for it
+            let _llvm = self.llvm();
             self.kit.draw(&self.device, &self.queue, &[(p.clone(), Layout::Geom, FORMAT)]);
         }
         drop(hold);
@@ -837,8 +903,10 @@ impl Compiled {
                 map.insert(key.to_vec(), RunShape { id, pipe: Shape::Ready(pipe), trial: None });
             }
         }
-        // a frame asking the shape from now runs another form (fused, or its trial)
-        forms_moved();
+        // a frame asking the shape from now runs another form (fused, or its trial); on a shadow device no frame does
+        if !self.cache_only {
+            forms_moved();
+        }
     }
 
     fn compile_shape(&self, h: [u32; 4]) {
@@ -846,7 +914,7 @@ impl Compiled {
         let pipe = geom_specialized(h).and_then(|text| {
             let internal = self.device.push_error_scope(wgpu::ErrorFilter::Internal);
             let validation = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
-            let p = render_pipe(self.role, &self.device, &self.geom_pipe_layout, self.cache.as_ref().map(|c| c.get()), "geom_shape", text, FORMAT);
+            let p = render_pipe(self.role, self.llvm_gated, &self.device, &self.geom_pipe_layout, self.cache.as_ref().map(|c| c.get()), "geom_shape", text, FORMAT);
             let failed = pollster::block_on(validation.pop()).is_some() | pollster::block_on(internal.pop()).is_some();
             (!failed).then_some(p)
         });
@@ -854,6 +922,8 @@ impl Compiled {
             let mut span = kt_time::trace::span(kt_time::trace::Ev::Warm);
             span.aux(kt_time::trace::name("geometry:shape"));
             self.wait_frames();
+            // after the frames: a frame never waits for the gate behind a worker that waits for it
+            let _llvm = self.llvm();
             self.kit.draw(&self.device, &self.queue, &[(p.clone(), Layout::Geom, FORMAT)]);
         }
         drop(hold);

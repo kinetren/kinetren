@@ -2050,3 +2050,236 @@ fn t4308d_a_channel_join_is_wired_by_mouse() {
     let s = kt_model::fx_graph::inputs(&event(&h).fx_in, 1);
     assert_eq!((s.main, s.second, s.more), (FxIn::Out(0, 1), Some(FxIn::Out(0, 2)), kt_model::More::of(&[FxIn::Out(0, 3)])), "the join does not read red, green and blue");
 }
+
+/// t4308e (fx-graph-outputs D5, 4.1): the crossover's band view. Band split's form shows its bands on the audible range
+/// with a line at each crossover; a line dragged by the mouse moves that crossover in the model (through the same write
+/// as the number field), and it stops short of its neighbour, so the bands keep their order.
+/// - **PATH** effects window of an audio event with a Band split → a strip of three tinted bands over the spectrum with
+///   two lines → drag the first line to the right → the low band grows and the number field shows the new frequency →
+///   drag it on past the second line → it stops just before it
+#[test]
+fn t4308e_the_crossover_is_dragged_on_its_band_view() {
+    crate::plugins::install();
+    let mut h = harness();
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:sine"));
+        let mut c = clip(1, ClipKind::Audio, vec![FxInstance::plugin("band_split").expect("band_split")]);
+        c.link_group = None;
+        p.clips.push(c);
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+        app.open_fx_editor(ClipId(1));
+    }
+    for _ in 0..3 {
+        h.step();
+    }
+    let param = |h: &Harness<'_, KtApp>, n: &str| event(h).fx[0].get_param(n).expect("a band_split row");
+    assert!(crate::widgets::field_probe::rect_of("band_graph").is_some(), "Band split's form shows no band view");
+    assert!(crate::widgets::field_probe::rect_of("band_graph.cross.1").is_some(), "three bands show no second crossover line");
+    assert!(crate::widgets::field_probe::rect_of("band_graph.cross.2").is_none(), "three bands show a third crossover line");
+    let (low0, mid0) = (param(&h, "low_hz"), param(&h, "mid_hz"));
+    let from = at("band_graph.cross.0");
+    drag(&mut h, from, from + egui::vec2(40.0, 0.0));
+    let low1 = param(&h, "low_hz");
+    assert!(low1 > low0 * 1.2, "the first line dragged right did not raise the crossover: {low0} → {low1}");
+    assert_eq!(param(&h, "mid_hz"), mid0, "the drag moved the other crossover");
+    let from = at("band_graph.cross.0");
+    let past = at("band_graph.cross.1") + egui::vec2(60.0, 0.0);
+    drag(&mut h, from, egui::pos2(past.x, from.y));
+    let low2 = param(&h, "low_hz");
+    assert!(low2 < mid0 && low2 > low1, "the crossover passed its neighbour or did not follow: {low1} → {low2} against {mid0}");
+}
+
+/// t4308f (fx-graph-outputs 4.1, spec-features' B1): the band view draws and bounds the crossovers the kernel plays
+/// (`fx_audio_tone::band_freqs`), not the stored rows: with the three set within 5 % of each other, or out of order,
+/// each line is drawn in the played order, and dragging each line either way never panics (the bounds of a line
+/// with no room between its neighbours used to cross) and leaves the played crossovers in order.
+/// - **PATH** effects window of an audio event with a Band split whose three crossovers stand at 1000, 1050 and
+///   1100 Hz → three lines close together in order → drag each line right, then left → each stops at its neighbour
+#[test]
+fn t4308f_crowded_or_disordered_crossovers_drag_without_a_panic() {
+    crate::plugins::install();
+    for (what, set) in [("crowded", [1000.0, 1050.0, 1100.0]), ("disordered", [1500.0, 500.0, 300.0])] {
+        let mut h = harness();
+        {
+            let app = h.state_mut();
+            let mut p = app.model.project().clone();
+            p.media.push(MediaRef::new(MediaId(1), "synth:sine"));
+            let mut split = FxInstance::plugin("band_split").expect("band_split");
+            assert!(split.set_param("bands", 4.0));
+            for (n, v) in ["low_hz", "mid_hz", "high_hz"].iter().zip(set) {
+                assert!(split.set_param(n, v), "{what}: {n}");
+            }
+            let mut c = clip(1, ClipKind::Audio, vec![split]);
+            c.link_group = None;
+            p.clips.push(c);
+            p.validate().unwrap();
+            app.model = TimelineModel::new(p);
+            app.open_fx_editor(ClipId(1));
+        }
+        for _ in 0..3 {
+            h.step();
+        }
+        let xs = || (0..3).map(|i| at(&format!("band_graph.cross.{i}")).x).collect::<Vec<_>>();
+        let drawn = xs();
+        assert!(drawn.windows(2).all(|w| w[0] < w[1]), "{what}: the lines are not drawn in the played order: {drawn:?}");
+        let played_now = |h: &Harness<'_, KtApp>| {
+            let c = event(h);
+            fx_audio_tone::band_freqs(["low_hz", "mid_hz", "high_hz"].map(|n| c.fx[0].get_param(n).expect("a crossover") as f32))
+        };
+        // a line with room follows the drag: the highest dragged right (spec-features' advisory: the order alone holds
+        // by `band_freqs` whatever the view does)
+        let before = played_now(&h)[2];
+        let from = at("band_graph.cross.2");
+        drag(&mut h, from, from + egui::vec2(80.0, 0.0));
+        assert!(played_now(&h)[2] > before * 1.1, "{what}: the highest line dragged right did not move: {before} → {}", played_now(&h)[2]);
+        for i in 0..3 {
+            for dx in [80.0, -80.0] {
+                let from = at(&format!("band_graph.cross.{i}"));
+                drag(&mut h, from, from + egui::vec2(dx, 0.0));
+                let played = played_now(&h);
+                assert!(played.windows(2).all(|w| w[1] >= w[0] * 1.05 - 0.5), "{what}: line {i} by {dx}: the played crossovers left their order: {played:?}");
+                let drawn = xs();
+                assert!(drawn.windows(2).all(|w| w[0] < w[1]), "{what}: line {i} by {dx}: the lines crossed on screen: {drawn:?}");
+            }
+        }
+    }
+}
+
+/// t4607 (found-defects 937's walk, spec-features' advisory on window-fold-guard): a long chain's banded overview drawn
+/// smaller to fit its share of the window keeps its scale while the window is made smaller by its edge: no frame of
+/// the drag shows the bands at full size again (the scale started over at every change of the room); a window made
+/// larger starts the fit from full size again.
+/// - **PATH** open the effects window of an event with thirty effects → the bands stand smaller to fit → drag the
+///   window's bottom edge up → the bands never jump to full size during the drag
+#[test]
+fn t4607_bands_drawn_smaller_hold_while_the_window_shrinks() {
+    crate::plugins::install();
+    let fx: Vec<FxInstance> = (0..30).map(|i| if i % 2 == 0 { FxInstance::blur(2) } else { FxInstance::builtin("vignette") }).collect();
+    let mut h = fx_harness(fx);
+    settle_graph(&mut h);
+    let graph_h = || crate::widgets::field_probe::rect_of("fx.graph").expect("the graph").height();
+    let node_h = || graph_node(1).height();
+    let settled = (graph_h(), node_h());
+    // the scene: the bands stand smaller than their natural size
+    let win = fx_window(&h);
+    let (from, to) = (win.right_bottom() - egui::vec2(3.0, 3.0), win.right_bottom() - egui::vec2(3.0, 90.0));
+    h.hover_at(from);
+    h.step();
+    h.event(egui::Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    let mut worst = (0.0f32, 0.0f32);
+    for n in 1..=8 {
+        h.hover_at(from + (to - from) * (n as f32 / 8.0));
+        h.step();
+        worst = (worst.0.max(graph_h()), worst.1.max(node_h()));
+    }
+    h.event(egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.step();
+    assert!(fx_window(&h).height() < win.height() - 60.0, "the window did not shrink");
+    assert!(worst.1 <= settled.1 + 0.5, "a frame of the drag showed the chips larger than they stood: {} → {}", settled.1, worst.1);
+    assert!(worst.0 <= settled.0 + 0.5, "a frame of the drag showed the bands taller than they stood: {} → {}", settled.0, worst.0);
+}
+
+/// t4609 (fx-graph-outputs 4.3; spec-engine on de3ee950, 88f8acb0): an extra output's dot says, while hovered, when
+/// reading it runs its effect a second time — the plan's answer (made beside the line: a geometry window, a run, a K×
+/// stretch), never a guess by kind. A Vignette between two Geometry nodes: its mask's dot says so; a Greenscreen alone:
+/// its matte's dot names the output only.
+/// - **PATH** open an event's effects with a Vignette between two Geometry nodes → hover the Vignette's mask dot → the
+///   status line names the mask and says reading it runs the Vignette a second time, the picture kept → open an event
+///   with a Greenscreen alone → hover its matte dot → the status line names the matte and nothing more
+#[test]
+fn t4609_an_output_dot_says_when_reading_it_runs_the_effect_twice() {
+    crate::plugins::install();
+    let shown = |fx: Vec<FxInstance>| {
+        let mut h = crate::layout_tests::harness_lang_dt(crate::i18n::Lang::En, None);
+        {
+            let app = h.state_mut();
+            let mut p = app.model.project().clone();
+            p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+            let mut c = clip(1, ClipKind::Video, fx);
+            c.link_group = None;
+            p.clips.push(c);
+            p.validate().unwrap();
+            app.model = TimelineModel::new(p);
+            app.open_fx_editor(ClipId(1));
+        }
+        for _ in 0..3 {
+            h.step();
+        }
+        let dot = (0..8).find_map(|i| crate::widgets::field_probe::rect_of(&format!("fx.out.{i}.1"))).expect("no output dot");
+        h.hover_at(dot.center());
+        for _ in 0..3 {
+            h.step();
+        }
+        h.state().status_line_shown.0.clone()
+    };
+    let beside = tr(k::fx::graph::OUT_EXTRA_BESIDE_HINT);
+    let tail = beside.split_once("{0}").map_or(beside, |(_, t)| t).to_string();
+    let mask = crate::i18n::key_by_name("fxout.mask").map_or("", tr).to_string();
+    let vignette = shown(vec![FxInstance::geometry_at(0.05, -0.04, 1.3), FxInstance::plugin("vignette").unwrap(), FxInstance::geometry_zoom(1.15)]);
+    assert!(vignette.contains(&mask) && vignette.contains(&tail), "the mask's dot does not say it runs twice: {vignette}");
+    let key = shown(vec![FxInstance::plugin("greenscreen").unwrap()]);
+    assert!(!key.contains(&tail), "a lone key's matte dot says it runs twice: {key}");
+    assert!(!key.is_empty(), "scene guard: the matte dot says nothing");
+}
+
+/// t4612 (spec-features' A1 on fx-graph-outputs 4.3): the dot's hover asks the plan once per chain, wiring and place,
+/// never at each repaint while the pointer moves over it; a change of the chain asks it again, and the words follow.
+/// - **PATH** open an event's effects with a Vignette between two Geometry nodes → hover the Vignette's mask dot and
+///   move the pointer over it → the status line says reading it runs the Vignette a second time, and nothing is
+///   planned again while the pointer moves → the event's last Geometry node is removed → the status line names the
+///   mask only
+#[test]
+fn t4612_a_dot_asks_the_plan_once_per_chain() {
+    crate::plugins::install();
+    let mut h = crate::layout_tests::harness_lang_dt(crate::i18n::Lang::En, None);
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+        let mut c = clip(
+            1,
+            ClipKind::Video,
+            vec![FxInstance::geometry_at(0.05, -0.04, 1.3), FxInstance::plugin("vignette").unwrap(), FxInstance::geometry_zoom(1.15)],
+        );
+        c.link_group = None;
+        p.clips.push(c);
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+        app.open_fx_editor(ClipId(1));
+    }
+    for _ in 0..3 {
+        h.step();
+    }
+    let dot = (0..8).find_map(|i| crate::widgets::field_probe::rect_of(&format!("fx.out.{i}.1"))).expect("no mask dot on the Vignette");
+    let beside = tr(k::fx::graph::OUT_EXTRA_BESIDE_HINT);
+    let tail = beside.split_once("{0}").map_or(beside, |(_, t)| t).to_string();
+    let asked = || crate::node_editor::seen::BESIDE_ASKED.with(|n| n.get());
+    let before = asked();
+    for n in 0..12 {
+        // the pointer moves within the dot: every frame repaints
+        h.hover_at(dot.center() + egui::vec2((n % 3) as f32 - 1.0, 0.0));
+        h.step();
+    }
+    assert!(h.state().status_line_shown.0.contains(&tail), "scene guard: the mask's dot does not say it runs twice");
+    assert_eq!(asked() - before, 1, "the hover planned at every repaint");
+    // the chain changes under the pointer: asked again, and the words follow
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.clips.edit_all().for_each(|c| {
+            c.fx.pop();
+        });
+        app.model = TimelineModel::new(p);
+        app.open_fx_editor(ClipId(1));
+    }
+    for _ in 0..3 {
+        h.hover_at(dot.center());
+        h.step();
+    }
+    assert_eq!(asked() - before, 2, "a changed chain kept the former answer");
+    assert!(!h.state().status_line_shown.0.contains(&tail), "the words kept the former chain's answer");
+}

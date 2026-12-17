@@ -199,7 +199,8 @@ impl IndexService {
                     continue;
                 }
                 let stop_here = || stop_t.load(std::sync::atomic::Ordering::Acquire) || ctx.checkpoint();
-                let built = crate::bg::caught(|| build_peaks(&path, db.as_mut().map(|(_, d)| d), &stop_here));
+                // one job of the folder's writers: a Delete in Preferences while it runs drops what it writes (found-defects 1171)
+                let built = kt_media::cache_folder::job(|| crate::bg::caught(|| build_peaks(&path, db.as_mut().map(|(_, d)| d), &stop_here)));
                 match built.unwrap_or_else(|| Err("the index of this file failed".into())) {
                     Ok(Some((p, l))) => {
                         out.lock().unwrap().insert(id, p);

@@ -6,6 +6,9 @@
 //! texture moving right 2 px per frame) on the same track with `datamosh` — the stream starts 12
 //! frames into A and the I-frame at the cut is dropped.
 
+// the trace and the counters are the process's, and `cargo test` runs this file's tests in one
+#[path = "../../../apps/kt-app/src/alone.rs"]
+mod alone;
 use std::sync::Arc;
 
 use kt_cache::{BurstCache, CacheConfig};
@@ -401,6 +404,7 @@ fn warm_from(vr: &VideoRenderer, cache: &BurstCache, t: Tick, a: &mut dyn MediaS
 /// over the mosh's output) is another picture.
 #[test]
 fn t2470_a_slot_in_front_feeds_the_stream() {
+    alone::own_process!();
     if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
         return;
     }
@@ -787,6 +791,7 @@ fn t2707_the_pipelined_export_walks_the_stream_in_order() {
 /// on another device reads it back; both give the same bytes, and the frame is moshed.
 #[test]
 fn t3814_a_held_stream_picture_composes_where_it_lies() {
+    alone::own_process!();
     use kt_engine::VideoGpuExec;
     if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
         return;
@@ -824,6 +829,7 @@ fn t3814_a_held_stream_picture_composes_where_it_lies() {
 /// on the host's device reads none back either; a frame of the run is the bytes another device gets.
 #[test]
 fn t3823_the_frames_walked_ahead_stay_on_the_device() {
+    alone::own_process!();
     use kt_engine::VideoGpuExec;
     if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
         return;
@@ -874,6 +880,7 @@ fn t3823_the_frames_walked_ahead_stay_on_the_device() {
 /// stage crosses nothing.
 #[test]
 fn t3812_a_crossing_is_in_the_trace() {
+    alone::own_process!();
     use kt_time::trace::{self, cross, Ev};
     if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
         return;
@@ -908,6 +915,7 @@ fn t3812_a_crossing_is_in_the_trace() {
 /// device of its own writes (which reads each held picture back).
 #[test]
 fn t3820_an_export_on_the_hosts_device_crosses_nothing() {
+    alone::own_process!();
     use kt_time::trace::{self, cross, Ev};
     if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
         return;
@@ -1130,7 +1138,7 @@ fn t3543_a_wand_on_a_stream_event_reads_its_source() {
     p.clips[i].masks.picture = vec![Mask::new(
         1,
         "Wand 1",
-        MaskShape::Wand { seeds: vec![Seed { id: 0, x: 0.1, y: 0.1, sub: false }], tol: 20.0, range: false, space: WandSpace::Rgb, fill: false },
+        MaskShape::Wand { seeds: vec![Seed { id: 0, x: 0.1, y: 0.1, sub: false, follow: true }], tol: 20.0, range: false, space: WandSpace::Rgb, fill: false },
     )];
     p.validate().unwrap();
     let vr = renderer(&p);

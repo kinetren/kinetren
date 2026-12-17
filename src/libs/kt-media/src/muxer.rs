@@ -2,6 +2,7 @@
 //! Codecs come from the system FFmpeg, so its hardware encoders are available.
 
 pub use kt_ffmpeg::encoders::PixFmt;
+pub use kt_ffmpeg::{gop, nal};
 pub use kt_ffmpeg::format::{self, OutChapter, OutputFormat, OutputProbe};
 pub use kt_ffmpeg::{AvailableEncoder, HwReport, MuxConfig, Muxer, OpenReport, Rate, Surface, SurfacePool, VideoConverter, VideoFrame, hw_seam, hw_trial, with_surfaces};
 
@@ -25,12 +26,22 @@ pub fn hw_report() -> Option<HwReport> {
     kt_ffmpeg::hw_report()
 }
 
+/// Is the encoder `name` in the loaded FFmpeg's build (no device asked).
+pub fn encoder_built(name: &str) -> bool {
+    kt_ffmpeg::encoder_built(name)
+}
+
 /// What the loaded FFmpeg can write, for the render settings (render-settings D2).
 pub fn availability() -> format::Availability {
     kt_ffmpeg::availability()
 }
 
 /// Read back what a written file holds (render-settings t2802).
+/// A cached render's index from a file's own SEIs (cached-final-render D6).
+pub fn read_gops(path: &str) -> Result<gop::FileGops, kt_ffmpeg::FfError> {
+    kt_ffmpeg::read_gops(path)
+}
+
 pub fn probe_output(path: &str) -> Result<OutputProbe, kt_ffmpeg::FfError> {
     kt_ffmpeg::probe_output(path)
 }

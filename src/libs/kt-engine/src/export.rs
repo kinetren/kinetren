@@ -37,6 +37,9 @@ pub struct ExportProgress {
     /// counts, never times — the size, the estimate and the bitrate are the caller's arithmetic.
     pub video_bytes: u64,
     pub audio_bytes: u64,
+    /// Frames of the wand paths laid before the video (wand-follow D4, `ExportPhase::Follow`), of those the range lacks.
+    pub follow_frames: u64,
+    pub total_follow_frames: u64,
 }
 
 /// What an export reports (render-window-v1-parity, D1): EVENTS, not a state — the encoder that
@@ -86,6 +89,8 @@ pub enum ExportPhase {
     Audio,
     Finalize,
     Done,
+    /// The wand paths the range lacks are laid before the first frame (wand-follow D4): reported only when there are.
+    Follow,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -357,6 +362,9 @@ pub fn render_raw_audio_normalized(
     let mut deepest = 0f64;
     let mut norm = normalize.map(NormTail::new);
     while head < end_frame {
+        // a pausable lane's job (a poster, an analysis, a strip) stops here while the play needs the machine
+        // (background-during-play 2.3); an export on its own thread has no job, and goes on
+        kt_time::sched::checkpoint_here();
         if cancel.load(Ordering::Acquire) {
             return Err(std::io::Error::other("cancelled"));
         }
@@ -422,6 +430,9 @@ pub struct ExportBackends {
     /// How many of several devices compose (render-honest D1): by the measured time, or a script
     /// a test drives.
     pub devices: DeviceCount,
+    /// The player's wand follow (wand-follow D4): the export lays the paths its range lacks before its first frame and
+    /// its renderer reads them. `None` (the CLI, tests): the seeds stand at their keys, as in a preview with no opener.
+    pub wand: Option<Arc<crate::wand_follow::WandFollow>>,
 }
 
 /// How many of an export's devices compose its frames (render-honest D1).
@@ -464,6 +475,22 @@ pub fn render_raw_video_range_with(
         SerialFrame::Bytes(b) => emit(b),
         SerialFrame::Surface(_) => unreachable!("no surfaces were given"),
     })
+}
+
+/// A following wand seed reads its path in an export as in the preview (wand-follow D4): what the range's events lack is
+/// laid before the first frame, on this thread, and the renderer reads the store. Without the player's follow nothing is
+/// laid and nothing is read: the seeds stand at their keys. A cancel stops the laying; the frame loop then stops too.
+pub(crate) fn follow_wands(
+    project: &Project,
+    range: Option<(Tick, Tick)>,
+    backends: &ExportBackends,
+    cancel: &Arc<AtomicBool>,
+    video: &mut VideoRenderer,
+    on: &mut dyn FnMut(u64, u64),
+) {
+    let Some(w) = &backends.wand else { return };
+    w.lay_for(project, range, video.grid.frame_step(), &|| !cancel.load(Ordering::Acquire), on);
+    video.set_wand_paths(Some(w.paths.clone()));
 }
 
 /// What every offline job does with its cache before it decodes (found-defects 1068): its sources' names
@@ -536,6 +563,7 @@ fn render_raw_video_planes(
     }));
     let mut video = VideoRenderer::new_with_facts(project, &facts);
     adopt_sources(&cache, &mut video, src.iter().map(|(m, s)| (*m, s.as_ref())));
+    follow_wands(project, range, backends, cancel, &mut video, &mut |_, _| {});
     // an export owns its stream memo (datamosh-codec-path, D3): a preview on another thread cannot
     // evict what this export is about to read
     video.set_stream_memo(std::sync::Arc::new(kt_plugin_api::stream::StreamMemo::new(EXPORT_STREAM_MEMO_BYTES)));
@@ -566,6 +594,9 @@ fn render_raw_video_planes(
     );
     let mut frame_buf = Vec::new();
     while t < end {
+        // a pausable lane's job (a poster, an analysis, a strip) stops here while the play needs the machine
+        // (background-during-play 2.3); an export on its own thread has no job, and goes on
+        kt_time::sched::checkpoint_here();
         if cancel.load(Ordering::Acquire) {
             return Err(std::io::Error::other("cancelled"));
         }
@@ -582,6 +613,9 @@ fn render_raw_video_planes(
         }
         ExportProfile::add(profile.map(|p| &p.decode_ns), mark);
         while t < chunk_end {
+            // a pausable lane's job (a poster, an analysis, a strip) stops here while the play needs the machine
+            // (background-during-play 2.3); an export on its own thread has no job, and goes on
+            kt_time::sched::checkpoint_here();
             if cancel.load(Ordering::Acquire) {
                 return Err(std::io::Error::other("cancelled"));
             }
@@ -767,7 +801,7 @@ struct IncompleteRun {
 
 impl IncompleteRun {
     fn into_log(self, project: &Project) -> ExportLog {
-        let name = |id: MediaId| match project.media.iter().find(|m| m.id == id) {
+        let name = |id: MediaId| match project.file(id) {
             Some(m) => std::path::Path::new(&m.path)
                 .file_name()
                 .map_or_else(|| m.path.clone(), |f| f.to_string_lossy().into_owned()),
@@ -913,6 +947,9 @@ pub struct ExportOptions {
     pub normalize: Option<NormalizeStep>,
     /// What the render preset asks of it: `None` — off; whoever starts the export measures `normalize` from it.
     pub normalize_to: Option<NormalizeTo>,
+    /// A cached render (cached-final-render D4): GOPs start where the timeline's shape changes and every GOP carries
+    /// the index of its frames' picture keys. Off — the file is byte for byte the former one (t3324).
+    pub cached: bool,
 }
 
 /// A render preset's normalization (program-loudness-levels D8).
@@ -952,6 +989,7 @@ impl Default for ExportOptions {
             picture: Default::default(),
             normalize: None,
             normalize_to: None,
+            cached: false,
         }
     }
 }
@@ -1056,7 +1094,23 @@ pub fn export_mp4_with_backends(
     // where the composing device is the encoder's card, frames are drawn into its surfaces
     // (export-into-surface D5); each export asks again, its driver first in a throwaway process
     let devices: Vec<&Arc<dyn VideoGpuExec>> = backends.video_gpu.iter().chain(&backends.video_gpu_more).collect();
-    let (muxer, way) = crate::surface::open(&devices, crate::surface::Ask::Again, || kt_media::muxer::Muxer::open(&config));
+    // a cached render's GOP plan, before anything is decoded (D4)
+    let gops = if opts.cached {
+        match crate::cached_render::plan_for(project, &video_sources, range, quality, &config.format, backends, cancel) {
+            Ok(Some(p)) => Some(p),
+            Ok(None) => return Err(ExportError::Cancelled),
+            Err(why) => {
+                events(ExportEvent::Log(ExportLog::Error(why.clone())));
+                return Err(ExportError::Io(std::io::Error::other(why)));
+            }
+        }
+    } else {
+        None
+    };
+    let (muxer, way) = crate::surface::open(&devices, crate::surface::Ask::Again, || match &gops {
+        Some(p) => kt_media::muxer::Muxer::open_gops(&config, p.clone()),
+        None => kt_media::muxer::Muxer::open(&config),
+    });
     let events = Arc::new(events);
     let mut muxer = match muxer {
         Ok(m) => m,
@@ -1101,6 +1155,8 @@ pub fn export_mp4_with_backends(
                 phase,
                 video_bytes: v_bytes.load(Ordering::Relaxed),
                 audio_bytes: a_bytes.load(Ordering::Relaxed),
+                // the follow is over before the first of these (its own phase's events carry it)
+                ..Default::default()
             }))
         }
     };
@@ -1123,6 +1179,35 @@ pub fn export_mp4_with_backends(
     let own_profile = opts.profile.clone().unwrap_or_default();
     let profile = Some(&*own_profile);
     let started = Instant::now();
+    // 0) the wand paths the range lacks (wand-follow D4), a phase of its own: the window says what the wait is for
+    if let Some(w) = &backends.wand {
+        let mut said = false;
+        w.lay_for(project, range, kt_time::FpsGrid::new(fps).frame_step(), &|| !cancel.load(Ordering::Acquire), &mut |done, of| {
+            if of == 0 {
+                return;
+            }
+            if !said {
+                events(ExportEvent::Log(ExportLog::Phase(ExportPhase::Follow)));
+                said = true;
+            }
+            if done % 10 == 0 || done == of {
+                events(ExportEvent::Progress(ExportProgress {
+                    follow_frames: done,
+                    total_follow_frames: of,
+                    total_video_frames: total_video,
+                    total_audio_frames: total_audio,
+                    phase: ExportPhase::Follow,
+                    ..Default::default()
+                }));
+            }
+        });
+        // a pausable lane's job (a poster, an analysis, a strip) stops here while the play needs the machine
+        // (background-during-play 2.3); an export on its own thread has no job, and goes on
+        kt_time::sched::checkpoint_here();
+        if cancel.load(Ordering::Acquire) {
+            return Err(cleanup_on_err(ExportError::Cancelled));
+        }
+    }
     events(ExportEvent::Log(ExportLog::Phase(ExportPhase::Video)));
     // a frame without a layer is told where it happens, in frame order (D4)
     let incomplete_runs = IncompleteRuns::new(Tick(kt_time::FpsGrid::new(fps).frame_step()));

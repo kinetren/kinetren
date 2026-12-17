@@ -11,6 +11,9 @@
 //! requests a second while paused, 15–100 frames decoded, every one dropped before it was read, and
 //! four loops in a row "V-fps 0.0, new frames 0".
 
+// the trace and the counters are the process's, and `cargo test` runs this file's tests in one
+#[path = "../../../apps/kt-app/src/alone.rs"]
+mod alone;
 use kt_cache::{BurstCache, CacheConfig};
 use kt_engine::preview_bench::{BenchOptions, play_range};
 use kt_engine::{DecodeRequest, FramePlan, MediaWorker, Player, Priority, RequestKind, StreamPacing, VideoRenderer};
@@ -742,6 +745,7 @@ fn stop_after(after: u32) -> impl Fn() -> bool + 'static {
 /// resumes to the bytes of an uninterrupted one.
 #[test]
 fn t2258_the_preview_stops_a_history_it_left() {
+    alone::own_process!();
     let _g = serial();
     if no_device() {
         return;
@@ -771,6 +775,7 @@ fn t2258_the_preview_stops_a_history_it_left() {
 /// trace; a later advance with no stop finishes it.
 #[test]
 fn t2259_the_look_ahead_stops_when_the_playhead_leaves() {
+    alone::own_process!();
     let _g = serial();
     if no_device() {
         return;
@@ -800,6 +805,7 @@ fn t2259_the_look_ahead_stops_when_the_playhead_leaves() {
 /// nine then needs nothing.
 #[test]
 fn t2360_frames_ahead_are_one_walk() {
+    alone::own_process!();
     let _g = serial();
     if no_device() {
         return;
@@ -892,8 +898,8 @@ fn mosh_vhs_project() -> Project {
 fn sources_with_picture(plan: &FramePlan<'_>) -> Vec<kt_cache::SourceId> {
     use kt_engine::video_plan::{LayerInput, LayerSrc, PlanLayer};
     fn walk(src: &LayerSrc<'_>, out: &mut Vec<kt_cache::SourceId>) {
-        match &src.input {
-            LayerInput::Frame(Some(_)) | LayerInput::Held(_) => out.push(src.source),
+        match src.input.base() {
+            LayerInput::Frame(Some(_)) | LayerInput::Held(_) | LayerInput::Outputs(..) => out.push(src.source),
             LayerInput::Frame(None) => {}
             LayerInput::Nest(n) => {
                 for l in &n.plan.layers {
@@ -1181,6 +1187,7 @@ fn t2710_no_stage_on_screen_walks_nothing_far() {
 /// the look-ahead's own class.
 #[test]
 fn t2711_the_frame_on_screen_walks_at_the_displays_class() {
+    alone::own_process!();
     let _g = serial();
     if no_device() {
         return;

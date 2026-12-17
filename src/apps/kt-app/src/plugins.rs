@@ -158,7 +158,9 @@ fn crash_report_for_tests() {
 
 /// t2979 (found-defects 784): a kt-app test process that aborts after installing the plugin set — what
 /// every harness test does — leaves the raw report with the signal and the test's name in its header.
-#[cfg(test)]
+/// Linux only (found-defects 1046): kt-crash's handler is Linux's signal handler, and `install` is a no-op
+/// elsewhere — there the child aborts with a status no in-process handler sees and no report is written.
+#[cfg(all(test, target_os = "linux"))]
 mod crash_report_tests {
     const CHILD: &str = "KT_T2979_CHILD";
 

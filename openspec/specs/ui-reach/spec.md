@@ -198,6 +198,12 @@ change without a new one.
 - **THEN** no egui layer has the `Tooltip` order
 - **TEST** t83 (`src/apps/kt-app/src/layout_tests.rs`)
 
+#### Scenario: A hint's words are made on the frame that shows it
+- **WHEN** the effects graph is drawn frame after frame with the pointer away from it, and then the pointer comes over an input socket or over an extra output's dot
+- **THEN** no frame makes a text that nobody reads: a hint with words of its own (`tf!`, `format!`, a name a function returns as a `String`) goes through `app::hint_when`, which makes it where the status line shows it, and the words under the pointer are the catalog's own — a socket names itself, an output's dot names the output (t4613 reads every `hint_into` call of the interface's sources and hovers a socket; it was red on the old code at four sites)
+- **PATH** open an event's effects with a Vignette between two Geometry nodes → hover the last Geometry's input socket → the status line says "In: drag the wire away to move it or take it off" → move the pointer off the graph → the status line goes back to its standby line
+- **TEST** t4613 (`src/apps/kt-app/src/reach_tests.rs`), t4609 (`src/apps/kt-app/src/node_editor_tests.rs`)
+
 ### Requirement: Paired ways of doing one action — one body; an action has one door
 An action available through a gesture, a menu item, a button and a key SHALL be executed by ONE
 body that accounts for the context identically (region, selection, reel). Publishing a parameter of a
@@ -1705,7 +1711,7 @@ Why: a run waited the whole guard on four stands with an empty log and nothing s
 
 #### Scenario: A dead program and a dead editor are named and end the wait
 - **WHEN** the diagnosis is run on a process that ended with code 3 and on a stand-in supervisor whose child is killed, with no askable display
-- **THEN** the first is dead and named "ended (code 3)" with its first log line; the live one is "still starting" while its child lives and dead, "the editor process ended", once the child ends; the stand and `kt_live` ask it in their window waits and print the start line
+- **THEN** the first is dead and named "ended (code 3)" with its first log line; the live one is "still starting" while its child lives and dead, "the editor process ended", once the child ends; the stand and `kt_live` ask it in their window waits and print the start line; the stand-ins are the live rig's and run on Linux (under Windows the test skips them with that reason and reads the two texts)
 - **TEST** t3239 (`src/apps/kt-cli/tests/dist_guard.rs`)
 
 ### Requirement: Edit and the bin create a generator by the selected track
@@ -1775,6 +1781,12 @@ Why: the owner, 2026-11-07: "половина ширины этой портян
 - **THEN** the chain graph's viewport is as tall as its content (bounded by its share of the window), not four chip rows, so the automation graph's working band (30–70 % of its height) stands above Done; on the code before (a four-row floor) the band runs under the window's fold
 - **PATH** double-click an event with a Geometry effect and a curve → its effects window → In → Geometry → Out on one short row, the Geometry fields under it → the curve's graph with its keys inside the window → a right click on a segment opens the shape menu
 - **TEST** t4603 (`src/apps/kt-app/src/layout_tests.rs`), live scenarios `curves`, `formula`, `segfields`, `nestparam`, `masks`
+
+#### Scenario: Every window shows its sections at the stand's size
+- **WHEN** every registry window, and every window that hosts a curve's graph with a curve (an event's effects, a title, a transition, a camera; the morpher's patch is the registry's scene), is opened at the live stand's size (1440×860)
+- **THEN** each section's head (a form group's header whole, the curve's graph down to 70 % of its height) stands in the window's body above the action row; a window that cannot is listed with a reason of at least 25 characters describing its layout, and the wheel over its body brings each hidden head into view; every host shows its graph; the windows measured and skipped add up to those given, each skipped one named with its reason; a long chain's banded overview stays within its share of the window (smaller chips), so the morpher's curve graph stands above the fold
+- **PATH** open each window at the program's default size → each section's header and the curve's graph stand above Done → a hidden one comes into view by the wheel over the body
+- **TEST** t4606 (`src/apps/kt-app/src/window_fill_tests.rs`)
 
 ### Requirement: An event window says which event it edits
 The effects window SHALL be titled by the event's name (a title's first words, a generator's kind, a reel's name, a
@@ -2108,3 +2120,46 @@ Why: the owner's G1 — option (a) of Q82.
 - **THEN** each shows its source (the key and the hearing in a box; the device's sound track by the dot's name and the Device sound row, the owner's field `Track.sound` kept), none shows a former track number row, and a composition's bin card gives its one instance on this timeline or is refused with why (none, or "stands here N times")
 - **PATH** open the music track's window → the compressor node shows a "Key" dot → drag it onto the speech track's header → a box "Source: Speech" → open a waveform generator's window → drag its "Hears" dot onto the music event → a box "Source: music.wav #4" → open a video track's window with VHS Tape → drag its sound half's "Sounds on" dot onto audio track 2's header → the dot and the Device sound row name it; no window shows a track number row
 - **TEST** t4399 (`src/apps/kt-app/src/gen_audio_tests.rs`, `src/apps/kt-app/src/node_editor_tests.rs`)
+
+### Requirement: Every ripple and trim command has its menu, toolbar and key
+Post-edit ripple (each of its three scopes), the auto-ripple mode, close gaps, and the roll, slip and slide modifiers
+SHALL be reachable from the Edit menu and the event's right-click menu, the mode from the toolbar, and
+each SHALL be a row of the controls table with a key in every style that has one (ours: F and Ctrl+Shift+F for
+the post-edit ripple), the menu printing the key from the table.
+Why: UI rule 17 — one command, one behaviour from every entry; t1715 — no literal key strings.
+
+#### Scenario: The commands are found in every entry and layout
+- **WHEN** each layout of the controls table is selected and the Edit menu, the event's right-click menu and the toolbar are scanned
+- **THEN** every ripple command is present with the key its layout gives, no two commands share a key in one layout, the menu label comes from the table
+- **PATH** click "Edit" → "Ripple after the edit" with three scopes and their keys; right click on an event → the same items; the toolbar → the auto-ripple button with its hint key
+- **TEST** t3431 (`src/apps/kt-app/src/ripple_ui_tests.rs`)
+
+### Requirement: An arm-and-pick completes by a drag or a click and is put down
+A control that arms a pick (an effect's source dot, the colour pipette, the wand) SHALL complete on a drag's release over a
+target and, when clicked, on the next click on a target. Esc, a right click and a click on empty space SHALL put it down,
+and Esc SHALL NOT also close the window that armed it. While armed the pointer SHALL be the pick's crosshair, the target
+under it SHALL be tinted and outlined, and a target the pick cannot take SHALL be shown in the error colour with its reason
+before the release or the click. A thing a window covers SHALL NOT be a target; a control's hit zone SHALL stand inside its
+own panel; a control nothing completes SHALL NOT be drawn.
+Why: the owner's kkt-26.12.05 з5 — Datamosh's vectors dot could not be dragged (it hung past the graph, over the form), a
+click armed it with no way out, the highlight was faint and there was no cursor.
+
+#### Scenario: The source dot by a click, refused before, and put down three ways
+- **WHEN** Datamosh's vectors dot is clicked, the audio event clicked, the video event clicked; then the dot clicked and
+  empty space clicked, the dot clicked and a right click given, the dot clicked and Esc pressed
+- **THEN** the dot stands inside its graph; the crosshair shows; the audio event is refused before anything is set and the
+  pick stays; the video event is set as one undo step; each of the three puts the pick down, and Esc leaves the window open
+- **PATH** double click an event with Datamosh → its node shows the vectors dot inside the graph → click the dot → a crosshair, the status line says what to click and how to cancel → hover the audio event → tinted red with its reason → click it → still armed → click the video event → the dot fills → click the dot, click empty space / right click / Esc → the crosshair goes, the window stays
+- **TEST** t4415 (`src/apps/kt-app/src/node_editor_tests.rs`)
+
+#### Scenario: The pipette dragged out, put down by a right click
+- **WHEN** the pipette is pressed and dragged onto the preview and released; then clicked, and a right click given
+- **THEN** the colour under the release is the key as one history step; the right click puts it down and writes nothing
+- **PATH** the greenscreen's key row → press the pipette, drag onto the preview, release → the key is the colour there → click the pipette (a crosshair, a ring at the pointer) → right click → the ring goes, the key is as it was
+- **TEST** t4416 (`src/apps/kt-app/src/input_work_tests.rs`)
+
+#### Scenario: A wand pressed and moved seeds
+- **WHEN** with the wand armed the picture is pressed and the pointer moves a few pixels before the release
+- **THEN** the wand mask has its seed at the press, one undo step
+- **PATH** the preview's menu → Wand → press on the picture, move a few pixels, release → the wand mask with its seed at the press
+- **TEST** t4417 (`src/apps/kt-app/src/mask_tests.rs`)

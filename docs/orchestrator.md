@@ -36,9 +36,20 @@ goes here, with its date, in the same turn.
   прогнать после каждой стадии, а не на каждом окончании отдельного запроса"). An executor ends
   with its own checks: the tests named in its specs, `cargo test` of the crates it touched (the
   whole workspace when it touched a core crate), clippy, its own live scenario
-  (`scripts/live-check.sh <name>`), `scripts/target-prune.py`. It does NOT run `finish.sh`. The
+  (`scripts/live-check.sh <name>`), `scripts/target-prune.py` (in ZCode the orchestrator prunes: "In ZCode"). It does NOT run `finish.sh`. The
   orchestrator runs `finish.sh` on the merged tree when the stage's last change is merged and
   reports the version with the stage.
+- **The master merge waits for every CI job reproduced** (2026-12-09, the owner's kkt-26.12.09 K3: "как так получается
+  что у нас этапы делают тестирование но при этом не падают а в ci падают"; found-defects 850). `finish.sh` exits 0
+  with red live, workspace or container stages (only its guards fail it), so "green" is what the orchestrator reads in
+  its summary. Before `git merge --no-ff` into master: no stage red, and no CI job "NOT run" (no room, no Docker) —
+  such a job is run alone once the room is there (`ffmpeg-test.sh`, `windows-test.sh` with the other sessions' heavy
+  work stopped), or its gap is named to the owner. The merge reads `src/target/finish-status` (one line per job:
+  workspace, live, rebuild, ffmpeg9, windows — ok, red or not-run with its reason): no `red`, and no `not-run` without a
+  reason named to the owner (`rebuild` not asked is allowed by default). Every heavy run goes through `src/scripts/heavy.sh`
+  (found-defects 849: the machine is a KVM guest whose memory balloon can shrink it under the work, owner-checks C26).
+- **After merging code into orch, `cargo check --workspace --all-targets`** before the next merge (2026-12-09: a
+  wand-follow merge broke the workspace's test build unseen; the per-crate tests of its branch could not show it).
 
 ## Questions to the owner
 
@@ -74,7 +85,7 @@ Every brief carries the standing rules, because executors start fresh:
   scenario with a `- **PATH**` line for UI work, a What's new line for anything a person notices;
 - an OpenSpec change, a commit per stage in English, no `Co-Authored-By` or any AI attribution,
   author `log <log@kinetren.com>`;
-- no `finish.sh` (see above); `target-prune.py` after each commit; the disk is short;
+- no `finish.sh` (see above); `target-prune.py` after each commit (in ZCode the orchestrator prunes: "In ZCode"); the disk is short;
 - our fixtures and the free showcase footage, never the owner's projects;
 - imitation is not simulation; a simulated device that records sound simulates both halves;
 - an old file that stopped loading is fixed in the import door; a model change OTIO cannot express
@@ -91,6 +102,8 @@ Every brief carries the standing rules, because executors start fresh:
   scheduler/ledger/arbiter, keys a cache without what now determines it, ignores a stop/held/reset
   flag, or is a tool measuring the old behaviour. A walk of threads or tenants alone missed eleven
   times in stages 9–10 (`docs/engine-audit.md`, "Class-walk revision 2026-11");
+- **A session that starts in another tool reads its handover first** (2026-12-15): the last continuation summary of
+  the session whose work it takes (see "In ZCode"), beside the files above; the brief says which of its orders are void;
 - do not merge into `master`; report ONCE, in Russian, when done (no interim notes); a question
   for the owner goes into that report, addressed to the orchestrator, which carries it; the report
   ends with "Найдено, не исправлено" (see "What executors find and leave").
@@ -128,6 +141,99 @@ for the owner and another 50 minutes unmerged, while the last word to him was "t
   for. On every turn the owner writes, free slots are filled first, from the stage's list; when
   the current stage's work no longer fills three slots, the next stage's work that touches other
   files starts early.
+
+## In ZCode (2026-12-15)
+
+The owner moved the work from Claude Code to ZCode ("Мы переехали на другой ИИ", kkt-26.12.15). The rules above
+stay; the tools differ:
+
+- **ZCode loads `AGENTS.md`, not `CLAUDE.md`**, and does not see `.claude/commands` or `.claude/skills`. The root
+  `AGENTS.md` points at the rules; `.agents/commands/opsx` and `.agents/skills` link the OpenSpec commands and skills.
+  Both reach a session only from the main checkout, so once `master` carries them (stage 28's merge); until then, and
+  always for a worktree's older tree, the brief says what to read.
+- **Every chat starts in the main checkout** (the workspace is `kinotrain.9`, on `master`). A brief names the
+  worktree by absolute path and says that nothing is edited, committed or built in the main checkout.
+- **A chat is started with `CreateSession`** (the project as `ListProjects` prints it, the owner's default model) and
+  named at once with `RenameSession`, so the owner sees who works. `SendToSession` to a busy chat queues its message
+  for the end of its turn: nothing reaches a working chat at once.
+- **The wake is `WaitSessions`** on the chat's last operation, five minutes at a time, in a loop; `ListSessions` says
+  who is idle between the waits. The old tools (`SendMessage` with `notify_when_idle`, `ListAgents`,
+  `mcp__ccd_session_mgmt__list_sessions`) do not exist here, and `src/scripts/executor-watch.py` reads Claude Code's
+  transcripts. The lesson of "Never let a stopped executor stand" stands whole: a turn that ends on "waiting for the
+  build" is not a report — read the chat's last message (`ReadSession`) and `ps` for its worktree before saying it
+  stopped.
+- **A report is the chat's last message.** Reviews and verdicts are carried by the orchestrator (`SendToSession`), as
+  before. The reviewer is one chat (`spec`), which does what spec-engine and spec-features did.
+- **At most two chats work at a time** (the owner, the same day, an hour after four had started: "чет там всё
+  рассыпалось-остановилось.. давай потихоньку в два чата тогда работать", kkt-26.12.15 L5): two executors, or one
+  executor and the reviewer; a third starts when one has ended its turn. **An executor does not prune**: the
+  orchestrator prunes targets and removes `incremental`. A command in a chat of its own can stop on the owner's click
+  without a visible reason — fx-graph's prune stood 19 minutes while the same command in features-slow's chat ran
+  without a question.
+- **Heavy runs of a whole crate, the workspace, a container, wine or a live check take the machine's lock**
+  (`flock "$XDG_RUNTIME_DIR/kinetren-heavy.lock" scripts/heavy.sh …`): three fresh chats would otherwise start three
+  at once. A filtered test run, `cargo check` and clippy go free. This is a rule of briefs: no script takes that
+  lock (`heavy.sh` itself holds only the container slot, `kinetren-heavy-yield.lock`).
+- **The tests under wine are run by the orchestrator** (found-defects 851): a Windows test build is 49 GB and the
+  disk has room for one, in this worktree. An executor proves a Windows compile in its own tree
+  (`scripts/windows-test.sh --check`) and ends its turn with the sha and the nextest filter; the orchestrator
+  checks the sha out here (`git checkout --detach <sha>`: a checkout touches only the files that differ, so cargo's
+  fingerprints stay true), runs `scripts/windows-test.sh <filter>` (or `--sh <command>` for a look under wine), returns
+  to `orch-26-11-01` and sends the result. A target directory is never shared between two worktrees: both mount at
+  `/kt`, and the older tree's files would read as fresh beside the younger tree's outputs.
+- **The old sessions' state**: `/home/e/.config/Claude/side-session-notes/local_cdd61969-aef3-4ffe-8dce-51ca43d10397/`
+  — `handover-<name>.md` is each Claude Code session's last continuation summary (its orders of the moment are void),
+  beside the reviews and analyses written since November.
+- **A chat that is not open in the owner's window answers `proto.sessionNotFound`** to `SendToSession`, although
+  `ListSessions` names it: `OpenSession` on it, then send again (2026-12-15, fx-graph after the restart).
+- **Not known whether ZCode removes a worktree when its chat is archived or deleted** (2026-12-15): a chat whose
+  worktree holds uncommitted work is never archived; the work is committed or copied out first.
+- **A command that waits for the owner's click stops the whole orchestra** (2026-12-16, kkt-26.12.16 M1). The
+  orchestrator's `rm -rf` of a scratch folder outside the workspace stood on his approval from 2026-12-15 12:25 to
+  2026-12-16 23:17: two reports lay unread (a verdict and a wine request), three chats were idle, master got nothing.
+  Rules: the reports of the chats are read first at every turn; the orchestrator deletes only a build cache inside the
+  workspace (`cargo clean`, `target/debug/incremental`), by a command in the background — a background task that never
+  completes was refused, and the turn goes on; a scratch folder outside the workspace is left to the owner.
+- **What a stage waits on is the orchestrator's first work** (kkt-26.12.16 M2: "не смержино ничего в мастер"): a wine
+  run, a carried review, a merge and the finish run go before new briefs; a stage is closed when master carries it.
+- **The build images stand on a base taken by digest** (2026-12-16): `src/packaging/Dockerfile` names `ubuntu:22.04`
+  by `ARG UBUNTU_DIGEST`. The tag had moved upstream and every stage began to build again — on a mirror at 0.5 MB/s an
+  hour before the first cargo. A newer base is a change of its own in a quiet window; the way is written in the file.
+  The orchestrator's wine run (a script outside the tree, `wine-run.sh`: the sha checked out in this worktree, run,
+  the tree back on the branch) overlays `heavy.sh`, `windows-test.sh` and that Dockerfile from orch's tip onto the sha
+  under test: tooling, not the code.
+- **A window with no builds**: while the orchestrator's finish run holds the machine, an executor gets the propose
+  phase of its next change (reading, documents, specs, source edits: no cargo, nextest, docker or live check), ends
+  its turn with the proposal's sha, and gets "builds allowed" when the run is over. The disk is read before a wine
+  run (`df -h /media/e/developer`): on 2026-12-16 it stood at 19 GB free; `cargo clean` of two idle trees and two
+  `incremental` folders gave 97.
+- **Interrupt FIRST, confirm idle, THEN send** (2026-12-17): a message queued to a busy chat and followed by
+  `InterruptSession` becomes `heldQueueDispositionRequired` — it can be neither delivered nor resent, and only the
+  owner can dispose of it in the chat's UI (mosh-sharp's queue stood on one from 04:34). The order that works:
+  `InterruptSession` with the execution id of `WaitSessions`, `WaitSessions … timeoutMs 0` until it says
+  `interrupted`, then `SendToSession`; the interrupted chat keeps its history.
+- **A crash that nextest reports with no stack is in the kernel's log**: `journalctl -k --since "<date> HH:MM"
+  --no-pager | grep -i segfault` names the thread, the fault address and the instruction's offset in the library
+  (found-defects 1187: thread `pipeline-warm`, `segfault at 400000018`, `libLLVM-15.so.1[122e6ca,…]`). A thread
+  without a name of its own is printed under the process's — a test's name, cut to fifteen characters (`t2151_t2705_the`):
+  that is the test's thread or one it made, not "the main thread"; without a stack one cannot say which.
+- **A variable a container script passes is guarded**: a new `-e VAR` in `ffmpeg-test.sh` or `windows-test.sh`
+  goes red in t3686 until its table `NAMED` (`src/apps/kt-cli/tests/dist_guard.rs`) names it with its reason.
+- **The FFmpeg 9 test image stands on Ubuntu 24.04** (2026-12-17, found-defects 1187): `base-noble`, by
+  `ARG UBUNTU_NOBLE_DIGEST` beside `UBUNTU_DIGEST` before the first FROM; its Mesa 25.2.8 / LLVM 20.1.2 are the
+  host's, where the stage's tests are green for months. The release images stay on `base` (22.04); the image of
+  22.04 is kept as `kinetren-build:ffmpeg-test-22.04` for the stand row 1187 names.
+
+**Stage 28, where it stands (2026-12-17, 11:35).** master is Stage 27 (`d83b48d6`) until the merge that follows this paragraph; orch moves with each merge (`git log orch-26-11-01`). The Windows job's 46 reds (found-defects 851) are closed and the job is green under wine. Three finish runs closed the stage: the first (`7276dfa1`, 03:55–05:59) red on the FFmpeg 9 job — found-defects 1187: on the image's Mesa 23.2 / LLVM 15 a test process crashed at its exit, with the LLVM gate merged, and once without the shadow device too (`22d87c66`, the lever of the morning: no cure); the second (`56984ccc`, 08:05–08:53) green on the FFmpeg 9 job's new image (Ubuntu 24.04 since `37901d32`: 1013 of 1013 in 247 s) and red by one test under wine (found-defects 1204, t4507's race with the Play's sound device); the third (`3e5c8f48`, 10:43–11:29) green everywhere: workshop tests 2831 of 2831, live 149 of 149, the FFmpeg 9 job 1013 of 1013 in 247 s, the Windows job 2815 of 2815. The product's defect on the stack of 22.04 stays OPEN in row 1187: no job of the CI runs that stack from now on; the witness to come is a counted stand in the kept image `kinetren-build:ffmpeg-test-22.04`, and the cure is a change after the stage. The stage closes with the merge to master and the release builds; the other open changes go on beside it (kkt-26.12.16 M3).
+(`git log orch-26-11-01`). The Windows job's 46 reds (found-defects 851) are closed and the job is green under
+wine (2815 of 2815 in the finish run of 03:55–05:59 on `7276dfa1`). That run's one red was the FFmpeg 9 job —
+found-defects 1187: on the image's Mesa 23.2 / LLVM 15 a test process crashed at its exit, with the LLVM gate
+merged; without the shadow device (`22d87c66`, the lever of the morning) once again (`d18cc1c6`: t2151) — no cure.
+The test image stands on Ubuntu 24.04 since `37901d32`; its job on `d349ed8f`: 1013 of 1013 in 257 s. The
+product's defect on the stack of 22.04 stays OPEN in row 1187: no job of the CI runs that stack from now on; the
+witness to come is a counted stand in the kept image, and the cure is a change after the stage. The stage closes
+on a second finish run with both container jobs green, the merge to master and the release builds; the other open
+changes go on beside it (kkt-26.12.16 M3).
 
 ## A UI review is against the whole checklist (2026-12-05)
 
@@ -198,7 +304,7 @@ The owner, kkt-26.12.05 H34: "я по прежнему напоминаю что
   worktrees). Prune targets; remove merged worktrees.
 - **A target stays under 40 GB** (2026-12-01: the disk hit 100 % twice in a day with three executors
   building; builds died with ENOSPC and a written file came out empty). After every commit an executor
-  runs target-prune and deletes `target/debug/incremental`; over 40 GB it deletes `target/debug/deps`
+  runs target-prune and deletes `target/debug/incremental` (in ZCode the orchestrator does, see "In ZCode"); over 40 GB it deletes `target/debug/deps`
   too. Feature switches that double the artefacts (frozen vs std math) are built one at a time.
 
 ## Reports to the owner
@@ -220,6 +326,13 @@ proposals and designs, and revise specs, on their own branches, with no code and
 designs wait for the owner's questions to be answered (rows in `owner-checks.md`) and are then taken by
 an executor. A free executor gets its next work in the same turn.
 
+In ZCode (2026-12-15) there is ONE reviewer chat (`spec`), which does both reviews and writes no design unless the
+orchestrator asks for one. Its numbers are spec-engine's (t3300–t3399, t3800–t3899, t4100–t4199, t4500–t4599; rows
+1050–1099); spec-features' blocks (t3400–t3599, t3900–t4099, t4200–t4299, t4300–t4399, t4400–t4499; rows 1100–1149)
+stay reserved for interface designs. A design it writes at the orchestrator's request is read by the orchestrator
+against the owner's words and the rows of `owner-checks.md`, and by the executor that will apply it before the
+apply: no second spec session reads it.
+
 **Test numbers by block** (2026-11-20, after three collisions in one day): each session takes numbers only
 from its own block: fx-graph t3200–t3299, spec-engine t3300–t3399, spec-features t3400–t3599, mosh-sharp
 t3600–t3699, features-slow t3700–t3799, spec-engine's second block t3800–t3899 (2026-11-20, its first ran out), spec-features' second block t3900–t4099 (2026-11-20). spec-engine's third block t4100–t4199 (2026-11-22), spec-features' third block t4200–t4299 (2026-11-24), spec-features' fourth block t4300–t4399 (2026-11-29; the channel designs of `claude/youtube-channel-specs`, once t4100–t4179, renumbered into t4310–t4389). spec-features' fifth block t4400–t4499 (2026-11-30). spec-engine's fourth block t4500–t4599 (2026-12-06; `program-loudness-levels` t4500–t4511, `cache-blob-store` t4512–t4519, `cache-graphs` t4520–t4525, `disk-cache-during-play` t4526–t4531, renumbered from t4420–t4445 which collided with `frame-hold-kinds` and `controls-preset-look`). The next free block starts at t4600. A collision found at a merge is renumbered on the later branch.
@@ -227,6 +340,12 @@ t3600–t3699, features-slow t3700–t3799, spec-engine's second block t3800–t
 **found-defects rows by block** (2026-11-20, after rows 819–823 were taken twice): fx-graph 900–949,
 mosh-sharp 950–999, features-slow 1000–1049, spec-engine 1050–1099, spec-features 1100–1149; the
 orchestrator takes the next free number below 900.
+
+**Blocks since 2026-12-16** (fx-graph's rows 900–949 ran full and its t4600–t4619 is used to t4615; mosh-sharp's rows
+had moved to 1150–1199, features-slow's tests to t4620–t4639): fx-graph rows 1200–1249, tests t3200–t3299 and
+t4640–t4799; features-slow rows 1250–1299, tests t4800–t4899 (what is left of t3700–t3799 and t4620–t4639 stays its
+own); mosh-sharp rows 1150–1199, tests t3600–t3699 (and t4551, t4552) and t4900–t4999; the reviewer keeps
+spec-engine's and spec-features' blocks (t3300–t3599, t3800–t4099, t4100–t4499, t4500–t4599) and rows 1050–1149.
 
 **A design-only change names a planned live scenario without its path** ("planned live scenario `scopes`"):
 the guards t804 and t799 read active changes too, so a path to a scenario not yet written turns orch red.

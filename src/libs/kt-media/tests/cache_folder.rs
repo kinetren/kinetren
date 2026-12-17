@@ -130,16 +130,25 @@ fn t3825_a_folder_that_takes_no_files_and_an_untitled_project_cache_in_the_users
     assert!(untitled.join("media").exists(), "the running session's folder was swept");
 }
 
-/// What t3826's other process runs.
+/// What t3826's other process runs. A write the system refuses is "not kept" (`Folder::write`): under wine the
+/// system refuses a replace while the parent's read holds the file, what Linux allows (found-defects 1043). It is
+/// counted; a writer that kept nothing is the failure.
 #[test]
 #[ignore = "run by t3826 as another process"]
 fn t3826_writer() {
     let root = PathBuf::from(std::env::var("KT_T3826").unwrap());
     let f = Folder::open(&root).unwrap();
     let payload = vec![std::process::id() as u8; 1 << 20];
+    let (mut kept, mut refused) = (0, 0);
     for _ in 0..50 {
-        f.write("media/shared/both", b"TEST", 1, &payload).unwrap();
+        if f.write("media/shared/both", b"TEST", 1, &payload).is_ok() {
+            kept += 1;
+        } else {
+            refused += 1;
+        }
     }
+    println!("t3826_writer: {kept} kept, {refused} refused");
+    assert!(kept > 0, "t3826_writer: nothing was kept ({refused} writes refused)");
 }
 
 /// t3826: a torn entry and one of a foreign kind are misses and go, every other entry hits; an entry
@@ -169,7 +178,12 @@ fn t3826_a_broken_entry_costs_only_itself() {
             std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["t3826_writer", "--exact", "--ignored"])
                 .env("KT_T3826", &root)
-                .stdout(std::process::Stdio::null())
+                // both streams are kept: a panic of the child is printed by the test harness into its STDOUT, so a
+                // child whose stdout goes nowhere fails and says nothing (found-defects 1043)
+                .stdout(std::process::Stdio::piped())
+                // its message and exit status are said when it fails (found-defects 1185: one failed under load and said
+                // nothing)
+                .stderr(std::process::Stdio::piped())
                 .spawn()
                 .unwrap()
         })
@@ -181,8 +195,15 @@ fn t3826_a_broken_entry_costs_only_itself() {
             reads += 1;
         }
     }
-    for c in &mut children {
-        assert!(c.wait().unwrap().success());
+    for c in children {
+        let out = c.wait_with_output().unwrap();
+        assert!(
+            out.status.success(),
+            "a writer failed: {}\nstderr: {}\nstdout: {}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr),
+            String::from_utf8_lossy(&out.stdout)
+        );
     }
     assert!(f.read("media/shared/both", b"TEST", 1).is_some(), "lost ({reads} reads meanwhile)");
     let left: Vec<_> = std::fs::read_dir(root.join("media/shared")).unwrap().flatten().map(|e| e.file_name()).collect();
@@ -581,7 +602,9 @@ fn t3837_a_full_folder_says_so_once_and_rests() {
 }
 
 /// t3838: an untitled project's cache is in the project's folder after the first save: every entry
-/// hits under the new place with nothing hashed or computed, and the untitled folder is gone.
+/// hits under the new place with nothing hashed or computed, and the untitled folder is gone — on every
+/// system, while a lane still holds it (found-defects 1044: Windows removes no file a handle holds, so
+/// the carry lets the owner's go first).
 #[test]
 fn t3838_an_untitled_cache_moves_on_the_first_save() {
     data();
@@ -589,14 +612,16 @@ fn t3838_an_untitled_cache_moves_on_the_first_save() {
     let project = dir.path().join("film.kt");
     let (inside, outside) = (media_file(dir.path(), "in.bin", "inside"), media_file(tempdir_kept(), "out.bin", "outside"));
     let from = cache_folder::untitled().unwrap();
-    for f in [&inside, &outside] {
-        cache_clip(&from, f);
-    }
+    // a lane's store of the untitled folder, alive across the first save as the program's are
+    let held = cache_clip(&from, &inside);
+    cache_clip(&from, &outside);
+    assert!(held.folder().owner_held_for_tests(), "an untitled folder is held by its owner");
     let mut reels = ReelStore::open(&from, None).unwrap();
     reels.put_reel_frames(3, 5, 9, 90_000, 90_000, &[Some(b"r")]).unwrap();
     result(&Folder::open(&from).unwrap(), "results/v3/dev/frames/s0.mkv", 100);
     let to = cache_folder::beside(&project);
     cache_folder::carry(&from, &to, None, &project).unwrap();
+    assert!(!held.folder().owner_held_for_tests(), "the owner's handle stayed open: Windows removes no such folder");
 
     let mut db = MediaStore::open(&to).unwrap();
     for f in [&inside, &outside] {
@@ -757,4 +782,49 @@ fn t3840_save_as_copies_what_is_small() {
     let mut copy = ReelStore::open(&theirs, Some(&beside)).unwrap();
     assert_eq!(copy.prune_reels(&[]).unwrap(), 1);
     assert!(ReelStore::open(&from, Some(&was)).unwrap().reel_preview(3, 5, 9).unwrap().is_some(), "the copy's prune took the first's");
+}
+
+/// t3679 (found-defects 1171, spec-engine's M2 on 1169): Delete while the project's media are being indexed leaves the
+/// folder empty of what was being computed. A job begun before the clear (an index of a file, a thumbnail, a series)
+/// writes nothing into the cleared folder, by `write` or `append`; a job begun after it writes as before, and so does a
+/// write outside any job.
+#[test]
+fn t3679_a_job_begun_before_a_clear_does_not_refill_the_folder() {
+    data();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join(DIR_NAME);
+    let f = Folder::open(&root).unwrap();
+    f.write("media/kept/e", b"TEST", 1, b"before").unwrap();
+    // the job under way: the person presses Delete while it computes, then it writes what it computed
+    cache_folder::job(|| {
+        assert!(f.read("media/kept/e", b"TEST", 1).is_some(), "scene: the folder held an entry");
+        f.clear(None);
+        f.write("media/late/e", b"TEST", 1, b"computed before the clear").unwrap();
+        f.append("media/late/thumbs", b"THMB", 1, b"one thumbnail").unwrap();
+    });
+    assert!(f.read("media/kept/e", b"TEST", 1).is_none(), "Delete left an entry");
+    assert!(!root.join("media/late/e").exists(), "a job begun before Delete refilled the folder by a write");
+    assert!(!root.join("media/late/thumbs").exists(), "a job begun before Delete refilled the folder by an append");
+    // a job begun after the clear writes
+    cache_folder::job(|| f.write("media/after/e", b"TEST", 1, b"new").unwrap());
+    assert_eq!(f.read("media/after/e", b"TEST", 1).as_deref(), Some(&b"new"[..]), "a job begun after Delete wrote nothing");
+    // a write outside any job is kept
+    f.write("media/plain/e", b"TEST", 1, b"plain").unwrap();
+    assert!(f.read("media/plain/e", b"TEST", 1).is_some());
+}
+
+/// t3682 (found-defects 1161): a write skipped for lack of room is counted for the whole process too
+/// (`cache_folder::skipped_total`, the live bench's `cache_skipped`), so a live scenario that finds no entry says the disk
+/// was under the folder's reserve instead of naming only what was missing.
+#[test]
+fn t3682_a_skipped_write_is_counted_for_the_process() {
+    data();
+    let dir = tempfile::tempdir().unwrap();
+    let f = Folder::open(&dir.path().join(DIR_NAME)).unwrap();
+    let before = cache_folder::skipped_total();
+    // no free space at all and nothing to drop: the write is skipped
+    f.set_free_for_tests(Some(0));
+    assert!(f.write("media/x/peaks", b"TEST", 1, &[0; 1000]).is_err(), "no room is no write");
+    assert!(f.skipped() >= 1, "scene: the folder counted its skip");
+    assert!(cache_folder::skipped_total() > before, "the process's count did not move");
 }

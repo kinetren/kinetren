@@ -50,6 +50,7 @@ t1981_gate	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
 t1981_limiter	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
 t1981_phaser	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
 t1981_pitch_shift	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t1981_slowed	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-12-08	edge-rate-stretch: Slowed joins FxInstance::all (a new kind, first store)
 t1981_slowed_reverb	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
 t1981_stereo_width	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
 t1981_tremolo	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
@@ -73,6 +74,7 @@ t2171_gate	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
 t2171_limiter	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
 t2171_phaser	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
 t2171_pitch_shift	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t2171_slowed	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-12-08	first store: a new kind (edge-rate-stretch's Slowed, found-defects 1021); stage28-reds-6
 t2171_slowed_reverb	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
 t2171_stereo_width	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
 t2171_tremolo	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
@@ -135,6 +137,7 @@ t973c_gate	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
 t973c_limiter	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
 t973c_phaser	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
 t973c_pitch_shift	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t973c_slowed	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-12-08	first store: a new kind (edge-rate-stretch's Slowed, found-defects 1021); stage28-reds-6
 t973c_slowed_reverb	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
 t973c_stereo_width	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
 t973c_tremolo	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30

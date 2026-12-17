@@ -1,20 +1,20 @@
 ---
 id: F-SPD-001
 title: Event speed — constant and variable
-status: candidate
+status: done
 priority: B
 cost: M
 category: time/retiming
 editors: [vegas-pro-2026, premiere-26, resolve-21, fcp-12, after-effects-26]
-we_have: partial
+we_have: yes
 crates: [kt-model, kt-engine, kt-fx, kt-app]
 invariants: [1, 2, 4, 5, 7, 8, 11]
 ui_rules: [4, 9, 13, 17, 20]
 round: R.37
-point: 247
-tests: [246, 247, 248, 249, 250]
+point: change edge-rate-stretch
+tests: [246, 247, 248, 249, 250, t4458, t4459, t4460, t4461, t4462, t4463, t4464, t4465]
 depends_on: []
-checked: 2026-09-07
+checked: 2026-12-08
 ---
 
 # F-SPD-001 — Event speed — constant and variable
@@ -151,89 +151,9 @@ axis of the speed curve must be in the OUTPUT time of the event - otherwise the 
 
 ## How it fits Kinotrain
 
-### What already exists
+CAPABILITY: openspec/specs/ui-timeline/
 
-R.37 (items 246–250) closed most of the mechanics, so the note must be read not as a "hole", but as
-"one of the two models is done".
-
-- The speed is the `rate` parameter of the `SlowedReverb` slot (`src/libs/kt-model/src/`
-  `project.rs`, declaration `params_for!`: 0.25…32, step 0.01), automated by an ordinary
-  curve; `FxInstance::warps_time()` marks such a slot.
-- The video follows the integral of the speed: `clip_material_pos` and `clip_video_warp` in
-  `src/libs/kt-engine/src/video.rs`, the map - `kt_fx::warp_material_ticks`
-  (`src/libs/kt-fx/src/lib.rs`, `RATE_CLAMP = (0.25, 32.0)`). The edit is ONE, from it
-  follow `layers_at`, `wanted_frames`, prefetch and export - invariant No. 7 is observed by construction.
-- The frame-extraction mode is `FrameMode::{Nearest, Blend}`; the blending is computed in the COMMON code of the plan
-  (`clip_frame_keys` → `blend_frames`), not in the backends, and both frames of the pair get into prefetch
-  (tests 250/250b). The continuation is F-SPD-003.
-- The A/V pair keeps the speed shared: `sync_warp_to_link_group` in the mutations
-  `SetFx`/`SetFxAuto`/`SetFxBypass` (`src/libs/kt-model/src/ops.rs`); the slot
-  is found by kind, not by index (test 248).
-- The preview of the event computes the stretch with the same map: `ClipWarp::material_off`
-  (`src/libs/kt-engine/src/lib.rs`), the cache of maps by model revision in
-  `src/apps/kt-app/src/app.rs` (`warp_maps()`), test 249. Invariant No. 8 is intact:
-  only "pixel → key" changes, there is no new decoding.
-- The reverse of the event is a separate boolean `ClipEvent.reversed`, composed with the warp
-  as "warp, THEN mirror" (test 247c).
-- Tests: `src/libs/kt-engine/tests/video_warp.rs` (247, 247b–e, 250),
-  `src/libs/kt-engine/tests/fx.rs` (246, 246b), `src/libs/kt-model/tests/`
-  `fx_auto.rs` (248), `src/apps/kt-app/src/layout_tests.rs` (248-video,
-  249), live scenario `scripts/live/slowed.py`.
-
-### What is missing
-
-1. **The second model entirely.** In `Command` (`src/libs/kt-model/src/model.rs`)
-   there is not a single operation "speed ↔ length": there are `TrimStart`/`TrimEnd`/
-   `Split`/`MoveClip`, and speed arrives only through `SetFx`. To slow a piece and show it
-   in full, the user must manually pull the edge of the event to the needed length - that is, do the
-   arithmetic `duration ÷ rate` for the editor.
-2. **Ripple is absent as a concept.** The only mention in the code is the comment "English: "No ripple.""
-   in `src/libs/kt-model/src/ops.rs`.
-3. **Preserving the pitch cannot be done by a "tick":** our warp is `rubato::SincFixedOut` with the ratio `1/rate`
-   (varispeed), and the pitch follows the speed by construction. Moreover, for an effect named
-   Slowed+Reverb this is not a defect, but a genre. Time-stretching is a second algorithm.
-4. **There is no zero and no negative speed.** `RATE_CLAMP` = 0.25…32: there is no freeze frame
-   (0%) and no "rewinding inside the event" (−100%); reverse is a property of the whole
-   event. Vegas has one envelope from −100% to 1000%.
-5. **The speed is not visible and is not called that.** The number lives inside the slot
-   `"Slowed+Reverb"` (`src/apps/kt-app/src/fx_editor.rs`), nothing is written on the event itself;
-   an editor looking for "speed" will find it only through the FX picker. Vegas writes the stretch percentage
-   right in the corner of the audio event.
-6. **`Split`/`TrimStart`/`punch_out_region` count `source_in` linearly** and lie on a warped clip - recorded in the
-   decisions of R.37 (`docs/user-feedback.md`) as a known defect outside the scope of the round. For now it is treated
-   by a veto: the morpher layer does not cut such a clip at all (test 247e).
-
-### What gets in the way
-
-- **Monotonicity of the map is a precondition of the decoder, not a style.** `read_video_span`
-  (`src/libs/kt-media/src/lib.rs`) requires that the keys be "aligned to the grid, strictly increasing", and on this stands
-  "the GOP is decoded once per span". A negative speed inside the event breaks this precondition rather than merely
-  extending the clamp; besides, it makes `wanted_frames` non-monotonic
-  (`src/libs/kt-engine/src/video.rs`), and the equality "prefetch == what was read" is backed by invariant No. 4 and test 247d.
-- **A precedent of reverse transport.** `render_frames_raw`
-  (`src/libs/kt-engine/src/audio.rs`) deliberately plays clips WITHOUT FX: when material is fed backwards the stream
-  states (reverb, resampler) are meaningless - "the tail of the reverb would sound from the future", and it is also written there that
-  Vegas behaves the same way in reverse scrubbing. A negative speed inside the event is the same case, only now it would get into the
-  ORDINARY playback and into the export, where FX cannot be switched off (invariants No. 2 and No. 7).
-- **The length of the event and the axis of the curve are linked.** The keys are stored in material ticks, and the share along the event is computed as
-  `(k.t − source_in)/duration` (`AutoProfiles::from_curves`). The operation "speed changes the length" changes
-  `duration` - and thereby re-lays out ALL curves of the event. This must be decided explicitly (recomputing the keys in the same mutation), otherwise the ramp will drift.
-- **Ripple against UI rule No. 20** ("nothing grows or switches off by itself", "smart logic that re-arranges the neighbours for the user is a defect"). This is
-  not a prohibition but a requirement: ripple may exist only as an EXPLICITLY selected mode/tick in the dialog, not as automatic behaviour of a speed
-  change, and it must fall into the same undo step, as is already done for `reconcile_transitions` and `sync_warp_to_link_group`.
-- **Time-stretching runs into determinism.** `GOLDEN_AUDIO` was regenerated "the second and last time" by a direct decision of the user (item 246), so a
-  new DSP must by default be switched off and change not a single byte in existing projects (the rule of the kt-fx crate: the default of a new parameter =
-  the previous behaviour byte-for-byte). Invariants No. 1 and No. 11.
-
-### Which invariants it touches
-
-No. 1 (audio f32/48k - time-stretching lives in the same path), No. 2 (the state of the time-stretcher - only in the audio-render thread), No. 4 (a change of length/speed changes the set of
-needed frames - coverage is counted by the cache), No. 5 (the MediaWorker queue and the precondition of the span reader), No. 7 (the map "tick → source frame" is one for preview and
-export - the edit only in `clip_material_pos`), No. 8 (previews of events by the map, but
-without new decoding), No. 11 (GOLDEN_AUDIO/GOLDEN_VIDEO). UI rules: No. 4 (a useful
-default - the "nearest" frame and ripple switched off), No. 9 (no second switches of the same meaning - the slot's tick already exists), No. 13 (the speed percentage
-is to be written in the ALREADY occupied place of the event, like a marker/level, not as a new strip),
-No. 17 (the `Ctrl`-drag gesture on the edge and the menu item must give the same thing), No. 20.
+Done: the speed as a slot (Slowed, or Slowed+Reverb with its reverb), set by the effect or by Ctrl+drag of an edge (`Command::StretchClip`: the speed follows the played length, the curves and holds stay over their moments, a pair stretches together); a speed chip on the event.
 
 ## Estimate
 

@@ -57,12 +57,12 @@ fn t2230_lanes_are_fifo_one_at_a_time_and_classes_run_in_order() {
     assert_eq!(*done.lock().unwrap(), (0..10).collect::<Vec<_>>());
     assert!(runs.load(Ordering::SeqCst) <= 12, "kicks were not coalesced: {} runs", runs.load(Ordering::SeqCst));
 
-    // priority: fill the capped slots with held Background jobs, queue Visible, Background and
-    // Answer jobs; the Answer runs at once (one worker is always kept for it), the rest wait for a slot
+    // priority: fill the lowered pool with held Background jobs, queue Visible, Background and Answer jobs; the Answer
+    // runs at once (it has the normal pool, background-during-play D2), the rest wait for a lowered worker
     let _v = VOTES.lock().unwrap_or_else(|e| e.into_inner());
     // each holder has its own release: freeing them together would start the Visible and the
     // Background job in parallel, in either order (found-defects 463); one free slot shows the pick
-    let releases: Vec<Arc<AtomicBool>> = (0..workers() - 1).map(|_| Arc::new(AtomicBool::new(false))).collect();
+    let releases: Vec<Arc<AtomicBool>> = (0..low_workers()).map(|_| Arc::new(AtomicBool::new(false))).collect();
     let entered = Arc::new(AtomicUsize::new(0));
     let holders: Vec<LaneRef> = releases
         .iter()
@@ -78,7 +78,7 @@ fn t2230_lanes_are_fifo_one_at_a_time_and_classes_run_in_order() {
             l
         })
         .collect();
-    until("the holders run", || entered.load(Ordering::SeqCst) == workers() - 1);
+    until("the holders run", || entered.load(Ordering::SeqCst) == low_workers());
     let seen = Arc::new(Mutex::new(Vec::new()));
     let bg = Lane::open("t2230:bg", Class::Background);
     let vis = Lane::open("t2230:vis", Class::Visible);
@@ -127,9 +127,10 @@ fn t2231_votes_pause_background_classes_and_resume_them() {
         });
     }
     until("the job runs", || entered.load(Ordering::Acquire));
-    let vote = Vote::new(why::PLAYING);
+    // a play's PRESSURE holds them (background-during-play D1: the playing vote alone no longer does, t4533)
+    let vote = Vote::new(why::PRESSED);
     vote.set(true);
-    assert_eq!(paused() & why::PLAYING, why::PLAYING);
+    assert_eq!(paused() & why::PRESSED, why::PRESSED);
     go.store(true, Ordering::Release);
     let later = Arc::new(AtomicBool::new(false));
     let l2 = later.clone();
@@ -269,10 +270,10 @@ fn t2233_at_rest_no_worker_wakes() {
         let a = workers_now();
         std::thread::sleep(Duration::from_millis(1500));
         let b = workers_now();
-        if a == b && a.len() == workers() && stats().running == 0 {
+        if a == b && a.len() == workers() + low_workers() && stats().running == 0 {
             break;
         }
-        assert!(Instant::now() < deadline, "the pool never rested: {} of {} workers named", b.len(), workers());
+        assert!(Instant::now() < deadline, "the pool never rested: {} of {} workers named", b.len(), workers() + low_workers());
     }
 }
 
@@ -451,7 +452,7 @@ fn t3265_a_panic_in_a_pump_ends_no_queue() {
 #[test]
 fn t3641_the_closing_vote_holds_visible_and_frees_background() {
     let _v = VOTES.lock().unwrap_or_else(|e| e.into_inner());
-    let playing = Vote::new(why::PLAYING);
+    let playing = Vote::new(why::PRESSED);
     let closing = Vote::new(why::CLOSING);
     // every change of the mask is a record (spec-engine's M1): playing, playing+closing, closing, nothing
     let items = trace::testing::capture(|| {
@@ -462,7 +463,7 @@ fn t3641_the_closing_vote_holds_visible_and_frees_background() {
     });
     let masks: Vec<u64> =
         trace::testing::recs(&items).iter().filter(|r| r.kind() == Some(Ev::SchedPause)).map(|r| r.a).collect();
-    let (p, c) = (why::PLAYING as u64, why::CLOSING as u64);
+    let (p, c) = (why::PRESSED as u64, why::CLOSING as u64);
     assert_eq!(masks, [p, p | c, c, p | c], "a change of the mask was not said");
     let ran = |name: &'static str, class: Class| {
         let lane = Lane::open(name, class);
@@ -481,4 +482,149 @@ fn t3641_the_closing_vote_holds_visible_and_frees_background() {
     assert!(!vis_done.load(Ordering::Acquire), "a Visible job ran under the closing vote");
     closing.set(false);
     until("the Visible job runs once the closing vote is down", || vis_done.load(Ordering::Acquire));
+}
+
+/// Test t4533 (background-during-play D1, the owner's 2026-12-06 rule: caches fill during play): a `PLAYING` vote pauses
+/// nothing — a visible and a background job start and pass their checkpoints while it is up; a `PRESSED` vote pauses both
+/// classes as the playing vote did, and the person's answers still run under it.
+#[test]
+fn t4533_a_play_pauses_nothing_its_pressure_pauses_the_background() {
+    let _v = VOTES.lock().unwrap_or_else(|e| e.into_inner());
+    let playing = Vote::new(why::PLAYING);
+    playing.set(true);
+    assert!(!class_paused(Class::Visible) && !class_paused(Class::Background), "a play paused the background");
+    let vis = Lane::open("t4533:thumbs", Class::Visible);
+    let bg = Lane::open("t4533:index", Class::Background);
+    let ran = Arc::new(AtomicUsize::new(0));
+    for lane in [&vis, &bg] {
+        let r = ran.clone();
+        lane.post(move |ctx| {
+            if !ctx.checkpoint() {
+                r.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+    }
+    assert!(vis.wait_idle(crate::test_deadline()) && bg.wait_idle(crate::test_deadline()));
+    assert_eq!(ran.load(Ordering::SeqCst), 2, "the jobs did not run through a play");
+    // pressure: nothing new starts, an answer still runs
+    let pressed = Vote::new(why::PRESSED);
+    pressed.set(true);
+    assert!(class_paused(Class::Visible) && class_paused(Class::Background));
+    assert!(!class_paused(Class::Answer));
+    let later = Arc::new(AtomicBool::new(false));
+    let l = later.clone();
+    bg.post(move |_| l.store(true, Ordering::Release));
+    let ans = Lane::open("t4533:save", Class::Answer);
+    assert!(ans.post(|_| {}) != 0);
+    assert!(ans.wait_idle(crate::test_deadline()), "an answer waited for the pressure");
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(!later.load(Ordering::Acquire), "a background job started under pressure");
+    drop(pressed);
+    assert!(bg.wait_idle(crate::test_deadline()));
+    assert!(later.load(Ordering::Acquire), "the pressure's drop did not resume the background");
+}
+
+/// Test t4532 (background-during-play D2): the pausable classes run on the lowered pool — a `background` and a `visible`
+/// job land on a `sched-low-*` worker; a `now`, an `answer` and a `near` job never do. (The worker's lowering is the
+/// host's, kt-prio's t4532b.)
+#[test]
+fn t4532_the_pausable_classes_run_on_the_lowered_pool() {
+    let _v = VOTES.lock().unwrap_or_else(|e| e.into_inner());
+    let names = Arc::new(Mutex::new(Vec::<(Class, String)>::new()));
+    let mut lanes = Vec::new();
+    for (name, class) in [
+        ("t4532:bg", Class::Background),
+        ("t4532:vis", Class::Visible),
+        ("t4532:now", Class::Now),
+        ("t4532:answer", Class::Answer),
+        ("t4532:near", Class::Near),
+    ] {
+        let lane = Lane::open(name, class);
+        for _ in 0..4 {
+            let n = names.clone();
+            lane.post(move |_| {
+                let me = std::thread::current().name().unwrap_or("").to_string();
+                n.lock().unwrap().push((class, me));
+            });
+        }
+        lanes.push(lane);
+    }
+    for lane in &lanes {
+        assert!(lane.wait_idle(crate::test_deadline()));
+    }
+    let seen = names.lock().unwrap().clone();
+    assert_eq!(seen.len(), 20);
+    for (class, thread) in seen {
+        assert_eq!(
+            thread.starts_with("sched-low-"),
+            class.pausable(),
+            "a {class:?} job ran on {thread}: the pausable classes belong to the lowered pool, the rest to the normal one"
+        );
+    }
+    assert!((1..=3).contains(&low_workers()), "the lowered pool is one to three workers");
+}
+
+/// Test t4538 (background-during-play 2.3, found-defects 1183: a poster ran 43 s and a thumbnail 16 s with no checkpoint
+/// inside): a long job of a pausable lane whose deep code reaches `checkpoint_here` between its steps stops within one
+/// step of a pressure vote, not at its end; it goes on when the vote drops; and the longest stretch between its
+/// checkpoints is measured (the bound a pause waits at most).
+#[test]
+fn t4538_a_long_job_stops_within_its_step_under_pressure() {
+    let _v = VOTES.lock().unwrap_or_else(|e| e.into_inner());
+    reset_longest_stretch_for_tests();
+    const STEPS: usize = 400;
+    let step = Duration::from_millis(5);
+    let done = Arc::new(AtomicUsize::new(0));
+    let lane = Lane::open("t4538:long", Class::Background);
+    {
+        let done = done.clone();
+        lane.post(move |_| {
+            for _ in 0..STEPS {
+                // deep code: no Ctx at hand, the thread's job is reached through checkpoint_here
+                if checkpoint_here() {
+                    return;
+                }
+                std::thread::sleep(step);
+                done.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+    }
+    until("the long job runs", || done.load(Ordering::SeqCst) >= 10);
+    let pressed = Vote::new(why::PRESSED);
+    pressed.set(true);
+    // the step under way ends, then the job stands at its next checkpoint
+    let at = done.load(Ordering::SeqCst);
+    let mut stood = 0;
+    for _ in 0..200 {
+        std::thread::sleep(step);
+        stood = done.load(Ordering::SeqCst);
+        if stood == at + 1 || stood == at {
+            continue;
+        }
+        break;
+    }
+    assert!(stood <= at + 1, "the job ran {} steps past the vote: no checkpoint stopped it", stood - at);
+    assert!(stood < STEPS, "the job ran to its end under the pressure");
+    drop(pressed);
+    assert!(lane.wait_idle(crate::test_deadline()));
+    assert_eq!(done.load(Ordering::SeqCst), STEPS, "the job did not go on when the pressure dropped");
+    // a checkpoint every step: the longest stretch is a step's, not the job's
+    let longest = longest_stretch(Class::Background);
+    // the job's whole length is STEPS steps; a stretch of half of it would mean the checkpoints were not inside
+    assert!(longest >= step && longest < step * (STEPS as u32 / 2), "the stretch between checkpoints was {longest:?}, not a step's");
+}
+
+/// Test t4535b (background-during-play D2, the control of t4535): a play-path lock taken on a lowered worker is recorded
+/// with its name and thread; taken on a normal worker it is not.
+#[test]
+fn t4535b_a_lowered_worker_taking_a_play_lock_is_recorded() {
+    let _v = VOTES.lock().unwrap_or_else(|e| e.into_inner());
+    let bg = Lane::open("t4535b:bg", Class::Background);
+    let ans = Lane::open("t4535b:ans", Class::Answer);
+    bg.post(|_| note_play_lock("t4535b lock (lowered)"));
+    ans.post(|_| note_play_lock("t4535b lock (normal)"));
+    assert!(bg.wait_idle(crate::test_deadline()) && ans.wait_idle(crate::test_deadline()));
+    let taken = play_locks_taken_lowered();
+    assert!(taken.iter().any(|t| t.starts_with("t4535b lock (lowered) by sched-low-")), "not recorded: {taken:?}");
+    assert!(!taken.iter().any(|t| t.starts_with("t4535b lock (normal)")), "a normal worker's lock recorded: {taken:?}");
 }

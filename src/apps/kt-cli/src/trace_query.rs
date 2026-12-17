@@ -1801,6 +1801,7 @@ fn job_name(aux: u32) -> &'static str {
         j::SHARED_BUILD => "shared_build",
         j::RENDER_AHEAD => "render_ahead",
         j::PRERENDER => "prerender",
+        j::CACHED_PLAN => "cached_plan",
         _ => "?",
     }
 }
@@ -1827,6 +1828,7 @@ fn play_name(aux: u32) -> &'static str {
         p::DEVICE_PAUSE => "device_pause",
         p::DEVICE_RESUME => "device_resume",
         p::STAGE_PREROLL => "stage_preroll",
+        p::PRESSED => "pressed",
         _ => "?",
     }
 }
@@ -1927,7 +1929,7 @@ fn sched_pause_word(mask: u32) -> String {
     if mask == 0 {
         return "sched_resume".into();
     }
-    let names = [(why::PLAYING, "playing"), (why::EXPORT, "export"), (why::HELD, "held"), (why::CLOSING, "closing")];
+    let names = [(why::PLAYING, "playing"), (why::EXPORT, "export"), (why::HELD, "held"), (why::CLOSING, "closing"), (why::PRESSED, "pressed")];
     let up: Vec<&str> = names.iter().filter(|(w, _)| mask & w != 0).map(|(_, n)| *n).collect();
     format!("sched_pause:{}", up.join("+"))
 }

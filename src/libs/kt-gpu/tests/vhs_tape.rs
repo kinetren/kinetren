@@ -54,6 +54,7 @@ impl Src {
             src_scale: 1,
             input: kt_engine::video_plan::LayerInput::Frame(Some(self.frame.clone())),
             fx: kt_engine::LayerChain::Borrowed(&self.fx[..]),
+            event: 0,
             fx_hash: xxhash_rust::xxh3::xxh3_64(repr.as_bytes()),
             u: 0.5,
             cam3d: None,

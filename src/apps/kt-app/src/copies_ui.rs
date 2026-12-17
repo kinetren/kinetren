@@ -72,6 +72,30 @@ pub struct CopiesUi {
     binding: Option<(MediaId, kt_time::sched::Answer<Bound>)>,
     /// Frames and copies, as last sampled for the Diagnostics window.
     pub figures: [Figures; 2],
+    /// The frames tier's state as the switch shows it (cache-graphs D3), made when its key moves.
+    pub state: TierState,
+}
+
+/// What the Persistent cache switch says after its value (cache-graphs D3): kept, writing (with the processor encoder
+/// named), writes nothing, off; the folder and the encoder in its hover; an icon alone in a narrow row.
+#[derive(Clone, Default)]
+pub struct TierState {
+    key: Option<(CopyMode, bool, bool, u64, u64)>,
+    pub text: String,
+    pub icon: &'static str,
+    pub hover: String,
+    /// The text's width as laid out when it was made: a row narrower than it shows the icon.
+    width: f32,
+}
+
+/// An encoder of the processor, not a card's: the cascade's own flag (`EncoderSpec::hardware`), and `mpeg4`, the
+/// segment writer's last resort outside the H.264 cascade, which every libavcodec has (disk-cache-during-play D2).
+pub(crate) fn processor_encoder(name: &str) -> bool {
+    let cascade = kt_ffmpeg::encoders::codec_candidates(kt_ffmpeg::search::Os::NATIVE, kt_ffmpeg::format::VideoCodec::H264);
+    match cascade.iter().find(|e| e.name == name) {
+        Some(e) => !e.hardware,
+        None => name == "mpeg4",
+    }
 }
 
 impl KtApp {
@@ -81,8 +105,9 @@ impl KtApp {
         MODES.into_iter().find(|m| Some(code(*m)) == kept).unwrap_or_default()
     }
 
-    /// Keep the preview's frames and the copies of heavy sources in the project's cache folder, as the
-    /// switch says. "Off" reads and writes neither; a copy that plays gives its place to the original.
+    /// Keep the preview's frames, the copies of heavy sources and the wand's paths in the project's cache folder, as
+    /// the switch says. "Off" reads and writes neither (the wand's paths stay in memory); a copy that plays gives its
+    /// place to the original.
     pub(crate) fn set_persistent_cache(&self) {
         let mode = self.cache_mode();
         let root = self.cache_folder();
@@ -94,6 +119,16 @@ impl KtApp {
             cap: kt_engine::render_cache::cap_from_env(),
         }));
         let base = self.project_path.as_deref().and_then(|p| p.parent().map(PathBuf::from));
+        // the wand's follow (wand-follow 3.0): its own sources through the project's index, its paths kept in the
+        // folder unless the switch is Off (then in memory only); the following itself does not depend on the switch
+        let (index, wand_base) = (root.clone(), base.clone());
+        self.player.wand_follow().set_config(Some(kt_engine::wand_follow::Config {
+            open: Arc::new(move |p| {
+                let p = crate::util::resolve_media_path(wand_base.as_deref(), p);
+                crate::util::open_source_indexed(&p, index.as_deref()).ok()
+            }),
+            root: root.clone().filter(|_| mode != CopyMode::Off),
+        }));
         self.player.render_cache().set_notify(crate::wake::soon);
         let copies = self.player.copies();
         copies.set_mode(mode);
@@ -106,6 +141,38 @@ impl KtApp {
                 p.is_file().then_some(p)
             }),
         }));
+    }
+
+    /// The tier's state for the switch, made again only when what it says may have changed (atomics per frame; the
+    /// folder's sizes and the strings only then).
+    fn tier_state(&mut self, ui: &egui::Ui) {
+        let rc = self.player.render_cache();
+        let mode = self.cache_mode();
+        let key = (mode, rc.is_on(), rc.writing(), rc.counts().0, rc.said_gen());
+        if self.copies_ui.state.key == Some(key) {
+            return;
+        }
+        let folder = self.cache_folder().and_then(|r| Folder::peek(&r));
+        let kept = folder.as_ref().and_then(|f| f.known_sizes().get(&Tenant::Frames).map(|v| v.0)).unwrap_or(0);
+        let place = self.cache_folder().map(|p| p.display().to_string()).unwrap_or_default();
+        let (text, icon, encoder) = match rc.status() {
+            // the switch's own value says Off, and a tier not running (no project folder yet) has nothing to say beside
+            // "Auto": no state at all (spec-features' B1, checklist 33 — never a word the person already sees, never a
+            // contradiction of it)
+            _ if mode == CopyMode::Off => (String::new(), "", String::new()),
+            None => (String::new(), "", String::new()),
+            Some(Err(why)) => (tr(k::pcache::STATE_NOTHING).to_string(), crate::icons::WARN, why),
+            Some(Ok(enc)) if rc.writing() && processor_encoder(&enc) => {
+                (tr(k::pcache::STATE_WRITING_CPU).to_string(), crate::icons::SAVE, enc)
+            }
+            Some(Ok(enc)) if rc.writing() => (tr(k::pcache::STATE_WRITING).to_string(), crate::icons::SAVE, enc),
+            Some(Ok(enc)) => (crate::tf!(k::pcache::STATE_KEPT, kept >> 20), crate::icons::CHECK, enc),
+        };
+        let encoder = if encoder.is_empty() { tr(k::pcache::STATE_NO_ENCODER_YET).to_string() } else { encoder };
+        let hover = crate::tf!(k::pcache::STATE_HOVER, &text, place, encoder);
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let width = ui.fonts_mut(|f| f.layout_no_wrap(text.clone(), font, egui::Color32::WHITE).size().x);
+        self.copies_ui.state = TierState { key: Some(key), text, icon, hover, width };
     }
 
     /// The switch beside the preview quality.
@@ -133,6 +200,20 @@ impl KtApp {
         });
         crate::widgets::field_probe::note("pcache.switch", shown.response.rect);
         self.hint(shown.response, tr(k::pcache::HINT));
+        // the tier's state after the value (D3): its words where the row has room, its icon where it has not, never a
+        // longer control (the owner's з4); the folder and the encoder in its hover
+        self.tier_state(ui);
+        let st = &self.copies_ui.state;
+        let narrow = ui.available_width() < st.width + 12.0;
+        let shown_text = if narrow { st.icon } else { st.text.as_str() };
+        if !shown_text.is_empty() {
+            let r = ui.add(egui::Label::new(egui::RichText::new(shown_text).weak()).sense(egui::Sense::hover()));
+            crate::widgets::field_probe::note("pcache.state", r.rect);
+            if r.hovered() {
+                let hover = self.copies_ui.state.hover.clone();
+                self.hint(r, &hover);
+            }
+        }
         if mode != was {
             self.start.store.set_persistent_cache(code(mode));
             crate::tele_journal::record(crate::tele_journal::Kind::Act, &format!("persistent cache: {}", code(mode)));
@@ -206,7 +287,7 @@ impl KtApp {
     pub(crate) fn bind_camera(&mut self, id: MediaId, camera: Option<PathBuf>) {
         let Some(root) = self.cache_folder() else { return };
         let base = self.project_path.as_deref().and_then(|p| p.parent().map(PathBuf::from));
-        let Some(path) = self.model.doc().media.iter().find(|m| m.id == id).map(|m| m.path.clone()) else { return };
+        let Some(path) = self.model.doc().file(id).map(|m| m.path.clone()) else { return };
         let path = PathBuf::from(crate::util::resolve_media_path(base.as_deref(), &path));
         let (answer, reply) = kt_time::sched::Answer::new();
         crate::app::media_lane().post(move |_| {
@@ -261,6 +342,26 @@ impl KtApp {
                 writes: self.player.copies().made(),
             },
         ];
+    }
+
+    /// The disk graph's line (cache-graphs D2): what each tier holds against the folder's cap, what the cycle dropped in
+    /// this process, what the frames tier does now, and the folder's MB/s read and written this second. Made at the graph's sample, never per frame.
+    pub(crate) fn disk_cache_text(&self, (read, written): (f32, f32)) -> String {
+        let folder = self.cache_folder().and_then(|r| Folder::peek(&r));
+        let sizes = folder.as_ref().map(|f| f.known_sizes()).unwrap_or_default();
+        let mb = |b: u64| format!("{}", b >> 20);
+        let held = |t| mb(sizes.get(&t).map_or(0, |v| v.0));
+        let cap = folder.as_ref().map_or(String::from("—"), |f| mb(f.cap()));
+        let drops: u64 = folder.as_ref().map_or(0, |f| [Tenant::Frames, Tenant::Mix, Tenant::Copy].iter().map(|t| f.counts(*t).2).sum());
+        let rc = self.player.render_cache();
+        let state = match rc.status() {
+            None => tr(k::perf::DISK_OFF).to_string(),
+            Some(Err(why)) => crate::tf!(k::perf::DISK_NO_ENCODER, why),
+            Some(Ok(enc)) if rc.writing() => crate::tf!(k::perf::DISK_WRITING, enc),
+            Some(Ok(_)) => tr(k::perf::DISK_IDLE).to_string(),
+        };
+        let io = crate::tf!(k::perf::DISK_IO, format!("{read:.1}"), format!("{written:.1}"));
+        crate::tf!(k::perf::DISK_TEXT, held(Tenant::Frames), held(Tenant::Mix), held(Tenant::Copy), cap, drops, state, io)
     }
 
     /// The persistent cache in the Diagnostics window: the two kinds the store has, in one row, with a

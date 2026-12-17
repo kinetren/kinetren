@@ -336,6 +336,8 @@ impl KtApp {
             _ => crate::tf!(k::fx::TITLE_GROUP, name),
         };
         let playhead = self.player.transport.playhead();
+        let wand_follow = self.player.wand_follow();
+        let project_fps = self.model.project().settings.fps;
         // the buffers live in the application; we hand them to the window for the duration of the frame,
         // so as not to hold &mut self inside the ui closure
         // a press of “paste envelope”: the target address is put here
@@ -446,6 +448,7 @@ impl KtApp {
             t: pv_t,
             base: self.project_path.as_ref().and_then(|p| p.parent()).map(|p| p.to_path_buf()),
             index_db: self.cache_folder(),
+            wand: Some(self.player.wand_follow().paths.clone()),
         };
         let mut pv = crate::fx_thumbs::PickerCtx::for_scene(&self.fx_thumbs, scene, decode_ok);
         // There is one scroll — of the BODY (`window_body`): the outer `vscroll` of the window
@@ -1198,6 +1201,8 @@ impl KtApp {
                                         editing,
                                         auto: Some(&actx),
                                         playhead,
+                                        follow: Some(&wand_follow),
+                                        fps: project_fps,
                                     };
                                     let vkey = match owner {
                                         crate::maskctl::MaskOwner::Slot(_, i) => i,
@@ -2376,6 +2381,10 @@ pub(crate) fn draw_video_fx_params(
     // already in sync. The fields remain: the graph complements them, it does not replace them.
     if f.tag() == "eq" {
         ch |= crate::eq_graph::draw(ui, f, bind.as_deref_mut(), hover);
+    }
+    // the crossover's band view: its frequencies dragged on the spectrum, through the same write (fx-graph-outputs D5)
+    if crate::band_graph::is_band_split(f) {
+        ch |= crate::band_graph::draw(ui, f, bind.as_deref_mut(), hover);
     }
     // the deck face of the VHS tape simulation: its switches, drums and heads (D11)
     if crate::deck_face::is_deck(f) {

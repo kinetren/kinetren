@@ -13,7 +13,9 @@ user" and that is fixed by harness tests.
 The UI SHALL request a frame only while something is MOVING: any animated state
 MUST converge and release the repaint. At rest NO frame is requested: a background thread that has
 something to show wakes the UI (`wake`), and a state on a clock asks for exactly the frame it needs
-(`KtApp::rest_wake`). During playback the delay is 16 ms. The preview's frame key SHALL be a tick
+(`KtApp::rest_wake`). During playback the delay is 16 ms, and it is a ceiling on the rate as well: a wake, an
+ease or a texture upload while something moves lands on the next frame of that cadence (`wake::pace`), never a frame of its
+own. The preview's frame key SHALL be a tick
 aligned to the project's fps grid, and not a raw tick. In the draw paths there MUST NOT be allocations
 or clones of structures per frame: snapshots are `Arc` clones of the caches keyed by the model's
 revision, the preview's composition buffer is reused. Thousands of painter primitives (the waveform,
@@ -30,6 +32,18 @@ owner's "ОНО ТАМ ЧЕ, БИТКОИНЫ БЛЯДЬ СЧИТАЕТ ЧТО �
 - **THEN** at rest there are no frames: the last one asks for no next frame at all, a status line and unsaved work ask for exactly their moment, and during playback the delay is 16 ms; pausing the player parks the threads
 - **PATH** leave the program with nothing moving → the window stands and draws nothing; press Play → the picture and the meters move at full rate; press Pause → the meters fall and stop
 - **TEST** t20 (`src/apps/kt-app/src/app.rs`), t1833 (`src/apps/kt-app/src/idle_tests.rs`), t20 (`src/libs/kt-engine/tests/player_dynamic.rs`)
+
+#### Scenario: A warm run is drawn over the frames that show it
+- **WHEN** an event is reversed, stretched by a speed, or both, and part of its source is warm in the cache
+- **THEN** the cache is asked about the material the event reads (`clip_material_window`: under a speed its span) and each warm run is drawn where the event shows that material (`clip_timeline_span`: reversed mirrored, a speed's span laid over the event); before, the forward line drew a reversed event's bars mirrored and a stretched one's unstretched (found-defects 1180, invariant 4)
+- **PATH** reverse a video event → play its first moments of source → its green coverage bar stands at the event's right end, over the frames that show that material
+- **TEST** t3680 (`src/libs/kt-model/tests/nest.rs`), t3681 (`src/apps/kt-app/src/layout_tests.rs`)
+
+#### Scenario: While playing the UI draws at the cadence, not once per wake
+- **WHEN** the program plays, its threads compose pictures, the timeline's ease follows the playhead and a detached window follows the time
+- **THEN** no UI frame begins sooner than 16 ms (33 ms in the economy mode) after the previous one BEGAN for anything the program asks itself: a wake (`wake::now`, `soon`, `later`), a frame's own repaint (`wake::repaint`: the preview texture filled, a canvas or timeline ease) and a detached window's ask for the main one (`wake::repaint_root`) wait for the next frame of the cadence; only input starts a frame earlier. On a screen with no vsync the UI drew one frame per composed picture on top of the cadence, ~110 frames a second at a normal load and ~460 under a full live run, and llvmpipe held about 9 cores drawing them (found-defects 1177)
+- **PATH** open the heavy showcase → press Play → the picture and the playhead move as before; the window draws at most ~62 frames a second
+- **TEST** t3670, t3676 (`src/apps/kt-app/src/wake.rs`: egui takes its predicted frame time off a delayed repaint, `wake::after` adds it back), t3684 (a frame asked at once while playing is ONE frame, not egui's double repaint: found-defects 1182); live `idle` (the play's UI frames a second, at most 75, the preview's vfps beside them, and who asked them); every live scenario's `done()` (a second of play above 75 frames with no input is red, naming `ui_causes`)
 
 #### Scenario: The meters converge and release the repaint, and go out when paused
 - **WHEN** the sound has stopped or the transport is stopped
@@ -658,7 +672,7 @@ squeezed the bin all the time, and diagnosing a slow spot meant looking in two p
 
 #### Scenario: Tempo is measured by the tool, not by eye
 - **WHEN** one needs to answer "does the audio render keep up with real time"
-- **THEN** `probe --time` prints the fraction of real time and `OVER BUDGET`, not a UI impression
+- **THEN** `probe --time` prints the fraction of real time and `OVER BUDGET`, not a UI impression; without a video device the timed half skips with the child's words where the test's own process makes no engine either (the probe itself ran), and `KT_REQUIRE_GPU=1` requires it
 - **TEST** t290 (`src/apps/kt-cli/tests/cli.rs`, capability `transport`)
 
 #### Scenario: The left column is the bin's, the panel is in Diagnostics
@@ -1290,6 +1304,11 @@ builder, the window buttons, the resize edges, the no-resize zone of the menus):
 With the system frame our window buttons are not drawn and the resize edges are the system's;
 the logo and the menus stay in our row below the system bar.
 
+A test build SHALL take the program's frame — borderless, with our row — whatever wine's window
+manager does with a borderless window: the harness has no window manager, and its tests press
+our buttons and drag our edges, as the program has them on Linux and on real Windows. Wine
+decides for the program only; `KT_DECORATIONS` still wins in a test of the system frame (found-defects 948).
+
 Why: `set_visuals` changes only the current theme's style, so a light system theme switched
 egui to its default light style and painted the standard parts white over our dark panels
 (the owner, under wine, 2026-10-26). wine lets the window manager decorate every window, a
@@ -1308,6 +1327,12 @@ Windows title bar; under wine it must simply work.
 - **THEN** it is borderless, system frame, system frame, borderless; with the system frame the window buttons are not drawn (the harness finds no window-button rectangle), with borderless they are
 - **PATH** there is no gesture: the program starts under wine → a system title bar, below it our row with the logo and the menus, no window buttons of ours; started with `KT_DECORATIONS=0` → our row with the window buttons at the top, no system bar
 - **TEST** t863 (`src/apps/kt-app/src/window_frame.rs`, the harness part in `layout_tests.rs`)
+
+#### Scenario: A test build takes the program's frame
+- **WHEN** the interface's tests run in a test build under wine
+- **THEN** wine does not decide: the harness's app is borderless, with our title row, the window buttons and the resize edges, as on Linux and on real Windows. Under wine the job's harness had the system frame and found no Close button, no resize cursor and no drag strip: nine tests red (found-defects 948). The program under wine is the owner's decision still: the system frame
+- **PATH** there is no gesture: the Windows job runs the test build under wine → its app has our row with the window buttons, as the same tests find them on Linux
+- **TEST** t4614 (`src/apps/kt-app/src/window_frame.rs`; the second half reads the harness's own app and was red under wine only — on Linux the build was always borderless), and the nine of stage 28's Windows job: t1709, t76 (two), t83, t85, t86, t129, t101, t3937
 
 #### Scenario: Under wine and on real Windows
 - **WHEN** the Windows build runs under wine (default settings, a window manager) and on real Windows 10/11
@@ -1836,6 +1861,11 @@ the Loading scrim and its text ("Loading", or "Loading — catching up: N") SHAL
 place over the empty area exactly as they stand over a held picture. No option or path SHALL present an
 incomplete composite on the display target or upload one as the preview's texture; the preview asks no
 work for one beyond learning that it is incomplete (the executor stops where it knows).
+Loading SHALL name a frame that is waited for and can come. While a video device is on its way the
+place stays under Loading (a compose asks the frames' decodes before it looks for an executor). With
+no video device at all, or a lost one, nothing is asked and nothing is loading: no scrim, no Loading
+clock, no retries — the program rests, and the Performance line ("FX: no device", "FX: GPU lost: …")
+and the notice say why (found-defects 1188). A picture shown before the loss stays as it was held.
 Why: kkt-26.11.14 M1 — "пустое, нигде не допустима частичный показ и введение в заблуждение, частичный
 показ - это опять лишняя работа по отрисовке!!" (found-defects 461: the first picture of a fresh preview
 was presented incomplete, `show_incomplete: !shown_any`, because the scrim was drawn only over a picture).
@@ -1845,6 +1875,12 @@ was presented incomplete, `show_incomplete: !shown_any`, because the scrim was d
 - **THEN** "Loading" is written at the centre of the preview's place and no image is painted there
 - **PATH** open a heavy project → the preview's place is dark with "Loading" in its centre, no picture under it → the first complete frame lands → the picture, no scrim
 - **TEST** t2533 (`src/apps/kt-app/src/layout_tests.rs`)
+
+#### Scenario: No video device, or a lost one, is no load
+- **WHEN** no video device stands and none is on its way, or the device that stood is lost
+- **THEN** the preview asks no frame and nothing is loading: the place of a picture not yet shown is empty with no scrim, no clock asks for a frame (a rest past an hour; after an edit only the autosave's clock), and the Performance line says why. Before found-defects 1188 every ask was answered with no picture and read as a frame still loading: "Loading" for ever, and its clock and the retries woke the program after every change
+- **PATH** a machine with no video device: the program starts → the preview's place is empty and says nothing → an edit → still nothing, the program rests → the device is lost on another machine → one notice says the picture is off, no Loading stands over the picture held
+- **TEST** t4615 (`src/apps/kt-app/src/idle_tests.rs`; its scene removes the executor itself, so it is red on the old code on any machine), t1833, t3003, t3006, t3221, t3236, t3281 (`src/apps/kt-app/src/idle_tests.rs`: green where no device stands)
 
 #### Scenario: A person opens the heavy showcase
 - **PATH** a small project is open → File › Open… → the heavy showcase → the timeline shows its events, the preview's place is empty under Loading → the picture lands, whole
@@ -2051,3 +2087,319 @@ Why: the owner, `kkt-26.11.30.txt` line 8: "нужно наверное ввес
 - **WHEN** the markers after an edit point — Mine, Chapter and Check — are moved by a freed length, as the ripple's "with markers" modes move them (`MoveMarker`)
 - **THEN** all of them move by that length, each keeping its kind
 - **TEST** t4404 (`src/libs/kt-model/tests/markers.rs`)
+
+### Requirement: One shift rule moves everything after an edit point
+A ripple SHALL be computed by one rule from an edit point, a signed length and a scope (the affected
+tracks or all tracks, with or without markers and named areas), and SHALL move, in one undo step,
+every event of a track in scope that starts at or after the point (each link group once), the morpher
+blocks, camera events, foreign placeholders and the editing end that start at or after it, and, with
+markers in scope, the markers and named areas — moved whole when they start after the point and
+stretched at their end when they span it. The boundary SHALL be the same tick on every track. A
+ripple SHALL act within the reel the edit was made in; a locked track SHALL stay and be named, and a link group
+with a member on a locked track SHALL refuse it. A
+ripple that would overlap an event spanning the point on a track in scope, land a link partner on a track out of
+scope over an event standing there, put a marker on the tick of an unmoved marker, overlap a foreign placeholder, or
+remove time in which a morph block, a camera event, a marker or an area starts or ends SHALL be refused as a whole,
+naming the obstacle; the project SHALL then be unchanged. Events SHALL keep their identities: no event is removed and
+re-created by a ripple.
+Why: F-TL-001 — Vegas's per-track boundary desyncs a pair that is a frame off; invariant 3 — the
+effects' state is diffed by event id.
+
+#### Scenario: A rippled delete moves the tail and keeps the transitions
+- **WHEN** an event with a transition between its two right neighbours, a range marker after it, a named area over the tail, a morpher block, a camera event and a foreign placeholder later on, is deleted with ripple over all tracks and markers
+- **THEN** every later object moved left by the event's length in one undo step; the transition survived with its offsets; the morpher's windows (`ref_windows`) cover the same material as before; Undo restores the project byte for byte
+- **TEST** t3415 (`src/libs/kt-model/tests/ripple.rs`)
+
+#### Scenario: A link pair moves once and in sync
+- **WHEN** a video/audio pair whose audio starts one frame earlier than its video lies after the edit point and the ripple closes 2 s
+- **THEN** both move by exactly 2 s once (not twice through `MoveClip`'s group rule), the one-frame offset is kept
+- **TEST** t3416 (`src/libs/kt-model/tests/ripple.rs`)
+
+#### Scenario: A spanning event refuses the ripple with its name
+- **WHEN** a ripple over all tracks would close a gap while a music event on another track spans the edit point
+- **THEN** the batch is refused with the spanning event named, the project is unchanged, no undo step is written
+- **TEST** t3417 (`src/libs/kt-model/tests/ripple.rs`)
+
+#### Scenario: Markers move in a safe order and never merge
+- **WHEN** ten adjacent point markers after the edit point are rippled left by less than their spacing, then a ripple would put one on the tick of a marker before the point
+- **THEN** the first ripple moves all ten without a `MarkerExists` refusal; the second is refused naming both markers
+- **TEST** t3418 (`src/libs/kt-model/tests/ripple.rs`)
+
+#### Scenario: A locked track and an expanded composition
+- **WHEN** a ripple over all tracks is made at the root with a locked music track and a composition expanded in place after the point, then inside that band, then with a pair whose audio is on the locked track
+- **THEN** the first moves every unlocked root row, the instance as one event and nothing inside it, and names the locked track; the second moves the composition's own later events only; the third is refused naming the pair
+- **TEST** t4239, t4240 (`src/libs/kt-model/tests/ripple.rs`)
+
+#### Scenario: The handles come back before the tail moves
+- **WHEN** an event joined to its left neighbour by a crossfade is deleted with ripple
+- **THEN** the left neighbour gets its handle back and the tail lands exactly at the left neighbour's restored end, with no gap and no overlap
+- **TEST** t3419 (`src/libs/kt-model/tests/ripple.rs`)
+
+#### Scenario: A right neighbour with its handle back follows
+- **WHEN** the left event of a crossfaded pair is deleted with ripple, then the middle of three crossfaded events
+- **THEN** the right neighbour comes to the freed start with its handle back; the third starts at the first's restored end
+- **TEST** t3419b (`src/libs/kt-model/tests/ripple.rs`)
+
+#### Scenario: A partner out of scope and what lies in the removed time refuse
+- **WHEN** a video-only ripple would land a linked audio partner over an audio event, and a ripple to the left would remove time holding a camera event, a marker or an area
+- **THEN** each is refused naming the obstacle; a camera event over the whole removed time shrinks; a marker where the tail lands stays
+- **TEST** t3416b, t3418b (`src/libs/kt-model/tests/ripple.rs`)
+
+### Requirement: A rippled region cut keeps the remainders' identities
+The region cut with ripple SHALL cut a spanning event by splitting it at the region's end and trimming
+the left part to the region's start (the left part keeps its id, the right is the split half) and then
+ripple by the region's length; events wholly inside are removed. The gap-keeping region cut SHALL stay
+as it is.
+Why: invariant 3 — a re-created remainder loses its reverb tail and stream history.
+
+#### Scenario: The remainders keep their effect state
+- **WHEN** a region over the middle of a slowed-reverb audio event is cut with ripple and the audio is rendered across the join and after it
+- **THEN** the left remainder keeps its `ClipId`, the right is a `Split` half with the link group, the effects' state objects of the left part are the same objects (no reset), the result equals a manual split–trim–move
+- **TEST** t3420 (`src/libs/kt-model/tests/ripple.rs`), t3421 (`src/libs/kt-engine/tests/ripple_render.rs`)
+
+### Requirement: Post-edit ripple and the auto-ripple mode
+After a delete, cut, region cut, trim or paste, one command SHALL ripple by the time that edit freed or
+took, in the chosen scope, inside the same undo step; with no such last edit it SHALL be disabled with
+its reason. The auto-ripple mode SHALL be off by default, cycle off → affected tracks → affected tracks with markers and areas → all tracks,
+draw the selection outline and the playhead red while on, and make delete, cut, region cut, paste and
+edge trims ripple in the same batch; a move of an event SHALL NOT ripple. The mode SHALL live in the
+person's workspace, not in the project, and start off with the program.
+Why: the owner's ★1 ("auto-ripple кнопкой … с красным индикатором"); rule 20 — the shift happens only on
+an explicit command or a visibly armed mode.
+
+#### Scenario: Ripple after the fact joins the edit's undo step
+- **WHEN** an event is deleted (a gap remains), then the post-edit ripple over affected tracks is given, then Undo once
+- **THEN** the tail closes the gap; one Undo restores both the event and the tail positions; after any other command, or after the Undo, the item is disabled with its reason
+- **PATH** click an event → Delete → a gap → Edit → "Ripple after the edit" → "Affected tracks" → the tail closes → Ctrl+Z → the event and the gap are back as before the delete
+- **TEST** t3422 (`src/apps/kt-app/src/ripple_ui_tests.rs`), t4241 (`src/libs/kt-model/tests/ripple.rs`)
+
+#### Scenario: The armed mode is visible and ripples a region cut
+- **WHEN** the auto-ripple button is pressed once, a region is drawn over the middle of an interview event and `C` is pressed, then the button is pressed three times more
+- **THEN** after the first press the selection outline and the playhead are red and the status line says how to turn it off; `C` removes the region and closes the hole, the left remainder keeping its id; after the fourth press the mode is off and the outline is the normal colour; the button keeps its width in every mode; the project file never holds the mode
+- **PATH** click the auto-ripple button → outline and playhead turn red, the status line says how to turn it off → drag a region over the event → press C → the hole closes, the tail moved left → click the button three times → normal colours
+- **TEST** t3423, t3424 (`src/apps/kt-app/src/ripple_ui_tests.rs`), live scenario `ripple` (t3425, `src/scripts/live/ripple.py`)
+
+### Requirement: Roll, slip and slide are drags with their own stops
+A Shift- or Alt-drag at the joint of two butt-joined events SHALL trim both by the same amount; a Shift- or
+Alt-drag of the body SHALL move the material under a fixed event (and its link group) and SHALL stop at the
+material's start and known end with the stop drawn as an error; a Ctrl+Shift- or Ctrl+Alt-drag of the body
+SHALL move the event and trim only its butt-joined neighbours. The modifiers SHALL be those held at the press. Keys glued to the
+material SHALL move with the frames on a slip. Each SHALL be one undo step.
+Why: F-TL-002 — slip first, slide only explicit (it changes what was not dragged).
+
+#### Scenario: Slip keeps place and length and stops visibly
+- **WHEN** an event with a key at a material frame is slipped by +1 s, then past the end of its 10 s material
+- **THEN** start and duration are unchanged, `source_in` grew by 1 s, the key stays on its material frame (it moved left on screen with the frames); the second drag stops at the material's end with the edge drawn red and the hint in the error style
+- **PATH** hold Shift and drag the event's body right by 1 s → the event stays in place, the picture inside moves, the key mark moves with the frames → drag on past the material's end → the drag stops, the event's edge turns red, the status line says the material ended
+- **TEST** t3426 (`src/libs/kt-model/tests/ripple.rs`), t3427 (`src/apps/kt-app/src/reach_tests.rs`)
+
+#### Scenario: Slide trims only butt-joined neighbours
+- **WHEN** the middle of three butt-joined events is slid right by 0.5 s, then an event with a gap before it is slid
+- **THEN** the left neighbour grew and the right shrank by 0.5 s, the total length is unchanged; in the second case the event moves and the non-touching neighbour is unchanged
+- **TEST** t3428 (`src/libs/kt-model/tests/ripple.rs`)
+
+#### Scenario: Roll at a plain cut
+- **WHEN** the joint of two butt-joined events without a transition is rolled by 10 frames, then past the right event's material start
+- **THEN** both trimmed by 10 frames, the joint moved; the second roll is clamped at the material with the stop shown
+- **TEST** t3429 (`src/libs/kt-model/tests/ripple.rs`)
+
+#### Scenario: The three drags by mouse
+- **WHEN** the middle of three butt-joined events is slid by Ctrl+Shift-drag, the joint after it rolled by Shift-drag, and a Shift+click, a Ctrl+click and a Shift+double click are given after
+- **THEN** each drag is one undo step with its own result; the clicks select, toggle and make a region as before
+- **PATH** hold Ctrl+Shift and drag the middle event right: it moves, its neighbours give way, the ends stand → Ctrl+Z → hold Shift and drag the edge between the second and the third: the cut moves, nothing else → Ctrl+Z → Shift+double click on the event: a region over it
+- **TEST** t4242 (`src/apps/kt-app/src/reach_tests.rs`)
+
+### Requirement: Close the gaps of the selected events
+The close-gaps command SHALL move each selected event left to the end of the previous event on its
+track, in one undo step; with an empty selection it SHALL apply to the track under the playhead; there
+SHALL be no command that closes every gap of the project at once.
+Why: F-TL-008 — the Vegas form by selection; a project-wide tidy is ripple over all tracks without a sign.
+
+#### Scenario: Gaps of a selection close
+- **WHEN** three events with gaps between them on one track are selected and gaps are closed
+- **THEN** they stand butt-joined from the first one's start; unselected events of other tracks did not move; one Undo restores them
+- **TEST** t3430 (`src/libs/kt-model/tests/ripple.rs`)
+
+### Requirement: The selection's edges trim together, each landing on its own material cut
+A drag on the edge zone of an event that belongs to a selection of two or more events SHALL trim the same edge of every
+selected event, in one undo step; a drag on an unselected event's edge SHALL select it alone and trim it. The shared
+delta SHALL be bounded by each event's material, the minimum length and the time floor; the event that holds the others
+SHALL be drawn red with an error-style hint naming it. During any edge drag, each moving edge SHALL also snap on its own
+to the cuts of its material — where any event of the same media starts or ends in its source, mapped through this
+event's own time map. When the dragged edge lands on a cut, having stepped over n of its own, every other selected edge
+SHALL step over n of its own cuts the same timeline way, and a member with fewer SHALL stop all of them and be drawn red;
+between cuts each edge SHALL snap to its nearest cut within the magnet's threshold. So edges of events of different
+lengths each land on their own cut. Ctrl held during the drag SHALL turn all snapping off, as before. The status line SHALL say how many edges move and
+how many sit on a cut.
+Why: the owner, kkt-26.12.07 line 4 (J2), an edit of many events at once; his example (incidental: a phrase cut into words, some copied): "хочешь их продлить до
+исходной длинны с левого края а с правого - укоротить … вот приходится руками возиться"; the trim took one event, and
+the magnet did not know where a word had been cut.
+
+#### Scenario: The owner's example in two drags
+- **WHEN** a file with four words of 0.6, 0.9, 0.5 and 1.1 s is cut into four events; the 2nd and 4th are copied and pasted 10 s later; both copies are selected; one copy's left edge is dragged left about 0.7 s and released; then one copy's right edge is dragged left about 0.8 s and released
+- **THEN** after the first drag each copy's left edge stepped one cut back in its own material (0.0 s and 1.5 s of material); after the second each copy's right edge stepped one cut back, ending where its own word began (0.6 s and 2.0 s); each drag was one undo step; the copies now show words 1 and 3
+- **PATH** cut the phrase into words (S) → Ctrl+click the 2nd and 4th → Ctrl+C → playhead to 0:10 → Ctrl+V → Ctrl+click both copies → drag one copy's left edge left: both left edges move, each catches the start of the word before it, the status line reads "Edges that stepped: 2 of 2" → release → drag one right edge left: each catches the start of its own word → release → both copies are the odd words
+- **TEST** t4470, t4470b (`src/apps/kt-app/src/mass_edges_tests.rs`), live scenario `mass_trim` (to be written, tasks 5.4)
+
+#### Scenario: Cut steps: two cuts, a reversed member, one that runs short, and between cuts
+- **WHEN** a selection's leader edge is dragged over two of its material's cuts; one member is reversed; then a member has only one cut that way; then the leader is let go between cuts
+- **THEN** every edge steps two of its own cuts, the reversed one walking its material the other way; with the short member all stop after one step and it is drawn red; between cuts every edge takes the pointer's delta and catches only a cut within the magnet's reach
+- **PATH** Ctrl+click the events → drag one edge over two cuts → every edge sits on its own second cut, the status line reads "Edges that stepped" → release
+- **TEST** t4470b (`src/apps/kt-app/src/mass_edges_tests.rs`)
+
+#### Scenario: A shared trim stops at the event that cannot go further
+- **WHEN** three selected events, one of which has 0.2 s of material left past its end, get an end edge dragged right by 1 s
+- **THEN** all three ends stop at +0.2 s; the one out of material is drawn red and the error hint names it; one undo step
+- **PATH** Ctrl+click three events → drag one right edge right → all three move until one runs out of material, which turns red, the status line names it → release
+- **TEST** t4471 (`src/apps/kt-app/src/mass_edges_tests.rs`)
+
+#### Scenario: An unselected event's edge trims alone; Ctrl drops every snap
+- **WHEN** two events are selected and a third, unselected, has its edge dragged; separately the selection's edge is dragged with Ctrl pressed after the drag began
+- **THEN** the third is selected alone and only it is trimmed; the Ctrl drag moves every selected edge by exactly the pointer's delta with no snap
+- **PATH** Ctrl+click two events → drag a third, unselected event's edge: only it trims and it alone is selected → Ctrl+click the two again → drag one's edge, then press Ctrl: the edges follow the pointer exactly, no snap line
+- **TEST** t4472 (`src/apps/kt-app/src/mass_edges_tests.rs`)
+
+### Requirement: Shift+click on an event selects the run up to it
+Shift+click on an event SHALL select the run of events from the last clicked event to it on its track, both ends and
+their link partners included, as Shift+click selects a run of bin cards and of curve segments; with no last clicked
+event it SHALL act as a click. It SHALL be a convenience (no undo step, no asterisk) and the status line SHALL say the
+count.
+Why: paired places behave the same (checklist 17): the bin and the curves read Shift+click as a run, the timeline read
+it as a plain click; a block of adjacent events for a move, a delete or a shared trim took a click each.
+
+#### Scenario: Shift+click selects the run on the track
+- **WHEN** a track holds eight events and another track two; the 2nd event is clicked, then the 7th Shift+clicked; then the other track's 1st event is clicked and its 2nd Shift+clicked
+- **THEN** the 2nd–7th are selected and the status line says six; then only the other track's two; the undo depth did not change
+- **PATH** click the 2nd event → Shift+click the 7th: the six between light up, the status line reads "selected: 6" → click an event on another track → Shift+click its neighbour: those two only
+- **TEST** t4473 (`src/apps/kt-app/src/mass_edges_tests.rs`)
+
+### Requirement: Fill to the neighbour and trims to the playhead act on the whole selection
+A double click on an event's edge zone SHALL grow that edge until it touches the neighbouring event on its track, or to
+its material's end if that comes first; on a selected event every selected event's same edge SHALL do the same, each to
+its own neighbour, in one undo step; the body's double click SHALL keep opening the effects window. An edge already
+touching, or at a transition, SHALL be left and said in the status line. Trim start to the playhead, Trim end to the
+playhead and Extend to the playhead SHALL act on every selected event, and the status line SHALL name how many the
+playhead does not reach.
+Why: J2's class — "extend to the next clip" is asked for in every editor and offered by none; the trims to the playhead
+took one event (`require_one_selected`).
+
+#### Scenario: Double-click an edge fills each selected event to its neighbour
+- **WHEN** three selected events each have a gap of 0.3, 0.5 and 1.0 s before the next event on their tracks, the last with only 0.4 s of material left; one of them has its right edge zone double-clicked
+- **THEN** one undo step: the first two touch their neighbours, the third grew 0.4 s and the status line says it ran out of material; nothing after them moved
+- **PATH** Ctrl+click three events → double-click one's right edge → all three grow to their neighbours → the status line names the one that ran out of material
+- **TEST** t4475 (`src/apps/kt-app/src/mass_edges_tests.rs`)
+
+#### Scenario: Trims to the playhead on a selection
+- **WHEN** four selected events, three crossing the playhead at 5 s; Trim end to the playhead; then Ctrl+Z and Extend to the playhead
+- **THEN** the three crossing it end at 5 s and the status line says one does not reach it; after Extend, each event's nearest edge stands at 5 s, the one before the playhead grown to it
+- **PATH** Ctrl+click four events → playhead to 0:05 → right-click one › Trim end to playhead: three end there, the status line says one does not reach → Ctrl+Z → Extend to playhead: each nearest edge stands at 0:05
+- **TEST** t4476, and with auto-ripple armed t4480 (a selection's inward trims close up, an outward one is refused with its reason), t4481 (one outward Extend opens time) (`src/apps/kt-app/src/mass_edges_tests.rs`)
+
+### Requirement: Ctrl+drag of an event's edge stretches its time
+A press on an event's edge with Ctrl held (and neither Shift nor Alt) SHALL start a stretch, decided at the press: the
+event SHALL keep showing the same material, its speed SHALL follow the new length (the right edge keeps the start, the
+left edge keeps the end), and its curves, holds and generator animation SHALL stay over the same moments of its
+picture; holds SHALL keep their length. The linked partner SHALL stretch the same way, so the pair keeps one length and
+one speed. With several events selected, each selected event's same edge SHALL move by the same delta, each with its
+own speed. An event without a speed slot SHALL get a Slowed slot at its chain's head in the same undo step; one with a
+speed slot SHALL have that slot's speed rewritten. The magnet SHALL stay on during a stretch. The stretch SHALL stop at
+32× and 0.01× with the edge drawn red and the reason in the error style; a frozen frame SHALL be trimmed instead,
+and the status line SHALL say why. While dragging the status line SHALL show the speed it will set; an event whose own
+speed is not 1× SHALL wear a speed chip after its name. Every kind of event with material (a file, a composition, a
+generator, a title) SHALL stretch; morpher blocks and camera events SHALL keep their plain resize.
+Why: the owner, kkt-26.12.07 line 6 (J4): "как в sony vegas - ctrl+потягивание за край события дает либо замедление
+либо ускорение события"; F-SPD-001's missing half — the speed set the length nowhere, and a person did `length ÷ rate`
+by hand.
+
+#### Scenario: Ctrl+drag of the end slows the event and keeps its picture
+- **WHEN** a 4 s event of a 10 s file (source_in 2 s), with a blur key at its middle and no speed slot, gets its right edge Ctrl-dragged to 8 s
+- **THEN** one undo step: the event is 8 s long, starts where it did, has a Slowed slot at its head with rate 0.5, still shows the file's 2–6 s, and the blur key stands at its new middle (4 s into it); the chip reads ×0.50; Ctrl+Z gives back the 4 s event with no slot
+- **PATH** hold Ctrl, press the event's right edge → drag right → the status line reads "Speed 0.50×" → release → the event is twice as long, the chip ×0.50 after its name, the filmstrip shows the same frames spread out
+- **TEST** t4458 (`src/apps/kt-app/src/stretch_ui_tests.rs`), t4459 (`src/libs/kt-model/tests/stretch.rs`)
+
+#### Scenario: The left edge keeps the end; the pair stretches together
+- **WHEN** a linked video+audio pair at 10–14 s with Slowed+Reverb at rate 1 gets its LEFT edge Ctrl-dragged to 12 s
+- **THEN** both events are 12–14 s, both slots read rate 2 (the reverb rows untouched), the audio partner kept one length with the video; a hold at the event's middle kept its length and stands at the new middle
+- **PATH** hold Ctrl, press the left edge of the video → drag right to 0:12 → release → both rows are half as long, ending where they did, chips ×2.00
+- **TEST** t4460 (`src/libs/kt-model/tests/stretch.rs`), t4461 (`src/apps/kt-app/src/stretch_ui_tests.rs`)
+
+#### Scenario: The limits are said, a freeze is trimmed, Ctrl later is the magnet
+- **WHEN** an event at rate 8 is Ctrl-stretched to a fifth of its length; separately a freeze-frame event (rate 0) is Ctrl-dragged; separately a plain edge drag has Ctrl pressed after it began
+- **THEN** the first stops at rate 32 with its edge drawn red and an error-style hint naming 32×; the second is a plain trim and the status line says a frozen frame has no speed to change; the third is a trim with the magnet off, as before
+- **PATH** hold Ctrl, press an edge → drag far in → the edge stops, red, "the speed limit is 32×" → release; a frozen event → hold Ctrl, drag its edge → it trims, the status line says why
+- **TEST** t4462 (`src/apps/kt-app/src/stretch_ui_tests.rs`)
+
+#### Scenario: A stretch with auto-ripple armed
+- **WHEN** auto-ripple is armed; an event's end is stretched inward, then outward; then two selected events' ends are stretched outward; then an event's start is stretched
+- **THEN** the inward end closes up what follows by what it gave; the one outward end pushes the next event by what it took; the two outward ends are refused with the reason in the error style and the project and its undo depth do not change; the start's stretch keeps the end, and nothing after it moves
+- **PATH** arm auto-ripple → Ctrl+drag an event's end in: the next event follows → Ctrl+drag it out: the next is pushed → Ctrl+click two events, Ctrl+drag one end out: the status line in red says why, nothing moves → Ctrl+drag an event's start: what follows stays
+- **TEST** t4466 (`src/apps/kt-app/src/stretch_ui_tests.rs`)
+
+#### Scenario: A selection stretches together, each by the same edge delta
+- **WHEN** three selected events of 2 s, 3 s and 4 s (rate 1) get the right edge of the first Ctrl-dragged by +1 s
+- **THEN** one undo step: they are 3 s, 4 s and 5 s, with rates 2/3, 3/4 and 4/5; their starts unchanged
+- **PATH** Ctrl+click three events → hold Ctrl, press the first one's right edge → drag right a second → all three right edges move together → release
+- **TEST** t4463 (`src/apps/kt-app/src/stretch_ui_tests.rs`)
+
+### Requirement: A frame hold is synced or a picture, holds a composition, and inserts only in ripple mode
+"Hold frame at playhead" SHALL offer two kinds. **Synced** SHALL pause the event's own material map at the playhead's frame for
+the hold's length, with no copy, so the event's effects, masks, curves and a composition's insides act on the held frame
+and every later edit reaches it. **As a picture** SHALL put the event's frame alone, rendered by the export's pass
+with no other track and transparent where the event does not cover the frame, in its place as a still that never
+changes, between the event's halves and linked with them, in one undo step when the frame lands. Both kinds SHALL work on every event kind, compositions included. With ripple off the hold
+SHALL take the event's next length of time and move nothing else; with ripple on it SHALL insert and ripple. The sound
+over a hold SHALL be silence. "Copy frame" SHALL render the playhead's frame into a still card and put a 2 s event of it
+into the clipboard, from the preview's menu, the event's menu and its key.
+Why: the owner, kkt-26.12.05 H30; Q90 (G20); checklist rules 18 and 34.
+
+#### Scenario: A synced hold follows later edits
+- **WHEN** an event with a blur is held (synced) at 3 s, then the blur's radius is changed, and the event is split before the hold
+- **THEN** the held 2 s show the frame at 3 s with the new radius; after the split the hold is on the piece holding that frame; the sound over it is silence
+- **TEST** t4420 (`src/libs/kt-model/tests/holds.rs`), t4421 (`src/libs/kt-engine/tests/holds.rs`)
+
+#### Scenario: A composition holds, both kinds
+- **WHEN** a composition instance is held synced at reel time 2 s, then a title inside the composition is edited; and another instance is held as a picture
+- **THEN** the synced hold shows the reel's frame at 2 s with the edited title; the picture hold shows the frame as rendered when held and stays so after the edit; an event of a composition expanded in place is refused with "open the composition" 
+- **PATH** the playhead inside a composition on the timeline → right-click it → "Hold frame at playhead ▸ As a picture" → "saving the frame …" over the preview → the composition in two halves with its frame as a 2 s picture between them → change the composition → the picture stays as it was
+- **TEST** t4421 (`src/libs/kt-engine/tests/holds.rs`), t4423b (`src/apps/kt-app/src/frame_hold_tests.rs`)
+
+#### Scenario: The hold keeps the event's length (ripple off), its partner with it
+- **WHEN** the playhead stands at 6 s inside a linked video and audio pair with a neighbour after it, and "Hold frame at playhead" is chosen in the video event's menu
+- **THEN** the event keeps its place and length with one hold at the playhead's frame, no copy is made, the neighbour stays; the engine plays the frame standing for 2 s and goes on from it; the audio partner holds too and is silent there; one undo returns it all
+- **PATH** the playhead at 6 s inside an event with a neighbour after it → right-click the event → "Hold frame at playhead ▸ Synced" (the status line: it keeps its length, nothing after it moves) → the event stands on that frame for 2 s, its end and the neighbour stay, its linked sound is silent there → Ctrl+Z → as before
+- **TEST** t1627 (`src/apps/kt-app/src/reach_tests.rs`); live `freeze_frame` (the picture stands on the preview, the key H, two undos)
+
+#### Scenario: The hold is a key at the playhead and holds a composition
+- **WHEN** nothing is selected and H is pressed; then a composition instance under the playhead is selected and H is pressed; then its menu is opened; then the instance and an event below are selected and the item is chosen on the instance; then the item is chosen on an unselected event
+- **THEN** the first press changes nothing; the second holds the composition at the playhead's reel time for 2 s, its length kept, the unselected event untouched; its menu offers "Hold frame at playhead ▸ Synced" with the key; the item holds both selected events; on an unselected event it selects that event alone and holds it
+- **PATH** click a composition on the timeline, the playhead inside it → press H → the composition stands on that frame for 2 s (the hold's window shaded on it), its length and what follows stay → right-click it → "Hold frame at playhead ▸ Synced H" is in its menu → Ctrl+click the event on the track below too → right-click the composition → "Hold frame at playhead ▸ Synced" → both stand → right-click an unselected event → only it is selected and stands
+- **TEST** t4425 (`src/apps/kt-app/src/reach_tests.rs`)
+
+#### Scenario: A hold in the project file and the exchange file
+- **WHEN** a project with a hold is written and read back, as a project file and as an `.otio` export
+- **THEN** the hold round trips byte stable; the project file is format 17 by content, a project without holds keeps its version; a hold outside the event's material is refused naming the event
+- **TEST** t4422 (`src/libs/kt-model/tests/holds.rs`, `src/libs/kt-otio/tests/convert.rs`)
+
+#### Scenario: Ripple decides insert or overwrite
+- **WHEN** an event followed by another on its track is held with ripple off, then with ripple on, synced and as a picture
+- **THEN** off: the event's end and the next event stay; on: the synced hold makes the event end 2 s later, the picture keeps the right half whole, and the next event moved 2 s; the submenu's hints say which before the click; each is one undo step
+- **PATH** turn auto-ripple on → right-click an event under the playhead → hover "Hold frame at playhead" → "Synced H" and "As a picture" stand in the submenu → hover "As a picture" → the status line says it inserts 2 s and what follows moves → click "Synced" → the event is 2 s longer, the next event 2 s later → undo → "As a picture" → when its frame lands, the picture stands 2 s between the halves and the next event is 2 s later
+- **TEST** t1627 (`src/apps/kt-app/src/reach_tests.rs`), t4426 (`src/apps/kt-app/src/frame_hold_tests.rs`)
+
+#### Scenario: A picture hold stands between the halves
+- **WHEN** the playhead stands at 3 s inside a linked video and audio pair whose video is shrunk to half the frame, with an event after it, and "Hold frame at playhead ▸ As a picture" is chosen with ripple off
+- **THEN** the event's frame alone lands in the frames folder beside the project, transparent around the shrunk picture; the video is split at 3 s with the picture 2 s between its halves, linked with the left half, the right half going on from the held frame and giving its last 2 s; the audio partner leaves a 2 s gap; the event after it stays; one undo returns it all
+- **PATH** the playhead at 3 s inside an event → right-click it → "Hold frame at playhead ▸ As a picture" (the status line: the picture never changes, the event keeps its length) → "saving the frame …" over the preview → the event in two halves with a 2 s picture between them, its end and the next event where they were → Ctrl+Z → as before
+- **TEST** t4423 (`src/apps/kt-app/src/frame_hold_tests.rs`); live `freeze_frame` (step `picture`)
+
+#### Scenario: Copy frame is a still card and a 2 s event on the clipboard
+- **WHEN** Copy frame is used at the playhead, then the ordinary paste at 9 s
+- **THEN** a still card of the frame shown lands in the bin (sync Off), one undo step; the clipboard holds one 2 s video event of it; the status line names the paste key; the paste lays the event at 9 s; after the card is undone and another card takes its id, the paste still lays the copied frame, its card back in the paste's own step
+- **PATH** the playhead on an event → Copy frame → "saving the frame …" over the preview, then a still card in the bin and "Frame copied — paste it with Ctrl+V" → move the playhead to 9 s → Ctrl+V → a 2 s event of that frame at 9 s
+- **TEST** t4424 (`src/apps/kt-app/src/frame_hold_tests.rs`)
+
+#### Scenario: Copy frame from the preview, the event and the key
+- **WHEN** Copy frame is chosen in the preview's right-click menu, then in an event's menu, then by Ctrl+Alt+C
+- **THEN** each starts the frame's render into a card that goes onto the clipboard; the menus show the key on the row
+- **PATH** right-click the preview → "Copy frame Ctrl+Alt+C" stands under "Save frame as image" → click it → "saving the frame …" over the preview, then "Frame copied — paste it with Ctrl+V" → right-click an event → "Copy the frame shown" → the same → press Ctrl+Alt+C → the same
+- **TEST** t4427 (`src/apps/kt-app/src/frame_hold_tests.rs`); live `freeze_frame` (steps `copied`, `pasted`)

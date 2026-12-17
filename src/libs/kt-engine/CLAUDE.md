@@ -9,6 +9,7 @@ Render graph, decode scheduler, transport, prefetch, export. The core builds wit
 - Playback is not blocked on decoding: a miss by the deadline → silence / the last frame + an underrun flag (defect l).
 - FxStateStore — only on the audio-render thread; a diff of chains by clip id on model edits (invariants No. 2–3, defects b, f). The final-mix store (`mix.rs`) is that thread's too.
 - Transport: the playhead is advanced by the audio-render thread by exactly the frames consumed by the callback; wall-clock in render paths is forbidden (determinism, invariant No. 10).
+- **A seek or reset at the current playhead folds the callback's count first** (found-defects 946, t4610, t4611): the render thread folds `consumed_frames` once per pass under `AudioShared::fold`, so the playhead stands behind what the device handed out until then; a "render again from where the play stands" goes through `seek_where_it_stands`, and a reset on the render thread calls `fold_consumed` before it reads the playhead. `seek(playhead())` stood the play back by those quanta.
 - The composition code is ONE (rev. R.44): `VideoRenderer` builds a `FramePlan` (video_plan.rs) for the preview AND for export; there is ONE executor, the GPU (`dyn VideoGpuExec` from kt-gpu, injected through `Player::set_video_gpu`/`ExportBackends` — kt-engine does NOT depend on kt-gpu; tests compose through `kt_gpu::testkit`). No device: the preview has no picture (`VideoBackendStatus::Missing`), an export fails with `ExportError::NoDevice` (t1575). DeviceLost "poisons" the GPU until the end of the session (no picture, a notice once, t185); `TooLarge` on a preview plan is no picture for that plan; in export a GPU error = an export error. Geometry series of a chain are merged into one pass (items 307–309); with R.45 the WHOLE chain plan (segmentation, tap ops of point-wise effects, K× barriers) is built by `kt_fx::plan::plan_chain` — a strength stop is a `PlanOp::Snapshot` and its slot a `PlanOp::Mix` in that one plan, and kt-gpu's executor runs the slices between them (`FxOp::Snapshot`/`Mix`); the plan of a slice coincides with the piece of the plan of the whole (t306), and the strength stops zero the K accumulators (mixing is always at 1×). **The plan key includes the resolved camera**: the camera is animated and selected by the active-camera rule PER FRAME — the static fx_hash does not see it, and without the camera in the key an edit/move of the camera gives stale output. Parameter automation (R.30): curves are resolved ONCE when the plan is built (layer_src, Cow chain) — the executor sees ready values, and the curves enter fx_chain_hash (t191). Export encodes and muxes in this process through libavcodec/libavformat, zero temp files (invariant No. 9, defect o).
 - **Transition kernels (R.33, item 224; plugins since plugin-api-stage1, D12): `transitions.rs` — the dispatch AND the packing of parameters for the GPU.** The kind from the model is turned into a `TransMix` (mode + 8 numbers) EXACTLY once; the kind's WGSL `trans_<id>` in its `src/plugins/transitions-*` crate reads those numbers, the test — kt-gpu t224 (its pixels), t1019 (the numbers and panels). The crossfade does NOT go into the kernels: it remains the integer dissolve of the composite (GOLDEN_VIDEO). A solo fade at the edge is computed by the same kernel with an EMPTY second side (`Img::Clear` / the clear bit of the uniform) — a wipe "from nothing" works without a second frame.
 - **The end of a transition is found by `kt_model::same_clip` + a check of the boundary** (R.35): the morpher layer cuts the target, the original's id stays on piece No. 0, and the joint goes to that piece on whose boundary it stands. The comparison `c.id == id` returned the wrong piece, and the transition SILENTLY disappeared (t237). This is the only edit of the engine for the sake of cutting: `t.joint(project)` is computed over the RAW clips and remains correct. `PieceEdges` collapses pieces to the original (`slice_origin`).
@@ -214,7 +215,13 @@ Render graph, decode scheduler, transport, prefetch, export. The core builds wit
   salt is a miss and its segment goes when met) of hardware-encoded video (render-cache-codec, the owner's kkt-26.11.18b U4): the host's
   `Config::codec` (`kt_media::segment`), hardware encoders only, every frame a keyframe, a manifest of
   codec, encoder and keys; no hardware encoder → the store writes nothing and `status()` says why; one
-  `render-cache-read` thread owns the readers (invariant 5). Tests use `RawSegments`. Reads before composing:
+  `render-cache-read` thread owns the readers (invariant 5). A segment that goes takes its open reader with
+  it: `DiskStore::forget` makes the thread drop the reader of a path before `drop_segment` or `make_room`
+  removes the files (Windows removes no file a handle holds); a reader whose frame failed is dropped, not
+  kept; a segment the cache folder drops itself (its cycle, Delete) is forgotten by `sync` and handed to the
+  thread with its two paths — the thread lets the reader go and removes the files at its turn. A lookup
+  waits for no reader and touches no file: it runs on the displayed frame's thread (found-defects 1194;
+  t3687, t3688, t3689, t4901). Tests use `RawSegments`. Reads before composing:
   the producer (before its decoded check), `show_kept`, the bytes path (`disk_bytes`); a restored moment
   is kept under its present key. Writes only by the player's `render-cache` thread at
   rest: moments the cost map measured at least half a frame period and their unmeasured neighbours,
@@ -225,6 +232,12 @@ Render graph, decode scheduler, transport, prefetch, export. The core builds wit
   dropped in a running program commits it (t3611). What changes the state it looks up notifies its wake: a
   composite's cost, Play, pause, a published build, a quality (found-defects 974); a look-up the person broke off is
   made again at their rest, and `set_notify` tells the interface when the bars may be brighter.
+- **A frame has two keys, and a new field a kernel is given goes into BOTH** (cached-final-render D2, t3335): the
+  moment key (`moment_key`, the preview's and the disk tier's) holds the PLACE; the picture key (`picture_key`, a cached
+  render's) holds only what the kernels get — the leaf's name and the source's own time, the resolved chain, masks,
+  camera, lead, a reel's sub-plan — the tick per LAYER only under a chain whose plugin reads time, and per mix under a
+  transition whose plugin does (`chain_reads`, `put_mix_time`); the progress only under `CamMotion` (no plugin kernel
+  is given it). A place field (the tick, start, `source_in`, `fx_hash`, a reel's revision) never enters the picture key.
 - **An offline job adopts its sources' names** (`export::adopt_sources`, found-defects 1068, t4138, guard t3613):
   every `BurstCache` of its own, before the first decode, with the renderer told of them. A memo of the process (the
   stream fronts) is keyed by what a cache says of its sources; one that says nothing is keyed by a media id.
@@ -537,6 +550,18 @@ opening. This is not a regression — the key is a function of the model, not of
   evaluated at the frame's material tick; kt-gpu's executor cuts the chain at their stops (`FxOp::MaskSnapshot`/`MaskMix`). A
   masked slot at index 0 is a leading stop: no decode step. Masks join `fx_hash` only when present;
   a track with masks is a track stage. Tests t1270–t1273.
+- **A following wand seed takes its position from the path store** (wand-follow D3, D4; `wand_paths.rs`, the pass in
+  `wand_follow.rs`): `layer_src` reads it through `PlanCtx.wand_paths` only while the store is active (an opener is
+  set), and a frame whose path is not known gives the layer no picture. The plan and the pass key the same spans:
+  both ask `wand_paths::material_range` and `path_key`, never a range of their own. **An offline path that builds a
+  renderer calls `export::follow_wands`** after it adopts its sources (both export bodies do), or its seeds stand at
+  their keys while the preview shows them following. The pass lays under its `lane`: a new caller of the laying goes
+  through `WandFollow::lay_for`. The interface asks what the pass published (`mask_state`: laid, the first lost frame;
+  `seed_paths` over the sources the pass opened), never a source of its own; `WandPaths::generation` moves with
+  every path kept, for a reader that keeps a result made before a path was known (the effect cells). A path passes
+  through its key exactly (the key's sub-pixel offset rides on every sample, found-defects 1029). **What the pass skips
+  is decided in one place** (`followed_file`: a composition's instance, a time-warping chain) and published with its
+  reason (`MaskState::unfollowed`): the row greys its switch by it, never by a test of its own (D8.4). t4622–t4624b, t4629.
 
 ## One build per project version, shared (edit-without-rebuild)
 

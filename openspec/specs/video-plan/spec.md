@@ -70,6 +70,12 @@ program.
 - **THEN** the warning is shown exactly once, the preview has no picture until the end of the session, and the backend status is honest
 - **TEST** t185 (`src/apps/kt-app/src/layout_tests.rs`)
 
+#### Scenario: A test that reads the picture skips where no video device stands
+- **WHEN** the interface's tests run where no video device stands — the Windows job under wine, the real `windows-latest` runner (WARP only, which the engine refuses)
+- **THEN** every test that reads the picture, the poster, the reel strips, the render or the preview's stillness skips at once, each printing `skipped: no video device` (`layout_tests::no_device`, as the GPU tests do), and none of them waits for a picture that cannot come; `KT_REQUIRE_GPU=1` turns the skip into a failure, so a runner that has the device stays honest
+- **PATH** there is no gesture: the Windows job runs where no video device stands → the tests that read a picture, a poster or a strip print "skipped: no video device" and end at once → the job's success output counts sixteen such lines → the same job started with `KT_REQUIRE_GPU=1` fails them instead of skipping
+- **TEST** t1312, t3123, t3124, t3125, t3598, t3642, t4229, t4391, t4447, t4600, t4601, t600, t640 (`src/apps/kt-app/src/*_tests.rs`; thirteen tests red in stage 28's Windows job under wine, found-defects 949); t1832 (`src/apps/kt-app/src/idle_tests.rs`), t541, t905 (`src/apps/kt-app/src/layout_tests.rs`: green under wine only through found-defects 1188 — their scene took the incomplete frame the missing device answered; a whole run of the crate with no device on the host found them)
+
 ### Requirement: The GPU is held to stored frames, only through tolerance classes
 The tests SHALL hold the GPU to the stored frames of the last CPU composite in
 `src/libs/kt-gpu/references/`, read through `kt_gpu::reference`, exclusively through
@@ -714,7 +720,7 @@ native-crash report named `media-worker-46` in `vkEnumerateInstanceExtensionProp
 
 #### Scenario: Export with no display, four devices
 - **WHEN** kt-cli exports a short project to libx264 three times with `DISPLAY` and `WAYLAND_DISPLAY` removed and `KT_VIDEO_ENGINES=4`
-- **THEN** each run exits 0 and writes a file (before: exit 139 at the first run)
+- **THEN** each run exits 0 and writes a file (before: exit 139 at the first run); without a video device — under wine, a Windows runner with WARP alone — the test skips with the child's words where its own process makes no engine either (kt-cli wraps every error of the engine in those words, so where one can be made a child that refused fails the test), and `KT_REQUIRE_GPU=1` requires it
 - **TEST** t2086 (`src/apps/kt-cli/tests/cli.rs`)
 
 #### Scenario: Devices opened at once share the one instance
@@ -782,6 +788,44 @@ behind it (16.0 s against 12.8 s).
 - **WHEN** an executor arrives on a project with Glow on a track, the project is edited without a new effect, then a composition with VHS Tape inside is added
 - **THEN** the executor is asked once with Glow on arrival, not at the plain edit, and once more with Glow and VHS Tape
 - **TEST** t2127 (`src/libs/kt-engine/tests/prewarm_reach.rs`)
+
+### Requirement: On a CPU adapter the process's LLVM has one user at a time
+On an adapter that rasterizes on the processor (lavapipe, llvmpipe: every device of it shares one screen and one
+LLVM) the program SHALL pass every use of LLVM in the process through ONE gate of the process: the creation of a
+pipeline (the engine's set, a run shape's, a geometry shape's, the compute host's, the held planes', the surface's
+planes'), a whole engine's compile, the warm worker's draws and the drop of compiled pipelines, the warm worker's
+shadow device among them. The gate SHALL be re-entrant on its thread and at most one user SHALL be inside it at
+once. Its holder SHALL never wait for a frame (the warm worker waits for the frames composing on its device, then
+passes) and SHALL never take a lock a frame holds while the frame waits for the gate. A card — an adapter that is
+not the processor — SHALL have no gate. The warm worker's shadow device SHALL open once, at its first job, live as
+long as the pipelines it warms and be dropped with them inside the gate. A run shape the shadow compiles SHALL
+move no run form: the forms' revision moves once for a shape, on the device a frame composes on.
+Why: found-defects 1187 — in the FFmpeg 9 container (Mesa 23.2, libLLVM 15) the warm worker faulted inside LLVM's
+code generation while other threads compiled, drew or dropped devices of the same adapter; the shadow, opened and
+destroyed on every run of the worker, was one of those users, and kept it moved the revision inside the frame that
+asked a shape (t2515 red on lavapipe). The stands of 2026-12-17 named the shadow per run by their arms, not by
+their stacks: with it the fault came twice in 64 runs, without it not, and in the arm that ships not — a ranking,
+not a proof. With the gate merged the full job faulted twice — the gate did not cure it (found-defects 1187): both
+SIGSEGV in the thread `pipeline-warm` at one instruction of libLLVM-15, after `test result: ok`, in the exit's wait
+(t663, t3444), and the stands ranked the arms without proving one: 3 × 64 runs — as is 2 faults, the gate 0, no
+shadow 0. Without the shadow the full job faulted too (once, in a process with two devices) — the shadow is one user
+of LLVM among others. The FFmpeg 9 test image stands where no such fault was seen (found-defects 1187; its first job green, 1013 of 1013) — row 1187 says
+what: what is left without a witness, and that the gate's removal is decided with the cure, by a change of its own.
+
+#### Scenario: A CPU adapter's LLVM has one user at a time
+- **WHEN** on a CPU adapter (the gate stands on every adapter for the test, so a card's machine runs it) the warm worker is parked inside a pipeline's compile or draw, and a second device's engine is built meanwhile
+- **THEN** the second build waits at the process's one LLVM gate until the worker goes on, and never two users are inside it at once
+- **TEST** t4551 (`src/libs/kt-gpu/tests/llvm_gate.rs`)
+
+#### Scenario: The shadow device opens once for its pipelines
+- **WHEN** on a software adapter the warm worker runs, empties its queue and runs again
+- **THEN** its shadow device was opened once and is kept with the watched device's pipelines, dropped with them inside the gate (before: opened, compiled for and destroyed on every run)
+- **TEST** t4552 (`src/libs/kt-gpu/tests/llvm_gate.rs`)
+
+#### Scenario: A shape the shadow compiles moves no run form
+- **WHEN** on a software adapter the warm worker compiles a run shape no frame met: on its shadow device first, then on the watched device
+- **THEN** the forms' revision moved once, for the watched device's compile; a plan asked twice while the worker compiles the shape it asked for is served from the readback memo on the second ask once nothing compiles
+- **TEST** t4552 (`src/libs/kt-gpu/tests/llvm_gate.rs`), t2515 (`src/libs/kt-gpu/tests/fused_runs.rs`)
 
 ### Requirement: Compiled pipelines have a disk tier where the device keeps one
 Where the device has `Features::PIPELINE_CACHE` (wgpu offers it on Vulkan), every pipeline of the
@@ -1553,10 +1597,16 @@ build and warm work on the window's device made egui's paint wait for it (gl-con
 - **TEST** t2744 live scenario `src/scripts/live/gpufx.py`
 
 #### Scenario: The device stands late, and the picture comes with no click
-- **WHEN** the preview's executor is set long after the opening, when the frame was answered with no picture, the retries passed their limit and the cache holds every frame (found-defects 990)
-- **THEN** the frame is asked again at once and shown: the executor's epoch (`Player::video_gpu_epoch`) is part of the preview's key, as the project and the content are
+- **WHEN** the preview's executor is set long after the opening (found-defects 990)
+- **THEN** the frame is asked at once and shown: the executor's epoch (`Player::video_gpu_epoch`) is part of the preview's key, as the project and the content are. While a device is on its way (`KtApp::gpu_building`) frames are asked as ever: a compose asks the frames' decodes before it looks for an executor, so they are decoded by the time the device stands, and the place under Loading is the truth until then
 - **PATH** a project opens on a slow software device → the preview stays empty under Loading while the device is prepared → the device stands → the picture appears with no click
 - **TEST** t3634 (`src/apps/kt-app/src/ui_wait_tests.rs`); live t2743 `src/scripts/live/gl_stall.py`
+
+#### Scenario: With no video device, or a lost one, the preview loads nothing and rests
+- **WHEN** no video device stands (`VideoBackendStatus::Missing`) and none is on its way, or the one that stood is lost (poisoned)
+- **THEN** no frame is asked (`preview_asked` stays empty), nothing is loading (`incomplete_since` stays empty: no scrim, no retry clock), the program rests, and the panel's line and the notice say why; an executor that stands asks the picture anew
+- **PATH** a machine with no video device: the program starts → the preview's place is empty, no "Loading" in it, the Performance line says "FX: no device" → an edit → nothing loads, the program rests → on another machine the device is lost: one notice says so, the place is empty, nothing loads
+- **TEST** t4615 (`src/apps/kt-app/src/idle_tests.rs`; its scene removes the executor itself, red on the old code on any machine), t1833, t3003, t3006, t3221, t3236, t3281 (`src/apps/kt-app/src/idle_tests.rs`: green where no device stands; each asked a frame within 131–176 ms under wine in stage 28's Windows job)
 
 ### Requirement: Every wait for a device names its own submission
 A thread that waits for what it submitted SHALL wait for that submission's index: a read-back frame, a
@@ -1778,12 +1828,12 @@ so one heavy project no longer evicts another's loop (project-cache-folder D3).
 
 #### Scenario: A run known by one moment is one segment
 - **WHEN** one moment in the middle of a heavy run is measured (its costs arrive one at a time, as when the playhead steps) and the tier prerenders
-- **THEN** the candidates take the unmeasured moments up to `RUN_REACH` (8) on each side of a heavy moment, stopping at a moment the preview measured or a pictureless one and passing over a stored one, and the whole run lies in one segment that starts before its first moment (found-defects 826)
+- **THEN** the candidates take the unmeasured moments up to `RUN_REACH` (8) on each side of a heavy moment, stopping at a moment the preview measured, one the prerender measured light, or a pictureless one, and passing over a stored one, and the whole run lies in one segment that starts before its first moment (found-defects 826)
 - **TEST** t3600 (`src/libs/kt-engine/tests/render_cache.rs`), t2983
 
 #### Scenario: The prerender's reach comes from what the person saw
 - **WHEN** one moment the preview measured is heavy, and every moment the prerender composes is measured heavy too (a heavy project), pass after pass until none is left
-- **THEN** the prerender composes that moment and at most `RUN_REACH` on each side, then rests: its own measurements are costs for the bars and the planner, never seeds of its reach. Recorded as seeds, they walked the whole timeline: after an edit on the heavy showcase the rest composed 440 moments for five minutes (found-defects 1019)
+- **THEN** the prerender composes that moment and at most `RUN_REACH` on each side, then rests: its own heavy measurements are costs for the bars, never seeds of its reach; a neighbour it measured light still ends the reach, so after an edit no light neighbour is composed again. Recorded as seeds, they walked the whole timeline: after an edit on the heavy showcase the rest composed 440 moments for five minutes (found-defects 1019)
 - **TEST** t3662 (`src/libs/kt-engine/src/render_cache.rs`)
 
 #### Scenario: The prerender yields to the person
@@ -1817,6 +1867,34 @@ so one heavy project no longer evicts another's loop (project-cache-folder D3).
 - **WHEN** the guard hashes the composite code outside the kernels (the fusion, `plan_chain`, the core passes and shaders, the conversions, the titles and the core's generators) as `composite-path.txt` names it
 - **THEN** the hash equals `COMPOSITE_PATH_VERSION`, every named file is there, every shader of the core crates is among them, and the executor, the planner and the conversions are
 - **TEST** t3808 (`src/libs/kt-engine/tests/render_cache.rs`)
+
+### Requirement: A segment that goes takes its open reader with it
+The disk tier's reader thread SHALL let a segment's reader go before the segment's files are removed — a
+segment evicted for room, an entry of another salt, a segment that does not read back — and a reader whose
+frame did not read back SHALL NOT be kept. Where the cache folder removes a segment's files itself — its
+cycle out of room, Delete — the disk tier SHALL forget the segment and hand it to the reader thread when it
+takes the folder's list of the dropped, and the thread SHALL let the reader go and finish a removal the open
+handle refused. A lookup — whether a moment is still held — SHALL wait for no reader and touch no file: it
+runs on the displayed frame's thread, and the wait belongs to those about to remove the files themselves.
+Windows removes no file a handle of the process still holds: a reader left open kept the segment on disk
+while the index and the folder counted its bytes free.
+Why: found-defects 1194 — under wine t2980 found the truncated segment still on disk; on Linux an open
+file is removed just the same, so the red was Windows's alone.
+
+#### Scenario: A reader that failed, a segment that goes
+- **WHEN** a segment's reader fails its frame, and again a segment just read is evicted for room or asked under another salt
+- **THEN** the failed reader is dropped before the miss is answered and its segment's files are gone; the evicted or refused segment's reader is let go before its files are removed
+- **TEST** t3687, t3688 (`src/libs/kt-engine/src/render_cache.rs`)
+
+#### Scenario: A segment the cache folder dropped
+- **WHEN** a segment just read is dropped by the cache folder — Delete, or its cycle out of room — and the tier is asked again
+- **THEN** the segment is a miss and is held no more; its reader is let go and its files are gone by the reader thread's next turn — on Windows too, where the folder's own removal met the open handle
+- **TEST** t3689 (`src/libs/kt-engine/src/render_cache.rs`)
+
+#### Scenario: A lookup waits for nobody
+- **WHEN** the displayed frame's thread asks whether a moment the cache folder dropped is still held while the reader thread stands in a reader's drop
+- **THEN** the answer comes while the reader still stands, and the asking thread removes no file; the reader is let go and the files are removed when the thread's turn comes
+- **TEST** t4901 (`src/libs/kt-engine/src/render_cache.rs`)
 
 ### Requirement: An offline job takes the moment the preview already holds
 A background job that wants a picture of a moment of the current project version — the project's poster

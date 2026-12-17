@@ -858,7 +858,9 @@ fn auto_canvas(rect: egui::Rect, ctx: &AutoCtx<'_>) -> (crate::canvas_view::DRec
     let content = crate::canvas_view::DRect::new(crate::canvas_view::D2::new(r0, 0.0), crate::canvas_view::D2::new(r1, rect.height() as f64));
     let opts = crate::canvas_view::CanvasOpts {
         axes: crate::canvas_view::Axes::X,
-        zoom: (w / (r1 - r0), w / ctx.frame_step.max(1) as f64),
+        // the most a frame may fill, but never less than the whole carrier: an event shorter than one frame (90 ticks
+        // at the least) has a carrier narrower than a frame step (found-defects 940's walk, spec-features' B2)
+        zoom: (w / (r1 - r0), (w / ctx.frame_step.max(1) as f64).max(w / (r1 - r0))),
         plain_wheel: crate::canvas_view::PlainWheel::Parent,
         pad: 0.0,
         middle_pans: true,
@@ -1212,11 +1214,10 @@ fn graph(
         && let Some((ci, ki)) = view.key_at(hp)
         && let Some(key) = curves.get(ci).and_then(|c| c.keys.get(ki))
     {
-        // the key's place, then how to select keys and move them together (curve-key-selection)
-        crate::app::hint_into(
-            hover,
-            resp.clone(),
-            &format!(
+        // the key's place, then how to select keys and move them together (curve-key-selection); the words are made
+        // where the hint shows (found-defects 947)
+        crate::app::hint_when(hover, resp.clone(), || {
+            format!(
                 "{} · {}",
                 crate::tf!(
                     k::fx::KEY_AT,
@@ -1224,8 +1225,8 @@ fn graph(
                     format!("{:.0}", ctx.frac(key.t) * 100.0)
                 ),
                 tr(k::fx::KEY_SELECT_HINT)
-            ),
-        );
+            )
+        });
     } else if let Some(hp) = resp.hover_pos()
         && hp.y >= plot.top()
         && curves.get(view.active).and_then(|c| seg_index_at(c, t_of(hp.x))).is_some()

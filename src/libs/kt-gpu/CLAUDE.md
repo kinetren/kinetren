@@ -231,6 +231,15 @@ is no picture, and an export refuses.
   `exit::exiting()` between steps; an `atexit` hook waits for the guards, so libLLVM's destructors never
   run under a compile. A new background GPU thread takes the guard too. `begin` (the program's close) only
   stops new work; the hook's wait has its own flag and ends a second before the exit watcher (t3610).
+- **On a CPU adapter every LLVM use of the process passes `llvm_gate`** (found-defects 1187): lavapipe on Mesa 23.2 /
+  LLVM 15 faulted in its code generation while the warm worker compiled beside other users of the same screen. A new
+  pipeline creation goes through `render_pipe` or takes `Compiled::llvm()` (or `llvm_gate::pass` with the adapter's
+  type) around it — the engine's set, a run shape's, a geometry shape's, the compute host's `pipe` and `compile`, the
+  held planes', the surface's planes'; the gate is re-entrant on its thread, its holder never waits for a frame (wait
+  first, then pass), reads no file and never takes a lock a frame holds while it waits for the gate (`inner`, `runs`,
+  `shapes`, a compute slot, `KEPT`, the gl gate: all taken before it). The shadow device lives as long as its
+  `Compiled` and moves no run form (`cache_only`). `KT_LLVM_GATE=0`, `KT_GPU_SHADOW=0` and `KT_GPU_SHADOW=run` are
+  measurement switches, never settings. t4551, t4552, t2515.
 - **The disk tier** (`pipeline_cache.rs`): every pipeline descriptor passes `cache`; the folder is set by
   the program (`set_cache_dir`), never by a test. Lavapipe's blob is its 96-byte header.
 

@@ -1,17 +1,91 @@
 # Build queue of the open changes
 
-The order in which the open OpenSpec changes (`openspec/changes/*`) go to executors, three at a time
-(`docs/orchestrator.md`: "три исполнителя"; the owner: every free slot used). Written by the spec session; the
-orchestrator owns it and moves rows as work lands. Rewritten 2026-11-24 (spec-engine) against orch `286c406c`
-(stage 24), corrected the same day against `0c2a4065`, with spec-features' `442433da`. Running rows, next rows and the file's breaking order rewritten 2026-11-30 (spec-engine) against `de970e81`, and again the same day against `28e706ac` (stage 25 released); the two spec sessions' duplicate rows merged into one each against `b98d5569`.
+The order in which the open OpenSpec changes (`openspec/changes/*`) go to the chats, **two at a time** since 2026-12-15
+(the owner, kkt-26.12.15 L5: "чет там всё рассыпалось-остановилось.. давай потихоньку в два чата тогда работать"; before
+it three executors, `docs/orchestrator.md`: "три исполнителя"). The orchestrator owns the file and moves rows as work lands.
 
-**How a slot is filled.** Each change is given the AREAS it writes (below). Two changes run together only when they
-share no area, or when the sharing is named here and is of different files. A change starts when what it needs first
-has merged into orch. A change whose owner question is open does not start.
+Rewritten 2026-12-17 (spec, the reviewer) against orch `8be2b311452df9aa5fad52e0df1ab2ebc09d2b36`, by reading only — no
+build, no run — on the owner's word of 2026-12-16 (kkt-26.12.16, M3): "Там и другие спеки есть их тоже надо продолжать
+делать. Они там могут быть не в приоритете раскиданы.. А ты эти еще не доделан...". Before it the file was rewritten
+2026-11-24 (`286c406c`), 2026-11-30 (`de970e81`, `28e706ac`, `b98d5569`) and 2026-12-06 (`63a6dc64`), with block lines to
+2026-12-09; its last "Running now" was stage 25's.
+
+**An update of 2026-12-17 (07:00, orch `ebf1fad8`).** Row 1 of the order is spent and not closed. `llvm-gate-1187` ran
+its stands (3 × 64 runs: as is 2 faults, the gate 0, no shadow 0 — a ranking) and was archived (`80e81f65`); then the
+FFmpeg 9 job of stage 28's finish run faulted twice WITH the gate (t663, t3444, both at a test process's exit): the gate
+did not cure 1187. Its What's new line went again (`52fd41e1`), row 1187 is OPEN, and the stage waits on the job without
+the shadow (`22d87c66`: `KT_GPU_SHADOW=0` in `ffmpeg-test.sh`; held by t3686's table, row 854). `win-gpu-export-reds` is
+archived too (`de592d49`). The sixteen of table A were archived by mosh-sharp on its `archive-16`: the table stands as
+written until that is in orch, and the next rewrite is after it. The two rows below that still speak of the gate's
+What's new line carry a note.
+
+**An update of 2026-12-17 (07:35, orch `37901d32`).** The lever is gone: without the shadow the job faulted too (t2151,
+on `d18cc1c6`, after `test result: ok`). The FFmpeg 9 test image stands on Ubuntu 24.04 (`cae6abd7`, `37901d32`: the stage
+`base-noble`, Mesa 25.2.8 / LLVM 20.1.2 — the host's versions; the release stages' `base` is not touched). Its first job
+stopped at the build — t866's array in `dist_guard.rs` is declared with seven elements and holds nine (the review's B1) —
+so the stage still has no green: the first green is the job on the fixed tree, the second the finish run's. Row 1187
+stays OPEN as the product's defect on the 22.04 family, with no witness in the CI from now on; the words and the
+distribution delta are to come (`ffmpeg9-image-noble-1187`, fx-graph). The Dockerfile's change re-keys four CI caches
+(`ci.yml:208`, `234`, `289`, `316`): the first CI run after the merge builds both images cold.
+
+**An update of 2026-12-17 (07:55, orch `fefe4dfe`).** The array is fixed (`d349ed8f`), A18 and A19 are code
+(`5aa85231`), and the job on the noble image is green — `1013 tests run: 1013 passed, 5 skipped` in 257 s
+(`ff9-job-noble-d349ed8f.log`): the first of the two greens. fx-graph's paper — row 1187 with the count, rows 853 and
+854, the change `ffmpeg9-image-noble` with the delta of `distribution`, archived — is `634a3716`, merge-ok at the
+reviewer's: the merge, then the second finish run, whose FFmpeg 9 job is the second green. The Windows image is all
+CACHED under the changed Dockerfile (the orchestrator's trial); the first CI run after the merge builds four caches
+cold. Row 1187 stays OPEN as the product's defect on the stack of 22.04, with no witness in the CI: the witness is a
+counted stand in the kept image `kinetren-build:ffmpeg-test-22.04`, the cure a change after the stage.
+
+**An update of 2026-12-17 (08:15, orch `56984ccc`).** The paper's advisories are closed (`e012f0a4`: the FFmpeg 9 job
+prints its Mesa and LLVM in its first lines, the Dockerfile's comment says what was seen; `ba80d434`: the caveat that
+the container's bases are guarded by t866, the pair of versions out of the requirement, the counts, the kept image's
+recipe, the distribution design). The second finish run began at 08:05:33 on `56984ccc` (`finish-s28-final2.log`): its
+FFmpeg 9 job is the second green of row 1187; the count goes into the row after the run, with the C rows and the
+registry, and the guards run again before master.
+
+**An update of 2026-12-17 (09:40, orch `361e1652`).** The second finish run (08:05:33–08:53:39 on `56984ccc`): the
+workshop 2831 of 2831, the live 149 of 149, the FFmpeg 9 job green — `1013 tests run: 1013 passed, 5 skipped` in
+246.6 s, the pair printed in its first lines — the second green of row 1187 (in the row since `361e1652`). The Windows
+job under wine is red by one: t4507 (`program_tests::t4507_the_readout_costs_nothing_at_rest`) — the Play's sound device
+fails on the audio thread under wine, and its six-second line lands after the test's wait for rest (row 1204; fx-graph's
+`rest-wake-t4507`: the test waits for the device's answer and ages the line, as t4615 does). So: the fix, a wine run,
+a third finish run (about 50 minutes), then master and the release builds.
+
+**An update of 2026-12-17 (10:35, orch `c2e43ecc`).** The fix is there — fx-graph's `0622fecc` (branch
+`rest-wake-t4507`, row 1204): the test waits for the Play's device answer and for the pause's settle before it reads the
+rest, and ages the warning's line as t4615 does; the assertions are as they were. merge-ok at the reviewer's
+(`docs/reviews/rest-wake-t4507.md`). The orchestrator's wine loop on that sha (six runs) began at 10:23:42: the first
+two green; its count goes into row 1204. Then the merge and the third finish run — both container jobs green, the C rows,
+the registry, the guards before master.
+
+**An update of 2026-12-17 (10:50, orch `3e5c8f48`).** The wine loop on the fix: 6 of 6 green; row 1204 completed (the
+six runs' worth said as it is; the CI's Linux job as the fourth environment; the wait on any notice left open with its
+fix, for a change after the stage — not held for the stage). The fix is merged (`142ef54a`), and the third finish run
+began at 10:43 on `3e5c8f48` (`finish-s28-final3.log`, about 50 minutes). If it is green: the owner-checks rows (C28,
+C29, C30), the registry's M2, the orchestrator's paragraph, a last reading, then master and the release builds.
+
+**The sections of the old file.** Kept under their names, their text as it stood: "Areas", "Findings while ordering",
+"Defects of kt-app…", "Claims of his…", "Tests of spec-features", "Tests of spec-engine" (each with a dated line
+saying what was added). "The cache changes as one order" is kept with a dated update. Renamed, their matter carried
+into the new ones: "Running now" and "Built: to archive, not to build" → "The truth of every active change";
+"Next ready row per free area", "Recommended, as a slot frees" and "Order after that" → "The order for two chats";
+"The plan's two rewrites" is kept in short (its `second-source-input` half is history: archived 2026-12-01). New: "What
+the old file said and what it cost". A change now has one row, not two or four.
+
+**How a slot is filled.** At most two chats work at a time: two executors, or one executor and the reviewer; a third
+starts when one has ended its turn. Each change is given the AREAS it writes (below). Two changes run together only when
+they share no area, or when the sharing is named here and is of different files. A change starts when what it needs
+first has merged into orch. A change whose owner question is open does not start. While `finish.sh` holds the machine an
+executor gets the propose phase of its next change (reading, documents, specs; no cargo) and "builds allowed" after it.
 
 **One shared thing is allowed in parallel: the `.kt` version number.** A change that "raises the file by content"
 takes the next free `PROJECT_FILE_VERSION_*` when it merges. If two land in one stage, the second renumbers at its
-merge. These changes are marked **v+**.
+merge. These changes are marked **v+**; two of them at most at once.
+
+**The releases this file names.** S25 = kt26.11.30-30d5a54c, S26 = kt26.12.01-c74a16e6, S27 = kt26.12.08-d83b48d6
+(master stands there), S28 = orch since `b4bd621d`, not released. "In" in the tables says which release carries a
+change's merged work.
 
 ## Areas (what "touches" means)
 
@@ -36,78 +110,179 @@ merge. These changes are marked **v+**.
 | LIBRARY | `kt-app` `ffmpeg_setup.rs` → `library/`, `kt-ffmpeg/src/search.rs`, `kt-dirs` |
 | TESTS | `kt-time` test helpers, `.config/nextest.toml`, `scripts/live/kt_live.py`, `apps/kt-cli/tests/dist_guard.rs` |
 
-## Running now (2026-11-30, orch `98e6fe99`: stage 25 released as kt26.11.30-30d5a54c; `track-stage-preroll`, `controls-vegas-tile`, `render-starve`, `preview-canvas-and-gizmos`, `marker-kinds`, `crash-threads`, `rest-is-said` merged)
+**Names the tables below use besides these.** A capability in capitals (UI-CONTROLS, DURABILITY, MEDIA-INDEX, AUTOMATION,
+VIDEO-FX, DISTRIBUTION, GENERATORS, TELEMETRY, TRANSPORT) means the hot files of that capability's spec in
+`openspec/specs/<name>/`; "the plan" is kt-engine's `video.rs` and `video_plan.rs` (the build of a frame's plan); "a
+window", "a panel" are kt-app's; "plugins" is `src/plugins/`.
 
-| Change | Executor | Areas | What is left |
-|---|---|---|---|
-| `deadline-thread-priority`, then `determinism-relaxed` | mosh-sharp | new `kt-prio`, kt-time (`prio` hooks), PLAYER (the spawns), `render_cache.rs`, `copies.rs`, kt-app `audio_out.rs`, `bg.rs`, the performance panel, the release guard | every section (`rest-is-said` is in: its actors are the threads D6 names) |
-| ★ `durable-history-and-mix` | fx-graph | CACHE (`mix/`), AUDIO (`mix.rs`), PLAYER, kt-media (`sound_identity`) | may merge at `39bd6dc0` (the review's three readings, `review-durable-mix.md`); section 1 (the restart line) a follow-up after the merge |
+## The truth of every active change (2026-12-17, orch `8be2b311`)
 
-## Built: to archive, not to build
+Seventy changes are active in `openspec/changes/` (the count of M3's row was 69; 202 are archived). "Tasks" is
+done/total, counted from each `tasks.md`. **Sixteen are built and wait only for their archive; ten are nearly done; five
+are started; thirty-nine have a design and no line built — twenty-eight of them with their proposal ticked, eleven with
+no task ticked at all.** "Needs first" is one of: nothing; a run (whose); the owner (what of his); a machine (which);
+after `change` (an unmerged change). ★ is the owner's "build now" of kkt-26.11.20 as the old file marked the row.
 
-| Change | State |
-|---|---|
-| `project-cache-folder`, `durable-moment-key`, `persistent-cache`, `loudness-norms`, `export-host-copy`, `disk-bytes-once`, `stream-picture-stays`, `fx-graph`, `fx-graph-dag`, `shared-events`, `window-chrome`, `track-device-sound`, the rest of stages 22–24 | archived |
-| `loop-play-latency-hold` | 13 of 16; a wine probe and the owner's repeat: an owner check, not a slot |
-| `controls-vegas-tile`, `timeline-gestures-f1-f5` | merged, every task ticked: to archive |
-| `preview-canvas-and-gizmos`, `marker-kinds`, `crash-threads`, `rest-is-said` | merged (orch `98e6fe99`): to archive once their task lists are read whole |
-| `chroma-key-upgrade`, `click-in-its-place`, `one-scrollbar`, `toolbar-more-menu`, `undo-per-gesture`, `track-graph-picture`, `stage24-reds4`, `stage24-reds5` | merged; the one task left is the archive itself |
-| `track-stage-preroll` | merged (`fb8ecacc`); left: 2.6 the green list, 3.1 the release cost of a 4 s reverb's pre-roll, 3.2 the idle check, 3.3 What's new. The review's LOW 1–4 (`review-track-stage-preroll.md`) go with 3.1 |
-| `geometry-curves` | merged; 2.3 (838's class: transition, camera, layer formula, generator value; t3273, t3274) is open: a small branch, or folded into `motion-driven-params` 1 |
-| `ui-disk-calls` | merged; 4 (the live scenarios of 907 and four more) is a run, not a slot |
+### A. Built — the archive is all that is left (16)
 
-## Next ready row per free area
+None of the sixteen needs a chat or a run: each stood in a release whose `finish.sh` ran green, so its last line
+("the version in the report") can be ticked with that release's version and `openspec archive` follows.
 
-A row here needs nothing unmerged except what the last column names. ★ = the owner said "build now" (kkt-26.11.20). Against orch `28e706ac`.
-Every owner question of the open changes is answered by `kkt-26.11.29` and `kkt-26.11.30`, except `flatpak-flathub`'s dependence on `hw-encode-context`.
+| Change | Tasks | What is left | In | Needs first | Areas |
+|---|---|---|---|---|---|
+| `bin-alt-playhead` | 3/3 | the archive | S27 | nothing | TIMELINE-UI (`timeline.rs` `BinLanding`), SHELL (`app.rs` drops), catalogs, the guide |
+| `chroma-key-upgrade` | 13/14 | 4.4 the finish line | S25 | nothing; an archive of it stands on the branch `archive-disk-chroma` (2026-11-30), never merged | COLOR-FX, MODEL, UI |
+| `click-in-its-place` | 2/3 | the archive | S25 | nothing | TIMELINE-UI |
+| `controls-vegas-tile` | 5/5 | the archive | S25 | nothing | UI-CONTROLS |
+| `detached-windows` | 8/9 | 2.2 the finish line | S27 | nothing | SHELL |
+| `determinism-relaxed` | 14/15 | 4.3 the finish line | S26 | its deltas' "two ulps" read as t4181's classes before the archive (`docs/reviews/win-gpu-export.md`, (b)) | TESTS, the testkits, `kt-plugin-api/src/math.rs` |
+| `durable-history-and-mix` ★ | 9/9 | the archive | S26 | nothing | CACHE (`mix/`), AUDIO, PLAYER |
+| `one-scrollbar` | 2/3 | the archive | S25 | nothing | TIMELINE-UI |
+| `project-extension-ktren` | 6/6 | the archive | S26 | nothing — G10's "nearest release" was stage 26's | MODEL (a constant), SHELL doors, packaging |
+| `stage24-reds4` | 3/4 | the archive | S25 | nothing | DURABILITY, MEDIA-INDEX, UI-CONTROLS, the plan |
+| `stage24-reds5` | 4/5 | the archive | S25 | nothing | DISTRIBUTION, GENERATORS, TELEMETRY |
+| `timeline-gestures-f1-f5` | 6/6 | the archive | S25 | nothing | TIMELINE-UI |
+| `toolbar-more-menu` | 2/3 | the archive | S25 | nothing | TIMELINE-UI |
+| `track-graph-picture` | 4/5 | the archive | S25 | nothing | AUTOMATION, VIDEO-FX |
+| `ui-classes-12-05` | 10/10 | the archive | S27 | nothing | kt-app only |
+| `undo-per-gesture` | 2/3 | the archive | S25 | nothing | TIMELINE-UI |
 
-| Area | Next row | With the three above |
-|---|---|---|
-| the plan | `motion-driven-params` **v+**, sections 1–2 | now (`second-source-input` merged, `bd780010`); its re-base is the 2026-11-30 note under "The plan's two rewrites". `track-stream-stage` 1.2–2.2 after it (below) |
-| the effect's inputs | `second-source-input` **v+** (G1) | **merged** (`bd780010`); its 2.1 remainder (an instance's sound, "raw" sound) is small and in AUDIO |
-| the plan, held parts | `fx-graph-outputs` **v+** | after `second-source-input` (both extend `FxIn`/`SlotInputs`); GPU: not beside `scopes` |
-| STREAM | `track-stream-stage` 1.1 now; 1.2–2.2 after `motion-driven-params` 2; 6.x after `durable-history-and-mix` | — |
-| EXPORT, DIALOG | `cached-final-render` from 2.2 on | now |
-| MODEL `Marker` | `marker-kinds` **v+** (G5, G18; small) | **running** (features-slow); first of the marker family: `chapters-from-markers`, `picture-check` R.2, `auto-ducking-by-role`'s marks and `subtitles-and-text-editing` wait for it |
-| EXPORT (`muxer_impl.rs` chapters), DIALOG | `chapters-from-markers` **v+** | after `marker-kinds`; not beside `cached-final-render`'s `muxer_impl.rs` stages (a text merge only if both are short) |
-| DIALOG, MODEL `lint` | `picture-check` (revision 2: G5, G6) then `told-before-render` (shares `lint`) | after `marker-kinds`; not beside `cached-final-render` 4 (DIALOG) |
-| the project file | `project-extension-ktren` (G10, "Ближайший выпуск") | now, alone in its release |
-| MODEL `project_file.rs`, SHELL open path | `project-scale` 1 (`kt-cli scale`) | now; 2–3 after `project-extension-ktren`; released with `fractional-frame-rate` 4 (one release, the next free version at its merge) |
-| every crate, lightly | `fractional-frame-rate` 1 (one crate a piece) | a crate's piece after that crate's running branch merges; the flip (2) in a quiet window between stages |
-| the rule of invariant 11 | `determinism-relaxed` 1–2 | now; before `arm-build`. Whoever re-bases a golden hash second re-stores it (fx-graph's `durable-history-and-mix` touches t1981/t2171) |
-| the audio threads | `deadline-thread-priority` (found-defects 933's follow-up) 1–2 | after `rest-is-said` (the same spawns); its 3.3 on a bare-metal host |
-| MODEL (other files) | `timecode-is-text`; `multicam` **v+**; `title-word-effects` **v+** | now; two **v+** at most at once |
-| MASKS | `magic-wand-mask` **v+** | now (`preview-canvas-and-gizmos` is in) |
-| PREVIEW-UI | `frame-format-variants`, `point-tracker`, `geometry-fx-flex` | now (`preview-canvas-and-gizmos` is in); one at a time, not beside `magic-wand-mask` (`maskctl.rs`) |
-| TIMELINE-UI | `ripple-and-trim-modes` (G7, G8 answered) | after `multicam` (TIMELINE-UI), or before it if `multicam` waits |
-| SHELL | `memory-breakdown`; `detached-windows` (Q66, Q67 answered: G2, E5) | one at a time (both SHELL) |
-| FX-UI | `fx-preset-change` → `presets-everywhere` (E3, E4 answered) → `voice-presets` | in that order |
-| AUDIO | `auto-ducking-by-role` **v+** (revision 4, E1/E2 answered) | after `durable-history-and-mix` and `marker-kinds` |
-| GPU | `scopes` | now; not beside `real-3d-groups` (`engine.rs`) |
-| LIBRARY | `download-library` (G12 answered: stage 5 is free too) | now |
-| new crates | `wasm-plugin-host`; `openfx-host` after it | now |
-| release build | `arm-build` | after `determinism-relaxed` 2 |
-| COLOR-FX, GPU | `pro-keyer` | now |
-| a still and its card | `save-frame` (G20, G21) | now (kt-engine `still`, the preview menu, kt-cli `frame`) |
-| versions | `edit-versions` **v+** (revision 2, G14) | after `frame-format-variants` |
-| speech | `speech-voiceover` **v+** (G13, G15, G16, G19) | after `subtitles-and-text-editing` A and `download-library` 2, 4 |
+### B. Nearly done — one or two tasks, or runs only (10)
 
-**Recommended, as a slot frees (2026-11-30, against `28e706ac`):**
-1. `motion-driven-params` 1–2 once `second-source-input` is in: it unblocks `simulated-elements` and the plan's second rewrite.
-2. `determinism-relaxed` 1–2: G17; every kernel after it is cheaper, and `arm-build` waits for it.
-3. `project-extension-ktren`: G10, "the nearest release", small, alone in that release.
-4. `marker-kinds`: taken by features-slow; four changes wait for it (chapters, picture-check, ducking marks, subtitles).
-5. `cached-final-render` 2.2 on.
-6. `second-source-input`: merged (`bd780010`); its 2.1 remainder only.
-7. `project-scale` 1 (the measurement) any time; 2–3 after `.ktren`.
-8. `fractional-frame-rate` 1, crate by crate, as the running branches merge.
-9. `deadline-thread-priority`: running on mosh-sharp.
-10. The cache changes in the order of "The cache changes as one order" below: `disk-cache-during-play` first, on mosh-sharp after the H25 crash.
+| Change | Tasks | What is left | Needs first | Areas | Whose |
+|---|---|---|---|---|---|
+| `disk-cache-during-play` | 11/12 | 5.1: 2.3 again with the cost apart from the gain (the first lap only, the cache emptied before each run) | a run: the heavy showcase, the cache emptied | CACHE (`render_cache.rs`, `mix_disk.rs`), STREAM (segments), EXPORT (encoders), AUDIO | mosh-sharp (the owner's I2, kkt-26.12.06) |
+| `geometry-curves` | 4/6 | 2.3: 838's class — a transition's, a camera's, a layer's formula (t3273), a generator's value edit (t3274); then the archive | nothing unmerged; a small branch | MODEL (curves), the plan | any; not beside `motion-driven-params` 1 |
+| `llvm-gate-1187` (archived 2026-12-17, `80e81f65`; its What's new line went again at `52fd41e1` — 1187 open) | 8/8 | 3.1 the three stands in the FFmpeg 9 container; 3.2 What's new; 3.3 the archive | a machine: the FFmpeg 9 container on the committed sha; the gate is in orch (8be2b311) | kt-gpu | mosh-sharp |
+| `loop-play-latency-hold` | 13/16 | 1.3 a probe on wine; 3.5 the owner's repeat; 4.2 the "why" after the archive | the owner: a wine machine with a sound device (the build container has none) | TRANSPORT, PLAYER | the orchestrator's build; the owner's check |
+| `partial-repaint` | 15/19 | 5.1 live `idle` with the damage area printed and a `KT_FULL_PAINT=1` run before it (t4489); 5.3 row 847 closed or narrowed; 5.4 the finish line; 5.5 is a change of its own | a run: live `idle` on the heavy showcase | vendored eframe, kt-app (`preview_display.rs`, `app.rs`) | features-slow or fx-graph |
+| `save-frame` | 16/18 | 3.2 idle on a project with heavy effects; 3.3 the finish line | a run | kt-engine `still`, kt-app, kt-cli `frame`, MODEL (stills) | the lane that built it |
+| `space-hold-steady` | 8/10 | 3.2 live `idle` unchanged; 3.3 the finish line | a run | kt-app transport keys | the lane that built it |
+| `track-stage-preroll` ★ | 12/16 | 2.6 the green list; 3.1 the pre-roll's cost by `kt-cli probe --time` on a release build; 3.2 the idle check; 3.3 What's new | a run: a release build for 3.1 (stage 28's) | kt-engine audio (`TrackStage`), PLAYER | mosh-sharp |
+| `ui-disk-calls` | 4/5 | 4: live — the eight scenarios of 907, `ffmpeg_download`, `recover`, `welcome`, `masks` | a run: the live rig | kt-app, kt-text, kt-media, the live scripts | features-slow |
+| `wand-follow` | 7/10 | 2.4 S3b: a composition instance's wand and a wand under a time-warping effect follow; 3.2 idle; 3.3 What's new and the rows | nothing unmerged; a run for 3.2 | kt-fx (`track.rs`), kt-engine (the follow job), kt-model (`Seed.follow`), kt-app | features-slow (the owner's H23, kkt-26.12.05) |
 
-The slots' next rows: mosh-sharp (engine) → `deadline-thread-priority` (running), then `determinism-relaxed`;
-fx-graph → `durable-history-and-mix`'s R1, `second-source-input` (running), then `motion-driven-params` (re-based as below), then `fx-graph-outputs`;
-features-slow (UI) → `marker-kinds` (merged), then `geometry-fx-flex` or `frame-format-variants`, then `chapters-from-markers` or `picture-check`.
-`project-extension-ktren` goes to whichever slot frees first: it touches only a constant, the doors and packaging.
+### C. Started — some of its build is merged (5)
+
+| Change | Tasks | What is built, what is left | Needs first | Areas | Whose |
+|---|---|---|---|---|---|
+| `cached-final-render` | 7/14 | 1.1–2.2 and 3.1 are merged (3.1 in c67921a3, 2026-12-09, unticked); left: 2.3 (`Tenant::Render`), 3.2 the spans, 4.1–4.3 the window and kt-cli, 5.1 the draft | nothing unmerged (1068 and `export-into-surface` are in); 2.3 and `cache-blob-store` 2.2–2.4 meet in `cache_folder.rs` (the cache order below) | EXPORT, kt-ffmpeg (`muxer_impl.rs`, `nal.rs`, `gop.rs`), CACHE, DIALOG | mosh-sharp; the owner's A16 |
+| `deadline-thread-priority` | 9/16 | sections 1–2 are merged (3be73279, S26); left: 3.1 the panel's line (t4178), 3.2 the pass's processor wait from `schedstat`, 3.3 D8 on a bare-metal host, 3.4 idle, 4.1–4.3 the close | 3.1–3.2 nothing; 3.3 a machine: a bare-metal host (steal under 2 %); 4.3 the owner's check (D9) | kt-time `prio`, the new `kt-prio`, PLAYER, `render_cache.rs`, kt-app `audio_out.rs`, `bg.rs`, the performance panel | mosh-sharp (found-defects 933) |
+| `flatpak-flathub` | 12/22 | stages 0–1 and 2.1, 3.1–3.2, 4.2 are merged; left: the manifest (2.2–2.5 — its file `com.kinetren.Kinetren.yml` is in the tree, the task unticked), `flatpak-check.sh` and CI (3.3–3.4), GPU in the sandbox (4.1, 4.3–4.4), the Flathub PR (5.2) | the owner: his machines for 4.1 (Intel/AMD and NVIDIA in the sandbox), his PR for 5.2 | packaging, CI | the orchestrator's |
+| `hdr-sources-to-sdr` **v+** | 13/20 | stages 1–4 (the 8-bit path) are merged (b714b7a2, S25); left: section 5, the 16-bit path, 5.1–5.6 (six sessions) | after `track-stream-stage` (3/16) and `scopes` (2/11): it doubles what they write; 5.5b an HDR surface | all the core crates; 5.5b vendors egui-wgpu | mosh-sharp; the owner's A25, B4 |
+| `program-loudness-levels` | 12/18 | 1.1–4.3 and 5.4a are merged (S27 and 7f7fb098); left: 0.2 the owner's answer to D9's question; 5.1–5.5 the revision of 2026-12-09 (kt-model, kt-engine, kt-otio, kt-app, the guide) | 0.2: K4 and K5 of kkt-26.12.09 are to be read as the answer and written into `docs/user-feedback.md`, or asked in one line | kt-fx (the meter), kt-engine, kt-model, kt-app (the meters, the Loudness panel, the render dialog) | features-slow; the owner's K4, K5 |
+
+### D. Designed, nothing built — the proposal and the answers are ticked (28)
+
+| Change | Tasks | Needs first | Areas | The owner's word |
+|---|---|---|---|---|
+| `arm-build` | 3/9 | nothing unmerged (`determinism-relaxed` is built); a machine: an aarch64 runner. An unmerged branch `arm-build` (2026-12-01) holds a first measurement under qemu | the Dockerfile, release scripts, CI | D5 (kkt-26.11.22): Linux aarch64 first |
+| `auto-ducking-by-role` **v+** | 3/15 | nothing unmerged — `durable-history-and-mix` and `marker-kinds` are in since S26 | MODEL (`AudioRole`), AUDIO, `track_window.rs` | Q74 (E1, E2), revision 4 |
+| `cache-blob-store` | 1/11 | 1.1–1.2 nothing (a new `blobs.rs`, a kt-cli command); 2.x after `disk-cache-during-play`'s archive, on the bench's verdict; the owner: 0.2 `kt-cli cache-bench` on the disk his projects live on | MEDIA-INDEX, `cache_folder.rs`, `mix_disk.rs` | H10 |
+| `download-library` **v+** | 3/16 | nothing unmerged (own-data-dir is in); 4.3 with `subtitles-and-text-editing`; 5.2 with the wasm host | the new `kt-library`, `kt-ffmpeg/search.rs`, kt-text, kt-media, SHELL | B3; Q4 answered (G12) |
+| `edit-analysis` **v+** | 1/13 | 1.1–1.2, 2.1 and "Find moments" nothing; 4.1 after row 838's class, which is `geometry-curves` 2.3; "speech" after `pause-detection`; stage B after `download-library` | kt-plugin-api (`measure.rs`), kt-media, TIMELINE-UI (the overlay, snapping), links | none open |
+| `fractional-frame-rate` **v+** | 1/16 | 1 nothing, a crate after that crate's running branch; 2 in a quiet window between stages; 4 with `project-scale` 2 (one release) | every crate (1), kt-time (2), MODEL, EXPORT, kt-app lists (3), `project_file.rs` (4) | G11 |
+| `frame-format-variants` **v+** | 3/15 | nothing unmerged — `preview-canvas-and-gizmos` is archived (2026-11-30) | MODEL (`Project::in_format`), kt-text, PREVIEW-UI, DIALOG | A17 |
+| `fx-lens-and-camera` | 2/14 | nothing: the three contracts are in | COLOR-FX, `fx-video-blur`, `fx-video-distort` | W1 |
+| `fx-preset-change` | 2/7 | nothing (v2d is merged); before `presets-everywhere` | FX-UI (`node_editor.rs`, `fx_registry.rs`) | A4 (kkt-26.11.20 lines 7–8) |
+| `geometry-fx-flex` **v+** | 2/10 | nothing unmerged — `preview-canvas-and-gizmos` is archived | GEOM, kt-plugin-api (`HandleDecl::Rect`), PREVIEW-UI | A24 |
+| `memory-breakdown` | 2/11 | nothing | kt-time `mem.rs`, kt-gpu `memory.rs`, SHELL | B12 |
+| `motion-driven-params` **v+** | 2/12 | nothing unmerged — `second-source-input` is archived (2026-12-01); not beside `track-stream-stage` 1.2–2.2 | MODEL (`CurveSource::Outer`, `autoplan.rs`), `video.rs`, `video_stream.rs`, AUDIO, FX-UI (`automation.rs`) | B7; fx-graph's next after `dot-memo-popups` |
+| `multicam` **v+** ★ | 2/12 | nothing unmerged — `shared-events` is archived (2026-11-29) | MODEL, TIMELINE-UI, `fxstore.rs`, kt-ffmpeg (timecode), the preview | A18 |
+| `openfx-host` | 3/15 | after `wasm-plugin-host` (the trial, the faulted kind); 3.3 a machine where the software stack can, else opt-in | the new `kt-plugin-ofx`, GPU (`context.rs`), `kt-fx/plan.rs`, SHELL, FX-UI | D4 (kkt-26.11.22) |
+| `pause-detection` | 1/8 | nothing — `ripple-and-trim-modes` is archived (2026-12-08), so Delete may start too | kt-media (`pauses.rs`), a window | N4 |
+| `point-tracker` **v+** | 4/17 | 1.2 after row 838's class (`geometry-curves` 2.3); the matcher is in (`wand-follow` S1, `kt-fx/track.rs`) | MASKS, MODEL (`links.rs`), `kt-fx/geom.rs` → `kt_model::placement`, PREVIEW-UI | A20 |
+| `presets-everywhere` | 3/11 | after `fx-preset-change` | MODEL `ops.rs`, FX-UI, the user store | E3, E4 |
+| `project-scale` **v+** | 2/14 | 1 nothing; 2–3 nothing unmerged (`project-extension-ktren` is built); released with `fractional-frame-rate` 4 | MODEL (`project_file.rs`), kt-otio, SHELL (the open path), kt-cli | G3/G4 |
+| `pro-keyer` | 2/10 | nothing unmerged — `chroma-key-upgrade` is in since S25 | COLOR-FX, GPU, `video.rs` (`held_keys`), kt-app (a panel) | A22 |
+| `real-3d-groups` **v+** | 3/13 | nothing unmerged — `shared-events` is archived; not beside `scopes` (`engine.rs`) | MODEL, the plan, GPU (`mesh.rs`), GEOM (`pan3d.rs`), PREVIEW-UI, TIMELINE-UI | B10 |
+| `scopes` | 2/11 | nothing (v2d is merged); not beside `real-3d-groups` | GPU (`engine.rs`, `display.wgsl`), `compose_queue.rs`, `fx_thumbs.rs`, SHELL | A8 |
+| `simulated-elements` **v+** | 3/23 | after `motion-driven-params`; better after `track-stream-stage` 1.2 | the new `kt-sim`, the plan, GPU, MODEL, PLAYER, SHELL | D3 (kkt-26.11.22) |
+| `speech-voiceover` **v+** | 2/28 | stage A nothing; stage B after `download-library` 2 and 4; 3.1 with `edit-versions`. 0.4 ("the owner's answers Q1–Q5") is answered since 2026-11-30 (Q83–Q87) — a tick, not a question | MODEL (`Script`), the new `kt-speech`, kt-media, the Text panel, the Library window | G13, G15, G16, G19 |
+| `subtitles-and-text-editing` **v+** | 2/15 | stage A nothing; stage B after `download-library` 2 and 4 | MODEL (`Track.sub`), kt-media, the new `kt-speech`, kt-text, SHELL | A11; ★14 |
+| `temporal-barrier-3dnr` **v+** | 2/11 | nothing for events; not beside `track-stream-stage` (STREAM); a track's camera after it | STREAM, GPU, `plugins/fx-video-camera` | A21 |
+| `title-word-effects` **v+** ★ | 3/9 | nothing unmerged — `shared-events` is archived; not beside another MASKS change | MASKS, kt-text, kt-media, the plan's isolate op | B8 |
+| `track-stream-stage` | 3/16 | 1.1 nothing; 1.2–5 after `motion-driven-params` 2; 6 after `durable-history-and-mix` (built) | STREAM (`video_stream.rs`), `video.rs` (`Look`), GPU (one op), AUDIO (`audio.rs`), FX-UI (`track_window.rs`) | A23 |
+| `wasm-plugin-host` | 3/12 | nothing; before `openfx-host`; 3.1 with `download-library` 5.2 | the new `kt-plugin-wasm` and `kt-plugin-sdk`, kt-plugin-api (`Decl`), kt-cli, SHELL, FX-UI | B11 |
+
+### E. Untouched — no task ticked (11)
+
+| Change | Tasks | Needs first | Areas | The owner's word |
+|---|---|---|---|---|
+| `cpu-second-executor` | 0/3 | 1.1 nothing; 1.2 a machine with a card (S7); below the threshold it closes with its numbers | kt-gpu `context.rs`, kt-cli | S6 |
+| `datamosh-hand-keyframes` | 0/4 | his word ("на будущее", K9); not beside `track-stream-stage` | STREAM, FX-UI | K9 |
+| `edit-versions` **v+** | 0/11 | after `frame-format-variants` (2.1 `Context`, `in_context` from `in_format`) | MODEL, kt-text, PREVIEW-UI, SHELL, EXPORT, DIALOG | G14 |
+| `fx-buffer-and-relief` | 0/7 | stage A nothing; stage B's two needs (`fx-graph-dag` 5.1, `shared-events`) are archived | `fx-video-distort`, `fx-video-stylize`, kt-plugin-api (`Decl.past`), `video.rs` | W6 |
+| `fx-looks-w2` | 0/9 | nothing; not beside `fx-lens-and-camera` in `fx-video-blur` | `fx-video-stylize`, `fx-video-blur`, kt-gpu tests | W2 |
+| `speed-ramp-presets` | 0/4 | nothing | MODEL (`warp.rs`), FX-UI (`automation.rs`) | W4 |
+| `timecode-is-text` | 0/8 | nothing | MODEL (`genmedia.rs`, `project_file.rs`), the kt-otio import, `plugins/generators-test` | the owner's answer 5 |
+| `title-motion-slots` | 0/4 | nothing; not beside `timecode-is-text` (`gen_ui.rs`) | MODEL (`genmedia.rs`), `gen_ui.rs` | W3 |
+| `told-before-render` | 0/4 | nothing: `kt-model/src/lint.rs` is in the tree since `picture-check` (archived 2026-11-30) — it extends it | MODEL `lint`, DIALOG, the export's log | the owner's answer 6 of 2026-11-07 |
+| `transitions-w5` | 0/5 | nothing | `transitions-basic`, `transitions-styled`, kt-gpu tests | W5 |
+| `voice-presets` | 0/4 | nothing; beside `fx-preset-change` and `presets-everywhere` only as a text merge of the preset file | `fx-audio-modulation`, the factory file | W7 |
+
+
+## The order for two chats (2026-12-17, orch `8be2b311`)
+
+The rule: what is nearly done first, then the owner's stars (★ of kkt-26.11.20, and his later words: H23, I2, K4, K5),
+then by area, so that the two chats of a moment never write one file. Each row says which executor, what it needs
+first and why it stands there; "stands beside" names the rows it may run with. The stage's own follow-ups are kept as
+the orchestrator ordered them — fx-graph: `dot-memo-popups`, then `motion-driven-params`; mosh-sharp: `win-gpu-export`'s
+F1 and F2, the stands of 1187, `cached-final-render` 3.2, found-defects 1151, 972, 1158, 1181, 1185; features-slow: the
+advisories A1–A9 and A1–A5, 1047, the guard 852, then `wand-follow` and `program-loudness-levels` 5.x — and the rows
+below are where those lists meet the open changes.
+
+**The orchestrator's own, before any chat: the archive of the sixteen** (table A). It is text, it takes no slot and no
+run: ten of them have been ready since S25 (2026-11-30), three since S26, three since S27. It shortens the list the
+owner counts by a quarter, and it is where each delta becomes the main spec. `determinism-relaxed` goes last of them,
+after its "two ulps".
+
+| # | Row | Executor | What it needs first | Why there | Stands beside |
+|---|---|---|---|---|---|
+| 1 (spent 2026-12-17: the stands ran and the change is archived; the What's new line went again — the update above) | `llvm-gate-1187` 3.1–3.3: the three stands, the What's new line, the archive | mosh-sharp | `win-gpu-export`'s F1 and F2 closed (my re-read); then the FFmpeg 9 container on the committed sha — a run of the orchestrator's; the gate itself is in orch | three tasks from its archive; the gate stands in orch as a protection whose cost on a CPU adapter nobody has measured (`docs/reviews/win-gpu-export.md`, A1, A2): the stands are where it is measured, and master takes it only after them | 2, 4 |
+| 2 | `wand-follow` 2.4 (S3b), 3.2 (idle), 3.3 (What's new, the rows) | features-slow | its advisories, 1047 and the guard 852 (text and small code); a heavy run for 3.2 | three tasks from its archive; the owner's H23 of kkt-26.12.05; kt-fx, kt-engine and the mask row — no file of row 1 | 1, 4 |
+| 3 | **The measurement batch**: `disk-cache-during-play` 5.1; `save-frame` 3.2; `space-hold-steady` 3.2; `ui-disk-calls` 4; `partial-repaint` 5.1 and 5.3; `track-stage-preroll` 2.6, 3.1, 3.2, 3.3 (★) | the first of the two that ends its row (mosh-sharp's lane by its content: the 5.1 of `disk-cache-during-play` is its review's condition) | the machine free of `finish.sh`; a release build for `track-stage-preroll` 3.1 (stage 28's) | six changes are one run from their archive, and the runs want the same heavy showcase and the same live rig: one setup, one report, six archives — with row 2's idle check in the same sitting, seven; the largest step the list can take in a day, and it writes no source file | any row |
+| 4 | `dot-memo-popups`, phase 2 (tasks 1.1–3.3) | fx-graph | the design's F1–F5 closed (the re-read of `docs/reviews/dot-memo-popups-design.md`), then "builds allowed" | the stage's own first for fx-graph; small; kt-app only (`fx_registry.rs`, `node_editor.rs`, `morpher_editor.rs`, `ffmpeg_setup.rs`); it closes row 1200 and rule 10's question | 1, 2, 3, 5 |
+| 5 | `geometry-curves` 2.3 (t3273, t3274), then its archive | fx-graph after row 4, or features-slow after row 2 | nothing unmerged; two tests | two tasks from its archive, a small branch — and two designed changes wait on exactly this task: `point-tracker` 1.2 and `edit-analysis` 4.1 (row 838's class) | 3, 4, 6, 8 — not 7 (both write kt-model's curves) |
+| 6 | `cached-final-render` 3.2, then 4.1–4.3 and 5.1; 2.3 last | mosh-sharp, after row 1 | nothing unmerged (1068 and `export-into-surface` are in); rows 1 and 3 first | started — 1.1–2.2 and 3.1 are merged; the owner's A16; EXPORT and DIALOG, which no row around it writes; 2.3 waits for `cache-blob-store` 2.2–2.4 (the cache order below) | 5, 7, 8 |
+| 7 | `motion-driven-params` 1–2 | fx-graph, after row 5 | nothing unmerged — `second-source-input` is archived since 2026-12-01; not beside `track-stream-stage` 1.2–2.2 or row 5 | the orchestrator's own next for fx-graph; three designed changes stand behind it: `simulated-elements` (23 tasks), `track-stream-stage` 1.2–5 and, behind that, `hdr-sources-to-sdr` section 5 | 6 — with a text merge in `project.rs` if both land in one stage; not 8 (kt-model) |
+| 8 | `program-loudness-levels` 0.2 and 5.1–5.5 | features-slow, after row 2 | 0.2 — the owner's answer to D9's question: K4 and K5 of kkt-26.12.09 are to be read as it and written into `docs/user-feedback.md`; if they are not, one line to him before 5.x | started — twelve of eighteen tasks are merged; the owner's K4 and K5 (kkt-26.12.09, his later words) are eight days old; kt-model, kt-engine, kt-otio and the Loudness panel | 5, 6 — not 7 (kt-model) |
+
+**How the two at a time follow it.** Rows 1 and 2 start together (mosh-sharp and features-slow, each behind its
+follow-ups). fx-graph is the third chat: it takes row 4 when one of the two has ended its turn, and row 5 right after
+it — beside row 3 or row 6, never beside row 7. Row 3 goes to whichever frees first with the machine free. Rows 6 and 7
+are a pair (mosh-sharp and fx-graph). Row 8 waits for row 7 to end and takes fx-graph's seat beside row 6; if row 6
+ended first, a plugins row of the list below takes the other seat. No pair this paragraph names writes one file; the
+two that would (5 with 7, 7 with 8) are kept apart.
+
+**After the eight**, by area ("ready" = needs nothing unmerged; **v+** — two at most at once):
+
+- **The owner's other star.** ★ `title-word-effects` **v+**: ready since `shared-events` (2026-11-29); MASKS and kt-text,
+  beside anything but another MASKS change. ★ `multicam` **v+**: ready since the same day; MODEL and TIMELINE-UI — beside
+  an EXPORT, DIALOG or plugins row, not beside row 7 or 8.
+- **Ready, plugins and effects — no shared file; the rows for a slot that frees between two big ones.** `fx-lens-and-camera`;
+  `fx-looks-w2` (not beside it in `fx-video-blur`); `transitions-w5`; `voice-presets` (not beside `presets-everywhere`);
+  `title-motion-slots` (not beside `timecode-is-text`); `speed-ramp-presets`; `fx-buffer-and-relief` stage A;
+  `pro-keyer` (ready since `chroma-key-upgrade`, S25); `temporal-barrier-3dnr` for events (not beside `track-stream-stage`);
+  `datamosh-hand-keyframes` on his word.
+- **Ready, the interface.** `fx-preset-change` → `presets-everywhere` → `voice-presets`; `memory-breakdown` (SHELL);
+  `pause-detection` (all of it since `ripple-and-trim-modes`); `scopes` (GPU `engine.rs`: not beside `real-3d-groups`);
+  `told-before-render` (S); `timecode-is-text`.
+- **Ready, the model and the file.** `auto-ducking-by-role` **v+** (ready since S26); `real-3d-groups` **v+**;
+  `geometry-fx-flex` **v+**; `frame-format-variants` **v+** (it stands before `edit-versions`); `project-scale` 1, then
+  2–3 **v+**; `fractional-frame-rate` 1 crate by crate **v+**, its 2 in a quiet window between stages.
+- **Ready, the library and the hosts.** `download-library` **v+** — it stands before stage B of `subtitles-and-text-editing`
+  and of `speech-voiceover`, and before `wasm-plugin-host` 3.1; `wasm-plugin-host` (before `openfx-host`);
+  `cache-blob-store` 1.1–1.2 (a new file and a kt-cli command — its bench's numbers decide stage 2).
+- **Ready, with a machine or the owner in front.** `deadline-thread-priority` 3.1–3.2 now, 3.3 a bare-metal host;
+  `cpu-second-executor` 1.1 now, 1.2 a card; `arm-build` (an aarch64 runner; the owner's D5; the branch of 2026-12-01
+  holds a measurement); `flatpak-flathub` stages 2–5 (his machines for 4.1, his PR for 5.2); `loop-play-latency-hold`
+  (his wine machine with a sound device); `cache-blob-store` 0.2 (his disk).
+- **Waiting on an unmerged change.** `point-tracker` 1.2 and `edit-analysis` 4.1 after row 5; `presets-everywhere` after
+  `fx-preset-change`; `edit-versions` after `frame-format-variants`; `track-stream-stage` 1.2–5 and `simulated-elements`
+  after row 7; `hdr-sources-to-sdr` section 5 after `track-stream-stage` and `scopes`; `openfx-host` after
+  `wasm-plugin-host`; the stage B of `subtitles-and-text-editing` and of `speech-voiceover` after `download-library` 2
+  and 4; `speech-voiceover` 3.1 with `edit-versions`.
 
 **The file's breaking order (G10, G3/G4, G11, and the v+ rows):** `project-extension-ktren` alone first (name only, version 11 inside `.ktren`).
 Then ONE release carries `project-scale`'s record stream and `fractional-frame-rate`'s 360 kHz ticks, so a person imports each project once
@@ -116,41 +291,19 @@ Then ONE release carries `project-scale`'s record stream and `fractional-frame-r
 release takes the next free number at its merge, and its upgrade is a row of that same `KT_FIXUPS` table (whichever lands first opens the table;
 the other moves to the next number). The **v+** rows before that release take versions by content as before; the ones after it write into its records.
 
-### The plan's two rewrites: `motion-driven-params` first (spec-engine, 2026-11-29, against orch `4ab8449c`)
+**2026-12-17, against `8be2b311`.** Versions 12–19 are taken (`PROJECT_FILE_VERSION_MARKER_KINDS` 12, `_SOURCES` 13,
+`_WAND` 14, `_MATCH_MARKS` 15, `_OUTPUTS` 16, `_HOLDS` 17, `_STILLS` 18, `_WAND_FOLLOW` 19), so the next free is 20,
+taken at the merge. Two tasks of the changes themselves still name old numbers — `fractional-frame-rate` 4.1 ("version
+12 holds 360 kHz ticks") and `project-scale` 2.3 ("the version 11 reader"): their authors correct them when they start.
 
-Both designs still name the merged code right: `layer_src(clip, ctx, cache, quality, t)` with its reads (`video.rs:2594`, called by `build_plan` three times and by
-itself for `clip.reads`), `PlanCtx` (`:2509`, the cameras now `Events`), `track_stage_layer`, `ChainMemo`, `ClipMaskPlan::ops`, `put_src`, `plan_cell`, `key_only`, `durable`,
-the seven `streams_of` walkers, `AutoPlan::apply`/`apply_slot`; the new names of each (`Look`, `TrackStream`, `OuterPath`, `OuterNow`) do not exist yet. They meet in
-two places, the rest is text:
+### The plan's two rewrites: `motion-driven-params` first (kept in short; the long text of 2026-11-29 and 2026-11-30 is in the file's history)
 
-- **The functions.** `motion-driven-params` adds a field (`PlanCtx.outer`) and a value (`LayerSrc.outer`); `track-stream-stage` changes a parameter (`&BurstCache` → `&Look`) in the
-  same three functions and adds `LayerSrc.matte`. Either order is a mechanical merge.
-- **A track's stream inside a composition played at a speed.** `TrackStream` composes position `k` of a track by `build_plan` over a sub-context and names it by the
-  `moment_key` of that plan. With `motion-driven-params` in first, the sub-context inherits `ctx.outer` (its D3 says so already) and `ident` holds the channels through `put_src`'s
-  `outer`; what `track-stream-stage` adds is one line: the position's channel is asked at the first outer moment that plays it (`OuterPath::first`, as an event's stage does in
-  its 2.2). The other way round, `motion-driven-params` 2.2 would have a second stream host to teach (`TrackStream` beside `ClipStream`) in code it did not write.
-
-So: `motion-driven-params` 1–2 first (M; `simulated-elements` waits for it); `track-stream-stage` 1.1 meanwhile (its own file), 1.2–5 after, with the line above as its
-task 2.1's, and 6.x after `durable-history-and-mix`. `motion-driven-params` 3 (`audio.rs`) goes after fx-graph's two AUDIO changes and before `track-stream-stage` 6.
-
-**2026-11-30, against orch `98e6fe99`: `second-source-input` started first.** fx-graph took it before `motion-driven-params`; 1.1 is committed (b61c9c33:
-`SourceRef`, `SourceDecl`, the cycle check, format 13). **Letting it finish first is the cheaper order**: its model is built, it is the smaller change (L, six
-tasks against sixteen), no other slot takes `motion-driven-params` now, and stopping it would leave a format-13 branch half done. The two meet in three places;
-the re-base falls on `motion-driven-params`, whose sections then read:
-- **Section 1 (MODEL)**: text only. `CurveSource::Outer` sits beside `SourceRef` in `project.rs`; 1.3's "format by content" writes into version 13, and a fix it
-  needs goes into the same `KT_FIXUPS` table.
-- **Section 2 (the picture), the real cost**: `second-source-input` 2.1 adds new reads to `layer_src`: an event source at its material, a track or instance source
-  as a sub-composite, a place source. Each read is a sub-context of the plan, so each must inherit `PlanCtx.outer` (a source read inside a reel played at a
-  speed sees the reel's outer time) and enter `LayerSrc.outer` in `moment_key`. The event's own reads already do this in the design (D3). The source reads
-  are a fourth caller of the same rule. `OuterPath::first` (2.2) gains Datamosh's vectors source in `video_stream.rs`, where `second_start`/`second_index`
-  become the source's read. Tests t3948/t4146 gain a source read inside a driven reel. Cost: about one task more in 2.1–2.2, and a design line in D3 naming the source reads.
-- **Section 3 (the sound)**: a sound source in the key mix (R.65) inside a reel carries the path into `build_reel`'s nest key and `fp`, like an event's own
-  sound. Its scene hash and the kept mix's salt (`sound_salt`) must name the source, or a key change keeps a stale mix (the class `durable-history-and-mix` B1 met).
-  That rule is `second-source-input`'s own (2.1), and `motion-driven-params` 3 only adds the path to it.
-- **Section 4 (interface)** gains: "The speed it is played at" uses the pick gesture `second-source-input` 3.1 builds.
-
-The other order would cost the same lines in `second-source-input` 2.1 instead, plus a stop of a running branch. `track-stream-stage` 1.2–5 and `simulated-elements`
-wait one change longer either way.
+What still stands: `motion-driven-params` 1–2 goes before `track-stream-stage` 1.2–2.2 (both change `layer_src`, `PlanCtx`
+and `build_plan`; with the first in, the second adds one line, `OuterPath::first`); `track-stream-stage` 1.1 may run
+meanwhile in its own file, its 6.x after `durable-history-and-mix` (built); `motion-driven-params` 3 (`audio.rs`) goes
+before `track-stream-stage` 6. `second-source-input` is archived (2026-12-01, format 13), so the re-base it asked for is
+in the design already: section 1 is text, section 2's reads inherit `PlanCtx.outer`, section 3's nest key names the
+source.
 
 ### The cache changes as one order (spec-engine, 2026-12-06, against orch `63a6dc64`)
 
@@ -185,88 +338,62 @@ Four open changes write the caches: `disk-cache-during-play` (I2), `cache-graphs
 **Not together**: `disk-cache-during-play` 2–3 with `cache-graphs` 1 or `cache-blob-store` 2 (the same two files, and the counters
 and the `ring` tenant are written against the writer's shape). `cache-blob-store` 2.2–2.4 with `cached-final-render` 2.3 (`cache_folder.rs`).
 
-## Order after that
+**2026-12-17, against `8be2b311`.** `cache-graphs` is archived (2026-12-08). `disk-cache-during-play` is built (2026-12-07,
+in S27) with one task left, 5.1 — the measurement in row 3 of the order; its archive follows it. So the order is now:
 
-### The engine
+1. `disk-cache-during-play` 5.1 and its archive (row 3).
+2. `cache-blob-store` 1.1–1.2 any time — a new file and a kt-cli command, nothing shared; its 2.2–2.4 after that
+   archive, on the bench's verdict.
+3. `cached-final-render` 3.2, 4.x and 5.1 before its 2.3 (row 6); 2.3 after `cache-blob-store` 2.2–2.4 so that `renders/`
+   is born a `keep` family — or the other order, with `renders/` added to the blob store's D8 list.
 
-| Change | Size | Needs first | Areas | Owner question | Tests |
-|---|---|---|---|---|---|
-| ★ `shared-events` | L | **merged** (`d2723e14`, archived) | — | — | t3367–t3378 |
-| ★ `device-decode-sources` | L | **merged** (`3c2a6258`, archived) | — | — | t3300–t3311, t3620–t3630, t4100–t4102 |
-| `rest-is-said` | M | **running** (mosh-sharp; second review: A blocks) | TESTS, PLAYER (the prefetch's near part), `audio_out.rs`, `render_cache.rs`, `worker.rs` (one question) | none | t4117–t4124, t4144 |
-| ★ `track-stage-preroll` | S | **merged** (`fb8ecacc`); 2.6, 3.1–3.3 left (above) | — | — | t3361–t3366, t4103–t4104 |
-| ★ `durable-history-and-mix` (the mix tier only: D6 withdrew the history on disk) | M | **running** (fx-graph); `track-stage-preroll` is in | CACHE (`mix/`), AUDIO, PLAYER, kt-media (`sound_identity`) | answered A14, D6; re-read 2026-11-25 | t3336, t3337, t3346–t3352, t4145 |
-| `track-stream-stage` | L | 1.0 done (row 1067); 1.1 nothing; 1.2–5 after `motion-driven-params` 2; 6.x after `durable-history-and-mix` (`audio.rs`) | STREAM, `video.rs` (`Look`, `streams_at`), GPU (one op in `engine.rs`), AUDIO (`audio.rs` `TrackStage`), FX-UI (`track_window.rs`) | answered A23; implementation-ready 2026-11-24 | t3379–t3398, t4137 |
-| `cached-final-render` | L | nothing unmerged (1068 and `export-into-surface` are in) | EXPORT, kt-ffmpeg (`muxer_impl.rs`, new `nal.rs`, `gop.rs`), kt-plugin-api + plugins (two facts), CACHE (`Tenant::Render`), DIALOG | answered A16; implementation-ready 2026-11-24 | t3322–t3335, t3870–t3876, t4138–t4141 |
-| `hdr-sources-to-sdr`, 8-bit stages 1–4 | M | **merged** (`b714b7a2`; the change stays open for stage 5) | — | — | t3800–t3807, t3810, t3811, t4142, t4143 |
-| `hdr-sources-to-sdr`, 16-bit stage 5 **v+** | XL (six sessions) | its 1–4, `shared-events`, `device-decode-sources`, `export-into-surface`, `track-stream-stage`, `scopes`, `chroma-key-upgrade` (it doubles what they write) | all core; runs with UI-only work beside it; 5.5b vendors egui-wgpu | answered B4; implementation-ready 2026-11-25 | t3877–t3899, t4155, t4156 |
-| `simulated-elements` **v+** | XL (five sessions) | `motion-driven-params`, `shared-events`; better after `track-stream-stage` 1.2 | new `kt-sim`, the plan (`video.rs`), GPU (a sprite op), MODEL (`SetSets`), PLAYER (a thread), SHELL | answered (D3); implementation-ready 2026-11-25 | t3968–t3973, t3983–t3992, t4107 |
-| `cpu-second-executor`, the measurement alone (kkt-26.11.17 S6) | S | 1.1 nothing; 1.2 `device-decode-sources`, `export-into-surface`, a machine with a card (S7) | kt-gpu `context.rs`, `lib.rs` (`export_engines`), kt-cli | answered (S6); below the threshold (30 % of the card, and the pair a fifth faster) it closes with its numbers | t4173 |
-| ★ `export-into-surface` (A13, the dma-buf half of `export-host-copy`) | L | **merged** (archived 2026-11-25) | — | — | t4125–t4136, t3616–t3618 |
-| `determinism-relaxed` (G17) | M | nothing; section 2 after section 1 | kt-engine and kt-gpu testkits, the golden tests, `kt-plugin-api/src/math.rs`, `kt-fx/src/audio/sinc.rs`, kt-cli `frozen_math.rs`; CLAUDE.md files | answered G17 (2026-11-30) | t4180–t4183 |
-| `deadline-thread-priority` (found-defects 933) | M | `rest-is-said` (the same spawns); 3.3 a bare-metal host | new `kt-prio`, kt-time `prio`, the spawns of `player.rs`, `render_cache.rs`, `copies.rs`, kt-app `audio_out.rs`, `bg.rs`, the panel; the PE guard | none (the owner checks the result, D9) | t4174–t4178 |
-| `second-source-input` (G1) **v+** | L | **merged** (`bd780010`, 2026-12-01, format 13; fx-graph); left: 2.1's instance sound and "raw" sound, then the archive. The two rows of this change (running, next) merged into this one 2026-12-06 | kt-plugin-api (`SourceDecl`), MODEL (`SourceRef`, the import door), the plan (`video.rs` reads), STREAM (`mosh::FROM`), AUDIO (the key mix), FX-UI (the pin, the pick gesture); replaced Datamosh's own/above/below (breaking, his word) | answered Q82 (a, 2026-11-30) | t4395–t4399 |
-| `fx-graph-outputs` (F10) **v+** | L | `fx-graph-dag` archived; after `second-source-input` (both touch `fx_graph.rs`, `FxIn` and the graph's sockets) | kt-plugin-api (`outputs` in the manifest), MODEL `fx_graph` (an input names `(slot, output)`), kt-fx/kt-engine plans (an output held, audio buffers per output), GPU (a second target per pass), FX-UI (sockets) | none (his example, kkt-26.11.29 line 20, F10) | t4304–t4308 |
-| `fractional-frame-rate` (G11) **v+** | L | step 1 nothing (a crate after its running branch); step 2 after 1's scan; step 4 with `project-scale` 2 (one release, the next free version) | every crate's tick literals (1), kt-time (2), MODEL, EXPORT, kt-app lists and timecode (3), `project_file.rs` and the import door (4) | answered G11 (2026-11-30): the finer tick recommended against 29.97-first (its D1) | t4190–t4197 |
+"Not together" above stands as it was.
 
-### The model and the interface
 
-| Change | Size | Needs first | Areas | Owner question | Tests |
-|---|---|---|---|---|---|
-| `timecode-is-text` | M | — | MODEL (`genmedia.rs`, `project_file.rs`, kt-otio import), `plugins/generators-test` | none | t3993–t3997 |
-| `fx-preset-change` | M | — (v2d is merged) | FX-UI (`node_editor.rs`, `fx_registry.rs`); no kt-model | answered A4; implementation-ready 2026-11-24 | t3595–t3596, t3932–t3934, t4243–t4244 |
-| `preview-canvas-and-gizmos` | M | **merged** (`b98d5569`; to archive) | PREVIEW-UI, `controls.rs` (a command), kt-plugin-api `UiDecl.handles` | answered A26; implementation-ready 2026-11-24 | t3597–t3599, t4229–t4231 |
-| `frame-format-variants` **v+** | L | `shared-events`; `preview-canvas-and-gizmos` (PREVIEW-UI) | MODEL (`Project::in_format`), `kt-text` (`wrap_lines`), one field of `moment_key.rs`, PREVIEW-UI, DIALOG (the render queue) | answered A17; implementation-ready 2026-11-24 | t3485–t3492, t4235–t4238 |
-| `multicam` **v+** | L | `shared-events` | MODEL, TIMELINE-UI, `kt-engine` `fxstore.rs` (a stream handed on), kt-ffmpeg (timecode), the preview area | answered A18; implementation-ready 2026-11-25 | t3505–t3514, t4247–t4249 |
-| `motion-driven-params` **v+** | M | `shared-events`; not beside `track-stream-stage` 1.2–2.2 | MODEL (`CurveSource`, `autoplan.rs`, `outer.rs`), `video.rs`, `video_stream.rs`, AUDIO, FX-UI (`automation.rs`) | answered B7; implementation-ready 2026-11-25 | t3947–t3951, t3967, t4146, t4147 |
-| `real-3d-groups` **v+** | L | `shared-events`; not beside `track-stream-stage` 1.2–2.2, `scopes` (`engine.rs`) | MODEL, the plan, GPU (`mesh.rs`), GEOM (`pan3d.rs`), PREVIEW-UI, TIMELINE-UI | answered B10; implementation-ready 2026-11-25 | t3952–t3956, t4148–t4150 |
-| `auto-ducking-by-role` **v+** | M | `durable-history-and-mix` (AUDIO), `marker-kinds` (roles on range markers); `shared-events` is in | MODEL (`AudioRole`), AUDIO, `track_window.rs` | answered Q74 (E1, E2, 2026-11-29), revision 4: any event can be marked | t3911–t3918, t4300 |
-| `project-scale` **v+** (revision 2: the record stream, view first) | L | 1 nothing; 2–3 after `project-extension-ktren`; released with `fractional-frame-rate` 4 | MODEL (`project_file.rs`), kt-otio import door, SHELL (the open path in `app.rs`), kt-cli | answered G3/G4 (2026-11-30: Q71 a, Q70 b streaming) | t3924–t3931, t4184–t4188 |
-| `magic-wand-mask` **v+** | M | — | MASKS, PREVIEW-UI (`maskctl.rs`: not beside `preview-canvas-and-gizmos`) | answered A20; implementation-ready 2026-11-24 | t3535–t3543 |
-| `title-word-effects` **v+** | M | `shared-events`; not beside `magic-wand-mask` (MASKS) | MASKS, `kt-text` | answered B8; implementation-ready 2026-11-25. **May start now:** `kt_text::id_map`, `Isolate` with an ordinary shape | t3942–t3946, t4246 |
-| `point-tracker` **v+** | L | `shared-events`, `preview-canvas-and-gizmos`, row 838; not beside `magic-wand-mask` | MASKS, MODEL, `links.rs`, `kt-fx/geom.rs` → `kt_model::placement`, PREVIEW-UI | answered A20; implementation-ready 2026-11-25. **May start now:** the matchers (`kt_media::tracker`, 2.1, 2.3) and the placement move (1.2a) | t3520–t3531, t4255 |
-| `geometry-fx-flex` **v+** | M | `preview-canvas-and-gizmos` | GEOM, kt-plugin-api (`HandleDecl::Rect`), PREVIEW-UI | answered A24; implementation-ready 2026-11-24 | t3570–t3576, t4245 |
-| `ripple-and-trim-modes` | L | `multicam` (TIMELINE-UI) | MODEL (`ops::ripple_plan`), TIMELINE-UI | answered A9, Q78 and Q79 (G7, G8); implementation-ready 2026-11-24 | t3415–t3432, t4239–t4242 |
-| `space-hold-steady` | S | — | kt-app transport keys | none (kkt-26.12.07 J5, Shift as he proposed); implementation-ready 2026-12-07 | t4455–t4457 |
-| `mass-edge-edits` | M | `ripple-and-trim-modes` (the press-modifier read; 3.4 its slip) | TIMELINE-UI, the per-state index | none (kkt-26.12.07 J2); implementation-ready 2026-12-07 | t4470–t4481 |
-| `edge-rate-stretch` | M | `ripple-and-trim-modes` (press modifiers), `mass-edge-edits` D1 (the selection batch) | MODEL (`StretchClip`), a plugin (`slowed`), TIMELINE-UI | none (kkt-26.12.07 J4); implementation-ready 2026-12-07 | t4458–t4469 |
-| `subtitles-and-text-editing` **v+** | XL | stage A: `shared-events`; stage B: `download-library` 2 and 4; Delete by text: `ripple-and-trim-modes` | MODEL (`Track.sub`), `kt-media`, a new crate `kt-speech`, `kt-text`, SHELL | answered A11; implementation-ready 2026-11-25. **May start now:** SRT/VTT (1.2) | t3460–t3474, t4210, t4250–t4252 |
-| `presets-everywhere` | M | `fx-preset-change` | MODEL `ops.rs`, FX-UI, the user store | answered Q68, Q69 (E3, E4, 2026-11-29), revision 2: Copy/Follow, shared chains, built-in sets | t3904–t3907, t4301–t4303 |
-| `detached-windows` | M | — (not beside `memory-breakdown`: SHELL) | SHELL | answered Q66, Q67 (E5, G2: on Wayland the windows stand outside too, the system places them) | t3901–t3903 |
-| `scopes` | M | — (v2d is merged); not beside `export-into-surface` | GPU (`engine.rs`, `display.wgsl`), `compose_queue.rs`, `fx_thumbs.rs`, SHELL | answered A8; implementation-ready 2026-11-24 | t3400–t3405, t3410–t3412 |
-| `memory-breakdown` | M | — | `kt-time` `mem.rs`, kt-gpu `memory.rs`, wgpu's `counters`, SHELL | answered B12; implementation-ready 2026-11-24 | t3962–t3965, t4232–t4234 |
+## What the old file said and what it cost (2026-12-17)
 
-### Effects, render checks, the rest
-
-| Change | Size | Needs first | Areas | Owner question | Tests |
-|---|---|---|---|---|---|
-| `pause-detection` | M | — (Delete waits for `ripple-and-trim-modes`) | kt-media (`pauses.rs`, the pyramid's tail), a window | none; implementation-ready 2026-11-25, **all but Delete may start now** | t3466, t4204–t4209 |
-| `edit-analysis` **v+** | L | 1.3 and A4 `shared-events`; A4 the link owner `geo`; "Cut on the beat" `ripple-and-trim-modes`; `speech` `pause-detection`; stage B `download-library`. **May start now:** A1 without 1.3, A2, Find moments | kt-plugin-api (`measure.rs`), kt-media, TIMELINE overlay and snap, links, a bin tab | none | t4211–t4228 |
-| `picture-check` (revision 2) | M | `marker-kinds` (findings as Check markers, replaced per check) | EXPORT, MODEL `lint`, DIALOG | answered Q72, Q73 (G5, G6, 2026-11-30): a list with "mark all", a Compliance section with a check per test | t3908–t3910, t4405–t4406 |
-| `chroma-key-upgrade` **v+** | M | **merged** (`5f85e3d1`; to archive) | — | — | t3558–t3567 |
-| `pro-keyer` | L | `chroma-key-upgrade` | COLOR-FX, GPU, `BarrierKernel::held`, `video.rs` (`held_keys`) | answered A22; implementation-ready 2026-11-25 | t3585–t3590, t4254 |
-| `temporal-barrier-3dnr` **v+** | L | — for events (not beside `track-stream-stage`: STREAM); a track's camera after it | STREAM, GPU (a held RGBA), `plugins/fx-video-camera` | answered A21; implementation-ready 2026-11-25 | t3545–t3551, t4253 |
-| `download-library` **v+** (stage 4) | L | — (own-data-dir is merged) | a new crate `kt-library`, `kt-ffmpeg/search.rs`, `kt-text`, `kt-media/generator.rs`, SHELL | answered B3; **Q4 of its proposal holds stage 5 only**; implementation-ready 2026-11-24 | t3850–t3869 |
-| `wasm-plugin-host` | L | nothing | new `kt-plugin-wasm`, `kt-plugin-sdk`; kt-plugin-api (`Decl`), the mains, kt-cli, SHELL, FX-UI (a mark) | answered B11; implementation-ready 2026-11-25 | t3957–t3961, t4151, t4152, t4157, t4158 |
-| `openfx-host` | L | `wasm-plugin-host` (the trial, the faulted kind); not beside `export-into-surface` 3, `track-stream-stage` 2 | new `kt-plugin-ofx`, GPU (`context.rs`, a foreign op), `kt-fx/plan.rs`, the mains, SHELL, FX-UI | answered D4; implementation-ready 2026-11-25 | t3974–t3979, t4153, t4154 |
-| `arm-build` | M | — | the Dockerfile, release scripts, CI | answered D5 | t3980–t3982 |
-| `fx-lens-and-camera` (W1, revision 2) | M | nothing: all three contracts are in the tree | COLOR-FX, `fx-video-blur`, `fx-video-distort` | implementation-ready 2026-11-25, **may start now** | t1010–t1015 |
-| `fx-looks-w2` (W2) | M | — | `fx-video-stylize`, `fx-video-blur` (not beside `fx-lens-and-camera` there) | — ; implementation-ready 2026-11-25 | t4267–t4274 |
-| `transitions-w5` (W5) | M | — | `transitions-basic`, `transitions-styled` | implementation-ready 2026-11-25; **may start now** | t4275–t4278 |
-| `voice-presets` (W7) | S | — (beside `presets-everywhere` and `fx-preset-change`: the preset file is a text merge) | `fx-audio-modulation`, the factory file | implementation-ready 2026-11-25 | t4279–t4280 |
-| `title-motion-slots` (W3) | M | — | MODEL (`genmedia.rs`), `gen_ui.rs` (not beside `timecode-is-text`) | implementation-ready 2026-11-25 | t4281–t4283 |
-| `speed-ramp-presets` (W4) | S | — | MODEL (`warp.rs`), FX-UI (`automation.rs`) | implementation-ready 2026-11-25 | t4284–t4286 |
-| `fx-buffer-and-relief` (W6) | M | stage A nothing; stage B (`trails`) `fx-graph-dag` 5.1, `shared-events` | `fx-video-distort`, `fx-video-stylize`, kt-plugin-api (`Decl.past`), `video.rs` | — ; implementation-ready 2026-11-25 | t4287–t4291 |
-| `datamosh-hand-keyframes` (his "на будущее") | S | his word; not beside `track-stream-stage` | STREAM, FX-UI | his K9 says "будущее" | t4292–t4294 |
-| `controls-vegas-tile` | M | **merged** (`e8379be6`; to archive) | — | — | t4256–t4258 |
-| `project-extension-ktren` | M | — (not beside anything renaming fixtures) | `kt-model` (one constant), `app.rs` doors, packaging | answered 2026-11-07 (item 8) and G10 (2026-11-30: "Ближайший выпуск"); **may start now, alone in the nearest release** | t4259–t4262 |
-| `told-before-render` | S | — (its `lint` module is `picture-check`'s too: whoever is second extends it) | MODEL `lint`, DIALOG, the export's log | answered 2026-11-07 (item 6); **may start now** | t4263–t4265 |
-| `flatpak-flathub` | M | `hw-encode-context`; `project-extension-ktren` (the MIME file) | packaging | answered Q75 (G9, 2026-11-30) | — |
-| `marker-kinds` **v+** (G5, G18) | S | — ; before `picture-check`, `chapters-from-markers`, the ducking marks and `subtitles-and-text-editing` | MODEL (`Marker.kind`, `SetMarkerKind`, `ReplaceMarkersOfKind`), TIMELINE-UI (the ruler, the Show and Kind menus), `.kt` (a kind per marker), kt-otio (metadata) | answered Q72, Q89 (2026-11-30); **running** (features-slow) | t4400–t4404 |
-| `chapters-from-markers` **v+** | M | `marker-kinds` | MODEL (`MarkerKind::Chapter`, `chapters`), kt-ffmpeg (`OutputFormat.chapters`), EXPORT, DIALOG, kt-cli | answered Q89 (a, 2026-11-30) | t4360–t4369 |
-| `save-frame` | M | — (takes the target from `edit-versions` and `frame-format-variants` when they exist); **may start now** | kt-engine `still`, kt-app (encode, the preview menu), kt-cli `frame`, MODEL (`still_of`, a synced still, D13) | answered Q90, Q91 (G20, G21, 2026-11-30) | t4350–t4359, t4392–t4394 |
-| `edit-versions` **v+** (revision 2, G14) | L | `frame-format-variants`, `shared-events` | MODEL (deliverable compositions, `Context`, `in_context`, anchors, context overrides), `kt-text` (`wrap_lines`), PREVIEW-UI (Geometry's anchor), SHELL, EXPORT and DIALOG (the render list) | answered Q88 (2026-11-30): no strip above the timeline, adaptive content | t4370–t4389 |
-| `speech-voiceover` **v+** | XL | `subtitles-and-text-editing` A (or builds the panel frame), `ripple-and-trim-modes` (`ripple_plan`), `download-library` 2 and 4 (the engines' rows) | MODEL (`Script`, `GeneratorKind::Speech`), new `kt-speech`, kt-media (the take source), the Text panel, the timeline controls (D16), the Library window | answered Q83–Q87 (G13, G15, G16, G19, 2026-11-30) | t4310–t4335, t4407–t4409 |
+- **Its premise.** "Three at a time" — since 2026-12-15 two chats work at a time (kkt-26.12.15 L5).
+- **Rows of changes that are archived.** `second-source-input` (2026-12-01; it stood in two rows to 2026-12-06),
+  `marker-kinds` (2026-12-01; "running (features-slow)" in two rows), `magic-wand-mask` (2026-12-01), `chapters-from-markers`
+  (2026-12-01), `picture-check` (2026-11-30), `preview-canvas-and-gizmos` (2026-11-30), `rest-is-said` (2026-11-30;
+  "running"), `ripple-and-trim-modes`, `mass-edge-edits`, `edge-rate-stretch` (2026-12-08), `cache-graphs` (2026-12-08),
+  `fx-graph-outputs` (2026-12-09). They were done; the file went on listing them as "running" or "next".
+- **A change that waited on another one already merged — days with no build.** The "Needs first" column kept the old
+  dependencies after they were built:
+  - `auto-ducking-by-role`: after `durable-history-and-mix` and `marker-kinds`, both in S26 (2026-12-01) — ready for
+    sixteen days, the row still says "after";
+  - `pro-keyer`: after `chroma-key-upgrade`, in S25 (2026-11-30) — seventeen days;
+  - `multicam` ★, `title-word-effects` ★, `real-3d-groups`, `frame-format-variants` (also after `preview-canvas-and-gizmos`,
+    2026-11-30), `geometry-fx-flex` (the same), `temporal-barrier-3dnr`: after `shared-events`, archived 2026-11-29 —
+    eighteen days, two of them with the old file's ★;
+  - `pause-detection` (its Delete): after `ripple-and-trim-modes`, archived 2026-12-08; `arm-build`: after
+    `determinism-relaxed` 2, in S26; `track-stream-stage` 6: after `durable-history-and-mix`, built; `fx-buffer-and-relief`
+    stage B: after `fx-graph-dag` 5.1 and `shared-events`, both archived; `cache-blob-store` 2.x: after
+    `disk-cache-during-play`, built 2026-12-07.
+- **Rows whose owner question is answered.** The old file's one open question — "except `flatpak-flathub`'s dependence on
+  `hw-encode-context`" — was void when it was written: `hw-encode-context` was archived on 2026-11-04, and
+  `project-extension-ktren` (the MIME file) is in since S26. `speech-voiceover` 0.4 ("the owner's answers Q1–Q5") is
+  answered by the old file's own column since 2026-11-30 (Q83–Q87: G13, G15, G16, G19) — to be checked against the
+  design's Q1–Q5 once, then ticked.
+  `program-loudness-levels` 0.2 (D9's open question) is answered in substance by K4 and K5 of kkt-26.12.09 — the task
+  is to write them in.
+- **A change named in many rows, and twice as a row of its own.** Counted in the old file's tables: `marker-kinds` in
+  nine rows, `cached-final-render` in seven, `durable-history-and-mix` in seven, `motion-driven-params` in six,
+  `second-source-input` in five, `determinism-relaxed` and `chroma-key-upgrade` in four, `deadline-thread-priority` and
+  `track-stage-preroll` in three — mostly as another row's "after", long after they were built. Rows of a change's own
+  that stood twice: `marker-kinds` ("running" in two tables) and `hdr-sources-to-sdr` (stages 1–4 and stage 5, one
+  change). A reader could not tell which row was true; each change has one row now.
+- **Built and not archived — the cost is the length of the list.** Sixteen changes (twenty-three per cent of the active
+  list) have nothing to build; ten have been ready since S25, 2026-11-30 — three releases. The owner counts "the other
+  specs" and sees them. The branch `archive-disk-chroma` (2026-11-30) holds the archives of `chroma-key-upgrade` and
+  `ui-disk-calls`, made and never merged.
+- **The measurement tasks of six changes lay in six rows** (idle checks, live scenarios, one probe), each "a run, not a
+  slot", with nobody to run them together. One day of the machine closes all six (row 3).
+- **Numbers gone stale in the changes' own tasks** (not this file's to edit; for their authors): see the breaking order
+  above.
+- **The test blocks** of the two "Tests" sections predate 2026-12-16; the blocks since then are added there.
+- **"Stale heads: none left"** (the old "Findings", re-read on 2026-11-25) is not re-verified: the proposals of the
+  thirty-nine unbuilt changes were written against trees three to four weeks old.
 
 ## Findings while ordering (for the orchestrator)
 
@@ -280,6 +407,27 @@ and the `ring` tenant are written against the writer's shape). `cache-blob-store
 - t3947 is `motion-driven-params`' alone (`title-word-effects` took t4246). No number is reserved twice (checked by a script over the `TEST` lines of the open deltas, 2026-11-25).
 - **A guard worth one loop in `specs-user-path.py --check`**: over `openspec/changes/*/specs/**`, a `tNNNN` of a `**TEST**` line that has no `fn tNNNN_` in `src` and stands in two open changes is red.
   (It would have caught wasm-plugin-host's t3962 and t3963; the numbers in prose stay unread, they are ranges and "spare" notes.)
+
+**2026-12-17 (spec), against orch `8be2b311`:**
+
+- The count is 70 active changes, not 69 (M3's row): 70 folders beside `archive/` (202 archived).
+- By tasks: 16 built and unarchived, 10 nearly done, 5 started, 28 designed, 11 untouched. A quarter of the list the
+  owner counts is finished.
+- master is stage 27 (kt26.12.08-d83b48d6): nine days of orch are unreleased; among them `wand-follow`,
+  `cached-final-render`, `partial-repaint` and the gate of 1187.
+- One day of the machine closes six changes (row 3 of the order): every idle check and live scenario they lack wants
+  the same heavy showcase.
+- `geometry-curves` 2.3 is two tests and the key of two changes (`point-tracker` 1.2, `edit-analysis` 4.1).
+- Two branches hold work that never reached orch: `archive-disk-chroma` (2026-11-30 — the archives of
+  `chroma-key-upgrade` and `ui-disk-calls`) and `arm-build` (2026-12-01 — a first aarch64 measurement under qemu). The
+  first is stale in part (`ui-disk-calls` has its task 4 open); the second belongs in `arm-build` 1.2's design.
+- No guard reads this file: none of `features-index.py`, `live-coverage.py`, `specs-user-path.py`, `ktprompts-index.py`,
+  `dist-check.py` nor any other script of `src/scripts` names it. Nothing checks a row against `openspec/changes/`, and
+  the counts above were made by hand. One loop in `specs-user-path.py --check` would hold them: a change named in a
+  table of this file that is not in `openspec/changes/`, and an active change with no row.
+
+> Kept from the old file as it stood (spec-features' audit of 2026-11-25, by reading on `36d751a7`); not re-read on
+> 2026-12-17. The state of each row is in `docs/found-defects.md`.
 
 ## Defects of kt-app, kt-model, kt-otio, kt-text, the plugins and the live scripts (spec-features, 2026-11-25)
 
@@ -319,17 +467,24 @@ Not a branch: 105, 112, 133, 161, 162, 254, 255, 684, 685, 769, 816, 818 (a proo
 | W5 `luma` by a user's image, W3's per-word | a media row in a transition (F-CMP-002) / `title-word-effects` |
 | 23.976, 29.97 and 59.94 as the project's rate (F-SPD-005) | Q81, text ready (29.97 is whole in ticks, the other two are not) |
 
+**2026-12-17:** `controls-vegas-tile` and `project-extension-ktren` of this table are built (table A); its last row
+(23.976, 29.97 and 59.94) is `fractional-frame-rate` 3 and 5.2 (table D); the seven waves W1–W7 and
+`datamosh-hand-keyframes` are in tables D and E, none of them built.
+
 ## Tests of spec-features (this round)
 
 t4256–t4265 and t4267–t4294 are reserved by the changes above; t4266 by `small-decided`; t4295–t4299, t3544, t3568, t3569 by the branches above.
 Blocks t4300–t4399 and t4400–t4499 are mine: used t4300–t4308, t4310–t4391, t4392–t4399, t4400–t4409, t4412–t4417 (fx-graph's
 `canvas-view-and-pick`, taken from this block), t4420–t4427 (`frame-hold-kinds`), t4430–t4437 (`controls-preset-look`),
-t4438–t4447 (`canvas-view`), t4448–t4454 (`wand-follow`, moved from t4413–t4419 on 2026-12-06), t4455–t4457 (`space-hold-steady`),
+t4438–t4447 (`canvas-view`), t4455–t4457 (`space-hold-steady`),
 t4458–t4469 (`edge-rate-stretch`), t4470–t4481 (`mass-edge-edits`, 2026-12-07), t4482–t4489 (`partial-repaint`); free t4309, t4410,
-t4411, t4418, t4419, t4428, t4429, t4490–t4499. The next block after them is t4500 (spec-engine's, 2026-12-06), then t4600.
+t4411, t4448–t4454 (`wand-follow` moved to t4620–t4629), t4418, t4419, t4428, t4429, t4490–t4499. The next block after them is t4500 (spec-engine's, 2026-12-06), then t4600.
 Block t4600–t4619 is fx-graph's (the orchestrator, 2026-12-07): used t4600–t4602 (`hover-rest-2`), t4603
-(`stage27-reds-a`). fx-graph-outputs keeps the change's own t4304–t4309 with suffixed cases (t4304b, t4306d–e, t4307b,
-t4308b–d).
+(`stage27-reds-a`), t4604–t4605 (`partial-repaint`), t4606 (`window-fold-guard`). fx-graph-outputs keeps the change's
+own t4304–t4309 with suffixed cases (t4304b, t4306d–e, t4307b, t4308b–d).
+t4540–t4550 (from spec-engine's block t4500–t4599, its free tail) are `program-loudness-levels`' revision for kkt-26.12.09 K4 (the orchestrator, 2026-12-09).
+Block t4620–t4639 is features-slow's (the orchestrator, 2026-12-08): `wand-follow` takes t4620–t4629 (moved from t4448–t4454,
+which go back to spec-features' free list; its stage S3b, the track and the composition, t4627–t4629). t4630: the process-trace guard (found-defects 1022, branch `stream-stage-own-process`).
 
 Designed 2026-12-05 from the owner's kkt-26.12.05 (spec session): `wand-follow` (H23, M; after `magic-wand-mask`, shares
 `point-tracker` D3's matcher), `frame-hold-kinds` (H30, M; the picture kind and Copy frame after `save-frame` D1/D8/D13),
@@ -343,3 +498,9 @@ export-into-surface t4125–t4136, track-stream-stage t4137, cached-final-render
 rest-is-said t4144, durable-history-and-mix t4145, deadline-thread-priority t4174–t4178, motion-driven-params t4146–t4147, real-3d-groups t4148–t4150, wasm-plugin-host t4151–t4152, t4157–t4158,
 openfx-host t4153–t4154. the small fixes t4159–t4172, cpu-second-executor t4173, determinism-relaxed t4180–t4183, project-scale t4184–t4188,
 fractional-frame-rate t4190–t4197. Free: t4189, t4198–t4199.
+
+**Blocks since 2026-12-16** (`docs/orchestrator.md` › In ZCode): fx-graph rows 1200–1249, tests t3200–t3299 and
+t4640–t4799; features-slow rows 1250–1299, tests t4800–t4899 (what is left of t3700–t3799 and t4620–t4639 stays its
+own); mosh-sharp rows 1150–1199, tests t3600–t3699 (and t4551, t4552) and t4900–t4999; the reviewer keeps spec-engine's
+and spec-features' blocks (t3300–t3599, t3800–t4099, t4100–t4499, t4500–t4599) and rows 1050–1149. The numbers the two
+sections above reserve for changes stand: those changes have not started.

@@ -133,12 +133,12 @@ so one heavy project no longer evicts another's loop (project-cache-folder D3).
 
 #### Scenario: A run known by one moment is one segment
 - **WHEN** one moment in the middle of a heavy run is measured (its costs arrive one at a time, as when the playhead steps) and the tier prerenders
-- **THEN** the candidates take the unmeasured moments up to `RUN_REACH` (8) on each side of a heavy moment, stopping at a moment the preview measured or a pictureless one and passing over a stored one, and the whole run lies in one segment that starts before its first moment (found-defects 826)
+- **THEN** the candidates take the unmeasured moments up to `RUN_REACH` (8) on each side of a heavy moment, stopping at a moment the preview measured, one the prerender measured light, or a pictureless one, and passing over a stored one, and the whole run lies in one segment that starts before its first moment (found-defects 826)
 - **TEST** t3600 (`src/libs/kt-engine/tests/render_cache.rs`), t2983
 
 #### Scenario: The prerender's reach comes from what the person saw
 - **WHEN** one moment the preview measured is heavy, and every moment the prerender composes is measured heavy too (a heavy project), pass after pass until none is left
-- **THEN** the prerender composes that moment and at most `RUN_REACH` on each side, then rests: its own measurements are costs for the bars and the planner, never seeds of its reach. Recorded as seeds, they walked the whole timeline: after an edit on the heavy showcase the rest composed 440 moments for five minutes (found-defects 1019)
+- **THEN** the prerender composes that moment and at most `RUN_REACH` on each side, then rests: its own heavy measurements are costs for the bars, never seeds of its reach; a neighbour it measured light still ends the reach, so after an edit no light neighbour is composed again. Recorded as seeds, they walked the whole timeline: after an edit on the heavy showcase the rest composed 440 moments for five minutes (found-defects 1019)
 - **TEST** t3662 (`src/libs/kt-engine/src/render_cache.rs`)
 
 #### Scenario: The prerender yields to the person
@@ -170,6 +170,11 @@ so one heavy project no longer evicts another's loop (project-cache-folder D3).
 - **WHEN** the displayed frame and the render-ahead producer ask the same moment of the disk at once, as on the first lap after a restart
 - **THEN** one of them reads it and the other waits for that read and takes what it kept; another moment is read alongside; a later ask reads it again
 - **TEST** t3653 (`src/libs/kt-engine/src/render_cache.rs`)
+
+#### Scenario: A composite the display let go is no longer kept
+- **WHEN** the writer reads back a kept moment whose composite the display no longer holds (an edit moved it out)
+- **THEN** it is reported gone with the key it was kept under, the prerender takes it out of the kept set, and it is offered again only once the display keeps it again; it is never handed back as lost, which offered it at once and spun the writer at ~930 reads a second (found-defects 1175)
+- **TEST** t3667 (`src/libs/kt-engine/src/render_cache.rs`), t3674 (`src/libs/kt-engine/src/player.rs`: the let-go under the kept key and under a key stored later); the live `edit_drag`
 
 #### Scenario: One moment under two keys is read from disk once
 - **WHEN** after a restart a moment the store holds is restored under its present key, then the same moment is asked under another present key of the same size (the opening's frame planned before its sources decoded, then while playing), then at another size

@@ -400,6 +400,8 @@ impl ComputeDevice {
         if let Some(p) = slot.as_ref() {
             return Ok((p.clone(), false));
         }
+        // a CPU adapter's LLVM: one user of the process at a time (found-defects 1187)
+        let _llvm = crate::llvm_gate::pass(crate::llvm_gate::gated(self.info.device_type), crate::errors::role::COMPUTE);
         let _h = crate::holds::hold(crate::errors::role::COMPUTE, "create compute pipeline");
         let d = &self.device;
         // the uniform at a dynamic offset into the job's one arena (gpu-leftovers, found-defects 520)
@@ -1022,6 +1024,8 @@ pub fn pieces_learned() -> u64 {
 /// Compile one compute shader on `ctx` and run nothing (t1651, FXC on the Windows runner).
 pub fn compile(ctx: &crate::GpuContext, text: &str) -> Result<(), String> {
     let d = &ctx.device;
+    // a CPU adapter's LLVM: one user of the process at a time (found-defects 1187); the pipeline goes inside it too
+    let _llvm = crate::llvm_gate::pass(crate::llvm_gate::gated(ctx.adapter_info.device_type), crate::errors::role::COMPUTE);
     let validation = d.push_error_scope(wgpu::ErrorFilter::Validation);
     let internal = d.push_error_scope(wgpu::ErrorFilter::Internal);
     let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {

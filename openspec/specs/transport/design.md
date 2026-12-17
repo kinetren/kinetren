@@ -311,3 +311,14 @@ unstamped) and its result is capped by the stream memo's room: noted, not change
 
 A panic inside a composite ended the `preview-compose` thread: no frame came for the rest of the run, with Loading standing.
 The thread answers such an ask as a frame without a picture; the panic hook has already reported it.
+
+## found-defects 946 (2026-12-09)
+
+The playhead stands behind what the callback handed out until the render thread's next pass folds `consumed_frames`
+(8 ms, later under load). A seek at a playhead read before that pass stood the play back by the unfolded quanta, and
+its generation zeroed the count. The fold is now one operation under `AudioShared::fold` (the render thread's
+direction and effective region): a seek where the play stands folds first, and names its generation (`in_place_gen`),
+at which the render thread folds a quantum a callback in flight counted after that fold instead of zeroing it — the
+same place, the old ring's sound. The callback is untouched: it stays a `fetch_add` (invariant 6). Any other seek goes
+to a place of its own and drops the count. Rejected: seeking on the render thread itself (Play would start before the
+flush, and the device would hear the old ring's wrap).

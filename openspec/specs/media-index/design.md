@@ -642,3 +642,32 @@ render's surfaces have a bound of their own and resting previews give theirs bac
 jump hands over at the jump (`sought`), a part that does not open never fails a read; a damaged picture is the processor's, because
 it conceals and a device does what its driver does; the disk tier's segments share a proof by their coding. Refused: NV12 through swscale with the kind in the key (two frames per key), a device per
 decoder, the surface straight into wgpu (the caches hold host frames), the device's own scaling (another filter).
+
+## Background work goes on during play (background-during-play, archived 2026-12-09)
+
+The owner (2026-12-06, kkt-26.12.05 H28): "мы делаем кэширование даже НЕ В ПОКОЕ". One-scheduler's playing vote paused
+the visible and background classes for every play, so an analysis never finished until Stop. Now a play pauses nothing:
+the play's PRESSURE does (`why::PRESSED`). The player raises it on its own signs of being short of time: a ring below a
+third, an audio pass over 75 % of the time it covers (both judged per burst), and a skipped preview frame raised by the
+app. It holds `PRESS_HOLD` (1 s) after the last sign and drops at a pause. The two classes run on a lowered pool
+(`sched-low-*`: a quarter of the cores, 1 to 3; nice +10 and idle I/O, Windows' background mode). Every lane's long job
+checks in between its steps (`checkpoint_here`, counted per lane), so a vote stops it within a step: a decoder between
+packets, a thumbnail between open, decode and encode, a render between frames and blocks, an analysis per chunk. Copies
+are held by the pressure and make on a lowered leaf. A lowered worker taking a play-path lock is recorded
+(`note_play_lock`, t4535). Refused: a priority alone with no vote (a lowered thread still takes memory bandwidth and a
+GL gate from a play short of time); pausing per lane (the pressure is the play's, not a lane's). The measurement
+(release, plain and heavy showcase, `src/scripts/bg-play-measure.py`, `KT_BG_DURING_PLAY=0` as the "before") and its
+verdict are D5 of `openspec/changes/archive/2026-12-09-background-during-play/design.md`: a play that keeps up finishes
+the pending work within a second of play at no cost; a play short of time keeps the pressure up and its work waits, as
+before.
+
+## A folder the program removes is let go first (win-paths-folders, archived 2026-12-15)
+
+Why: found-defects 1044 — Windows removes no file while a handle of the process holds it, Linux unlinks it. The cache
+folder of an untitled project survived its first save until the next start's sweep: `carry` removed it while its owner
+lock was open. In the program other lanes hold that folder at the moment of the first save (the disk tier, the heard
+mix, a copy's source, the index's stores), so letting the lock go had to be the carry's own act, not the dropping of
+one reference. The walk of every removal and of every rename over a file outside tests — where the handle already went
+first, what is left to the system's answer, and found-defects 1047 found by it — is the archived change's design (D1 and
+the class walks); the requirement is in the spec, its test t3838. The same change closed the Windows job's other reds of
+paths and folders (found-defects 1042, 1043, 1045, 1046), all of the tests.

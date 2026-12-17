@@ -1,6 +1,9 @@
 //! The preview's stream memo sized by the loop and the machine (stream-layout-per-build,
 //! found-defects 143): t2275; through the memory ledger (memory-ledger): t2297.
 
+// the trace and the counters are the process's, and `cargo test` runs this file's tests in one
+#[path = "../../../apps/kt-app/src/alone.rs"]
+mod alone;
 use kt_engine::video::{size_stream_memo, stream_memo, stream_memo_bytes, STREAM_MEMO_BASE};
 use kt_time::trace::{self, Ev};
 
@@ -13,6 +16,7 @@ static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// the base; sizing the preview's memo sets it, evicts at once and leaves a record.
 #[test]
 fn t2275_the_bound_follows_the_loop_within_the_machine() {
+    alone::own_process!();
     let _one = ONE.lock().unwrap_or_else(|p| p.into_inner());
     let base = 256 * MB;
     let per = 8 * MB;

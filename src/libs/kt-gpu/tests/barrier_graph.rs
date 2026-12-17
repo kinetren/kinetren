@@ -116,6 +116,7 @@ fn run(engine: &dyn VideoGpuExec, id: u64, fx: Vec<FxInstance>, alpha: bool) -> 
         src_scale: 1,
         input: kt_engine::video_plan::LayerInput::Frame(Some(fr)),
         fx: kt_engine::LayerChain::Owned(fx),
+        event: 0,
         fx_hash,
         u: 0.5,
         cam3d: None,
@@ -166,8 +167,14 @@ fn t1052_a_barrier_graph_runs_on_the_gpu_within_its_class() {
     let reg = kt_plugin_api::installed().expect("installed");
     let mut kinds = 0;
     // a channel split or join is routing (fx-graph-outputs D11), held by t4307b/t4307d: the stored frames of this
-    // loop are the deleted CPU composite's, taken in the registry's order, and have none for them
-    for p in reg.plugins().filter(|p| p.barrier().is_some() && p.manifest().id != "two_pass" && !kt_plugins_builtin::CHANNEL_ROUTING.contains(&&*p.manifest().id)) {
+    // loop are the deleted CPU composite's, taken in the registry's order, and have none for them; a barrier for
+    // outputs only stands as the tap it is unless a wire reads an output (D12), held by its own test (t4307h)
+    for p in reg.plugins().filter(|p| {
+        p.barrier().is_some()
+            && p.manifest().id != "two_pass"
+            && !kt_plugins_builtin::CHANNEL_ROUTING.contains(&&*p.manifest().id)
+            && !p.manifest().decl.barrier_for_outputs
+    }) {
         let f = FxInstance::plugin(&p.manifest().id).expect("a registered kind");
         let tol = if threshold.contains(&f.tag()) { FrameTol::THRESHOLD } else { FrameTol::BILINEAR };
         for alpha in [false, true] {

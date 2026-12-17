@@ -100,6 +100,11 @@ pub(crate) fn note_wait(what: &str, kind: u64, role: Option<&str>, took: Duratio
 
 /// Take a lock of a frame's path; a wait for it is named `what`.
 pub(crate) fn lock<'a, T>(m: &'a Mutex<T>, what: &str, role: Option<&str>) -> MutexGuard<'a, T> {
+    // the play's path: the window's and the preview's device. A lowered worker taking one of its locks is the inversion
+    // background-during-play D2 forbids (t4535)
+    if matches!(role, Some(crate::errors::role::DISPLAY) | Some(crate::errors::role::PREVIEW)) {
+        kt_time::sched::note_play_lock(what);
+    }
     match m.try_lock() {
         Ok(g) => return g,
         Err(std::sync::TryLockError::Poisoned(e)) => return e.into_inner(),

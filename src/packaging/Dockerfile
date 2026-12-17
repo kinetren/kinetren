@@ -15,8 +15,22 @@
 # running the Windows tests here (the CI job compiles in `windows-cross` and runs
 # the archive on a real Windows runner: wine is most of the image, change ci-speedup);
 # the last stage `linux` is what a plain `docker build` produces, so the Linux build is
-# unchanged. Select the Windows image with `--target windows`.
-FROM ubuntu:22.04 AS base
+# unchanged. Select the Windows image with `--target windows`. `ffmpeg-test` alone stands on
+# its own base, `base-noble` (Ubuntu 24.04, found-defects 1187), never on `base`.
+#
+# The base is taken by digest, not by the tag (2026-12-16): the tag `22.04` moves upstream, and
+# when it does every stage builds again from the base — the Windows image began with the toolchain,
+# mingw and wine once more, at the mirror's speed; the CI's caches are keyed by this file, so the
+# rebuild that follows is paid there too. A newer base is a change of its own, in a quiet window
+# (once a stage is enough: the base's own fixes come only with a new digest). `docker pull
+# ubuntu:22.04`, then `docker inspect --format '{{index .RepoDigests 0}}' ubuntu:22.04` prints
+# `ubuntu@sha256:…`: what follows the `@` goes here. Try it first without touching the file:
+# `docker build --build-arg UBUNTU_DIGEST=sha256:… --target windows -t kinetren-build:trial …`.
+ARG UBUNTU_DIGEST=sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+# `UBUNTU_NOBLE_DIGEST` is the other base's (`base-noble`, the FFmpeg 9 test image's: found-defects 1187). An ARG
+# is declared here, before the first FROM, or a FROM line cannot use it.
+ARG UBUNTU_NOBLE_DIGEST=sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18
+FROM ubuntu:22.04@${UBUNTU_DIGEST} AS base
 ARG RUST_TOOLCHAIN=1.97.1
 ENV DEBIAN_FRONTEND=noninteractive
 # binutils: the delivery checks (ldd, objdump -T) run inside this container,
@@ -67,7 +81,28 @@ RUN dpkg --add-architecture i386 \
 ENV CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER=wine \
     WINEDEBUG=-all
 
-FROM base AS ffmpeg-test
+# The FFmpeg 9 TEST image stands on Ubuntu 24.04 (found-defects 1187, 2026-12-17): on its software Vulkan (lavapipe;
+# today Mesa 25.2 on LLVM 20 — apt takes the day's pair, the job prints it in its first lines — the versions of the
+# machine the stage's tests run on) no such fault was seen, where 22.04's (Mesa 23.2, LLVM 15) crashed test
+# processes at their exit — one instruction of libLLVM-15 — with and without the LLVM gate and with and without
+# the shadow device. Nothing built here is shipped: the release stages stay on `base`
+# (22.04, glibc 2.35), whose lines are not touched — its layers are the release images' cache — so the toolchain's
+# three steps stand twice. The base is taken by digest, as the other one (`ARG UBUNTU_NOBLE_DIGEST`, at the top
+# of the file): `docker pull ubuntu:24.04`, then `docker inspect --format '{{index .RepoDigests 0}}' ubuntu:24.04`.
+FROM ubuntu:24.04@${UBUNTU_NOBLE_DIGEST} AS base-noble
+ARG RUST_TOOLCHAIN=1.97.1
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl ca-certificates build-essential pkg-config clang libclang-dev \
+    libasound2-dev binutils shared-mime-info libglib2.0-bin xdg-utils libfile-mimeinfo-perl \
+    && rm -rf /var/lib/apt/lists/*
+ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo \
+    PATH=/usr/local/cargo/bin:$PATH
+RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal \
+    --default-toolchain "$RUST_TOOLCHAIN" --no-modify-path \
+    && chmod -R a+w /usr/local/rustup /usr/local/cargo
+
+FROM base-noble AS ffmpeg-test
 # FFmpeg 9 on Linux, for TESTS only (change ffmpeg-9, design D5): shared FFmpeg 9.0.2 built
 # from the official source tarball and registered with ldconfig, so `make ffmpeg-test`
 # (scripts/ffmpeg-test.sh) and the `ffmpeg9` CI job find it the way a distribution's FFmpeg 9
@@ -80,7 +115,11 @@ FROM base AS ffmpeg-test
 # native decoders. python3: kt-cli's repository guards run in the same nextest selection.
 ARG FFMPEG_VERSION=9.0.2
 ARG FFMPEG_SHA256=8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e
+# mesa-vulkan-drivers, libvulkan1: a software Vulkan (lavapipe), so the export and probe paths the FFmpeg 9 tests run
+# have the video device they need (invariant 7: an export with no device refuses); without it those tests failed here
+# and passed in the stage (found-defects 850 b)
 RUN apt-get update && apt-get install -y --no-install-recommends nasm libx264-dev zlib1g-dev xz-utils python3 \
+    mesa-vulkan-drivers libvulkan1 \
     && rm -rf /var/lib/apt/lists/*
 RUN curl -fsSL --retry 5 -o /tmp/ffmpeg.tar.xz \
        "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSION.tar.xz" \

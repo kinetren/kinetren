@@ -1,6 +1,6 @@
 # Proposal: wand-follow
 
-> DESIGN ONLY (spec session, 2026-12-05, base orch `bca9f4ce`). Code starts on the orchestrator's go. Tests: t4448–t4454.
+> DESIGN ONLY (spec session, 2026-12-05, base orch `bca9f4ce`). Code starts on the orchestrator's go. Tests: t4620–t4626.
 
 ## Why
 
@@ -32,7 +32,7 @@ The note: F-MSK-010.
   persistent cache's rules. The project file gains only a seed's `follow: false`, for the person who wants a still
   seed.
 - **What is not followed yet is said.** The span shows cold on the coverage bars. The pass shows its progress in the
-  mask row and the status line, including "paused while playing". A seed lost at a frame (the confidence falls) holds
+  mask row and the status line; it runs while playing, at background priority (D4). A seed lost at a frame (the confidence falls) holds
   its last good place, and its row names the time in the error style.
 - **Export waits for the path,** as it waits for a stream stage's history, and says so in its progress.
 

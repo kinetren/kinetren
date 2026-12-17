@@ -1523,6 +1523,12 @@ fn t273_source_in_arithmetic_lives_in_one_place() {
 /// Exactly one thing is allowed: `Project::source()`. Iterating over `project.media` on its own
 /// is legitimate (the bin, the paths dialog, assembling the path map — they really are about
 /// FILES); comparing an element of that iteration with the clip’s `media` field is forbidden.
+///
+/// Widened after the loudness window named a reel instance “#id” (its `media` taken into a local
+/// first, then looked up by id — the line had no `.media)` for the guard to see): an id lookup over
+/// `media` is `Project::file()` (a question about a FILE) or `Project::source()` (a question from an
+/// event), never a hand-written search; and `file()` asked with an event's `media` is the same
+/// bypass. Lookups by path stay: they are about files by construction.
 #[test]
 fn t426b_media_lookup_from_a_clip_lives_in_one_place() {
     let root = workspace_root();
@@ -1540,23 +1546,24 @@ fn t426b_media_lookup_from_a_clip_lives_in_one_place() {
         let src = strip_comments(&std::fs::read_to_string(root.join(&rel)).expect(&rel));
         for (n, line) in src.lines().enumerate() {
             let t = line.trim();
-            if !t.contains("media.iter()") {
-                continue;
-            }
+            // a hand-written id lookup over the media list (`clipboard_media` and the like are other lists)
+            let raw = [".media.iter()", ".media.iter_mut()"].iter().any(|h| t.contains(h))
+                && [".find(|", ".any(|", ".position(|"].iter().any(|h| t.contains(h))
+                && t.contains(".id ==");
+            // the file verb asked with an event's `media`: a reel reads as a missing file
+            let file_from_clip = (t.contains(".file(") || t.contains(".file_mut(")) && t.contains(".media)");
             // “compared with the `media` field of some event” — that is exactly
             // the search FROM A CLIP.
-            let from_clip = t.contains(".media)")
-                || t.contains(".media {")
-                || t.contains("== c.media")
-                || t.contains("== clip.media");
-            if from_clip {
+            let from_clip = t.contains("media.iter()")
+                && (t.contains(".media)") || t.contains(".media {") || t.contains("== c.media") || t.contains("== clip.media"));
+            if raw || file_from_clip || from_clip {
                 bad.push(format!("{rel}:{}: {t}", n + 1));
             }
         }
     }
     assert!(
         bad.is_empty(),
-        "the event’s source is looked up in `project.media` bypassing the single home          (`Project::source()` in {HOME}). A nested sequence’s `MediaRef` has none:          such a lookup returns None and silently turns the nested item into “offline media” —          not one refusal, not one error, just wrong work:\n  {}",
+        "the event’s source is looked up in `project.media` bypassing the single home          (`Project::source()` in {HOME}; a question about a file asks `Project::file()`). A nested sequence’s `MediaRef` has none:          such a lookup returns None and silently turns the nested item into “offline media” —          not one refusal, not one error, just wrong work:\n  {}",
         bad.join("\n  ")
     );
 }
@@ -2737,7 +2744,6 @@ const WINDOWS: &[(&str, &str)] = &[
     ("env_fit", "field matching on envelope paste — a question that must be answered before the paste"),
     ("project_settings", "project settings: frame size, frame rate, alignment rule"),
     ("kt_program", "the stage on the master: its gain, what was measured, Match the program — it is watched while the edit plays, and the meters column is 64 points wide (loudness-norms)"),
-    ("kt_match_loudness", "what the chosen events are: dialogue, music, effects or a number — answered before their levels move (loudness-norms)"),
     ("kt_render_settings", "export parameters: filled in before the start and checked at once"),
     ("kt_render_progress", "export progress: it runs for minutes and can be cancelled"),
     ("kt_analysis", "progress of background analyses — the same for loudness, sync and ducking"),
@@ -3070,9 +3076,6 @@ pub(crate) fn window_openers() -> Vec<(&'static str, OpenWin, Closes)> {
         }), Closes::Action),
         ("project_settings", OpenWin::By(|h| h.state_mut().open_project_settings()), Closes::Action),
         ("kt_program", OpenWin::By(|h| h.state_mut().program_win = true), Closes::Action),
-        ("kt_match_loudness", OpenWin::By(|h| {
-            h.state_mut().match_win = Some(crate::program_ui::MatchWin { ids: vec![ClipId(1)], tracks: Vec::new(), pick: 0, number: -14.0 });
-        }), Closes::Action),
         ("kt_notices", OpenWin::By(|h| h.state_mut().notices_open = true), Closes::Titlebar { title: || crate::i18n::tr(crate::i18n::k::win::NOTICES_TITLE).to_string(), why: "the message log is closed by the title cross: the list has no action of its own" }),
         ("kt_search", OpenWin::By(|h| h.state_mut().search_open = true), Closes::Titlebar { title: || crate::i18n::tr(crate::i18n::k::win::SEARCH_TITLE).to_string(), why: "search is closed by the title cross: the list of finds lives as long as one walks through it" }),
         ("kt_diag", OpenWin::By(|h| h.state_mut().perf.diag_open = true), Closes::Titlebar { title: || crate::i18n::tr(crate::i18n::k::win::DIAG_TITLE).to_string(), why: "diagnostics is closed by the title cross: it is a developer window with no actions" }),
@@ -5124,10 +5127,12 @@ fn t885_seen_list_is_not_told_again() {
 /// without DLLs and accepts a complete one — on Linux the system FFmpeg under its SONAMEs,
 /// on Windows the pinned gyan.dev build — and the clip shows frames without a restart.
 ///
-/// Needs a process of its own (nextest): in a shared `cargo test` process another test has
-/// already loaded FFmpeg for good, and the test says so and stops.
+/// A process of its own (found-defects 1041): it points the search at an empty folder through the
+/// process's environment, and in a shared `cargo test` process a neighbour loading FFmpeg in that window got
+/// "not found" for the rest of the run; and there another test may have loaded FFmpeg for good already.
 #[test]
 fn t850_ffmpeg_window_from_not_found_to_playing() {
+    crate::alone::own_process!();
     use crate::i18n::{k, tr};
     use egui_kittest::kittest::Queryable;
     if kt_ffmpeg::is_loaded() {
@@ -6578,6 +6583,9 @@ fn welcome_project(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
 #[test]
 fn t3642_a_poster_is_skipped_while_pipelines_warm() {
     crate::alone::own_process!();
+    if crate::layout_tests::no_device() {
+        return;
+    }
     crate::plugins::install();
     let store_dir = welcome_store("t3642-store");
     let projects = welcome_store("t3642-projects");
@@ -6591,6 +6599,7 @@ fn t3642_a_poster_is_skipped_while_pipelines_warm() {
         base: Some(projects.clone()),
         at: kt_time::Tick(90_000),
         kept: None,
+        wand: None,
     };
     kt_gpu::hold_warming_for_tests(true);
     crate::welcome::request_poster(job());
@@ -6626,6 +6635,10 @@ fn t986_welcome_window_templates_recent_whats_new_and_the_switch() {
     crate::alone::own_process!();
     // the lesson sandbox is built by kt_model::demo, which uses plugin effects (one test per process)
     crate::plugins::install();
+    // the recent card's poster is composed on the offline video device: without one there is none (found-defects 1045)
+    if crate::layout_tests::no_device() {
+        return;
+    }
     use crate::i18n::{k, tr};
     use egui_kittest::kittest::Queryable;
     let store_dir = welcome_store("t986-store");
@@ -6655,6 +6668,7 @@ fn t986_welcome_window_templates_recent_whats_new_and_the_switch() {
         base: Some(projects.clone()),
         at: kt_time::Tick(90_000),
         kept: None,
+        wand: None,
     });
     drop(app);
     assert!(crate::welcome::wait_posters(kt_time::TEST_WAIT), "the poster job hung");
@@ -8352,10 +8366,7 @@ fn t1627_frame_hold_keeps_the_length_and_goes_on_from_the_frame() {
     let g = h.state().tl_geom.clone().unwrap();
     let pos = egui::pos2(g.tick_to_x(9 * SEC), g.lane_top(ClipKind::Video, 0) + 30.0);
     right_click(&mut h, pos);
-    let label = format!("{}\t{}", tr(k::tl::menu::HOLD_FRAME), h.state().start.controls.label(crate::controls::Cmd::HoldFrame));
-    h.get_by_label(&label).click();
-    h.step();
-    h.step();
+    hold_synced(&mut h);
 
     let p = h.state().model.project();
     // the model: ONE event with a hold, its length and its neighbour as they were
@@ -8427,14 +8438,30 @@ fn t1627_frame_hold_keeps_the_length_and_goes_on_from_the_frame() {
     assert_eq!(held.source_in, Tick(6 * SEC), "a reversed event shows material 6 s at 4 s");
 }
 
+/// The event menu's "Hold frame at playhead ▸ Synced" (frame-hold-kinds 3.1b): the submenu opens on hover, its row
+/// carries the key.
+pub(crate) fn hold_synced(h: &mut egui_kittest::Harness<'_, crate::app::KtApp>) {
+    use crate::i18n::{k, tr};
+    use egui_kittest::kittest::Queryable;
+    let sub = crate::widgets::field_probe::rect_of("clip.hold_frame").expect("the event's menu has no hold");
+    h.hover_at(sub.center());
+    for _ in 0..3 {
+        h.step();
+    }
+    let label = format!("{}\t{}", tr(k::tl::menu::HOLD_SYNCED), h.state().start.controls.label(crate::controls::Cmd::HoldFrame));
+    h.get_by_label(&label).click();
+    h.step();
+    h.step();
+}
+
 /// t4425 (frame-hold-kinds, checklist 41 and the owner's H30 "я не могу захолдить композиции"): the hold is a key at the
 /// playhead too — H holds the selected events the playhead crosses, a composition's instance among them — and the event
 /// menu of a composition offers it; with nothing selected the key says what it needs. The menu item holds the selection as
 /// the key does, the clicked event joining it as Split's item does (rule 17, spec-features' B3 on bb6e4fdf).
 /// - **PATH** click a composition on the timeline, the playhead inside it → press H → the composition stands on that
 ///   frame for 2 s (the hold's window shaded on it), its length and what follows stay → right-click it → "Hold frame at
-///   playhead H" is in its menu → Ctrl+click the event on the track below too → right-click the composition → "Hold
-///   frame at playhead" → both stand → right-click an unselected event → only it is selected and stands
+///   playhead ▸ Synced H" is in its menu → Ctrl+click the event on the track below too → right-click the composition →
+///   "Hold frame at playhead ▸ Synced" → both stand → right-click an unselected event → only it is selected and stands
 #[test]
 fn t4425_the_hold_is_a_key_at_the_playhead_and_holds_a_composition() {
     use crate::i18n::{Lang, k, tr};
@@ -8482,8 +8509,13 @@ fn t4425_the_hold_is_a_key_at_the_playhead_and_holds_a_composition() {
     // the composition's own menu offers it
     let g = h.state().tl_geom.clone().unwrap();
     right_click(&mut h, egui::pos2(g.tick_to_x(8 * SEC), g.lane_top(ClipKind::Video, 0) + 30.0));
-    let label = format!("{}\t{}", tr(k::tl::menu::HOLD_FRAME), h.state().start.controls.label(crate::controls::Cmd::HoldFrame));
-    assert!(h.query_by_label(&label).is_some(), "the composition's menu has no “{label}”");
+    let sub = crate::widgets::field_probe::rect_of("clip.hold_frame").expect("the composition's menu has no hold");
+    h.hover_at(sub.center());
+    for _ in 0..3 {
+        h.step();
+    }
+    let label = format!("{}\t{}", tr(k::tl::menu::HOLD_SYNCED), h.state().start.controls.label(crate::controls::Cmd::HoldFrame));
+    assert!(h.query_by_label(&label).is_some(), "the composition's hold has no “{label}”");
     // the menu holds the selection, as the key does (rule 17): both selected, the item on one of them holds both
     h.key_press(egui::Key::Escape);
     h.step();
@@ -8493,9 +8525,7 @@ fn t4425_the_hold_is_a_key_at_the_playhead_and_holds_a_composition() {
     h.state_mut().selected.insert(ClipId(2));
     let g = h.state().tl_geom.clone().unwrap();
     right_click(&mut h, egui::pos2(g.tick_to_x(8 * SEC), g.lane_top(ClipKind::Video, 0) + 30.0));
-    h.get_by_label(&label).click();
-    h.step();
-    h.step();
+    hold_synced(&mut h);
     let held = |h: &egui_kittest::Harness<'_, crate::app::KtApp>, id: u64| {
         !h.state().model.project().clips.iter().find(|c| c.id == ClipId(id)).unwrap().holds.is_empty()
     };
@@ -8505,9 +8535,7 @@ fn t4425_the_hold_is_a_key_at_the_playhead_and_holds_a_composition() {
     h.step();
     h.state_mut().select_only(ClipId(2));
     right_click(&mut h, egui::pos2(g.tick_to_x(8 * SEC), g.lane_top(ClipKind::Video, 0) + 30.0));
-    h.get_by_label(&label).click();
-    h.step();
-    h.step();
+    hold_synced(&mut h);
     assert!(held(&h, 1) && !held(&h, 2), "the item on an unselected event held another");
 }
 
@@ -9192,6 +9220,9 @@ fn probe(name: &str) -> egui::Rect {
 /// track's Vignette from the track's window, both rings. Each drag is one undo step; nothing during playback.
 #[test]
 fn t3598_twirl_corner_pin_and_a_track_vignette_by_their_handles() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
     use kt_model::FxInstance;
     crate::plugins::install();
     // --- the Twirl
@@ -9870,10 +9901,12 @@ fn t3755_the_cache_switch_is_short_and_has_every_step() {
 
 /// Test t3756 (UI checklist item 35, the owner's H27 and з10 of kkt-26.12.05: "в окне анализа материала - нет прогресс
 /// бара никакого… анализ не завершится пока я не остановлю проигрывание... и мне об этом даже не говорится"): an
-/// analysis shows its fraction on a bar, and while the project plays (its lane is paused) the window says so and when
-/// it goes on; stopped, the line goes.
-/// - **PATH** Program loudness › Measure → the analysis window: a bar with its percentage → Space: the window says the
-///   analysis waits while the project plays → Space again: the line goes, the bar moves on
+/// analysis shows its fraction on a bar; a play alone does not hold it (background-during-play D3: the owner's H28 and his
+/// 2026-12-06 rule), and while the play is short of time (its pressure holds the lane) the window says so and when it goes
+/// on; stopped, the line goes.
+/// - **PATH** Program loudness › Measure → the analysis window: a bar with its percentage → Space: the bar goes on, no
+///   line → the play runs short of time: the window says the analysis waits while the play needs the machine → Space
+///   again: the line goes
 #[test]
 fn t3756_an_analysis_says_its_progress_and_what_holds_it() {
     let mut h = crate::layout_tests::harness();
@@ -9894,15 +9927,63 @@ fn t3756_an_analysis_says_its_progress_and_what_holds_it() {
     assert!(texts(&h).iter().any(|t| t.contains("40%")), "the bar does not say its fraction: {:?}", texts(&h));
     let held = crate::i18n::tr(crate::i18n::k::win::ANALYSIS_PAUSED_PLAY);
     assert!(!texts(&h).iter().any(|t| t.contains(held)), "the hold is said while nothing holds it");
+    // a play alone holds nothing (background-during-play D3/D4): the hold is not said
     h.state_mut().player.play();
     h.step();
     h.step();
-    assert!(texts(&h).iter().any(|t| t.contains(held)), "playing, the analysis window does not say what holds it: {:?}", texts(&h));
+    // the harness's play may itself be short of time: the hold is said exactly while the pressure is up
+    let pressed = h.state().player.shared.pressure.is_up();
+    assert_eq!(texts(&h).iter().any(|t| t.contains(held)), pressed, "a play alone is said to hold the analysis: {:?}", texts(&h));
+    // the play short of time: its pressure holds the lane, and the window says so
+    h.state().player.shared.pressure.raise(kt_engine::player::press_sign::SKIP);
+    h.step();
+    assert!(texts(&h).iter().any(|t| t.contains(held)), "under the pressure the analysis window does not say what holds it: {:?}", texts(&h));
     h.state_mut().player.pause();
     h.step();
     h.step();
     assert!(!texts(&h).iter().any(|t| t.contains(held)), "stopped, the hold is still said");
     let _ = tx.send(());
+}
+
+/// Test t4536 (background-during-play D3, the UI half of t3756's rewrite): an analysis MOVES while the project plays — its
+/// bar shows each fraction its job sends during the play, and the line saying it waits stands only while the play's
+/// pressure is up.
+/// - **PATH** Program loudness › Measure → Space → the bar moves on while the project plays
+#[test]
+fn t4536_an_analysis_moves_while_the_project_plays() {
+    let mut h = crate::layout_tests::harness();
+    let (tx, rx) = std::sync::mpsc::channel::<f32>();
+    h.state_mut().player.play();
+    h.step();
+    h.state_mut().analysis.request_with(crate::analysis::AnalysisKind::Program, 0, true, move |_ctl, send| {
+        while let Ok(f) = rx.recv_timeout(std::time::Duration::from_secs(60)) {
+            send.send(f);
+            if f >= 1.0 {
+                break;
+            }
+        }
+        Err("stopped by the test".into())
+    });
+    let texts = |h: &egui_kittest::Harness<'static, crate::app::KtApp>| painted_texts(h).into_iter().map(|t| t.drawn).collect::<Vec<_>>();
+    let held = crate::i18n::tr(crate::i18n::k::win::ANALYSIS_PAUSED_PLAY);
+    for (f, said) in [(0.2f32, "20%"), (0.6, "60%")] {
+        tx.send(f).unwrap();
+        let deadline = kt_time::test_deadline();
+        while (h.state().analysis.progress() - f).abs() > 0.01 {
+            assert!(std::time::Instant::now() < deadline, "the analysis did not run while playing");
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        h.step();
+        assert!(h.state().player.transport.is_playing(), "scene guard: the project plays");
+        assert!(texts(&h).iter().any(|t| t.contains(said)), "the bar does not move while playing: {:?}", texts(&h));
+        // the harness's play may be truly short of time (no device drains its ring, its frames are slow): the hold is
+        // said exactly while the pressure is up, never for the play alone
+        let pressed = h.state().player.shared.pressure.is_up();
+        assert_eq!(texts(&h).iter().any(|t| t.contains(held)), pressed, "the hold is said {} the pressure", if pressed { "without" } else { "against" });
+    }
+    h.state_mut().player.pause();
+    let _ = tx.send(1.0);
 }
 
 /// Test t3757 (UI checklist items 28 and 39, the owner's H16 and H17 of kkt-26.12.05: "я не делал рендера проекта а
@@ -10297,4 +10378,266 @@ fn t3760_the_guide_search_ranks_marks_and_finds_in_the_page() {
     assert_eq!(lang, Some(crate::i18n::Lang::Ru), "another language kept the former language's answer");
     // one ideograph is a word: it does not list the whole index
     assert_eq!(crate::guide::query_words("帧"), vec!["帧".to_string()], "one ideograph is not a word");
+}
+
+/// t4630 (found-defects 1022, spec-engine's N1): every test that calls `testing::capture` runs in a process of its own or
+/// is listed with the reason it cannot catch a neighbour's records. The guard is green on the tree, red on a new test
+/// that counts the trace in a shared process (naming it), green again once it begins with `own_process!`, and it stands
+/// in finish.sh.
+#[test]
+fn t4630_a_test_that_reads_the_process_trace_runs_alone() {
+    if cfg!(windows) {
+        eprintln!("t4630 skipped on Windows: a repository guard run by python3; it runs in the Linux job");
+        return;
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let script = root.join("scripts/capture-guard.py");
+    assert!(script.exists(), "guard is not in place: {}", script.display());
+    let run = |dir: &std::path::Path| -> (bool, String) {
+        let out = std::process::Command::new("python3").arg(&script).arg("--check").arg("--root").arg(dir).output().expect("python3");
+        (out.status.success(), String::from_utf8_lossy(&out.stdout).into_owned())
+    };
+    let (ok, said) = run(&root);
+    assert!(ok, "the guard is red on the tree: {said}");
+    let tmp = std::env::temp_dir().join(format!("kt-t4630-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(tmp.join("tests")).unwrap();
+    let shared = "#[test]\nfn t9999_counts_the_trace() {\n    let items = kt_time::trace::testing::capture(|| {});\n    assert!(items.is_empty());\n}\n";
+    std::fs::write(tmp.join("tests/new.rs"), shared).unwrap();
+    let (ok, said) = run(&tmp);
+    assert!(!ok && said.contains("t9999_counts_the_trace"), "the guard missed a new test reading the trace in a shared process: {said}");
+    std::fs::write(tmp.join("tests/new.rs"), shared.replace("{\n    let items", "{\n    alone::own_process!();\n    let items")).unwrap();
+    let (ok, said) = run(&tmp);
+    assert!(ok, "the guard refuses a test that runs alone: {said}");
+    let _ = std::fs::remove_dir_all(&tmp);
+    let finish = std::fs::read_to_string(root.join("scripts/finish.sh")).expect("finish.sh");
+    assert!(finish.contains("capture-guard.py"), "the capture guard is not called from finish.sh");
+}
+
+
+/// Test t4538c (background-during-play 2.3, found-defects 1183): the program's loudness, measured in the background,
+/// reaches its lane's checkpoint between its chunks, so a pressure vote stops it within a chunk, not at its end
+/// (the scheduler's t4538). Counted, not timed: the checkpoints the job reached.
+/// - **PATH** File › Program loudness › Match the program on a 20 s edit: the analysis runs in the background, its bar
+///   moving, and a play short of time holds it between chunks
+#[test]
+fn t4538c_an_analysis_reaches_checkpoints_between_its_chunks() {
+    // the analysis lane is the process's one: no other test's analysis may count here
+    crate::alone::own_process!();
+    use kt_model::*;
+    crate::plugins::install();
+    let mut h = crate::layout_tests::harness();
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:sine"));
+        let mut c = crate::node_editor_tests::clip(1, ClipKind::Audio, vec![]);
+        (c.link_group, c.start, c.duration) = (None, kt_time::Tick(0), kt_time::Tick(20 * 90_000));
+        p.clips.push(c);
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+        app.push_project_to_player();
+    }
+    h.step();
+    // the analysis lane's own count: the app's index, posters and strips of the same class count elsewhere
+    let before = crate::analysis::lane().checkpoints();
+    h.state_mut().match_program();
+    let deadline = kt_time::test_deadline();
+    loop {
+        h.step();
+        if h.state().analysis.current().is_none() {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "the program's loudness never finished");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let reached = crate::analysis::lane().checkpoints() - before;
+    assert!(reached >= 5, "the program's loudness reached {reached} checkpoints: not one between its chunks");
+}
+
+/// t4613 (spec's F1 on fx-outputs-dot-memo, found-defects 947): a hint's text is made on the frame that shows it.
+/// `hint_into` takes its text ready, so a `tf!`, a `format!` or a `String` made for its argument is an allocation on
+/// EVERY frame, hovered or not: the effect graph's input sockets and extra output dots did it, and the source
+/// substitution's dot. A text with words of its own goes through `app::hint_when`, which makes it where the hint
+/// shows; a plain `tr(..)` or a `&'static str` stays with `hint_into`. Read from the sources: no counter counts
+/// allocations (`Work` counts work). The other half is the consequence: a socket under the pointer still names itself
+/// in the status line.
+/// - **PATH** open an event's effects with a Vignette between two Geometry nodes → hover the last Geometry's input
+///   socket → the status line says "In: drag the wire away to move it or take it off"; with the pointer away from
+///   the graph no hint's words are made at all
+#[test]
+fn t4613_a_hints_text_is_made_on_the_frame_that_shows_it() {
+    /// What makes a `String` of its own.
+    const MAKES: [&str; 6] = ["tf!(", "format!(", ".to_string()", ".to_owned()", ".clone()", "String::"];
+    /// How many calls the reader must find at least: a file silently cut by the comment stripper, or a broken
+    /// reader, is noticed, never green by seeing nothing.
+    const CALLS_SEEN: usize = 60;
+
+    /// The index after a string or character literal starting at `i`, when one does.
+    fn after_literal(b: &[u8], i: usize) -> Option<usize> {
+        match b.get(i)? {
+            b'"' => {
+                let mut j = i + 1;
+                while j < b.len() && b[j] != b'"' {
+                    j += if b[j] == b'\\' { 2 } else { 1 };
+                }
+                Some((j + 1).min(b.len()))
+            }
+            b'\'' if b.get(i + 1) == Some(&b'\\') => Some(i + 4),
+            b'\'' if b.get(i + 2) == Some(&b'\'') => Some(i + 3),
+            _ => None,
+        }
+    }
+
+    /// The index of the parenthesis closing the one at `open`.
+    fn close_paren(src: &str, open: usize) -> Option<usize> {
+        let b = src.as_bytes();
+        let (mut depth, mut i) = (0usize, open);
+        while i < b.len() {
+            if let Some(after) = after_literal(b, i) {
+                i = after;
+                continue;
+            }
+            match b[i] {
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return (b[i] == b')').then_some(i);
+                    }
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        None
+    }
+
+    /// The arguments of a call, cut at the commas of its own depth.
+    fn args(src: &str) -> Vec<&str> {
+        let (mut out, mut depth, mut from) = (Vec::new(), 0i32, 0usize);
+        let b = src.as_bytes();
+        let mut i = 0;
+        while i < b.len() {
+            if let Some(after) = after_literal(b, i) {
+                i = after;
+                continue;
+            }
+            match b[i] {
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => depth -= 1,
+                b',' if depth == 0 => {
+                    out.push(&src[from..i]);
+                    from = i + 1;
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        if from < src.len() {
+            out.push(&src[from..]);
+        }
+        out
+    }
+
+    /// What the nearest `let var = …;` above `call` was bound to: its initializer up to the statement's `;`.
+    fn binding(src: &str, call: usize, var: &str) -> Option<String> {
+        let head = &src[..call];
+        let mut at = head.len();
+        while let Some(found) = head[..at].rfind("let ") {
+            at = found;
+            let rest = &head[found + 4..];
+            let rest = rest.strip_prefix("mut ").unwrap_or(rest);
+            if !rest.starts_with(var) || !rest[var.len()..].starts_with([' ', ':']) {
+                continue;
+            }
+            let b = rest.as_bytes();
+            let (mut depth, mut start) = (0i32, None);
+            let mut i = 0;
+            while i < b.len() {
+                if let Some(after) = after_literal(b, i) {
+                    i = after;
+                    continue;
+                }
+                match b[i] {
+                    b'(' | b'[' | b'{' => depth += 1,
+                    b')' | b']' | b'}' => depth -= 1,
+                    b'=' if depth == 0 && start.is_none() => start = Some(i + 1),
+                    b';' if depth == 0 => return start.map(|s| rest[s..i].to_string()),
+                    _ => {}
+                }
+                i += 1;
+            }
+        }
+        None
+    }
+
+    let makes = |t: &str| MAKES.iter().any(|m| t.contains(m));
+    let (mut bad, mut seen) = (Vec::<String>::new(), 0usize);
+    for (name, src) in crate::font_tests::sources() {
+        let src = strip_comments(&src);
+        let mut from = 0;
+        while let Some(at) = src[from..].find("hint_into(") {
+            let call = from + at;
+            from = call + "hint_into(".len();
+            // the definition itself
+            if src[..call].ends_with("fn ") {
+                continue;
+            }
+            let Some(end) = close_paren(&src, call + "hint_into".len()) else { continue };
+            seen += 1;
+            let text = args(&src[call + "hint_into(".len()..end]).get(2).copied().unwrap_or("").trim();
+            if text.is_empty() {
+                continue;
+            }
+            // `&text`: the words were made above, where the variable is bound
+            let var = text.trim_start_matches('&');
+            let bound = (!var.is_empty() && !var.contains(['(', ' ', '.'])).then(|| binding(&src, call, var)).flatten();
+            if makes(text) || bound.as_deref().is_some_and(makes) {
+                let line = src[..call].bytes().filter(|b| *b == b'\n').count() + 1;
+                bad.push(format!("{name}:{line}: hint_into(…, {text})"));
+            }
+        }
+    }
+    assert!(seen >= CALLS_SEEN, "the reader found {seen} calls of `hint_into`, fewer than {CALLS_SEEN}: a file was cut or the reader broke");
+    assert!(
+        bad.is_empty(),
+        "a hint's text is made on every frame, hovered or not: its words go through `app::hint_when`\n  {}",
+        bad.join("\n  ")
+    );
+    // and the door really is there
+    let app = std::fs::read_to_string(workspace_root().join("apps/kt-app/src/app.rs")).expect("app.rs");
+    assert!(app.contains("pub fn hint_when("), "a hint with words of its own has no door");
+    // and the words the person reads are still there: an input socket under the pointer names itself in the status
+    // line (this half is green on the old code too: the words were made on every frame; the half above is the red)
+    use kt_model::*;
+    crate::plugins::install();
+    let mut h = crate::layout_tests::harness_lang_dt(crate::i18n::Lang::En, None);
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+        let mut c = crate::node_editor_tests::clip(
+            1,
+            ClipKind::Video,
+            vec![FxInstance::geometry_at(0.05, -0.04, 1.3), FxInstance::plugin("vignette").unwrap(), FxInstance::geometry_zoom(1.15)],
+        );
+        c.link_group = None;
+        p.clips.push(c);
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+        app.open_fx_editor(ClipId(1));
+    }
+    for _ in 0..3 {
+        h.step();
+    }
+    let socket = (0..8).find_map(|i| crate::widgets::field_probe::rect_of(&format!("fx.in.{i}"))).expect("no input socket");
+    h.hover_at(socket.center());
+    for _ in 0..3 {
+        h.step();
+    }
+    let shown = h.state().status_line_shown.0.clone();
+    // a Geometry node's main input is "In" (no declared name of its own): the socket's whole sentence
+    let said = crate::tf!(crate::i18n::k::fx::graph::IN_SOCKET_HINT, crate::i18n::tr(crate::i18n::k::fx::graph::INPUT));
+    assert!(shown.contains(&said), "an input socket under the pointer does not name itself in the status line: {shown:?}, wanted {said:?}");
 }

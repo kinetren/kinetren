@@ -12,11 +12,13 @@ pub mod api;
 pub mod colour;
 pub mod encoders;
 pub mod format;
+pub mod gop;
 pub mod hdr;
 pub mod hw_trial;
 pub mod layout;
 pub mod surface;
 pub mod loader;
+pub mod nal;
 pub mod search;
 
 /// The process-wide threads of a video decoder opened from now on: 0 asks libavcodec's auto
@@ -951,6 +953,18 @@ pub fn available_encoders() -> Vec<AvailableEncoder> {
     }
 }
 
+/// Is the encoder `name` in the loaded FFmpeg's build (found-defects 1186: a test that forces a device encoder asks
+/// this, not the text of a failure). `false` — not built in, or FFmpeg is not loaded.
+pub fn encoder_built(name: &str) -> bool {
+    match init() {
+        Ok((Backend::V6(api), _)) => v6::encoder_built(api, name),
+        Ok((Backend::V7(api), _)) => v7::encoder_built(api, name),
+        Ok((Backend::V8(api), _)) => v8::encoder_built(api, name),
+        Ok((Backend::V9(api), _)) => v9::encoder_built(api, name),
+        Err(_) => false,
+    }
+}
+
 /// What the loaded FFmpeg can write, for the render settings (render-settings D2): asked once per
 /// opening of the window. Empty when FFmpeg is not loaded.
 pub fn availability() -> format::Availability {
@@ -964,6 +978,26 @@ pub fn availability() -> format::Availability {
 }
 
 /// Read back what a written file holds (t2802): our own libav reader, never an external binary.
+/// One GOP of a file, read whole for a copy (cached-final-render D7).
+pub fn read_gop(path: &str, key_pts: i64) -> Result<Option<gop::CopiedGop>, FfError> {
+    match init().map_err(FfError::NotFound)? {
+        (Backend::V6(api), _) => v6::read_gop(api, path, key_pts),
+        (Backend::V7(api), _) => v7::read_gop(api, path, key_pts),
+        (Backend::V8(api), _) => v8::read_gop(api, path, key_pts),
+        (Backend::V9(api), _) => v9::read_gop(api, path, key_pts),
+    }
+}
+
+/// A cached render's index from a file's own SEIs (cached-final-render D6).
+pub fn read_gops(path: &str) -> Result<gop::FileGops, FfError> {
+    match init().map_err(FfError::NotFound)? {
+        (Backend::V6(api), _) => v6::read_gops(api, path),
+        (Backend::V7(api), _) => v7::read_gops(api, path),
+        (Backend::V8(api), _) => v8::read_gops(api, path),
+        (Backend::V9(api), _) => v9::read_gops(api, path),
+    }
+}
+
 pub fn probe_output(path: &str) -> Result<format::OutputProbe, FfError> {
     match init().map_err(FfError::NotFound)? {
         (Backend::V6(api), _) => v6::probe_output(api, path),
@@ -1055,6 +1089,9 @@ pub struct OpenReport {
     pub skipped: Vec<(String, String)>,
     /// The device the opened encoder uses (a render node), if it needs one.
     pub device: Option<String>,
+    /// A cached render's index ended for this file, and why (cached-final-render D4): the encoder gave no IDR at a
+    /// planned start, or a GOP could not be indexed. The file is written on without its index from there.
+    pub gops_off: Option<String>,
 }
 
 /// MP4 muxer — dynamic dispatch by version.
@@ -1073,6 +1110,39 @@ impl Muxer {
             Backend::V7(api) => v7::Muxer::open(api, cfg).map(Muxer::V7),
             Backend::V8(api) => v8::Muxer::open(api, cfg).map(Muxer::V8),
             Backend::V9(api) => v9::Muxer::open(api, cfg).map(Muxer::V9),
+        }
+    }
+
+    /// `open` for a cached render (cached-final-render D4, D5): the encoder starts a closed GOP with an IDR at every
+    /// planned start and nowhere else, its parameter sets stand in the stream (`avc3`/`hev1` in MP4/MOV), and every GOP
+    /// carries our SEI. H.264 and H.265 only.
+    pub fn open_gops(cfg: &MuxConfig, plan: gop::GopPlan) -> Result<Muxer, FfError> {
+        let (backend, _) = init().map_err(FfError::NotFound)?;
+        match backend {
+            Backend::V6(api) => v6::Muxer::open_with(api, cfg, Some(plan)).map(Muxer::V6),
+            Backend::V7(api) => v7::Muxer::open_with(api, cfg, Some(plan)).map(Muxer::V7),
+            Backend::V8(api) => v8::Muxer::open_with(api, cfg, Some(plan)).map(Muxer::V8),
+            Backend::V9(api) => v9::Muxer::open_with(api, cfg, Some(plan)).map(Muxer::V9),
+        }
+    }
+
+    /// A GOP of an earlier file into this cached render at frame `first` (cached-final-render D7).
+    pub fn copy_gop(&mut self, gop: &gop::CopiedGop, first: u32) -> Result<(), FfError> {
+        match self {
+            Muxer::V6(m) => m.copy_gop(gop, first),
+            Muxer::V7(m) => m.copy_gop(gop, first),
+            Muxer::V8(m) => m.copy_gop(gop, first),
+            Muxer::V9(m) => m.copy_gop(gop, first),
+        }
+    }
+
+    /// A cached render's fingerprint text (cached-final-render D3), `None` for any other file.
+    pub fn fingerprint(&self) -> Option<&str> {
+        match self {
+            Muxer::V6(m) => m.fingerprint(),
+            Muxer::V7(m) => m.fingerprint(),
+            Muxer::V8(m) => m.fingerprint(),
+            Muxer::V9(m) => m.fingerprint(),
         }
     }
 

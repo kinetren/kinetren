@@ -17,7 +17,7 @@ cargo test                 # conformance on real fixtures is on by default
                            # (feature ffmpeg of crate kt-media; needs the ffmpeg binary
                            #  to generate fixtures, src/fixtures/gen.sh)
 cargo clippy --all-targets
-cargo run -p kt-app        # GUI
+cargo run -p kt-app        # GUI — a person starts it; an agent never does ("Rules for agents")
 cargo run -p kt-cli -- …   # headless render/export
 cargo run -p kt-cli -- probe <project.ktren> <from_s> <to_s> [--time]
                            # "what sounds at this spot" (R.43): effective events
@@ -62,9 +62,18 @@ python3 scripts/subset-fonts.py  # CJK/Arabic font subsets from the translation 
                            # tree needs; the rest goes). A fresh build is ~14 GB, but every
                            # core edit leaves new copies of ~96 test binaries: one agent day
                            # grew a worktree's target to 142 GB. finish.sh runs it; a
-                           # session runs it after every committed stage too
+                           # session runs it after every committed stage too (in ZCode the
+                           # orchestrator prunes the sessions' targets: docs/orchestrator.md,
+                           # "In ZCode")
 ./scripts/windows-test.sh  # (make windows-test) the workspace tests for Windows under
-                           # wine; the windows-latest CI job runs the same archive
+                           # wine; the windows-latest CI job runs the same archive.
+                           # A test build for Windows is 49 GB and the disk has room for
+                           # one, the orchestrator's: the tests under wine are run there,
+                           # on the committed sha (docs/orchestrator.md, "In ZCode")
+./scripts/windows-test.sh --check
+                           # that the workspace and its tests TYPE-CHECK for Windows, in
+                           # this tree's target/win-check (about 1 GB; it goes when the
+                           # branch is done): how a session proves a Windows change
 ```
 
 System requirements for the full build (kt-media/kt-app): FFmpeg dev packages (libavcodec/format/util/swscale/swresample), `clang` (bindgen), `libasound2-dev` (cpal/ALSA), the `ffmpeg` binary in PATH (export and fixture generation). The crates kt-time/kt-model/kt-fx/kt-cache and the kt-engine core build and test **without** any of this.
@@ -164,9 +173,27 @@ reasons and history are in the `design.md` next to it. Here — one line each, t
   master` reads one commit per change and the intermediate commits sit on the side loop. The merge
   itself is done or ordered by the orchestrating session or the owner. A commit made on `master`
   itself is a process defect.
+- **Every heavy command goes through `src/scripts/heavy.sh`** (owner, kkt-26.12.09 K1/K6; found-defects 849: the
+  machine went down out of memory three times, the third from a build run beside heavy.sh, which took the whole desktop
+  with it): `scripts/heavy.sh cargo nextest …`, `scripts/heavy.sh cargo build …`, `cargo check` and clippy too. It runs
+  the command in the user slice `kinetren-heavy.slice` (the machine's memory less 10 GB, no swap) and a slice per
+  session (14 GB), runtime properties only, with `oom_score_adj` 1000 so a global OOM ends heavy work, never the
+  desktop. finish.sh, live-check.sh, release-build.sh and the container tests enter it themselves (t3685).
+  CARGO_BUILD_JOBS and NEXTEST_TEST_THREADS follow the session's bound when unset. A script or a stage that
+  exits 75 did NOT run: `heavy.sh` found no room for its container beside the other sessions' work.
+- **The GUI binary is never started by an agent** — not `cargo run -p kt-app`, not `target/debug/kinetren`, not
+  even with `--version` (2026-11-08, 16:40: the orchestrator ran `target/release/kinetren --version` to print the
+  version; the GUI has no `--version`: it took the word for a file, opened its window on the owner's desktop with
+  his real data folder `~/.local/share/kinetren`, appended to his journal and load report and asked GitHub for
+  updates). The program runs only through `scripts/live-check.sh` (its own virtual display and XDG folders); the
+  version comes from `finish.sh`'s `VERSION:` line or `git describe`. `~/.local/share/kinetren` is never touched
+  by a test or an agent.
+- **Nobody pushes** (owner, 2026-11-01: the orchestrator never pushes; `git push` is his). A branch is handed
+  over by its sha.
 - **The disk is short** (owner, 2026-10-30 and 2026-11-01). A worktree's `target` is ~14 GB fresh
   and grows with every core edit. So:
-  - `scripts/target-prune.py` runs after every committed stage;
+  - `scripts/target-prune.py` runs after every committed stage (in ZCode the orchestrator runs it over the sessions'
+    targets: a command in a chat of its own can wait on the owner's click — `docs/orchestrator.md`, "In ZCode");
   - a worktree whose branch is merged is removed (`git worktree remove`);
   - no `--deep`-style rebuilds just to measure.
 - **A merged feature or visible fix writes its line into What's new in the same merge** (owner,
@@ -217,7 +244,8 @@ reasons and history are in the `design.md` next to it. Here — one line each, t
   `finish.sh` runs once per STAGE on the merged tree, by the orchestrator** (owner, 2026-11-03:
   "finish.sh надо прогнать после каждой стадии, а не на каждом окончании отдельного запроса"): an
   executor ends with the tests of its specs, `cargo test` of what it touched, clippy, its own live
-  scenario and target-prune — not finish.sh. The orchestrator's instructions: `docs/orchestrator.md`.
+  scenario — not finish.sh; target-prune is the session's, in ZCode the orchestrator's. The orchestrator's
+  instructions: `docs/orchestrator.md`.
 - **The dev profile keeps `debug = 1`** (change ci-speedup, D8): line tables and function names,
   as the release profiles. Full debug info took the target from 14 GB to 27 GB, and an edit that
   relinks the test binaries waited on the disk. `"line-tables-only"` is not enough: a crash report

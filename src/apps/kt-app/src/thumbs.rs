@@ -675,6 +675,8 @@ fn pump(shared: &Shared, st: &mut WorkerState, ctx: &kt_time::sched::Ctx) -> kt_
                     }
                 }
             }
+            // between the job's steps too: the open above, the decode, the encode below (background-during-play 2.3)
+            kt_time::sched::checkpoint_here();
             let src = sources.get_mut(key.media).expect("source just inserted");
             // Duration AND LOOK of the media: the source is open, both come
             // for free. Only the probe branch published the look, and it skips itself
@@ -692,14 +694,20 @@ fn pump(shared: &Shared, st: &mut WorkerState, ctx: &kt_time::sched::Ctx) -> kt_
             remember_colour(shared, key.media, &**src);
             let mut ok = false;
             let tq = thumb_quality(src.info().view_size());
-            if let Ok(frame) = src.read_video_frame(Tick(key.t), Some(tq))
-                && let Some(buf) = encode_thumb_jpeg(frame.width, frame.height, frame.rgba.into())
-            {
+            // one job of the folder's writers: a Delete in Preferences while it decodes drops what it writes
+            // (found-defects 1171)
+            let made = kt_media::cache_folder::job(|| {
+                let frame = src.read_video_frame(Tick(key.t), Some(tq)).ok()?;
+                kt_time::sched::checkpoint_here();
+                let buf = encode_thumb_jpeg(frame.width, frame.height, frame.rgba.into())?;
                 if let (Some(db), Some(&Some(db_id))) = (&mut db, db_ids.get(&key.media)) {
                     // the size first: it drops thumbs of an older pixel version (t2894)
                     let _ = db.put_thumb_size(db_id, frame.width, frame.height);
                     let _ = db.put_thumbnail(db_id, key.t, &buf);
                 }
+                Some(buf)
+            });
+            if let Some(buf) = made {
                 jpeg = Some(buf);
                 ok = true;
             }
@@ -1036,11 +1044,11 @@ mod key_tests {
         assert_eq!(&gone[4..], &[0, 1]);
     }
 
-    /// Test t2238 (one-scheduler): the thumbnail service has no thread of its own; while a player
-    /// plays its lane starts nothing (the owner's "Да", H15), and the request is served on resume.
-    /// The proof is the scheduler's order, not a sleep (stream-memo-budget, found-defects 515): the
-    /// thumbnail's lane is queued, and a job of a LOWER class posted after it runs to its end, so a
-    /// worker picked past the thumbnail; no visible-class job started meanwhile.
+    /// Test t2238 (one-scheduler; rewritten by background-during-play D4, the owner's 2026-12-06 rule: caches fill during
+    /// play): the thumbnail service has no thread of its own; while a player plays a thumbnail asked is MADE; while the
+    /// play's pressure holds the background its lane starts nothing, and the request is served when the pressure drops.
+    /// The proof of the hold is the scheduler's order, not a sleep (found-defects 515): the thumbnail's lane is queued,
+    /// and a job of a LOWER class posted after it runs to its end, so a worker picked past the thumbnail.
     #[test]
     fn t2238_thumbnails_pause_while_playing_and_resume() {
         crate::plugins::install();
@@ -1057,9 +1065,17 @@ mod key_tests {
         let id = MediaId(1);
         project.media.push(kt_model::MediaRef::new(id, "gen:solid:c=2288ff"));
         let svc = ThumbService::start(&project, None);
-        let key = ThumbKey { media: id, t: 0 };
+        // a play: the thumbnail is made while it plays
         let playing = kt_time::sched::Vote::new(kt_time::sched::why::PLAYING);
         playing.set(true);
+        let first = ThumbKey { media: id, t: 0 };
+        svc.request(first);
+        assert!(svc.wait_idle(), "the lane never ran while playing");
+        assert!(matches!(svc.state(&first), ThumbState::Ready(_)), "a thumbnail asked while playing was not made");
+        // the play's pressure: held, served when it drops
+        let pressed = kt_time::sched::Vote::new(kt_time::sched::why::PRESSED);
+        pressed.set(true);
+        let key = ThumbKey { media: id, t: 3_000 };
         let visible = |st: kt_time::sched::Stats| st.classes[kt_time::sched::Class::Visible as usize].started;
         let before = visible(kt_time::sched::stats());
         svc.request(key);
@@ -1071,16 +1087,62 @@ mod key_tests {
         });
         let left = kt_time::test_deadline().saturating_duration_since(std::time::Instant::now());
         rx.recv_timeout(left).expect("the lower job never ran");
-        assert_eq!(visible(kt_time::sched::stats()), before, "a visible-class job started while playing");
-        assert!(matches!(svc.state(&key), ThumbState::Missing), "a thumbnail was made while playing");
+        assert_eq!(visible(kt_time::sched::stats()), before, "a visible-class job started under the pressure");
+        assert!(matches!(svc.state(&key), ThumbState::Missing), "a thumbnail was made under the pressure");
+        drop(pressed);
         drop(playing);
-        assert!(svc.wait_idle(), "the lane never ran after the pause");
-        assert!(matches!(svc.state(&key), ThumbState::Ready(_)), "the request was lost across the pause");
+        assert!(svc.wait_idle(), "the lane never ran after the pressure");
+        assert!(matches!(svc.state(&key), ThumbState::Ready(_)), "the request was lost across the pressure");
         #[cfg(target_os = "linux")]
         for e in std::fs::read_dir("/proc/self/task").into_iter().flatten().flatten() {
             let comm = std::fs::read_to_string(e.path().join("comm")).unwrap_or_default();
             assert_ne!(comm.trim(), "thumbs", "a thumbnail thread of its own is back");
         }
+    }
+
+    /// t4538b (background-during-play 2.3, found-defects 1183: a thumbnail ran 16 s with no checkpoint inside): a real
+    /// thumbnail's decode — a 12 s mp4 read up to its 11th second — reaches its lane's checkpoint between its packets, so
+    /// a pressure vote stops it within a step (the scheduler's t4538), not at its end. Counted, not timed: the number of
+    /// checkpoints the job reached.
+    #[test]
+    fn t4538b_a_thumbnails_decode_reaches_checkpoints_between_packets() {
+        crate::plugins::install();
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/out/testsrc_12s.mp4");
+        if !file.exists() {
+            eprintln!("skipped: no fixture {}", file.display());
+            return;
+        }
+        let mut project = kt_model::Project::new(kt_model::ProjectSettings {
+            fps: 30,
+            width: 640,
+            height: 360,
+            sample_rate: 48000,
+            pitch_engine: Default::default(),
+            default_shape: Default::default(),
+            conform: Default::default(),
+            settings_explicit: false,
+        });
+        let id = MediaId(1);
+        project.media.push(kt_model::MediaRef::new(id, file.to_string_lossy()));
+        // a cache folder of its own: with none named, the service caches in the process's untitled folder once any
+        // harness has set the data root, and a thumbnail another test made at this key answered the request with no
+        // decode at all (7 checkpoints: red after the harness tests, green alone; found-defects 1036)
+        let dir = std::env::temp_dir().join(format!("kt-t4538b-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let svc = ThumbService::start(&project, Some(dir.join("t4538b.ktren")));
+        // the service's own lane counts (a count per class took every neighbour's thumbnails, strips and cells too)
+        let before = svc.lane.checkpoints();
+        let key = ThumbKey { media: id, t: 11 * 90_000 };
+        svc.request(key);
+        assert!(svc.wait_idle(), "the thumbnail's lane never ran");
+        assert!(matches!(svc.state(&key), ThumbState::Ready(_)), "scene guard: the thumbnail was made");
+        // 11 s of a 30 fps file read from its keyframe: a checkpoint per packet is hundreds; the open of the source is
+        // its one step with none inside (an FFmpeg call), and the kt-time half (t4538) proves a vote stops at the next
+        let reached = svc.lane.checkpoints() - before;
+        assert!(reached >= 30, "the thumbnail's decode reached {reached} checkpoints: not one between its packets");
+        drop(svc);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -1293,13 +1355,12 @@ mod key_tests {
         assert!(!src.contains(concat!("open_source_", "for(")) && !src.contains(concat!("open_for_", "device(")));
     }
 
-    /// A small PNG by FFmpeg.
+    /// A small PNG, written here with the `image` crate: the check is that a still decodes on the processor, not how
+    /// the file was made, and the `ffmpeg` binary of PATH is a Linux program under wine (found-defects 1046).
     fn image_file(path: &std::path::Path) {
-        let ok = std::process::Command::new("ffmpeg")
-            .args(["-v", "error", "-y", "-f", "lavfi", "-i", "color=red:size=64x36:duration=1", "-frames:v", "1"])
-            .arg(path)
-            .status();
-        assert!(ok.is_ok_and(|s| s.success()));
+        image::RgbaImage::from_pixel(64, 36, image::Rgba([255, 0, 0, 255]))
+            .save_with_format(path, image::ImageFormat::Png)
+            .expect("the PNG is written");
     }
 
     /// file; the key is a multiple of the step and stable within a bucket; scrubbing is monotonic.

@@ -207,6 +207,7 @@ impl KtApp {
             t: start,
             base: self.project_path.as_ref().and_then(|p| p.parent()).map(|p| p.to_path_buf()),
             index_db: self.cache_folder(),
+            wand: Some(self.player.wand_follow().paths.clone()),
         };
         let rev = self.model_rev;
         self.analysis.request_with(AnalysisKind::Key(owner), rev, true, move |ctl, send| {
@@ -215,7 +216,7 @@ impl KtApp {
             let mut sc = crate::fx_thumbs::SceneCtx::new(&scene);
             let mut frames = Vec::new();
             for (i, pct) in MOMENTS.into_iter().enumerate() {
-                // a play holds the job here, moment by moment (one-scheduler)
+                // the play's pressure or a render holds the job here, moment by moment (background-during-play D3)
                 if ctl.should_stop() {
                     return Err("cancelled".into());
                 }
