@@ -1,7 +1,7 @@
 # Tasks: llvm-gate-1187
 
-> Found-defects 1187. Tests t4551, t4552 (t2515 keeps the shadow's rule). The container's stands run on the committed
-> sha when the orchestrator says how (task 3.1); the change is archived after them.
+> Found-defects 1187. Tests t4551, t4552 (t2515 keeps the shadow's rule). The container's stands were run by the
+> orchestrator on orch's tip (task 3.1, 2026-12-17); the change is archived after them.
 
 ## 1. The gate
 - [x] 1.1 `llvm_gate.rs`: the re-entrant process gate, on a CPU adapter (`KT_LLVM_GATE=0` takes it away, for the stands), its wait named in the trace; t4551 (`src/libs/kt-gpu/tests/llvm_gate.rs`)
@@ -11,8 +11,9 @@
 ## 2. The host
 - [x] 2.1 `cargo check --workspace --all-targets` green; clippy of kt-gpu clean on the touched files; kt-gpu under the machine's lock 157 of 157 (lavapipe: the host has no card)
 - [x] 2.2 red on the code before: t4552 with `KT_GPU_SHADOW=run` ("the shadow opened again for the second run: 2 against 1"); t4552 without 1.3's rule ("a run shape moved the forms twice: 2 against 1"); t2515 without it 3 of 3; t4551 with the gate off does not pass
+- [x] 2.3 the gate's price on the host's lavapipe (the review's A2), with and without `KT_LLVM_GATE=0`, a cold cache: none at an open within the noise, half a second at an export's start (design.md, "The gate's price"); found-defects 1198
 
 ## 3. The container
-- [ ] 3.1 the three stands in the FFmpeg 9 container on the committed sha (as is `KT_LLVM_GATE=0 KT_GPU_SHADOW=run` / no shadow `KT_LLVM_GATE=0 KT_GPU_SHADOW=0` / with the lock), t3998 and t4106 several times beside busy loops, under gdb; row 1187 gets what they showed
-- [ ] 3.2 What's new line once the stands show the cause
-- [ ] 3.3 archive the change; `src/scripts/finish.sh` is the orchestrator's (once per stage)
+- [x] 3.1 (2026-12-17, 00:44–02:43, the orchestrator's run of `stands-1187.sh` on orch's tip `8be2b311`, 119 min; the canary caught, the build 10 min 48 s) the three stands in the FFmpeg 9 container (as is `KT_LLVM_GATE=0 KT_GPU_SHADOW=run` / no shadow `KT_LLVM_GATE=0 KT_GPU_SHADOW=0` / with the gate), t3998 ×4 and t4106 ×60 beside 16 busy loops, under gdb: as is, t4106 faulted twice (runs 30 and 39) — the finish run's signature; with the gate, no fault in 64 runs; with no shadow, no fault in 64 runs. The arms name the shadow's device per run as the user that met the warm thread; the stacks name no second thread in LLVM at the moment of a fault. A ranking, not a proof. Row 1187 has the numbers, the files and the limit; row 1199 the side of the table (a run of t3998 about 2.5 minutes shorter with no shadow)
+- [x] 3.2 What's new line, of what the stands showed: the crash at the end of an export on a computer without a graphics card, seen in the FFmpeg 9 job; the work on graphics pipelines there goes one step at a time now
+- [x] 3.3 archive the change; stage 28's finish run (the orchestrator's; the version is in the stage's row of `docs/owner-checks.md`)

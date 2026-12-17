@@ -2649,7 +2649,9 @@ mod tests {
             said.store(true, Ordering::SeqCst);
             held
         });
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        // the hang guard only (t1671's rule): what is checked is the order — the answer while the reader still
+        // stands — and a lookup that waited for the reader would never come back before the latch opens
+        let deadline = kt_time::test_deadline();
         while !answered.load(Ordering::SeqCst) && std::time::Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(10));
         }
@@ -2661,7 +2663,7 @@ mod tests {
         assert!(answered_while_the_reader_stood, "the lookup waited for the reader thread: on the displayed frame's thread, until the reader's Drop let go");
         assert!(!held, "a segment the folder dropped is not held");
         // and the reader thread finished what the folder began, once the reader was let go
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let deadline = kt_time::test_deadline();
         while (video.exists() || manifest.exists()) && std::time::Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(10));
         }

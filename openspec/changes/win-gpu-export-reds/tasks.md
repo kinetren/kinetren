@@ -36,6 +36,17 @@
       its holder waits for
 - [x] 4.5 `cargo check --workspace --all-targets` green; clippy of the four touched crates clean on the touched files;
       the seven touched integration tests and the fourteen render-cache unit tests green on the host
-- [ ] 4.6 the class of the reader thread and the edited tests on the fixes; `scripts/windows-test.sh --check` — both
-      take the machine's lock, held by the stands of 1187 (2026-12-17, 00:44 —)
-- [ ] 4.7 A2: the gate's price on the host's lavapipe, with and without `KT_LLVM_GATE=0`, a cold cache — the same lock
+- [x] 4.6 (2026-12-17, the lock after the stands of 1187) the class of the reader thread and the edited tests on
+      the fixes: the seven test binaries that use the disk tier 56 of 56, kt-plugin-api's math 1 of 1; kt-cli's `cli`
+      and `dist_guard`: t1671 red — a test's wait is not bounded by the clock — on t4901's two deadlines of five
+      seconds; they are `kt_time::test_deadline()` now (what the test checks is the order: the answer while the
+      reader stands), and kt-cli's `cli`, `dist_guard` and `name_guard` ran again, every test of theirs
+      (`--no-fail-fast`): 74 of 74; `scripts/windows-test.sh --check` green, before and after that line
+- [x] 4.7 A2 (2026-12-17 02:44–02:46, the host's lavapipe, a cold cache, one run each; `kt-cli preview` for an open
+      with one device and with two, `kt-cli export` of 60 frames on 4 engines; with the gate and with `KT_LLVM_GATE=0`):
+      an open — the engines made by 1.48 s against 1.52 s and by 1.51 s against 1.47 s, the first frame 0.04 s after
+      them in all four runs: no price within the noise; the export — the engines made by 3.26 s against 1.93 s, the
+      first frame at 13.74 s against 13.19 s: half a second; the longest wait at the gate of a thread on a frame's
+      path 1.61 s, of a warm worker 10.13 s; without the gate the export's start burns 57.3 s of processor time
+      against 23.2 s. In row 1187 and the gate change's design ("The gate's price"); the export's first frame waiting
+      about 10 s after its engines in both arms is found-defects 1198
