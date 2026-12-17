@@ -523,9 +523,9 @@ anyway: the stage's base changed. The other two — the `windows-cross` image an
 at the first CI run after the merge; then the keys are stable. No cheaper key exists: a `restore-keys` fallback would hand
 a stale image to a run whose Dockerfile did change. The price is accepted, and where the file's own comment puts such
 changes (`Dockerfile:22-29`: a quiet window) — the stage's merge is that window, not a release's. That the Windows
-stages' layers stay cached locally is what the trial's `docker build --target windows` would show: not verified by me, I
-run no build. The instruction lines of `base`, `windows-cross` and `windows` are unchanged, and a global ARG that no
-stage reads does not enter their cache keys, as I read BuildKit.
+stages' layers stay cached locally the orchestrator's trial then showed: `docker build --target windows` on the changed
+file, every step CACHED (their run, by their word; I run no build). The instruction lines of `base`, `windows-cross` and
+`windows` are unchanged, and a global ARG that no stage reads does not enter their cache keys.
 
 **Advisories**
 
@@ -565,5 +565,12 @@ stage reads does not enter their cache keys, as I read BuildKit.
 **merge-ok d349ed8f260ade8f61bea46952bd49a8a89166f2.** One line: `src/apps/kt-cli/tests/dist_guard.rs:295` reads `9` now,
 as rustc counted (`expected an array with a size of 7, found one with a size of 9`), and the hunk sits in t866. Its
 subject says "t835" again: the number is t866's — the words can say so once. With it the three commits stand as sent:
-`37901d32` merge-ok on its own, `cae6abd7` merge-ok through `37901d32` and `d349ed8f`. A18–A20 are open; the job on
-the image is the next thing to read — by the orchestrator's word the image was built at 07:28 and waits.
+`37901d32` merge-ok on its own, `cae6abd7` merge-ok through `37901d32` and `d349ed8f`. A18–A20 are open.
+
+**The job on the image, from `d349ed8f` (the orchestrator's run, 07:33–07:35) — read by me.**
+`/tmp/kt-handover/ff9-job-noble-d349ed8f.log:1066`: `Summary [ 257.474s] 1013 tests run: 1013 passed, 5 skipped`, exit 0,
+finished 07:35:07; no SIGSEGV and no FAIL line; `journalctl -k` since 07:29 has no segfault. Every step of the image is
+CACHED (the image built from `37901d32`); only kt-cli compiled — the other binaries are the 22.04 image's, through the
+target dir the two images share. So the first green on the new image says: the suite, built on 22.04 but for kt-cli, run
+on Mesa 25.2.8 / LLVM 20.1.2 with the shadow — no fault in one job of 1013. The first of the two greens; the second is
+the finish run's job. A ranking, as ever: one clean job.
