@@ -432,8 +432,10 @@ export devices, the compute host's device and pipes (row 64), every device's `ca
   container's stands, never settings. **With the gate merged the full job faulted twice** (t663 and t3444, after
   `test result: ok`, in the exit's wait, the thread `pipeline-warm` at one instruction of libLLVM-15): the gate did
   not cure 1187 — a frame's first draw of a pipeline is not under it by design, and the tests' frames drew on the
-  same engine. The FFmpeg 9 job runs without the shadow (`KT_GPU_SHADOW=0` in `ffmpeg-test.sh`): what that leaves
-  without a witness, the cure and the gate's removal decided with it are row 1187's. The walk and the lock order: the
+  same engine. Without the shadow the full job faulted too (t2151: two devices in one process) — the shadow is one user of LLVM
+  among others. The FFmpeg 9 test image stands where no such fault was seen (Ubuntu 24.04 — its Dockerfile is `37901d32`'s; the
+  first job on it green, 1013 of 1013) — row 1187 says what: what is left without a witness, the cure and the gate's
+  removal decided with it. The walk and the lock order: the
   change's design. t4551, t4552, t2515.
 
 ## A kept moment is reached without the work that made it (structured-telemetry, archived 2026-11-09)

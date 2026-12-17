@@ -20,8 +20,7 @@ a Rust toolchain, clang and dev packages before they could try the editor (owner
 
 ## Where it lives
 
-- `src/packaging/Dockerfile` — the one build container (Ubuntu 22.04, glibc 2.35, the Rust
-  toolchain pinned by `ARG RUST_TOOLCHAIN`).
+- `src/packaging/Dockerfile` — the one build container: one file with two bases (the release stages on Ubuntu 22.04, glibc 2.35; the FFmpeg 9 test stage alone on Ubuntu 24.04 by digest — found-defects 1187; the Rust toolchain pinned by `ARG RUST_TOOLCHAIN`).
 - `src/scripts/release-build.sh` — the build and the delivery checks, inside the container.
 - `Makefile` (repository root) — a thin front over the scripts.
 - `.github/workflows/ci.yml`, `.github/workflows/release.yml`.
