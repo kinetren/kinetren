@@ -197,7 +197,8 @@ orch in memory (orch is `246ac401` now): clean. Line numbers are 6071a6ad's.
 On the branch, beyond the sha sent, are two commits I was not asked for: `7ce958fc` (03:28 — the stands read into
 row 1187, the What's new line, rows 1198 and 1199, tasks 4.6 and 4.7, t4901's waits) and `80e81f65` (03:28 —
 `llvm-gate-1187` archived). I read their rows, the What's new line, the tasks and the archive's shape on the way;
-they are below under "The two commits on the branch", as lines to change before they are merged — not a verdict.
+they are below under "The commits on the branch beyond the sha sent", as lines to change before they are merged —
+not a verdict. A third came while this was written (`de592d49`): it is noted there too.
 
 **Verdict: merge-ok 6071a6adcda331c58314f1d1f83a7e669852cbf2 — into orch now; the archive of `win-gpu-export-reds`
 and master after the orchestrator's wine run on this sha.** F1 and F2 are closed by reading; no new blocker; three
@@ -354,13 +355,13 @@ block. Its reading is off by one crate, and that is the row's real finding:
 So row 1199: the defect first — the testkit's export engines are not the product's — and the cost second; not "a
 process with the player in it".
 
-### The two commits on the branch (read on the way; not a verdict)
+### The commits on the branch beyond the sha sent (read on the way; not a verdict)
 
-`7ce958fc` and `80e81f65` are on `win-gpu-export` beyond the sha sent. Of them I read rows 1187, 1198 and 1199,
-the What's new line, tasks 4.6 and 4.7 and the archive's tasks, t4901's two waits, and the main spec's requirement.
-From an export of `80e81f65`: `openspec validate --all --strict` is 92 of 92. To change before they are merged:
-the words of the What's new line and of task 3.2 ("after an export"), of row 1199 and of row 1187's first words —
-(2) and (3) above. Two notes more:
+`7ce958fc`, `80e81f65` and — seen after this re-check was committed — `de592d49` are on `win-gpu-export` beyond
+the sha sent. Of the first two I read rows 1187, 1198 and 1199, the What's new line, tasks 4.6 and 4.7 and the
+archive's tasks, t4901's two waits, and the main spec's requirement. From an export of `80e81f65`:
+`openspec validate --all --strict` is 92 of 92. To change before they are merged: the words of the What's new line
+and of task 3.2 ("after an export"), of row 1199 and of row 1187's first words — (2) and (3) above. Two notes more:
 
 - `7ce958fc` is not documents only: t4901's code changes (`render_cache.rs`, +4/−2). Task 4.6 names the class
   after it — the seven binaries 56 of 56, kt-plugin-api 1 of 1, kt-cli 74 of 74, `windows-test.sh --check` green —
@@ -368,6 +369,13 @@ the words of the What's new line and of task 3.2 ("after an export"), of row 119
   `:2527`, `:2481`). Name that run: the test that changed is the one to see green.
 - The archive of `llvm-gate-1187` (`80e81f65`) was committed before this answer; to accept it or hold it is the
   orchestrator's. Its shape is right: a pure move, the tasks ticked, the main spec as it was.
+- `de592d49` archives `win-gpu-export-reds`, and its message reports the wine run this verdict waited for (the
+  orchestrator's, 03:15, on 6071a6ad: 16 of 16). Its shape, by reading: from an export `openspec validate --all
+  --strict` is 91 of 91; the six requirements of its deltas — the reader's, added; five modified — and the gate's
+  equal the main specs' text; A7 is as asked (the five clauses as MODIFIED; the three skip clauses say F2's rule:
+  `openspec/specs/export/spec.md`, `ui-timeline/spec.md`, `video-plan/spec.md`). For its own review, when sent:
+  nextest marks t4900 and t2980 leaky under wine — a process that does not exit at once — and the message says
+  what holds t4900's was not read. t4900 starts no child; read what holds its exit.
 
 ### Not verified
 
@@ -375,5 +383,5 @@ the words of the What's new line and of task 3.2 ("after an export"), of row 119
   author's and the orchestrator's; by me none. The archive of `win-gpu-export-reds` waits for the wine run on
   6071a6ad, as the author says.
 - That the two arms not run separate the two cures: not run.
-- The rest of `7ce958fc` and `80e81f65` — the gate's design D3 and D4 as rewritten, the canary, the build log:
-  not read.
+- The rest of `7ce958fc`, `80e81f65` and `de592d49` — the gate's design D3 and D4 as rewritten, the canary, the
+  build log, the wine run's own output: not read.
