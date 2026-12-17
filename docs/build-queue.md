@@ -59,6 +59,12 @@ rest, and ages the warning's line as t4615 does; the assertions are as they were
 two green; its count goes into row 1204. Then the merge and the third finish run — both container jobs green, the C rows,
 the registry, the guards before master.
 
+**An update of 2026-12-17 (10:50, orch `3e5c8f48`).** The wine loop on the fix: 6 of 6 green; row 1204 completed (the
+six runs' worth said as it is; the CI's Linux job as the fourth environment; the wait on any notice left open with its
+fix, for a change after the stage — not held for the stage). The fix is merged (`142ef54a`), and the third finish run
+began at 10:43 on `3e5c8f48` (`finish-s28-final3.log`, about 50 minutes). If it is green: the owner-checks rows (C28,
+C29, C30), the registry's M2, the orchestrator's paragraph, a last reading, then master and the release builds.
+
 **The sections of the old file.** Kept under their names, their text as it stood: "Areas", "Findings while ordering",
 "Defects of kt-app…", "Claims of his…", "Tests of spec-features", "Tests of spec-engine" (each with a dated line
 saying what was added). "The cache changes as one order" is kept with a dated update. Renamed, their matter carried

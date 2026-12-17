@@ -53,3 +53,22 @@ c2e43ecc.** No blocker; three advisories, words only.
 - **A3. One environment is not named.** The row names wine, the host with the device hidden and the host with a real
   device. The CI's Linux job runs the workshop with `cargo nextest run --workspace` on a runner that has no sound device
   (`.github/workflows/ci.yml:110`): the race lived there too, and a red of t4507 in that job's log is this row's.
+
+## Re-check: the merge 142ef54a5aed42337285bbe79233ac95b6ca30be and 3e5c8f487410d7b2d6c3e250504914f51b5e5991 (row 1204 completed) — 2026-12-17
+
+**merge-ok 142ef54a5aed42337285bbe79233ac95b6ca30be. merge-ok 3e5c8f487410d7b2d6c3e250504914f51b5e5991.**
+
+- The merge's parents are orch's `c2e43ecc` and `0622fecc`; no marker in the row or the test.
+- The orchestrator's wine loop on the fixed test (`/tmp/kt-handover/t4507fix-wine-loop.log`, 10:23:42–10:37:07): six
+  runs, six times `exit 0` — read by me; the row says 6 of 6, 1.5–3.0 s each.
+- Row 1204 now carries A1's sentence (six say little by themselves, 0.8⁶ ≈ 0.26; the proof is by reading; the third
+  finish run's job adds one run more) and A3's fourth environment (the CI's Linux job, `ci.yml:110`).
+- **A2 is left open in the row, named with its fix — and it is not for the stage.** Asked whether to hold the run for it:
+  no. The early end needs two things at once: no device, and a notice of another kind inside the first tens of
+  milliseconds of the play, in this test's own process (nextest gives each test one, and the test takes
+  `alone::own_process!`); with a device an early end waits for nothing, since nothing is to come. No red of the fifteen
+  was of another notice — all three read 6.00x s, the device's own line — and the row's host runs record none. What the
+  early end would cost is the red the row already names, in the environments the row already names; and the test as
+  merged is safer than the one it replaces by the whole of the race that was. A change after the stage, as the row says.
+
+The third finish run began at 10:43 on `3e5c8f48` (`/tmp/kt-handover/finish-s28-final3.log`).
