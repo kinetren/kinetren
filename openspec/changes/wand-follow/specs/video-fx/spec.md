@@ -57,7 +57,9 @@ under a time-stretch effect, in its source's frames at the time the effect maps 
 event of that file has; on a composition instance, in the composition's picture at each frame of the instance's own
 time (one sub-composite and one readback per frame of the pass; the path keyed by the composition's content and the
 identities of the media it reads, not by the instance's place or length, so two instances of one composition read one
-path); and an event inside a composition follows there as it does on the root. A wand on a track SHALL NOT follow, as
+path); an event inside a composition follows there as it does on the root; and an instance under a time-stretch effect
+has the composition for its source, so its path is sampled on the grid of its own time, as any instance's is, and the
+effect changes only which of its ticks a root frame reads. A wand on a track SHALL NOT follow, as
 no track mask holds a key; its row SHALL carry no switch and its hover SHALL say that it stands still and where a
 moving region is tracked (on the event, or on a composition instance). Where the pass does not follow a wand — a pass
 with no executor for a composition's picture, or a source inside the composition it cannot open — its row SHALL NOT
@@ -66,14 +68,19 @@ Why: the owner, kkt-26.12.05 H23; no option keyed to one event kind (2026-11-29)
 (`automation` design). wand-follow D8, D9.
 
 #### Scenario: A composition instance's wand follows
-- **WHEN** the moving disc is placed in a composition, and an instance of it on the root carries a wand seeded on the disc at frame 30 of the instance's own time; the pass runs with an executor
-- **THEN** at frames 0, 30 and 59 of the instance's own time the region covers the disc within one analysis pixel; the pass composes one sub-composite and reads back once per frame it lays; the path is kept under the composition's key and survives a restart as a file's path does
+- **WHEN** the moving disc is placed in a composition, and an instance of it on the root carries a wand seeded on the disc at frame 30 of the instance's own time; the pass runs with an executor; then the same with the instance under Slowed
+- **THEN** at frames 0, 30 and 59 of the instance's own time the region covers the disc within one analysis pixel; the pass composes one sub-composite and reads back once per frame it lays; the path is kept under the composition's key and survives a restart as a file's path does; under Slowed the instance reads that same path at the ticks the effect maps its frames to
 - **TEST** t4627 (`src/libs/kt-engine/tests/wand_follow.rs`)
 
 #### Scenario: The key of a composition's path
 - **WHEN** a path of an instance's wand is laid; then a layer inside the composition is moved, a file inside it is relinked and a nested composition is edited; then another event is added on the root and the instance itself is moved; two instances of the composition carry wands; the project is saved and loaded again
 - **THEN** each edit inside re-lays the path; the edits beside it leave the path in the cache; both instances read one path; the key is equal after the load
 - **TEST** t4635 (`src/libs/kt-engine/tests/wand_follow.rs`)
+
+#### Scenario: An event's wand follows inside a composition as on the root
+- **WHEN** the disc's file event lies inside a composition with a wand seeded on the disc at frame 30 of the event's own material time, and an instance of the composition stands on the root; the pass runs
+- **THEN** at the instance's frames 0, 30 and 59 the region covers the disc within one analysis pixel; the pass composes no sub-composite and reads nothing back; the path is the file's — the key an event of that file on the root has
+- **TEST** t4636 (`src/libs/kt-engine/tests/wand_follow.rs`)
 
 #### Scenario: A wand on an event under a time-stretch effect follows in its source's frames
 - **WHEN** the disc's event carries Slowed with its rate at −1 (the event plays backwards) and a wand seeded at frame 30; separately, the same with the effect's frame row on "blend"

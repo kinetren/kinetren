@@ -1,6 +1,6 @@
 # Tasks: wand-follow
 
-> Go 2026-12-08 (orchestrator), base orch `af0b536f`. Tests t4620–t4629 and t4635 (features-slow's block t4620–t4639). The matcher is
+> Go 2026-12-08 (orchestrator), base orch `af0b536f`. Tests t4620–t4629, t4635, t4636 (features-slow's block t4620–t4639). The matcher is
 > `point-tracker` D3's and is built here, in kt-fx `track.rs` (S1); point-tracker calls it.
 > Stages, each a commit and its review: S1 (1.1), S2 (2.1), S3 (2.2–2.3, an event), S3b (2.4, a composition and a
 > time-stretch effect — a track stays static, D8.2), S4 (3.x).
@@ -29,16 +29,22 @@
   pass cannot open → `unfollowed` with a reason. (c) kt-engine, the time-stretch event: one mapping for three asks
   (`clip_frame_keys`), the warp's span as the material window, the tick floored to the grid; `Unfollowed::TimeWarp`
   goes; the `TimeWarp` declaration's doc says the rule (D9.3). (d) the readers: the four editors and the overlay in
-  D4's list (done in the design, D9.5). **Red first:** t4627 and t4628 are red on the code before by construction
-  (both owners are `unfollowed` today) — shown so, then green. t4627 (`src/libs/kt-engine/tests/wand_follow.rs`: the
-  instance — three frames within one analysis pixel, one readback a pass frame, under the composition's key; needs a
-  device: skips with its reason, red under `KT_REQUIRE_GPU=1`), t4628 (the time-stretched event: the same three
-  frames, no composite and no readback, under the file's key, shared with an unwarped event, alive after a restart;
-  the blend case; runs wherever a decoder does), t4629 rewritten (unfollowed only without an executor; a track's wand
-  reads nothing), t4635 (the key: inside re-lays, beside does not, two instances read one path, equal after a load);
+  D4's list (done in the design, D9.5). (e) an inner span's place in the pass: keyed and laid on its
+  composition's grid, ordered by the root ticks of the instance nearest the playhead; an export lays the missing
+  spans of each composition whose instance the range touches (D9.1). (f) i18n ×5: `follow_off_composition` changes
+  its words, `follow_off_warp` goes, `follow_off_executor` is new (D9.7); t125, t100, t128, t171. **Red first:**
+  t4627, t4628 and t4636 are red on the code before by construction (both owners are `unfollowed` today, and the
+  sub-plan gets no paths) — shown so, then green. t4627 (`src/libs/kt-engine/tests/wand_follow.rs`: the instance —
+  three frames within one analysis pixel, one readback a pass frame, under the composition's key; one case: the
+  instance under Slowed reads the same path; needs a device: skips with its reason, red under `KT_REQUIRE_GPU=1`),
+  t4628 (the time-stretched event: the same three frames, no composite and no readback, under the file's key, shared
+  with an unwarped event, alive after a restart; the blend case; runs wherever a decoder does), t4636 (an event's
+  wand inside a composition: the instance's three frames within one analysis pixel, no composite and no readback,
+  the file's key — the review's F1), t4629 rewritten (unfollowed only without an executor; a track's wand reads
+  nothing), t4635 (the key: inside re-lays, beside does not, two instances read one path, equal after a load);
   kt-app t4625's composition case flips (the switch on, the progress and "Lost at" as for a file). Measured on the
-  heavy showcase: the pass's time a frame for an instance's wand beside a file's, the composites it adds (D9.4's
-  number)
+  heavy showcase: the pass's time a frame for an instance's wand beside a file's, the composites it adds, and the
+  builds the second renderer adds (D9.4's numbers)
 
 ## 3. Interface and close
 - [x] 3.0 the opener: kt-app sets the player's `wand_follow::Config` (its sources' factory, the project's cache folder)

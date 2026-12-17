@@ -37,7 +37,11 @@ On `kept`:
   when one was already loaded (the loaded set stays for the process; the next start finds the folder). A rescan
   by the program would replace the line with "FFmpeg 9 loaded from …" in the same frame, and the person would
   never learn that the folder they have was not their download. The price is one press, in a race;
-- the mirrors tried are cleared: "Tried:" is the list of a failure.
+- the mirrors tried are cleared: "Tried:" is the list of a failure;
+- **the judge of the folder that appeared is Rescan** (the review's B2). The program looks in nothing by itself: the
+  person's press runs the search, which judges that folder as any other — a whole download of the pin is loaded; a
+  folder of the pin's name that is not a whole download is the loader's answer after the press (under "Not used:",
+  with its reason), as any other folder is.
 
 ## D3. The words — one key, `ffmpeg.kept`, in the five catalogues
 
@@ -74,13 +78,21 @@ The line says both things the review asked for (D4): which folder is kept and us
   whole and renamed the fresh copy into its place, so the next start took the fresh copy.
 - **The window says both** (rule 16): the kept line names the folder that is kept and used, says that this download is
   not, and names what to do (D3).
+- **Row 1250 — the second member of the class in this file** (the review's B1). The owner lock of found-defects 1044
+  is reusable here. There a folder a process may hold carries a lock its owner holds for the folder's life, and a
+  taker (`sweep_untitled`) takes the folder only when the lock is free. For a download: an attempt holds a lock from
+  its first byte to its end — one lock file beside its archive and its partial folder, locked by the attempt's
+  process — and `remove_stale` takes another attempt's leftovers only when that lock is free. A live download that
+  stands still keeps its files, whatever its age; a killed one's are taken at the next download, lock file and all.
+  One fix for both members of the class. It stays row 1250's and is not this change's blocker: whether it rides in
+  this change as a task or in its own is the orchestrator's word — this design holds it as ready, not as built.
 
 ## Class walk — "the program removes what another copy of the program may hold"
 
 | Place | Today | Here |
 |---|---|---|
 | `download_and_install`, the rename step | removes `<root>/<version>` whole | keeps it; the outcome is `kept` (D1) |
-| `remove_stale` | removes `.download-<pid>.7z` and `.partial-<pid>` of another pid untouched for ten minutes, on the rule "a live download writes continuously": a download that waits on the network for longer than that writes nothing — on Linux its files go and it fails at its end, on Windows the removal is refused in silence | not changed; found-defects 1250 (open): a fix asks the system whether that pid still runs, or each download holds an owner lock as the untitled cache folder does |
+| `remove_stale` | removes `.download-<pid>.7z` and `.partial-<pid>` of another pid untouched for ten minutes, on the rule "a live download writes continuously": a download that waits on the network for longer than that writes nothing — on Linux its files go and it fails at its end, on Windows the removal is refused in silence | not changed here; found-defects 1250 (open): the owner lock of 1044 is reusable — an attempt holds a lock, and `remove_stale` takes a leftover only when that lock is free (D4) |
 | the earlier pin's folder (`8.1.2\`) | never removed or replaced (the requirement); "delete the folder to remove it" is the person's act, said before the click | unchanged |
 | this attempt's own archive and partial folder | removed by the process itself after its fetch and its extraction ended, their writers dropped | unchanged; `kept` removes the partial the same way |
 | kt-ffmpeg | removes no folder; its decode marks are temporary files of this process, removed after use | unchanged |
