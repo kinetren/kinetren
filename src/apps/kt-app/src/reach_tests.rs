@@ -6344,6 +6344,129 @@ fn t952_ffmpeg_window_after_success_and_failure() {
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
+/// The t848 archive with one DLL of 6 KB that does not compress: at the slow server's 64 bytes every 20 ms it
+/// downloads for about two seconds, long enough for a test to act meanwhile (t4802).
+fn long_archive(path: &std::path::Path) -> Vec<u8> {
+    let mut noise = vec![0u8; 6 * 1024];
+    let mut x = 0x9e37_79b9_7f4a_7c15u64;
+    for b in noise.iter_mut() {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        *b = x as u8;
+    }
+    let mut w = sevenz_rust2::ArchiveWriter::create(path).unwrap();
+    for (name, data) in [
+        ("ffmpeg-9.0.2-full_build-shared/bin/avcodec-63.dll", &noise[..]),
+        ("ffmpeg-9.0.2-full_build-shared/LICENSE", &b"GPLv3"[..]),
+    ] {
+        w.push_archive_entry(sevenz_rust2::ArchiveEntry::new_file(name), Some(data)).unwrap();
+    }
+    w.finish().unwrap();
+    std::fs::read(path).unwrap()
+}
+
+/// t4802 (ffmpeg-download-keep-first, found-defects 1047): a folder of the pin's name that appears in the
+/// download root while the download runs stays whole — this attempt is not installed over it and leaves no
+/// trace — and the window says what is kept and what to do, in the error style, with nothing shown as
+/// installed, no **Download** and no rescan of its own. Red on the code before, on any system: the folder was
+/// removed where no process held it, and the window showed it as installed.
+#[test]
+fn t4802_a_folder_that_appeared_meanwhile_is_kept_and_the_window_says_so() {
+    use crate::ffmpeg_setup::tests::{entries, serve, sha};
+    use crate::ffmpeg_setup::{DownloadSource, PINNED_VERSION, Phase, download_and_install};
+    use crate::i18n::{k, tr};
+    use egui_kittest::kittest::Queryable;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let tmp = std::env::temp_dir().join(format!("kt-t4802a-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let bytes = long_archive(&tmp.join("a.7z"));
+    let src = DownloadSource {
+        urls: vec![serve(bytes.clone(), 0, true)],
+        sha256: sha(&bytes),
+        version: PINNED_VERSION.into(),
+        size: Some(bytes.len() as u64),
+        archive: "ffmpeg-mini.7z".into(),
+    };
+    let theirs = b"put there by another copy of the program";
+
+    // 1. the download itself: the answer is "kept"; the folder and its file are whole; the DLLs this attempt
+    //    fetched are neither kept nor used; nothing of the attempt is left in the root
+    let root = tmp.join("one");
+    let dest = root.join(PINNED_VERSION);
+    let made = AtomicBool::new(false);
+    let err = download_and_install(&src, &root, &|| false, &|s| {
+        if s.phase == Phase::Receiving && s.done > 0 && !made.swap(true, Ordering::SeqCst) {
+            std::fs::create_dir_all(dest.join("sub")).unwrap();
+            std::fs::write(dest.join("theirs.txt"), theirs).unwrap();
+        }
+    })
+    .expect_err("a download over the folder that appeared meanwhile installs nothing");
+    assert_eq!(err, "kept", "the download's answer (the sentinel, as \"cancelled\" is)");
+    assert!(made.load(Ordering::SeqCst), "the folder never appeared: the server was not slow enough");
+    assert_eq!(std::fs::read(dest.join("theirs.txt")).unwrap(), theirs);
+    assert_eq!(entries(&dest), ["sub".to_string(), "theirs.txt".to_string()], "this attempt's DLLs went into the folder that appeared");
+    assert_eq!(entries(&root), [PINNED_VERSION.to_string()], "a trace of the attempt is left");
+
+    // 2. the window: View → FFmpeg… → Download, and the folder appears while the bar moves
+    let (mut h, dir) = ffmpeg_window("t4802", src.urls.clone(), src.sha256.clone(), src.size);
+    let download = crate::tf!(k::ffmpeg::DOWNLOAD, PINNED_VERSION);
+    h.get_by_label(&download).click();
+    // the frame of the click starts the job (kittest's click queues its events for the next frame)
+    h.step();
+    assert!(h.state().ffmpeg_ui.job.is_some(), "Download did not start a job");
+    let (root, dest) = (dir.join("ffmpeg"), dir.join("ffmpeg").join(PINNED_VERSION));
+    let mut made_at = None;
+    let deadline = kt_time::test_deadline();
+    while h.state().ffmpeg_ui.job.is_some() {
+        assert!(std::time::Instant::now() < deadline, "the download did not end");
+        h.step();
+        if made_at.is_none()
+            && h.state().ffmpeg_ui.last.as_ref().is_some_and(|p| p.phase == Phase::Receiving && p.done > 0)
+        {
+            std::fs::create_dir_all(&dest).unwrap();
+            std::fs::write(dest.join("theirs.txt"), theirs).unwrap();
+            made_at = Some(h.state().ffmpeg_ui.last.as_ref().map_or(0, |p| p.done));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    h.step();
+    h.step();
+    assert!(
+        made_at.is_some(),
+        "the job ended before a byte of it was seen: the server was not slow enough ({:?}, {:?})",
+        h.state().ffmpeg_ui.message,
+        h.state().ffmpeg_ui.installed
+    );
+    assert_eq!(std::fs::read(dest.join("theirs.txt")).unwrap(), theirs, "the folder that appeared was not kept");
+    assert_eq!(entries(&dest), ["theirs.txt".to_string()], "this download's DLLs were unpacked into it");
+    assert_eq!(entries(&root), [PINNED_VERSION.to_string()], "a trace of the attempt is left");
+    // nothing is installed and the program rescanned nothing: the message is still the kept line, in the error
+    // style (`true`), and nothing of the success block is drawn
+    let kept = crate::tf!(k::ffmpeg::KEPT, PINNED_VERSION);
+    assert!(kept.contains(PINNED_VERSION) && kept.contains(tr(k::ffmpeg::RESCAN)), "{kept}");
+    assert_eq!(h.state().ffmpeg_ui.installed, None);
+    assert_eq!(h.state().ffmpeg_ui.message, Some((true, kept.clone())));
+    assert_eq!(h.state().ffmpeg_ui.last, None, "the mirrors tried are not the reason: the list goes");
+    let shown = crate::layout_tests::shown_texts(&h);
+    assert!(shown.contains(&kept), "the kept line is not shown:\n{shown:?}");
+    for not in [k::ffmpeg::INSTALLED_INTO, k::ffmpeg::SHA_MATCHES] {
+        let head = crate::tf!(not, "").trim_end().to_string();
+        assert!(!shown.iter().any(|t| t.starts_with(&head)), "shown as installed: {shown:?}");
+    }
+    // Download is gone, as after any download; Rescan and Open folder stay
+    assert!(h.query_by_label(&download).is_none(), "Download is offered over the pin's folder");
+    assert!(h.query_by_label(tr(k::ffmpeg::RESCAN)).is_some(), "no Rescan");
+    h.get_by_label(tr(k::ffmpeg::OPEN_FOLDER)).click();
+    h.step();
+    h.step();
+    let want = folder_without_install(&root);
+    assert_eq!(h.state().ffmpeg_ui.test_open.as_deref(), Some(&[want][..]), "Open folder with nothing installed");
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
 /// The window layer ids on screen (render-window-v1-parity t956/t958): a test takes them once on a
 /// bare harness and asks `unregistered_windows` for what its scene added.
 pub(crate) fn middle_layers(h: &egui_kittest::Harness<'_, crate::app::KtApp>) -> std::collections::HashSet<egui::Id> {

@@ -7,7 +7,7 @@ PINNED build is downloaded: `ffmpeg-9.0.2-full_build-shared.7z` from
 the program's sources; the "latest release" link (`ffmpeg-release-full-shared.7z`) MUST NOT
 be used. From the archive SHALL be extracted only `bin/*.dll` and the license file, into
 `%LOCALAPPDATA%\kinetren\ffmpeg\9.0.2\`. The directory MUST appear only whole: the unpacking
-goes into a temporary directory, which is renamed to the final one. The final name's folder MUST NOT be removed or replaced by the program: one that is there when the unpacking ends — it appeared after the window looked, from another copy's download or put there — stays whole, the temporary directory goes, nothing is installed, and the window names the folder and what to do (capability `ui-reach`). The download SHALL start
+goes into a temporary directory, which is renamed to the final one. The final name's folder MUST NOT be removed or replaced by the program: one that is there when the unpacking ends — it appeared after the window looked, from another copy's download or put there — stays whole, the temporary directory goes, nothing is installed, and the window names the folder and what to do (capability `ui-reach`). A download's temporary files MUST be held by an owner lock from its first byte until the download ends: the program of another copy leaves the files of a download that is alive, however long it stands still, and takes the leftovers of a download that was killed only when that lock is free. The download SHALL start
 only by the user's press, after the source and the license (GPLv3, gyan.dev build) are shown,
 and runs as a background task with progress and cancellation. Cancellation, a break or a hash mismatch MUST
 leave the download directory without traces. After a successful installation the loader rescans the
@@ -39,3 +39,8 @@ under its license.
 - **WHEN** the folder `<root>/9.0.2/` with a file of its own appears in the download root while the download of the same version runs, and the download ends
 - **THEN** that folder is still there with its file; the download root holds no temporary folder and no trace of the attempt; the download answers "kept", not "installed"; and it is so on every system, whether or not a process holds a file of that folder (Windows refuses such a removal, Linux would not)
 - **TEST** t4802 (`src/apps/kt-app/src/reach_tests.rs`)
+
+#### Scenario: A download that stands still keeps its files
+- **WHEN** two copies of the program download FFmpeg at once and one copy's download stands still for more than ten minutes; then that copy is killed, and a download begins afterwards; then a download of another copy begins a moment before a sweep
+- **THEN** while the first copy lives, its archive, its partial folder and its lock file stay, whatever their age; after it is gone the three go together at the next download's sweep; an attempt that began a moment ago loses nothing; this process's own files are never taken; what an earlier Kinetren left, without a lock file, goes by its own age
+- **TEST** t4803 (`src/apps/kt-app/src/ffmpeg_setup.rs`)

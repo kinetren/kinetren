@@ -84,15 +84,44 @@ The line says both things the review asked for (D4): which folder is kept and us
   its first byte to its end — one lock file beside its archive and its partial folder, locked by the attempt's
   process — and `remove_stale` takes another attempt's leftovers only when that lock is free. A live download that
   stands still keeps its files, whatever its age; a killed one's are taken at the next download, lock file and all.
-  One fix for both members of the class. It stays row 1250's and is not this change's blocker: whether it rides in
-  this change as a task or in its own is the orchestrator's word — this design holds it as ready, not as built.
+  One fix for both members of the class. The orchestrator's word of 2026-12-17: one change, one class — it rides
+  here (D5).
+
+## D5. A download holds its files by an owner lock (found-defects 1250)
+
+- **The lock file.** `.download-<pid>.lock` beside the attempt's archive (`.download-<pid>.7z`) and its partial folder
+  (`.partial-<pid>`). `download_and_install` makes it and takes its lock (`attempt_lock`: opened, `try_lock`) after
+  `remove_stale` ran and BEFORE the first byte, and holds it until the attempt ended — its archive gone, its partial
+  folder gone. Then the handle goes, then the file does: Windows removes no file this process holds a handle of, and a
+  sweep that finds the lock free finds nothing left to take.
+- **The sweep goes by attempt** (`attempt_of`: the archive, the lock or the partial folder of `<pid>`). Another pid's
+  three entries go together when both hold: (a) its lock is free — `lock_free` opens the lock file and tries the lock,
+  letting its own go at once; a lock file that cannot be opened is not known to be free and counts as held; no lock
+  file (an earlier Kinetren's leftover) counts as free; (b) its lock file was untouched for `STALE_AFTER` — the entry's
+  own time where there is none. The age stays, with another job: it guards a download that just began (its lock file is
+  made a moment before its first byte, so it is fresh). The lock guards one that stands still, however old: before, a
+  download that waited on a network for ten minutes lost its files to another copy's download, and failed at its end on
+  Linux or lost them silently on Windows.
+- **A file system that gives no lock** (`attempt_lock` answers `None`): the download goes on, and the age rule alone
+  stands over its files, as before.
+- **What a person meets.** A copy whose download waits on a slow mirror for an hour finds its files there when the
+  network returns. No word of the interface changes.
+- **The test**, t4803 (`src/apps/kt-app/src/ffmpeg_setup.rs`). The other copy is the test itself in a child process
+  (the test binary with `--exact` and an environment variable, as `alone.rs` runs a test in a process of its own): it
+  holds the lock, says so, and stands until its parent's pipe closes. (1) the lock held, the files half an hour old: all
+  three stay; (2) the copy gone: all three go together; (3) an attempt that began a moment ago: nothing goes; (4) this
+  process's own files: never; (5) an earlier Kinetren's leftover, without a lock file: its own age decides, as before.
+  Red on the code before at (1): the held attempt's archive went at the first sweep.
+- **What only wine shows.** Windows' lock is the handle's (`LockFileEx`): the sweep's probe is refused by the child's
+  handle and takes nothing; and the lock file is removed only after every handle of it closed — the sweep's own probe
+  included.
 
 ## Class walk — "the program removes what another copy of the program may hold"
 
 | Place | Today | Here |
 |---|---|---|
 | `download_and_install`, the rename step | removes `<root>/<version>` whole | keeps it; the outcome is `kept` (D1) |
-| `remove_stale` | removes `.download-<pid>.7z` and `.partial-<pid>` of another pid untouched for ten minutes, on the rule "a live download writes continuously": a download that waits on the network for longer than that writes nothing — on Linux its files go and it fails at its end, on Windows the removal is refused in silence | not changed here; found-defects 1250 (open): the owner lock of 1044 is reusable — an attempt holds a lock, and `remove_stale` takes a leftover only when that lock is free (D4) |
+| `remove_stale` | removes `.download-<pid>.7z` and `.partial-<pid>` of another pid untouched for ten minutes, on the rule "a live download writes continuously": a download that waits on the network for longer than that writes nothing — on Linux its files go and it fails at its end, on Windows the removal is refused in silence | found-defects 1250, fixed here: an attempt holds an owner lock from its first byte to its end, and the sweep takes another attempt's leftovers only when that lock is free (D5; t4803) |
 | the earlier pin's folder (`8.1.2\`) | never removed or replaced (the requirement); "delete the folder to remove it" is the person's act, said before the click | unchanged |
 | this attempt's own archive and partial folder | removed by the process itself after its fetch and its extraction ended, their writers dropped | unchanged; `kept` removes the partial the same way |
 | kt-ffmpeg | removes no folder; its decode marks are temporary files of this process, removed after use | unchanged |
@@ -101,6 +130,8 @@ The line says both things the review asked for (D4): which folder is kept and us
 
 ## Rejected
 
+- **Ask the system whether the attempt's pid still runs** (found-defects 1250's first way). Pids are reused: a new
+  process with a killed download's number would be taken for the download. A lock asks the holder itself.
 - **Take the old folder at the exit of the process.** A library this process loaded is mapped until the process
   ends, and another copy may hold the folder: there is no moment at the exit when the files are free.
 - **A taker at the next start, as `sweep_untitled` does it.** Right for a folder that must go, wrong for the
@@ -111,7 +142,7 @@ The line says both things the review asked for (D4): which folder is kept and us
 
 ## Not verified
 
-- Nothing is built: the change was written in a window without builds (2026-12-17). The red of t4802 on the old
-  code is the apply phase's.
+- Nothing is built: the change was written in a window without builds (2026-12-17). The reds of t4802 and t4803
+  on the old code are the apply phase's.
 - The refusal of the removal on Windows was never run: row 1047 is by reading. The wine job will run t4802,
   whose red needs no refusal (the old code removes the folder wherever it can).

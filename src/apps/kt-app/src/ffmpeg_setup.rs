@@ -203,9 +203,16 @@ pub struct Installed {
     pub archive: String,
 }
 
+/// The answer of a download whose folder of the final name was there when the unpacking ended (found-defects
+/// 1047): that folder is kept and this attempt is not installed — a sentinel in the error's place, as `"cancelled"`.
+pub const KEPT: &str = "kept";
+
 /// Download, verify and install into `root/<version>`; the folder appears only whole.
 /// Cancellation (`cancel`), a broken connection and a hash mismatch leave `root` without
-/// traces of this attempt.
+/// traces of this attempt. A folder of the final name that is there when the unpacking ends is
+/// not touched: it appeared after the window looked (another copy's download, the fetch script,
+/// a person), it is the same pinned build, and a copy of the program may have its DLLs loaded —
+/// the answer is [`KEPT`] and this attempt leaves as a cancelled one (ffmpeg-download-keep-first, D1).
 pub fn download_and_install(
     src: &DownloadSource,
     root: &std::path::Path,
@@ -217,6 +224,10 @@ pub fn download_and_install(
     let pid = std::process::id();
     let archive = root.join(format!(".download-{pid}.7z"));
     let partial = root.join(format!(".partial-{pid}"));
+    let lock = root.join(format!(".download-{pid}.lock"));
+    // held from before the first byte (found-defects 1250): another copy's `remove_stale` leaves this
+    // attempt's files alone however long it stands still
+    let held = attempt_lock(&lock);
     let result = (|| {
         let mut p = fetch_verified(src, &archive, cancel, step)?;
         p.phase = Phase::Unpacking;
@@ -227,8 +238,9 @@ pub fn download_and_install(
             step(p.clone());
         })?;
         let dest = root.join(&src.version);
-        if dest.exists() {
-            std::fs::remove_dir_all(&dest).map_err(|e| format!("{}: {e}", dest.display()))?;
+        // the final name's folder is never removed or replaced (media-index): one that is there now stays whole
+        if std::fs::symlink_metadata(&dest).is_ok() {
+            return Err(KEPT.into());
         }
         std::fs::rename(&partial, &dest).map_err(|e| format!("{}: {e}", dest.display()))?;
         Ok(Installed { folder: dest, sha256: src.sha256.to_ascii_lowercase(), archive: src.archive.clone() })
@@ -237,7 +249,25 @@ pub fn download_and_install(
     if result.is_err() {
         let _ = std::fs::remove_dir_all(&partial);
     }
+    // the lock goes after the attempt's files went, and before its own file does: a sweeper that finds it
+    // free finds nothing to take, and Windows removes no file this process holds a handle of
+    drop(held);
+    let _ = std::fs::remove_file(&lock);
     result
+}
+
+/// The attempt's owner lock (found-defects 1250): the file is made and locked before the attempt's first
+/// byte, and stays locked until the attempt ended. `None` when the file system gives no lock: the download
+/// goes on, and the age rule of [`remove_stale`] alone stands over its files.
+fn attempt_lock(path: &std::path::Path) -> Option<std::fs::File> {
+    std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(path)
+        .ok()
+        .filter(|f| f.try_lock().is_ok())
 }
 
 /// Stream the archive to `out`, hashing as the bytes arrive; the first URL that delivers a
@@ -402,28 +432,72 @@ fn extract_dlls(
     Ok(())
 }
 
-/// Remove `.download-*` / `.partial-*` entries of OTHER processes untouched for a while:
-/// leftovers of a killed download. A live download writes continuously, so its entries are
-/// never that old.
+/// What a temporary entry of the download root belongs to: the archive, the owner lock or the partial folder
+/// of attempt `<pid>` (the process that made it). Anything else in the root is not an attempt's.
+fn attempt_of(name: &str) -> Option<(&'static str, &str)> {
+    const KINDS: [(&str, &str, &str); 3] = [
+        (".download-", ".7z", "archive"),
+        (".download-", ".lock", "lock"),
+        (".partial-", "", "partial"),
+    ];
+    KINDS.iter().find_map(|(head, tail, kind)| {
+        Some((*kind, name.strip_prefix(head)?.strip_suffix(tail)?))
+    })
+}
+
+/// Remove what a KILLED download left: the archive, the partial folder and the owner lock of another
+/// process's attempt, when that attempt is over — its owner lock is free (found-defects 1250: a download
+/// that stands still, on a slow mirror, holds its lock and keeps its files whatever their age) — and its
+/// lock file (made before its first byte; an entry's own time when there is none, from an earlier Kinetren)
+/// was untouched for a while. A live download writes its lock never; a fresh one is still starting. An attempt is
+/// judged once, before anything of it goes: its lock file is the witness of its age, and it may be the first entry
+/// of the attempt the sweep meets.
 fn remove_stale(root: &std::path::Path) {
     let me = std::process::id().to_string();
     let Ok(rd) = std::fs::read_dir(root) else { return };
-    for e in rd.flatten() {
-        let name = e.file_name().to_string_lossy().into_owned();
-        let Some(rest) = name.strip_prefix(".download-").or_else(|| name.strip_prefix(".partial-")) else {
-            continue;
-        };
-        let pid = rest.trim_end_matches(".7z");
-        let old = e
-            .metadata()
+    let untouched = |p: &std::path::Path| {
+        std::fs::symlink_metadata(p)
             .and_then(|m| m.modified())
             .ok()
             .and_then(|t| t.elapsed().ok())
-            .is_some_and(|age| age > STALE_AFTER);
-        if pid != me && old {
-            let p = e.path();
+            .is_some_and(|age| age > STALE_AFTER)
+    };
+    let mut entries = Vec::new();
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if let Some((_kind, pid)) = attempt_of(&name)
+            && pid != me
+        {
+            entries.push((pid.to_string(), e.path()));
+        }
+    }
+    // per attempt with a lock file: (old, its lock free)
+    let mut judged: std::collections::HashMap<String, (bool, bool)> = std::collections::HashMap::new();
+    for (pid, p) in entries {
+        let lock = root.join(format!(".download-{pid}.lock"));
+        let (aged, free) = match judged.get(&pid) {
+            Some(v) => *v,
+            None if std::fs::symlink_metadata(&lock).is_ok() => {
+                let v = (untouched(&lock), lock_free(&lock));
+                judged.insert(pid, v);
+                v
+            }
+            // no lock file: a leftover of an earlier Kinetren, by its own age
+            None => (untouched(&p), true),
+        };
+        if aged && free {
             let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
         }
+    }
+}
+
+/// Is the owner lock of another attempt free — held by no process? A file that cannot be opened is not known
+/// to be free and counts as held. The lock taken here to learn it is let go at once.
+fn lock_free(lock: &std::path::Path) -> bool {
+    match std::fs::symlink_metadata(lock) {
+        // a leftover of an earlier Kinetren made no lock file
+        Err(_) => true,
+        Ok(_) => std::fs::OpenOptions::new().read(true).write(true).open(lock).is_ok_and(|f| f.try_lock().is_ok()),
     }
 }
 
@@ -678,6 +752,14 @@ impl FfmpegUi {
                 Ok(inst) => {
                     self.installed = Some(inst);
                     self.rescan_wanted = true;
+                }
+                // the folder of the pin's name appeared meanwhile and is kept (found-defects 1047; design D2):
+                // nothing is installed, so nothing is shown as installed and the program rescans nothing —
+                // the person reads, then presses Rescan. The mirrors tried were not the reason: the list goes
+                Err(e) if e == KEPT => {
+                    self.forget_facts();
+                    self.last = None;
+                    self.message = Some((true, crate::tf!(k::ffmpeg::KEPT, &self.source.version)));
                 }
                 Err(e) if e == "cancelled" => self.message = None,
                 Err(e) => self.message = Some((true, crate::tf!(k::ffmpeg::FAILED, e))),
@@ -1309,6 +1391,137 @@ pub(crate) mod tests {
         .expect_err("cancelled while unpacking");
         assert_eq!(err, "cancelled");
         assert!(entries(&root).is_empty(), "nothing left: {:?}", entries(&root));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The child of t4803 is this test again, with `KT_T4803_HOLDER`: it holds the lock file it is named and says
+    /// so, then stands until its parent's pipe closes — the parent's end is the life of that download.
+    const HOLDER: &str = "KT_T4803_HOLDER";
+    const HOLDER_LOCK: &str = "KT_T4803_HOLDER_LOCK";
+
+    fn hold_the_lock() {
+        let path = std::env::var_os(HOLDER_LOCK).expect("the lock file's path");
+        let f = std::fs::OpenOptions::new().read(true).write(true).open(path).expect("the lock file");
+        f.try_lock().expect("the lock is free: the parent took it");
+        println!("locked");
+        let mut all = Vec::new();
+        let _ = std::io::Read::read_to_end(&mut std::io::stdin(), &mut all);
+    }
+
+    /// t4803 (ffmpeg-download-keep-first, found-defects 1250 — the owner lock of 1044 reused for a download):
+    /// another copy's download that still lives keeps its files whatever their age; a killed one's are taken with
+    /// its lock file; a just-started one's stay; this process's own are never taken; what an earlier Kinetren left,
+    /// without a lock file, goes by its own age as before. The other copy is this test in a child process. Red on the
+    /// code before: the held attempt's archive went at the first sweep.
+    #[test]
+    fn t4803_a_live_download_keeps_its_files_whatever_their_age() {
+        if std::env::var_os(HOLDER).is_some() {
+            hold_the_lock();
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("kt-t4803-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let root = dir.join("ffmpeg");
+        std::fs::create_dir_all(&root).unwrap();
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3 * STALE_AFTER.as_secs());
+        let aged = |p: &std::path::Path| {
+            std::fs::File::options().write(true).open(p).unwrap().set_modified(old).unwrap();
+        };
+        // the other copy's attempt: three files, untouched for half an hour
+        let other = (std::process::id() + 1_000_000).to_string();
+        let (archive, partial, lock) = (
+            root.join(format!(".download-{other}.7z")),
+            root.join(format!(".partial-{other}")),
+            root.join(format!(".download-{other}.lock")),
+        );
+        std::fs::write(&archive, b"half an archive").unwrap();
+        std::fs::create_dir_all(&partial).unwrap();
+        std::fs::write(partial.join("avcodec-63.dll"), b"half").unwrap();
+        std::fs::write(&lock, b"").unwrap();
+        aged(&archive);
+        aged(&lock);
+
+        // 1. the copy still downloads (it has stood still for half an hour): its lock is held, its files stay
+        let name = {
+            fn here() {}
+            let full = std::any::type_name_of_val(&here);
+            full.split_once("::").map_or(full, |(_, n)| n).trim_end_matches("::here").to_string()
+        };
+        let log = dir.join("holder.log");
+        let said = std::fs::File::create(&log).unwrap();
+        let mut child = std::process::Command::new(std::env::current_exe().expect("the test binary"))
+            .args(["--exact", &name, "--nocapture"])
+            .env(HOLDER, "1")
+            .env(HOLDER_LOCK, &lock)
+            .stdin(std::process::Stdio::piped())
+            .stdout(said.try_clone().expect("the child's log"))
+            .stderr(said)
+            .spawn()
+            .expect("the second copy runs");
+        let deadline = kt_time::test_deadline();
+        while !std::fs::read_to_string(&log).is_ok_and(|t| t.contains("locked")) {
+            assert!(
+                child.try_wait().expect("the second copy").is_none(),
+                "the second copy ended before it held the lock: {}",
+                std::fs::read_to_string(&log).unwrap_or_default()
+            );
+            assert!(std::time::Instant::now() < deadline, "the second copy never said it holds the lock");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        remove_stale(&root);
+        let left = entries(&root);
+        assert!(
+            [&archive, &partial, &lock].iter().all(|p| p.exists()),
+            "a live download's files were taken while its lock was held: {left:?}"
+        );
+
+        // 2. the copy is gone: its lock is free, its three files go together
+        drop(child.stdin.take());
+        loop {
+            match child.try_wait().expect("the second copy") {
+                Some(status) => {
+                    assert!(status.success(), "the second copy: {status}");
+                    break;
+                }
+                None => {
+                    assert!(std::time::Instant::now() < deadline, "the second copy did not end");
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+            }
+        }
+        remove_stale(&root);
+        assert!(entries(&root).is_empty(), "a killed download's files stayed: {:?}", entries(&root));
+
+        // 3. a copy whose attempt began a moment ago (its lock file is fresh: it was made before the first
+        //    byte, and nothing of a live download touches it): nothing of it goes, lock free or not
+        std::fs::write(&archive, b"").unwrap();
+        std::fs::create_dir_all(&partial).unwrap();
+        std::fs::write(&lock, b"").unwrap();
+        remove_stale(&root);
+        assert_eq!(entries(&root).len(), 3, "a download that just began lost its files: {:?}", entries(&root));
+
+        // 4. this process's own files are never another's to take, old or not
+        let me = std::process::id().to_string();
+        let mine = [
+            root.join(format!(".download-{me}.7z")),
+            root.join(format!(".partial-{me}")),
+            root.join(format!(".download-{me}.lock")),
+        ];
+        std::fs::write(&mine[0], b"").unwrap();
+        std::fs::create_dir_all(&mine[1]).unwrap();
+        std::fs::write(&mine[2], b"").unwrap();
+        aged(&mine[0]);
+        aged(&mine[2]);
+        remove_stale(&root);
+        assert!(mine.iter().all(|p| p.exists()), "this process's own files were taken: {:?}", entries(&root));
+
+        // 5. what an earlier Kinetren left has no lock file: its own age decides, as before
+        let (earlier, recent) = (root.join(".download-111111.7z"), root.join(".download-222222.7z"));
+        std::fs::write(&earlier, b"").unwrap();
+        std::fs::write(&recent, b"").unwrap();
+        aged(&earlier);
+        remove_stale(&root);
+        assert!(!earlier.exists() && recent.exists(), "a leftover without a lock file: {:?}", entries(&root));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -24,8 +24,10 @@ found-defects 1044 — a removal that meets a handle.
   then acts. One catalogue key, in the five catalogues.
 - **Specs:** `media-index`'s Download requirement gains the rule and its scenario; `ui-reach`'s "The FFmpeg
   window tells what the download does, how fast, and where it went" gains a third "after" with its scenario.
-- **Found by the class walk, recorded and not fixed here:** `remove_stale` takes the files of another copy's
-  download that stood still for ten minutes (found-defects 1250).
+- **Fixed here as the class's second member (found-defects 1250):** `remove_stale` took the files of another
+  copy's download that stood still for ten minutes. A download now holds an owner lock from its first byte to
+  its end — the lock of found-defects 1044, reused — and another copy's sweep takes a leftover only when that
+  lock is free.
 
 ## Capabilities
 
@@ -37,16 +39,20 @@ None.
 
 - `media-index`: the requirement "Downloading the pinned FFmpeg build from inside the program (Windows)" — the
   final name's folder is never removed or replaced by the program; a scenario of the folder that appeared
-  meanwhile (t4802).
+  meanwhile (t4802); a download's temporary files are held by an owner lock, and a scenario of the download
+  that stands still (t4803).
 - `ui-reach`: the requirement "The FFmpeg window tells what the download does, how fast, and where it went" —
   the window's line for a folder that appeared meanwhile, with its PATH (t4802).
 
 ## Impact
 
-- `src/apps/kt-app/src/ffmpeg_setup.rs`: `download_and_install` (the rename step), the window's `poll` (the
-  `kept` outcome). `remove_stale` is not changed (row 1250). kt-ffmpeg is not touched: the folder that appeared
-  is the pin's own folder, found by the search as any download is.
+- `src/apps/kt-app/src/ffmpeg_setup.rs`: `download_and_install` (the rename step; the attempt's owner lock),
+  `remove_stale` (by attempt, by the lock), the window's `poll` (the `kept` outcome); `disk_tests.rs` names the
+  two new functions among the download's job. kt-ffmpeg is not touched: the folder that appeared is the pin's
+  own folder, found by the search as any download is.
 - The catalogues: one key, `ffmpeg.kept`, in `src/apps/kt-app/i18n/{en,ru,es,zh-Hans,ar}.toml` (the words are
   in design D3; t125, t100, t128 and t171 hold them).
-- Tests: t4802 is new (`src/apps/kt-app/src/reach_tests.rs`); t848, t867, t949, t950–t953 stay as they are.
-- `docs/found-defects.md`: row 1047 (open → fixed at the apply), row 1250 (new, open); a line in What's new.
+- Tests: t4802 (`src/apps/kt-app/src/reach_tests.rs`) and t4803 (`src/apps/kt-app/src/ffmpeg_setup.rs`) are
+  new; t848, t867, t949, t950–t953 stay as they are.
+- `docs/found-defects.md`: rows 1047 and 1250 (open → fixed at the apply); row 1044's verdict names where its
+  lock is reused; a line in What's new.

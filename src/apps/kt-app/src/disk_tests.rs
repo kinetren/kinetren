@@ -60,6 +60,8 @@ const ELSEWHERE: &[(&str, &str, &str)] = &[
     ("ffmpeg_setup.rs", "fetch_verified", "the download's job"),
     ("ffmpeg_setup.rs", "extract_dlls", "the download's job"),
     ("ffmpeg_setup.rs", "remove_stale", "the download's job"),
+    ("ffmpeg_setup.rs", "lock_free", "the download's job (`remove_stale`)"),
+    ("ffmpeg_setup.rs", "attempt_lock", "the download's job"),
     ("ffmpeg_setup.rs", "facts_of", "asked on the disk lane"),
     ("ffmpeg_setup.rs", "read_choice", "asked on the disk lane (`search`)"),
     ("ffmpeg_setup.rs", "search", "asked on the disk lane"),
