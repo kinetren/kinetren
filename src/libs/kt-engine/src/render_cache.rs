@@ -189,8 +189,16 @@ impl Index {
     }
 }
 
-/// A request of the reader thread: the segment, its frame, its size, where to answer.
-type ReadAsk = (PathBuf, u32, u32, u32, u32, std::sync::mpsc::Sender<Option<Vec<u8>>>);
+/// A request of the reader thread.
+enum ReadAsk {
+    /// The segment, its frame, its size, where to answer.
+    Read { path: PathBuf, frame: u32, w: u32, h: u32, fps: u32, reply: std::sync::mpsc::Sender<Option<Vec<u8>>> },
+    /// Let the open reader of the video go first — on Windows an open handle keeps a file from being removed
+    /// (found-defects 1194) — then remove the two files when `manifest` is given, and answer `reply` when there is one.
+    /// A thread that removes the files itself right after waits for the answer ([`DiskStore::forget`]); a lookup only
+    /// forgets the index and hands the rest over, answering nobody ([`DiskStore::hand_over`], the review's F1).
+    Forget { video: PathBuf, manifest: Option<PathBuf>, reply: Option<std::sync::mpsc::Sender<()>> },
+}
 
 /// The disk tier's segments of one device class (D2): videos written by the host's [`SegmentCodec`]
 /// and their manifests, the frames of the project's cache folder.
@@ -400,18 +408,29 @@ impl DiskStore {
         format!("{}/{}.{}", self.rel, hex(id), self.codec.extension())
     }
 
-    /// Forget the segments the folder's cycle dropped.
+    /// Forget the segments the folder's cycle dropped, and hand the rest to the reader thread: the folder removed
+    /// their files without asking the store, and on Windows an open reader's handle refused it, so the thread lets the
+    /// reader go and finishes the removal (found-defects 1194). A lookup waits for nobody and touches no file: `sync`
+    /// runs on the displayed frame's thread (`may_hold`) and the interface's (`disk_moments`); the form that waits
+    /// before its own removal is `drop_segment`'s and `make_room`'s (the callers are walked in the change's design D5).
     fn sync(&self) {
         let dropped = self.folder.take_dropped(&self.rel);
         if dropped.is_empty() {
             return;
         }
-        let mut ix = self.ix.lock().unwrap();
-        for e in dropped {
-            let id = e.rsplit('/').next().and_then(|s| u64::from_str_radix(s, 16).ok());
-            if let Some(seg) = id.and_then(|id| ix.remove(id)) {
-                trace::ev(Ev::RenderCache).aux(rc::EVICT).a(seg.keys.len() as u64).b(seg.bytes).c(id.unwrap()).emit();
+        let mut rest = Vec::new();
+        {
+            let mut ix = self.ix.lock().unwrap();
+            for e in dropped {
+                let id = e.rsplit('/').next().and_then(|s| u64::from_str_radix(s, 16).ok());
+                if let Some(seg) = id.and_then(|id| ix.remove(id)) {
+                    trace::ev(Ev::RenderCache).aux(rc::EVICT).a(seg.keys.len() as u64).b(seg.bytes).c(id.unwrap()).emit();
+                    rest.push(id.unwrap());
+                }
             }
+        }
+        for id in rest {
+            self.hand_over(self.video(id), self.manifest_path(id));
         }
         self.gone.fetch_add(1, Ordering::Relaxed);
     }
@@ -424,8 +443,9 @@ impl DiskStore {
         self.dir.join(format!("{}.{MANIFEST}", hex(id)))
     }
 
-    /// Is the picture's plan in the store at all (made by these sources or by others)? The index alone:
-    /// no file is touched.
+    /// Is the picture's plan in the store at all (made by these sources or by others)? The index alone: no file is
+    /// touched. What the folder dropped since the last ask is forgotten here (`sync`), and the rest is the reader
+    /// thread's.
     fn indexed(&self, key: DiskKey) -> bool {
         self.sync();
         self.ix.lock().unwrap().keys.contains_key(&key.key)
@@ -483,7 +503,7 @@ impl DiskStore {
             (seg.w, seg.h, seg.fps)
         };
         let (tx, rx) = std::sync::mpsc::channel();
-        self.ask((self.video(id), frame, w, h, fps, tx))?;
+        self.ask(ReadAsk::Read { path: self.video(id), frame, w, h, fps, reply: tx })?;
         match rx.recv().ok().flatten() {
             Some(rgba) => {
                 self.folder.used(&self.entry(id));
@@ -521,9 +541,41 @@ impl DiskStore {
         r.tx.send(a).ok()
     }
 
+    /// The form that waits: the reader thread lets go of the video's reader and answers, and the caller removes the
+    /// files right after — on Windows an open handle keeps a file from being removed (found-defects 1194). Nothing to
+    /// wait for where no reader was ever made. Its callers remove the files themselves: `drop_segment`, `make_room`.
+    fn forget(&self, path: &Path) {
+        let mut g = self.reader.lock().unwrap();
+        let Some(r) = g.as_mut() else { return };
+        let (tx, rx) = std::sync::mpsc::channel();
+        r.asks.fetch_add(1, Ordering::SeqCst);
+        r.hand.hand("a read");
+        let sent = r.tx.send(ReadAsk::Forget { video: path.to_path_buf(), manifest: None, reply: Some(tx) }).is_ok();
+        drop(g);
+        if sent {
+            let _ = rx.recv();
+        }
+    }
+
+    /// The lookup's half (the review's F1): tell the reader thread to let the segment's reader go and to finish the
+    /// removal the folder began — and wait for nobody. Counted and handed over before the send, as every ask, so the
+    /// thread does not park on it. Nothing to hand over where no reader was ever made: no handle of ours could have
+    /// refused the folder's removal.
+    fn hand_over(&self, video: PathBuf, manifest: PathBuf) {
+        let tx = {
+            let g = self.reader.lock().unwrap();
+            let Some(r) = g.as_ref() else { return };
+            r.asks.fetch_add(1, Ordering::SeqCst);
+            r.hand.hand("a read");
+            r.tx.clone()
+        };
+        let _ = tx.send(ReadAsk::Forget { video, manifest: Some(manifest), reply: None });
+    }
+
     fn drop_segment(&self, id: u64) {
         let gone = self.ix.lock().unwrap().remove(id);
         if gone.is_some() {
+            self.forget(&self.video(id));
             let _ = std::fs::remove_file(self.manifest_path(id));
             let _ = std::fs::remove_file(self.video(id));
             self.folder.gone(&self.entry(id));
@@ -553,6 +605,8 @@ impl DiskStore {
             self.gone.fetch_add(1, Ordering::Relaxed);
         }
         for (id, b, n) in gone {
+            // the least recently used segment may still be one of the readers kept open
+            self.forget(&self.video(id));
             let _ = std::fs::remove_file(self.manifest_path(id));
             let _ = std::fs::remove_file(self.video(id));
             self.folder.gone(&self.entry(id));
@@ -684,9 +738,25 @@ fn read_loop(
     let mut open: Vec<(PathBuf, Box<dyn SegmentReader>)> = Vec::new();
     loop {
         me.park_unless(&asks);
-        let Ok((path, frame, w, h, fps, reply)) = rx.recv() else { break };
+        let Ok(ask) = rx.recv() else { break };
         me.working("a read");
         asks.fetch_sub(1, Ordering::SeqCst);
+        let (path, frame, w, h, fps, reply) = match ask {
+            ReadAsk::Read { path, frame, w, h, fps, reply } => (path, frame, w, h, fps, reply),
+            ReadAsk::Forget { video, manifest, reply } => {
+                open.retain(|(p, _)| *p != video);
+                // the folder dropped the segment and the reader's handle may have refused its removal: the one that let
+                // the handle go finishes it (found-defects 1194)
+                if let Some(manifest) = manifest {
+                    let _ = std::fs::remove_file(manifest);
+                    let _ = std::fs::remove_file(&video);
+                }
+                if let Some(reply) = reply {
+                    let _ = reply.send(());
+                }
+                continue;
+            }
+        };
         let i = match open.iter().position(|(p, _)| *p == path) {
             Some(i) => i,
             None => match codec.reader(&path, fps) {
@@ -722,8 +792,11 @@ fn read_loop(
                     c.pop_front();
                 }
                 c.push_back(at.elapsed().as_nanos() as u64);
+                open.push((p, rd));
             }
-            open.push((p, rd));
+            // a reader whose frame did not read back is not kept: its segment goes right after (`DiskStore::get`), and on
+            // Windows an open handle kept the file from being removed (found-defects 1194). It is dropped here, before the
+            // miss is answered
             ok
         };
         let _ = reply.send(got.then_some(out));
@@ -2373,6 +2446,229 @@ mod tests {
         }
         let n = open("x", None, Arc::new(NoEncoder));
         assert!(matches!(n.begin(w, h, 25), Err(PutError::NoEncoder(_))));
+    }
+
+    /// t3687's codec: writes raw segments, reads them through a reader that fails every frame and says in its `Drop`
+    /// that it is gone.
+    struct Failing(Arc<AtomicBool>);
+    impl SegmentCodec for Failing {
+        fn codec(&self) -> &str {
+            "raw"
+        }
+        fn writer(&self, path: &Path, w: u32, h: u32, fps: u32) -> Result<Box<dyn SegmentWriter>, String> {
+            RawSegments.writer(path, w, h, fps)
+        }
+        fn reader(&self, _: &Path, _: u32) -> Result<Box<dyn SegmentReader>, String> {
+            Ok(Box::new(Fail(self.0.clone())))
+        }
+    }
+    struct Fail(Arc<AtomicBool>);
+    impl SegmentReader for Fail {
+        fn frame(&mut self, _: u32, _: u32, _: u32, _: &mut Vec<u8>) -> Result<(), String> {
+            Err("a segment that does not read back".into())
+        }
+    }
+    impl Drop for Fail {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::SeqCst);
+        }
+    }
+
+    /// Test t3687 (found-defects 1194): a reader whose frame does not read back is dropped before the miss is answered.
+    /// Its segment goes right after (`DiskStore::get`), and on Windows an open handle kept the file from being removed —
+    /// under wine t2980 found the truncated segment still on disk.
+    #[test]
+    fn t3687_a_reader_that_failed_is_dropped_before_the_miss_is_answered() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = Folder::open(&dir.path().join("kinetren-cache")).unwrap();
+        let gone = Arc::new(AtomicBool::new(false));
+        let s = DiskStore::open(folder, "llvmpipe|vulkan", None, Arc::new(Failing(gone.clone()))).unwrap();
+        let (w, h) = (32, 16);
+        let key = DiskKey { key: 1, salt: 7 };
+        let mut b = s.begin(w, h, 25).unwrap();
+        b.push(key, &pic(1, w, h)).unwrap();
+        s.commit(b, true).unwrap();
+        let video = s.video(s.ix.lock().unwrap().keys[&1].0);
+        assert!(video.exists(), "the segment was written");
+        assert!(s.get(key).is_none(), "a segment that does not read back is a miss");
+        assert!(gone.load(Ordering::SeqCst), "the reader that failed is still open: on Windows it keeps its file");
+        assert!(!video.exists() && !s.contains(key), "its segment goes");
+    }
+
+    /// t3688's codec: raw segments, every reader saying in its `Drop` that it is gone.
+    struct Noting(Arc<AtomicBool>);
+    impl SegmentCodec for Noting {
+        fn codec(&self) -> &str {
+            "raw"
+        }
+        fn writer(&self, path: &Path, w: u32, h: u32, fps: u32) -> Result<Box<dyn SegmentWriter>, String> {
+            RawSegments.writer(path, w, h, fps)
+        }
+        fn reader(&self, path: &Path, fps: u32) -> Result<Box<dyn SegmentReader>, String> {
+            Ok(Box::new(Note(self.0.clone(), RawSegments.reader(path, fps)?)))
+        }
+    }
+    struct Note(Arc<AtomicBool>, Box<dyn SegmentReader>);
+    impl SegmentReader for Note {
+        fn frame(&mut self, index: u32, w: u32, h: u32, out: &mut Vec<u8>) -> Result<(), String> {
+            self.1.frame(index, w, h, out)
+        }
+    }
+    impl Drop for Note {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::SeqCst);
+        }
+    }
+
+    /// Test t3688 (found-defects 1194, the class of t3687): a segment that goes while the reader thread still holds its
+    /// reader — evicted for room, or a miss of another salt after a read — takes the reader with it BEFORE its file is
+    /// removed: on Windows an open handle kept the file, and its bytes were counted free while it stayed.
+    #[test]
+    fn t3688_a_segment_that_goes_takes_its_open_reader_with_it() {
+        let (w, h) = (64, 64);
+        let frame = (w * h * 4) as u64;
+        for by_eviction in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let folder = Folder::open(&dir.path().join("kinetren-cache")).unwrap();
+            let gone = Arc::new(AtomicBool::new(false));
+            // room for one segment and no more: the second evicts the first, just read and still open
+            let s = DiskStore::open(folder, "llvmpipe|vulkan", Some(frame + 1000), Arc::new(Noting(gone.clone()))).unwrap();
+            let key = |key: u64| DiskKey { key, salt: 7 };
+            let mut b = s.begin(w, h, 25).unwrap();
+            b.push(key(1), &pic(1, w, h)).unwrap();
+            s.commit(b, true).unwrap();
+            let first = s.video(s.ix.lock().unwrap().keys[&1].0);
+            assert_eq!(s.get(key(1)).unwrap().rgba, pic(1, w, h));
+            assert!(!gone.load(Ordering::SeqCst), "the reader of a segment just read was dropped");
+            if by_eviction {
+                let mut b = s.begin(w, h, 25).unwrap();
+                b.push(key(2), &pic(2, w, h)).unwrap();
+                s.commit(b, true).unwrap();
+            } else {
+                assert!(!s.contains(DiskKey { key: 1, salt: 8 }), "a frame of another salt is a miss");
+            }
+            assert!(!first.exists() && !s.contains(key(1)), "eviction {by_eviction}: the segment goes");
+            assert!(gone.load(Ordering::SeqCst), "eviction {by_eviction}: the segment's reader is still open; on Windows its file stays");
+        }
+    }
+
+    /// Test t3689 (found-defects 1194, the class of t3688): a segment the FOLDER dropped — Delete, `cache clear`, or
+    /// the cycle out of room — while the reader thread still held its reader. The folder removes the files itself
+    /// and tells the store by its list; on Windows the reader's handle refused the removal, and the file stayed,
+    /// counted by nobody. The store forgets the index and hands the segment to the reader thread when it takes the
+    /// list; the thread lets the reader go and finishes the removal. The lookup waits for nobody (t4901): here the
+    /// test takes the thread's turn — an ask of the waiting form, answered after the hand-over — before it looks.
+    #[test]
+    fn t3689_a_segment_the_folder_dropped_takes_its_reader_with_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = Folder::open(&dir.path().join("kinetren-cache")).unwrap();
+        let gone = Arc::new(AtomicBool::new(false));
+        let s = DiskStore::open(folder.clone(), "llvmpipe|vulkan", None, Arc::new(Noting(gone.clone()))).unwrap();
+        let (w, h) = (64, 64);
+        let key = DiskKey { key: 1, salt: 7 };
+        let mut b = s.begin(w, h, 25).unwrap();
+        b.push(key, &pic(1, w, h)).unwrap();
+        s.commit(b, true).unwrap();
+        let id = s.ix.lock().unwrap().keys[&1].0;
+        let (video, manifest) = (s.video(id), s.manifest_path(id));
+        assert_eq!(s.get(key).unwrap().rgba, pic(1, w, h), "the segment reads");
+        assert!(!gone.load(Ordering::SeqCst), "its reader is open, as after any read");
+        // Delete, or the cycle out of room: the folder removes the files itself and names the entry in its list
+        folder.clear(Some(Tenant::Frames));
+        assert!(s.get(key).is_none(), "a segment the folder dropped is a miss");
+        assert!(!s.indexed(key), "and is held no more");
+        s.forget(&video);
+        assert!(gone.load(Ordering::SeqCst), "the reader of a segment the folder dropped is still open; on Windows its file stays");
+        assert!(!video.exists() && !manifest.exists(), "its files are gone");
+    }
+
+    /// t4901's codec: raw segments, every reader standing on a latch in its `Drop` — as a decoder stands on a file of
+    /// Windows — and saying, once it went, that it is gone.
+    struct Latching(Arc<(Mutex<bool>, std::sync::Condvar)>, Arc<AtomicBool>);
+    impl SegmentCodec for Latching {
+        fn codec(&self) -> &str {
+            "raw"
+        }
+        fn writer(&self, path: &Path, w: u32, h: u32, fps: u32) -> Result<Box<dyn SegmentWriter>, String> {
+            RawSegments.writer(path, w, h, fps)
+        }
+        fn reader(&self, path: &Path, fps: u32) -> Result<Box<dyn SegmentReader>, String> {
+            Ok(Box::new(Stand(self.0.clone(), self.1.clone(), RawSegments.reader(path, fps)?)))
+        }
+    }
+    struct Stand(Arc<(Mutex<bool>, std::sync::Condvar)>, Arc<AtomicBool>, Box<dyn SegmentReader>);
+    impl SegmentReader for Stand {
+        fn frame(&mut self, index: u32, w: u32, h: u32, out: &mut Vec<u8>) -> Result<(), String> {
+            self.2.frame(index, w, h, out)
+        }
+    }
+    impl Drop for Stand {
+        fn drop(&mut self) {
+            let (shut, open) = &*self.0;
+            let mut open_now = shut.lock().unwrap();
+            while !*open_now {
+                open_now = open.wait(open_now).unwrap();
+            }
+            self.1.store(true, Ordering::SeqCst);
+        }
+    }
+
+    /// Test t4901 (the review's F1 on found-defects 1194): a lookup on the displayed frame's thread — `may_hold` —
+    /// forgets a segment the cache folder dropped and hands the rest to the reader thread: it waits for nobody and
+    /// touches no file. Here the reader stands on a latch in its `Drop`, and the two files the folder's removal left
+    /// behind stand too (Windows: an open handle refused the removal). Before the fix the lookup waited for the reader
+    /// to go, once per dropped segment, on the one thread the design keeps off the disk.
+    #[test]
+    fn t4901_a_lookup_hands_a_dropped_segment_over_and_waits_for_nobody() {
+        use crate::video_plan::GpuBackendInfo;
+        let dir = tempfile::tempdir().unwrap();
+        let folder = Folder::open(&dir.path().join("kinetren-cache")).unwrap();
+        let latch = Arc::new((Mutex::new(false), std::sync::Condvar::new()));
+        let gone = Arc::new(AtomicBool::new(false));
+        let info = GpuBackendInfo { name: "latch".into(), backend: "test".into(), software: true, driver: "0".into() };
+        let store = Arc::new(DiskStore::open(folder.clone(), &device_id(&info), None, Arc::new(Latching(latch.clone(), gone.clone()))).unwrap());
+        let rc = Arc::new(RenderCache::default());
+        *rc.store.lock().unwrap() = Some((device_id(&info), store.clone()));
+        let (w, h) = (32, 16);
+        let key = DiskKey { key: 1, salt: 7 };
+        let mut b = store.begin(w, h, 25).unwrap();
+        b.push(key, &pic(1, w, h)).unwrap();
+        store.commit(b, true).unwrap();
+        let id = store.ix.lock().unwrap().keys[&1].0;
+        let (video, manifest) = (store.video(id), store.manifest_path(id));
+        assert_eq!(store.get(key).unwrap().rgba, pic(1, w, h), "the segment reads: its reader is open");
+        // Delete, or the cycle out of room: the folder drops the entry — and, as on Windows, its two files stay
+        folder.clear(Some(Tenant::Frames));
+        std::fs::write(&video, b"left").unwrap();
+        std::fs::write(&manifest, b"left").unwrap();
+        // the displayed frame's thread asks whether the moment may still be held
+        let answered = Arc::new(AtomicBool::new(false));
+        let (asker, device, said) = (rc.clone(), info.clone(), answered.clone());
+        let frame = std::thread::spawn(move || {
+            let held = asker.may_hold(&device, key);
+            said.store(true, Ordering::SeqCst);
+            held
+        });
+        // the hang guard only (t1671's rule): what is checked is the order — the answer while the reader still
+        // stands — and a lookup that waited for the reader would never come back before the latch opens
+        let deadline = kt_time::test_deadline();
+        while !answered.load(Ordering::SeqCst) && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let answered_while_the_reader_stood = answered.load(Ordering::SeqCst);
+        // the reader may go (the lookup of the code before the fix came back only now)
+        *latch.0.lock().unwrap() = true;
+        latch.1.notify_all();
+        let held = frame.join().unwrap();
+        assert!(answered_while_the_reader_stood, "the lookup waited for the reader thread: on the displayed frame's thread, until the reader's Drop let go");
+        assert!(!held, "a segment the folder dropped is not held");
+        // and the reader thread finished what the folder began, once the reader was let go
+        let deadline = kt_time::test_deadline();
+        while (video.exists() || manifest.exists()) && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(gone.load(Ordering::SeqCst), "the reader is let go");
+        assert!(!video.exists() && !manifest.exists(), "the files the folder's removal left are removed by the reader thread");
     }
 
     /// Test t2983 (render-cache-disk D4): the candidates are the heavy moments not done and their

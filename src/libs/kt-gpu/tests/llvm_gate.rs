@@ -19,6 +19,8 @@ fn t4551_a_cpu_adapters_llvm_has_one_user_at_a_time() {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     kt_plugins_builtin::install();
     let Ok(ctx) = GpuContext::new_headless() else {
+        // the flag's teeth (the class of found-defects 949): a machine that must have the device does not skip
+        assert_ne!(std::env::var("KT_REQUIRE_GPU").as_deref(), Ok("1"), "KT_REQUIRE_GPU=1, but no wgpu adapter");
         eprintln!("t4551 skipped: no wgpu adapter");
         return;
     };
@@ -57,6 +59,8 @@ fn t4552_the_shadow_opens_once_for_its_pipelines() {
     kt_plugins_builtin::install();
     let before = kt_gpu::shadow_opens();
     let Ok(ctx) = GpuContext::new_headless() else {
+        // the flag's teeth (the class of found-defects 949): a machine that must have the device does not skip
+        assert_ne!(std::env::var("KT_REQUIRE_GPU").as_deref(), Ok("1"), "KT_REQUIRE_GPU=1, but no wgpu adapter");
         eprintln!("t4552 skipped: no wgpu adapter");
         return;
     };

@@ -1433,6 +1433,22 @@ fn t3238_the_live_rig_waits_for_the_window() {
 #[test]
 fn t3239_a_window_wait_names_why_and_ends_on_a_dead_program() {
     let dir = repo().join("src/scripts/live");
+    let texts = || {
+        let worker = std::fs::read_to_string(dir.join("worker.py")).unwrap();
+        let kt_live = std::fs::read_to_string(dir.join("kt_live.py")).unwrap();
+        for (name, text) in [("worker.py", &worker), ("kt_live.py", &kt_live)] {
+            assert!(text.contains("_why.dead("), "{name} does not end its window wait on a dead program");
+            assert!(text.contains("_why.start_line("), "{name} does not print its start line");
+        }
+    };
+    // the stand-ins are the live rig's own: Unix processes started by python3, a display asked of an X server. The rig
+    // runs on Linux; under Windows (wine and a runner alike) python3 is not on the PATH and there is no `sh` — the
+    // stand-ins are skipped there with this reason, the rig's texts are read everywhere (found-defects 1193)
+    if !cfg!(target_os = "linux") {
+        eprintln!("skipped: the live rig's stand-ins (python3, sh, an X display) run on Linux only");
+        texts();
+        return;
+    }
     let script = r#"
 import subprocess, sys, time
 sys.path.insert(0, sys.argv[1])
@@ -1467,12 +1483,7 @@ print("ok")
         .expect("python3");
     let _ = std::fs::remove_file(&log);
     assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    let worker = std::fs::read_to_string(dir.join("worker.py")).unwrap();
-    let kt_live = std::fs::read_to_string(dir.join("kt_live.py")).unwrap();
-    for (name, text) in [("worker.py", &worker), ("kt_live.py", &kt_live)] {
-        assert!(text.contains("_why.dead("), "{name} does not end its window wait on a dead program");
-        assert!(text.contains("_why.start_line("), "{name} does not print its start line");
-    }
+    texts();
 }
 
 /// Test t3633 (found-defects 989): the showcase is cut from a list of sources by name. `fixtures/out` is the conformance

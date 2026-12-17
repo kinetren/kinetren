@@ -30,6 +30,29 @@ pub mod testing {
         format!("load {load}, memory available {mem}, not at rest: {}", crate::rest::said(&crate::rest::busy()))
     }
 
+    /// Running under wine? wine's `ntdll` exports `wine_get_version`, Windows' does not — the standard check; no
+    /// process, no registry. A test whose measurement under wine is wine's and not the platform's asks it: the wine
+    /// stand's math is its own C (found-defects 1191) and its libm calls cost more than glibc's (1192).
+    #[cfg(windows)]
+    pub fn under_wine() -> bool {
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetModuleHandleW(name: *const u16) -> *mut core::ffi::c_void;
+            fn GetProcAddress(module: *mut core::ffi::c_void, name: *const u8) -> *mut core::ffi::c_void;
+        }
+        let name: Vec<u16> = "ntdll.dll\0".encode_utf16().collect();
+        // SAFETY: both read only the strings they are given, and the handle is the one just returned
+        unsafe {
+            let ntdll = GetModuleHandleW(name.as_ptr());
+            !ntdll.is_null() && !GetProcAddress(ntdll, c"wine_get_version".as_ptr().cast()).is_null()
+        }
+    }
+
+    #[cfg(not(windows))]
+    pub fn under_wine() -> bool {
+        false
+    }
+
     /// Whether this run stores references rather than reads them: `KT_STORE_REFERENCES=1` (all), or a list of names
     /// separated by commas (determinism-relaxed D5).
     pub fn storing(name: &str) -> bool {
