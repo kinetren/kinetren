@@ -644,6 +644,54 @@ fn t3838_an_untitled_cache_moves_on_the_first_save() {
     assert_eq!(Folder::open(&from).unwrap().place(), &Place::Untitled);
 }
 
+/// t4804 (found-defects 1049, the win-paths-folders review's A2): a lane that still holds the untitled folder
+/// after the first save makes nothing under its old name — not `write`, not `append`, not a store's own files, not
+/// the stamps — while the new folder has everything; and a folder opened by its path afterwards is a new one,
+/// with an owner. Before the fix the folder came back WITHOUT an owner, and no start's sweep took it.
+#[test]
+fn t4804_a_late_write_through_the_old_folder_makes_nothing() {
+    data();
+    let dir = tempfile::tempdir().unwrap();
+    let project = dir.path().join("film.kt");
+    let (inside, later) = (media_file(dir.path(), "in.bin", "inside"), media_file(dir.path(), "late.bin", "late"));
+    let from = cache_folder::untitled().unwrap();
+    // the lanes' holds on the untitled folder, alive across the first save as the program's are
+    let held = Folder::open(&from).unwrap();
+    let mut store = MediaStore::open(&from).unwrap();
+    let (id, _) = store.ensure_media(&inside).unwrap();
+    store.build_audio_peaks(id, &mut tone()).unwrap();
+    store.mark_complete(id).unwrap();
+    let mut reels = ReelStore::open(&from, None).unwrap();
+    reels.put_reel_frames(3, 5, 9, 90_000, 90_000, &[Some(b"r")]).unwrap();
+    let to = cache_folder::beside(&project);
+    cache_folder::carry(&from, &to, None, &project).unwrap();
+    assert!(!from.exists(), "the untitled folder stays after the carry");
+
+    // every kind of a late write, through the folder each lane still holds
+    held.write("results/v5/dev/frames/s9.mkv", b"PEAK", 1, &[1u8; 100]).unwrap();
+    held.append("media/late.log", b"PEAK", 1, b"late").unwrap();
+    let _ = store.ensure_media(&later);
+    let _ = store.build_audio_peaks(id, &mut tone());
+    let _ = store.put_thumbnail(id, 1, b"jpeg");
+    let _ = reels.put_reel_frames(7, 1, 1, 90_000, 90_000, &[Some(b"r")]);
+    held.flush();
+    cache_folder::sweep_untitled();
+    assert!(!from.exists(), "a late write made the untitled folder again (without an owner): it would stay for good");
+
+    // the project's folder has what was carried, and nothing of the late writes
+    let mut db = MediaStore::open(&to).unwrap();
+    let (id, st) = db.ensure_media(&inside).unwrap();
+    assert_eq!(st, MediaEntryStatus::Reused);
+    assert!(db.is_complete(id).unwrap() && db.audio_peaks(id, 0, 0).unwrap().is_some());
+    assert!(ReelStore::open(&to, Some(&project)).unwrap().reel_preview(3, 5, 9).unwrap().is_some(), "the carried reel");
+    assert!(!to.join("results/v5").exists() && !to.join("media/late.log").exists(), "a late write reached the new folder");
+
+    // opened by its path afterwards, the place is a new folder with an owner (as the next untitled project's)
+    let again = Folder::open(&from).unwrap();
+    assert_eq!(again.place(), &Place::Untitled);
+    assert!(again.owner_held_for_tests(), "the folder made again has no owner");
+}
+
 /// A directory of another place than the project's.
 fn tempdir_kept() -> &'static Path {
     static D: OnceLock<tempfile::TempDir> = OnceLock::new();
