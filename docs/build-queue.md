@@ -87,7 +87,8 @@ specs' (58 requirements: 56 equal, 2 removed as intended), no task unticked, val
   `kt-media::ffmpeg_conformance`'s, which found no FFmpeg on a runner whose job fetches none
   (`.github/workflows/ci.yml:410-468`, beside `windows-test`'s step at `:376-384`). **The change
   `windows-picture-icd-registry` must bring the pinned FFmpeg to the job too**, and its guard read it — with the registry
-  alone the owner's push is red by 32. The documents that say "every one" and "one cause" (rows 855 and 103, the registry's
+  alone the owner's push is red by 32 — and at the branch's tip of 23:30 (`8da971d9`, the apply phase) the job still has
+  no FFmpeg step. The documents that say "every one" and "one cause" (rows 855 and 103, the registry's
   M1, `orchestrator.md`, the user-feedback entry) are NOT merge-ok until the second cause is in them.
 - fx-graph's `t4507-device-notice` (`40537373`): merge-ok — the wait ends on the device's own notice; row 1204's A2 closed.
 - features-slow's `follow-ups-s28` (`23c44268`): merge-ok — the guard of 852 (t4800, t4801), `ffmpeg-download-keep-first`

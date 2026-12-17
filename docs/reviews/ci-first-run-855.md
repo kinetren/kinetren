@@ -50,7 +50,11 @@ push is red again, by 32**, and row 103 cannot close on it.
   Why repeats "187 of 426 red, every one", and no word of FFmpeg is in it. It must bring the pinned FFmpeg to the job
   as `windows-test` has it — the same step, the same two variables, the same pin t860 keeps equal — and its guard
   (`check_windows_picture`, t4645) must read that too; then the first run says what is left. To say before "builds
-  allowed" for the guard.
+  allowed" for the guard. **Added at 23:30, before this was sent:** the branch has moved on — its tip `8da971d9` ("the
+  guard reads the picture job, and its cases are t4645's twenty", orch `7959160f` merged in) — and it is the same there:
+  the job's steps are the archive, Mesa lavapipe and the loader, the registration, the two probes, the junction, the
+  tests and the upload; no FFmpeg step, no FFmpeg variable, the filter still `package(kt-media)`, and the change's
+  directory holds no word of FFmpeg. Its sha is to come for the verdict; this is for that review.
 
 The cause of the 155 I did not re-derive: the loader's words come from the orchestrator's wine stand, not from this
 log; the CI log shows what the row says of it — the step extracted the three files (`:277-281`), both sha256 OK, and
