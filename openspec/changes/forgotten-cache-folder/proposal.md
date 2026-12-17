@@ -40,7 +40,7 @@ None.
 
 - `src/libs/kt-media/src/cache_folder.rs`: `Folder::forget` (retires), `write`, `append`, `made`, `save_stamps`
   (obey it), `carry` (the record), `sweep_untitled` (a folder without an owner by its name's age), one seam for
-  tests (`refuse_removal_for_tests`).
+  tests (`refuse_removal_for_tests`); `src/scripts/capture-guard.py` lists t4805.
 - `src/libs/kt-time/src/trace.rs`: one `CacheFolder.aux` value (`REMOVE_REFUSED`); `src/apps/kt-cli/src/trace_query.rs`
   prints it.
 - Tests: t4804, t4805 and t4806 (`src/libs/kt-media/tests/cache_folder.rs`).

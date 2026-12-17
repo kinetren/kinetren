@@ -5275,11 +5275,7 @@ impl KtApp {
             // refusing to work because the data directory is missing is not allowed
             None if ask.answer.abandoned() => crate::project_lock::LockState::Unavailable,
             None => {
-                let left = if cfg!(test) && ask.past_bound {
-                    std::time::Duration::ZERO
-                } else {
-                    LOCK_WAIT.saturating_sub(ask.since.elapsed())
-                };
+                let left = lock_left(ask);
                 if !self.save_after_lock {
                 } else if left.is_zero() {
                     self.waive_lock();
@@ -12292,6 +12288,16 @@ pub(crate) fn claim_lane() -> &'static kt_time::sched::LaneRef {
 }
 
 /// A claim on its way.
+/// What is left of a save's wait for the lock's answer. A test's mark stands for a bound that ran out
+/// (`LockAsk::past_bound`); it is read under `cfg(test)`, where the field is compiled.
+fn lock_left(ask: &LockAsk) -> std::time::Duration {
+    #[cfg(test)]
+    if ask.past_bound {
+        return std::time::Duration::ZERO;
+    }
+    LOCK_WAIT.saturating_sub(ask.since.elapsed())
+}
+
 pub(crate) struct LockAsk {
     answer: kt_time::sched::Answer<crate::project_lock::LockState>,
     path: PathBuf,

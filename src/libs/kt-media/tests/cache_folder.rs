@@ -705,7 +705,7 @@ fn t4805_a_refused_removal_is_said_in_the_trace() {
     let from = cache_folder::untitled().unwrap();
     cache_clip(&from, &inside);
     let to = cache_folder::beside(&project);
-    cache_folder::refuse_removal_for_tests();
+    cache_folder::refuse_removal_for_tests(&from);
     let records = kt_time::trace::testing::capture(|| {
         cache_folder::carry(&from, &to, None, &project).unwrap();
     });

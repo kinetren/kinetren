@@ -1288,14 +1288,25 @@ pub(crate) fn header_of(path: &Path) -> Option<[u8; HEADER]> {
 
 // ---- a project that moves (D4, D6) ---------------------------------------------------------------------
 
-/// Tests: [`carry`] answers the next removal of an untitled folder as refused, and makes no call (t4805 — the
+/// Tests: [`carry`] answers the removal of one named untitled folder as refused, and makes no call (t4805 — the
 /// system's refusals need a handle another process holds, or a parent that takes no change, which root ignores).
-static REFUSE_REMOVAL: AtomicBool = AtomicBool::new(false);
+static REFUSE_REMOVAL: Mutex<Option<PathBuf>> = Mutex::new(None);
 
-/// Tests: the next removal of an untitled folder by [`carry`] is refused, as the system refuses it.
+/// Tests: the removal of the untitled folder `folder` by [`carry`] — the next one — is refused, as the system
+/// refuses it. By name, so that a neighbour's carry of another folder in a shared process does not spend it.
 #[doc(hidden)]
-pub fn refuse_removal_for_tests() {
-    REFUSE_REMOVAL.store(true, Ordering::Release);
+pub fn refuse_removal_for_tests(folder: &Path) {
+    *lock(&REFUSE_REMOVAL) = Some(folder.to_path_buf());
+}
+
+/// Is the refusal staged for `root`, and spent by asking.
+fn refusal_staged(root: &Path) -> bool {
+    let mut staged = lock(&REFUSE_REMOVAL);
+    let mine = staged.as_deref() == Some(root);
+    if mine {
+        *staged = None;
+    }
+    mine
 }
 
 /// The cache of a project follows it into another folder, in the background: `from` is where it lay
@@ -1360,7 +1371,7 @@ pub fn carry(from: &Path, to: &Path, was: Option<&Path>, now: &Path) -> std::io:
         // program's), and the refusal is said: a record of the trace names the folder and the system's answer
         // (found-defects 1044) — the folder goes at the next start's sweep
         // a test stages a refusal (t4805): the call is not made, and the record says so without a code
-        let refused = REFUSE_REMOVAL.swap(false, Ordering::AcqRel).then_some(0).or_else(|| {
+        let refused = refusal_staged(&root).then_some(0).or_else(|| {
             std::fs::remove_dir_all(&root).err().map(|e| e.raw_os_error().unwrap_or(0) as u64)
         });
         if let Some(answer) = refused {

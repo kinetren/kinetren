@@ -11,8 +11,10 @@ program removes is let go first").
   `aux` = `REMOVE_REFUSED`, `id` = the folder's name, `b` = the system's answer (its error code; 0 when it has
   none). `kt-cli trace` prints it in the cache folder's block, with what happens next ("it goes at the next start").
 - **The seam.** The refusals need a handle another process holds, or a parent that takes no change — which root
-  ignores, and the CI's containers run as root. `refuse_removal_for_tests()` makes `carry` answer the next removal
-  as refused without a call (code 0): t4805 holds on every system.
+  ignores, and the CI's containers run as root. `refuse_removal_for_tests(folder)` makes `carry` answer the removal
+  of that folder as refused without a call (code 0): t4805 holds on every system. By name, so that a neighbour's
+  carry of another folder in a shared process does not spend it. The test reads the process's trace: it is in the
+  capture guard's list (`scripts/capture-guard.py`), finding its record by its own aux and its folder's name.
 
 ## D2. A forgotten folder makes nothing (found-defects 1049)
 
@@ -61,5 +63,8 @@ program removes is let go first").
 
 ## Not verified
 
-- The refusal by a real handle on Windows: t4805 stages it by a seam (D1); the wine job shows the seam's path
-  under Windows' file rules (the folder stays, the record is made).
+- Built and run on the host (2026-12-17, branch `follow-ups-s28`): t4804, t4805 and t4806 red on the old code,
+  green after; the whole of kt-media 140 of 140; the whole of kt-app 960 of 960; the Windows type-check green.
+- The refusal by a real handle on Windows: t4805 stages it by a seam (D1); the wine run is the orchestrator's and
+  shows the seam's path under Windows' file rules (the folder stays, the record is made), with the owner lock's
+  rules in t3838 and t4806.

@@ -1447,7 +1447,8 @@ pub(crate) mod tests {
             let full = std::any::type_name_of_val(&here);
             full.split_once("::").map_or(full, |(_, n)| n).trim_end_matches("::here").to_string()
         };
-        let log = dir.join("holder.log");
+        // no dot in the name: the live coverage guard reads a literal of the form `word.word` as a place of the program
+        let log = dir.join("holder_said");
         let said = std::fs::File::create(&log).unwrap();
         let mut child = std::process::Command::new(std::env::current_exe().expect("the test binary"))
             .args(["--exact", &name, "--nocapture"])
