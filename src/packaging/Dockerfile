@@ -81,10 +81,11 @@ RUN dpkg --add-architecture i386 \
 ENV CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER=wine \
     WINEDEBUG=-all
 
-# The FFmpeg 9 TEST image stands on Ubuntu 24.04 (found-defects 1187, 2026-12-17): its software Vulkan (lavapipe on
-# Mesa 25.2, LLVM 20 — the versions of the machine the stage's tests run on) has not the fault of 22.04's (Mesa 23.2,
-# LLVM 15), where test processes crashed at their exit — one instruction of libLLVM-15 — with and without the LLVM
-# gate and with and without the shadow device. Nothing built here is shipped: the release stages stay on `base`
+# The FFmpeg 9 TEST image stands on Ubuntu 24.04 (found-defects 1187, 2026-12-17): on its software Vulkan (lavapipe;
+# today Mesa 25.2 on LLVM 20 — apt takes the day's pair, the job prints it in its first lines — the versions of the
+# machine the stage's tests run on) no such fault was seen, where 22.04's (Mesa 23.2, LLVM 15) crashed test
+# processes at their exit — one instruction of libLLVM-15 — with and without the LLVM gate and with and without
+# the shadow device. Nothing built here is shipped: the release stages stay on `base`
 # (22.04, glibc 2.35), whose lines are not touched — its layers are the release images' cache — so the toolchain's
 # three steps stand twice. The base is taken by digest, as the other one (`ARG UBUNTU_NOBLE_DIGEST`, at the top
 # of the file): `docker pull ubuntu:24.04`, then `docker inspect --format '{{index .RepoDigests 0}}' ubuntu:24.04`.

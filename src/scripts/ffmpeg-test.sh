@@ -42,6 +42,9 @@ REGISTRY="$(scripts/cargo-registry.sh "$IMAGE")"
 # own --memory, and the heavy slice gives that much up while it runs
 # the session's bound, never more than the machine's heavy slice can give up (a balloon may have made it small)
 CMAX="$("$(dirname "$0")/heavy.sh" --container-size)"
+# the image's Mesa and LLVM in the first lines of the log: the digest pins the base image, apt takes the day's
+# versions of the driver (the review's A23 of ffmpeg9-image-noble) — a count in found-defects 1187 is about the
+# pair the job printed
 "$(dirname "$0")/heavy.sh" --yield "$CMAX" docker run --rm --memory="$CMAX" --memory-swap="$CMAX" --network=host -u "$UID_GID" -v "$PWD/..:/kt" -w /kt/src \
     -e CARGO_BUILD_JOBS -e NEXTEST_TEST_THREADS \
     -v "$REGISTRY:/usr/local/cargo/registry" \
@@ -49,4 +52,5 @@ CMAX="$("$(dirname "$0")/heavy.sh" --container-size)"
     -e CARGO_INCREMENTAL -e HOME=/tmp -e KT_REQUIRE_GPU \
     -e KT_EXPECT_FFMPEG_MAJOR="$EXPECT" \
     "$IMAGE" \
-    cargo nextest run -p kt-ffmpeg -p kt-media -p kt-engine -p kt-cli --no-fail-fast "$@"
+    bash -c 'm=mesa-vulkan-drivers; l=$(dpkg-query -W -f="\${Depends}" $m | grep -o "libllvm[0-9]*" | head -1); dpkg-query -W -f="\${Package} \${Version}\n" $m $l || true; exec cargo nextest run "$@"' bash \
+    -p kt-ffmpeg -p kt-media -p kt-engine -p kt-cli --no-fail-fast "$@"
