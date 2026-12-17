@@ -1004,7 +1004,8 @@ under loaded full runs and left only their signal (poster-from-kept D3).
 #### Scenario: An aborting test process leaves its report
 - **WHEN** a kt-app test process installs the plugin set and aborts
 - **THEN** a raw report of that binary names signal 6 and the test
-- **TEST** t2979 (`src/apps/kt-app/src/plugins.rs`)
+- **TEST** t2979 (`src/apps/kt-app/src/plugins.rs`; Linux only — kt-crash's handler is Linux's and the test is
+  compiled on Linux only, found-defects 1046)
 
 ### Requirement: The trace names each cache of the project folder
 Every cache of the project's cache folder SHALL report to the trace:
