@@ -574,3 +574,34 @@ CACHED (the image built from `37901d32`); only kt-cli compiled — the other bin
 target dir the two images share. So the first green on the new image says: the suite, built on 22.04 but for kt-cli, run
 on Mesa 25.2.8 / LLVM 20.1.2 with the shadow — no fault in one job of 1013. The first of the two greens; the second is
 the finish run's job. A ranking, as ever: one clean job.
+
+### Re-check: 5aa85231d1ee523f86bed25c7a82822223c5a987 and 0a8b52889f9ac1aaec9f768da5e82f8309436be4 — A18 and A19 done; the documents — 2026-12-17
+
+**merge-ok 5aa85231d1ee523f86bed25c7a82822223c5a987. merge-ok 0a8b52889f9ac1aaec9f768da5e82f8309436be4.**
+
+- A18 done: `src/scripts/dist-check.py:139-147` finds the first line that starts with `FROM` (`^FROM\s`, `re.M`) and,
+  for each of the two bases, the first `^ARG <name>=`; an ARG at or after it is an error with its message. The tree of
+  `cae6abd7` fails it by reading: its ARG stood at `:88`, its first FROM at `:30` — and that tree's guard was green,
+  which is the new case's red on the old code.
+- A19 done, and one more besides: t866 has twelve cases (`src/apps/kt-cli/tests/dist_guard.rs:295`; the three new ones
+  `:318-341`). Each breaks what its message names — the ARG line moved below `FROM … AS base`, the digest turned into
+  `sha256:latest…`, the second toolchain turned to 1.97.2 — and each expected text is the guard's own, compared letter
+  by letter. The run on that tree, read by me (`/tmp/kt-handover/t866-cases-run.log:8-14`): `4 tests run: 4 passed` —
+  t3686, t834, t835, t866.
+- A20 closed as it stood: the comment keeps its sentence; the job's count is the row's to carry.
+- `0a8b5288`: the analysis file on orch is byte for byte `b95c4391`'s (9547 bytes; the two blobs differ in nothing).
+  `docs/orchestrator.md`'s four rules are today's, each of which I saw happen; the stage's paragraph's numbers are the
+  logs': the Windows job under wine `2815 tests run: 2815 passed (12 leaky), 20 skipped` (`win-job.log:3137`); the
+  noble job 1013 of 1013 in 257 s; t2151 in 2.262 s against 23.5 s with its fault, t663 in 2.208 s against 22.109 s,
+  t3444 in 2.302 s against 20.530 s (`ff9-job-noble-d349ed8f.log:323`, `:452`, `:610`;
+  `ff9-job-noshadow-d18cc1c6.log:488`, `:649`); master `d83b48d6`.
+- **A21, where the five container cases live.** They are the build container's — the requirement "One build container,
+  described by a committed file", whose scenario lists t835's copies (`openspec/specs/distribution/spec.md:34-44`) —
+  and they sit in t866, the FFmpeg 9 test, whose scenario lists its own (`:264-267`). Moving them now costs a run for
+  nothing; so the delta of `distribution` names them where they are, in the list of t866's copies, with a clause saying
+  that the container's bases are guarded there. The commit subjects say "t835" for the same reason: by the spec's
+  division the classes are t835's.
+- **A22, the kernel's log names a comm, not always a thread of ours.** The new rule in `docs/orchestrator.md` gives
+  `pipeline-warm` as the thread; the third fault's line named `t2151_t2705_the` — fifteen characters of the test's
+  name, the comm of a thread that has none of its own (the test's own, or one it made). One clause in the rule, so the
+  next reader does not take the test's name for the main thread.
