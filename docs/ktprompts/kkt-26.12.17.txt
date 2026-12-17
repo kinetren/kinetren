@@ -1,0 +1,4 @@
+The owner's message of 2026-12-17, about 20:56, with the logs of the first CI run of master `0a17e0fc`
+(run 135374988666, in `kt.9/fails/26.12.17/`) — verbatim.
+
+kt.9/fails/26.12.17 там в логе упало две задачи - одна windows picture, другая windows-test - тесты упали из-за 503 у сайта - это пофиг. а вот picture - там что-то случилось

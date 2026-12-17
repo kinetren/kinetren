@@ -3266,3 +3266,15 @@ A day after the move, at 23:17: "Принимаешь отчеты? Ничего
    two chats at a time, and the build queue is kept against the current orch (it stood two weeks old). While the
    finish run holds the machine, an executor does the propose phase — reading, documents, specs — and builds after
    "builds allowed".
+
+## 2026-12-17 — the first CI run of master: two jobs (verbatim: `docs/ktprompts/kkt-26.12.17.txt`, row M1)
+
+After the first run of master `0a17e0fc` (run 135374988666), about 20:56: "там в логе упало две задачи - одна windows
+picture, другая windows-test - тесты упали из-за 503 у сайта - это пофиг. а вот picture - там что-то случилось".
+1. **"это пофиг"** — a red that is a site's is recorded (found-defects 856) and costs no work. One thing said back to
+    him: that job ran no test at all — its step that fetches FFmpeg for Windows was the one that fell — so the run
+    says nothing about the stage's tests on the real runner; that proof stays the third finish run's job under wine.
+2. **"а вот picture - там что-то случилось"** — read to its cause in the same evening (found-defects 855): the job's
+    first run on the real runner; the Vulkan loader ignores `VK_DRIVER_FILES` for an administrator's process, and
+    GitHub's runner is one. The job had been written without a runner to try it on (`continue-on-error` until its
+    first green, row 103). The fix goes as a change, `windows-picture-icd-registry`.

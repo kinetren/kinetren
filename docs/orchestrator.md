@@ -223,17 +223,19 @@ stay; the tools differ:
   `ARG UBUNTU_NOBLE_DIGEST` beside `UBUNTU_DIGEST` before the first FROM; its Mesa 25.2.8 / LLVM 20.1.2 are the
   host's, where the stage's tests are green for months. The release images stay on `base` (22.04); the image of
   22.04 is kept as `kinetren-build:ffmpeg-test-22.04` for the stand row 1187 names.
+- **The GitHub runner is an administrator, and the Vulkan loader ignores its driver variables for one**
+  (2026-12-17, found-defects 855). `VK_DRIVER_FILES`, `VK_ICD_FILENAMES` and `VK_ADD_DRIVER_FILES` are read by
+  `loader_secure_getenv`, which gives a process of high integrity nothing (`loader/loader_environment.c` of
+  Vulkan-Loader v1.4.335) — the job's lavapipe was never named, and 187 tests said "no wgpu adapter". A CI step
+  that puts a Vulkan driver on the runner registers its manifest in `HKLM\SOFTWARE\Khronos\Vulkan\Drivers`
+  (`REG_DWORD` 0). **Wine hides every `VK_*` variable from the Windows processes it starts** (they would name the
+  host's loader's drivers): to give one to a program under wine, set it inside — `cmd /c "set VK_…=… &&
+  prog.exe"`. A stand of the Windows loader under wine shows the rule, not the green: `CreateDXGIFactory1` does
+  not open in the headless container, and the loader reads that key only after it does. The stand's files:
+  `src/target/lvp-probe/` of this worktree (the two archives by the job's sha256, `probe.sh`), its logs in
+  `<notes>/windows-picture-855/`.
 
-**Stage 28, where it stands (2026-12-17, 11:35).** master is Stage 27 (`d83b48d6`) until the merge that follows this paragraph; orch moves with each merge (`git log orch-26-11-01`). The Windows job's 46 reds (found-defects 851) are closed and the job is green under wine. Three finish runs closed the stage: the first (`7276dfa1`, 03:55–05:59) red on the FFmpeg 9 job — found-defects 1187: on the image's Mesa 23.2 / LLVM 15 a test process crashed at its exit, with the LLVM gate merged, and once without the shadow device too (`22d87c66`, the lever of the morning: no cure); the second (`56984ccc`, 08:05–08:53) green on the FFmpeg 9 job's new image (Ubuntu 24.04 since `37901d32`: 1013 of 1013 in 247 s) and red by one test under wine (found-defects 1204, t4507's race with the Play's sound device); the third (`3e5c8f48`, 10:43–11:29) green everywhere: workshop tests 2831 of 2831, live 149 of 149, the FFmpeg 9 job 1013 of 1013 in 247 s, the Windows job 2815 of 2815. The product's defect on the stack of 22.04 stays OPEN in row 1187: no job of the CI runs that stack from now on; the witness to come is a counted stand in the kept image `kinetren-build:ffmpeg-test-22.04`, and the cure is a change after the stage. The stage closes with the merge to master and the release builds; the other open changes go on beside it (kkt-26.12.16 M3).
-(`git log orch-26-11-01`). The Windows job's 46 reds (found-defects 851) are closed and the job is green under
-wine (2815 of 2815 in the finish run of 03:55–05:59 on `7276dfa1`). That run's one red was the FFmpeg 9 job —
-found-defects 1187: on the image's Mesa 23.2 / LLVM 15 a test process crashed at its exit, with the LLVM gate
-merged; without the shadow device (`22d87c66`, the lever of the morning) once again (`d18cc1c6`: t2151) — no cure.
-The test image stands on Ubuntu 24.04 since `37901d32`; its job on `d349ed8f`: 1013 of 1013 in 257 s. The
-product's defect on the stack of 22.04 stays OPEN in row 1187: no job of the CI runs that stack from now on; the
-witness to come is a counted stand in the kept image, and the cure is a change after the stage. The stage closes
-on a second finish run with both container jobs green, the merge to master and the release builds; the other open
-changes go on beside it (kkt-26.12.16 M3).
+**Stage 28, where it stands (2026-12-17, 21:45).** master is Stage 28 — `0a17e0fc72f75be7a001bcaa5c4cb0ec767f7b3f`, the merge of orch `58ab4a6f`, pushed by the owner; orch moves with each merge (`git log orch-26-11-01`). Three finish runs closed the stage: the first (`7276dfa1`, 03:55–05:59) red on the FFmpeg 9 job — found-defects 1187: on the image's Mesa 23.2 / LLVM 15 a test process crashed at its exit, with the LLVM gate merged, and once without the shadow device too (`22d87c66`, the lever of the morning: no cure); the second (`56984ccc`, 08:05–08:53) green on the FFmpeg 9 job's new image (Ubuntu 24.04 since `37901d32`: 1013 of 1013 in 247 s) and red by one test under wine (found-defects 1204, t4507's race with the Play's sound device); the third (`3e5c8f48`, 10:43–11:29) green everywhere: workshop tests 2831 of 2831, live 149 of 149, the FFmpeg 9 job 1013 of 1013 in 247 s, the Windows job 2815 of 2815. The release is `kt26.12.17-0a17e0fc` in `src/target/dist-out/`. The product's defect on the stack of 22.04 stays OPEN in row 1187: no job of the CI runs that stack from now on; the witness to come is a counted stand in the kept image `kinetren-build:ffmpeg-test-22.04`, and the cure is a change after the stage. **The first CI run of that master (135374988666; the owner, kkt-26.12.17):** `test` 2831 of 2831, `ffmpeg9` 1013 of 1013 — its Mesa 25.2.8 / LLVM 20.1.2 in the first lines, the job's first green in the CI — `windows-build` and `flatpak` green; `windows-test` ran no test: its FFmpeg download got the site's 503 four times (found-defects 856, by the owner's word no fix); `windows-picture`, the job's first run on the real runner, red by 187 of 426, all one cause (found-defects 855: the Vulkan loader ignores `VK_DRIVER_FILES` for an administrator's process, and the GitHub runner is one). The fix is the change `windows-picture-icd-registry` (fx-graph); the job stays `continue-on-error` until its first green, which needs his push. The other open changes go on beside it (kkt-26.12.16 M3).
 
 ## A UI review is against the whole checklist (2026-12-05)
 
