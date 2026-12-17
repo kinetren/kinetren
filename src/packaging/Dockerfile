@@ -27,6 +27,9 @@
 # `ubuntu@sha256:…`: what follows the `@` goes here. Try it first without touching the file:
 # `docker build --build-arg UBUNTU_DIGEST=sha256:… --target windows -t kinetren-build:trial …`.
 ARG UBUNTU_DIGEST=sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+# `UBUNTU_NOBLE_DIGEST` is the other base's (`base-noble`, the FFmpeg 9 test image's: found-defects 1187). An ARG
+# is declared here, before the first FROM, or a FROM line cannot use it.
+ARG UBUNTU_NOBLE_DIGEST=sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18
 FROM ubuntu:22.04@${UBUNTU_DIGEST} AS base
 ARG RUST_TOOLCHAIN=1.97.1
 ENV DEBIAN_FRONTEND=noninteractive
@@ -83,9 +86,8 @@ ENV CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER=wine \
 # LLVM 15), where test processes crashed at their exit — one instruction of libLLVM-15 — with and without the LLVM
 # gate and with and without the shadow device. Nothing built here is shipped: the release stages stay on `base`
 # (22.04, glibc 2.35), whose lines are not touched — its layers are the release images' cache — so the toolchain's
-# three steps stand twice. The base is taken by digest, as the other one: `docker pull ubuntu:24.04`, then
-# `docker inspect --format '{{index .RepoDigests 0}}' ubuntu:24.04`.
-ARG UBUNTU_NOBLE_DIGEST=sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18
+# three steps stand twice. The base is taken by digest, as the other one (`ARG UBUNTU_NOBLE_DIGEST`, at the top
+# of the file): `docker pull ubuntu:24.04`, then `docker inspect --format '{{index .RepoDigests 0}}' ubuntu:24.04`.
 FROM ubuntu:24.04@${UBUNTU_NOBLE_DIGEST} AS base-noble
 ARG RUST_TOOLCHAIN=1.97.1
 ENV DEBIAN_FRONTEND=noninteractive
