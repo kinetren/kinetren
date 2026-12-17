@@ -331,8 +331,10 @@ tool" button mode); Ctrl on an event still disables snapping. Moving a batch mov
 camera blocks go with the events by the same shift, each on its own row, in the same undo step; a
 press on a selected event or block keeps the selection. A frame in progress is anchored in the
 timeline's time and rows, not on the screen: a wheel scroll or zoom during it keeps its corner on
-the moment it was pressed at. Moving a batch moves only along
-time, mutual shifts do not change, the stop is the first contact of any participant,
+the moment it was pressed at. Moving a batch moves along
+time and, by as many rows as the event under the pointer, across the tracks of that event's kind (the
+selected events of the other kind and the link partners keep theirs; kkt-26.11.29 F1); mutual shifts do
+not change, the stop is the first contact of any participant or the first or last track of the kind,
 the commit is one batch from the ORIGINAL starts with the crossfade handles returned.
 Operations that make no sense on a set require exactly one selected item and say so.
 Double-click on an event — the FX window; a TRIPLE click on an event, Shift+double-click and the
@@ -416,10 +418,34 @@ Ctrl+C copy every event of every track inside the loop.
 - **TEST** t926 (`src/apps/kt-app/src/layout_tests.rs`)
 
 #### Scenario: A region that crops the one selected event copies its part
-- **WHEN** one event with an audio partner is selected and a region covers its first part and part of another event on the same track; Ctrl+C; Ctrl+V at a free place; then a region that does not touch the selected event; Ctrl+C
-- **THEN** the first clipboard holds the selected event and its partner cropped to the region and nothing of the other event, the paste puts these two parts; with the region away from the event the whole event is copied as before
-- **PATH** click an event → drag a region over its first part that also crosses the event before it → Ctrl+C → the status line "Copied the selected event's part under the region: 2" → move the playhead to empty time → Ctrl+V → only that part of the event and of its audio appear
+- **WHEN** a region covers the first part of an event with an audio partner and part of another event on the same track, and the event is clicked AFTER the region; Ctrl+C; Ctrl+V at a free place; then the event is clicked and the same region is set after it; Ctrl+C; then a region away from the selected event; Ctrl+C
+- **THEN** the first clipboard holds the clicked event and its partner cropped to the region and nothing of the other event, the paste puts these two parts; a region set after the click copies itself with its events, cropped (kkt-26.11.29 F2: what was done last is copied); the region away from the event copies the region's own events, not the selected one
+- **PATH** drag a region over an event's first part that also crosses the event before it → click the event → Ctrl+C → "Copied the selected event's part under the region: 2" → Ctrl+V elsewhere → only that part and its audio appear; click the event → drag a region over it and its neighbour → Ctrl+C → "Copied the region: 3"
 - **TEST** t3105 (`src/apps/kt-app/src/layout_tests.rs`)
+
+#### Scenario: Ctrl+X cuts what Ctrl+C copies
+- **WHEN** a region covers parts of two events; Ctrl+X; the playhead moves; Ctrl+V; then one event is selected with no region; Ctrl+X; Ctrl+Z
+- **THEN** the clipboard holds the region's parts and the region's interior is empty on every track, the parts outside it stay in place, the paste puts the cut parts; the selected event goes whole and one undo brings it back
+- **PATH** drag a region over parts of two events → Ctrl+X (or Edit › Cut) → the region's interior is empty, the status says what was copied → move the playhead → Ctrl+V → the cut parts stand there; click one event → Ctrl+X → it is gone → Ctrl+Z → it is back
+- **TEST** t3751 (`src/apps/kt-app/src/layout_tests.rs`); live `timeline_gestures` (`src/scripts/live/timeline_gestures.py`)
+
+#### Scenario: Several selected events go to other tracks
+- **WHEN** two video events on V1 and an audio event are selected and one video event is dragged a row down, then on below the last video track, then a row up
+- **THEN** both video events stand on V2 shifted together in time and the audio event keeps its track; past the last video track they stay on V2; up again they stand on V1
+- **PATH** Ctrl+click two video events and an audio event → drag one video event down a row → both video events move to V2 together, the audio stays on A1 → drag on further down → they stop at V2
+- **TEST** t3750 (`src/apps/kt-app/src/layout_tests.rs`); live `timeline_gestures` (`src/scripts/live/timeline_gestures.py`)
+
+#### Scenario: An event with a fade is lengthened by its edge
+- **WHEN** a video event with a corner fade-in is dragged by its left edge below the top strip, and an audio event with a corner fade-out by its right edge
+- **THEN** both events grow by the drag and their fades stand at their new ends unchanged
+- **PATH** an event with a fade-in → the pointer on its left edge below the top strip → drag left → the event is longer, the fade-in at its new start
+- **TEST** t3748 (`src/apps/kt-app/src/layout_tests.rs`); live `timeline_gestures` (`src/scripts/live/timeline_gestures.py`)
+
+#### Scenario: A fade is pushed in to nothing at every zoom
+- **WHEN** at 2000, 1000, 300, 90 and 30 ticks a pixel a corner fade's inner edge is dragged below the top strip to within a pixel of the event's corner, on a video fade-in and an audio fade-out
+- **THEN** both fades are gone at every zoom
+- **PATH** an event with a fade-in, any zoom → drag the fade's inner edge to the event's corner → release → the fade is gone
+- **TEST** t3749 (`src/apps/kt-app/src/layout_tests.rs`); live `timeline_gestures` (`src/scripts/live/timeline_gestures.py`)
 
 #### Scenario: Triple click on an event sets the region over it
 - **WHEN** an event with an audio partner and no FX window open is triple-clicked on its body (harness step 0.02 s between clicks); separately with the FX window of another event already open
