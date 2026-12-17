@@ -75,7 +75,7 @@ The order from here, by the orchestrator: fx-graph — `t4507-device-notice`, `t
 phase 2; features-slow — `follow-ups-s28`, then wand-follow 2.4's code; mosh-sharp's `archive-16` waits for its merge.
 The next rewrite of this queue follows that merge.
 
-**The same day (12:10). `archive-16` read ahead of its merge** (`703f9feb`, mosh-sharp's; `docs/reviews/archive-16.md`):
+**The same day (11:55). `archive-16` read ahead of its merge** (`703f9feb`, mosh-sharp's; `docs/reviews/archive-16.md`):
 merge-ok — a trial merge with orch's tip is clean, the sixteen archived deltas are word for word the merged main
 specs' (58 requirements: 56 equal, 2 removed as intended), no task unticked, validate 75 of 75 in the merged export.
 
