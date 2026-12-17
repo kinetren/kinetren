@@ -142,7 +142,10 @@ The line says both things the review asked for (D4): which folder is kept and us
 
 ## Not verified
 
-- Nothing is built: the change was written in a window without builds (2026-12-17). The reds of t4802 and t4803
-  on the old code are the apply phase's.
-- The refusal of the removal on Windows was never run: row 1047 is by reading. The wine job will run t4802,
-  whose red needs no refusal (the old code removes the folder wherever it can).
+- Built and run on the host (2026-12-17, branch `follow-ups-s28`): t4802 and t4803 red on the old product hunks,
+  green after; the tests of the window and the catalogues 15 of 15; the whole of kt-app 960 of 960.
+- The refusal of the removal on Windows itself was never run: row 1047 is by reading. What only wine shows: the
+  kept path under Windows' file rules (the partial folder and the lock file are removed only after their handles
+  closed), and the lock as the handle's (D5) — the sweep's probe refused by the child's handle, the lock file gone
+  only after every handle closed. The wine run is the orchestrator's; its red needs no refusal (the old code removed
+  the folder wherever it could).
