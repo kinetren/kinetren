@@ -33,7 +33,9 @@ every setting a person uses (the owner's caches rule, no key that can go stale s
 
 #### Scenario: The math forwards are accurate
 - **WHEN** every function of `kt_plugin_api::math` is swept over the ranges the kernels use
-- **THEN** each result is within 2 ulp of the former frozen function; a platform library farther off fails
+- **THEN** each result is within its class of the former frozen function — two ulps of the result; the periodic `sin`,
+  `cos` and `sincos` in the lesser of the result's ulps and the ulps of 1.0; `pow` under wine's CRT at 700
+  (found-defects 1191) — and a platform library farther off fails
 - **TEST** t4181 (`src/libs/kt-plugin-api/tests/math.rs`)
 
 #### Scenario: A kind's salt follows its source and its references

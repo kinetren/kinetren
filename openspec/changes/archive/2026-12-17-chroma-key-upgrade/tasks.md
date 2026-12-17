@@ -31,4 +31,4 @@
 - [x] 4.1 i18n ×5 and `subset-fonts.py`; live scenario `key` (a registered scenario with a screenshot per step: Analyze on the fixture, the Viewer, Status, Esc, a blue-screen event, an event with no screen); the guide's effect page
 - [x] 4.2 the load check: the heavy showcase paused with the Viewer's Status on a key, the mouse moving, an effects window open — a phase of the live scenario `idle`: at rest no work, a hover over the window and the preview causes none
 - [x] 4.3 What's new; F-MSK-004 → `CAPABILITY: openspec/specs/video-fx/`; registry B3 and A22 moved
-- [ ] 4.4 `src/scripts/finish.sh` (orchestrator), version in the report
+- [x] 4.4 `src/scripts/finish.sh` (orchestrator), version in the report — **kt26.11.30-30d5a54c** (stage 25, where the change stood; ticked at the archive, 2026-12-17)

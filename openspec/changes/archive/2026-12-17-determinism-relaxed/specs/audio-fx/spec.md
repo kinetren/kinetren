@@ -102,5 +102,6 @@ Why: found-defects rows 128, 350, 351, 353–359 (per-sample-costs).
 
 #### Scenario: exp10f is powf(10, ·) on every float
 - **WHEN** a sweep of `y` in ±37 goes through `math::exp10f` and the former `powf(10, ·)` (determinism-relaxed: the bit-proof over 2³² floats and the fallback branches went)
-- **THEN** the results are within two ulps
+- **THEN** the results are within two ulps of the result — this pair's class in t4181 (the periodic `sin`, `cos` and
+  `sincos` take the lesser of the result's ulps and the ulps of 1.0, and `pow` 700 under wine's CRT; found-defects 1191)
 - **TEST** t4181 (`src/libs/kt-plugin-api/tests/math.rs`)

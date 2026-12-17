@@ -49,5 +49,6 @@ is within `AudioTol`/`FrameTol`. `kt_plugin_api::math` stays as forwards to `std
 **Migration**:
 - t1065 and t1066 are deleted together with the scanner; the warp's sinc copy stays as `WarpSinc` for its shared table
   (design D3 revision 2), its bit rule goes, and t1067 now holds its two products within CLOSE of each other;
-- t4181 holds the forwards' accuracy within 2 ulp of the former functions;
+- t4181 holds the forwards' accuracy within their classes of the former functions: two ulps of the result, the periodic
+  ones in the lesser of the result's ulps and the ulps of 1.0, `pow` under wine's CRT at 700 (found-defects 1191);
 - t973c, t1019, t1048 and t11 hold their stored references through their classes.

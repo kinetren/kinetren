@@ -1674,3 +1674,12 @@ render cache не нашел"; з4 — an over-long control in the same row. cac
 - **THEN** the control reads "writing — processor encoder" while playing, then what it keeps; with the driver it names the hardware encoder; switched off, nothing stands beside the switch's own "Off"; the narrow row shows an icon with the same words in its hover; the kept moments draw in the darker band
 - **PATH** open a heavy project with a loop over the heavy events → Play → after a few laps the control beside the preview quality reads "Persistent cache: writing" and the rendered bar over the heavy events turns the darker band while it plays → Pause → it reads "kept 12 MB" → hover the control → the status line names the folder and the encoder
 - **TEST** t4522 (`src/apps/kt-app/src/layout_tests.rs`), t4523 (`src/apps/kt-app/src/layout_tests.rs`)
+
+### Requirement: A panic in a pump does not end its queue
+A service's pump that panics SHALL be run again for the items behind the one that panicked, at most a bounded
+number of runs in a row without a kick.
+
+#### Scenario: A broken item among three
+- **WHEN** the second of three items panics, and when a pump panics at every run
+- **THEN** the third item is done, and the other pump stops after the bound
+- **TEST** t3265 (`src/libs/kt-time/src/sched/tests.rs`)
