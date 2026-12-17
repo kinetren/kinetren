@@ -559,3 +559,11 @@ stage reads does not enter their cache keys, as I read BuildKit.
   running: one sentence to the owner in the stage's report.
 - `docs/reviews/found-defects-1187-analysis.md`, which the row cites by path, is in no tree of orch or master: it is on
   `claude/spec-engine-be18cf-r61` (b95c4391). Name the branch, or bring the file.
+
+### Re-check: d349ed8f260ade8f61bea46952bd49a8a89166f2 — B1 closed — 2026-12-17
+
+**merge-ok d349ed8f260ade8f61bea46952bd49a8a89166f2.** One line: `src/apps/kt-cli/tests/dist_guard.rs:295` reads `9` now,
+as rustc counted (`expected an array with a size of 7, found one with a size of 9`), and the hunk sits in t866. Its
+subject says "t835" again: the number is t866's — the words can say so once. With it the three commits stand as sent:
+`37901d32` merge-ok on its own, `cae6abd7` merge-ok through `37901d32` and `d349ed8f`. A18–A20 are open; the job on
+the image is the next thing to read — by the orchestrator's word the image was built at 07:28 and waits.
