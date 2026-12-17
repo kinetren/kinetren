@@ -744,6 +744,10 @@ pub mod cache_folder {
     /// An earlier build's folder shared by a project folder was met as a project's own was made: `b` 1 —
     /// renamed into it whole, 2 — other projects use it, the project starts its own (found-defects 1154).
     pub const ADOPT: u32 = 7;
+    /// The untitled folder stayed after the first save: the system refused its removal (a decoder's file, a lock
+    /// in flight, another program's). `id` the folder, `b` the system's answer (its error code). It goes at the
+    /// next start's sweep (found-defects 1044).
+    pub const REMOVE_REFUSED: u32 = 8;
 
     /// Why an entry was dropped.
     pub mod why {

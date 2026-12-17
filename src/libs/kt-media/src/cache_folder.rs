@@ -166,20 +166,34 @@ pub fn untitled() -> Option<PathBuf> {
     Some(kt_dirs::project_caches_root(&data_root()?).join(name))
 }
 
-/// Remove the folders untitled sessions left by a crash: those whose owner's lock is free (D4).
+/// How long an untitled folder may be without an owner and still be one just being made. The name carries the
+/// moment it was made ([`untitled()`]); one older than this without an `owner` was left by a removal that took the
+/// owner first and was refused on the rest (found-defects 1251).
+const OWNERLESS_STAYS: Duration = Duration::from_secs(60 * 60);
+
+/// The moment an untitled folder's name carries (`untitled-<pid>-<ms>`), when it carries one.
+fn named_at(name: &str) -> Option<std::time::SystemTime> {
+    let (_, ms) = name.strip_prefix("untitled-")?.split_once('-')?;
+    std::time::UNIX_EPOCH.checked_add(Duration::from_millis(ms.parse().ok()?))
+}
+
+/// Remove the folders untitled sessions left by a crash: those whose owner's lock is free (D4), and those old
+/// enough to be no folder just being made that have no owner at all (found-defects 1251).
 pub fn sweep_untitled() {
     let Some(data) = data_root() else { return };
     let mine = untitled();
     let Ok(rd) = std::fs::read_dir(kt_dirs::project_caches_root(&data)) else { return };
     for e in rd.flatten() {
         let p = e.path();
-        if Some(&p) == mine.as_ref() || !e.file_name().to_string_lossy().starts_with("untitled-") {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if Some(&p) == mine.as_ref() || !name.starts_with("untitled-") {
             continue;
         }
         let free = match std::fs::OpenOptions::new().read(true).write(true).open(p.join(OWNER)) {
             Ok(f) => f.try_lock().is_ok(),
-            // a folder just being made has no owner yet: it stays for the next start
-            Err(_) => false,
+            // a folder just being made has no owner yet: it stays for the next start — unless its name is older
+            // than any making takes: then a removal took the owner first and was refused on the rest
+            Err(_) => named_at(&name).is_some_and(|t| t.elapsed().is_ok_and(|age| age > OWNERLESS_STAYS)),
         };
         if free {
             let _ = std::fs::remove_dir_all(&p);
@@ -386,6 +400,9 @@ pub struct Folder {
     pub(crate) paths: Mutex<crate::index::PathMap>,
     /// The untitled folder's owner lock, held from the open until the folder moves or goes ([`Folder::release_owner`]).
     owner: Mutex<Option<std::fs::File>>,
+    /// Forgotten ([`Folder::forget`]): its place moved or goes, and a lane that still holds it makes nothing under the
+    /// old name (found-defects 1049).
+    retired: AtomicBool,
     seams: Mutex<Seams>,
     /// The process-wide clear number of this folder's last clear (0 — never): a job begun before it writes nothing here.
     cleared: AtomicU64,
@@ -451,9 +468,23 @@ impl Folder {
         lock(&self.owner).is_some()
     }
 
-    /// Forget every open folder that lies at or under `dir`: its place moves or goes.
+    /// Forget every open folder that lies at or under `dir`: its place moves or goes. A folder a lane still holds
+    /// is retired: nothing more is written or made through it (found-defects 1049 — a late write made the untitled
+    /// folder again WITHOUT an owner, and no sweep ever took it).
     pub fn forget(dir: &Path) {
-        lock(open_folders()).retain(|_, f| !f.root.starts_with(dir));
+        lock(open_folders()).retain(|_, f| {
+            if f.root.starts_with(dir) {
+                f.retired.store(true, Ordering::Release);
+                false
+            } else {
+                true
+            }
+        });
+    }
+
+    /// Forgotten: the folder's place moved or goes. Nothing is written or made through it any more.
+    fn retired(&self) -> bool {
+        self.retired.load(Ordering::Acquire)
     }
 
     fn make(preferred: &Path, data: Option<&Path>) -> std::io::Result<Folder> {
@@ -496,6 +527,7 @@ impl Folder {
             inner: Mutex::default(),
             paths: Mutex::default(),
             owner: Mutex::new(owner),
+            retired: AtomicBool::new(false),
             seams: Mutex::default(),
             cleared: AtomicU64::new(0),
         };
@@ -587,7 +619,7 @@ impl Folder {
     /// Write the entry file `rel` whole, under a temporary name and a rename. No room is an error the
     /// caller takes as "not kept".
     pub fn write(&self, rel: &str, kind: &[u8; 4], version: u32, payload: &[u8]) -> std::io::Result<()> {
-        if self.stale() {
+        if self.stale() || self.retired() {
             return Ok(());
         }
         let len = (HEADER + payload.len()) as u64;
@@ -641,7 +673,7 @@ impl Folder {
     /// Append `bytes` to the file `rel`, made with a header of `kind` and `version` when it is not
     /// there: a file of records, each with its own check. One write call per append.
     pub fn append(&self, rel: &str, kind: &[u8; 4], version: u32, bytes: &[u8]) -> std::io::Result<()> {
-        if self.stale() {
+        if self.stale() || self.retired() {
             return Ok(());
         }
         let wrote = self.with_room(bytes.len() as u64, || {
@@ -661,8 +693,12 @@ impl Folder {
         Ok(())
     }
 
-    /// Make a folder of an entry, and the marks again when the person deleted the whole cache.
+    /// Make a folder of an entry, and the marks again when the person deleted the whole cache. A forgotten folder
+    /// makes nothing: its place moved or goes, and an owner that writes its own files hears so (found-defects 1049).
     pub(crate) fn made(&self, dir: &Path) -> std::io::Result<()> {
+        if self.retired() {
+            return Err(std::io::Error::other("the cache folder moved or was removed"));
+        }
         if !dir.is_dir() {
             std::fs::create_dir_all(dir)?;
             self.mark();
@@ -1072,6 +1108,9 @@ impl Folder {
     /// Write the stamps, at most every half minute unless `now`, merged with what another process
     /// wrote.
     fn save_stamps(&self, now: bool) {
+        if self.retired() {
+            return;
+        }
         {
             let mut g = lock(&self.inner);
             if !g.dirty || (!now && g.saved.is_some_and(|t| t.elapsed() < STAMPS_EVERY)) {
@@ -1249,6 +1288,27 @@ pub(crate) fn header_of(path: &Path) -> Option<[u8; HEADER]> {
 
 // ---- a project that moves (D4, D6) ---------------------------------------------------------------------
 
+/// Tests: [`carry`] answers the removal of one named untitled folder as refused, and makes no call (t4805 — the
+/// system's refusals need a handle another process holds, or a parent that takes no change, which root ignores).
+static REFUSE_REMOVAL: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// Tests: the removal of the untitled folder `folder` by [`carry`] — the next one — is refused, as the system
+/// refuses it. By name, so that a neighbour's carry of another folder in a shared process does not spend it.
+#[doc(hidden)]
+pub fn refuse_removal_for_tests(folder: &Path) {
+    *lock(&REFUSE_REMOVAL) = Some(folder.to_path_buf());
+}
+
+/// Is the refusal staged for `root`, and spent by asking.
+fn refusal_staged(root: &Path) -> bool {
+    let mut staged = lock(&REFUSE_REMOVAL);
+    let mine = staged.as_deref() == Some(root);
+    if mine {
+        *staged = None;
+    }
+    mine
+}
+
 /// The cache of a project follows it into another folder, in the background: `from` is where it lay
 /// for the project `was` (`None` — an untitled one), `to` the folder beside `now`. An untitled
 /// project's folder moves whole (its picture results only inside one file system); Save As copies what
@@ -1307,7 +1367,17 @@ pub fn carry(from: &Path, to: &Path, was: Option<&Path>, now: &Path) -> std::io:
         // folder outlives the first save until the next start's sweep (found-defects 1044)
         src.release_owner();
         drop(src);
-        let _ = std::fs::remove_dir_all(&root);
+        // what is still open there is left to the system (a decoder's file, the cycle's lock in flight, another
+        // program's), and the refusal is said: a record of the trace names the folder and the system's answer
+        // (found-defects 1044) — the folder goes at the next start's sweep
+        // a test stages a refusal (t4805): the call is not made, and the record says so without a code
+        let refused = refusal_staged(&root).then_some(0).or_else(|| {
+            std::fs::remove_dir_all(&root).err().map(|e| e.raw_os_error().unwrap_or(0) as u64)
+        });
+        if let Some(answer) = refused {
+            let named = root.display().to_string();
+            trace::ev(Ev::CacheFolder).aux(cf::REMOVE_REFUSED).id(trace::name(&named) as u64).b(answer).emit();
+        }
         registry::remove(&root);
     }
     Ok(())

@@ -644,6 +644,93 @@ fn t3838_an_untitled_cache_moves_on_the_first_save() {
     assert_eq!(Folder::open(&from).unwrap().place(), &Place::Untitled);
 }
 
+/// t4804 (found-defects 1049, the win-paths-folders review's A2): a lane that still holds the untitled folder
+/// after the first save makes nothing under its old name — not `write`, not `append`, not a store's own files, not
+/// the stamps — while the new folder has everything; and a folder opened by its path afterwards is a new one,
+/// with an owner. Before the fix the folder came back WITHOUT an owner, and no start's sweep took it.
+#[test]
+fn t4804_a_late_write_through_the_old_folder_makes_nothing() {
+    data();
+    let dir = tempfile::tempdir().unwrap();
+    let project = dir.path().join("film.kt");
+    let (inside, later) = (media_file(dir.path(), "in.bin", "inside"), media_file(dir.path(), "late.bin", "late"));
+    let from = cache_folder::untitled().unwrap();
+    // the lanes' holds on the untitled folder, alive across the first save as the program's are
+    let held = Folder::open(&from).unwrap();
+    let mut store = MediaStore::open(&from).unwrap();
+    let (id, _) = store.ensure_media(&inside).unwrap();
+    store.build_audio_peaks(id, &mut tone()).unwrap();
+    store.mark_complete(id).unwrap();
+    let mut reels = ReelStore::open(&from, None).unwrap();
+    reels.put_reel_frames(3, 5, 9, 90_000, 90_000, &[Some(b"r")]).unwrap();
+    let to = cache_folder::beside(&project);
+    cache_folder::carry(&from, &to, None, &project).unwrap();
+    assert!(!from.exists(), "the untitled folder stays after the carry");
+
+    // every kind of a late write, through the folder each lane still holds
+    held.write("results/v5/dev/frames/s9.mkv", b"PEAK", 1, &[1u8; 100]).unwrap();
+    held.append("media/late.log", b"PEAK", 1, b"late").unwrap();
+    let _ = store.ensure_media(&later);
+    let _ = store.build_audio_peaks(id, &mut tone());
+    let _ = store.put_thumbnail(id, 1, b"jpeg");
+    let _ = reels.put_reel_frames(7, 1, 1, 90_000, 90_000, &[Some(b"r")]);
+    held.flush();
+    cache_folder::sweep_untitled();
+    assert!(!from.exists(), "a late write made the untitled folder again (without an owner): it would stay for good");
+
+    // the project's folder has what was carried, and nothing of the late writes
+    let mut db = MediaStore::open(&to).unwrap();
+    let (id, st) = db.ensure_media(&inside).unwrap();
+    assert_eq!(st, MediaEntryStatus::Reused);
+    assert!(db.is_complete(id).unwrap() && db.audio_peaks(id, 0, 0).unwrap().is_some());
+    assert!(ReelStore::open(&to, Some(&project)).unwrap().reel_preview(3, 5, 9).unwrap().is_some(), "the carried reel");
+    assert!(!to.join("results/v5").exists() && !to.join("media/late.log").exists(), "a late write reached the new folder");
+
+    // opened by its path afterwards, the place is a new folder with an owner (as the next untitled project's)
+    let again = Folder::open(&from).unwrap();
+    assert_eq!(again.place(), &Place::Untitled);
+    assert!(again.owner_held_for_tests(), "the folder made again has no owner");
+}
+
+/// t4805 (found-defects 1044, the win-paths-folders review's A1): when the system refuses the untitled folder's
+/// removal after the carry (a file of it still open, its parent taking no change — staged by a seam, so it holds
+/// under root and on Windows too), the program says so: a record of the trace names the folder and the system's
+/// answer, and the folder stays for the next start's sweep. Before: silence.
+#[test]
+fn t4805_a_refused_removal_is_said_in_the_trace() {
+    data();
+    let dir = tempfile::tempdir().unwrap();
+    let project = dir.path().join("film.kt");
+    let inside = media_file(dir.path(), "in.bin", "inside");
+    let from = cache_folder::untitled().unwrap();
+    cache_clip(&from, &inside);
+    let to = cache_folder::beside(&project);
+    cache_folder::refuse_removal_for_tests(&from);
+    let records = kt_time::trace::testing::capture(|| {
+        cache_folder::carry(&from, &to, None, &project).unwrap();
+    });
+    let named = kt_time::trace::name(&from.display().to_string()) as u64;
+    let said: Vec<_> = records
+        .into_iter()
+        .filter_map(|i| match i {
+            kt_time::trace::Item::Rec(r) => Some(r),
+            _ => None,
+        })
+        .filter(|r| r.ev == kt_time::trace::Ev::CacheFolder as u16 && r.aux == kt_time::trace::cache_folder::REMOVE_REFUSED)
+        .collect();
+    assert_eq!(said.len(), 1, "one record of the refusal, whatever the trace recorded meanwhile");
+    assert_eq!(said[0].id, named, "the record does not name the folder that stayed");
+    // the cache moved all the same, and the folder waits for the next start
+    assert!(from.exists(), "the refused removal took the folder after all");
+    let mut db = MediaStore::open(&to).unwrap();
+    let (id, st) = db.ensure_media(&inside).unwrap();
+    assert_eq!(st, MediaEntryStatus::Reused);
+    assert!(db.is_complete(id).unwrap() && db.audio_peaks(id, 0, 0).unwrap().is_some());
+    assert!(!registry::list().iter().any(|r| r.folder == from), "the registry still lists the folder that goes");
+    // it is this process's own untitled folder by name, so this sweep leaves it; the next start's takes it: the
+    // owner's lock is free (t3825's rule of `sweep_untitled`)
+}
+
 /// A directory of another place than the project's.
 fn tempdir_kept() -> &'static Path {
     static D: OnceLock<tempfile::TempDir> = OnceLock::new();
@@ -827,4 +914,26 @@ fn t3682_a_skipped_write_is_counted_for_the_process() {
     assert!(f.write("media/x/peaks", b"TEST", 1, &[0; 1000]).is_err(), "no room is no write");
     assert!(f.skipped() >= 1, "scene: the folder counted its skip");
     assert!(cache_folder::skipped_total() > before, "the process's count did not move");
+}
+
+/// t4806 (found-defects 1251, found by the class walk of 1049): an untitled folder without an owner is "just being
+/// made" only while its name is young — the name carries the moment it was made. One named two hours ago was left
+/// by a removal that took `owner` first, and the sweep takes it; one named a minute ago stays. Before: both stayed
+/// for good.
+#[test]
+fn t4806_an_old_untitled_folder_without_an_owner_is_swept() {
+    data();
+    let caches = kt_dirs::project_caches_root(data());
+    let ago = |d: Duration| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap() - d;
+    let (old, young) = (
+        caches.join(format!("untitled-9999999-{}", ago(Duration::from_secs(2 * 3600)).as_millis())),
+        caches.join(format!("untitled-9999998-{}", ago(Duration::from_secs(60)).as_millis())),
+    );
+    for d in [&old, &young] {
+        std::fs::create_dir_all(d.join("media")).unwrap();
+        std::fs::write(d.join("media/x"), b"x").unwrap();
+    }
+    cache_folder::sweep_untitled();
+    assert!(!old.exists(), "an untitled folder without an owner, named two hours ago, stayed for good");
+    assert!(young.exists(), "a folder that may still be being made was taken");
 }

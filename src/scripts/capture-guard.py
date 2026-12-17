@@ -33,6 +33,7 @@ ALLOWED = {
     "t3811_the_trace_names_the_path": "its file by name",
     "t2234_every_job_and_pause_is_traced": "its lanes by name",
     "t2950_a_close_wait_is_bounded_and_recorded": "its waits by name",
+    "t4805_a_refused_removal_is_said_in_the_trace": "its folder by name, under an aux only its own staged refusal records",
     # it only asks that a record of its own is present
     "t4100_the_checkbox_turns_card_decoding_off_and_on": "presence only",
     "t3841_trace_cache_names_each_cache_of_the_folder": "presence only",
