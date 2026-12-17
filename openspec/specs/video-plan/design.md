@@ -429,7 +429,12 @@ export devices, the compute host's device and pipes (row 64), every device's `ca
   device, and its `forms_moved` left that frame out of the memo — t2515 red 3 of 3 on lavapipe until the shadow's
   compile stopped moving the revision and t2515 asks its pair again while a shape compiles. `KT_LLVM_GATE=0`,
   `KT_GPU_SHADOW=0` and `KT_GPU_SHADOW=run` (the shadow per run, as before) are measurement switches for the
-  container's stands, never settings. The walk and the lock order: the change's design. t4551, t4552, t2515.
+  container's stands, never settings. **With the gate merged the full job faulted twice** (t663 and t3444, after
+  `test result: ok`, in the exit's wait, the thread `pipeline-warm` at one instruction of libLLVM-15): the gate did
+  not cure 1187 — a frame's first draw of a pipeline is not under it by design, and the tests' frames drew on the
+  same engine. The FFmpeg 9 job runs without the shadow (`KT_GPU_SHADOW=0` in `ffmpeg-test.sh`): what that leaves
+  without a witness, the cure and the gate's removal decided with it are row 1187's. The walk and the lock order: the
+  change's design. t4551, t4552, t2515.
 
 ## A kept moment is reached without the work that made it (structured-telemetry, archived 2026-11-09)
 

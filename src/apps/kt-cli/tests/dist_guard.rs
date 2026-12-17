@@ -1824,6 +1824,7 @@ fn t3686_the_cis_configuration_differs_from_the_stage_only_by_named_reasons() {
         ("NEXTEST_TEST_THREADS", "the container's test threads follow the session's memory bound, as on the host (the review's F3)"),
         ("KT_REQUIRE_GPU", "a missing video device is a red, not a skip; the stage's machine has its device"),
         ("KT_EXPECT_FFMPEG_MAJOR", "the FFmpeg 9 job checks that 9 is what loaded (t865); the stage loads the system's"),
+        ("KT_GPU_SHADOW", "0 in the FFmpeg 9 job: with the shadow its test processes faulted at their exit (found-defects 1187); without it the job witnesses the export engines as the product's export opens them"),
         ("KT_FFMPEG_TEST_IMAGE_READY", "the CI loaded the image from its cache; the stage builds or reuses it"),
         ("KT_FFMPEG_WIN_DIR", "the Windows job's FFmpeg folder inside the container"),
         ("KINETREN_FFMPEG_DIR", "the Windows job's FFmpeg folder as the program looks for it"),
