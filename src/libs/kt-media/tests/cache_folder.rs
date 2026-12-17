@@ -692,6 +692,45 @@ fn t4804_a_late_write_through_the_old_folder_makes_nothing() {
     assert!(again.owner_held_for_tests(), "the folder made again has no owner");
 }
 
+/// t4805 (found-defects 1044, the win-paths-folders review's A1): when the system refuses the untitled folder's
+/// removal after the carry (a file of it still open, its parent taking no change — staged by a seam, so it holds
+/// under root and on Windows too), the program says so: a record of the trace names the folder and the system's
+/// answer, and the folder stays for the next start's sweep. Before: silence.
+#[test]
+fn t4805_a_refused_removal_is_said_in_the_trace() {
+    data();
+    let dir = tempfile::tempdir().unwrap();
+    let project = dir.path().join("film.kt");
+    let inside = media_file(dir.path(), "in.bin", "inside");
+    let from = cache_folder::untitled().unwrap();
+    cache_clip(&from, &inside);
+    let to = cache_folder::beside(&project);
+    cache_folder::refuse_removal_for_tests();
+    let records = kt_time::trace::testing::capture(|| {
+        cache_folder::carry(&from, &to, None, &project).unwrap();
+    });
+    let named = kt_time::trace::name(&from.display().to_string()) as u64;
+    let said: Vec<_> = records
+        .into_iter()
+        .filter_map(|i| match i {
+            kt_time::trace::Item::Rec(r) => Some(r),
+            _ => None,
+        })
+        .filter(|r| r.ev == kt_time::trace::Ev::CacheFolder as u16 && r.aux == kt_time::trace::cache_folder::REMOVE_REFUSED)
+        .collect();
+    assert_eq!(said.len(), 1, "one record of the refusal, whatever the trace recorded meanwhile");
+    assert_eq!(said[0].id, named, "the record does not name the folder that stayed");
+    // the cache moved all the same, and the folder waits for the next start
+    assert!(from.exists(), "the refused removal took the folder after all");
+    let mut db = MediaStore::open(&to).unwrap();
+    let (id, st) = db.ensure_media(&inside).unwrap();
+    assert_eq!(st, MediaEntryStatus::Reused);
+    assert!(db.is_complete(id).unwrap() && db.audio_peaks(id, 0, 0).unwrap().is_some());
+    assert!(!registry::list().iter().any(|r| r.folder == from), "the registry still lists the folder that goes");
+    // it is this process's own untitled folder by name, so this sweep leaves it; the next start's takes it: the
+    // owner's lock is free (t3825's rule of `sweep_untitled`)
+}
+
 /// A directory of another place than the project's.
 fn tempdir_kept() -> &'static Path {
     static D: OnceLock<tempfile::TempDir> = OnceLock::new();

@@ -1274,6 +1274,16 @@ pub(crate) fn header_of(path: &Path) -> Option<[u8; HEADER]> {
 
 // ---- a project that moves (D4, D6) ---------------------------------------------------------------------
 
+/// Tests: [`carry`] answers the next removal of an untitled folder as refused, and makes no call (t4805 — the
+/// system's refusals need a handle another process holds, or a parent that takes no change, which root ignores).
+static REFUSE_REMOVAL: AtomicBool = AtomicBool::new(false);
+
+/// Tests: the next removal of an untitled folder by [`carry`] is refused, as the system refuses it.
+#[doc(hidden)]
+pub fn refuse_removal_for_tests() {
+    REFUSE_REMOVAL.store(true, Ordering::Release);
+}
+
 /// The cache of a project follows it into another folder, in the background: `from` is where it lay
 /// for the project `was` (`None` — an untitled one), `to` the folder beside `now`. An untitled
 /// project's folder moves whole (its picture results only inside one file system); Save As copies what
@@ -1332,7 +1342,17 @@ pub fn carry(from: &Path, to: &Path, was: Option<&Path>, now: &Path) -> std::io:
         // folder outlives the first save until the next start's sweep (found-defects 1044)
         src.release_owner();
         drop(src);
-        let _ = std::fs::remove_dir_all(&root);
+        // what is still open there is left to the system (a decoder's file, the cycle's lock in flight, another
+        // program's), and the refusal is said: a record of the trace names the folder and the system's answer
+        // (found-defects 1044) — the folder goes at the next start's sweep
+        // a test stages a refusal (t4805): the call is not made, and the record says so without a code
+        let refused = REFUSE_REMOVAL.swap(false, Ordering::AcqRel).then_some(0).or_else(|| {
+            std::fs::remove_dir_all(&root).err().map(|e| e.raw_os_error().unwrap_or(0) as u64)
+        });
+        if let Some(answer) = refused {
+            let named = root.display().to_string();
+            trace::ev(Ev::CacheFolder).aux(cf::REMOVE_REFUSED).id(trace::name(&named) as u64).b(answer).emit();
+        }
         registry::remove(&root);
     }
     Ok(())

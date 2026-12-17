@@ -231,6 +231,9 @@ fn cache_folders(run: &Run) -> String {
     if skipped > 0 {
         let _ = writeln!(o, "  {skipped} writes skipped: no room could be made");
     }
+    for r in recs.iter().filter(|r| r.aux == k::REMOVE_REFUSED) {
+        let _ = writeln!(o, "  the untitled folder {} stayed after the first save: the system refused its removal ({}) — it goes at the next start", run.name_of(r.id as u32), r.b);
+    }
     o
 }
 
