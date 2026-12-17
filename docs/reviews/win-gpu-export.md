@@ -472,4 +472,80 @@ other direction (A15).
   (`t3686-after-lever.log`). From an export: `openspec validate --all --strict` is 91 of 91.
 - A17. One status word is left in the Why: "(found-defects: OPEN)". The row says OPEN; the spec need only name the row.
 - The first of the two counted jobs was running when this was written (`ff9-job-noshadow-d18cc1c6.log`, on `d18cc1c6`):
-  not read.
+  not read. It ended `1013 tests run: 1012 passed (15 slow), 1 failed, 5 skipped` in 1229 s — its one red t2151's
+  SIGSEGV: the first "green" is not one (the section below).
+
+## The lever is not a cure: the FFmpeg 9 test image on Ubuntu 24.04 — cae6abd7, with its fix 37901d32 (the orchestrator, on orch) — 2026-12-17
+
+**Verdict: НЕ merge-ok cae6abd7b13003d662af76045884597d68ffc366 — read with 37901d3239346ddcde1f12d05f2e5678ee02a0db, which is right and does not touch the blocker. One blocker: a number.**
+
+**B1 — the test target does not compile.** `src/apps/kt-cli/tests/dist_guard.rs:295` declares `let cases: [(&str, Break,
+&str); 7]` and the literal from `:296` to `:347` holds nine elements (stage, base-by-digest, noble-base-by-digest,
+hash-check, headers-pin, make-target, ci-job, expected-major, shipped). **The job's log says it:** the image on
+`37901d32` was built and named at 07:28, then `error[E0308]: mismatched types` at `apps/kt-cli/tests/dist_guard.rs:295:43`
+— "expected an array with a size of 7, found one with a size of 9", rustc's own suggestion `; 9]`; `could not compile
+kt-cli (test "dist_guard")`, `exit 101`, finished 07:28:51 (`ff9-job-noble-37901d32.log:5316-5341`). No test ran. Change
+the `7` to `9`; the image is built and waits in Docker, so the next job goes straight to the compile.
+
+**The finding the commit stands on, by my reading.** The second job without the shadow
+(`ff9-job-noshadow-d18cc1c6.log:337`, `SIGSEGV [ 23.505s] ( 281/1013)` after the test's `ok`; the kernel at 07:01:30, comm
+`t2151_t2705_the`, the instruction `0x122e6ca` of libLLVM-15, the address `400000018`): with the lever 0 and 1 in two jobs,
+without it 2 and 2. The shadow is one user of LLVM among others. The comm is the test's name, fifteen characters: the
+thread is the test's own or one it made without a name — not `pipeline-warm`; which one, only a stack says.
+
+**Checked and fine**
+
+- `src/scripts/ffmpeg-test.sh` is its text before the lever: `git diff 22d87c66^ orch-26-11-01 --
+  src/scripts/ffmpeg-test.sh` prints nothing. No `KT_GPU_SHADOW` is left in `src/scripts`, kt-cli's tests, the workflows
+  or the Makefile; t3686's entry is gone with it.
+- `base`'s instruction lines are not touched (`src/packaging/Dockerfile:33-49`): the two diffs change the header's comment
+  (`:18-19`), add one global ARG (`:30-32`), add the stage (`:84-102`) and change one FROM (`:104`). `linux` is still the
+  last stage (`:139`).
+- The three steps of `base-noble` (`:92-102`: the apt line, the ENV pair, rustup) are `base`'s (`:34-49`), character for
+  character; both `ARG RUST_TOOLCHAIN` lines read 1.97.1 (`:34`, `:92`).
+- `37901d32` is right about its cause: a FROM line can use only an ARG declared before the first FROM.
+  `ff9-job-noble-cae6abd7.log` has `failed to parse stage name "ubuntu:24.04@"`.
+- The versions, from the image's own build (`ff9-job-noble-37901d32.log:817`, `:804`, `:998`): `mesa-vulkan-drivers
+  25.2.8-0ubuntu0.24.04.5`, `libllvm20 1:20.1.2-0ubuntu1~24.04.3`, `libc-bin 2.39-0ubuntu8.13` — the host's Mesa and LLVM,
+  as the correction says. What I wrote at 07:2x of "Mesa 24.2 / LLVM 18" and of Launchpad 2072335 I withdraw: the premise
+  of the image is the host's months on these versions, not a report of another function.
+- dist-check (`src/scripts/dist-check.py:135-147`): the two FROM patterns (`:139`) and the two ARG patterns (`:141`) match
+  the four lines; the first `ARG RUST_TOOLCHAIN` is `pinned` and each later one is compared with it (`:144-147`); the
+  stage is read under the new FROM (`check_ffmpeg_test`). `--check` was green on the tree by the orchestrator's run.
+- The three cases of t866 stand under the right test (`dist_guard.rs:296-317`); t835 and t860 need no change. The commit
+  message and the message to me say "t835": the number is t866's.
+- The digest: asked of Docker Hub at 07:1x — an OCI image index of Ubuntu 24.04, linux/amd64 among twelve; the tags
+  `24.04` and `noble` return it.
+
+**Advisories**
+
+- **A18, the guard was green on a tree whose image did not build.** The two new checks look for the FROM line and the ARG
+  line anywhere in the file (`dist-check.py:138-142`); that an ARG a FROM uses stands BEFORE the first FROM is not looked
+  at — the one thing that went wrong today. One comparison (`df.index(f"ARG {arg}=") < df.index("\nFROM ")`) and a case
+  in t866 (`noble-arg-after-first-from`: the ARG line moved below `FROM … AS base`). The build says it loudly, so an
+  advisory.
+- **A19, two branches of the new check have no copy.** `no `ARG …=sha256:<64 hex digits>`` (`:141-142`) and `ARG
+  RUST_TOOLCHAIN differs between the bases` (`:144-147`) are reached by no case; the file's practice is one copy per
+  class. Two more: `noble-digest-arg` (the ARG line deleted) and `toolchains-differ` (the second changed to 1.97.2).
+- **A20, a sentence ahead of its job.** `Dockerfile:85`: the noble image "has not the fault of 22.04's" was written
+  before a job on it ended. The host's months on the same versions are its support; a green job on the image is its
+  proof — keep the sentence with the job's count in row 1187, or change the three together if the job faults.
+
+**For the words' sha (`ffmpeg9-image-noble-1187`), what I will look for**
+
+- A delta of `distribution`: `openspec/specs/distribution/spec.md:11-12` names "base Ubuntu 22.04, glibc 2.35" for the
+  one file — the release stages' base, by digest, and `ffmpeg-test` alone on 24.04; `:236-246`, the `ffmpeg-test`
+  requirement — its base and the Why (found-defects 1187); the lists of copies at `:34-44` (t835's) and `:264-267`
+  (t866's: two copies more, the bases by digest).
+- `openspec/specs/video-plan/design.md:435` says the FFmpeg 9 job runs without the shadow (`KT_GPU_SHADOW=0` in
+  `ffmpeg-test.sh`): false from this commit. `video-plan/spec.md:803-812`: A17.
+- Row 1187: the lever's two counts (0 and 1); the image by its versions; what the job on noble proves and does not; the
+  thread's comm (above); "the 22.04 family" shown on Mesa 23.2 / LLVM 15 only (Debian 12's pair is Mesa 22.3 / LLVM 14,
+  not run); the job on glibc 2.39 and not on 2.35; the image of every count by name
+  (`kinetren-build:ffmpeg-test-22.04` = `7193c304daa7`, 2026-12-09 — the witness stand's); the two greens counted
+  afresh on the new image; the target dir the two images share (`ffmpeg-test.sh:48`: the noble job's compile began
+  with one crate, `kt-cli` — the rest was built in the 22.04 image); the four CI caches keyed by the Dockerfile
+  (`.github/workflows/ci.yml:208`, `234`, `289`, `316`); and `README.md:157-162` — its oldest line, which the CI stops
+  running: one sentence to the owner in the stage's report.
+- `docs/reviews/found-defects-1187-analysis.md`, which the row cites by path, is in no tree of orch or master: it is on
+  `claude/spec-engine-be18cf-r61` (b95c4391). Name the branch, or bring the file.

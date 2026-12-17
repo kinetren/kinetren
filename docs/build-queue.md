@@ -19,6 +19,15 @@ archived too (`de592d49`). The sixteen of table A were archived by mosh-sharp on
 written until that is in orch, and the next rewrite is after it. The two rows below that still speak of the gate's
 What's new line carry a note.
 
+**An update of 2026-12-17 (07:35, orch `37901d32`).** The lever is gone: without the shadow the job faulted too (t2151,
+on `d18cc1c6`, after `test result: ok`). The FFmpeg 9 test image stands on Ubuntu 24.04 (`cae6abd7`, `37901d32`: the stage
+`base-noble`, Mesa 25.2.8 / LLVM 20.1.2 — the host's versions; the release stages' `base` is not touched). Its first job
+stopped at the build — t866's array in `dist_guard.rs` is declared with seven elements and holds nine (the review's B1) —
+so the stage still has no green: the first green is the job on the fixed tree, the second the finish run's. Row 1187
+stays OPEN as the product's defect on the 22.04 family, with no witness in the CI from now on; the words and the
+distribution delta are to come (`ffmpeg9-image-noble-1187`, fx-graph). The Dockerfile's change re-keys four CI caches
+(`ci.yml:208`, `234`, `289`, `316`): the first CI run after the merge builds both images cold.
+
 **The sections of the old file.** Kept under their names, their text as it stood: "Areas", "Findings while ordering",
 "Defects of kt-app…", "Claims of his…", "Tests of spec-features", "Tests of spec-engine" (each with a dated line
 saying what was added). "The cache changes as one order" is kept with a dated update. Renamed, their matter carried
