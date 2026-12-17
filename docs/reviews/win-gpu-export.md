@@ -452,3 +452,24 @@ other direction (A15).
 - The job's own count and the kernel's log since 06:28: the orchestrator's; by me not read.
 - Whether the fault needs the shadow: the job without it tells, and two jobs tell more.
 
+
+## Re-check: 4a9618d4d86ab950e4805b84fa671c206aa48be0 (the orchestrator, on orch `d18cc1c6`) — A13–A16 done — 2026-12-17
+
+**Verdict: merge-ok 4a9618d4d86ab950e4805b84fa671c206aa48be0 — it is in orch.** One residue (A17).
+
+- A13 done: the Why of the requirement (`openspec/specs/video-plan/spec.md:803-812`) and the design's paragraph keep the
+  conclusion — "with the gate merged the full job faulted twice — the gate did not cure 1187" — and name no date, sha
+  or plan; "the row says" where the plan lives.
+- A14 done: row 1187 (d) — `test_engine()` is the constructor of the product's offline engine (`GpuFxEngine::new`,
+  `lib.rs:338-350`; the preview's is `new_kept`, `engine.rs:1515-1516`).
+- A15 done: t3686's table names `KT_GPU_SHADOW` with its reason (`src/apps/kt-cli/tests/dist_guard.rs:1816`; the key
+  is matched exactly, `:1824`); row 854 is rewritten — the lever is kept by the guard, the reverse check is what the
+  table lacks, and the entry leaves with the lever; (e) of row 1187 says the same.
+- A16 done and the count is in (e). **Verified by me this time:** the job's own log
+  (`/tmp/kt-handover/ff9-job-noshadow-22d87c66.log`) — `Summary [1180.079s] 1013 tests run: 1012 passed (15 slow), 1
+  failed, 5 skipped`, no line with SIGSEGV, its one `FAIL` t3686 at the 55th test (`dist_guard.rs:1857`); the kernel's
+  log since 06:28 has no entry at all (the two of 05:09 and 05:14 are there); t3686 alone on that tree 1 of 1
+  (`t3686-after-lever.log`). From an export: `openspec validate --all --strict` is 91 of 91.
+- A17. One status word is left in the Why: "(found-defects: OPEN)". The row says OPEN; the spec need only name the row.
+- The first of the two counted jobs was running when this was written (`ff9-job-noshadow-d18cc1c6.log`, on `d18cc1c6`):
+  not read.
