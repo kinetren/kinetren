@@ -805,7 +805,12 @@ code generation while other threads compiled, drew or dropped devices of the sam
 destroyed on every run of the worker, was one of those users, and kept it moved the revision inside the frame that
 asked a shape (t2515 red on lavapipe). The stands of 2026-12-17 named the shadow per run by their arms, not by
 their stacks: with it the fault came twice in 64 runs, without it not, and in the arm that ships not — a ranking,
-not a proof.
+not a proof. With the gate merged the full job faulted twice — the gate did not cure 1187: on 2026-12-17 the FFmpeg 9
+job of stage 28's finish run on orch `7276dfa1` (the gate in) ended `1013 tests run: 1011 passed, 2 failed`, both
+SIGSEGV in the thread `pipeline-warm` at one instruction of libLLVM-15, after `test result: ok`, in the exit's wait
+(t663, t3444), and the stands ranked the arms without proving one: 3 × 64 runs — as is 2 faults, the gate 0, no
+shadow 0. The gate stays until the end of the stage, and its removal is decided by a change of its own after the
+stage, together with the cure (found-defects 1187: OPEN).
 
 #### Scenario: A CPU adapter's LLVM has one user at a time
 - **WHEN** on a CPU adapter (the gate stands on every adapter for the test, so a card's machine runs it) the warm worker is parked inside a pipeline's compile or draw, and a second device's engine is built meanwhile
