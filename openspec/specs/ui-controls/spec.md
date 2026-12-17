@@ -361,3 +361,16 @@ Why: the owner, 2026-11-07, answer 3; today Resolve's and Final Cut's styles lea
 - **THEN** the interface grows two steps and returns; Ctrl+= zooms the timeline; the list shows Ctrl+Alt+= for the scale
 - **PATH** Layout & Controls… → click the Resolve tile → close; press Ctrl+Alt+= twice → the interface grows two steps; press Ctrl+= → the timeline zooms; Ctrl+Alt+0 → the interface is back
 - **TEST** t4258 (`src/apps/kt-app/src/controls_tests.rs`)
+
+### Requirement: A failed cell of a gallery is one cell
+A panic while one cell of a gallery is computed SHALL be that cell's failure: it stays Loading and is not
+asked again until the windows close, and the cells behind it come.
+
+Why: found-defects 843 — one cell's panic poisoned the lock of the scene, and every later cell of the
+session panicked on it.
+
+#### Scenario: One broken cell
+- **PATH** An event's effects window → + effect… → one cell stays Loading → the cells beside it fill → pick another effect → its gallery fills too
+- **WHEN** the computing of one cell panics
+- **THEN** it is marked failed and the next cell comes
+- **TEST** t3264 (`src/apps/kt-app/src/fx_thumbs.rs`)
