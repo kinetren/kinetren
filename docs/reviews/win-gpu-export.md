@@ -452,3 +452,280 @@ other direction (A15).
 - The job's own count and the kernel's log since 06:28: the orchestrator's; by me not read.
 - Whether the fault needs the shadow: the job without it tells, and two jobs tell more.
 
+
+## Re-check: 4a9618d4d86ab950e4805b84fa671c206aa48be0 (the orchestrator, on orch `d18cc1c6`) — A13–A16 done — 2026-12-17
+
+**Verdict: merge-ok 4a9618d4d86ab950e4805b84fa671c206aa48be0 — it is in orch.** One residue (A17).
+
+- A13 done: the Why of the requirement (`openspec/specs/video-plan/spec.md:803-812`) and the design's paragraph keep the
+  conclusion — "with the gate merged the full job faulted twice — the gate did not cure 1187" — and name no date, sha
+  or plan; "the row says" where the plan lives.
+- A14 done: row 1187 (d) — `test_engine()` is the constructor of the product's offline engine (`GpuFxEngine::new`,
+  `lib.rs:338-350`; the preview's is `new_kept`, `engine.rs:1515-1516`).
+- A15 done: t3686's table names `KT_GPU_SHADOW` with its reason (`src/apps/kt-cli/tests/dist_guard.rs:1816`; the key
+  is matched exactly, `:1824`); row 854 is rewritten — the lever is kept by the guard, the reverse check is what the
+  table lacks, and the entry leaves with the lever; (e) of row 1187 says the same.
+- A16 done and the count is in (e). **Verified by me this time:** the job's own log
+  (`/tmp/kt-handover/ff9-job-noshadow-22d87c66.log`) — `Summary [1180.079s] 1013 tests run: 1012 passed (15 slow), 1
+  failed, 5 skipped`, no line with SIGSEGV, its one `FAIL` t3686 at the 55th test (`dist_guard.rs:1857`); the kernel's
+  log since 06:28 has no entry at all (the two of 05:09 and 05:14 are there); t3686 alone on that tree 1 of 1
+  (`t3686-after-lever.log`). From an export: `openspec validate --all --strict` is 91 of 91.
+- A17. One status word is left in the Why: "(found-defects: OPEN)". The row says OPEN; the spec need only name the row.
+- The first of the two counted jobs was running when this was written (`ff9-job-noshadow-d18cc1c6.log`, on `d18cc1c6`):
+  not read. It ended `1013 tests run: 1012 passed (15 slow), 1 failed, 5 skipped` in 1229 s — its one red t2151's
+  SIGSEGV: the first "green" is not one (the section below).
+
+## The lever is not a cure: the FFmpeg 9 test image on Ubuntu 24.04 — cae6abd7, with its fix 37901d32 (the orchestrator, on orch) — 2026-12-17
+
+**Verdict: НЕ merge-ok cae6abd7b13003d662af76045884597d68ffc366 — read with 37901d3239346ddcde1f12d05f2e5678ee02a0db, which is right and does not touch the blocker. One blocker: a number.**
+
+**B1 — the test target does not compile.** `src/apps/kt-cli/tests/dist_guard.rs:295` declares `let cases: [(&str, Break,
+&str); 7]` and the literal from `:296` to `:347` holds nine elements (stage, base-by-digest, noble-base-by-digest,
+hash-check, headers-pin, make-target, ci-job, expected-major, shipped). **The job's log says it:** the image on
+`37901d32` was built and named at 07:28, then `error[E0308]: mismatched types` at `apps/kt-cli/tests/dist_guard.rs:295:43`
+— "expected an array with a size of 7, found one with a size of 9", rustc's own suggestion `; 9]`; `could not compile
+kt-cli (test "dist_guard")`, `exit 101`, finished 07:28:51 (`ff9-job-noble-37901d32.log:5316-5341`). No test ran. Change
+the `7` to `9`; the image is built and waits in Docker, so the next job goes straight to the compile.
+
+**The finding the commit stands on, by my reading.** The second job without the shadow
+(`ff9-job-noshadow-d18cc1c6.log:337`, `SIGSEGV [ 23.505s] ( 281/1013)` after the test's `ok`; the kernel at 07:01:30, comm
+`t2151_t2705_the`, the instruction `0x122e6ca` of libLLVM-15, the address `400000018`): with the lever 0 and 1 in two jobs,
+without it 2 and 2. The shadow is one user of LLVM among others. The comm is the test's name, fifteen characters: the
+thread is the test's own or one it made without a name — not `pipeline-warm`; which one, only a stack says.
+
+**Checked and fine**
+
+- `src/scripts/ffmpeg-test.sh` is its text before the lever: `git diff 22d87c66^ orch-26-11-01 --
+  src/scripts/ffmpeg-test.sh` prints nothing. No `KT_GPU_SHADOW` is left in `src/scripts`, kt-cli's tests, the workflows
+  or the Makefile; t3686's entry is gone with it.
+- `base`'s instruction lines are not touched (`src/packaging/Dockerfile:33-49`): the two diffs change the header's comment
+  (`:18-19`), add one global ARG (`:30-32`), add the stage (`:84-102`) and change one FROM (`:104`). `linux` is still the
+  last stage (`:139`).
+- The three steps of `base-noble` (`:92-102`: the apt line, the ENV pair, rustup) are `base`'s (`:34-49`), character for
+  character; both `ARG RUST_TOOLCHAIN` lines read 1.97.1 (`:34`, `:92`).
+- `37901d32` is right about its cause: a FROM line can use only an ARG declared before the first FROM.
+  `ff9-job-noble-cae6abd7.log` has `failed to parse stage name "ubuntu:24.04@"`.
+- The versions, from the image's own build (`ff9-job-noble-37901d32.log:817`, `:804`, `:998`): `mesa-vulkan-drivers
+  25.2.8-0ubuntu0.24.04.5`, `libllvm20 1:20.1.2-0ubuntu1~24.04.3`, `libc-bin 2.39-0ubuntu8.13` — the host's Mesa and LLVM,
+  as the correction says. What I wrote at 07:2x of "Mesa 24.2 / LLVM 18" and of Launchpad 2072335 I withdraw: the premise
+  of the image is the host's months on these versions, not a report of another function.
+- dist-check (`src/scripts/dist-check.py:135-147`): the two FROM patterns (`:139`) and the two ARG patterns (`:141`) match
+  the four lines; the first `ARG RUST_TOOLCHAIN` is `pinned` and each later one is compared with it (`:144-147`); the
+  stage is read under the new FROM (`check_ffmpeg_test`). `--check` was green on the tree by the orchestrator's run.
+- The three cases of t866 stand under the right test (`dist_guard.rs:296-317`); t835 and t860 need no change. The commit
+  message and the message to me say "t835": the number is t866's.
+- The digest: asked of Docker Hub at 07:1x — an OCI image index of Ubuntu 24.04, linux/amd64 among twelve; the tags
+  `24.04` and `noble` return it.
+
+**The cost, weighed (asked with `37901d32`).** The Dockerfile's hash is the key of four caches
+(`.github/workflows/ci.yml:208`, `234`, `289`, `316`). Two — the `ffmpeg-test` image and its target — would build cold
+anyway: the stage's base changed. The other two — the `windows-cross` image and its target — build cold for nothing, once,
+at the first CI run after the merge; then the keys are stable. No cheaper key exists: a `restore-keys` fallback would hand
+a stale image to a run whose Dockerfile did change. The price is accepted, and where the file's own comment puts such
+changes (`Dockerfile:22-29`: a quiet window) — the stage's merge is that window, not a release's. That the Windows
+stages' layers stay cached locally the orchestrator's trial then showed: `docker build --target windows` on the changed
+file, every step CACHED (their run, by their word; I run no build). The instruction lines of `base`, `windows-cross` and
+`windows` are unchanged, and a global ARG that no stage reads does not enter their cache keys.
+
+**Advisories**
+
+- **A18, the guard was green on a tree whose image did not build.** The two new checks look for the FROM line and the ARG
+  line anywhere in the file (`dist-check.py:138-142`); that an ARG a FROM uses stands BEFORE the first FROM is not looked
+  at — the one thing that went wrong today. One comparison (`df.index(f"ARG {arg}=") < df.index("\nFROM ")`) and a case
+  in t866 (`noble-arg-after-first-from`: the ARG line moved below `FROM … AS base`). The build says it loudly, so an
+  advisory.
+- **A19, two branches of the new check have no copy.** `no `ARG …=sha256:<64 hex digits>`` (`:141-142`) and `ARG
+  RUST_TOOLCHAIN differs between the bases` (`:144-147`) are reached by no case; the file's practice is one copy per
+  class. Two more: `noble-digest-arg` (the ARG line deleted) and `toolchains-differ` (the second changed to 1.97.2).
+- **A20, a sentence ahead of its job.** `Dockerfile:85`: the noble image "has not the fault of 22.04's" was written
+  before a job on it ended. The host's months on the same versions are its support; a green job on the image is its
+  proof — keep the sentence with the job's count in row 1187, or change the three together if the job faults.
+
+**For the words' sha (`ffmpeg9-image-noble-1187`), what I will look for**
+
+- A delta of `distribution`: `openspec/specs/distribution/spec.md:11-12` names "base Ubuntu 22.04, glibc 2.35" for the
+  one file — the release stages' base, by digest, and `ffmpeg-test` alone on 24.04; `:236-246`, the `ffmpeg-test`
+  requirement — its base and the Why (found-defects 1187); the lists of copies at `:34-44` (t835's) and `:264-267`
+  (t866's: two copies more, the bases by digest).
+- `openspec/specs/video-plan/design.md:435` says the FFmpeg 9 job runs without the shadow (`KT_GPU_SHADOW=0` in
+  `ffmpeg-test.sh`): false from this commit. `video-plan/spec.md:803-812`: A17.
+- Row 1187: the lever's two counts (0 and 1); the image by its versions; what the job on noble proves and does not; the
+  thread's comm (above); "the 22.04 family" shown on Mesa 23.2 / LLVM 15 only (Debian 12's pair is Mesa 22.3 / LLVM 14,
+  not run); the job on glibc 2.39 and not on 2.35; the image of every count by name
+  (`kinetren-build:ffmpeg-test-22.04` = `7193c304daa7`, 2026-12-09 — the witness stand's); the two greens counted
+  afresh on the new image; the target dir the two images share (`ffmpeg-test.sh:48`: the noble job's compile began
+  with one crate, `kt-cli` — the rest was built in the 22.04 image); the four CI caches keyed by the Dockerfile
+  (`.github/workflows/ci.yml:208`, `234`, `289`, `316`); and `README.md:157-162` — its oldest line, which the CI stops
+  running: one sentence to the owner in the stage's report.
+- `docs/reviews/found-defects-1187-analysis.md`, which the row cites by path, is in no tree of orch or master: it is on
+  `claude/spec-engine-be18cf-r61` (b95c4391). Name the branch, or bring the file.
+
+### Re-check: d349ed8f260ade8f61bea46952bd49a8a89166f2 — B1 closed — 2026-12-17
+
+**merge-ok d349ed8f260ade8f61bea46952bd49a8a89166f2.** One line: `src/apps/kt-cli/tests/dist_guard.rs:295` reads `9` now,
+as rustc counted (`expected an array with a size of 7, found one with a size of 9`), and the hunk sits in t866. Its
+subject says "t835" again: the number is t866's — the words can say so once. With it the three commits stand as sent:
+`37901d32` merge-ok on its own, `cae6abd7` merge-ok through `37901d32` and `d349ed8f`. A18–A20 are open.
+
+**The job on the image, from `d349ed8f` (the orchestrator's run, 07:33–07:35) — read by me.**
+`/tmp/kt-handover/ff9-job-noble-d349ed8f.log:1066`: `Summary [ 257.474s] 1013 tests run: 1013 passed, 5 skipped`, exit 0,
+finished 07:35:07; no SIGSEGV and no FAIL line; `journalctl -k` since 07:29 has no segfault. Every step of the image is
+CACHED (the image built from `37901d32`); only kt-cli compiled — the other binaries are the 22.04 image's, through the
+target dir the two images share. So the first green on the new image says: the suite, built on 22.04 but for kt-cli, run
+on Mesa 25.2.8 / LLVM 20.1.2 with the shadow — no fault in one job of 1013. The first of the two greens; the second is
+the finish run's job. A ranking, as ever: one clean job.
+
+### Re-check: 5aa85231d1ee523f86bed25c7a82822223c5a987 and 0a8b52889f9ac1aaec9f768da5e82f8309436be4 — A18 and A19 done; the documents — 2026-12-17
+
+**merge-ok 5aa85231d1ee523f86bed25c7a82822223c5a987. merge-ok 0a8b52889f9ac1aaec9f768da5e82f8309436be4.**
+
+- A18 done: `src/scripts/dist-check.py:139-147` finds the first line that starts with `FROM` (`^FROM\s`, `re.M`) and,
+  for each of the two bases, the first `^ARG <name>=`; an ARG at or after it is an error with its message. The tree of
+  `cae6abd7` fails it by reading: its ARG stood at `:88`, its first FROM at `:30` — and that tree's guard was green,
+  which is the new case's red on the old code.
+- A19 done, and one more besides: t866 has twelve cases (`src/apps/kt-cli/tests/dist_guard.rs:295`; the three new ones
+  `:318-341`). Each breaks what its message names — the ARG line moved below `FROM … AS base`, the digest turned into
+  `sha256:latest…`, the second toolchain turned to 1.97.2 — and each expected text is the guard's own, compared letter
+  by letter. The run on that tree, read by me (`/tmp/kt-handover/t866-cases-run.log:8-14`): `4 tests run: 4 passed` —
+  t3686, t834, t835, t866.
+- A20 closed as it stood: the comment keeps its sentence; the job's count is the row's to carry.
+- `0a8b5288`: the analysis file on orch is byte for byte `b95c4391`'s (9547 bytes; the two blobs differ in nothing).
+  `docs/orchestrator.md`'s four rules are today's, each of which I saw happen; the stage's paragraph's numbers are the
+  logs': the Windows job under wine `2815 tests run: 2815 passed (12 leaky), 20 skipped` (`win-job.log:3137`); the
+  noble job 1013 of 1013 in 257 s; t2151 in 2.262 s against 23.5 s with its fault, t663 in 2.208 s against 22.109 s,
+  t3444 in 2.302 s against 20.530 s (`ff9-job-noble-d349ed8f.log:323`, `:452`, `:610`;
+  `ff9-job-noshadow-d18cc1c6.log:488`, `:649`); master `d83b48d6`.
+- **A21, where the five container cases live.** They are the build container's — the requirement "One build container,
+  described by a committed file", whose scenario lists t835's copies (`openspec/specs/distribution/spec.md:34-44`) —
+  and they sit in t866, the FFmpeg 9 test, whose scenario lists its own (`:264-267`). Moving them now costs a run for
+  nothing; so the delta of `distribution` names them where they are, in the list of t866's copies, with a clause saying
+  that the container's bases are guarded there. The commit subjects say "t835" for the same reason: by the spec's
+  division the classes are t835's.
+- **A22, the kernel's log names a comm, not always a thread of ours.** The new rule in `docs/orchestrator.md` gives
+  `pipeline-warm` as the thread; the third fault's line named `t2151_t2705_the` — fifteen characters of the test's
+  name, the comm of a thread that has none of its own (the test's own, or one it made). One clause in the rule, so the
+  next reader does not take the test's name for the main thread.
+
+## The paper of the image — fx-graph's 634a3716 (branch `ffmpeg9-image-noble-1187`, on orch's `5aa85231` by two merges); A22 done on orch (`fefe4dfe`) — 2026-12-17
+
+**Verdict: merge-ok 634a3716c7c7f0da530af1782ac81ee9f06733aa — into orch; then the second finish run.** No blocker; the
+advisories below are words, none of them for the run.
+
+**Checked and fine**
+
+- The change `ffmpeg9-image-noble`, archived in the branch: its delta of `distribution` is word for word the main
+  spec's (by my script, on an export of the tree: both requirements EQUAL); `openspec validate --all --strict` in the
+  export: 91 of 91; a trial merge with orch's tip (`git merge-tree`) is clean.
+- "One build container, described by a committed file" (`openspec/specs/distribution/spec.md:10-33`) says what the
+  Dockerfile and the guard do: two bases, both by digest, each digest before the first FROM, one pin; t834's THEN
+  (`:37-39`) lists the four things `check_container` checks (`src/scripts/dist-check.py:135-152`). No release image on
+  the second base: the Windows stages' `FROM base` is `check_windows`'s (`:322-331`), the test stage's is t866's
+  `shipped`.
+- "FFmpeg 9 on Linux is proven against a pinned source build" (`:247-276`): the stage on `base-noble`; its Why carries
+  the history and names the row.
+- t866's scenario (`:283-286`) names the five copies by their tags — A21's first half; t835's list is untouched.
+- Row 1187: the comm of the thread, as it reads ("the test's own or one it made without a name … not 'the main thread'
+  either"); the family shown on Mesa 23.2 / LLVM 15 alone and Debian 12's pair named as never run; glibc 2.39; every
+  count is of the 22.04 image by name; two greens anew, the first written in and a place left for the second; the job
+  on `37901d32` counted as neither; the target directory the images share and the stand's own; the four caches; the
+  cure after the stage. Its numbers are the logs' — 1180 s, 1229 s, 257 s, `281/1013`, the kernel's line of 07:01:30
+  letter for letter.
+- Rows 853 and 854: 853's guard is in, named by commit and by case, with A3 still open; 854 stays open for the reverse
+  check and says that this time the entry left by care, not by a test — right.
+- `openspec/specs/video-plan/spec.md:803-813`: A17 done, no status word in the Why; `design.md` — the lever's sentence
+  is gone.
+- The README is not touched, and the tasks say why. The citation kkt-26.12.09 K3 is the owner's rule that a stage green
+  while the CI is red is a defect of the stage check (`docs/user-feedback.md:3214-3216`) — and from this tree the
+  stage's job and the CI's run one image again.
+- `fefe4dfe`: A22 done — the rule says a thread without a name of its own is printed under the process's.
+
+**Advisories**
+
+- **A21, the second half.** The five copies are listed in t866's scenario; that the container's bases are guarded THERE,
+  and not in t835's list where the requirement's own scenario ("The guard catches each class of drift", `:45`) would
+  put them, is said nowhere. One clause in t866's WHEN or in the first requirement: "…the build container's bases,
+  guarded by t866 because the second base came with this stage".
+- **A23, versions the recipe does not pin.** `spec.md:16`, "the 24.04 image carries Mesa 25.2.8 / LLVM 20.1.2", is true
+  of the image built on 2026-12-17: the digest pins the base image, and apt takes noble-updates' version of the day —
+  the next cold build may carry another pair, and a count in row 1187 would then be of another stack with no change
+  in the tree. In the requirement keep "Ubuntu 24.04 by digest" and leave the pair to the row and the design; and make
+  the job's first lines print the pair (`dpkg-query -W mesa-vulkan-drivers libllvm20` before `cargo nextest run`,
+  `src/scripts/ffmpeg-test.sh:52`), so that every count names its stack.
+- **A24, "without the fault".** `spec.md:249-250` ("a software Vulkan without the fault of 22.04's"), `:32` (the Why),
+  `video-plan/spec.md:812` ("a stack without the fault"), the Dockerfile's comment (`:85`): the evidence is one job in
+  the image and the host's months on the same versions — D4 says it right ("a fact, not a proof"). "Where no such
+  fault was seen (found-defects 1187)" carries the same thing and stays true if one comes. In the same Why "07:01:"
+  (`:811`) is a time without a date: "once" is enough, the row has the hour.
+- **A25, two counts in the design do not agree.** `design.md:12-14` of the change: "faulted … three times in three
+  full jobs — t663 and t3444 …, t2151" — the list is three faults in two jobs with the gate, and the run of 2026-12-09
+  (t3998, t4106), where the row starts, is not in it; "the address `400000018` both times it was read" — on
+  2026-12-17 it was read three times. The proposal's "red four times in five" counts the lever's first job, red by
+  t3686 alone — that one is right. Proposed: "three times in two full jobs with the gate — … — at one instruction of
+  libLLVM-15, the address `400000018` each time the kernel's log was read; the run of 2026-12-09, before the gate, is
+  where row 1187 starts". And D5's last sentence (`:64`), "the keys are all the same key": "all four keys carry the
+  Dockerfile's hash".
+- **A26, how the kept image is built again.** Row 1187 (3) keeps `kinetren-build:ffmpeg-test-22.04` = `7193c304daa7`
+  "on the orchestrator's machine only": a prune of Docker's images takes the witness with it, and nothing in the tree
+  builds that image from now on. One clause in the row: "to build it again, the Dockerfile of the tree before the move —
+  `git archive d18cc1c6 src/packaging | tar -x -C "$(mktemp -d)"`, then from that folder `docker build --network=host
+  --target ffmpeg-test -t kinetren-build:ffmpeg-test-22.04 -f packaging/Dockerfile packaging`".
+- **A27, the design's sentence that stayed.** `openspec/specs/distribution/design.md:23`, "the one build container
+  (Ubuntu 22.04, glibc 2.35, …)": one file with two bases now — "(the release stages on Ubuntu 22.04, glibc 2.35; the
+  FFmpeg 9 test stage alone on Ubuntu 24.04 — found-defects 1187; the Rust toolchain pinned by `ARG RUST_TOOLCHAIN`)".
+  A delta moves requirements; a design moves by hand.
+
+### Re-check: the advisories closed — e012f0a48b89d23cd08ce09b696afd2449e8fdea (the orchestrator's), ba80d4341232254f85e530cc4a24439bb97ce7c4 (fx-graph's), the merge 56984cccf0922734114354898e1174c6aa238c5c — 2026-12-17
+
+**merge-ok e012f0a48b89d23cd08ce09b696afd2449e8fdea. merge-ok ba80d4341232254f85e530cc4a24439bb97ce7c4.** A21–A27
+done; one advisory more, and it is mine to own (A28).
+
+- **A23, the pair printed (`src/scripts/ffmpeg-test.sh:55`).** The container's command is `bash -c '…' bash` followed by
+  the nextest arguments, so `"$@"` inside is what it was: `-p kt-ffmpeg … --no-fail-fast` and the caller's filter. The
+  escapes are right: inside the single quotes `\$` reaches the inner shell, whose double quotes turn it into a literal
+  `$` for dpkg-query's `${Depends}`, `${Package}`, `${Version}`. `heavy.sh` hands its arguments on as they came
+  (`exec "$@"`, `-- "$@"`, `src/scripts/heavy.sh:123-148`). `|| true` keeps a missing package from failing the job.
+  The two tests that read this script's text are not touched by the new line: t3685 looks at the first command and at
+  the lines with `docker run` (`dist_guard.rs:1813-1837`), t3686 at every ` -e ` (`:1886-1894`) — the new line has
+  none. The Dockerfile's comment (`src/packaging/Dockerfile:84-88`) says what was seen and that apt takes the day's
+  pair — A24 there; a comment moves no layer, and the image stays as built.
+- **ba80d434.** On an export of the merged tree: the archived delta is word for word the main spec's (my script: both
+  requirements EQUAL); `openspec validate --all --strict` 91 of 91 and no WARN or ERROR line; no merge marker in the
+  specs, the row, the scripts or the Dockerfile. A21: "The bases are guarded by t866 (…), not by the guard's general
+  list: the second base came with the FFmpeg 9 stage" (`openspec/specs/distribution/spec.md:16`). A23: the pair is
+  out of the requirement, "Ubuntu 24.04 by digest" and "glibc 2.39" stay. A24: "where no such fault was seen" in both
+  requirements, in the Why, in `video-plan`'s spec and design, and "once" for "07:01". A25: the design's count — "three
+  times in two full jobs with the gate … the address `400000018` each time the kernel's log was read that day (three
+  times); the run of 2026-12-09, before the gate (t3998, t4106), is where row 1187 starts and is not in this count" —
+  and D5's "all four keys carry the Dockerfile's hash". A26: row 1187 (3) says how the kept image is built again. A27:
+  `openspec/specs/distribution/design.md:23`.
+- **A28, the recipe in row 1187 (3) does not run as written — the flaw is in my A26, copied as it was.**
+  `git archive d18cc1c6 src/packaging | tar -x -C "$(mktemp -d)"` gives the folder no name to use again, and the
+  archive's root is not the folder the build is run from: the Dockerfile lands at `<folder>/src/packaging/Dockerfile`,
+  so "from that folder" is its `src`. As three commands, with the folder kept:
+  `d=$(mktemp -d); git archive d18cc1c6 src/packaging | tar -x -C "$d"`, then
+  `docker build --network=host --target ffmpeg-test -t kinetren-build:ffmpeg-test-22.04 -f "$d/src/packaging/Dockerfile" "$d/src/packaging"`.
+  The stage needs nothing of the context but the file. Documents only; after the run, with the C rows.
+- One clause of form, for the next touch: the reflowed sentences of the first requirement (`spec.md:14`, `:16`,
+  `:28`, `:244`) run to 200–300 characters in a file wrapped at a hundred.
+
+### Re-check: 361e165207b4fed77c578b4e90d476eced3f8ee8 — the second green in row 1187, A28 — 2026-12-17
+
+**merge-ok 361e165207b4fed77c578b4e90d476eced3f8ee8.**
+
+- **The second green, read by me in the run's log** (`/tmp/kt-handover/finish-s28-final2.log`, the run on `56984ccc`,
+  08:05:33–08:53:39): the FFmpeg 9 job's first lines are the pair — `libllvm20 1:20.1.2-0ubuntu1~24.04.3` (`:4118`),
+  `mesa-vulkan-drivers 25.2.8-0ubuntu0.24.04.5` (`:4119`); `Summary [ 246.582s] 1013 tests run: 1013 passed, 5 skipped`
+  (`:5138`); no SIGSEGV line; `journalctl -k` since 08:05 has no segfault. The row says the same, with the times of its
+  reading. Two greens on the image now, as the row counts them; a ranking still — e^−1 ≈ 0.37 for two clean jobs of a
+  job that faults once in two.
+- **A28 done:** the recipe keeps the folder's name — `d=$(mktemp -d); git archive d18cc1c6 src/packaging | tar -x -C
+  "$d"`, then `docker build … -f "$d/src/packaging/Dockerfile" "$d/src/packaging"`.
+- **A29, one number grew stale in an hour.** Row 1187 (e) cites `src/scripts/ffmpeg-test.sh:48` for
+  `target/ffmpeg-test-container`; the three comment lines of `e012f0a4` moved it to `:51`. With the next touch of the row.
+- The same run's Windows job is red by one — t4507 under wine (`:8282-8283`); its cause and fix are another change's
+  (row 1204, fx-graph's `rest-wake-t4507`), read when its sha comes. By my reading of the test meanwhile
+  (`src/apps/kt-app/src/program_tests.rs:329-372`): the rest loop (`:349-352`) ends at the first frame with nothing
+  scheduled while the audio thread is still inside the device's open; the failure is posted on a later frame
+  (`src/apps/kt-app/src/app.rs:3871-3874`), and `rest_wake` (`:3153-3160`) then asks for the line's end — 6003.79 ms is
+  `STATUS_TTL_MS` less about a millisecond and the five of `plus`. The class is as fx-graph names it: of the tests that
+  read `repaint_delay` (t1148, t3280, t4357, `canvas_view_tests`, the users of `next_repaint`) only t4507 plays first.
