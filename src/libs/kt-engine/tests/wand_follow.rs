@@ -316,6 +316,11 @@ impl kt_engine::export::ExportSink for Frames {
 #[test]
 fn t4624b_an_export_lays_the_paths_first_and_equals_a_render_after() {
     alone::own_process!();
+    // the export composes on a video device (found-defects 1190): without one the test skips, as every test that exports
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        eprintln!("t4624b skipped: no video device");
+        return;
+    }
     let p = project(across, &[30]);
     let q = kt_media::Quality { width: W, height: H };
     let never = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -369,6 +374,14 @@ fn t4622b_a_laid_path_outlives_the_player() {
     let first = with_folder(&root);
     laid(&first, "the first player");
     assert!(first.wand_follow().frames_read() >= 60, "the first player laid the event");
+    // the pass counts a span's last frame before it keeps the span (the folder's write stands between): what was laid is
+    // read once the store HOLDS it, as the second player's is below. Under wine that gap is milliseconds — the test read
+    // the store inside it and found the last span missing (found-defects 1195)
+    let deadline = kt_time::test_deadline();
+    while (0..60).any(|k| at(&first, &p, k).is_none()) {
+        assert!(std::time::Instant::now() < deadline, "the first player never kept the whole path");
+        std::thread::sleep(Duration::from_millis(10));
+    }
     let was: Vec<_> = (0..60).map(|k| at(&first, &p, k)).collect();
     drop(first);
     let n = std::fs::read_dir(root.join("paths")).map_or(0, |d| d.count());

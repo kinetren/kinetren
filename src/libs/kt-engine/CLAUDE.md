@@ -215,7 +215,13 @@ Render graph, decode scheduler, transport, prefetch, export. The core builds wit
   salt is a miss and its segment goes when met) of hardware-encoded video (render-cache-codec, the owner's kkt-26.11.18b U4): the host's
   `Config::codec` (`kt_media::segment`), hardware encoders only, every frame a keyframe, a manifest of
   codec, encoder and keys; no hardware encoder → the store writes nothing and `status()` says why; one
-  `render-cache-read` thread owns the readers (invariant 5). Tests use `RawSegments`. Reads before composing:
+  `render-cache-read` thread owns the readers (invariant 5). A segment that goes takes its open reader with
+  it: `DiskStore::forget` makes the thread drop the reader of a path before `drop_segment` or `make_room`
+  removes the files (Windows removes no file a handle holds); a reader whose frame failed is dropped, not
+  kept; a segment the cache folder drops itself (its cycle, Delete) is forgotten by `sync` and handed to the
+  thread with its two paths — the thread lets the reader go and removes the files at its turn. A lookup
+  waits for no reader and touches no file: it runs on the displayed frame's thread (found-defects 1194;
+  t3687, t3688, t3689, t4901). Tests use `RawSegments`. Reads before composing:
   the producer (before its decoded check), `show_kept`, the bytes path (`disk_bytes`); a restored moment
   is kept under its present key. Writes only by the player's `render-cache` thread at
   rest: moments the cost map measured at least half a frame period and their unmeasured neighbours,

@@ -16,7 +16,9 @@ move no run form: the forms' revision moves once for a shape, on the device a fr
 Why: found-defects 1187 — in the FFmpeg 9 container (Mesa 23.2, libLLVM 15) the warm worker faulted inside LLVM's
 code generation while other threads compiled, drew or dropped devices of the same adapter; the shadow, opened and
 destroyed on every run of the worker, was one of those users, and kept it moved the revision inside the frame that
-asked a shape (t2515 red on lavapipe).
+asked a shape (t2515 red on lavapipe). The stands of 2026-12-17 named the shadow per run by their arms, not by
+their stacks: with it the fault came twice in 64 runs, without it not, and in the arm that ships not — a ranking,
+not a proof.
 
 #### Scenario: A CPU adapter's LLVM has one user at a time
 - **WHEN** on a CPU adapter (the gate stands on every adapter for the test, so a card's machine runs it) the warm worker is parked inside a pipeline's compile or draw, and a second device's engine is built meanwhile

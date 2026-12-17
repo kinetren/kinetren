@@ -595,7 +595,7 @@ reference kernels at its defaults (2.5 % of a core, release) and 78 at heavy set
 called the C library for every `floor`/`round` per sample.
 
 #### Scenario: Every kind costs within its bound
-- **WHEN** every audio kind runs one second of the stimulus at its defaults and at its heavy settings, nine rounds, each 1024-frame block timed alternately with the reference kernel, under any load (`nextest`, a parallel build)
+- **WHEN** every audio kind runs one second of the stimulus at its defaults and at its heavy settings, nine rounds, each 1024-frame block timed alternately with the reference kernel, under any load (`nextest`, a parallel build); not under wine, whose libm calls are the stand's and not a platform's — there every kind is printed and none is judged
 - **THEN** its best time over the reference's best time is within its bound; a kind without a bound fails
 - **TEST** t1980 (`src/libs/kt-engine/tests/audio_fx_cost.rs`)
 
