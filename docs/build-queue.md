@@ -10,6 +10,15 @@ build, no run — on the owner's word of 2026-12-16 (kkt-26.12.16, M3): "Там 
 2026-11-24 (`286c406c`), 2026-11-30 (`de970e81`, `28e706ac`, `b98d5569`) and 2026-12-06 (`63a6dc64`), with block lines to
 2026-12-09; its last "Running now" was stage 25's.
 
+**An update of 2026-12-17 (07:00, orch `ebf1fad8`).** Row 1 of the order is spent and not closed. `llvm-gate-1187` ran
+its stands (3 × 64 runs: as is 2 faults, the gate 0, no shadow 0 — a ranking) and was archived (`80e81f65`); then the
+FFmpeg 9 job of stage 28's finish run faulted twice WITH the gate (t663, t3444, both at a test process's exit): the gate
+did not cure 1187. Its What's new line went again (`52fd41e1`), row 1187 is OPEN, and the stage waits on the job without
+the shadow (`22d87c66`: `KT_GPU_SHADOW=0` in `ffmpeg-test.sh`; held by t3686's table, row 854). `win-gpu-export-reds` is
+archived too (`de592d49`). The sixteen of table A were archived by mosh-sharp on its `archive-16`: the table stands as
+written until that is in orch, and the next rewrite is after it. The two rows below that still speak of the gate's
+What's new line carry a note.
+
 **The sections of the old file.** Kept under their names, their text as it stood: "Areas", "Findings while ordering",
 "Defects of kt-app…", "Claims of his…", "Tests of spec-features", "Tests of spec-engine" (each with a dated line
 saying what was added). "The cache changes as one order" is kept with a dated update. Renamed, their matter carried
@@ -98,7 +107,7 @@ None of the sixteen needs a chat or a run: each stood in a release whose `finish
 |---|---|---|---|---|---|
 | `disk-cache-during-play` | 11/12 | 5.1: 2.3 again with the cost apart from the gain (the first lap only, the cache emptied before each run) | a run: the heavy showcase, the cache emptied | CACHE (`render_cache.rs`, `mix_disk.rs`), STREAM (segments), EXPORT (encoders), AUDIO | mosh-sharp (the owner's I2, kkt-26.12.06) |
 | `geometry-curves` | 4/6 | 2.3: 838's class — a transition's, a camera's, a layer's formula (t3273), a generator's value edit (t3274); then the archive | nothing unmerged; a small branch | MODEL (curves), the plan | any; not beside `motion-driven-params` 1 |
-| `llvm-gate-1187` | 5/8 | 3.1 the three stands in the FFmpeg 9 container; 3.2 What's new; 3.3 the archive | a machine: the FFmpeg 9 container on the committed sha; the gate is in orch (8be2b311) | kt-gpu | mosh-sharp |
+| `llvm-gate-1187` (archived 2026-12-17, `80e81f65`; its What's new line went again at `52fd41e1` — 1187 open) | 8/8 | 3.1 the three stands in the FFmpeg 9 container; 3.2 What's new; 3.3 the archive | a machine: the FFmpeg 9 container on the committed sha; the gate is in orch (8be2b311) | kt-gpu | mosh-sharp |
 | `loop-play-latency-hold` | 13/16 | 1.3 a probe on wine; 3.5 the owner's repeat; 4.2 the "why" after the archive | the owner: a wine machine with a sound device (the build container has none) | TRANSPORT, PLAYER | the orchestrator's build; the owner's check |
 | `partial-repaint` | 15/19 | 5.1 live `idle` with the damage area printed and a `KT_FULL_PAINT=1` run before it (t4489); 5.3 row 847 closed or narrowed; 5.4 the finish line; 5.5 is a change of its own | a run: live `idle` on the heavy showcase | vendored eframe, kt-app (`preview_display.rs`, `app.rs`) | features-slow or fx-graph |
 | `save-frame` | 16/18 | 3.2 idle on a project with heavy effects; 3.3 the finish line | a run | kt-engine `still`, kt-app, kt-cli `frame`, MODEL (stills) | the lane that built it |
@@ -184,7 +193,7 @@ after its "two ulps".
 
 | # | Row | Executor | What it needs first | Why there | Stands beside |
 |---|---|---|---|---|---|
-| 1 | `llvm-gate-1187` 3.1–3.3: the three stands, the What's new line, the archive | mosh-sharp | `win-gpu-export`'s F1 and F2 closed (my re-read); then the FFmpeg 9 container on the committed sha — a run of the orchestrator's; the gate itself is in orch | three tasks from its archive; the gate stands in orch as a protection whose cost on a CPU adapter nobody has measured (`docs/reviews/win-gpu-export.md`, A1, A2): the stands are where it is measured, and master takes it only after them | 2, 4 |
+| 1 (spent 2026-12-17: the stands ran and the change is archived; the What's new line went again — the update above) | `llvm-gate-1187` 3.1–3.3: the three stands, the What's new line, the archive | mosh-sharp | `win-gpu-export`'s F1 and F2 closed (my re-read); then the FFmpeg 9 container on the committed sha — a run of the orchestrator's; the gate itself is in orch | three tasks from its archive; the gate stands in orch as a protection whose cost on a CPU adapter nobody has measured (`docs/reviews/win-gpu-export.md`, A1, A2): the stands are where it is measured, and master takes it only after them | 2, 4 |
 | 2 | `wand-follow` 2.4 (S3b), 3.2 (idle), 3.3 (What's new, the rows) | features-slow | its advisories, 1047 and the guard 852 (text and small code); a heavy run for 3.2 | three tasks from its archive; the owner's H23 of kkt-26.12.05; kt-fx, kt-engine and the mask row — no file of row 1 | 1, 4 |
 | 3 | **The measurement batch**: `disk-cache-during-play` 5.1; `save-frame` 3.2; `space-hold-steady` 3.2; `ui-disk-calls` 4; `partial-repaint` 5.1 and 5.3; `track-stage-preroll` 2.6, 3.1, 3.2, 3.3 (★) | the first of the two that ends its row (mosh-sharp's lane by its content: the 5.1 of `disk-cache-during-play` is its review's condition) | the machine free of `finish.sh`; a release build for `track-stage-preroll` 3.1 (stage 28's) | six changes are one run from their archive, and the runs want the same heavy showcase and the same live rig: one setup, one report, six archives — with row 2's idle check in the same sitting, seven; the largest step the list can take in a day, and it writes no source file | any row |
 | 4 | `dot-memo-popups`, phase 2 (tasks 1.1–3.3) | fx-graph | the design's F1–F5 closed (the re-read of `docs/reviews/dot-memo-popups-design.md`), then "builds allowed" | the stage's own first for fx-graph; small; kt-app only (`fx_registry.rs`, `node_editor.rs`, `morpher_editor.rs`, `ffmpeg_setup.rs`); it closes row 1200 and rule 10's question | 1, 2, 3, 5 |

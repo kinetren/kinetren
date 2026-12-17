@@ -385,3 +385,70 @@ and of task 3.2 ("after an export"), of row 1199 and of row 1187's first words �
 - That the two arms not run separate the two cures: not run.
 - The rest of `7ce958fc`, `80e81f65` and `de592d49` — the gate's design D3 and D4 as rewritten, the canary, the
   build log, the wine run's own output: not read.
+
+## The words of 1187 after the stage's finish run — 52fd41e1 (fx-graph, `job-without-shadow-1187`, on orch `ebf1fad8`), read with 22d87c66 (the orchestrator's lever) — 2026-12-17
+
+Scope: documents only — row 1187 OPEN with its evidence (a)–(e) and the three things it names; row 1199's fix named
+`testkit-export-engines`; the gate's What's new line removed; the Why of the gate's requirement
+(`openspec/specs/video-plan/spec.md:803-813`) and the gate's bullet of `video-plan/design.md`. With it, the lever:
+`src/scripts/ffmpeg-test.sh` passes `-e KT_GPU_SHADOW=0` (22d87c66), and the CI's `ffmpeg9` job runs the same script.
+Read only. From an export: `openspec validate --all --strict` is 91 of 91; orch is an ancestor of the commit, so the
+merge is a fast-forward.
+
+**Verdict: merge-ok 52fd41e1126611f01e324ba886d56a534cacf50d — into orch.** No blocker; four advisories (A13–A16). With
+it **22d87c66 merge-ok** — correcting a4fc66ec, which said the lever had no guard: it has one, and it is loud in the
+other direction (A15).
+
+### What holds
+
+- **The evidence is the evidence.** (a) the job's two lines; (b) the kernel's two, verbatim — the same instruction
+  (`0x122e6ca`, `48 89 46 18`: a write to `[rsi+0x18]` through `0x400000000`), the second signature twice; (c) the stands
+  as a ranking; (d) the mechanism and the two tests' engines as I read them (`gen_event.rs:217-223`,
+  `persistent_cache.rs:81-85`: both `test_engine()`); (e) the lever, with a literal place for the job's count.
+- **The three things are named** as asked: what is left without a witness (a shadowed engine's closing on Mesa 23.2 /
+  LLVM 15 — the container is `ubuntu:22.04` by digest, `src/packaging/Dockerfile:28-29`, so "the Ubuntu 22.04 stack"
+  is right); the witness to come (a counted, non-gating stand of `kt-cli preview` closings after each finish); the size.
+- **The size as numbers is better than my "sees nothing"**: at two per 1013 a stand of 300 expects 0.6 faults and sees
+  none in 55 of 100 (e^−0.6 = 0.55), a stand of 1000 in 14 (e^−2 = 0.14); under 351 closings a clean stand is likelier
+  than not. Checked.
+- **What was written before the job is kept and marked**: the text of 01:43–02:46 stands below, with the three things it
+  no longer holds named in front of it.
+- The requirement itself is not touched; the archived change `llvm-gate-1187` is not edited (history); the What's new
+  line is gone, not reworded.
+
+### The three answers of 06:16, as they stand in the row
+
+1. **The gate: kept through the stage, its promise gone.** The row and the Why say it did not cure; the removal is
+   decided in a change of its own with the cure, by one job with `KT_LLVM_GATE=0` on a cured tree.
+2. **The witness**: named (1)–(3).
+3. **Two greens**: the orchestrator's (4) — the job on the lever's tree and the second finish run's. One correction,
+   in A16.
+
+### Advisories
+
+- A13. **The Why of a requirement is not a place for a plan.** `spec.md:812-813`: "The gate stays until the end of the
+  stage, and its removal is decided by a change of its own after the stage" is true this week and stale the next, in the
+  one text meant to outlive the stage. Keep in the spec the finding — "with the gate merged the full job faulted twice:
+  the gate did not cure 1187, and orders the compiles of a processor rasterizer until row 1187's cure keeps or removes
+  it" — and let the row carry the dates and the plan. The design's bullet may keep them.
+- A14. Row 1187 (d): "both `test_engine()`, the preview's engine with a shadow: the path the PRODUCT's preview has".
+  The test engine is `GpuFxEngine::new` (`lib.rs:338-350`) — the OFFLINE engine's constructor; the preview's is
+  `new_kept` (`engine.rs:1515-1516`). Say "an engine as the product's offline one, with a shadow; the preview's differs
+  in its role only" — the reader who looks for `new_kept` in the testkit finds none.
+- A15. **The lever's guard.** The row's (e) says "its missing guard is row 854", and I said at a4fc66ec that there was
+  none. There is: t3686 (`src/apps/kt-cli/tests/dist_guard.rs:1845-1858`) reads every ` -e ` of `ffmpeg-test.sh` and
+  `windows-test.sh` and fails on a variable its table does not name — which is how the first job on 22d87c66 went red,
+  at its 55th test. So the lever's PRESENCE is held once `KT_GPU_SHADOW` is in the table; what then has no guard is the
+  other direction (an entry whose variable no script sets any more). When row 854 is rewritten for that, rewrite the
+  row 1187 (e) clause in the same commit: "held by t3686's table".
+- A16. **Which two jobs are the two greens.** The job on 22d87c66 is red — by t3686, not by 1187. The row's literal
+  place should say so in its own words (how many run, the one red and its reason, no SIGSEGV, none in the kernel's log
+  since 06:28) and it is not the first green. The two are: the job after the entry is committed, and the second finish
+  run's. Their trees differ by that entry (a test's table) and by documents; say it in the row, once, so "one tree" is
+  not read more strictly than the fault cares.
+
+### Not verified
+
+- The job's own count and the kernel's log since 06:28: the orchestrator's; by me not read.
+- Whether the fault needs the shadow: the job without it tells, and two jobs tell more.
+
