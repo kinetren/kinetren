@@ -647,6 +647,8 @@ impl crate::app::KtApp {
 
     /// Search again; the message says it is on, then what happened.
     pub(crate) fn ffmpeg_rescan(&mut self) {
+        #[cfg(test)]
+        crate::ffmpeg_setup::RESCANS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.ffmpeg_ui.message = Some((false, tr(k::ffmpeg::SEARCHING).to_string()));
         let (choice, root) = (self.ffmpeg_ui.choice_file.clone(), self.ffmpeg_ui.download_root.clone());
         self.disk_program(move || search(&choice, &root), |app, found| app.ffmpeg_found(found));
@@ -769,6 +771,11 @@ impl FfmpegUi {
         changed
     }
 }
+
+/// Tests: how many times [`crate::app::KtApp::ffmpeg_rescan`] ran in this process (t4802: a download that kept the
+/// folder that appeared makes the program rescan nothing — the count does not move).
+#[cfg(test)]
+pub(crate) static RESCANS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// The host of a URL, without the scheme, the port and the path (www.gyan.dev).
 pub fn url_host(url: &str) -> &str {
