@@ -517,6 +517,16 @@ thread is the test's own or one it made without a name — not `pipeline-warm`; 
 - The digest: asked of Docker Hub at 07:1x — an OCI image index of Ubuntu 24.04, linux/amd64 among twelve; the tags
   `24.04` and `noble` return it.
 
+**The cost, weighed (asked with `37901d32`).** The Dockerfile's hash is the key of four caches
+(`.github/workflows/ci.yml:208`, `234`, `289`, `316`). Two — the `ffmpeg-test` image and its target — would build cold
+anyway: the stage's base changed. The other two — the `windows-cross` image and its target — build cold for nothing, once,
+at the first CI run after the merge; then the keys are stable. No cheaper key exists: a `restore-keys` fallback would hand
+a stale image to a run whose Dockerfile did change. The price is accepted, and where the file's own comment puts such
+changes (`Dockerfile:22-29`: a quiet window) — the stage's merge is that window, not a release's. That the Windows
+stages' layers stay cached locally is what the trial's `docker build --target windows` would show: not verified by me, I
+run no build. The instruction lines of `base`, `windows-cross` and `windows` are unchanged, and a global ARG that no
+stage reads does not enter their cache keys, as I read BuildKit.
+
 **Advisories**
 
 - **A18, the guard was green on a tree whose image did not build.** The two new checks look for the FROM line and the ARG
