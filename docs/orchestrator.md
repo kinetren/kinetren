@@ -207,15 +207,31 @@ stay; the tools differ:
   its turn with the proposal's sha, and gets "builds allowed" when the run is over. The disk is read before a wine
   run (`df -h /media/e/developer`): on 2026-12-16 it stood at 19 GB free; `cargo clean` of two idle trees and two
   `incremental` folders gave 97.
+- **Interrupt FIRST, confirm idle, THEN send** (2026-12-17): a message queued to a busy chat and followed by
+  `InterruptSession` becomes `heldQueueDispositionRequired` — it can be neither delivered nor resent, and only the
+  owner can dispose of it in the chat's UI (mosh-sharp's queue stood on one from 04:34). The order that works:
+  `InterruptSession` with the execution id of `WaitSessions`, `WaitSessions … timeoutMs 0` until it says
+  `interrupted`, then `SendToSession`; the interrupted chat keeps its history.
+- **A crash that nextest reports with no stack is in the kernel's log**: `journalctl -k --since "<date> HH:MM"
+  --no-pager | grep -i segfault` names the thread, the fault address and the instruction's offset in the library
+  (found-defects 1187: thread `pipeline-warm`, `segfault at 400000018`, `libLLVM-15.so.1[122e6ca,…]`).
+- **A variable a container script passes is guarded**: a new `-e VAR` in `ffmpeg-test.sh` or `windows-test.sh`
+  goes red in t3686 until its table `NAMED` (`src/apps/kt-cli/tests/dist_guard.rs`) names it with its reason.
+- **The FFmpeg 9 test image stands on Ubuntu 24.04** (2026-12-17, found-defects 1187): `base-noble`, by
+  `ARG UBUNTU_NOBLE_DIGEST` beside `UBUNTU_DIGEST` before the first FROM; its Mesa 25.2.8 / LLVM 20.1.2 are the
+  host's, where the stage's tests are green for months. The release images stay on `base` (22.04); the image of
+  22.04 is kept as `kinetren-build:ffmpeg-test-22.04` for the stand row 1187 names.
 
-**Stage 28, where it stands (2026-12-17, 00:10).** master is Stage 27 (`d83b48d6`); orch moves with each merge
-(`git log orch-26-11-01`). The last finish run (`target/finish-status`) is green except the Windows job; its 46 reds
-(found-defects 851) are closed on orch or on a branch at its review: eight of paths and folders (1042–1048, merged
-`448016a7`), 29 of the interface (948, 949, 1188, 1189; merged `4c357d3b`), nine of GPU, export and math on
-`win-gpu-export` (`9eb6c3a2`: under wine 12 of 12 on 2026-12-17, at the reviewer's). The LLVM gate of found-defects
-1187 is committed on that branch (`370263b0`); its three stands in the FFmpeg 9 container are the orchestrator's,
-after the finish run. The stage closes on a finish run with both container jobs green, the merge to master and the
-release builds; the other open changes go on beside it (kkt-26.12.16 M3).
+**Stage 28, where it stands (2026-12-17, 07:50).** master is Stage 27 (`d83b48d6`); orch moves with each merge
+(`git log orch-26-11-01`). The Windows job's 46 reds (found-defects 851) are closed and the job is green under
+wine (2815 of 2815 in the finish run of 03:55–05:59 on `7276dfa1`). That run's one red was the FFmpeg 9 job —
+found-defects 1187: on the image's Mesa 23.2 / LLVM 15 a test process crashed at its exit, with the LLVM gate
+merged; without the shadow device (`22d87c66`, the lever of the morning) once again (`d18cc1c6`: t2151) — no cure.
+The test image stands on Ubuntu 24.04 since `37901d32`; its job on `d349ed8f`: 1013 of 1013 in 257 s. The
+product's defect on the stack of 22.04 stays OPEN in row 1187: no job of the CI runs that stack from now on; the
+witness to come is a counted stand in the kept image, and the cure is a change after the stage. The stage closes
+on a second finish run with both container jobs green, the merge to master and the release builds; the other open
+changes go on beside it (kkt-26.12.16 M3).
 
 ## A UI review is against the whole checklist (2026-12-05)
 
