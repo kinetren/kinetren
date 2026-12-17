@@ -5254,7 +5254,14 @@ impl KtApp {
             reply.send(crate::project_lock::acquire(&p));
             crate::wake::now();
         });
-        self.lock_ask = Some(LockAsk { answer, path: path.to_path_buf(), since: std::time::Instant::now(), waived: false });
+        self.lock_ask = Some(LockAsk {
+            answer,
+            path: path.to_path_buf(),
+            since: std::time::Instant::now(),
+            waived: false,
+            #[cfg(test)]
+            past_bound: false,
+        });
         self.take_lock(media_grace());
     }
 
@@ -5268,7 +5275,11 @@ impl KtApp {
             // refusing to work because the data directory is missing is not allowed
             None if ask.answer.abandoned() => crate::project_lock::LockState::Unavailable,
             None => {
-                let left = LOCK_WAIT.saturating_sub(ask.since.elapsed());
+                let left = if cfg!(test) && ask.past_bound {
+                    std::time::Duration::ZERO
+                } else {
+                    LOCK_WAIT.saturating_sub(ask.since.elapsed())
+                };
                 if !self.save_after_lock {
                 } else if left.is_zero() {
                     self.waive_lock();
@@ -12287,11 +12298,17 @@ pub(crate) struct LockAsk {
     pub(crate) since: std::time::Instant,
     /// A save went on without the answer: the next ones do not wait for it.
     waived: bool,
+    /// A test's: the ask counts as one whose whole bound ran out (disk_tests t3731, t3738). A machine up for
+    /// less than the test's `LOCK_WAIT` has no instant that old to stand in `since`.
+    #[cfg(test)]
+    pub(crate) past_bound: bool,
 }
 
 /// A save waits for its project's lock this long (a Save As on a disk that stands), then goes on as the
-/// owner's.
-pub(crate) const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+/// owner's. Under test it is the test's bound, as `ANSWER_GRACE` and `CLOSE_WAIT` are: no frame of a loaded
+/// run takes past it, and a test that wants the "does not answer" branch sets `since` by hand (disk_tests t3731).
+pub(crate) const LOCK_WAIT: std::time::Duration =
+    if cfg!(test) { kt_time::TEST_WAIT } else { std::time::Duration::from_secs(10) };
 
 /// How long the UI thread waits for a job's answer inside the frame that asked (one-scheduler):
 /// a small save lands in the same frame, a slow disk in a later one. The harness waits the

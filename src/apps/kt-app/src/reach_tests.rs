@@ -5135,10 +5135,8 @@ fn t850_ffmpeg_window_from_not_found_to_playing() {
     crate::alone::own_process!();
     use crate::i18n::{k, tr};
     use egui_kittest::kittest::Queryable;
-    if kt_ffmpeg::is_loaded() {
-        eprintln!("t850 skipped: FFmpeg is already loaded in this process (run it under nextest)");
-        return;
-    }
+    // a process of its own (found-defects 1041): a neighbour that loaded FFmpeg here is a red, not a skip
+    assert!(!kt_ffmpeg::is_loaded(), "FFmpeg is already loaded in t850's process: the search of this test would read that, not its own folders");
     let dir = std::env::temp_dir().join(format!("kt-t850-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let empty = dir.join("empty");

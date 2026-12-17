@@ -215,10 +215,8 @@ fn t3731_a_save_waits_for_the_lock_without_freezing() {
         assert!(said, "nothing says what the save waits for");
         assert!(!path.exists(), "saved before whose file it is was known");
         if answers {
-            // the bound counts from here: the lock answers within it. A loaded run's frames before this line had taken
-            // past `LOCK_WAIT` of wall clock, the save went on without the lock and its late answer came after the
-            // check below (found-defects 1039)
-            h.state_mut().lock_ask.as_mut().unwrap().since = std::time::Instant::now();
+            // the bound is the test's own (`LOCK_WAIT` under `cfg!(test)`), so the lock answers within it however
+            // long the frames before this line took of a loaded run (found-defects 1039)
             drop(held);
             let deadline = kt_time::test_deadline();
             while !(path.exists() && h.state().saving.is_none()) {
@@ -228,9 +226,8 @@ fn t3731_a_save_waits_for_the_lock_without_freezing() {
             }
             assert!(h.state().project_lock.is_some(), "and the project is ours");
         } else {
-            // the bound ran out
-            let late = std::time::Instant::now().checked_sub(crate::app::LOCK_WAIT).unwrap();
-            h.state_mut().lock_ask.as_mut().unwrap().since = late;
+            // the bound ran out (a test's mark: a machine up for less than it has no instant a whole bound old)
+            h.state_mut().lock_ask.as_mut().unwrap().past_bound = true;
             let deadline = kt_time::test_deadline();
             while !(path.exists() && h.state().saving.is_none()) {
                 assert!(std::time::Instant::now() < deadline, "the save never went on without the lock");
@@ -399,7 +396,7 @@ fn t3738_a_save_waiting_for_its_lock_is_not_lost() {
     let LockState::Owned(_third) = acquire(&d) else { panic!("the third copy's lock") };
     let held = Held::on(crate::app::claim_lane());
     wait_for(h.state_mut(), &d);
-    h.state_mut().lock_ask.as_mut().unwrap().since = std::time::Instant::now().checked_sub(crate::app::LOCK_WAIT).unwrap();
+    h.state_mut().lock_ask.as_mut().unwrap().past_bound = true;
     crate::layout_tests::step_until(&mut h, "the save past the bound", |a| a.saving.is_none() && d.exists());
     h.state_mut().save();
     crate::layout_tests::step_until(&mut h, "a second save, waiting for nothing", |a| a.saving.is_none());
