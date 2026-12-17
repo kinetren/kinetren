@@ -214,7 +214,9 @@ stay; the tools differ:
   `interrupted`, then `SendToSession`; the interrupted chat keeps its history.
 - **A crash that nextest reports with no stack is in the kernel's log**: `journalctl -k --since "<date> HH:MM"
   --no-pager | grep -i segfault` names the thread, the fault address and the instruction's offset in the library
-  (found-defects 1187: thread `pipeline-warm`, `segfault at 400000018`, `libLLVM-15.so.1[122e6ca,…]`).
+  (found-defects 1187: thread `pipeline-warm`, `segfault at 400000018`, `libLLVM-15.so.1[122e6ca,…]`). A thread
+  without a name of its own is printed under the process's — a test's name, cut to fifteen characters (`t2151_t2705_the`):
+  that is the test's thread or one it made, not "the main thread"; without a stack one cannot say which.
 - **A variable a container script passes is guarded**: a new `-e VAR` in `ffmpeg-test.sh` or `windows-test.sh`
   goes red in t3686 until its table `NAMED` (`src/apps/kt-cli/tests/dist_guard.rs`) names it with its reason.
 - **The FFmpeg 9 test image stands on Ubuntu 24.04** (2026-12-17, found-defects 1187): `base-noble`, by
