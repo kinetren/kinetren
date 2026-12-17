@@ -132,6 +132,24 @@ def check_container(r):
             pinned = m.group(1)
         if "$RUST_TOOLCHAIN" not in df:
             r.err(DOCKERFILE, "RUST_TOOLCHAIN is declared but rustup does not install it")
+        # a base is taken by digest, never by the tag (found-defects 853: the tag `22.04` moved upstream on
+        # 2026-12-16 and every image built again from the base); `base-noble` is the FFmpeg 9 test image's own
+        # base (found-defects 1187); an ARG a FROM line uses must stand before the first FROM (declared inside the
+        # stage, the noble digest left the base empty and the image did not build)
+        first_from = re.search(r"^FROM\s", df, re.M)
+        for arg, tag, stage in [("UBUNTU_DIGEST", "22.04", "base"), ("UBUNTU_NOBLE_DIGEST", "24.04", "base-noble")]:
+            if not re.search(rf"^FROM ubuntu:{tag}@\$\{{{arg}\}} AS {stage}\s*$", df, re.M):
+                r.err(DOCKERFILE, f"no `FROM ubuntu:{tag}@${{{arg}}} AS {stage}`: a base is taken by digest, not by the tag")
+            if not re.search(rf"^ARG {arg}=sha256:[0-9a-f]{{64}}\s*$", df, re.M):
+                r.err(DOCKERFILE, f"no `ARG {arg}=sha256:<64 hex digits>` for the base of `{stage}`")
+            at = re.search(rf"^ARG {arg}=", df, re.M)
+            if first_from is not None and (at is None or at.start() > first_from.start()):
+                r.err(DOCKERFILE, f"`ARG {arg}` must stand before the first FROM: a FROM line cannot use it otherwise")
+        # the toolchain is declared once per base, and the two must not drift apart
+        if pinned is not None:
+            for other in re.findall(r"^ARG RUST_TOOLCHAIN=(\d+\.\d+\.\d+)\s*$", df, re.M)[1:]:
+                if other != pinned:
+                    r.err(DOCKERFILE, "ARG RUST_TOOLCHAIN differs between the bases")
     rb = r.read(RELEASE_BUILD)
     if rb is not None:
         if re.search(r"^\s*FROM\s", rb, re.M):
@@ -386,9 +404,9 @@ def check_ffmpeg_test(r):
     df = r.read(DOCKERFILE)
     pin = None
     if df is not None:
-        m = re.search(r"^FROM base AS ffmpeg-test\s*\n(.*?)(?=^FROM\s)", df, re.M | re.S)
+        m = re.search(r"^FROM base-noble AS ffmpeg-test\s*\n(.*?)(?=^FROM\s)", df, re.M | re.S)
         if not m:
-            r.err(DOCKERFILE, "no `FROM base AS ffmpeg-test` stage (FFmpeg 9 for the Linux tests)")
+            r.err(DOCKERFILE, "no `FROM base-noble AS ffmpeg-test` stage (FFmpeg 9 for the Linux tests)")
         else:
             stage = m.group(1)
             v = re.search(r"^ARG FFMPEG_VERSION=(\S+)\s*$", stage, re.M)

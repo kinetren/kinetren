@@ -330,11 +330,22 @@ fn t4507_the_readout_costs_nothing_at_rest() {
     crate::alone::own_process!();
     let mut h = scene();
     let deadline = kt_time::test_deadline();
+    let notices = h.state().notices.len();
     h.state_mut().player.play();
     for _ in 0..10 {
         h.step();
     }
-    // what a play of the program measured (the harness has no sound device: t4500 holds the engine's path)
+    // The Play's device is opened on the audio thread (kept-mix-settle D5) and answers in its own time: with a device it
+    // opens; without one — under wine — its failure comes back some tens of milliseconds later and goes to the bell, and
+    // that warning's line asks for the status line's end in 6 s (found-defects 1204). Read after the pause, the answer
+    // landed in the hover below, and the rest was never there. It is waited for while the play still asks for the
+    // device; bounded by the deadline, never by a count of steps (t1671).
+    until(&mut h, "the Play's device never answered", |app: &KtApp| {
+        app.audio.as_ref().is_some_and(|a| a.ctl().open.load(std::sync::atomic::Ordering::Acquire))
+            || app.notices.len() > notices
+    });
+    // what a play of the program measured (the harness's play measures nothing here, with a sound device or without:
+    // t4500 holds the engine's path)
     let r = kt_fx::audio::loudness::LiveReading {
         momentary: Some(-15.0),
         short_term: Some(-15.5),
@@ -343,8 +354,50 @@ fn t4507_the_readout_costs_nothing_at_rest() {
         dbtp: -1.3,
         frames: 5 * 48_000,
     };
-    h.state().player.live.publish_for_tests(kt_engine::program::LiveState { post: r, pre: r, ..Default::default() });
+    // the play's measure is in when the pause comes; its record counts -1 frames: the meter's own count never is below
+    // zero
+    let put_in = |h: &Harness<'static, KtApp>| {
+        h.state().player.live.publish_for_tests(kt_engine::program::LiveState {
+            post: r,
+            pre: r,
+            record: kt_engine::program::PlayRecord { frames: -1, ..Default::default() },
+            ..Default::default()
+        });
+    };
+    put_in(&h);
     h.state_mut().player.pause();
+    // the warning's line ends by the wall clock in STATUS_TTL_MS: aged past its end here, as t4615 ages it — the rest
+    // read below is the readout's, not the line's
+    if let Some((_, at)) = h.state_mut().status.as_mut() {
+        *at = std::time::Instant::now()
+            - std::time::Duration::from_millis(crate::app::STATUS_TTL_MS + 20);
+    }
+    // the pause settles before the rest is read: a device's callback in flight at the pause still hands out its block
+    // and the playhead takes it (the frame of that moment is composed), and the render thread makes its two timed passes
+    // before it parks (PAUSE_TAIL_PASSES) — the rest read below is the readout's, not the pause's
+    match kt_time::rest::reached_by(deadline, |name| name == "audio-render") {
+        Ok(_) => {}
+        Err(busy) => {
+            panic!("the render thread never parked after the pause: {}", kt_time::rest::said(&busy))
+        }
+    }
+    until(&mut h, "the pause's last frame never came out", |app: &KtApp| {
+        app.preview_current || !app.player.video_executor_ready()
+    });
+    // The pause kept the play's measure. A pass of the play that ended after the reading was put in publishes the
+    // meter's own step, with the meter's record: then the reading is put in again, with nothing in flight.
+    let (kept, measure) = {
+        let live = h.state().player.live.read();
+        (live.record.frames < 0, live.post)
+    };
+    if kept {
+        assert_eq!(measure, r, "the pause did not keep the play's measure");
+    } else {
+        eprintln!(
+            "t4507: the meter published after the reading was put in; the reading is put in again, with nothing in flight"
+        );
+        put_in(&h);
+    }
     let next = |h: &Harness<'static, KtApp>| h.output().viewport_output[&egui::ViewportId::ROOT].repaint_delay;
     while next(&h) < std::time::Duration::from_secs(3600) {
         assert!(std::time::Instant::now() < deadline, "the paused program never came to rest");

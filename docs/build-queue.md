@@ -19,6 +19,52 @@ archived too (`de592d49`). The sixteen of table A were archived by mosh-sharp on
 written until that is in orch, and the next rewrite is after it. The two rows below that still speak of the gate's
 What's new line carry a note.
 
+**An update of 2026-12-17 (07:35, orch `37901d32`).** The lever is gone: without the shadow the job faulted too (t2151,
+on `d18cc1c6`, after `test result: ok`). The FFmpeg 9 test image stands on Ubuntu 24.04 (`cae6abd7`, `37901d32`: the stage
+`base-noble`, Mesa 25.2.8 / LLVM 20.1.2 — the host's versions; the release stages' `base` is not touched). Its first job
+stopped at the build — t866's array in `dist_guard.rs` is declared with seven elements and holds nine (the review's B1) —
+so the stage still has no green: the first green is the job on the fixed tree, the second the finish run's. Row 1187
+stays OPEN as the product's defect on the 22.04 family, with no witness in the CI from now on; the words and the
+distribution delta are to come (`ffmpeg9-image-noble-1187`, fx-graph). The Dockerfile's change re-keys four CI caches
+(`ci.yml:208`, `234`, `289`, `316`): the first CI run after the merge builds both images cold.
+
+**An update of 2026-12-17 (07:55, orch `fefe4dfe`).** The array is fixed (`d349ed8f`), A18 and A19 are code
+(`5aa85231`), and the job on the noble image is green — `1013 tests run: 1013 passed, 5 skipped` in 257 s
+(`ff9-job-noble-d349ed8f.log`): the first of the two greens. fx-graph's paper — row 1187 with the count, rows 853 and
+854, the change `ffmpeg9-image-noble` with the delta of `distribution`, archived — is `634a3716`, merge-ok at the
+reviewer's: the merge, then the second finish run, whose FFmpeg 9 job is the second green. The Windows image is all
+CACHED under the changed Dockerfile (the orchestrator's trial); the first CI run after the merge builds four caches
+cold. Row 1187 stays OPEN as the product's defect on the stack of 22.04, with no witness in the CI: the witness is a
+counted stand in the kept image `kinetren-build:ffmpeg-test-22.04`, the cure a change after the stage.
+
+**An update of 2026-12-17 (08:15, orch `56984ccc`).** The paper's advisories are closed (`e012f0a4`: the FFmpeg 9 job
+prints its Mesa and LLVM in its first lines, the Dockerfile's comment says what was seen; `ba80d434`: the caveat that
+the container's bases are guarded by t866, the pair of versions out of the requirement, the counts, the kept image's
+recipe, the distribution design). The second finish run began at 08:05:33 on `56984ccc` (`finish-s28-final2.log`): its
+FFmpeg 9 job is the second green of row 1187; the count goes into the row after the run, with the C rows and the
+registry, and the guards run again before master.
+
+**An update of 2026-12-17 (09:40, orch `361e1652`).** The second finish run (08:05:33–08:53:39 on `56984ccc`): the
+workshop 2831 of 2831, the live 149 of 149, the FFmpeg 9 job green — `1013 tests run: 1013 passed, 5 skipped` in
+246.6 s, the pair printed in its first lines — the second green of row 1187 (in the row since `361e1652`). The Windows
+job under wine is red by one: t4507 (`program_tests::t4507_the_readout_costs_nothing_at_rest`) — the Play's sound device
+fails on the audio thread under wine, and its six-second line lands after the test's wait for rest (row 1204; fx-graph's
+`rest-wake-t4507`: the test waits for the device's answer and ages the line, as t4615 does). So: the fix, a wine run,
+a third finish run (about 50 minutes), then master and the release builds.
+
+**An update of 2026-12-17 (10:35, orch `c2e43ecc`).** The fix is there — fx-graph's `0622fecc` (branch
+`rest-wake-t4507`, row 1204): the test waits for the Play's device answer and for the pause's settle before it reads the
+rest, and ages the warning's line as t4615 does; the assertions are as they were. merge-ok at the reviewer's
+(`docs/reviews/rest-wake-t4507.md`). The orchestrator's wine loop on that sha (six runs) began at 10:23:42: the first
+two green; its count goes into row 1204. Then the merge and the third finish run — both container jobs green, the C rows,
+the registry, the guards before master.
+
+**An update of 2026-12-17 (10:50, orch `3e5c8f48`).** The wine loop on the fix: 6 of 6 green; row 1204 completed (the
+six runs' worth said as it is; the CI's Linux job as the fourth environment; the wait on any notice left open with its
+fix, for a change after the stage — not held for the stage). The fix is merged (`142ef54a`), and the third finish run
+began at 10:43 on `3e5c8f48` (`finish-s28-final3.log`, about 50 minutes). If it is green: the owner-checks rows (C28,
+C29, C30), the registry's M2, the orchestrator's paragraph, a last reading, then master and the release builds.
+
 **The sections of the old file.** Kept under their names, their text as it stood: "Areas", "Findings while ordering",
 "Defects of kt-app…", "Claims of his…", "Tests of spec-features", "Tests of spec-engine" (each with a dated line
 saying what was added). "The cache changes as one order" is kept with a dated update. Renamed, their matter carried

@@ -292,11 +292,52 @@ fn t866_guard_catches_ffmpeg9_drift() {
     let _ = std::fs::remove_dir_all(&dir);
 
     type Break = fn(&Path);
-    let cases: [(&str, Break, &str); 7] = [
+    let cases: [(&str, Break, &str); 12] = [
         (
             "stage",
-            |d| edit(d, "src/packaging/Dockerfile", "FROM base AS ffmpeg-test", "FROM base AS ff-test"),
-            "src/packaging/Dockerfile: no `FROM base AS ffmpeg-test` stage",
+            |d| edit(d, "src/packaging/Dockerfile", "FROM base-noble AS ffmpeg-test", "FROM base-noble AS ff-test"),
+            "src/packaging/Dockerfile: no `FROM base-noble AS ffmpeg-test` stage",
+        ),
+        (
+            "base-by-digest",
+            |d| edit(d, "src/packaging/Dockerfile", "FROM ubuntu:22.04@${UBUNTU_DIGEST} AS base", "FROM ubuntu:22.04 AS base"),
+            "src/packaging/Dockerfile: no `FROM ubuntu:22.04@${UBUNTU_DIGEST} AS base`",
+        ),
+        (
+            "noble-base-by-digest",
+            |d| {
+                edit(
+                    d,
+                    "src/packaging/Dockerfile",
+                    "FROM ubuntu:24.04@${UBUNTU_NOBLE_DIGEST} AS base-noble",
+                    "FROM ubuntu:24.04 AS base-noble",
+                )
+            },
+            "src/packaging/Dockerfile: no `FROM ubuntu:24.04@${UBUNTU_NOBLE_DIGEST} AS base-noble`",
+        ),
+        (
+            "noble-arg-after-first-from",
+            |d| {
+                let line = "ARG UBUNTU_NOBLE_DIGEST=sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18\n";
+                edit(d, "src/packaging/Dockerfile", line, "");
+                edit(
+                    d,
+                    "src/packaging/Dockerfile",
+                    "FROM ubuntu:22.04@${UBUNTU_DIGEST} AS base\n",
+                    "FROM ubuntu:22.04@${UBUNTU_DIGEST} AS base\nARG UBUNTU_NOBLE_DIGEST=sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18\n",
+                )
+            },
+            "src/packaging/Dockerfile: `ARG UBUNTU_NOBLE_DIGEST` must stand before the first FROM",
+        ),
+        (
+            "noble-digest-not-a-hash",
+            |d| edit(d, "src/packaging/Dockerfile", "ARG UBUNTU_NOBLE_DIGEST=sha256:b70dd3c4c", "ARG UBUNTU_NOBLE_DIGEST=sha256:latest"),
+            "src/packaging/Dockerfile: no `ARG UBUNTU_NOBLE_DIGEST=sha256:<64 hex digits>` for the base of `base-noble`",
+        ),
+        (
+            "toolchain-differs-between-bases",
+            |d| edit(d, "src/packaging/Dockerfile", "AS base-noble\nARG RUST_TOOLCHAIN=1.97.1", "AS base-noble\nARG RUST_TOOLCHAIN=1.97.2"),
+            "src/packaging/Dockerfile: ARG RUST_TOOLCHAIN differs between the bases",
         ),
         (
             "hash-check",
@@ -1824,7 +1865,6 @@ fn t3686_the_cis_configuration_differs_from_the_stage_only_by_named_reasons() {
         ("NEXTEST_TEST_THREADS", "the container's test threads follow the session's memory bound, as on the host (the review's F3)"),
         ("KT_REQUIRE_GPU", "a missing video device is a red, not a skip; the stage's machine has its device"),
         ("KT_EXPECT_FFMPEG_MAJOR", "the FFmpeg 9 job checks that 9 is what loaded (t865); the stage loads the system's"),
-        ("KT_GPU_SHADOW", "0 in the FFmpeg 9 job: with the shadow its test processes faulted at their exit (found-defects 1187); without it the job witnesses the export engines as the product's export opens them"),
         ("KT_FFMPEG_TEST_IMAGE_READY", "the CI loaded the image from its cache; the stage builds or reuses it"),
         ("KT_FFMPEG_WIN_DIR", "the Windows job's FFmpeg folder inside the container"),
         ("KINETREN_FFMPEG_DIR", "the Windows job's FFmpeg folder as the program looks for it"),

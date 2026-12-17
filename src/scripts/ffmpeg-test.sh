@@ -42,20 +42,15 @@ REGISTRY="$(scripts/cargo-registry.sh "$IMAGE")"
 # own --memory, and the heavy slice gives that much up while it runs
 # the session's bound, never more than the machine's heavy slice can give up (a balloon may have made it small)
 CMAX="$("$(dirname "$0")/heavy.sh" --container-size)"
-# KT_GPU_SHADOW=0: this job runs without the shadow (found-defects 1187). On the image's software device every engine
-# that is not opened for an export takes one — a second device whose worker compiles pipelines beside the frames —
-# and with it the job's test processes faulted at their exit: twice in the run of 2026-12-17, with the LLVM gate
-# merged (the same instruction of libLLVM-15 both times); the stands of 1187 saw no fault in 64 runs without it.
-# The job then witnesses the export engines as the product's export opens them (it opens no shadow) and its other
-# engines without the shadow the product's preview has on a computer without a graphics card: about the closing of
-# an engine WITH a shadow on this Mesa and LLVM the job says nothing — row 1187 names what is left without a
-# witness. A test that needs the shadow skips with its reason under the switch (as t4552 does).
+# the image's Mesa and LLVM in the first lines of the log: the digest pins the base image, apt takes the day's
+# versions of the driver (the review's A23 of ffmpeg9-image-noble) — a count in found-defects 1187 is about the
+# pair the job printed
 "$(dirname "$0")/heavy.sh" --yield "$CMAX" docker run --rm --memory="$CMAX" --memory-swap="$CMAX" --network=host -u "$UID_GID" -v "$PWD/..:/kt" -w /kt/src \
     -e CARGO_BUILD_JOBS -e NEXTEST_TEST_THREADS \
     -v "$REGISTRY:/usr/local/cargo/registry" \
     -e CARGO_TARGET_DIR=/kt/src/target/ffmpeg-test-container -e RUSTFLAGS= \
     -e CARGO_INCREMENTAL -e HOME=/tmp -e KT_REQUIRE_GPU \
     -e KT_EXPECT_FFMPEG_MAJOR="$EXPECT" \
-    -e KT_GPU_SHADOW=0 \
     "$IMAGE" \
-    cargo nextest run -p kt-ffmpeg -p kt-media -p kt-engine -p kt-cli --no-fail-fast "$@"
+    bash -c 'm=mesa-vulkan-drivers; l=$(dpkg-query -W -f="\${Depends}" $m | grep -o "libllvm[0-9]*" | head -1); dpkg-query -W -f="\${Package} \${Version}\n" $m $l || true; exec cargo nextest run "$@"' bash \
+    -p kt-ffmpeg -p kt-media -p kt-engine -p kt-cli --no-fail-fast "$@"
