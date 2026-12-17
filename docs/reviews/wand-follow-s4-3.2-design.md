@@ -225,4 +225,111 @@ To change:
   agreement of the pass's picture with the live one at the analysis size.
 - How a sub-plan is built for the composition alone, at a tick and a size, without the preview's renderer and cache:
   the door exists for the nest inside the root's builder; whether it can be asked for the composition alone was not
-  read. The design names it.
+  read. The design names it. (It does, at 545a6d26: D9.1, "How the sub-plan is built" — the nest's construction lifted
+  out of `layer_src` into one function that `layer_src` and the pass call.)
+
+## The design delta at 545a6d26 — features-slow, `follow-ups-s28` (2026-12-17)
+
+Scope: `git diff 91ba89ad..545a6d26` on the branch: the design's revision 2 (D3, D4, D8 corrected in place; D9.1–D9.7
+added), the delta of `video-fx` rewritten, tasks 2.4, 3.2 and 3.3, the card's Cons line; and the change
+`ffmpeg-download-keep-first` (found-defects 1047) with its answers to the two questions. Read only; nothing built.
+From an export: `openspec validate --all --strict` is 92 of 92. The archived delta of `win-paths-folders` equals the
+main spec's text again (it did not at 91ba89ad). A trial merge with orch (`ebf1fad8`) conflicts in
+`docs/found-defects.md` only: orch's row 854 beside the branch's rows 852 and 1049 — keep both.
+
+**Verdict: НЕ merge-ok 545a6d26a34de0e37749dd36169048232c4aa44a — wand-follow 2.4 as a design; one finding, small
+(F1); with it in the delta and the tasks, builds are allowed.** The design takes the three answers whole — the
+sibling of the offline engine with its six lines (D9.1), the composition's identity for the key (D9.2), the source's
+frames for a time-stretched event (D9.3), the eleven readers (D9.5), the tests and their numbers (D9.6), the words of
+3.3 (D9.7) — and the delta says each. One thing is new in it beyond the answers, and it is put to this review: a wand
+on an event INSIDE a composition follows there as on the root.
+
+### F1 (blocks "builds allowed"; small) — the inner event's clause is promised and walked, but has no scenario and no test
+
+- The delta's requirement says "an event inside a composition follows there as it does on the root"
+  (`openspec/changes/wand-follow/specs/video-fx/spec.md:60`); D9.1 walks it ("The composition's own events are events":
+  the pass walks the compositions' clips, recursively; the sub-plan reads the store); the class table has its row;
+  task 2.4(b) has the code ("the sub-plan reads the store and the pass walks the composition's own clips").
+- No scenario of the delta and no test of D9.6 or of the task's list holds it. It is new behaviour with code of its
+  own: `for_spans` and `span_keys` (`wand_follow.rs:364-391`, `:453-459`) walk the root's clips only today, and the
+  sub-plan's `PlanCtx` gets no paths (`video.rs:2798`; the doc of `set_wand_paths`, `:1823`: "until wand-follow S3b").
+- **The line is right**, and I want it in 2.4: it is the class — "a wand follows wherever its masks have time: on every
+  event, of every kind" (D8.1), and the owner's "a problem is a class". An event inside a composition is an event.
+- **What to add**: a fifth scenario with its TEST line, and the test in the task's list under "Red first":
+  - *An event's wand follows inside a composition as on the root.* WHEN the disc's file event lies inside a
+    composition with a wand seeded on the disc at frame 30 of the event's own material time, and an instance of the
+    composition stands on the root; the pass runs. THEN at the instance's frames 0, 30 and 59 the region covers the
+    disc within one analysis pixel; the pass composes no sub-composite and reads nothing back; the path is the file's —
+    the key an event of that file on the root has. TEST t4636 (`src/libs/kt-engine/tests/wand_follow.rs`; free — t4635
+    is the key's). Red on the code before by construction: the sub-plan gets no paths today.
+
+### Advisories
+
+- A1. **An instance under a time-stretch effect.** The requirement's three clauses (`spec.md:55-60`) do not say which
+  one holds for it. By D9 the answer is one sentence: its source is the composition, so D9.3's map applies to the
+  composed picture — the path is sampled on the owner's own time grid, as a file's is, and the effect only changes
+  which grid tick a root frame reads. Say it in the requirement and in D9.2–D9.3, and give it one case (in t4627).
+- A2. **An inner span's place in the pass.** An inner event's grid is its composition's (`s.fps`, R.62), while the
+  pass's step, the order's `Job.tl` (the loop region first, then nearest the playhead, `wand_follow.rs:463-470`) and
+  `lay_for`'s range are the root's time. Say how an inner span gets its root ticks (through the instance's map; a
+  composition used by two instances: the nearest) — or that inner spans are ordered after the root's and an export
+  lays them all.
+- A3. **The pass's renderer.** D9.1: "the pass holds a `VideoRenderer` of the project per build" — a second renderer
+  per published build, under the Background class. The measurement of 2.4 names it ("the composites it adds" and the
+  builds it adds), and says whether the builder-cost guard (row 364) counts it.
+- A4. **The catalogues.** Two `Unfollowed` reasons remain and need their keys: `follow_off_composition` changes its
+  words (a source inside the composition the pass cannot open), a key for "no executor", and `follow_off_warp` goes.
+  Task 2.4 does not name i18n ×5; 3.1b's did.
+- A5. **Laziness.** `wand_engine()` is `offline_engine()`'s sibling: where the offline engine was not opened yet, the
+  ask opens it — its core's compile, and a shadow on a software adapter (what row 1187 is about). Ask for the executor
+  at the first composition's wand to lay, not at every start; kt-cli's export of a project without such a wand opens
+  nothing new. One sentence in D9.1's "Who hands it".
+- A6. The What's new line's "00:12:05": copy the row's own format (with frames, if it shows them).
+
+### What holds, checked
+
+- D9.1: the sibling, the one door (`VideoGpuExec::wand_picture` → `resolve_plan` → `wand_read`), the nest's
+  construction lifted out of `layer_src` into one function both call, sources of the pass's own, what yields per frame,
+  `park_offline_engine`, kt-cli handing the same engine (invariant 7).
+- D9.2: `instance_content` + the media identities; nothing of the instance's timing; the three ways kt-gpu's
+  `plan_key` fails.
+- D9.3: the four lines; the scenario's rate at −1; the blend case; `Unfollowed::TimeWarp` goes.
+- D9.5, D9.6, D9.7: the eleven readers; the numbers (t4627, t4628, t4635 free by the tree; t4629 this change's;
+  t4802 taken by keep-first); the What's new line as corrected; "Rest costs nothing" with the instance's wand.
+- The first scenario's PATH lines are where a person walks; t4626 is promised and absent.
+
+**Verdict: merge-ok 545a6d26a34de0e37749dd36169048232c4aa44a — `ffmpeg-download-keep-first` as a design (1047);
+builds are allowed for it; two advisories.**
+
+- The two questions are answered in D4 (`design.md:59-76`): the copy just downloaded goes with its archive — an
+  attempt leaves no trace, and it is neither kept nor used; the next start takes the folder that appeared, whole.
+  Before the fix the next start took the half-emptied one (five DLLs, no licence, no avdevice, avfilter, postproc).
+- The deltas are additions only: by script, nothing of the main specs' text is removed; `media-index` gains two
+  sentences and one scenario (t4802), `ui-reach` one sentence and one scenario with its PATH (t4802). The class walk
+  found row 1250 (`remove_stale` takes a live download's files after ten minutes of network silence).
+- The button's words are the catalogues': `rescan` is «Искать снова», «Buscar de nuevo», "重新查找", «إعادة البحث»
+  (`ru.toml:1811`, the others at the same line). t4802 red first; the 160-character limit is kept (en 154, es 158).
+
+- B1. Row 1250 is the same class left open: "the program removes what another copy of the program may hold". Its
+  verdict names two ways (ask the system about the pid; an owner lock as the untitled cache folder's, 1044). If the
+  owner lock of `Folder::release_owner` is reusable here, it is one fix for both members; if not, the row's first way
+  is small. Either way it stays a row — not this change's blocker.
+- B2. D2: the line says of the appeared folder "is used". The judge of that folder is the Rescan: say in one
+  sentence that a folder of the pin's name which is not a whole download is the loader's answer after the press, as
+  any other folder is.
+
+### Read on the way: the orchestrator's 22d87c66 (`ffmpeg-test.sh` runs the job without the shadow)
+
+merge-ok. The comment is true by reading: every engine of the job that is not an export's takes a shadow on the
+image's software device (`engine.rs:1627-1628`); the stands saw no fault in 64 runs without it; the job then says
+nothing of a shadowed engine's closing, and row 1187 is to name that. **The missing guard (row 854) is not a
+blocker**: what it would guard is loud, not silent — a dropped line makes the job red again, and row 854 says so in
+its own words. The guard with the cure, as the row plans it. One line for the comment: the switch is read by every
+process of the job, so a test of the shadow itself skips with its reason (t4552).
+
+### Not verified
+
+- The job with the switch off: whether it is green, and whether the fault needs the shadow at all — the run tells.
+- Everything of 2.4 that only a build and a run tell (the first section's list stands).
+- keep-first on Windows: the refusal of a removal was never run (the change's own words, `design.md:104-105`).
+
