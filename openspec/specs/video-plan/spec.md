@@ -805,11 +805,12 @@ code generation while other threads compiled, drew or dropped devices of the sam
 destroyed on every run of the worker, was one of those users, and kept it moved the revision inside the frame that
 asked a shape (t2515 red on lavapipe). The stands of 2026-12-17 named the shadow per run by their arms, not by
 their stacks: with it the fault came twice in 64 runs, without it not, and in the arm that ships not — a ranking,
-not a proof. With the gate merged the full job faulted twice — the gate did not cure 1187 (found-defects: OPEN): both
+not a proof. With the gate merged the full job faulted twice — the gate did not cure 1187 (found-defects 1187): both
 SIGSEGV in the thread `pipeline-warm` at one instruction of libLLVM-15, after `test result: ok`, in the exit's wait
 (t663, t3444), and the stands ranked the arms without proving one: 3 × 64 runs — as is 2 faults, the gate 0, no
-shadow 0. What is tried against it, and when the gate's removal is decided — with the cure, by a change of its
-own — the row says.
+shadow 0. Without the shadow the full job faulted too (07:01: in a process with two devices) — the shadow is one user
+of LLVM among others. The FFmpeg 9 test image stands on a stack without the fault — row 1187 says what: what is
+left without a witness, and that the gate's removal is decided with the cure, by a change of its own.
 
 #### Scenario: A CPU adapter's LLVM has one user at a time
 - **WHEN** on a CPU adapter (the gate stands on every adapter for the test, so a card's machine runs it) the warm worker is parked inside a pipeline's compile or draw, and a second device's engine is built meanwhile
