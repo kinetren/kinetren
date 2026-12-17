@@ -1,6 +1,6 @@
 # Review: rest-wake-t4507 — 0622fecc0327875ba30922c6224c57195141aed3 (fx-graph's branch `rest-wake-t4507`, on orch `56984ccc`) — 2026-12-17
 
-Reviewer: spec. Scope: the test t4507 (`src/apps/kt-app/src/program_tests.rs:323-414`) and row 1204, read with orch
+Reviewer: spec. Scope: the test t4507 (`src/apps/kt-app/src/program_tests.rs:323-425`) and row 1204, read with orch
 `c2e43ecc` (the review's A29 of the image's paper). The product's code is not touched: `git diff --stat 7276dfa1 56984ccc`
 over kt-app, the libs and kt-cli's sources is empty, as the row says.
 
