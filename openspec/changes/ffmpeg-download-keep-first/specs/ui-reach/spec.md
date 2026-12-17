@@ -10,8 +10,8 @@ deleting the folder removes it. During the download the window SHALL show the ho
 over the last seconds; a dash while nothing arrives), the verifying step, and "unpacking: n
 of m files". After a success the window SHALL name the installed folder and the verified hash. After a
 failure it lists one line per mirror tried, with that mirror's reason. When the folder of the pin's name appears in the download folder while the download runs, the window SHALL keep that
-folder, show nothing as installed, and say in the error style which folder appeared and what to do: **Rescan**, or a
-restart if FFmpeg is already loaded; the Download button is gone, as after any download, and nothing is rescanned until
+folder, show nothing as installed, and say in the error style which folder appeared, that it is the one kept and used and
+this download is not, and what to do: **Rescan**, or a restart if FFmpeg is already loaded; the Download button is gone, as after any download, and nothing is rescanned until
 the person asks. An **Open folder** button
 SHALL open the installed folder, or the folder of the loaded FFmpeg, in the system file
 manager. The texts come from the five catalogs. The window repaints only while the
@@ -54,6 +54,6 @@ the program.
 
 #### Scenario: A folder that appeared meanwhile is kept, and the window says so
 - **WHEN** the harness window (the Windows rules forced, its download root in the test's own folder) starts the download from a local test server that serves slowly; while it runs the folder `<root>/9.0.2/` is made with a file of its own; the download ends; **Open folder** is pressed
-- **THEN** the folder is still there with its file and the download root holds no temporary folder; the window shows "FFmpeg 9.0.2 appeared in the download folder during the download; that folder is kept as it is. Press Rescan to use it, or restart if FFmpeg is already loaded." in the error style, no "Installed into" and no "SHA-256 … matches"; **Download** is gone; nothing was rescanned; **Open folder** shows a loaded FFmpeg's folder, else the download root. On the old code the folder was removed (on Linux) and the window showed it as installed: red on any system
-- **PATH** View → FFmpeg… → **Download FFmpeg 9.0.2** → while the bar moves, the folder `9.0.2` appears in the download folder (a second copy of the program finished the same download) → when this download ends: red "FFmpeg 9.0.2 appeared in the download folder during the download; that folder is kept as it is. Press Rescan to use it, or restart if FFmpeg is already loaded." → the Download button is gone → **Rescan** → the window shows the found FFmpeg as after any download (used now, or after a restart when one was already loaded)
+- **THEN** the folder is still there with its file and the download root holds no temporary folder; the window shows "FFmpeg 9.0.2 appeared in the download folder meanwhile. That folder is kept and is used; this download is not. Press Rescan, or restart if FFmpeg is loaded." in the error style, no "Installed into" and no "SHA-256 … matches"; **Download** is gone; nothing was rescanned; **Open folder** shows a loaded FFmpeg's folder, else the download root. On the old code the folder was removed (on Linux) and the window showed it as installed: red on any system
+- **PATH** View → FFmpeg… → **Download FFmpeg 9.0.2** → while the bar moves, the folder `9.0.2` appears in the download folder (a second copy of the program finished the same download) → when this download ends: red "FFmpeg 9.0.2 appeared in the download folder meanwhile. That folder is kept and is used; this download is not. Press Rescan, or restart if FFmpeg is loaded." → the Download button is gone → **Rescan** → the window shows the found FFmpeg as after any download (used now, or after a restart when one was already loaded)
 - **TEST** t4802 (`src/apps/kt-app/src/reach_tests.rs`)

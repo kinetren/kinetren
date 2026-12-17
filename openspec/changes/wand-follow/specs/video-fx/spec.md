@@ -40,33 +40,48 @@ Why: the owner, kkt-26.12.05 H23 — "нормальный magic wand котор
 - **TEST** t4624, t4624b (`src/libs/kt-engine/tests/wand_follow.rs`), t4631 (`src/apps/kt-app/src/layout_tests.rs`)
 
 #### Scenario: The row, the path and the switch
-- **WHEN** a wand is made on a disc in the preview, the paused frame is moved through the event, and "Track its region" is switched off
-- **THEN** the click keys the seed on that frame; the seed's handle and its region's outline stand where the path has it on the frame on screen; the seed's path ±1 s is drawn with its reference dot and passes through the key exactly; off is one step, and every seed stands at its keys with the file holding `follow: false`
-- **PATH** pause on the disc → right click → Mask → Magic wand → click the disc → the outline appears and the row says "Tracking its region: N %" then nothing → drag the playhead → the outline stays on the disc, a thin path line with a dot at the click → untick "Track its region" in the row → the outline falls off the disc on other frames
+- **WHEN** a wand is made on a disc in the preview, the paused frame is moved through the event, and "Track its region" is switched off; the same on a composition's instance
+- **THEN** the click keys the seed on that frame; the seed's handle and its region's outline stand where the path has it on the frame on screen; the seed's path ±1 s is drawn with its reference dot and passes through the key exactly; off is one step, and every seed stands at its keys with the file holding `follow: false`; the instance's row is the same — its switch on, the progress and "Lost at" as for a file
+- **PATH** pause on the disc → right click → Mask → Magic wand → click the disc → the outline appears and the row says "Tracking its region: N %" then nothing → drag the playhead → the outline stays on the disc, a thin path line with a dot at the click → untick "Track its region" in the row → the outline falls off the disc on other frames → the same on a composition's instance: its row's switch is on and says "Tracking its region: N %" while the pass lays, then nothing → untick it → the outline falls off
 - **TEST** t4625 (`src/apps/kt-app/src/mask_tests.rs`)
 
 #### Scenario: Rest costs nothing
-- **WHEN** the heavy showcase holds a following wand on an event and a static wand on a track (D8.2), the path is known, the program is paused, the mouse moves over a static place, and the mask row is open
-- **THEN** no job runs, no frame is composed for either wand (the track's wand asks the pass for nothing at all), and the processor stays at rest as in t3540's idle check
-- **TEST** t4626 (`src/apps/kt-app/src/idle_tests.rs`)
+- **WHEN** the heavy showcase holds a following wand on an event, a following wand on a composition's instance and a static wand on a track (D8.2); their paths are laid; the program is paused, the mouse moves over a still place, and the mask row is open
+- **THEN** no job runs, no frame is composed for any of the three (the track's wand asks the pass for nothing at all; the instance's asks no composite at rest), and the processor stays at rest as in t3540's idle check
+- **PATH** pause with the instance's mask row open, its path laid → move the mouse over a still place → the row shows no "Tracking its region", the outline stands still, nothing repaints
+- **TEST** t4626 (`src/apps/kt-app/src/idle_tests.rs`), the heavy showcase: live `idle` (`src/scripts/live/idle.py`)
 
 ### Requirement: A wand follows on every event, and a track's wand stands still and says why
-A wand on any event SHALL follow: on an event of one file, generator or title in that source's frames; on a composition
-instance and on an event whose effect chain warps time, in the event's own composed output at the timeline frames (one
-sub-composite and one readback per frame of the pass, the path keyed by the plan's key). A wand on a track SHALL NOT
-follow, as no track mask holds a key; its row SHALL carry no switch and its hover SHALL say that it stands still and
-where a moving region is tracked (on the event, or on a composition instance). Where the pass does not follow a wand,
-its row SHALL NOT show the switch on: the switch is greyed with the reason in its hover.
+A wand on any event SHALL follow: on an event of one file, generator or title in that source's frames; on an event
+under a time-stretch effect, in its source's frames at the time the effect maps each frame to — the path an unwarped
+event of that file has; on a composition instance, in the composition's picture at each frame of the instance's own
+time (one sub-composite and one readback per frame of the pass; the path keyed by the composition's content and the
+identities of the media it reads, not by the instance's place or length, so two instances of one composition read one
+path); and an event inside a composition follows there as it does on the root. A wand on a track SHALL NOT follow, as
+no track mask holds a key; its row SHALL carry no switch and its hover SHALL say that it stands still and where a
+moving region is tracked (on the event, or on a composition instance). Where the pass does not follow a wand — a pass
+with no executor for a composition's picture, or a source inside the composition it cannot open — its row SHALL NOT
+show the switch on: the switch is greyed with the reason in its hover.
 Why: the owner, kkt-26.12.05 H23; no option keyed to one event kind (2026-11-29); a track has no time domain for masks
-(`automation` design). wand-follow D8.
+(`automation` design). wand-follow D8, D9.
 
-#### Scenario: A composition instance and a time-warped event follow
-- **WHEN** the moving disc is placed in a composition whose instance carries a wand seeded on the disc at frame 30; separately the disc's event carries a reverse-speed effect and a wand seeded at frame 30
-- **THEN** the pass lays both paths over the composed output, one readback per frame of the pass; at frames 0, 30 and 59 each region covers the disc within one analysis pixel; the paths are kept under the plan's key and survive a restart as a file's path does
-- **TEST** t4627, t4628 (`src/libs/kt-engine/tests/wand_follow.rs`)
+#### Scenario: A composition instance's wand follows
+- **WHEN** the moving disc is placed in a composition, and an instance of it on the root carries a wand seeded on the disc at frame 30 of the instance's own time; the pass runs with an executor
+- **THEN** at frames 0, 30 and 59 of the instance's own time the region covers the disc within one analysis pixel; the pass composes one sub-composite and reads back once per frame it lays; the path is kept under the composition's key and survives a restart as a file's path does
+- **TEST** t4627 (`src/libs/kt-engine/tests/wand_follow.rs`)
+
+#### Scenario: The key of a composition's path
+- **WHEN** a path of an instance's wand is laid; then a layer inside the composition is moved, a file inside it is relinked and a nested composition is edited; then another event is added on the root and the instance itself is moved; two instances of the composition carry wands; the project is saved and loaded again
+- **THEN** each edit inside re-lays the path; the edits beside it leave the path in the cache; both instances read one path; the key is equal after the load
+- **TEST** t4635 (`src/libs/kt-engine/tests/wand_follow.rs`)
+
+#### Scenario: A wand on an event under a time-stretch effect follows in its source's frames
+- **WHEN** the disc's event carries Slowed with its rate at −1 (the event plays backwards) and a wand seeded at frame 30; separately, the same with the effect's frame row on "blend"
+- **THEN** at frames 0, 30 and 59 the region covers the disc within one analysis pixel; the pass composes no sub-composite and reads nothing back; the path is the file's — the one an unwarped event of that file reads — and survives a restart; with "blend" the seed at a frame is within one source frame's motion of the second blended frame
+- **TEST** t4628 (`src/libs/kt-engine/tests/wand_follow.rs`)
 
 #### Scenario: A track's wand stands still and says why; nothing reads on where nothing follows
-- **WHEN** a wand is made on a track over the moving disc; the pass runs; the track's Masks row is hovered; and (before 2.4 lands) a composition instance's wand row is opened
+- **WHEN** a wand is made on a track over the moving disc; the pass runs; the track's Masks row is hovered; and a composition instance's wand is given to a pass that has no executor for its picture
 - **THEN** the pass lays nothing for the track's wand and its region is the colour's at every frame from the one seed position; the track's row has no switch and its hover says the masks of a track stand still and to make the wand on the event or on a composition instance; the instance's switch is greyed with its reason
 - **PATH** open the track window → Masks → Magic wand → click the disc → the outline appears, no "Tracking its region" in the row → hover the wand's row → the status line says a track's masks stand still and where to track a moving object → drag the playhead → the outline stays where the colour is, the seed stands still
 - **TEST** t4629 (`src/libs/kt-engine/tests/wand_follow.rs`), t4625 (`src/apps/kt-app/src/mask_tests.rs`)

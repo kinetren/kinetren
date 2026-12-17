@@ -48,11 +48,32 @@ every font"). The key goes into the catalogues with the code (t125 fails a key n
 
 | catalogue | value | characters |
 |---|---|---|
-| en | `FFmpeg {0} appeared in the download folder during the download; that folder is kept as it is. Press Rescan to use it, or restart if FFmpeg is already loaded.` | 157 |
-| ru | `FFmpeg {0} появился в папке загрузок при скачивании; папка сохранена как есть. Нажмите «Искать снова» или перезапустите программу, если FFmpeg уже загружен.` | 156 |
-| es | `FFmpeg {0} apareció en la carpeta de descargas durante la descarga; esa carpeta se conserva. Pulsa «Buscar de nuevo» o reinicia si FFmpeg ya está cargado.` | 154 |
-| zh-Hans | `下载期间下载文件夹里出现了 FFmpeg {0}；该文件夹保持原样。点“重新查找”使用它；若 FFmpeg 已加载，请重启程序。` | 64 |
-| ar | `ظهر FFmpeg {0} في مجلد التنزيل أثناء التنزيل؛ حُفظ هذا المجلد كما هو. اضغط «إعادة البحث» لتستخدمه، أو أعد التشغيل إن كان FFmpeg محمّلًا بالفعل.` | 143 |
+| en | `FFmpeg {0} appeared in the download folder meanwhile. That folder is kept and is used; this download is not. Press Rescan, or restart if FFmpeg is loaded.` | 154 |
+| ru | `FFmpeg {0} появился в папке загрузок. Она сохранена и используется, скачанное — нет. Нажмите «Искать снова» или перезапустите программу, если FFmpeg загружен.` | 158 |
+| es | `FFmpeg {0} apareció en la carpeta de descargas. Esa carpeta se conserva y se usa; esta descarga no. Pulsa «Buscar de nuevo» o reinicia si FFmpeg está cargado.` | 158 |
+| zh-Hans | `下载期间下载文件夹里出现了 FFmpeg {0}。保留并使用的是该文件夹，而不是本次下载。点“重新查找”；若 FFmpeg 已加载，请重启程序。` | 72 |
+| ar | `ظهر FFmpeg {0} في مجلد التنزيل أثناء التنزيل. هذا المجلد محفوظ ومستخدم، وليس هذا التنزيل. اضغط «إعادة البحث» أو أعد التشغيل إن كان FFmpeg محمّلًا.` | 146 |
+
+The line says both things the review asked for (D4): which folder is kept and used, and that this download is not.
+
+## D4. Two questions of the review (2026-12-17): the copy just downloaded, and the folder the next start takes
+
+- **The copy just downloaded.** When the download answers `kept`, the partial folder — the DLLs this attempt
+  fetched, checked against the pinned SHA-256 and unpacked — goes with its archive, as after any failed or cancelled
+  attempt (the requirement: an attempt leaves no trace). It is not kept: it is the same pinned build as the folder that
+  appeared; a second copy would need a second name, and no later Download would use it, because the button is gone while
+  the pin's folder exists. It is not used: not by this process (nothing is installed, `installed` stays `None`) and not by
+  the next start (below). A fresh download comes only if the person removes the appeared folder by hand — with every copy
+  of the program closed — and presses Download again.
+- **Which folder the next start takes.** The search's order (`kt-ffmpeg` `search.rs`, `plan`: the person's saved choice,
+  `KINETREN_FFMPEG_DIR`, on Windows `ffmpeg\` next to the exe, then the download root's version folders newest first
+  (`download_dirs`), PATH, the known places): the next start takes `<root>\9.0.2` — the folder that appeared, whole; the
+  copy that was just downloaded no longer exists. Before the fix, on Windows, the refused removal left that folder
+  half-emptied (the files no process had loaded were gone) and the next start took THAT: FFmpeg 9 still loaded, for its five
+  DLLs had stayed, without the licence and without avdevice, avfilter and postproc. On Linux the old code removed the folder
+  whole and renamed the fresh copy into its place, so the next start took the fresh copy.
+- **The window says both** (rule 16): the kept line names the folder that is kept and used, says that this download is
+  not, and names what to do (D3).
 
 ## Class walk — "the program removes what another copy of the program may hold"
 

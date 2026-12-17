@@ -18,8 +18,8 @@ found-defects 1044 — a removal that meets a handle.
   unpacking ends, it stays whole: the temporary folder goes, nothing is installed, and the download answers
   "kept".
 - **The window says what is in the way and what to do** (the kt-app checklist, items 16 and 34): one line in
-  the error style — "FFmpeg 9.0.2 appeared in the download folder during the download; that folder is kept as
-  it is. Press Rescan to use it, or restart if FFmpeg is already loaded." — with no "Installed into" block and
+  the error style — "FFmpeg 9.0.2 appeared in the download folder meanwhile. That folder is kept and is used;
+  this download is not. Press Rescan, or restart if FFmpeg is loaded." — with no "Installed into" block and
   the Download button gone, as after any download. The program does not rescan by itself: the person reads,
   then acts. One catalogue key, in the five catalogues.
 - **Specs:** `media-index`'s Download requirement gains the rule and its scenario; `ui-reach`'s "The FFmpeg

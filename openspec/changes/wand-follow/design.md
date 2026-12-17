@@ -1,6 +1,8 @@
 # Design: wand-follow
 
 > DESIGN ONLY, revision 1 (2026-12-05), base orch `bca9f4ce`. The owner's H23; note F-MSK-010.
+> Revision 2 (2026-12-17): D3, D4 and D8 corrected and D9 added for S3b (2.4), after the reviewer's three answers
+> (`docs/reviews/wand-follow-s4-3.2-design.md` on `claude/spec-review-r62`, d0caf95c).
 
 ## Context
 
@@ -78,8 +80,10 @@ it, as the wand promised.
 
 ## D3. The path is a cache
 
-- **Key**: the media identity at the analysis decode size (the leaf the wand reads), or the sub-plan key for a track
-  or composition (`plan_key`), plus the seed's reference key (tick, x, y), the tolerance, the space, the half-span's
+- **Key**: the media identity at the analysis decode size (the leaf the wand reads); for a composition instance, the
+  composition's identity stands in its place — `instance_content` plus the identities of the media the composition
+  reads, and nothing of the instance's timing (D9.2; not kt-gpu's `plan_key`: corrected 2026-12-17) — plus the seed's
+  reference key (tick, x, y), the tolerance, the space, the half-span's
   direction and `FOLLOW_REV` — NOT its end tick (S3, 2026-12-08): a follow from one reference is the same samples however
   far it goes, so the store keeps the longest path of a key and a span is known when that path reaches its length. With
   the end in the key, a key added at frame 50 cut frame 30's forward span shorter, changed its key and read frames 30–40
@@ -101,12 +105,15 @@ it, as the wand promised.
 - **The job**: `Background` class, its own offline source of the event's media at the analysis decode size (invariant
   5: not shared, no tempo promised, finite and cancellable).
   The engine core opens no file (no FFmpeg there): the host hands the player an OPENER with the cache folder
-  (`wand_follow::Config { open, root }`, as `copies::Config` hands its maker), and a test hands a synthetic one. The
+  (`wand_follow::Config { open, root, compose }`, as `copies::Config` hands its maker — the third is the executor that
+  composes a composition's picture, D9.1), and a test hands a synthetic one. The
   path's key takes the opened source's `identity()`; a source with no durable identity follows only in memory (its
   paths are never written to disk, as its frames are not). It reads forward spans forward and backward spans in
   GOP-sized blocks read backward (`point-tracker` D3's rule).
-  - For a track or composition, each frame's sub-composite is composed and read back once by the offline executor; that
-    costs a readback per frame of the pass, once per edit.
+  - For a composition instance, the instance's picture is composed and read back once per frame of the pass by the
+    pass's own engine, through the live plan's own door (D9.1); that costs a composite and a readback per frame, once
+    per edit. A track's wand never follows (D8.2); an event under a time-stretch effect reads its file's frames at the
+    time the effect maps each frame to (D9.3).
 - **When it runs**: after a seed is put, moved, keyed or its tolerance edited — every published build wakes it. It is
   never started by a scrub or a frame request. A newer build stops a span between frames only when that build no
   longer wants the span's key (spec-engine's F2 on S3): an edit elsewhere in the project lets a long span go on, so a
@@ -123,7 +130,7 @@ it, as the wand promised.
 - **Order and coverage** (invariant 4): a frame whose seed path is not known is not complete: the plan gives the masked
   layer no picture (`LayerInput::Frame(None)`), so the preview holds its last picture under Loading
   (no-partial-picture: a region drawn from the nearest known position would be a picture of another moment, shown as
-  complete). The coverage bars show it cold. With no opener (`Config` unset: the CLI, most tests) the store is not
+  complete). The coverage bars show it cold. With no opener (`Config` unset: a test that hands none) the store is not
   active and the seeds stand at their keys, never a starve. The
   export lays what its range lacks before its first frame (S3): the host hands the player's follow in
   `ExportBackends::wand`, and both export bodies (serial and pipelined) call `export::follow_wands` right after their
@@ -131,8 +138,8 @@ it, as the wand promised.
   handed to the renderer. The product export reports it as `ExportPhase::Follow` with its counts, and the window writes
   "Magic wand: tracking its region: N %" (the tool's own name first: spec-features' A2; S4's switch uses the same
   word), the remaining time counted from the video phase's start (A1). The pass's `lane` keeps the player's thread and an export from laying one span twice: the
-  thread only tries it and parks, and the export wakes it when done. With no follow (the CLI, tests) nothing is laid
-  and nothing read: the seeds stand at their keys, as in a preview with no opener.
+  thread only tries it and parks, and the export wakes it when done. With no follow (a test that hands none) nothing
+  is laid and nothing read: the seeds stand at their keys, as in a preview with no opener.
 - **At rest**: a known path costs a binary search per seed per frame; nothing runs (invariant 12).
 - **Every offline path that builds a renderer, walked (spec-engine's N1 on S3).** A path that neither lays nor reads the
   store puts the seeds at their keys and its picture differs from the preview's. Until S4 hands kt-app's opener, no
@@ -142,12 +149,21 @@ it, as the wand promised.
   - **The poster at a save or close** (kt-app `reel_preview::render_poster`, an offline renderer): reads the player's
     store (`set_wand_paths`) and lays nothing. An unknown path is an incomplete frame, and an incomplete poster is not
     kept (catch-up-shows-loading D6): the previous poster stays, as when the device warms.
+  - **The welcome screen's posters** (kt-app `welcome.rs:1076`): a poster, as above.
   - **The kept-picture reader** (`poster_picture_reader`, the display memo's kept composites): builds no renderer; a kept
     composite was composed with the followed seeds, or was never kept.
   - **The effect picker's cells** (kt-app `fx_thumbs.rs`'s cell renderer over the event's frame): reads the player's
     store, lays nothing; an unknown path gives the cell the built-in sample, as a frame it cannot have.
+  - **The effect editor's preview** (`fx_editor.rs:451`), **the key analysis window** (`key_analyze.rs:210`), **the
+    morpher editor's preview** (`morpher_editor.rs:335`) and **the transition editor's preview**
+    (`transition_editor.rs:137`): each fills a `fx_thumbs::Scene` with the player's store and lays nothing — four
+    readers added after this walk of S3 and named by the review of 2026-12-17 (D9.5). An unknown path is an incomplete
+    frame.
+  - **The mask overlay's paused path** (`maskctl.rs:409–426`, `wand_paths_of`): reads paths (`seed_paths`), never per
+    frame; lays nothing.
   - **The reel strip and a composition's offline previews** (`reel_preview`'s strip jobs): S3b (2.4) — a reel's seeds
-    stand at their keys until a sub-plan reads the store.
+    stand at their keys until a sub-plan reads the store (D9.1: with 2.4 the sub-plan reads it, and the pass walks the
+    composition's own clips).
   - **kt-cli**: `export`/`render` and `preview`/`pause-scan` hand the CLI's opener (`kt_media::factory`), as the app
     does, so the file a CLI writes equals the app's (invariant 7); the cost tools (`probe`, `framecost`, `gpushare`,
     `editcost`, `streamcost`) measure builds and plans, and their seeds stand at their keys by design — so their numbers
@@ -210,13 +226,17 @@ The owner's rules that decide it:
    effect. The follow reads the picture the wand masks:
    - **One file's frames, in material order** (a file, a generator, a title: a source the opener opens): that source
      at the analysis size, as built (D4).
-   - **A composed picture** (a composition instance; an event whose effect chain warps time): the event's own output
-     at the timeline frames. D4's sub-composite of that event alone is composed by the offline executor and read back
-     once per frame of the pass, and the path is kept per timeline frame. The key takes `plan_key` in place of the
-     media identity (D3).
+   - **A composed picture** (a composition instance): the instance's own output at each frame of the instance's OWN
+     time — the animation axis, the tick the reader already asks with. The sub-plan of the composition is composed and
+     read back once per frame of the pass by the pass's own engine, through the live plan's own door; the key takes the
+     composition's identity in the place of the media identity (D3, D9.1, D9.2).
+   - **An event under a time-stretch effect**: its SOURCE's frames, at the time the effect maps each frame to — the
+     file's path, nothing new in the key (D9.3).
 
-   This is task 2.4. It replaces "a track's" with "an event under a time-warping effect", because `for_spans` skips
-   both of those owners today.
+   This is task 2.4. The first form of this decision (2026-12-09) promised the composed output to both owners, a path
+   per timeline frame and kt-gpu's `plan_key` for the key; the reviewer's three answers of 2026-12-17 corrected each
+   (D9). One idea carries them: a composition is a source — its identity is its content, its frames are composed
+   instead of decoded, and everything else stays as for a file.
 2. **A track's wand stays static, like every track mask.** The reason is not the wand:
    - A track has no time domain for masks: a track mask can hold no key, whatever its shape (`automation` design:
      "Track masks stay static (the track has no time domain yet)", validated by `project-format`'s "a curve on a track
@@ -242,7 +262,9 @@ The owner's rules that decide it:
      while the pass skips them (`for_spans`: no `Source::File`, or `warps_time`).
    - The pass publishes such a wand's state as `unfollowed` with its reason.
    - The row then shows the switch greyed, with the reason in its hover ("follows once composed pictures are tracked")
-     until 2.4. After 2.4 nothing is left unfollowed, and the state is kept for a future owner that cannot follow.
+     until 2.4. After 2.4 two reasons remain, and the state stays for them (D9.1): a pass with no executor to compose a
+     composition's picture (a test that hands none), and a source inside a composition that the pass cannot open.
+     `Unfollowed::TimeWarp` goes with D9.3; the catalogue keys of the interim reasons go or change with the code.
    - This is part of 3.1 and must land before 3.1 merges.
 
 **Class walk** — "a mask that should move with the picture but has no time of its own":
@@ -250,8 +272,9 @@ The owner's rules that decide it:
 | Place | Today | Decision |
 |---|---|---|
 | an event's picture and slot wands | follow (file, generator, title) | unchanged |
-| a composition instance's wand | the switch is on, nothing follows | 2.4: the composed picture; until then greyed with its reason (5) |
-| an event under a time-warping effect | the switch is on, nothing follows | 2.4: the event's output at timeline frames; until then greyed (5) |
+| a composition instance's wand | the switch is on, nothing follows | 2.4: its composed picture, per frame of its own time (D9.1, D9.2); until then greyed with its reason (5) |
+| an event under a time-stretch effect (Slowed, Slowed+Reverb) | the switch is on, nothing follows | 2.4: its source's frames at the mapped time — the file's path (D9.3); until then greyed (5) |
+| a wand on an event INSIDE a composition, seen through its instance | stands at its keys: the sub-plan gets no paths and the pass walks the root's clips only | 2.4: the sub-plan reads the store and the pass walks the composition's clips (D9.1) |
 | a track's wand | static, no switch, nothing said | static with the hover (4); follows when track masks gain time, every shape at once |
 | a track's rectangle, ellipse or path mask | static | unchanged; the same future change |
 | a reel's track inside a composition | a track: static | as a track; the instance on the parent timeline follows (1) |
@@ -264,6 +287,244 @@ The owner's rules that decide it:
   "one colour across the track" use loses its stability.
 - **A track's wand following within each event's span of the track.** That is the event's wand put on the wrong owner:
   it has two owners for one region and no place to key per event.
+
+## D9. S3b (2.4): a composition is a source (2026-12-17, after the reviewer's three answers)
+
+`docs/reviews/wand-follow-s4-3.2-design.md` (`claude/spec-review-r62`, d0caf95c) answered the plan's three questions.
+One idea carries them: **a composition is a source.** Its identity is its content; its frames are composed instead of
+decoded; everything else — the spans, the key's shape, the reader, the warp's map — stays as for a file. D8.1's first
+form differs from it in three places (a path per timeline frame; `plan_key`; the composed output for a time-warped
+event); each is corrected here.
+
+### D9.1 Which executor composes for the pass, and through which doors
+
+- **The executor: a sibling of the offline engine of its own** — a fourth state on the offline device, beside
+  `OFFLINE`, `SIDE` and `FRONT` (`src/libs/kt-gpu/src/lib.rs:198–241`): `kt_gpu::wand_engine()`, the offline engine's
+  `sibling()` (`engine.rs:1649`: this one's device and queue, its compiled pipelines, its own frame state and lock;
+  nothing is compiled). Not the display engine (its queue is the person's); not `SIDE` itself — the pass's many small
+  frames, each ending in a readback, would churn the memo the cells' scenes are kept in, and a cell would wait a pass
+  frame while a poster made the pass wait its whole composite; not a device of its own — on a software adapter every
+  engine that is not an export's compiles a shadow (`engine.rs:1628`, found-defects 1199), and a fourth device would
+  double the LLVM work of a machine without a card for nothing.
+- **One door for the picture.** The live plan reads a sub-composite through `wand_read` (`engine.rs:3521–3602`: the
+  sub-plan's jobs composed in a submission of their own, reduced to the analysis size by area means, read back into a
+  buffer kept per analysis size and waited for; private today, called from `resolve_chain`, `:3981–4003`). The pass
+  reads through the same function: `VideoGpuExec` (`video_plan.rs:455`) gains `wand_picture(&self, plan)`, which
+  kt-gpu answers with `resolve_plan` and that `wand_read`. So the picture the path is laid on is the picture the
+  region is found in.
+- **How the sub-plan is built — without the preview's renderer and cache.** (Not read by the review; read here.)
+  - Today the nest's sub-plan is built in ONE place, inside the root plan's walk: `layer_src` (`video.rs:2782–2820`)
+    takes the sub-renderer of the reel in use (`build_reel`, `:1732–1747`: one `VideoRenderer` per reel and
+    `instance_content`), and calls `build_plan` on the reel's clips at the instance's INNER time (`clip_inner_tick`),
+    assembled at S×Quality (R.50, B5). Its leaves are frames of the SAME `BurstCache` the root plan reads — nobody
+    decodes in the walk; its `PlanCtx` hands it no paths (`wand_paths: None`, `:2798`: "a reel's seeds stand at their
+    keys until wand-follow S3b"). There is no public entry that builds a plan for one composition alone; the nearest
+    door, `Project::reel_as_root` (`project.rs:7883`), builds a ROOT plan of the reel and takes no overrides — the
+    reel strip's door, not the nest's.
+  - Here the construction of the nest is lifted out of `layer_src` into one crate function that `layer_src` and the
+    pass call — the same clips, inner time and overrides. The pass holds a `VideoRenderer` of the project per build, for
+    its sub-renderers, and asks that function for the instance's nest layer at the analysis size. What fills its
+    leaves is the pass's own (invariant 5): a `BurstCache` of its own, filled by its own sources through the opener
+    as the reel strip's offline frame fills its (`compose_offline_frame`, kt-app `reel_preview.rs:739–789`: the plan's
+    wanted frames, `read_video_span` into the cache, then compose); generators and titles built (`gen_sources`); a
+    nested composition by its plan (`resolve_plan`'s recursion). A source inside the composition that the pass cannot
+    open is `unfollowed` with a reason (the row's greyed switch, rule 33), never a silent key.
+  - **The composition's own events are events.** The pass's walk reads the root's clips only (`for_spans`,
+    `wand_follow.rs:364–391`), and the sub-plan gets no paths: a wand on an event INSIDE a composition stands at its
+    keys when the composition is seen through an instance (the "until S3b" of `:2798` and of `set_wand_paths`,
+    `:1823`). With the sub-plan reading the store, the pass also walks the clips of the compositions in use,
+    recursively, keyed as on the root (the media identity, the composition's own time): an inner event's path is laid
+    once and read wherever the event shows — on the root, in the instance, in the reel strip. This line is the
+    author's reading of the walk; the review's answer does not speak of the inner events, and it is put to the review.
+- **The size, and why it agrees.** Positions are carried in the owner's normalized space; the pass's picture may
+  differ from the live one by resampling only, never by geometry (the same `build_plan`, asked at another quality —
+  as a file's pass reads its frames at the analysis size). t4627's "within one analysis pixel" is the check that the
+  two agree.
+- **What yields.** The thread as today (`Class::Background`, `Want::Background`, `wand_follow.rs:555–559`), the vote of
+  `background-during-play` when it lands (D4), and on the device: one composite and one readback, then a look at the
+  stop and the build — per frame. `lay` asks `keep_going` per block today (`:502–505`): one frame forward, 32
+  backward; a composed picture is asked one frame at a time in both directions.
+- **The exit.** `park_offline_engine` (`lib.rs:254–263`) parks `SIDE`, `FRONT` and `OFFLINE` — a frame on the device
+  at exit kills the process under llvmpipe. The pass's engine joins that list; `offline_warming` needs nothing (one
+  `Compiled`).
+- **Who hands it.** kt-app and kt-cli through ONE function in kt-gpu, as they hand the opener today
+  (`copies_ui.rs:125`, `kt-cli/src/main.rs:1126`, `:1250`): `wand_follow::Config` gains the executor. "No executor"
+  is not left for the CLI — its file equals the app's (invariant 7), and it hands the same engine. The reason stays
+  for a test that hands none.
+
+### D9.2 The key of a composition's path
+
+Not kt-gpu's `plan_key` (`engine.rs:4945–4947`: the memo key of ONE moment — `moment_key` and the run forms'
+revision). Taken as the path key it fails three ways: per frame it is another key, so no span has one; taken at the
+reference frame it sees the composition at that moment only — a layer moved at the composition's second second leaves
+the key, and the path stays stale over the rest of the span, silently; and the run forms' revision re-lays the whole
+span with no change of picture.
+
+What it is — the composition's identity, where a file's identity stands in `path_key` (`wand_paths.rs:139–158`):
+
+- `instance_content(project, seq, &overrides)` (`video.rs:512–523`) over `content_hash` (`:525–538`, `hash_reel`
+  `:581–621`): a hash of the reel's clips, tracks, transitions, morphers, cameras, published handles, raster and fps, a
+  nested reel by its own revision; memoized inside a build. It is what the nest's leaf keys and the GPU plans already
+  stand on, it is durable (a function of the model's content, equal in the next process — t4627's "survives a
+  restart"), and it over-keys a little, as those do (an audio clip moved inside the composition re-lays the path): the
+  precedent is accepted.
+- plus the identities of the media the composition reads, recursively. `hash_reel` hashes clips, not the media table:
+  a file relinked inside the composition keeps the hash while the picture changes. The pass opens those sources
+  (`idents`), so their identities are at hand.
+- plus nothing of the instance's timing. The path is a function of the owner's own time: one sample per frame step of
+  the instance's linear time (the animation axis, `clip_material_at` — the tick the reader already asks with,
+  `video.rs:2657`, `:2959`), the reference at the seed's key on that axis. Two instances with the same overrides share
+  one path, as two events of one file do; an instance moved or retimed reads it through its time map. So D8.1's "the
+  path is kept per timeline frame" is "per frame of the owner's own time", and the step is the project grid's, as
+  today.
+- not in the key, as today: the seed, the tolerance, the space, the step, `FOLLOW_REV` (they are `path_key`'s
+  already), the moment, the run forms' revision.
+
+### D9.3 An event under a time-stretch effect: its source's frames
+
+What warps time today: two plugins of the Time stretch category, "Slowed" and "Slowed+Reverb"
+(`src/plugins/fx-audio-modulation/src/lib.rs:1482–1487`, `:1524–1526`; the frame row's choices are `["nearest",
+"blend"]`, `:1427`), by a declaration (`TimeWarp { rate_row, frames_row }`,
+`src/libs/kt-plugin-api/src/lib.rs:1049–1057`): the HOST's warp machinery reads the rate row and picks or blends the
+video frame; the plugin alters no pixel. So the output frame is the source's frame at the mapped time — exact with the
+frame row on "nearest", and with it on "blend" a mix of two adjacent source frames: the seed on the pair's first frame
+is within one source frame's motion of the second.
+
+It is the better tracker too: the path per source frame is a step of one source frame — smaller motion a step at
+speed above one, no repeated frames below — and it is the FILE's path: the same key as an unwarped event of that
+file, nothing new in the key.
+
+What it takes (four lines, all in the engine):
+
+1. **One mapping for three asks.** The seed's key at the click, the pass's spans and the reader's sample all use the
+   frame's own material tick — by `clip_frame_keys` (`video.rs:796`), the function that picks the picture ("the ONLY
+   place where the pair is decided", `:783–786`). Today the reader asks with the linear position (`:2649–2662` names
+   the two questions itself: "which frame to show — the warp map; where we are on the animation axis — the ruler";
+   `:2959` asks `seed_at` with the ruler's), which is the frame's tick only without a warp.
+2. The material window of a warped event is the warp's span (`ClipWarp::span()`, min and max from `source_in`,
+   `warp.rs:879–882`), not `material_range` (`wand_paths.rs:85–91`, linear).
+3. A frame's tick is floored to the grid, as `material_range` floors its ends.
+4. The rule the choice stands on, said here and in the `TimeWarp` declaration's doc: a plugin that declares a time
+   warp hands its video to the host's map and alters no pixel. The day one warps time AND pixels, it goes by the
+   composed picture, as a composition does.
+
+So `Unfollowed::TimeWarp` goes; t4628 composes nothing and reads nothing back; its path is under the file's key,
+shared with an unwarped event of the file, alive after a restart; one case with the frame row on "blend".
+
+### D9.4 What the person meets — H23's bar and the first pass
+
+H23 (kkt-26.12.05 line 27: "нормальный magic wand который работает в реальном времени…") asks for automatic, and
+following as the picture plays. The path is a cache laid behind the play, so the person meets the first pass: for a
+moment whose path is not laid the plan gives the masked layer no picture (invariant 4, no partial picture), the
+preview holds its last picture under Loading, and the row says how far the pass is ("Tracking its region: N %"). For a
+composition that pass is slower than for a file — a composite and a readback a frame.
+
+- **The number owed:** the pass's time a frame for an instance's wand on the heavy showcase, beside a file's — task
+  2.4's measurement, written here when it is measured and not before.
+- **What the person sees when the playhead outruns the pass** (D4's order: the spans the loop region shows go first,
+  then the ones nearest the playhead): the outline stands still under Loading for the frames between the playhead and
+  the laid span, then follows again; a loop's second lap is complete. The interface says it in the row — the
+  percentage — and nowhere else (rule 13).
+- **The idle check (3.2) takes the instance's wand:** it alone can ask work at rest (a composite) where a file's asks
+  none.
+
+### D9.5 The readers — eleven, and the plan named seven
+
+By grep at the tip, every place the store is handed to (`set_wand_paths` or `wand: Some(paths)`):
+
+| Reader | Where | In D4's list before |
+|---|---|---|
+| the preview's renderer | `kt-engine/src/player.rs:4342` | yes (the live plan) |
+| the export's renderer, after `follow_wands` | `kt-engine/src/export.rs:493` | yes |
+| effect cells | `kt-app/src/fx_thumbs.rs:832` | yes |
+| the reel strip and a poster | `kt-app/src/reel_preview.rs:846` | yes |
+| the welcome screen's posters | `kt-app/src/welcome.rs:1076` | yes (a poster) |
+| the effect editor's preview | `kt-app/src/fx_editor.rs:451` | no — added |
+| the key analysis window | `kt-app/src/key_analyze.rs:210` | no — added |
+| the morpher editor's preview | `kt-app/src/morpher_editor.rs:335` | no — added |
+| the transition editor's preview | `kt-app/src/transition_editor.rs:137` | no — added |
+| the mask overlay's paused path | `kt-app/src/maskctl.rs:409–426` | no — added (a reader of paths) |
+| Save frame and a frame hold: through the export body | `kt-app/src/save_frame.rs:744–760`, `frame_hold.rs:145` | yes, under export |
+| kt-cli | `kt-cli/src/main.rs:1126`, `:1250` | yes |
+
+All read the player's store and lay nothing; each is "reads the store, lays nothing; an unknown path is an incomplete
+frame". Each gets a composition's path as it gets a file's, with no change of its own. The composed picture itself has
+one door: every executor that resolves a nest with a wand goes through `resolve_chain` → `wand_read`
+(`engine.rs:3981–4003`), whatever engine it is.
+
+### D9.6 The tests, and their numbers
+
+| Test | Where | Holds | A device |
+|---|---|---|---|
+| t4627 | `kt-engine/tests/wand_follow.rs` | the instance: frames 0, 30 and 59 within one analysis pixel; one readback a pass frame (a counter beside `wand_reads()`); the path under the composition's key | composes: skips with its reason, red under `KT_REQUIRE_GPU=1` |
+| t4628 | the same | the time-stretched event: the same three frames; no composite and no readback; under the file's key, shared with an unwarped event; alive after a restart; the blend case | runs wherever a decoder does |
+| t4629, rewritten | the same | unfollowed only without an executor (a test that hands none); a track's wand reads nothing | — |
+| t4635 | the same | the key: an edit inside re-lays (a layer moved, a file relinked, a nested composition edited); an edit beside does not (another event on the root, the instance moved); two instances read one path; equal after the project is loaded again | — |
+| t4625 | `kt-app/src/mask_tests.rs` | the composition case flips: the switch on, the progress and "Lost at" as for a file | the instance case composes |
+
+**Red first.** t4627 and t4628 are red on the code before by construction — today both owners are `unfollowed`
+(`followed_file`, `wand_follow.rs:402–412`): shown so, then green (the tasks say it, as 2.2 does). Waits by
+`kt_time::test_deadline()`. The numbers by the tree at the tip: t4627 and t4628 free, t4629 this change's, t4635 free
+(t4802 went to `ffmpeg-download-keep-first`); t4630 and t4632 are other changes'.
+
+### D9.7 The words of 3.3, against the rules and the catalogues
+
+What holds: the switch's name is the catalogue's ("Track its region", `en.toml:2301`); "Lost at {0}" (`:2304`) in
+the error style with the click (rule 16); the track's sentence is `follow_track_still`'s (`:2308`); the last sentence
+is D3's. Changed by the review: "a speed effect" named nothing the person can find; the text promised the first pass;
+"the region stays where you put it" was a second wording for `follow_hint`'s one thing; the card's Cons line was
+stale on both counts.
+
+**The What's new line** (`docs/guide/whats-new.md`, kt26.12; it goes in with task 3.3, when the code is in):
+
+> **The magic wand's region follows a moving object.** Click the wand on a moving object and its mask goes with it
+> from frame to frame: on an event, on a composition's instance and on an event with a time-stretch effect (Slowed,
+> Slowed+Reverb). The mask's row has a new switch, "Track its region": off — every point stands where it was put. When
+> the object leaves the picture the row says "Lost at 00:12:05" in red, and a click on the time goes there. The region
+> is tracked in the background: while a moment is not tracked yet the preview holds Loading and the row shows "Tracking
+> its region: N %"; a tracked path is kept with the project's caches and survives a restart. A track's wand stays
+> still: its colour is picked on every event of the track — to follow a moving object, put the layers in a composition
+> and make the wand on its instance.
+
+Rule 34 and the owner's class of kkt-26.12.05 ("a long job says its progress and what holds it") stand in the clause
+about the first pass: the row says "Tracking its region: N %", a moment not tracked yet holds Loading, and the text
+promises no first pass. Rule 10 is not touched: the line speaks of the row and the click, of no second hint place.
+
+**The card** (`docs/features/masks/shapes/wand-follows-the-picture.md`): its Cons line is corrected now (2026-12-17).
+With tasks 2.4 and 3.2 in, 3.3 writes `status: done`, `we_have: yes`, `tests: [4620, 4622, 4623, 4624, 4625, 4626,
+4627, 4628, 4629, 4635]`, the date, and the verdict.
+
+**The owner's row** (`docs/owner-checks.md`). Its rows are numbered C1–C27; there is no H-numbered row; C20 (`:42`,
+2026-12-01) asks of a TRACK's wand what D8 made still. The new row cites H23 in its text and asks what the person
+sees. Its words, for the orchestrator to number:
+
+> **The magic wand that follows (H23).** On a release build, open a clip in which something moves (a car, a shirt).
+> Right-click the event › Маска › «Волшебная палочка» and click the moving object. Play the event from its start
+> once: the first time, the mask's row shows «Отслеживание области: N %» and a moment not tracked yet holds
+> «Загрузка…»; then the outline goes with the object. Play it again: no «Загрузка…», the picture is smooth. The same
+> on a composition's instance (put the clips in a composition, make the wand on its instance) and on an event with
+> the effect Slowed (a clip slowed down or backwards). Drag a point at another frame: from there the mask follows
+> again. When the object leaves the picture, the row says «Потеряна в 00:12:05» in red — click the time, the
+> playhead goes there. Switch «Отслеживать область» off: the points stand where you put them. Is the first play's
+> «Загрузка…» short? Is the second play as smooth as without the wand? Send the trace folder of that run (Вид ›
+> Диагностика… › «Открыть папку трассы») and one line on what you saw on the first play.
+>
+> Where to go: H23 (kkt-26.12.05:27); wand-follow D9, tasks 2.4 and 3.2; What's new kt26.12; executor features-slow.
+
+### D9.8 Rejected with this revision
+
+- **The composed output for a time-warped event** (D8.1's first form): it buys a composite and a readback a frame to
+  track what is a file's frame at a mapped time, and it tracks it worse (D9.3).
+- **kt-gpu's `plan_key` as the path key**, and **a path per timeline frame for an instance** (D9.2).
+- **`SIDE` or a device of its own for the pass** (D9.1).
+- **`reel_as_root` as the pass's door**: it builds a root plan, not the nest's, and takes no overrides; the picture
+  would not be the one the live plan reads.
+
+### Not verified
+
+- Everything that only a run tells: the pass's time a frame on the heavy showcase, the idle check, t4627's pixel, the
+  agreement of the pass's picture with the live one at the analysis size, the cost of a `VideoRenderer` per build on
+  the pass's thread.
 
 ## D6. Format
 

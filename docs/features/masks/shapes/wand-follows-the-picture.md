@@ -65,7 +65,7 @@ point tracker gets wrong.
 
 - A pass in time order over the event: a cost once per edit of the seeds, shown with progress.
 - An object that leaves the frame or is hidden loses its seed; the loss must be said at its time.
-- On a track or composition it needs the sub-composite read back on every frame of the pass.
+- On a composition's instance the pass composes the instance's picture and reads it back once per frame of the instance's own time — slower than a file's pass, and the person meets that on the first play (wand-follow D9). An event under a time-stretch effect (Slowed, Slowed+Reverb) follows in its source's frames, as a file does, with nothing composed. A track's wand never follows: a track's masks have no time (wand-follow D8).
 
 ## What users say
 
