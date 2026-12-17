@@ -1959,10 +1959,26 @@ fn t4800_agents_links_resolve_to_the_folders_they_name() {
 /// A segment of a path as `AGENTS.md` writes it for every match: `*` and a `<placeholder>` stand for any text
 /// of the segment (`src/libs/*/CLAUDE.md`, `openspec/specs/<cap>/spec.md`, `openspec-*/SKILL.md`).
 fn wildcard_match(pattern: &str, text: &str) -> bool {
-    let (p, t): (Vec<char>, Vec<char>) = (pattern.chars().collect(), text.chars().collect());
+    // a `<placeholder>` is any text of the segment: it stands as one `*`
+    let mut plain = String::new();
+    let mut inside = false;
+    for c in pattern.chars() {
+        match c {
+            '<' => {
+                if !inside {
+                    plain.push('*');
+                }
+                inside = true;
+            }
+            '>' => inside = false,
+            _ if !inside => plain.push(c),
+            _ => {}
+        }
+    }
+    let (p, t): (Vec<char>, Vec<char>) = (plain.chars().collect(), text.chars().collect());
     let (mut pi, mut ti, mut star, mut back) = (0, 0, None, 0);
     while ti < t.len() {
-        if pi < p.len() && matches!(p[pi], '*' | '<' | '>') {
+        if pi < p.len() && p[pi] == '*' {
             star = Some(pi);
             pi += 1;
             back = ti;
@@ -1977,7 +1993,7 @@ fn wildcard_match(pattern: &str, text: &str) -> bool {
             return false;
         }
     }
-    while pi < p.len() && matches!(p[pi], '*' | '<' | '>') {
+    while pi < p.len() && p[pi] == '*' {
         pi += 1;
     }
     pi == p.len()
@@ -2008,10 +2024,11 @@ fn names_a_path(span: &str) -> bool {
 }
 
 /// Where a path `AGENTS.md` names is: from the repository's root; a bare file name beside the path named before
-/// it in the same item (`propose.md` in `.claude/commands/opsx/`, `design.md` next to a spec), else in the root;
-/// a path of more than one segment also from `src/`, where a script is written as its readers call it
-/// (`scripts/live-check.sh`).
-fn located(span: &str, beside: &[PathBuf], root: &Path) -> Result<Vec<PathBuf>, String> {
+/// it in the same item (`propose.md` in `.claude/commands/opsx/`, `design.md` next to a spec), else in the root
+/// (`CLAUDE.md`), else where a path the file names in full elsewhere ends with it (`heavy.sh`, of
+/// `src/scripts/heavy.sh` — `tails` holds every such path with its places); a path of more than one segment also
+/// from `src/`, where a script is written as its readers call it (`scripts/live-check.sh`).
+fn located(span: &str, beside: &[PathBuf], root: &Path, tails: &[(String, Vec<PathBuf>)]) -> Result<Vec<PathBuf>, String> {
     let found = |from: &Path| matches_of(span.trim_end_matches('/'), from);
     let mut at = if span.contains('/') { found(root) } else { Vec::new() };
     if at.is_empty() && !span.contains('/') {
@@ -2019,6 +2036,9 @@ fn located(span: &str, beside: &[PathBuf], root: &Path) -> Result<Vec<PathBuf>, 
     }
     if at.is_empty() {
         at = found(root);
+    }
+    if at.is_empty() && !span.contains('/') {
+        at.extend(tails.iter().filter(|(t, _)| *t == span).flat_map(|(_, at)| at.clone()));
     }
     if at.is_empty() && span.contains('/') {
         at = found(&root.join("src"));
@@ -2050,7 +2070,8 @@ fn starts_item(line: &str) -> bool {
 /// written as its readers call it (`scripts/live-check.sh`); a segment with `*` or a `<placeholder>` stands for
 /// every match and must have one (`src/libs/*/CLAUDE.md`, `openspec/specs/<cap>/spec.md`); a bare file name
 /// stands beside the path named before it in the item (`propose.md` in `.claude/commands/opsx/`, `design.md` next
-/// to a spec) or in the root (`CLAUDE.md`). A double-quoted string in the file is a heading of the `CLAUDE.md`
+/// to a spec) or in the root (`CLAUDE.md`), or it is the end of a path the file names in full elsewhere
+/// (`heavy.sh`, of `src/scripts/heavy.sh`). A double-quoted string in the file is a heading of the `CLAUDE.md`
 /// named in the same item (the root's "Rules for agents"; kt-app's "UI/UX is made FOR THE USER", its checklist and
 /// its numbered classes). A path of the host (`~/…`) and a worktree of a session (a fresh checkout has none) are
 /// not the repository's and are not asked.
@@ -2064,6 +2085,17 @@ fn t4801_agents_md_names_what_exists() {
     let text = std::fs::read_to_string(root.join("AGENTS.md")).expect("AGENTS.md in the repository's root");
     // `.claude/worktrees/<name>`: a session makes it; a fresh checkout has none
     const NOT_THE_REPOSITORY: &[&str] = &[".claude/worktrees/<name>"];
+    // every path of more than one segment the file names, with where it is: a bare file name that ends one of
+    // them is a mention of it
+    let tails: Vec<(String, Vec<PathBuf>)> = text
+        .split('`')
+        .skip(1)
+        .step_by(2)
+        .filter(|s| s.contains('/') && !NOT_THE_REPOSITORY.contains(s) && !s.starts_with('~'))
+        .filter_map(|s| {
+            located(s, &[], &root, &[]).ok().map(|at| (s.trim_end_matches('/').rsplit('/').next().unwrap_or(s).to_string(), at))
+        })
+        .collect();
     let mut checked = Vec::new();
     let mut quoted = 0;
     let mut read_item = |no: usize, text: &str| {
@@ -2075,13 +2107,15 @@ fn t4801_agents_md_names_what_exists() {
             if NOT_THE_REPOSITORY.contains(&span) || span.starts_with('~') || !names_a_path(span) {
                 continue;
             }
-            let at = located(span, &beside, &root).unwrap_or_else(|e| panic!("AGENTS.md, item {no}: {e}"));
+            let at = located(span, &beside, &root, &tails).unwrap_or_else(|e| panic!("AGENTS.md, item {no}: {e}"));
             checked.push(span.to_string());
             beside = if span.ends_with('/') { at.clone() } else { at.iter().filter_map(|p| p.parent().map(Path::to_path_buf)).collect() };
             claudes.extend(at.iter().filter(|p| p.file_name().is_some_and(|n| n == "CLAUDE.md")).cloned());
         }
-        for q in quotes {
-            assert!(claudes.iter().any(|f| has_heading(f, q)), "AGENTS.md, item {no}: \"{q}\" is a heading of no `CLAUDE.md` named in the item");
+        for q in &quotes {
+            // a quote wraps with its line in the file: one space where the line broke
+            let q = q.split_whitespace().collect::<Vec<_>>().join(" ");
+            assert!(claudes.iter().any(|f| has_heading(f, &q)), "AGENTS.md, item {no}: \"{q}\" is a heading of no `CLAUDE.md` named in the item");
         }
         quoted += quotes.len();
     };
