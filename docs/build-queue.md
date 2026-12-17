@@ -37,6 +37,13 @@ CACHED under the changed Dockerfile (the orchestrator's trial); the first CI run
 cold. Row 1187 stays OPEN as the product's defect on the stack of 22.04, with no witness in the CI: the witness is a
 counted stand in the kept image `kinetren-build:ffmpeg-test-22.04`, the cure a change after the stage.
 
+**An update of 2026-12-17 (08:15, orch `56984ccc`).** The paper's advisories are closed (`e012f0a4`: the FFmpeg 9 job
+prints its Mesa and LLVM in its first lines, the Dockerfile's comment says what was seen; `ba80d434`: the caveat that
+the container's bases are guarded by t866, the pair of versions out of the requirement, the counts, the kept image's
+recipe, the distribution design). The second finish run began at 08:05:33 on `56984ccc` (`finish-s28-final2.log`): its
+FFmpeg 9 job is the second green of row 1187; the count goes into the row after the run, with the C rows and the
+registry, and the guards run again before master.
+
 **The sections of the old file.** Kept under their names, their text as it stood: "Areas", "Findings while ordering",
 "Defects of kt-app…", "Claims of his…", "Tests of spec-features", "Tests of spec-engine" (each with a dated line
 saying what was added). "The cache changes as one order" is kept with a dated update. Renamed, their matter carried

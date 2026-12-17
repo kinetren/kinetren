@@ -673,3 +673,37 @@ advisories below are words, none of them for the run.
   (Ubuntu 22.04, glibc 2.35, …)": one file with two bases now — "(the release stages on Ubuntu 22.04, glibc 2.35; the
   FFmpeg 9 test stage alone on Ubuntu 24.04 — found-defects 1187; the Rust toolchain pinned by `ARG RUST_TOOLCHAIN`)".
   A delta moves requirements; a design moves by hand.
+
+### Re-check: the advisories closed — e012f0a48b89d23cd08ce09b696afd2449e8fdea (the orchestrator's), ba80d4341232254f85e530cc4a24439bb97ce7c4 (fx-graph's), the merge 56984cccf0922734114354898e1174c6aa238c5c — 2026-12-17
+
+**merge-ok e012f0a48b89d23cd08ce09b696afd2449e8fdea. merge-ok ba80d4341232254f85e530cc4a24439bb97ce7c4.** A21–A27
+done; one advisory more, and it is mine to own (A28).
+
+- **A23, the pair printed (`src/scripts/ffmpeg-test.sh:55`).** The container's command is `bash -c '…' bash` followed by
+  the nextest arguments, so `"$@"` inside is what it was: `-p kt-ffmpeg … --no-fail-fast` and the caller's filter. The
+  escapes are right: inside the single quotes `\$` reaches the inner shell, whose double quotes turn it into a literal
+  `$` for dpkg-query's `${Depends}`, `${Package}`, `${Version}`. `heavy.sh` hands its arguments on as they came
+  (`exec "$@"`, `-- "$@"`, `src/scripts/heavy.sh:123-148`). `|| true` keeps a missing package from failing the job.
+  The two tests that read this script's text are not touched by the new line: t3685 looks at the first command and at
+  the lines with `docker run` (`dist_guard.rs:1813-1837`), t3686 at every ` -e ` (`:1886-1894`) — the new line has
+  none. The Dockerfile's comment (`src/packaging/Dockerfile:84-88`) says what was seen and that apt takes the day's
+  pair — A24 there; a comment moves no layer, and the image stays as built.
+- **ba80d434.** On an export of the merged tree: the archived delta is word for word the main spec's (my script: both
+  requirements EQUAL); `openspec validate --all --strict` 91 of 91 and no WARN or ERROR line; no merge marker in the
+  specs, the row, the scripts or the Dockerfile. A21: "The bases are guarded by t866 (…), not by the guard's general
+  list: the second base came with the FFmpeg 9 stage" (`openspec/specs/distribution/spec.md:16`). A23: the pair is
+  out of the requirement, "Ubuntu 24.04 by digest" and "glibc 2.39" stay. A24: "where no such fault was seen" in both
+  requirements, in the Why, in `video-plan`'s spec and design, and "once" for "07:01". A25: the design's count — "three
+  times in two full jobs with the gate … the address `400000018` each time the kernel's log was read that day (three
+  times); the run of 2026-12-09, before the gate (t3998, t4106), is where row 1187 starts and is not in this count" —
+  and D5's "all four keys carry the Dockerfile's hash". A26: row 1187 (3) says how the kept image is built again. A27:
+  `openspec/specs/distribution/design.md:23`.
+- **A28, the recipe in row 1187 (3) does not run as written — the flaw is in my A26, copied as it was.**
+  `git archive d18cc1c6 src/packaging | tar -x -C "$(mktemp -d)"` gives the folder no name to use again, and the
+  archive's root is not the folder the build is run from: the Dockerfile lands at `<folder>/src/packaging/Dockerfile`,
+  so "from that folder" is its `src`. As three commands, with the folder kept:
+  `d=$(mktemp -d); git archive d18cc1c6 src/packaging | tar -x -C "$d"`, then
+  `docker build --network=host --target ffmpeg-test -t kinetren-build:ffmpeg-test-22.04 -f "$d/src/packaging/Dockerfile" "$d/src/packaging"`.
+  The stage needs nothing of the context but the file. Documents only; after the run, with the C rows.
+- One clause of form, for the next touch: the reflowed sentences of the first requirement (`spec.md:14`, `:16`,
+  `:28`, `:244`) run to 200–300 characters in a file wrapped at a hundred.
