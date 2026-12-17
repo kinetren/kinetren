@@ -1936,14 +1936,17 @@ Why: `v26.10` line 34, the owner: "нужен механизм заметок(ч
 
 ### Requirement: A bin card lands with the scrubbed moment under the mouse
 A bin card dragged onto a track SHALL place the whole file with the file moment its press was on (on
-the scrub strip) under the mouse. Holding Alt over the track SHALL put the event's start under the
-mouse, Alt+Shift its end; the modifiers SHALL be read every frame, so pressing or releasing them
+the scrub strip) under the mouse. Holding Alt over the track SHALL put the event's start AT THE PLAYHEAD,
+Alt+Shift its end at the playhead, on the track under the mouse; the same SHALL hold for a file dragged from the
+system; the modifiers SHALL be read every frame, so pressing or releasing them
 mid-drag moves the landing before the drop. Before the release the drop ghost SHALL be the event —
 its length at the start the drop will use, with a tick at the mouse — and the status line SHALL name
 which point lands under the mouse and the keys for the others, in all five catalogs. While carried, the card's strip
 SHALL show the pressed moment, and the card SHALL NOT write its own hover text.
 Why: `v26.10` MW1 and his answer U9 of kkt-26.11.18b: "целиком, момент под мышью. а если прожали alt
-то начало события будет под курсором … чтобы уже визуально до вставки была голограма события".
+то начало события будет под курсором … чтобы уже визуально до вставки была голограма события"; "курсор" there is the
+timeline's cursor, the playhead (kkt-26.12.06 I1: "можно зажать какую-нибудь кнопку и поставить по началу к курсору …
+ЧТОБЫ БЫЛА КНОПКА ДЛЯ НАЧАЛА И КНОПКА ПО КОНЦУ!!!!"); it was built as "under the mouse".
 
 #### Scenario: The scrubbed moment lands under the mouse
 - **WHEN** a 12 s file's card is pressed at the middle of its strip and dropped on V1 at 20 s
@@ -1952,10 +1955,10 @@ Why: `v26.10` MW1 and his answer U9 of kkt-26.11.18b: "целиком, моме�
 - **TEST** t3117 (`src/apps/kt-app/src/layout_tests.rs`), live scenario `src/scripts/live/bin_drag_moment.py` (`./scripts/live-check.sh`)
 
 #### Scenario: Alt and Alt+Shift pressed mid-drag move the landing
-- **WHEN** the same drag has Alt pressed once the card is over the track; then again with Alt+Shift
-- **THEN** with Alt the event starts at the mouse, with Alt+Shift it ends there; the status line names the start, then the end
-- **PATH** carry the card over V1 → press Alt → the ghost jumps to start at the mouse → release → the event starts there; again with Alt+Shift → the ghost ends at the mouse → release
-- **TEST** t3118 (`src/apps/kt-app/src/layout_tests.rs`)
+- **WHEN** the playhead stands at 40 s and the drag over V1 at 20 s has Alt pressed once the card is over the track; then again with Alt+Shift
+- **THEN** with Alt the event starts at 40 s on V1, with Alt+Shift it ends there; the ghost stood there before the release; the status line names the start, then the end
+- **PATH** the playhead at 0:40 → carry the card over V1 at 0:20 → press Alt → the ghost jumps to start at the playhead on V1 → release → the event starts there; again with Alt+Shift → the ghost ends at the playhead → release
+- **TEST** t3118 (`src/apps/kt-app/src/layout_tests.rs`), live scenario `src/scripts/live/bin_drag_moment.py`
 
 #### Scenario: The ghost is the real event
 - **WHEN** the card is over the track before the release; the catalogs are read
