@@ -15,7 +15,8 @@
 # running the Windows tests here (the CI job compiles in `windows-cross` and runs
 # the archive on a real Windows runner: wine is most of the image, change ci-speedup);
 # the last stage `linux` is what a plain `docker build` produces, so the Linux build is
-# unchanged. Select the Windows image with `--target windows`.
+# unchanged. Select the Windows image with `--target windows`. `ffmpeg-test` alone stands on
+# its own base, `base-noble` (Ubuntu 24.04, found-defects 1187), never on `base`.
 #
 # The base is taken by digest, not by the tag (2026-12-16): the tag `22.04` moves upstream, and
 # when it does every stage builds again from the base — the Windows image began with the toolchain,
@@ -77,7 +78,28 @@ RUN dpkg --add-architecture i386 \
 ENV CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER=wine \
     WINEDEBUG=-all
 
-FROM base AS ffmpeg-test
+# The FFmpeg 9 TEST image stands on Ubuntu 24.04 (found-defects 1187, 2026-12-17): its software Vulkan (lavapipe on
+# Mesa 25.2, LLVM 20 — the versions of the machine the stage's tests run on) has not the fault of 22.04's (Mesa 23.2,
+# LLVM 15), where test processes crashed at their exit — one instruction of libLLVM-15 — with and without the LLVM
+# gate and with and without the shadow device. Nothing built here is shipped: the release stages stay on `base`
+# (22.04, glibc 2.35), whose lines are not touched — its layers are the release images' cache — so the toolchain's
+# three steps stand twice. The base is taken by digest, as the other one: `docker pull ubuntu:24.04`, then
+# `docker inspect --format '{{index .RepoDigests 0}}' ubuntu:24.04`.
+ARG UBUNTU_NOBLE_DIGEST=sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18
+FROM ubuntu:24.04@${UBUNTU_NOBLE_DIGEST} AS base-noble
+ARG RUST_TOOLCHAIN=1.97.1
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl ca-certificates build-essential pkg-config clang libclang-dev \
+    libasound2-dev binutils shared-mime-info libglib2.0-bin xdg-utils libfile-mimeinfo-perl \
+    && rm -rf /var/lib/apt/lists/*
+ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo \
+    PATH=/usr/local/cargo/bin:$PATH
+RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal \
+    --default-toolchain "$RUST_TOOLCHAIN" --no-modify-path \
+    && chmod -R a+w /usr/local/rustup /usr/local/cargo
+
+FROM base-noble AS ffmpeg-test
 # FFmpeg 9 on Linux, for TESTS only (change ffmpeg-9, design D5): shared FFmpeg 9.0.2 built
 # from the official source tarball and registered with ldconfig, so `make ffmpeg-test`
 # (scripts/ffmpeg-test.sh) and the `ffmpeg9` CI job find it the way a distribution's FFmpeg 9
