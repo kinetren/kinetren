@@ -707,3 +707,25 @@ done; one advisory more, and it is mine to own (A28).
   The stage needs nothing of the context but the file. Documents only; after the run, with the C rows.
 - One clause of form, for the next touch: the reflowed sentences of the first requirement (`spec.md:14`, `:16`,
   `:28`, `:244`) run to 200–300 characters in a file wrapped at a hundred.
+
+### Re-check: 361e165207b4fed77c578b4e90d476eced3f8ee8 — the second green in row 1187, A28 — 2026-12-17
+
+**merge-ok 361e165207b4fed77c578b4e90d476eced3f8ee8.**
+
+- **The second green, read by me in the run's log** (`/tmp/kt-handover/finish-s28-final2.log`, the run on `56984ccc`,
+  08:05:33–08:53:39): the FFmpeg 9 job's first lines are the pair — `libllvm20 1:20.1.2-0ubuntu1~24.04.3` (`:4118`),
+  `mesa-vulkan-drivers 25.2.8-0ubuntu0.24.04.5` (`:4119`); `Summary [ 246.582s] 1013 tests run: 1013 passed, 5 skipped`
+  (`:5138`); no SIGSEGV line; `journalctl -k` since 08:05 has no segfault. The row says the same, with the times of its
+  reading. Two greens on the image now, as the row counts them; a ranking still — e^−1 ≈ 0.37 for two clean jobs of a
+  job that faults once in two.
+- **A28 done:** the recipe keeps the folder's name — `d=$(mktemp -d); git archive d18cc1c6 src/packaging | tar -x -C
+  "$d"`, then `docker build … -f "$d/src/packaging/Dockerfile" "$d/src/packaging"`.
+- **A29, one number grew stale in an hour.** Row 1187 (e) cites `src/scripts/ffmpeg-test.sh:48` for
+  `target/ffmpeg-test-container`; the three comment lines of `e012f0a4` moved it to `:51`. With the next touch of the row.
+- The same run's Windows job is red by one — t4507 under wine (`:8282-8283`); its cause and fix are another change's
+  (row 1204, fx-graph's `rest-wake-t4507`), read when its sha comes. By my reading of the test meanwhile
+  (`src/apps/kt-app/src/program_tests.rs:329-372`): the rest loop (`:349-352`) ends at the first frame with nothing
+  scheduled while the audio thread is still inside the device's open; the failure is posted on a later frame
+  (`src/apps/kt-app/src/app.rs:3871-3874`), and `rest_wake` (`:3153-3160`) then asks for the line's end — 6003.79 ms is
+  `STATUS_TTL_MS` less about a millisecond and the five of `plus`. The class is as fx-graph names it: of the tests that
+  read `repaint_delay` (t1148, t3280, t4357, `canvas_view_tests`, the users of `next_repaint`) only t4507 plays first.

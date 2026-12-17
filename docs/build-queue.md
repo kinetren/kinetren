@@ -44,6 +44,14 @@ recipe, the distribution design). The second finish run began at 08:05:33 on `56
 FFmpeg 9 job is the second green of row 1187; the count goes into the row after the run, with the C rows and the
 registry, and the guards run again before master.
 
+**An update of 2026-12-17 (09:40, orch `361e1652`).** The second finish run (08:05:33–08:53:39 on `56984ccc`): the
+workshop 2831 of 2831, the live 149 of 149, the FFmpeg 9 job green — `1013 tests run: 1013 passed, 5 skipped` in
+246.6 s, the pair printed in its first lines — the second green of row 1187 (in the row since `361e1652`). The Windows
+job under wine is red by one: t4507 (`program_tests::t4507_the_readout_costs_nothing_at_rest`) — the Play's sound device
+fails on the audio thread under wine, and its six-second line lands after the test's wait for rest (row 1204; fx-graph's
+`rest-wake-t4507`: the test waits for the device's answer and ages the line, as t4615 does). So: the fix, a wine run,
+a third finish run (about 50 minutes), then master and the release builds.
+
 **The sections of the old file.** Kept under their names, their text as it stood: "Areas", "Findings while ordering",
 "Defects of kt-app…", "Claims of his…", "Tests of spec-features", "Tests of spec-engine" (each with a dated line
 saying what was added). "The cache changes as one order" is kept with a dated update. Renamed, their matter carried
