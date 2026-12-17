@@ -915,3 +915,25 @@ fn t3682_a_skipped_write_is_counted_for_the_process() {
     assert!(f.skipped() >= 1, "scene: the folder counted its skip");
     assert!(cache_folder::skipped_total() > before, "the process's count did not move");
 }
+
+/// t4806 (found-defects 1251, found by the class walk of 1049): an untitled folder without an owner is "just being
+/// made" only while its name is young — the name carries the moment it was made. One named two hours ago was left
+/// by a removal that took `owner` first, and the sweep takes it; one named a minute ago stays. Before: both stayed
+/// for good.
+#[test]
+fn t4806_an_old_untitled_folder_without_an_owner_is_swept() {
+    data();
+    let caches = kt_dirs::project_caches_root(data());
+    let ago = |d: Duration| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap() - d;
+    let (old, young) = (
+        caches.join(format!("untitled-9999999-{}", ago(Duration::from_secs(2 * 3600)).as_millis())),
+        caches.join(format!("untitled-9999998-{}", ago(Duration::from_secs(60)).as_millis())),
+    );
+    for d in [&old, &young] {
+        std::fs::create_dir_all(d.join("media")).unwrap();
+        std::fs::write(d.join("media/x"), b"x").unwrap();
+    }
+    cache_folder::sweep_untitled();
+    assert!(!old.exists(), "an untitled folder without an owner, named two hours ago, stayed for good");
+    assert!(young.exists(), "a folder that may still be being made was taken");
+}

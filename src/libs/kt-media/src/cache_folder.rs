@@ -166,20 +166,34 @@ pub fn untitled() -> Option<PathBuf> {
     Some(kt_dirs::project_caches_root(&data_root()?).join(name))
 }
 
-/// Remove the folders untitled sessions left by a crash: those whose owner's lock is free (D4).
+/// How long an untitled folder may be without an owner and still be one just being made. The name carries the
+/// moment it was made ([`untitled()`]); one older than this without an `owner` was left by a removal that took the
+/// owner first and was refused on the rest (found-defects 1251).
+const OWNERLESS_STAYS: Duration = Duration::from_secs(60 * 60);
+
+/// The moment an untitled folder's name carries (`untitled-<pid>-<ms>`), when it carries one.
+fn named_at(name: &str) -> Option<std::time::SystemTime> {
+    let (_, ms) = name.strip_prefix("untitled-")?.split_once('-')?;
+    std::time::UNIX_EPOCH.checked_add(Duration::from_millis(ms.parse().ok()?))
+}
+
+/// Remove the folders untitled sessions left by a crash: those whose owner's lock is free (D4), and those old
+/// enough to be no folder just being made that have no owner at all (found-defects 1251).
 pub fn sweep_untitled() {
     let Some(data) = data_root() else { return };
     let mine = untitled();
     let Ok(rd) = std::fs::read_dir(kt_dirs::project_caches_root(&data)) else { return };
     for e in rd.flatten() {
         let p = e.path();
-        if Some(&p) == mine.as_ref() || !e.file_name().to_string_lossy().starts_with("untitled-") {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if Some(&p) == mine.as_ref() || !name.starts_with("untitled-") {
             continue;
         }
         let free = match std::fs::OpenOptions::new().read(true).write(true).open(p.join(OWNER)) {
             Ok(f) => f.try_lock().is_ok(),
-            // a folder just being made has no owner yet: it stays for the next start
-            Err(_) => false,
+            // a folder just being made has no owner yet: it stays for the next start — unless its name is older
+            // than any making takes: then a removal took the owner first and was refused on the rest
+            Err(_) => named_at(&name).is_some_and(|t| t.elapsed().is_ok_and(|age| age > OWNERLESS_STAYS)),
         };
         if free {
             let _ = std::fs::remove_dir_all(&p);
