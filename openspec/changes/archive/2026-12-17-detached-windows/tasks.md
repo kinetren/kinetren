@@ -18,4 +18,4 @@
 ## 2. Close
 
 - [x] 2.1 What's new; F-UI-012 verdict; registry W2 moved
-- [ ] 2.2 `src/scripts/finish.sh` (orchestrator), version in the report
+- [x] 2.2 `src/scripts/finish.sh` (orchestrator), version in the report — **kt26.12.08-d83b48d6** (stage 27, where the change stood; ticked at the archive, 2026-12-17)
