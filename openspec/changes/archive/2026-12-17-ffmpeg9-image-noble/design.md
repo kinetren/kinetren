@@ -9,9 +9,7 @@ copies t866 lacked — the review's A18 and A19). This design is the paper of th
 ## What was true (found-defects 1187)
 
 On the build container's base, Ubuntu 22.04 (glibc 2.35; software Vulkan: lavapipe on Mesa 23.2 / LLVM 15), the FFmpeg 9
-test job's processes faulted in LLVM at their exit: three times in three full jobs — t663 and t3444 with the shadow and the
-LLVM gate (05:09, 05:14), t2151 with the gate and no shadow (07:01) — at one instruction of libLLVM-15, the address
-`400000018` both times it was read in the kernel's log. The stands under gdb had ranked the arms, not proved one: as is
+test job's processes faulted in LLVM at their exit: three times in two full jobs with the gate — t663 and t3444 with the shadow and the gate (05:09, 05:14), t2151 with the gate and no shadow (07:01) — at one instruction of libLLVM-15, the address `400000018` each time the kernel's log was read that day (three times); the run of 2026-12-09, before the gate (t3998, t4106), is where row 1187 starts and is not in this count. The stands under gdb had ranked the arms, not proved one: as is
 two faults in 64 runs, the gate none, no shadow none. The lever of the shadow (`22d87c66`) was tried for one job and
 took the next off its guard: the fault came without the shadow too. The shadow is one user of LLVM among others.
 
@@ -25,8 +23,7 @@ declared before the first FROM or a FROM line cannot use it — `37901d32` is th
 was empty and the image did not build ("failed to parse stage name ubuntu:24.04@").
 
 Why two bases and not one newer: the release promise is glibc 2.35 (the README's "Install"), and `base`'s layers are the
-release images' cache — its instruction lines are not touched. Why a second base at all: the test image must carry a
-software Vulkan without the fault, and the machine the stage's tests run on has shown for months that Mesa 25.2.8 / LLVM
+release images' cache — its instruction lines are not touched. Why a second base at all: the test image must carry a software Vulkan where no such fault was seen, and the machine the stage's tests run on has shown for months that Mesa 25.2.8 / LLVM
 20.1.2 is one — the premise is the host's months on these versions, not a report of another function.
 
 ## D2 — The stage on the second base
@@ -61,7 +58,7 @@ counted stand in the kept 22.04 image after each finish, not blocking a stage).
 
 - The Dockerfile's hash moved: the CI's four caches keyed by it build once more — the FFmpeg 9 test image
   (`.github/workflows/ci.yml:208`), its target (`:234`), the Windows image (`:289`) and its target (`:316`). The
-  Windows stages' own layers are cached by their content; the keys are all the same key.
+  Windows stages' own layers are cached by their content; all four keys carry the Dockerfile's hash.
 - The two images share one target directory (`src/scripts/ffmpeg-test.sh:48`: `target/ffmpeg-test-container`). The noble
   job's compilation began with one crate, `kt-cli`; the rest was built in the 22.04 image and ran on 24.04 — a cached
   rlib built on 22.04 runs on 24.04, not the other way. So a stand in the kept 22.04 image builds there itself, in a

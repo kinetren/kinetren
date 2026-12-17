@@ -11,12 +11,9 @@ it publishes on a tag. Only releases are kept for good.
 The portable build SHALL be described by one committed Dockerfile
 (`src/packaging/Dockerfile`) that pins an exact Rust toolchain version. The base of every
 release image SHALL be Ubuntu 22.04 (glibc 2.35), and the Dockerfile SHALL hold one more
-base, Ubuntu 24.04 by digest, for the test-only `ffmpeg-test` stage alone (found-defects
-1187: the 22.04 image's software Vulkan — lavapipe on Mesa 23.2 / LLVM 15 — faulted in LLVM
-at a test process's exit; the 24.04 image carries Mesa 25.2.8 / LLVM 20.1.2, glibc 2.39). No
+base, Ubuntu 24.04 by digest, for the test-only `ffmpeg-test` stage alone (found-defects 1187: the 22.04 image's software Vulkan — lavapipe on Mesa 23.2 / LLVM 15 — faulted in LLVM at a test process's exit; no such fault was seen on the 24.04 image, glibc 2.39). No
 release image SHALL stand on the second base. Both bases SHALL be taken by digest, never by
-the tag — each digest declared before the first `FROM`, or a `FROM` line cannot use it — and
-the toolchain pin SHALL be the same on both. `src/scripts/release-build.sh`,
+the tag — each digest declared before the first `FROM`, or a `FROM` line cannot use it — and the toolchain pin SHALL be the same on both. The bases are guarded by t866 (`src/apps/kt-cli/tests/dist_guard.rs`), not by the guard's general list: the second base came with the FFmpeg 9 stage. `src/scripts/release-build.sh`,
 `make` and the release workflow SHALL all build through this file. None of them may carry a second copy of the image recipe. The
 delivery checks (no `libav*` in `ldd` of `kinetren`/`kt-cli`, the required `GLIBC_` at most
 2.35) SHALL run inside the container, so the host needs only Docker, make, a POSIX shell and
@@ -28,9 +25,7 @@ Why: the image recipe used to live in a heredoc inside `release-build.sh`, and t
 called `ldd`/`objdump` on the host. A newcomer without binutils, or a CI job that built the
 image a second way, would get a different result from the one the owner checks. The bases are
 taken by digest because the tag `22.04` moved upstream on 2026-12-16 and every stage built
-again from the base (found-defects 853). The second base exists because the tests need a
-software Vulkan without the fault of 22.04's (found-defects 1187), and a release must not
-leave glibc 2.35 for that.
+again from the base (found-defects 853). The second base exists because the tests need a software Vulkan where no such fault was seen (found-defects 1187), and a release must not leave glibc 2.35 for that.
 
 #### Scenario: The committed tree is consistent
 - **WHEN** `src/scripts/dist-check.py --check` runs on the repository
@@ -246,8 +241,7 @@ complete and send Windows users to an older version.
 
 ### Requirement: FFmpeg 9 on Linux is proven against a pinned source build
 The Dockerfile SHALL have an `ffmpeg-test` stage, standing on the second base (`base-noble`,
-Ubuntu 24.04 by digest) and never on `base`: its tests load the program's engines on a software
-Vulkan without the fault of 22.04's (found-defects 1187). It builds the SHARED libraries of FFmpeg
+Ubuntu 24.04 by digest) and never on `base`: its tests load the program's engines on a software Vulkan where no such fault was seen (found-defects 1187). It builds the SHARED libraries of FFmpeg
 9.0.2 from the official source tarball `ffmpeg-9.0.2.tar.xz`, whose SHA-256 is committed next
 to the recipe. The configuration is GPL with libx264, so the export cascade has its usual
 software encoder, with zlib (the PNG decoder every distribution build has), and no programs or

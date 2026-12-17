@@ -808,8 +808,8 @@ their stacks: with it the fault came twice in 64 runs, without it not, and in th
 not a proof. With the gate merged the full job faulted twice — the gate did not cure it (found-defects 1187): both
 SIGSEGV in the thread `pipeline-warm` at one instruction of libLLVM-15, after `test result: ok`, in the exit's wait
 (t663, t3444), and the stands ranked the arms without proving one: 3 × 64 runs — as is 2 faults, the gate 0, no
-shadow 0. Without the shadow the full job faulted too (07:01: in a process with two devices) — the shadow is one user
-of LLVM among others. The FFmpeg 9 test image stands on a stack without the fault (its first job green, 1013 of 1013) — row 1187 says
+shadow 0. Without the shadow the full job faulted too (once, in a process with two devices) — the shadow is one user
+of LLVM among others. The FFmpeg 9 test image stands where no such fault was seen (found-defects 1187; its first job green, 1013 of 1013) — row 1187 says
 what: what is left without a witness, and that the gate's removal is decided with the cure, by a change of its own.
 
 #### Scenario: A CPU adapter's LLVM has one user at a time
