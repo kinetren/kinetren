@@ -26,7 +26,7 @@ and of a driver not found: the log could not tell which it was. The owner saw th
   unless it is the job's own. `vulkaninfo.log` goes with the test log.
 - A guard, so it cannot come back: `src/scripts/dist-check.py` reads the job — the registration present, no driver
   named by `VK_DRIVER_FILES`, `VK_ICD_FILENAMES` or `VK_ADD_DRIVER_FILES` (the three the loader reads through the same
-  door), the two steps before the tests — and its cases stand in `src/apps/kt-cli/tests/dist_guard.rs` (t4644).
+  door), the two steps before the tests — and its cases stand in `src/apps/kt-cli/tests/dist_guard.rs` (t4645).
 - Found-defects 855 is fixed by this change; its green run is owed — only the owner's push runs the CI. Row 103 stays
   open until that run: `continue-on-error` leaves the job in the commit after it.
 
@@ -41,7 +41,7 @@ and of a driver not found: the log could not tell which it was. The owner saw th
 ## Impact
 
 - Files: `.github/workflows/ci.yml` (the job `windows-picture`), `src/scripts/dist-check.py`,
-  `src/apps/kt-cli/tests/dist_guard.rs` (t4644), `docs/found-defects.md` (rows 855, 103, 1205), and at the archive
+  `src/apps/kt-cli/tests/dist_guard.rs` (t4645), `docs/found-defects.md` (rows 855, 103, 1205), and at the archive
   `openspec/specs/distribution/spec.md`.
 - What no run on this machine can verify, and why the change carries its own stand: whether the tests found
   `vulkan-1.dll` through PATH on the runner at all, and whether lavapipe 26.2.6 runs on its Windows Server 2025. The

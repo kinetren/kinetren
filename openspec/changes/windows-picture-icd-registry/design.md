@@ -77,7 +77,7 @@ bash lines pass `bash -n`).
 **D6. The guard.** `check_windows_picture` in `src/scripts/dist-check.py`, in the family of t834, t860 and t866 (line
 patterns over the job's text): no `windows-picture` job; a driver named by one of the three variables; the
 registration missing, not a `REG_DWORD` 0, or not in a `shell: cmd` step; either probe step missing or standing
-after the tests. Its cases are t4644 (`src/apps/kt-cli/tests/dist_guard.rs`), red on the workflow of the first run.
+after the tests. Its cases are t4645 (`src/apps/kt-cli/tests/dist_guard.rs`), red on the workflow of the first run.
 
 **D7. `continue-on-error` stays until the green.** Row 103. It goes in the commit after the first green run; the
 archive of this change waits for the same run.
@@ -102,7 +102,7 @@ loader, and three tests that need the adapter with the loader through PATH only.
   paths; the loader then goes to System32 (D4).
 - [Lavapipe does not run on the runner] → the vulkaninfo step or the tests say it; the job stays `continue-on-error`
   (row 103 open) and the two logs say where it stopped.
-- [A later edit names the driver by a variable again] → the guard is red: t4644, `dist-check.py --check` in t834 and
+- [A later edit names the driver by a variable again] → the guard is red: t4645, `dist-check.py --check` in t834 and
   in `finish.sh`.
 - [The two probes cost a moment of each run] → taken: they are what makes a red legible.
 
