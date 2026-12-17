@@ -28,6 +28,15 @@ stays OPEN as the product's defect on the 22.04 family, with no witness in the C
 distribution delta are to come (`ffmpeg9-image-noble-1187`, fx-graph). The Dockerfile's change re-keys four CI caches
 (`ci.yml:208`, `234`, `289`, `316`): the first CI run after the merge builds both images cold.
 
+**An update of 2026-12-17 (07:55, orch `fefe4dfe`).** The array is fixed (`d349ed8f`), A18 and A19 are code
+(`5aa85231`), and the job on the noble image is green — `1013 tests run: 1013 passed, 5 skipped` in 257 s
+(`ff9-job-noble-d349ed8f.log`): the first of the two greens. fx-graph's paper — row 1187 with the count, rows 853 and
+854, the change `ffmpeg9-image-noble` with the delta of `distribution`, archived — is `634a3716`, merge-ok at the
+reviewer's: the merge, then the second finish run, whose FFmpeg 9 job is the second green. The Windows image is all
+CACHED under the changed Dockerfile (the orchestrator's trial); the first CI run after the merge builds four caches
+cold. Row 1187 stays OPEN as the product's defect on the stack of 22.04, with no witness in the CI: the witness is a
+counted stand in the kept image `kinetren-build:ffmpeg-test-22.04`, the cure a change after the stage.
+
 **The sections of the old file.** Kept under their names, their text as it stood: "Areas", "Findings while ordering",
 "Defects of kt-app…", "Claims of his…", "Tests of spec-features", "Tests of spec-engine" (each with a dated line
 saying what was added). "The cache changes as one order" is kept with a dated update. Renamed, their matter carried

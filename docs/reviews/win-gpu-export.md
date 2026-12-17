@@ -605,3 +605,71 @@ the finish run's job. A ranking, as ever: one clean job.
   `pipeline-warm` as the thread; the third fault's line named `t2151_t2705_the` — fifteen characters of the test's
   name, the comm of a thread that has none of its own (the test's own, or one it made). One clause in the rule, so the
   next reader does not take the test's name for the main thread.
+
+## The paper of the image — fx-graph's 634a3716 (branch `ffmpeg9-image-noble-1187`, on orch's `5aa85231` by two merges); A22 done on orch (`fefe4dfe`) — 2026-12-17
+
+**Verdict: merge-ok 634a3716c7c7f0da530af1782ac81ee9f06733aa — into orch; then the second finish run.** No blocker; the
+advisories below are words, none of them for the run.
+
+**Checked and fine**
+
+- The change `ffmpeg9-image-noble`, archived in the branch: its delta of `distribution` is word for word the main
+  spec's (by my script, on an export of the tree: both requirements EQUAL); `openspec validate --all --strict` in the
+  export: 91 of 91; a trial merge with orch's tip (`git merge-tree`) is clean.
+- "One build container, described by a committed file" (`openspec/specs/distribution/spec.md:10-33`) says what the
+  Dockerfile and the guard do: two bases, both by digest, each digest before the first FROM, one pin; t834's THEN
+  (`:37-39`) lists the four things `check_container` checks (`src/scripts/dist-check.py:135-152`). No release image on
+  the second base: the Windows stages' `FROM base` is `check_windows`'s (`:322-331`), the test stage's is t866's
+  `shipped`.
+- "FFmpeg 9 on Linux is proven against a pinned source build" (`:247-276`): the stage on `base-noble`; its Why carries
+  the history and names the row.
+- t866's scenario (`:283-286`) names the five copies by their tags — A21's first half; t835's list is untouched.
+- Row 1187: the comm of the thread, as it reads ("the test's own or one it made without a name … not 'the main thread'
+  either"); the family shown on Mesa 23.2 / LLVM 15 alone and Debian 12's pair named as never run; glibc 2.39; every
+  count is of the 22.04 image by name; two greens anew, the first written in and a place left for the second; the job
+  on `37901d32` counted as neither; the target directory the images share and the stand's own; the four caches; the
+  cure after the stage. Its numbers are the logs' — 1180 s, 1229 s, 257 s, `281/1013`, the kernel's line of 07:01:30
+  letter for letter.
+- Rows 853 and 854: 853's guard is in, named by commit and by case, with A3 still open; 854 stays open for the reverse
+  check and says that this time the entry left by care, not by a test — right.
+- `openspec/specs/video-plan/spec.md:803-813`: A17 done, no status word in the Why; `design.md` — the lever's sentence
+  is gone.
+- The README is not touched, and the tasks say why. The citation kkt-26.12.09 K3 is the owner's rule that a stage green
+  while the CI is red is a defect of the stage check (`docs/user-feedback.md:3214-3216`) — and from this tree the
+  stage's job and the CI's run one image again.
+- `fefe4dfe`: A22 done — the rule says a thread without a name of its own is printed under the process's.
+
+**Advisories**
+
+- **A21, the second half.** The five copies are listed in t866's scenario; that the container's bases are guarded THERE,
+  and not in t835's list where the requirement's own scenario ("The guard catches each class of drift", `:45`) would
+  put them, is said nowhere. One clause in t866's WHEN or in the first requirement: "…the build container's bases,
+  guarded by t866 because the second base came with this stage".
+- **A23, versions the recipe does not pin.** `spec.md:16`, "the 24.04 image carries Mesa 25.2.8 / LLVM 20.1.2", is true
+  of the image built on 2026-12-17: the digest pins the base image, and apt takes noble-updates' version of the day —
+  the next cold build may carry another pair, and a count in row 1187 would then be of another stack with no change
+  in the tree. In the requirement keep "Ubuntu 24.04 by digest" and leave the pair to the row and the design; and make
+  the job's first lines print the pair (`dpkg-query -W mesa-vulkan-drivers libllvm20` before `cargo nextest run`,
+  `src/scripts/ffmpeg-test.sh:52`), so that every count names its stack.
+- **A24, "without the fault".** `spec.md:249-250` ("a software Vulkan without the fault of 22.04's"), `:32` (the Why),
+  `video-plan/spec.md:812` ("a stack without the fault"), the Dockerfile's comment (`:85`): the evidence is one job in
+  the image and the host's months on the same versions — D4 says it right ("a fact, not a proof"). "Where no such
+  fault was seen (found-defects 1187)" carries the same thing and stays true if one comes. In the same Why "07:01:"
+  (`:811`) is a time without a date: "once" is enough, the row has the hour.
+- **A25, two counts in the design do not agree.** `design.md:12-14` of the change: "faulted … three times in three
+  full jobs — t663 and t3444 …, t2151" — the list is three faults in two jobs with the gate, and the run of 2026-12-09
+  (t3998, t4106), where the row starts, is not in it; "the address `400000018` both times it was read" — on
+  2026-12-17 it was read three times. The proposal's "red four times in five" counts the lever's first job, red by
+  t3686 alone — that one is right. Proposed: "three times in two full jobs with the gate — … — at one instruction of
+  libLLVM-15, the address `400000018` each time the kernel's log was read; the run of 2026-12-09, before the gate, is
+  where row 1187 starts". And D5's last sentence (`:64`), "the keys are all the same key": "all four keys carry the
+  Dockerfile's hash".
+- **A26, how the kept image is built again.** Row 1187 (3) keeps `kinetren-build:ffmpeg-test-22.04` = `7193c304daa7`
+  "on the orchestrator's machine only": a prune of Docker's images takes the witness with it, and nothing in the tree
+  builds that image from now on. One clause in the row: "to build it again, the Dockerfile of the tree before the move —
+  `git archive d18cc1c6 src/packaging | tar -x -C "$(mktemp -d)"`, then from that folder `docker build --network=host
+  --target ffmpeg-test -t kinetren-build:ffmpeg-test-22.04 -f packaging/Dockerfile packaging`".
+- **A27, the design's sentence that stayed.** `openspec/specs/distribution/design.md:23`, "the one build container
+  (Ubuntu 22.04, glibc 2.35, …)": one file with two bases now — "(the release stages on Ubuntu 22.04, glibc 2.35; the
+  FFmpeg 9 test stage alone on Ubuntu 24.04 — found-defects 1187; the Rust toolchain pinned by `ARG RUST_TOOLCHAIN`)".
+  A delta moves requirements; a design moves by hand.
