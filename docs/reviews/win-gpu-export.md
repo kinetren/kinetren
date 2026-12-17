@@ -186,3 +186,194 @@ tasks. This branch need not edit the deltas themselves.
   no; a whole-workspace run on the host would tell.
 - Whether `DiskStore::open` at the next start indexes a segment whose files stayed (the folder's list is in memory,
   `src/libs/kt-media/src/cache_folder.rs:339`): not read.
+
+## Re-check: 6071a6adcda331c58314f1d1f83a7e669852cbf2 — the fixes of F1 and F2, and the stands of 1187 (2026-12-17)
+
+Scope: `git show 6071a6ad` (14 files, +311/−71), one commit on `2aff1a24`, the branch's merge of orch `8be2b311`.
+Read only; nothing built or run. From an export: `openspec validate --all --strict` is 93 of 93; the delta of
+`win-gpu-export-reds` in `video-plan` equals the main spec's text, its third scenario included. A trial merge with
+orch in memory (orch is `246ac401` now): clean. Line numbers are 6071a6ad's.
+
+On the branch, beyond the sha sent, are two commits I was not asked for: `7ce958fc` (03:28 — the stands read into
+row 1187, the What's new line, rows 1198 and 1199, tasks 4.6 and 4.7, t4901's waits) and `80e81f65` (03:28 —
+`llvm-gate-1187` archived). I read their rows, the What's new line, the tasks and the archive's shape on the way;
+they are below under "The two commits on the branch", as lines to change before they are merged — not a verdict.
+
+**Verdict: merge-ok 6071a6adcda331c58314f1d1f83a7e669852cbf2 — into orch now; the archive of `win-gpu-export-reds`
+and master after the orchestrator's wine run on this sha.** F1 and F2 are closed by reading; no new blocker; three
+advisories (A10–A12; A12 is already closed on the branch). The answers: (2) the table reads as (i) by its letter and
+the gate may go to master — once the What's new line says what was shown, for the one on the branch says what no
+file shows; (3) a row, yes — mosh-sharp's, 1199 as it is numbered — but its defect is the testkit's first: t3998's
+shadow is made by the test, never by the product's export.
+
+### F1 — closed
+
+- `DiskStore::sync` (`src/libs/kt-engine/src/render_cache.rs:416-436`) takes the folder's list of the dropped
+  (`:417`), removes each from the index under `ix` — let go at `:431` — and hands each over with its two paths
+  (`:432-434`). No file is touched; nothing is waited for.
+- `DiskStore::hand_over` (`:564-573`) takes `reader.lock()` to count the ask, hand it over and clone the sender
+  (`:565-571`), then sends `ReadAsk::Forget { video, manifest: Some(manifest), reply: None }` (`:572`). `reply: None`:
+  nothing to wait for. The thread (`:746-758`) drops the video's reader out of `open` (`:747`), removes the two
+  files when `manifest` is given (`:750-753`), answers when `reply` is (`:754-756`).
+- The waiting form `forget` (`:547-558`) has two callers, and both remove the files right after: `drop_segment`
+  (`:575-584`, `forget` at `:578`) and `make_room` (`:588-621`, `forget` at `:609`). By grep: `self.forget(` at
+  `:578` and `:609` only, `self.hand_over(` at `:433` only.
+- The locks, by reading: no lock is taken that 9eb6c3a2 did not take, and the wait is gone from every lookup — `ix`
+  is let go before `reader.lock()` is taken, `reader.lock()` is held for a clone only, the thread takes no lock of
+  the store. A segment's name is never used twice (`begin`: a hash of the sequence, the process and the time,
+  `:657-662`), so the thread's late removal cannot take a new segment's files.
+- `may_hold` (`:1263-1270`) is "No file is touched" again (`:1261-1262`); `indexed` (`:446-452`).
+- The callers walk is in the change's design: D5 (`openspec/changes/win-gpu-export-reds/design.md:87-130`) — the
+  two forms (`:96-109`), the table of the removals (`:111-119`), and "Who asks, and from which thread"
+  (`:124-130`): the displayed frame's thread (`:126`), the interface's (`:127`), the reads' lane and the
+  render-ahead producer (`:128`), the render-cache thread (`:129`), whoever opens the store (`:130`).
+- t4901 (`:2622-2670`): a reader whose `Drop` stands on a latch, the folder's `clear` (`:2641`), the two files
+  rewritten as left (`:2642-2643`), the lookup on a thread of its own (`:2647-2651`). It asserts that the answer
+  came while the reader stood (`:2661`), that nothing is held (`:2662`), that the reader was let go and the files
+  were removed by the thread once the latch opened (`:2668-2669`). Red on the old code by its construction — the
+  old `sync` waited once per dropped segment, so no answer could come before the latch — and seen red (task 4.1,
+  row 1194). t3689 (`:2562`) asks the index first and then waits for the thread itself.
+- The delta and the main spec carry the third scenario, "A lookup waits for nobody" (t4901), in the same words.
+
+### F2 — closed
+
+- `no_video_device` (`src/apps/kt-cli/tests/cli.rs:24-40`): the words alone are no skip — it asserts
+  `kt_gpu::testkit::no_gpu(kt_plugins_builtin::install)` ("a defect hides behind the words", `:33-36`), asked on
+  the skip path only, and `KT_REQUIRE_GPU=1` fails it (`:37`).
+- t4900 (`:47-63`) holds the three cases: on a machine that has the device the words fail with both sentences
+  (`:56-59`); without it they skip (`:60`); under the flag they fail (`:61`). Red on the first writing by its
+  construction.
+- A3's two skips fail under the flag now (`src/libs/kt-gpu/tests/llvm_gate.rs:23`, `:63`).
+
+### The advisories of the first review
+
+| | At 6071a6ad |
+|---|---|
+| A1 | The three readings are in row 1187, as written. The clock: the commit is 01:43:57, an hour into the stands (00:44–02:43) — the as-is arm had ended by then (01:38 at the latest), the arm that ships had not (02:05 at the earliest). The row's "written before they run" is "before they were read". |
+| A2 | Measured on the branch (`7ce958fc`: row 1187, "THE GATE'S PRICE"; task 4.7): no price at an open within the noise, half a second at an export's start, the longest wait of a thread on a frame's path 1.61 s; one run each. The traces: not read by me. |
+| A3, A4, A5, A6, A9 | Done: `llvm_gate.rs:23`, `:63`; the gate's D3; `periodic` (`src/libs/kt-plugin-api/tests/math.rs:50`) and t4181's name (`:98`); `docs/guide/whats-new.md:8` ("by the program's next look at the cache"); rows 1192 and 1196. |
+| A7 | Stands for the archive (3.2): the five clauses as MODIFIED requirements. |
+| A8 | Moot: `win-ui-reds` is in orch, and the trial merge is clean. |
+| (b), (c) | `determinism-relaxed/tasks.md` 1.5 is added; rows 1196 and 1197 are written. |
+
+### Advisories (new)
+
+- A10. D5's table lacks one way into `get`: `Player::kept_picture` (`src/libs/kt-engine/src/player.rs:2227-2250`)
+  calls `self.rc.store(display.info())?.get(..)` (`:2249`) on a poster job's thread — the reader is boxed by
+  `kept_picture_reader` and `poster_picture_reader` (`:1062-1066`, `:1088-1092`; "to run OFF the UI thread",
+  `:1058`) and the job holds it (`src/apps/kt-app/src/welcome.rs:297`). By the code it meets the hand-over only
+  (`get` → `sync`, `render_cache.rs:491-492`) and the waiting form where its own read fails and the segment goes —
+  a lane that waits for its read anyway. So the table's claim holds for it; add its line, that the walk be whole.
+- A11. Name the second window on Windows, in D5 and in row 1197. After the hand-over, until the thread's turn, the
+  two files are on the disk and in nobody's count: the index let their bytes go (`render_cache.rs:187`), and the
+  folder did too — `remove_entry` lets a refused removal pass (`src/libs/kt-media/src/cache_folder.rs:896-920`)
+  and `note_drop` forgets the entry (`:871-879`). The thread wakes on the ask (`render_cache.rs:539-540`), so the
+  window is a queue of reads long; a `recount` inside it (`cache_folder.rs:962`) counts the entry again, and
+  nothing tells the folder when the thread removes the files — the next recount does. Row 1197's own fix (the
+  folder tells the store at once) closes both windows.
+- A12. t4901's two waits were five seconds each (`:2652`, `:2664`). By the rule (`src/libs/kt-time/src/lib.rs:145-149`)
+  they are hang guards: no number is promised to a lookup, and a longer wait makes the check stricter, never
+  weaker — the old code's lookup never answers while the latch stands. The repo's own guard found it (t1671 red,
+  `src/apps/kt-cli/tests/dist_guard.rs:1295`; task 4.6 on the branch), and `7ce958fc` makes both
+  `kt_time::test_deadline()`: closed there.
+
+### (2) The stands of 1187 — the table, and the gate's way to master
+
+The table (`stands-1187/8be2b311-20261217-004358/summary.txt`; the folder nineteen seconds older counts no run — a
+start that made nothing):
+
+| arm | switches | t3998, ×4 | t4106, ×60 | wall |
+|---|---|---|---|---|
+| as is | `KT_LLVM_GATE=0 KT_GPU_SHADOW=run` | 0 faults, 5:48 a run | **2 faults** (runs 30, 39), 20 s | 43:21 |
+| with the gate | neither — what the program runs | 0, 5:15 | 0, 17 s | 38:11 |
+| no shadow | `KT_LLVM_GATE=0 KT_GPU_SHADOW=0` | 0, 2:42 | 0, 14 s | 25:48 |
+
+It reads as (i) by its letter: the stand as is faults, the arm that ships does not. What the row and the What's new
+line must keep straight:
+
+1. **The user is named by the arms, not by a stack.** I read both fault files as the author did: 76 threads; the
+   faulting one `pipeline-warm` (88) at `llvm::ilist_traits<llvm::MachineInstr>::addNodeToList`, the chain broken
+   above frame 0; of the other 75 none has a frame in libLLVM, libvulkan, llvmpipe or wgpu; thread 1 in a syscall.
+   By the design's own rule (`openspec/changes/llvm-gate-1187/design.md:146-148`: read the stacks for the second
+   thread in these libraries) the stacks name nobody — the damage was done before the fault. The arms do: with the
+   shadow's device per run two faults in 64 runs; with no shadow at all, none in 64.
+2. **"The gate holds" is one half of what the shipped arm did.** Against "as is" it changed two things — the gate
+   AND the shadow kept (`design.md:142-144`: "this change: the gate, the shadow kept") — and the arm without the
+   gate is clean too. So the table shows that the configuration the program runs with did not fault in 64 runs;
+   whether the gate or the kept shadow is what cures, it cannot say. Two arms would, each t4106 × 60, about twenty
+   minutes of the lock: the gate with the shadow per run (which the author names in the row) and `KT_LLVM_GATE=0`
+   alone — the kept shadow without the gate. Neither before master: the arm that ships is the one that stood.
+3. **A ranking.** At the as-is rate (2 of 64) an arm with no cure is clean in 64 one time in eight ((62/64)^64 ≈
+   0.13); the sixteen clean runs of t4106 before the fix are what that rate allows (0.60). The row says so at
+   `7ce958fc`; its first words there say "FIXED, AND THE STANDS SHOWED IT" — let them carry the rank.
+4. **Both faults are the finish run's second signature**, not its first: after `test result: ok` (17.33 s and
+   16.84 s), in t4106, which has no export in it. t3998's mid-test fault (after 204 s) was not seen in twelve runs.
+
+**To master: yes**, by a commit of documents — the arm the program runs with stood clean where as-is faulted; a
+card pays nothing; the lock order was read in the first review; A2's price is in the row on the branch. On three
+conditions, each a line of that commit:
+
+- **The What's new line says only what was shown.** The line on the branch (`7ce958fc`, `docs/guide/whats-new.md:8`)
+  says "the program could crash while closing after an export". No file shows an export: the two reproduced faults
+  are at the close of a test of the persistent cache, and the first job's t3998 fault was mid-test. An export of
+  the product has no shadow at all (`src/libs/kt-gpu/src/engine.rs:1506-1510`, `:1628`;
+  `src/libs/kt-gpu/CLAUDE.md:226`), so by the arms it is not where the fault was. A person on a machine without a
+  card had the per-run shadow in the preview's engine (`src/apps/kt-app/src/app.rs:972`), the offline one
+  (`src/libs/kt-gpu/src/lib.rs:197-198`) and kt-cli's (`src/apps/kt-cli/src/main.rs:1256`): "while closing" is the
+  moment the files show. Task 3.2 in the archive repeats the same words.
+- The row keeps "a ranking, not a proof" and its limit, as it does; its status says where it stands — "fixed as
+  ranked, reopened by the next fault with its stack".
+- The Why of the main spec's requirement (`openspec/specs/video-plan/spec.md:803-806`) reads as before the stands:
+  "the shadow … was one of those users". The arms made it the one the fault needs — one clause there, at the
+  archive. The delta is a pure move and equals the main spec's text.
+
+### (3) The shadow's price — a row, and whose
+
+Yes, a row: mosh-sharp's — the testkit and the shadow are kt-gpu's — and `7ce958fc` wrote it as 1199, in its
+block. Its reading is off by one crate, and that is the row's real finding:
+
+- t3998 has no player in it. It exports through `kt_engine::export_mp4_with_backends` with
+  `kt_gpu::testkit::backends()` (`src/libs/kt-engine/tests/export_totals.rs:64-71`), and `backends()` opens "an
+  engine of its own, as in the product" through `crate::test_engine()`
+  (`src/libs/kt-gpu/src/testkit.rs:48-53`) — `GpuContext::new_headless()` and `GpuFxEngine::new`
+  (`src/libs/kt-gpu/src/lib.rs:338-350`): an engine that is not an export's. The product's export engines are
+  opened by `export_engine()` and `export_engines()` (`src/apps/kt-app/src/app.rs:13541`,
+  `src/apps/kt-cli/src/main.rs:2257`, `:2399`; `lib.rs:190-191`, `:309`) — `new_for_export`, no shadow.
+- So the 2.5 minutes are the test's: under the testkit an export's test opens engines with a shadow, which the
+  product's export never has, and pays twice on lavapipe (t3998 2:42 → 5:15 kept, 5:48 per run; t4106 14 → 17 →
+  20 s). The export tests measure a path the product does not take — and the first fault of 1187 (t3998,
+  mid-test) was in a process the product never has: an export with shadows per run.
+- The fix is the testkit's and small: `backends()` and `backends_many()` (`testkit.rs:50-59`) open as the product
+  does, or the doc says why not. Its proof is the table's: with it t3998 on lavapipe returns toward 2:42.
+- What stays open for the product, as the row says: on a machine without a card the preview's engine has the
+  shadow (`new_kept`, `engine.rs:1515-1516`, `:1628`) and pays its compile at an open. A2 measured an open with
+  the gate on and off; `KT_GPU_SHADOW=0` is a third switch of the same run, and would give the shadow's share of
+  the 1.5 s. Whether the shadow is worth its compile where every compile is LLVM's work under the gate is the
+  question of pipeline-prewarm D2b.
+
+So row 1199: the defect first — the testkit's export engines are not the product's — and the cost second; not "a
+process with the player in it".
+
+### The two commits on the branch (read on the way; not a verdict)
+
+`7ce958fc` and `80e81f65` are on `win-gpu-export` beyond the sha sent. Of them I read rows 1187, 1198 and 1199,
+the What's new line, tasks 4.6 and 4.7 and the archive's tasks, t4901's two waits, and the main spec's requirement.
+From an export of `80e81f65`: `openspec validate --all --strict` is 92 of 92. To change before they are merged:
+the words of the What's new line and of task 3.2 ("after an export"), of row 1199 and of row 1187's first words —
+(2) and (3) above. Two notes more:
+
+- `7ce958fc` is not documents only: t4901's code changes (`render_cache.rs`, +4/−2). Task 4.6 names the class
+  after it — the seven binaries 56 of 56, kt-plugin-api 1 of 1, kt-cli 74 of 74, `windows-test.sh --check` green —
+  and not kt-engine's own lib tests, where t4901, t3689, t3688 and t3687 live (`render_cache.rs:2622`, `:2562`,
+  `:2527`, `:2481`). Name that run: the test that changed is the one to see green.
+- The archive of `llvm-gate-1187` (`80e81f65`) was committed before this answer; to accept it or hold it is the
+  orchestrator's. Its shape is right: a pure move, the tasks ticked, the main spec as it was.
+
+### Not verified
+
+- The class of the reader thread and the edited tests, `windows-test.sh --check`, the wine run, A2's traces: the
+  author's and the orchestrator's; by me none. The archive of `win-gpu-export-reds` waits for the wine run on
+  6071a6ad, as the author says.
+- That the two arms not run separate the two cures: not run.
+- The rest of `7ce958fc` and `80e81f65` — the gate's design D3 and D4 as rewritten, the canary, the build log:
+  not read.
