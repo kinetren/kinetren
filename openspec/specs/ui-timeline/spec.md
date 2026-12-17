@@ -2406,3 +2406,15 @@ Why: the owner, kkt-26.12.05 H30; Q90 (G20); checklist rules 18 and 34.
 - **THEN** each starts the frame's render into a card that goes onto the clipboard; the menus show the key on the row
 - **PATH** right-click the preview → "Copy frame Ctrl+Alt+C" stands under "Save frame as image" → click it → "saving the frame …" over the preview, then "Frame copied — paste it with Ctrl+V" → right-click an event → "Copy the frame shown" → the same → press Ctrl+Alt+C → the same
 - **TEST** t4427 (`src/apps/kt-app/src/frame_hold_tests.rs`); live `freeze_frame` (steps `copied`, `pasted`)
+
+### Requirement: A click is judged where it happened
+A press or a release of a pointer button SHALL be judged at the place where it happened, even when the frame
+that reads it also reads the pointer moving on: the moves after a button's event SHALL wait for the next frame.
+
+Why: found-defects 924 — a slow frame gave a ruler click to the media bin the pointer went to next.
+
+#### Scenario: A click and a move in one slow frame
+- **PATH** While the program is busy, click the ruler at 2 s and move the mouse straight on to the media bin → the cursor stands at 2 s
+- **WHEN** one frame reads a move to the ruler, a click and a move to the bin
+- **THEN** the cursor stands where the ruler was clicked, and the move is read by the next frame
+- **TEST** t3277 (`src/apps/kt-app/src/layout_tests.rs`), live `click_slow_frame`
