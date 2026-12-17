@@ -65,6 +65,16 @@ fix, for a change after the stage — not held for the stage). The fix is merged
 began at 10:43 on `3e5c8f48` (`finish-s28-final3.log`, about 50 minutes). If it is green: the owner-checks rows (C28,
 C29, C30), the registry's M2, the orchestrator's paragraph, a last reading, then master and the release builds.
 
+**An update of 2026-12-17 (11:55). Stage 28 is in master.** The third finish run (`3e5c8f48`, 10:43–11:30) was green
+everywhere: the workshop 2831 of 2831, the live 149 of 149, the FFmpeg 9 job 1013 of 1013 in 247 s (the pair in its
+first lines), the Windows job under wine 2815 of 2815. master is `0a17e0fc` — the merge of orch `58ab4a6f`; the
+packages `kinetren-26.12.17-0a17e0fc` for Linux and Windows are in `src/target/dist-out/`, their checksums read equal;
+the pushing is the owner's. What stays open: found-defects 1187 (the program's defect on the stack of Ubuntu 22.04,
+without a witness in the CI), 1188's picture after a lost device (C29), the README's promise (C30 — the owner's word).
+The order from here, by the orchestrator: fx-graph — `t4507-device-notice`, `testkit-export-engines`, `dot-memo-popups`
+phase 2; features-slow — `follow-ups-s28`, then wand-follow 2.4's code; mosh-sharp's `archive-16` waits for its merge.
+The next rewrite of this queue follows that merge.
+
 **The sections of the old file.** Kept under their names, their text as it stood: "Areas", "Findings while ordering",
 "Defects of kt-app…", "Claims of his…", "Tests of spec-features", "Tests of spec-engine" (each with a dated line
 saying what was added). "The cache changes as one order" is kept with a dated update. Renamed, their matter carried
