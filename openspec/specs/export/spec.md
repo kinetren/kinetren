@@ -206,41 +206,45 @@ compose a frame exists, and an export that writes no picture must not look like 
 - **TEST** t1575 (`src/libs/kt-gpu/tests/gpu_render.rs`, `t301_export_renders_3d_and_t1575_no_device_is_a_refusal`)
 
 ### Requirement: Golden references for raw streams
-The raw stream functions (`render_raw_audio`/`render_raw_video`) SHALL deliver audio f32
-48 kHz/2ch and RGBA frames to the callbacks BEFORE the muxer; their hashes MUST be byte-for-byte equal between
-runs and to the committed `GOLDEN_AUDIO`/`GOLDEN_VIDEO` of EVERY
-shipped platform (a table by `(os, arch)`: linux/x86_64, windows/x86_64); the title
-scene — to its own `GOLDEN_TITLE_VIDEO` from the same table. Hash checks not tied to a platform (video FX, FX thumbnails, merging of geometry series) keep one
-constant for all platforms. On a platform that is not in the table,
-the comparison with the constant is skipped with a named reason, while the check between runs
-remains. A video hash SHALL be compared on a software adapter only (`hash_holds`): a card is held to
-the stored frames within tolerances (capability `video-plan`). The reference changes ONLY by a conscious decision with a record of the reason and the previous value
-next to the constant (for the title — also in `FONT-MANIFEST.txt`); in the reference projects there is no net
-zoom and the native synthetic size is less than Quality, so the decode scale step there is ≡ 1, and new
-mechanisms MUST leave the reference in place. The constant of a new platform is entered after the
-first green run on it, with a record of which machine and which run it was taken on.
-Why: the reference is the single guard of determinism (invariant 11) at once for the audio mix,
-warp, transitions and the composite; the bytes of the output .mp4 will never be
-identical for two users (the encoder is a property of the machine), so the stream is hashed BEFORE the
-encoder. The table by platform was made while transcendental functions came from the platform's
-libm (glibc, the mingw CRT) and could diverge in the last bit; since t1066 the frozen paths use
-`kt_plugin_api::math`, so both rows hold the same constants and the table stays as the place a new
-platform is admitted.
+The raw stream functions (`render_raw_audio`/`render_raw_video`) SHALL deliver audio f32 48 kHz/2ch and RGBA frames to the
+callbacks BEFORE the muxer.
+
+- **Between runs on one machine:** their bytes SHALL be equal.
+- **Against the stored references:** audio SHALL be within `AudioTol` of `golden/demo.f32`, and video within `FrameTol` of
+  its stored frames. The title scene is held against its own stored frame, by `GEOM`.
+- **Platforms:** one reference serves every platform. A platform needs no constant of its own.
+
+A reference SHALL be re-stored only when it leaves its class:
+
+- by a conscious decision, recorded with the reason and the measured difference next to it;
+- for the title, also in `FONT-MANIFEST.txt`.
+
+The reference projects contain no net zoom, and their native synthetic size is less than Quality, so the decode scale step
+is ≡ 1.
+
+Why: the reference guards the audio mix, the warp, transitions and the composite at once. The output `.mp4` differs between
+users (the encoder is the machine's), so the stream is compared BEFORE the encoder. A hash held the last bit of every
+platform and every optimisation; the owner relaxed that (2026-11-30, Q87).
 
 #### Scenario: Determinism and the reference
-- **WHEN** the golden project is rendered twice
-- **THEN** the audio and video hashes match between runs (120,000 audio frames, 75 video frames) and equal the committed constants of its platform (linux/x86_64, windows/x86_64)
+- **WHEN** the golden project is rendered twice on one machine, and on each shipped platform
+- **THEN** the two runs are equal byte for byte (120,000 audio frames, 75 video frames); every platform's streams are within the classes of the one stored reference (audio `AudioTol`, video `FrameTol`)
 - **TEST** t11_streams_are_deterministic_across_runs, t11_streams_match_committed_golden (`src/libs/kt-engine/tests/golden_export.rs`)
 
 #### Scenario: The title reference is separate and does not move
 - **WHEN** the title scene is rendered twice / the title parameters have moved onto the event
-- **THEN** the hash is stable and equals `GOLDEN_TITLE_VIDEO` of its platform; moving the values did not shift the reference
+- **THEN** the two runs are equal byte for byte and within `GEOM` of the title's stored frame; moving the values did not shift the reference
 - **TEST** t485_title_export_is_deterministic, t485_title_matches_committed_golden, t662 (`src/libs/kt-engine/tests/title_golden.rs`)
 
 #### Scenario: Each shipped platform has its own constants
-- **WHEN** the export and title reference tables are read by the guard (the video-FX, FX-thumbnail and geometry-merging hashes are not tied to a platform and matched on windows-latest, so they keep one constant for all platforms)
-- **THEN** each platform from the shipped list (linux/x86_64, windows/x86_64) has an entry in each table, and each entry has a provenance line (machine, run); on a platform without an entry the comparison test is skipped with a named reason, rather than passing silently
+- **WHEN** the guard reads the references (export, title, video FX, FX thumbnails, geometry merging)
+- **THEN** each is one stored file for every platform with a provenance line (machine, run, the measured differences), and no table by platform exists
 - **TEST** t859 (`src/libs/kt-engine/tests/golden_export.rs`)
+
+#### Scenario: Regenerating a reference that did not change gives the same bytes
+- **WHEN** the reference tool renders the stored streams again on the machine that stored them, with nothing changed
+- **THEN** the result equals the stored file byte for byte, and stores made at once by separate test processes keep every file's provenance row (the list is rewritten under a lock)
+- **TEST** t4182 (`src/libs/kt-engine/tests/golden_export.rs`), t3637 (`src/libs/kt-time/tests/reference_store.rs`)
 
 ### Requirement: Export chunk is computed from memory, layers and decode quality
 The SERIAL export (the reference export, `ExportOptions.serial` / `kt-cli export --serial`; a stream stage takes the pipeline, "A stream stage takes the pipelined export") SHALL decode frames in batches via span reads (by the same path as the preview) and
@@ -502,53 +506,6 @@ failed on that empty string.
 - **THEN** the error names that, and the device half of the test (which needs VAAPI in the
   cascade) does not apply; on Linux the device half runs as before
 - **TEST** t962 (`src/libs/kt-engine/tests/export_options.rs`)
-
-### Requirement: A frozen path never calls the platform's libm
-Every transcendental function an audio or pixel kernel, a generator, a curve or the engine calls
-on a path whose bytes are frozen by a reference SHALL come from `kt_plugin_api::math`
-(`FrozenMath`: `fsin`, `fcos`, `fsin_cos`, `ftan`, `fexp`, `fpowf`, `flog10`, `fatan2`, `fasin`,
-`fmul_add`), never from `f32`/`f64`'s methods, which call the platform's libm. The `f32` functions
-are the `f64` ones of the pure-Rust `libm` crate rounded once to `f32` — correctly rounded except
-on about 2⁻²⁸ of inputs — and every function stays within one ulp of glibc. The warp's sinc
-table and dot product are ours as well (`kt-fx/src/audio/sinc.rs`): rubato's table on our math
-and its AVX+FMA product as the one rounding, the portable path bit-equal. Exact functions
-(`sqrt`, `floor`, `rem_euclid`, `powi`…) are not concerned. This is invariant 11 across platforms:
-the same project gives the same audio bytes on Linux and Windows and on any CPU.
-Why: on 94e36e9e windows-latest failed t973c (slowed_reverb, phaser, pitch_shift), t1019 (flip)
-and t1048 (smpte, leader) — the references were printed with glibc, and mingw/msvcrt round some
-inputs differently. The owner (01.11): "own math, close to Linux, where Linux is the more
-accurate one".
-
-#### Scenario: The frozen math stays within one ulp of glibc
-- **WHEN** t1065 sweeps 200 000 inputs of every function over the ranges the kernels use and
-  beyond, on Linux with glibc
-- **THEN** every result is within one ulp of glibc's; the share that differs is printed per
-  function (the `f32` ones differ only where glibc itself is not correctly rounded)
-- **TEST** t1065 (`src/libs/kt-plugin-api/tests/math.rs`)
-
-#### Scenario: No frozen crate calls the platform's functions
-- **WHEN** t1066 scans kt-time, kt-model, kt-plugin-api, kt-fx, kt-text, kt-media, kt-engine and
-  every plugin family for `x.sin(`, `f64::powf(` and their kin outside comments (its own scanner
-  first proven on lines it must and must not name)
-- **THEN** it finds none
-- **TEST** t1066 (`src/apps/kt-cli/tests/frozen_math.rs`)
-
-#### Scenario: The warp's product does not depend on the CPU
-- **WHEN** the warp's sinc product runs on the AVX path and on the portable path over the same
-  table and wave
-- **THEN** the results are equal bit for bit
-- **TEST** t1067 (`src/libs/kt-fx/src/audio/sinc.rs`)
-
-#### Scenario: The audio kinds' sound is the same on Linux and Windows
-- **WHEN** t973c renders every audio kind's four cases on Linux and on windows-latest
-- **THEN** both give the table's hashes; eight of them were re-based by this change and equal
-  what windows-latest printed for them on 94e36e9e, no other value moved; t1019 and t1048 pass
-  on both platforms unchanged
-- **AND** the export reference t11 has one audio value for both platforms — the one windows-latest
-  had measured — and its video value did not move
-- **TEST** t973c (`src/libs/kt-engine/tests/plugin_sound.rs`), t11
-  (`src/libs/kt-engine/tests/golden_export.rs`), t1019
-  (`src/libs/kt-engine/tests/trans_plugin.rs`), t1048 (`src/libs/kt-media/tests/gen_plugin.rs`)
 
 ### Requirement: The announced frame total is the frames the export renders
 The frame total an export announces (`ExportProgress.total_video_frames`) SHALL be computed by the

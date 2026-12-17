@@ -204,7 +204,7 @@ the candidate at the tail of the event's chain (its track soloed) or of the morp
 composed by `frame_plan` on the offline side engine at the REFERENCE size (320×180), then shrunk
 into the cell. A second path that re-creates the chain around the effect in the UI MUST NOT be
 introduced. Until the composite is complete the cell SHALL show Loading — never the sample, a
-source still or a partial composite. The built-in sample (frozen by a golden, with a transparent
+source still or a partial composite. The built-in sample (held by its stored reference, with a transparent
 variant) is the base only where no chain exists: the sample job is "fit and apply" of the chain on
 the offline engine with `in_scale = 1`; its icon of a kind with an identity default is the first
 variant; the grain of noise SHALL be pinned to the tick.
@@ -215,7 +215,7 @@ Pixel parameters give a different strength at 96×54 and at 1080p — the refere
 
 #### Scenario: The sample is frozen and deterministic
 - **WHEN** the sample is generated twice in three sizes/modes
-- **THEN** the hashes equal the reference, the sizes and the alpha flag are correct
+- **THEN** the two runs are equal byte for byte, each pattern is within `FrameTol::BILINEAR` of its stored reference (`t544_<name>`), the sizes and the alpha flag are correct
 - **TEST** t544 (`src/libs/kt-fx/tests/fx_thumb.rs`)
 
 #### Scenario: The sample feeds every class of effects
@@ -514,7 +514,7 @@ physical mechanics". The root rule: an imitation is not a simulation.
   of positions in reverse order
 - **THEN** one position gives identical bytes, two positions give different noise and dropouts, the
   reverse order gives the same bytes per position; the kernel calls no platform transcendental
-- **TEST** t1185 (`src/plugins/fx-video-tape/tests/physics.rs`), t1066
+- **TEST** t1185 (`src/plugins/fx-video-tape/tests/physics.rs`)
 
 #### Scenario: The GPU graph is within its tolerance of the stored frames
 - **WHEN** the kind runs on the GPU executor at its defaults and at each preset, PAL and NTSC, at K=1
@@ -673,9 +673,9 @@ linear or smoothstep), where `d` includes the expansion; then invert and opacity
 top to bottom by the soft Boolean forms: add `a+m−am`, subtract `a(1−m)`, intersect `am`, difference
 `a+m−2am`, starting from empty — or from the full frame when the first mask subtracts or intersects.
 Feather and expansion are in px of the reference frame and scale with the raster, so a mask covers the
-same region at every preview quality. Only exact IEEE operations and the frozen math are used, so the
-coverage is the same on every platform; a bounded memo keyed by the static masks, the affine and the
-size MUST be invisible to the bytes.
+same region at every preview quality. The coverage SHALL be the same bytes run to run on one machine and
+within `FrameTol::BILINEAR` of its stored reference on every platform (determinism-relaxed); a bounded memo keyed by the
+static masks, the affine and the size MUST be invisible to the bytes.
 Why: F-MSK-001 — feather and expansion are the classic controls; resolution invariance is why the
 coordinates are normalized; determinism is invariant 11.
 
@@ -691,7 +691,7 @@ coordinates are normalized; determinism is invariant 11.
 
 #### Scenario: The coverage is deterministic and the memo is invisible
 - **WHEN** a fixed scene of masks is rasterized twice, with and without the memo
-- **THEN** the bytes equal a hash frozen in the test, and are equal with and without the memo
+- **THEN** the coverage is within `FrameTol::BILINEAR` of its stored reference `t1269_coverage`, and the bytes are equal with and without the memo
 - **TEST** t1269 (`src/libs/kt-fx/tests/masks.rs`)
 
 ### Requirement: The camera effect simulates a sensor and an ISP, stage by stage
