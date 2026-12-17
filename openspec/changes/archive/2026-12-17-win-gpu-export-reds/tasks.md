@@ -46,7 +46,7 @@
 - [x] 4.3 A5: a periodic function's tally is the lesser of the result's ulps and the ulps of 1.0; t4181 is named for
       its classes
 - [x] 4.4 A6, A9, A1, A4: What's new says when a removed file is gone; row 1192 names a real Windows runner as
-      t1980's judge; row 1187 has the stands' three readings, written before they run; the gate's design D3 says what
+      t1980's judge; row 1187 has the stands' three readings, written before they were read; the gate's design D3 says what
       its holder waits for
 - [x] 4.5 `cargo check --workspace --all-targets` green; clippy of the four touched crates clean on the touched files;
       the seven touched integration tests and the fourteen render-cache unit tests green on the host
@@ -55,7 +55,9 @@
       and `dist_guard`: t1671 red — a test's wait is not bounded by the clock — on t4901's two deadlines of five
       seconds; they are `kt_time::test_deadline()` now (what the test checks is the order: the answer while the
       reader stands), and kt-cli's `cli`, `dist_guard` and `name_guard` ran again, every test of theirs
-      (`--no-fail-fast`): 74 of 74; `scripts/windows-test.sh --check` green, before and after that line
+      (`--no-fail-fast`): 74 of 74; after that line kt-engine's render-cache unit tests ran again
+      (`test(/^render_cache::tests::/)`: 14 of 14 — the commit that carries the line is not documents only);
+      `scripts/windows-test.sh --check` green, before and after that line
 - [x] 4.7 A2 (2026-12-17 02:44–02:46, the host's lavapipe, a cold cache, one run each; `kt-cli preview` for an open
       with one device and with two, `kt-cli export` of 60 frames on 4 engines; with the gate and with `KT_LLVM_GATE=0`):
       an open — the engines made by 1.48 s against 1.52 s and by 1.51 s against 1.47 s, the first frame 0.04 s after

@@ -143,19 +143,25 @@ t3998 (`export_totals`) ×4 and t4106 (`persistent_cache`) ×60, one process at 
 | `gate` | neither | 4 runs, no fault (5 min 15 s) | 60 runs, no fault (17 s) | 38 min 11 s |
 | `noshadow` | `KT_LLVM_GATE=0 KT_GPU_SHADOW=0` | 4 runs, no fault (2 min 42 s) | 60 runs, no fault (14 s) | 25 min 48 s |
 
-Both faults are the finish run's: `SIGSEGV in thread "pipeline-warm"` at
-`llvm::ilist_traits<llvm::MachineInstr>::addNodeToList`, the test past its `test result: ok`, the main thread in
-`exit::wait_background`, the frame chain broken (a jump onto the thread's own stack). At both faults every other
-thread of the process waits in libc or a syscall — the llvmpipe workers, the test's threads, the other warm worker —
-and none is inside libLLVM, lavapipe or llvmpipe at that moment: the damage is done before the fault, and the arms,
-not the stacks, name the user. They name the shadow's device per run: with it the fault comes (2 of 64), without any
-shadow it does not, and in the arm that ships it does not. This is the reading written before the run was read, the
-first of the three: the gate holds under the same conditions. Not said: which of the shipping arm's two cures did it,
-the gate alone or the shadow kept — the arm with the gate and the shadow per run was not run. A ranking, not a proof:
-two faults in 64 against none in 64; with no cure at all, none in 64 comes about one time in seven. The FFmpeg 9 job of
-every finish run stays the standing witness.
+Both faults are the second of the finish run's two signatures: `SIGSEGV in thread "pipeline-warm"` at
+`llvm::ilist_traits<llvm::MachineInstr>::addNodeToList`, after `test result: ok`, in t4106, where there is no export;
+the main thread in `exit::wait_background`, the frame chain broken (a jump onto the thread's own stack). The finish run's
+other signature, the fault mid-test in t3998, did not repeat in 12 runs. At both faults the 75 other threads of the process
+all wait in libc or a syscall — the llvmpipe workers, the test's threads, the other warm worker — and none stands inside
+libLLVM, lavapipe or llvmpipe at that moment: the damage is done before the fault, and the user is named by the arms, not
+by the stacks. They name the shadow's device per run: with it the fault comes (2 of 64), without any shadow it does not,
+and in the arm that ships it does not. This reading was written at 01:43, before any of their lines was read (the first
+arm had ended by then, the second had not): the gate holds under the same conditions. That is half of it: the gate's arm
+changed two things at once, the gate and the kept shadow (the table above), and the arm without the gate is clean too —
+what exactly cures, the three arms do not say. Two arms would separate them, the gate with the shadow per run and
+`KT_LLVM_GATE=0` with the kept shadow, 20 minutes each; they were not run and are not needed before master — the next
+small branch asks the orchestrator for them, after the stage. A ranking, not a proof: two faults in 64 against none in
+64; with no cure at all, 64 clean runs come about by chance roughly once in eight. The FFmpeg 9 job of every finish run
+stays the standing witness.
 
-The side of the table: a run of t3998 is about 2.5 minutes shorter with no shadow at all (found-defects 1199).
+The side of the table: a run of t3998 is about 2.5 minutes shorter with no shadow at all (found-defects 1199) — and that
+process is one the product's export never has: t3998's engines come from the testkit's `test_engine()`, opened with a
+shadow, where the product's export opens its engines without one.
 
 ## What the host showed (2026-12-15)
 

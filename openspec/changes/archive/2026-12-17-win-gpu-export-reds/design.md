@@ -126,6 +126,7 @@ only where its caller removes the files itself.
 | `PreviewParts::restore_in_time` → `RenderCache::may_hold` → `DiskStore::indexed` → `sync` (`player.rs`, the frame's plan) | the displayed frame's thread | the hand-over only: no wait, no file |
 | `Player::final_video_runs`, `disk_video_runs` → `disk_moments` → `RenderCache::holds` → `DiskStore::holds` → `sync` | the interface's thread (`app.rs`, the bars) | the hand-over only |
 | `PreviewParts::restore` → `contains` → `sync`, then `find`; and `get` → `sync`, then `drop_segment` on a failed read | the reads' lane `render-cache-restore` (`read_within`) and the render-ahead producer (`render_ahead.rs`, `restore_from_disk`) | the hand-over in `sync`; where a frame of another salt or a failed read makes a segment go, the waiting form — on a lane that waits for its own read anyway |
+| `Player::kept_picture_reader` → `kept_picture` → `store(…).get(…)` (`player.rs:2249`) | the poster's thread (`welcome.rs:297`, the job's `kept`, asked at its `:409`) | the hand-over in `sync` only for a segment the folder dropped — a miss, nothing to wait for; the waiting form where `get`'s own read fails (`drop_segment`) |
 | `knows` → `RenderCache::holds`; the scan's, `offered`'s, the prerender's and the outcome's `contains`; `begin` → `room_for` and `commit` → `make_room` | the render-cache thread | the hand-over in `sync`; the waiting form before its own removals |
 | `RenderCache::store` → `DiskStore::open` with a cap smaller than the store holds | whoever opens the store: the render-cache thread, the reads' lane, the render-ahead producer | `make_room`'s waiting form with nothing to wait for: no reader thread exists yet |
 
@@ -136,8 +137,12 @@ for the reader that stayed ("the reader of a segment the folder dropped is still
 
 A segment the folder dropped is handed over at the store's next ask and finished at the reader thread's next
 turn: until then its reader stays among the four, and on Windows its files stay too. No asking thread is held
-by it (t4901). t3689 takes the thread's turn — an ask of the waiting form, answered after the hand-over —
-before it looks.
+by it (t4901). Two windows stay on Windows, and the fix of found-defects 1197 closes both: before the store's
+next ask the reader is open and the entry is in nobody's index; and after the hand-over, before the reader
+thread's turn, the two files lie on the disk and in nobody's account — the index let their bytes go with the
+segment (`render_cache.rs:187`), and the folder counted the entry dropped before its removal was refused
+(`cache_folder.rs:871-879`, `:896-920`). t3689 takes the thread's turn — an ask of the waiting form, answered
+after the hand-over — before it looks.
 
 Shown red on the code before: t3687 ("the reader that failed is still open"), t3688 (both its halves: "the
 segment's reader is still open"), t3689; and t4901 on the first writing of the fix ("the lookup waited for the
