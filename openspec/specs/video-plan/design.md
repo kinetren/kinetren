@@ -433,8 +433,9 @@ export devices, the compute host's device and pipes (row 64), every device's `ca
   `test result: ok`, in the exit's wait, the thread `pipeline-warm` at one instruction of libLLVM-15): the gate did
   not cure 1187 — a frame's first draw of a pipeline is not under it by design, and the tests' frames drew on the
   same engine. Without the shadow the full job faulted too (t2151: two devices in one process) — the shadow is one user of LLVM
-  among others. The FFmpeg 9 test image stands on a stack without the fault (Ubuntu 24.04, `cae6abd7`) — row
-  1187 says what: what is left without a witness, the cure and the gate's removal decided with it. The walk and the lock order: the
+  among others. The FFmpeg 9 test image stands on a stack without the fault (Ubuntu 24.04 — its Dockerfile is `37901d32`'s; the
+  first job on it green, 1013 of 1013) — row 1187 says what: what is left without a witness, the cure and the gate's
+  removal decided with it. The walk and the lock order: the
   change's design. t4551, t4552, t2515.
 
 ## A kept moment is reached without the work that made it (structured-telemetry, archived 2026-11-09)
