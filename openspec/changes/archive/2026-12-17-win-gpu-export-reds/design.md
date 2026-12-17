@@ -161,7 +161,9 @@ names what the workflow sets and needs no line; the workflow file is not touched
 
 ## What the host cannot show
 
-- wine itself: the nine under wine are the orchestrator's run.
+- wine itself: the nine under wine are the orchestrator's run — green on `9eb6c3a2` (12 of 12) and, with the review's
+  fixes, on `6071a6ad` (16 of 16, `--success-output immediate`; the skip words as printed are in rows 1190–1195 and
+  in tasks 3.1). What wine does not show either: a file left on disk. The reader's going is what the tests assert.
 - Windows' file semantics: t2980's red is reproduced by the tests' assertions on the reader, not by a file left
   on disk.
-- A real Windows' UCRT and its cost ratios (D2, D3).
+- A real Windows' UCRT and its cost ratios (D2, D3) — found-defects 1196.

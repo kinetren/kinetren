@@ -1211,8 +1211,8 @@ Why: the GUI and the CLI must be able to ask the same file (export spec, kt-cli)
 - **WHEN** `kt-cli export demo.kt out.mkv libx264 --container mkv --audio flac --set keyint=1
   --set title=Demo --fps 25`, then `--set speed=warp`
 - **THEN** the file is MKV with H.264 at 25 fps, FLAC audio and the title; the second run exits
-  non-zero naming `speed`; without a video device — skip with the child's words, `KT_REQUIRE_GPU=1`
-  requires it
+  non-zero naming `speed`; without a video device — skip with the child's words where the test's own process
+  makes no engine either, `KT_REQUIRE_GPU=1` requires it
 - **TEST** t2808 (`src/apps/kt-cli/tests/cli.rs`)
 
 ### Requirement: Render presets and the last settings live between projects

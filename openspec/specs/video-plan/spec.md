@@ -720,7 +720,7 @@ native-crash report named `media-worker-46` in `vkEnumerateInstanceExtensionProp
 
 #### Scenario: Export with no display, four devices
 - **WHEN** kt-cli exports a short project to libx264 three times with `DISPLAY` and `WAYLAND_DISPLAY` removed and `KT_VIDEO_ENGINES=4`
-- **THEN** each run exits 0 and writes a file (before: exit 139 at the first run); without a video device — under wine, a Windows runner with WARP alone — the test skips with the child's words, and `KT_REQUIRE_GPU=1` requires it
+- **THEN** each run exits 0 and writes a file (before: exit 139 at the first run); without a video device — under wine, a Windows runner with WARP alone — the test skips with the child's words where its own process makes no engine either (kt-cli wraps every error of the engine in those words, so where one can be made a child that refused fails the test), and `KT_REQUIRE_GPU=1` requires it
 - **TEST** t2086 (`src/apps/kt-cli/tests/cli.rs`)
 
 #### Scenario: Devices opened at once share the one instance

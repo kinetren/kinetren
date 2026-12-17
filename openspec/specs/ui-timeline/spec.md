@@ -672,7 +672,7 @@ squeezed the bin all the time, and diagnosing a slow spot meant looking in two p
 
 #### Scenario: Tempo is measured by the tool, not by eye
 - **WHEN** one needs to answer "does the audio render keep up with real time"
-- **THEN** `probe --time` prints the fraction of real time and `OVER BUDGET`, not a UI impression; without a video device the timed half skips with the child's words (the probe itself ran), and `KT_REQUIRE_GPU=1` requires it
+- **THEN** `probe --time` prints the fraction of real time and `OVER BUDGET`, not a UI impression; without a video device the timed half skips with the child's words where the test's own process makes no engine either (the probe itself ran), and `KT_REQUIRE_GPU=1` requires it
 - **TEST** t290 (`src/apps/kt-cli/tests/cli.rs`, capability `transport`)
 
 #### Scenario: The left column is the bin's, the panel is in Diagnostics

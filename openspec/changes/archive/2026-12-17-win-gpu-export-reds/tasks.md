@@ -18,11 +18,25 @@
 - [x] 2.4 `cargo check --workspace --all-targets` green; clippy of the four touched crates clean on the touched files; `scripts/windows-test.sh --check` green (it caught the `extern` block of edition 2024 in the first writing)
 
 ## 3. Wine
-- [ ] 3.1 the orchestrator's run under wine of the twelve tests
-      (`-E 'test(/^(t2086_|t2808_|t290_|t3239_|t1980_|t4622b_|t4624b_|t4181_)/) | test(/::(t2980_|t3687_|t3688_|t3689_)/)'` —
-      the unit tests carry their module path); rows 1190–1195 get its evidence. Green on `9eb6c3a2`, 12 of 12
-      (2026-12-17); once more on the sha of section 4, with t4900 and t4901
-- [ ] 3.2 archive the change; `src/scripts/finish.sh` is the orchestrator's (once per stage)
+- [x] 3.1 (2026-12-17, the orchestrator's runs) under wine: green on `9eb6c3a2`, 12 of 12; green on `6071a6ad`
+      with the review's fixes —
+      `-E 'test(/^(t2086_|t2808_|t290_|t3239_|t1980_|t4622b_|t4624b_|t4181_|t4900_|t4551_|t4552_)/) | test(/::(t2980_|t3687_|t3688_|t3689_|t4901_)/)'`,
+      `--success-output immediate`: `16 tests run: 16 passed (2 leaky), 2819 skipped` in 6.974 s (the build 26 min 46 s);
+      the log is `wine/mosh-sharp-6071a6ad.log` in the orchestrator's notes folder. As printed under wine: t3239
+      `skipped: the live rig's stand-ins (python3, sh, an X display) run on Linux only`; t2086, t2808 and t290
+      `skipped: no video device: no wgpu adapter: No suitable graphics adapter found; …` — the child's words, after the
+      testkit's own `skipped: wgpu adapter unavailable (…)`; t4624b `skipped: no video device`; t4551 and t4552
+      `skipped: no wgpu adapter`; t1980 `skipped under wine: the libm calls are the stand's and not a platform's;
+      every kind's ratio is printed`; t4181 with the A5 tally: `pow(10, x)` 350 ulps, every other tally at most 1.
+      The two marked LEAK — t2980 and t4900 — are nextest's word for a test that passed and whose process did not
+      exit at once. t4900 starts no child, so it is not a child's leaving something by design: what held its
+      process's exit was not read; the mark comes and goes under wine (t3239 had it in the first run and not in
+      this one), and on the host none of the three carries it. The two commits after `6071a6ad` change documents and
+      t4901's two deadlines (a hang guard only). Rows 1190–1195 have the words as printed
+- [x] 3.2 (2026-12-17) archive the change with the review's A7: the five scenario clauses of step B as MODIFIED
+      deltas, each equal to its main spec's text — video-plan (t2086's THEN), export (t2808), ui-timeline (t290),
+      audio-fx (t1980's WHEN), ui-reach (t3239); the three skip clauses say F2's rule. Stage 28's finish run (the
+      orchestrator's; the version is in the stage's row of `docs/owner-checks.md`)
 
 ## 4. The review's fixes (2026-12-17)
 - [x] 4.1 F1: a lookup hands a dropped segment over to the reader thread and waits for nobody — t4901, red on the
