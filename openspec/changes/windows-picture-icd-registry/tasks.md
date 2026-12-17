@@ -12,21 +12,24 @@
       `registration-not-cmd`)
 - [x] 1.3 `vulkaninfo.exe` is taken from the pinned VulkanRT zip beside the loader, and a step before the tests runs
       it as `VK_LOADER_DEBUG=error,warn vk/vulkaninfo.exe --summary`, red unless `llvmpipe` is in its output;
-      `vulkaninfo.log` is uploaded with the test log (t4645's cases `no-vulkaninfo`, `probes-after-the-tests`)
+      `vulkaninfo.log` is uploaded with the test log (t4645's cases `no-vulkaninfo`, `vulkaninfo-after-the-tests`)
 - [x] 1.4 A PowerShell step before the tests loads `vulkan-1.dll` by its bare name (`LoadLibraryExW(name, 0, 0)`)
       and is red unless the module is the job's `vk\vulkan-1.dll` (t4645's cases `no-bare-name`,
-      `probes-after-the-tests`)
+      `loader-after-the-tests`, `any-loader-passes`)
 
 ## 2. The guard
 
-- [ ] 2.1 `check_windows_picture` in `src/scripts/dist-check.py`: the job exists, names no driver by `VK_DRIVER_FILES`,
-      `VK_ICD_FILENAMES` or `VK_ADD_DRIVER_FILES`, registers the manifest in a `shell: cmd` step as a `REG_DWORD` 0,
-      and has the two probe steps before its tests; `python3 -I src/scripts/dist-check.py --check` is green on the
-      tree and red on a copy with the workflow of the first run (t4645's cases, and t834 on the tree)
-- [ ] 2.2 The cases in `src/apps/kt-cli/tests/dist_guard.rs` (t4645): an unchanged copy passes; each break — the job
-      renamed, the three variables, the registration gone or in another shell, either probe gone or after the tests —
-      fails naming the job; red on the workflow of the first run; under nextest
-      `-p kt-cli -E 'test(/::t4645_/)'`, then the whole `dist_guard.rs`
+- [x] 2.1 `check_windows_picture` in `src/scripts/dist-check.py`: the job exists, names no driver by `VK_DRIVER_FILES`,
+      `VK_ICD_FILENAMES` or `VK_ADD_DRIVER_FILES`, registers the manifest in a `shell: cmd` step as a `REG_DWORD` 0
+      of its path, and has the two probe steps before its tests; comments are not read (a key or a call quoted in
+      one is not a check met — the first draft took a comment's `shell: cmd` and `LoadLibraryExW` for them).
+      `python3 -I scripts/dist-check.py --check` is green on the tree, and red with four violations — the variable, the
+      registration, the two probes — on the guard's files of commit `0a17e0fc`, the first run's (t834 on the tree)
+- [x] 2.2 The cases in `src/apps/kt-cli/tests/dist_guard.rs` (t4645), twenty: an unchanged copy passes; each break —
+      the job renamed, the three variables (and one in the tests' `env:`), the registration gone, after the tests,
+      not a `REG_DWORD` 0, of another manifest, in another shell, either probe gone, weakened or after the tests, no
+      step running the tests, and the job as its first run had it — is red naming the job. t4645 passes, and the
+      whole `dist_guard.rs` with `name_guard` is 35 of 35
 
 ## 3. Documents
 

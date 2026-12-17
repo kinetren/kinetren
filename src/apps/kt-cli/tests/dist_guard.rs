@@ -1898,3 +1898,202 @@ fn t3686_the_cis_configuration_differs_from_the_stage_only_by_named_reasons() {
         assert!(named(k), "the CI or a container sets {k}, which differs from the stage for no named reason");
     }
 }
+
+// The steps of the picture job by name (t4645 takes them out and moves them by these).
+const WP_REGISTRATION: &str = "Lavapipe's manifest where the loader looks for an administrator";
+const WP_VULKANINFO: &str = "The loader's own words (lavapipe is listed)";
+const WP_LOADER: &str = "The loader the tests will load, by its bare name";
+const WP_TESTS: &str = "The picture tests on Vulkan";
+/// A drift of the workflow, the edit that makes it and the words with which the guard names it.
+type Drift = (&'static str, fn(&Path), &'static str);
+
+/// Where a step of the workflow starts and where the next one does: the blank line between two
+/// steps belongs to the first.
+fn step_span(ci: &str, name: &str) -> (usize, usize) {
+    const MARK: &str = "      - ";
+    let head = format!("{MARK}name: {name}\n");
+    let at = ci
+        .find(&head)
+        .unwrap_or_else(|| panic!("ci.yml has no step named {name:?}: update the case"));
+    let next = format!("\n{MARK}");
+    let end = ci[at + MARK.len()..]
+        .find(&next)
+        .map_or(ci.len(), |i| at + MARK.len() + i + 1);
+    (at, end)
+}
+
+/// The step `name` is taken out of the copy's workflow (t4645: the registration or a probe gone).
+fn remove_step(dir: &Path, name: &str) {
+    let p = dir.join(CI);
+    let ci = std::fs::read_to_string(&p).unwrap();
+    let (at, end) = step_span(&ci, name);
+    std::fs::write(&p, [&ci[..at], &ci[end..]].concat()).unwrap();
+}
+
+/// The step `name` stands after the step `after` in the copy's workflow (t4645: after the tests).
+fn step_after(dir: &Path, name: &str, after: &str) {
+    let p = dir.join(CI);
+    let ci = std::fs::read_to_string(&p).unwrap();
+    let (at, end) = step_span(&ci, name);
+    let block = ci[at..end].to_string();
+    let ci = [&ci[..at], &ci[end..]].concat();
+    let end = step_span(&ci, after).1;
+    std::fs::write(&p, [&ci[..end], &block, &ci[end..]].concat()).unwrap();
+}
+
+/// The first run's own line is back after the PATH line: a driver named by a variable
+/// (found-defects 855).
+fn driver_by_variable(dir: &Path, var: &str) {
+    let path_line = "          echo \"$(cygpath -w \"$PWD/vk\")\" >> \"$GITHUB_PATH\"\n";
+    let line = format!(
+        "          echo \"{var}=$(cygpath -w \"$PWD/vk/lvp_icd.x86_64.json\")\" >> \"$GITHUB_ENV\"\n"
+    );
+    edit(dir, CI, path_line, &format!("{path_line}{line}"));
+}
+
+/// t4645 (windows-picture-icd-registry, distribution): the picture job of Windows names lavapipe
+/// to the loader where an administrator's process reads it. GitHub's runner runs the job with an
+/// administrator's token, and the loader of the pin gives such a process none of `VK_DRIVER_FILES`
+/// (found-defects 855: the job's first run found no driver). Each class of drift is red on a copy —
+/// a driver named by a variable again, the registration gone, of another shape, in another shell
+/// or after the tests, either probe gone, weakened or after the tests — and the job as its first
+/// run had it (the variable back, the registration and both probes gone) is red. A comment's words
+/// are not a check met: `registration-not-cmd` leaves `shell: cmd` quoted in the step's comment,
+/// `loader-by-another-call` leaves the name in the step's messages.
+#[test]
+fn t4645_guard_catches_the_windows_picture_drift() {
+    if cfg!(windows) {
+        eprintln!("t4645 skipped on Windows: a repository guard run by python3; it runs in the Linux job");
+        return;
+    }
+    const REGISTERED: &str = "the windows-picture job registers lavapipe's manifest in \
+        `HKLM\\SOFTWARE\\Khronos\\Vulkan\\Drivers` by a `reg add` before its tests";
+    const WORDS: &str = "the windows-picture job runs `vulkaninfo.exe --summary` with \
+        `VK_LOADER_DEBUG=error,warn` before its tests";
+    const BARE_NAME: &str = "the windows-picture job loads `vulkan-1.dll` by its bare name \
+        (`LoadLibraryExW(name, 0, 0)`) before its tests";
+    let cases: [Drift; 20] = [
+        (
+            "job",
+            |d| edit(d, CI, "\n  windows-picture:\n", "\n  win-picture:\n"),
+            "no `windows-picture` job",
+        ),
+        (
+            "driver-by-variable",
+            |d| driver_by_variable(d, "VK_DRIVER_FILES"),
+            "the windows-picture job sets `VK_DRIVER_FILES`",
+        ),
+        (
+            "icd-by-variable",
+            |d| driver_by_variable(d, "VK_ICD_FILENAMES"),
+            "the windows-picture job sets `VK_ICD_FILENAMES`",
+        ),
+        (
+            "add-drivers-by-variable",
+            |d| driver_by_variable(d, "VK_ADD_DRIVER_FILES"),
+            "the windows-picture job sets `VK_ADD_DRIVER_FILES`",
+        ),
+        (
+            // the tests' own `env:` block is a door too
+            "driver-in-the-tests-env",
+            |d| {
+                edit(
+                    d,
+                    CI,
+                    "          WGPU_BACKEND: vulkan\n",
+                    "          WGPU_BACKEND: vulkan\n          VK_DRIVER_FILES: vk\\lvp_icd.x86_64.json\n",
+                )
+            },
+            "the windows-picture job sets `VK_DRIVER_FILES`",
+        ),
+        ("no-registration", |d| remove_step(d, WP_REGISTRATION), REGISTERED),
+        ("registration-after-the-tests", |d| step_after(d, WP_REGISTRATION, WP_TESTS), REGISTERED),
+        (
+            "registration-not-a-dword-zero",
+            |d| edit(d, CI, "/t REG_DWORD /d 0 /f", "/t REG_DWORD /d 1 /f"),
+            "the windows-picture job registers the manifest as a `REG_DWORD` 0 whose name is the path",
+        ),
+        (
+            "registration-names-another-manifest",
+            |d| {
+                edit(
+                    d,
+                    CI,
+                    r#"\vk\lvp_icd.x86_64.json" /t REG_DWORD"#,
+                    r#"\vk\other.json" /t REG_DWORD"#,
+                )
+            },
+            "the windows-picture job registers the manifest as a `REG_DWORD` 0 whose name is the path",
+        ),
+        (
+            // `shell: cmd` stays quoted in the step's comment: the guard reads the key, not the words
+            "registration-not-cmd",
+            |d| edit(d, CI, "        shell: cmd\n        run: reg add", "        run: reg add"),
+            "the windows-picture job registers the manifest in a `shell: cmd` step",
+        ),
+        ("no-vulkaninfo", |d| remove_step(d, WP_VULKANINFO), WORDS),
+        (
+            "no-vulkaninfo-debug",
+            |d| edit(
+                d,
+                CI,
+                "VK_LOADER_DEBUG=error,warn vk/vulkaninfo.exe --summary",
+                "vk/vulkaninfo.exe --summary",
+            ),
+            WORDS,
+        ),
+        (
+            "no-llvmpipe-check",
+            |d| edit(d, CI, "grep -q llvmpipe ../vulkaninfo.log", "grep -q GPU ../vulkaninfo.log"),
+            "the windows-picture job runs `vulkaninfo.exe --summary` with `VK_LOADER_DEBUG=error,warn` \
+             before its tests and is red unless `llvmpipe` is listed",
+        ),
+        ("vulkaninfo-after-the-tests", |d| step_after(d, WP_VULKANINFO, WP_TESTS), WORDS),
+        ("no-bare-name", |d| remove_step(d, WP_LOADER), BARE_NAME),
+        (
+            // the name stays in the step's messages: the guard reads the call
+            "loader-by-another-call",
+            |d| {
+                edit(
+                    d,
+                    CI,
+                    "public static extern IntPtr LoadLibraryExW(",
+                    "public static extern IntPtr LoadLibraryW(",
+                );
+                edit(d, CI, "$k::LoadLibraryExW('vulkan-1.dll'", "$k::LoadLibraryW('vulkan-1.dll'")
+            },
+            BARE_NAME,
+        ),
+        (
+            "any-loader-passes",
+            |d| edit(d, CI, "if ($got -ne $want) {", "if ($false) {"),
+            "the windows-picture job loads `vulkan-1.dll` by its bare name (`LoadLibraryExW(name, 0, 0)`) \
+             before its tests and is red unless it is the job's `vk\\vulkan-1.dll`",
+        ),
+        ("loader-after-the-tests", |d| step_after(d, WP_LOADER, WP_TESTS), BARE_NAME),
+        (
+            "no-tests-step",
+            |d| {
+                edit(
+                    d,
+                    CI,
+                    "cargo nextest run --archive-file target/windows-tests.tar.zst --workspace-remap /d/kt/src \\\n            --no-fail-fast -E 'package(kt-gpu)",
+                    "cargo nextest list --archive-file target/windows-tests.tar.zst --workspace-remap /d/kt/src \\\n            --no-fail-fast -E 'package(kt-gpu)",
+                )
+            },
+            "the windows-picture job runs `cargo nextest run`",
+        ),
+        (
+            // the job as its first run had it: the variable, no registration, no probes
+            "first-run",
+            |d| {
+                driver_by_variable(d, "VK_DRIVER_FILES");
+                remove_step(d, WP_REGISTRATION);
+                remove_step(d, WP_VULKANINFO);
+                remove_step(d, WP_LOADER);
+            },
+            "the windows-picture job sets `VK_DRIVER_FILES`",
+        ),
+    ];
+    assert_each_is_caught("t4645", &cases);
+}

@@ -14,7 +14,10 @@ import check and no DLL in the zip, the release attaching the zip, and the CI jo
 that runs the cross-built archive on windows-latest without compiling there. FFmpeg 9
 on Linux (change ffmpeg-9): the test-only `ffmpeg-test` stage with its pinned source
 tarball (the same pin as the vendored headers), `make ffmpeg-test` and the `ffmpeg9`
-CI job with the expected major, and no release taking from that stage. The caches (change
+CI job with the expected major, and no release taking from that stage. The Windows picture job (change
+windows-picture-icd-registry, found-defects 855): the runner is an administrator and the Vulkan loader ignores a
+driver named by a variable, so the job registers lavapipe's manifest in the registry and, before its tests, makes
+the loader say what it found. The caches (change
 ci-speedup): every job that compiles restores one before it compiles, only the default branch
 writes one, a key names what decides the content, and the test-order profile names real tests.
 
@@ -440,6 +443,69 @@ def check_ffmpeg_test(r):
     rb = r.read(RELEASE_BUILD)
     if rb is not None and "ffmpeg-test" in rb:
         r.err(RELEASE_BUILD, "takes from the ffmpeg-test stage: its FFmpeg is for tests, never shipped")
+
+
+# the three variables the Vulkan loader reads through `loader_secure_getenv`, which gives a process of high
+# integrity nothing (Vulkan-Loader v1.4.335, `loader/loader_environment.c`)
+DRIVER_VARIABLES = ("VK_DRIVER_FILES", "VK_ICD_FILENAMES", "VK_ADD_DRIVER_FILES")
+VULKAN_DRIVERS_KEY = "HKLM\\SOFTWARE\\Khronos\\Vulkan\\Drivers"
+
+
+def uncommented(text):
+    """The lines that are not comments: what the workflow does, not what it says about it. A comment may
+    quote the key or the call it explains (`shell: cmd`, `LoadLibraryExW`), and that quote is not a check met."""
+    return "\n".join(line for line in text.split("\n") if not line.lstrip().startswith("#"))
+
+
+def check_windows_picture(r):
+    """The picture job of Windows names lavapipe to the loader where an administrator's process reads it
+    (change windows-picture-icd-registry, found-defects 855, t4645). GitHub's runner runs the job with an
+    administrator's token, and the loader of the pin (VulkanRT 1.4.335.0) gives a process of high integrity none
+    of `VK_DRIVER_FILES`, `VK_ICD_FILENAMES` or `VK_ADD_DRIVER_FILES`: the job's first run on the real runner found
+    no driver. The manifest is registered in `HKLM\\SOFTWARE\\Khronos\\Vulkan\\Drivers` — a `REG_DWORD` 0 whose
+    name is its path, by a `shell: cmd` step (in bash Git's MSYS rewrites `/v`) — and two steps before the tests
+    make the next red name itself. Comments are not read: a key or a call quoted in one is not a check met."""
+    ci = r.read(CI)
+    if ci is None:
+        return
+    job = ci_jobs(ci).get("windows-picture")
+    if job is None:
+        r.err(CI, "no `windows-picture` job")
+        return
+    code = uncommented(job)
+    for var in DRIVER_VARIABLES:
+        if re.search(rf"\b{var}\s*[=:]", code):
+            r.err(CI, f"the windows-picture job sets `{var}`: the runner is an administrator and the loader "
+                      "ignores a driver named by a variable (found-defects 855) — the manifest goes in the registry")
+    steps = [uncommented(s) for s in ci_steps(job)]
+    tests = [i for i, s in enumerate(steps) if "cargo nextest run" in s]
+    if not tests:
+        r.err(CI, "the windows-picture job runs `cargo nextest run`: its probes are placed before the tests")
+    before = steps[:tests[0]] if tests else steps
+    key = VULKAN_DRIVERS_KEY
+    reg = [s for s in before if f'reg add "{key}"' in s]
+    if not reg:
+        r.err(CI, f"the windows-picture job registers lavapipe's manifest in `{key}` by a `reg add` before its "
+                  "tests (found-defects 855: the runner is an administrator, and the loader ignores a driver named "
+                  "by a variable)")
+    else:
+        s = reg[0]
+        if not (re.search(r"/t REG_DWORD\b", s) and re.search(r"/d 0\b", s)
+                and re.search(r'/v "%GITHUB_WORKSPACE%\\vk\\lvp_icd\.x86_64\.json"', s)):
+            r.err(CI, "the windows-picture job registers the manifest as a `REG_DWORD` 0 whose name is the path "
+                      "of `lvp_icd.x86_64.json`")
+        if not re.search(r"^\s*shell:\s*cmd\s*$", s, re.M):
+            r.err(CI, "the windows-picture job registers the manifest in a `shell: cmd` step (in bash Git's MSYS "
+                      "rewrites `/v`)")
+    if not any(re.search(r"VK_LOADER_DEBUG=error,warn\s+vk/vulkaninfo\.exe\s+--summary\b", s)
+               and re.search(r"grep\s+-q\s+llvmpipe\b", s) for s in before):
+        r.err(CI, "the windows-picture job runs `vulkaninfo.exe --summary` with `VK_LOADER_DEBUG=error,warn` before "
+                  "its tests and is red unless `llvmpipe` is listed")
+    if not any(re.search(r"::\s*LoadLibraryExW\s*\(\s*'vulkan-1\.dll'\s*,[^,\n]*,\s*0\s*\)", s)
+               and "Join-Path $env:GITHUB_WORKSPACE 'vk\\vulkan-1.dll'" in s and re.search(r"\$got\s+-ne\s+\$want\b", s)
+               for s in before):
+        r.err(CI, "the windows-picture job loads `vulkan-1.dll` by its bare name (`LoadLibraryExW(name, 0, 0)`) "
+                  "before its tests and is red unless it is the job's `vk\\vulkan-1.dll`")
 
 
 def check_readme(r):
@@ -882,6 +948,7 @@ def main():
     check_release(r)
     check_windows(r)
     check_ffmpeg_test(r)
+    check_windows_picture(r)
     check_readme(r)
     check_binary_name(r)
     check_mime(r)

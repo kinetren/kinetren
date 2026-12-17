@@ -75,9 +75,15 @@ Not verified before the owner's push: these steps' text is checked here by readi
 bash lines pass `bash -n`).
 
 **D6. The guard.** `check_windows_picture` in `src/scripts/dist-check.py`, in the family of t834, t860 and t866 (line
-patterns over the job's text): no `windows-picture` job; a driver named by one of the three variables; the
-registration missing, not a `REG_DWORD` 0, or not in a `shell: cmd` step; either probe step missing or standing
-after the tests. Its cases are t4645 (`src/apps/kt-cli/tests/dist_guard.rs`), red on the workflow of the first run.
+patterns over the job's text, comments not read): no `windows-picture` job; no step running the tests; a driver named
+by one of the three variables; the registration missing, after the tests, not a `REG_DWORD` 0 of
+`lvp_icd.x86_64.json`'s path, or not in a `shell: cmd` step; the `vulkaninfo` step missing, without
+`VK_LOADER_DEBUG=error,warn`, without the `llvmpipe` check, or after the tests; the `LoadLibraryExW('vulkan-1.dll', …, 0)`
+step missing, without its comparison with the job's loader, or after the tests. Why comments are not read: the first
+draft took `shell: cmd` and `LoadLibraryExW` as words, and two of its cases stayed green — a step's comment quotes
+the key it explains, and the loader step's messages name the call. Its cases are t4645
+(`src/apps/kt-cli/tests/dist_guard.rs`), twenty; on the guard's files of commit `0a17e0fc`, the first run's, the guard
+is red with four violations — the variable, the registration, the two probes.
 
 **D7. `continue-on-error` stays until the green.** Row 103. It goes in the commit after the first green run; the
 archive of this change waits for the same run.

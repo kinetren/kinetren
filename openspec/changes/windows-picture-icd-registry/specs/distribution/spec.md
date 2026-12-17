@@ -20,15 +20,16 @@ the next red name itself.
 - **WHEN** `dist-check.py --check` reads `ci.yml`
 - **THEN** the `windows-picture` job has a `shell: cmd` step that runs `reg add "HKLM\SOFTWARE\Khronos\Vulkan\Drivers"`
   with `/t REG_DWORD /d 0` and the name of `lvp_icd.x86_64.json`, and sets none of `VK_DRIVER_FILES`,
-  `VK_ICD_FILENAMES` and `VK_ADD_DRIVER_FILES`; a copy where the registration is missing, stands in a step of another
-  shell, or sets one of the three fails naming the job
+  `VK_ICD_FILENAMES` and `VK_ADD_DRIVER_FILES`; a copy where the registration is missing, stands after the tests,
+  is not a `REG_DWORD` 0 of that manifest's path, stands in a step of another shell, or sets one of the three fails
+  naming the job. What a comment says is not read: the key and the command are
 - **TEST** t4645 (`src/apps/kt-cli/tests/dist_guard.rs`)
 
 #### Scenario: The loader says what it found before the tests
 
 - **WHEN** `dist-check.py --check` reads `ci.yml`
 - **THEN** the `windows-picture` job has, before the step that runs its tests, a step that runs `vulkaninfo.exe
-  --summary` with `VK_LOADER_DEBUG=error,warn` and looks for `llvmpipe` in its output, and a step that loads
-  `vulkan-1.dll` by its bare name through `LoadLibraryExW`; a copy where either step is missing, or stands after the
-  tests, fails naming the job
+  --summary` with `VK_LOADER_DEBUG=error,warn` and looks for `llvmpipe` in its output, and a step that calls
+  `LoadLibraryExW('vulkan-1.dll', 0, 0)` and is red unless the module it loaded is the job's `vk\vulkan-1.dll`; a
+  copy where either step is missing, weakened, or stands after the tests fails naming the job
 - **TEST** t4645 (`src/apps/kt-cli/tests/dist_guard.rs`)
