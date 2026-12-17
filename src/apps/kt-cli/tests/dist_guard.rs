@@ -292,7 +292,7 @@ fn t866_guard_catches_ffmpeg9_drift() {
     let _ = std::fs::remove_dir_all(&dir);
 
     type Break = fn(&Path);
-    let cases: [(&str, Break, &str); 7] = [
+    let cases: [(&str, Break, &str); 9] = [
         (
             "stage",
             |d| edit(d, "src/packaging/Dockerfile", "FROM base-noble AS ffmpeg-test", "FROM base-noble AS ff-test"),
