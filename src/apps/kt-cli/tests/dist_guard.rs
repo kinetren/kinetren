@@ -292,7 +292,7 @@ fn t866_guard_catches_ffmpeg9_drift() {
     let _ = std::fs::remove_dir_all(&dir);
 
     type Break = fn(&Path);
-    let cases: [(&str, Break, &str); 9] = [
+    let cases: [(&str, Break, &str); 12] = [
         (
             "stage",
             |d| edit(d, "src/packaging/Dockerfile", "FROM base-noble AS ffmpeg-test", "FROM base-noble AS ff-test"),
@@ -314,6 +314,30 @@ fn t866_guard_catches_ffmpeg9_drift() {
                 )
             },
             "src/packaging/Dockerfile: no `FROM ubuntu:24.04@${UBUNTU_NOBLE_DIGEST} AS base-noble`",
+        ),
+        (
+            "noble-arg-after-first-from",
+            |d| {
+                let line = "ARG UBUNTU_NOBLE_DIGEST=sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18\n";
+                edit(d, "src/packaging/Dockerfile", line, "");
+                edit(
+                    d,
+                    "src/packaging/Dockerfile",
+                    "FROM ubuntu:22.04@${UBUNTU_DIGEST} AS base\n",
+                    "FROM ubuntu:22.04@${UBUNTU_DIGEST} AS base\nARG UBUNTU_NOBLE_DIGEST=sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18\n",
+                )
+            },
+            "src/packaging/Dockerfile: `ARG UBUNTU_NOBLE_DIGEST` must stand before the first FROM",
+        ),
+        (
+            "noble-digest-not-a-hash",
+            |d| edit(d, "src/packaging/Dockerfile", "ARG UBUNTU_NOBLE_DIGEST=sha256:b70dd3c4c", "ARG UBUNTU_NOBLE_DIGEST=sha256:latest"),
+            "src/packaging/Dockerfile: no `ARG UBUNTU_NOBLE_DIGEST=sha256:<64 hex digits>` for the base of `base-noble`",
+        ),
+        (
+            "toolchain-differs-between-bases",
+            |d| edit(d, "src/packaging/Dockerfile", "AS base-noble\nARG RUST_TOOLCHAIN=1.97.1", "AS base-noble\nARG RUST_TOOLCHAIN=1.97.2"),
+            "src/packaging/Dockerfile: ARG RUST_TOOLCHAIN differs between the bases",
         ),
         (
             "hash-check",
