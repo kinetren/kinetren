@@ -33,11 +33,13 @@ tell which it was. The owner saw the two jobs fall ("а вот picture - там 
 - Two steps before the tests make the next red name itself. `vulkaninfo.exe --summary` beside the job's loader, with
   `VK_LOADER_DEBUG=error,warn`: its output in the log, red unless a lavapipe device is listed. A PowerShell load of
   `vulkan-1.dll` by its bare name, the tests' way (`LoadLibraryExW(name, 0, 0)`), printing the module's path: red
-  unless it is the job's own. `vulkaninfo.log` goes with the test log.
+  unless it is the job's own. The step runs in the workflow's root, so `vulkaninfo.log` is written where the
+  upload step reads, and goes with the test log into the artifact.
 - A guard, so neither can come back: `src/scripts/dist-check.py` reads the job — the registration present, no driver
   named by `VK_DRIVER_FILES`, `VK_ICD_FILENAMES` or `VK_ADD_DRIVER_FILES` (the three the loader reads through the same
   door), the two steps before the tests, the FFmpeg step before the tests and its folder named to them by the two
-  variables — and its cases stand in `src/apps/kt-cli/tests/dist_guard.rs` (t4645, twenty-seven).
+  variables, the logs the steps write being the ones the upload step takes — and its cases stand in
+  `src/apps/kt-cli/tests/dist_guard.rs` (t4645, thirty-three).
 - Found-defects 855 is fixed by this change; its green run is owed — only the owner's push runs the CI. Row 103 stays
   open until that run: `continue-on-error` leaves the job in the commit after it.
 

@@ -67,7 +67,11 @@ image's list names no Vulkan loader, no Mesa, no GPU driver (actions/runner-imag
   (`VulkanRT-X64-1.4.335.0-Components/x64/vulkaninfo.exe`, beside `x64/vulkan-1.dll` — the archive's listing), beside
   the loader in `vk\`: it opens the loader with flags that ignore PATH, so the loader must be beside it. Run as
   `VK_LOADER_DEBUG=error,warn vk/vulkaninfo.exe --summary`, its output (CR stripped) in the log and in
-  `vulkaninfo.log`, uploaded with the test log. Red unless `llvmpipe` is in it (`deviceName = llvmpipe (LLVM …)`),
+  `vulkaninfo.log`, uploaded with the test log. The step has no working directory, so it runs in the workflow's root
+  and writes its log there — where `actions/upload-artifact` reads; a step of another working directory writes
+  `../x.log` one above the workspace. The first text wrote `../vulkaninfo.log`, and the artifact would have held the
+  test log alone (the review's A1); the tests' step, in `src`, writes `../nextest-picture.log`, which is the root.
+  Red unless `llvmpipe` is in it (`deviceName = llvmpipe (LLVM …)`),
   and red if vulkaninfo exits non-zero (`pipefail`). Of the first run it would have said what the loader said under
   wine with the variable set: "windows_read_data_files_in_registry: Registry lookup failed to get ICD manifest
   files. Possibly missing Vulkan driver?" and "vkCreateInstance: Found no drivers!". At `error,warn` the loader's
@@ -86,12 +90,14 @@ by one of the three variables; the registration missing, after the tests, not a 
 `lvp_icd.x86_64.json`'s path, or not in a `shell: cmd` step; the `vulkaninfo` step missing, without
 `VK_LOADER_DEBUG=error,warn`, without the `llvmpipe` check, or after the tests; the `LoadLibraryExW('vulkan-1.dll', …, 0)`
 step missing, without its comparison with the job's loader, or after the tests; the FFmpeg step missing or after the
-tests, unpacked into another folder than its version's, or its folder not named to the tests by the two variables —
-and `check_windows_pin` reads the job's copy of the pin (D8). Why comments are not read: the first draft took
-`shell: cmd` and `LoadLibraryExW` as words, and two of its cases stayed green — a step's comment quotes the key it
-explains, and the loader step's messages name the call. Its cases are t4645
-(`src/apps/kt-cli/tests/dist_guard.rs`), twenty-seven; on the guard's files of commit `0a17e0fc`, the first run's, the
-guard is red with six violations — the variable, the registration, the two probes, the FFmpeg step, its folder.
+tests, unpacked into another folder than its version's, or its folder not named to the tests by the two variables;
+a log a step writes that the upload step does not take, or takes and no step writes — each `tee` is read against
+its step's working directory, the root when it has none — and a `vulkaninfo` step that is there but writes no log;
+no upload step — and `check_windows_pin` reads the job's copy of the pin (D8). Why comments are not read: the first
+draft took `shell: cmd` and `LoadLibraryExW` as words, and two of its cases stayed green — a step's comment quotes
+the key it explains, and the loader step's messages name the call. Its cases are t4645
+(`src/apps/kt-cli/tests/dist_guard.rs`), thirty-three; on the guard's files of commit `0a17e0fc`, the first run's,
+the guard is red with six violations — the variable, the registration, the two probes, the FFmpeg step, its folder.
 
 **D7. `continue-on-error` stays until the green.** Row 103. It goes in the commit after the first green run; the
 archive of this change waits for the same run.
@@ -129,6 +135,12 @@ loader, and three tests that need the adapter with the loader through PATH only.
   reads this job's copy too (t4645's `ffmpeg-pin`, `ffmpeg-hash`).
 - [A DLL of the pinned build is not unpacked] → the step's last line lists what was, before the tests say
   `FFmpeg not found`.
+- [A step's log is written outside the workspace, or left out of the upload] → the guard is red: it reads each
+  step's `tee` against the step's working directory and the upload step's list (t4645's `log-outside-the-workspace`,
+  `log-not-uploaded`, `test-log-not-uploaded`, `log-of-another-folder`, `log-not-written`, `no-upload-step`).
+- [gyan.dev answers 503, as it did on the 17th (found-defects 856)] → this job stops at its FFmpeg step too, before
+  its tests, at a step whose name says what it was; `curl`'s words are in the log, and the job stays
+  `continue-on-error`.
 - [The two probes cost a moment of each run] → taken: they are what makes a red legible.
 
 ## Migration Plan

@@ -1916,6 +1916,7 @@ const WP_VULKANINFO: &str = "The loader's own words (lavapipe is listed)";
 const WP_LOADER: &str = "The loader the tests will load, by its bare name";
 const WP_TESTS: &str = "The picture tests on Vulkan";
 const WP_FFMPEG: &str = "The pinned FFmpeg build for Windows (gyan.dev 9.0.2, hash checked, as windows-test takes it)";
+const WP_UPLOAD: &str = "Upload the logs";
 /// A drift of the workflow, the edit that makes it and the words with which the guard names it.
 type Drift = (&'static str, fn(&Path), &'static str);
 
@@ -1992,9 +1993,10 @@ fn edit_after(dir: &Path, file: &str, anchor: &str, from: &str, to: &str) {
 /// — a driver named by a variable again, the registration gone, of another shape, in another shell
 /// or after the tests, either probe gone, weakened or after the tests, the FFmpeg step gone, after
 /// the tests, of another pin or another folder, its folder not named to the tests — and the job as
-/// its first run had it is red. A comment's words are not a check met: `registration-not-cmd`
-/// leaves `shell: cmd` quoted in the step's comment, `loader-by-another-call` leaves the name in
-/// the step's messages.
+/// its first run had it is red. The logs the steps write are the logs the upload step takes: a
+/// step with no working directory writes `../x.log` one above the workspace, where nothing reads
+/// it. A comment's words are not a check met: `registration-not-cmd` leaves `shell: cmd` quoted in
+/// the step's comment, `loader-by-another-call` leaves the name in the step's messages.
 #[test]
 fn t4645_guard_catches_the_windows_picture_drift() {
     if cfg!(windows) {
@@ -2017,7 +2019,13 @@ fn t4645_guard_catches_the_windows_picture_drift() {
         "          KT_FFMPEG_WIN_DIR: ${{ github.workspace }}\\src\\target\\ffmpeg-win\\9.0.2\n";
     const KINETREN_FFMPEG_DIR_LINE: &str =
         "          KINETREN_FFMPEG_DIR: ${{ github.workspace }}\\src\\target\\ffmpeg-win\\9.0.2\n";
-    let cases: [Drift; 27] = [
+    const WRITES_ITS_LOG: &str = "the windows-picture job's vulkaninfo step writes its log by `tee`";
+    const LOG_OUTSIDE: &str = "`../vulkaninfo.log` is written by a step and not taken by the upload step";
+    const LOG_NOT_TAKEN: &str = "`vulkaninfo.log` is written by a step and not taken by the upload step";
+    const TEST_LOG_NOT_TAKEN: &str =
+        "`nextest-picture.log` is written by a step and not taken by the upload step";
+    const LOG_OF_ANOTHER_FOLDER: &str = "`vk/vulkaninfo.log` is written by a step and not taken by the upload step";
+    let cases: [Drift; 33] = [
         (
             "job",
             |d| edit(d, CI, "\n  windows-picture:\n", "\n  win-picture:\n"),
@@ -2089,7 +2097,7 @@ fn t4645_guard_catches_the_windows_picture_drift() {
         ),
         (
             "no-llvmpipe-check",
-            |d| edit(d, CI, "grep -q llvmpipe ../vulkaninfo.log", "grep -q GPU ../vulkaninfo.log"),
+            |d| edit(d, CI, "grep -q llvmpipe vulkaninfo.log", "grep -q GPU vulkaninfo.log"),
             "the windows-picture job runs `vulkaninfo.exe --summary` with `VK_LOADER_DEBUG=error,warn` \
              before its tests and is red unless `llvmpipe` is listed",
         ),
@@ -2193,6 +2201,55 @@ fn t4645_guard_catches_the_windows_picture_drift() {
                 )
             },
             "the windows-picture job unpacks FFmpeg into `src/target/ffmpeg-win/<the pinned version>`",
+        ),
+        // The logs the steps write are the logs the upload takes: the step of `vulkaninfo` has no
+        // working directory, and `tee ../vulkaninfo.log` wrote one above the workspace
+        (
+            "log-outside-the-workspace",
+            |d| edit(d, CI, "| tee vulkaninfo.log\n", "| tee ../vulkaninfo.log\n"),
+            LOG_OUTSIDE,
+        ),
+        (
+            "log-not-uploaded",
+            |d| {
+                edit(
+                    d,
+                    CI,
+                    "            nextest-picture.log\n            vulkaninfo.log\n",
+                    "            nextest-picture.log\n",
+                )
+            },
+            LOG_NOT_TAKEN,
+        ),
+        (
+            "test-log-not-uploaded",
+            |d| {
+                edit(
+                    d,
+                    CI,
+                    "            nextest-picture.log\n            vulkaninfo.log\n",
+                    "            vulkaninfo.log\n",
+                )
+            },
+            TEST_LOG_NOT_TAKEN,
+        ),
+        (
+            "log-of-another-folder",
+            |d| {
+                let head = step_head(WP_VULKANINFO);
+                edit(d, CI, &head, &format!("{head}        working-directory: vk\n"))
+            },
+            LOG_OF_ANOTHER_FOLDER,
+        ),
+        (
+            "log-not-written",
+            |d| edit(d, CI, " | tr -d '\\r' | tee vulkaninfo.log\n", " | tr -d '\\r'\n"),
+            WRITES_ITS_LOG,
+        ),
+        (
+            "no-upload-step",
+            |d| remove_step(d, WP_UPLOAD),
+            "the windows-picture job uploads its logs: no `actions/upload-artifact` step",
         ),
     ];
     assert_each_is_caught("t4645", &cases);
