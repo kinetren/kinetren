@@ -91,3 +91,39 @@ Four advisories; A1 is a small defect of the workflow's words about its own log.
 - t4645's twenty-seven under nextest (27 of 27, fx-graph's number) and the guard's six violations on `0a17e0fc`'s
   files — the same six by my reading of the guard's branches: the variable, the registration, the two probes, the
   FFmpeg step, its folder.
+
+## Re-check: 452442b8e64d9a3ef1d3e30dc0d792d0605ca3f0 — the branch `icd-registry-advisories`, A1–A3 closed (on orch `85a8e532`) — 2026-12-20
+
+**merge-ok 452442b8e64d9a3ef1d3e30dc0d792d0605ca3f0.** One commit, eight files, +141/−28; nothing beyond it on the
+branch; a trial merge into orch `85a8e532` is clean.
+
+- **The merge of the change** (`b6ac3286`): the guard's three files and the change's directory are identical on orch
+  `85a8e532` and on the branch's tip `27b02b19` (`git diff` empty) — fx-graph's numbers stand for the merged tree.
+  Row 855 on orch says again "the loader itself was found" and "fixed by the change … both causes".
+- **A1 is closed as asked, and the class with it.** `.github/workflows/ci.yml:472-481`: `tee vulkaninfo.log` and
+  `grep -q llvmpipe vulkaninfo.log` (`:480-481`), the step's comment says why. The guard reads each step's `tee`
+  against the step's working directory — the workflow's root when it has none, where `upload-artifact` reads — and
+  against the upload step's list, both ways (`src/scripts/dist-check.py:472-477`, `:553-565`); a `vulkaninfo` step
+  that is there must write its log (`:566-569`); and it acts only when the step exists, so the first run's files give
+  the former six violations, not seven. t4645 has six cases more — a log outside the workspace, one not uploaded,
+  the test log not uploaded, one written from another folder, none written, no upload step
+  (`src/apps/kt-cli/tests/dist_guard.rs:2205-2252`), and the case `no-llvmpipe-check`'s string moved with the
+  workflow (`:2099-2100`). The delta's second scenario says the step writes its log where the upload reads it.
+- **A2 is closed:** the delta's first requirement ends at "the module is the job's own", and the first scenario at
+  "naming the job" (`specs/distribution/spec.md:12`, `:25`).
+- **A3 is closed:** the Risks name gyan.dev's 503 (`design.md:141-143`). Tasks 5.1–5.3 are ticked; row 855 counts
+  thirty-three cases.
+
+Verified by script, in an export of the tip (`/tmp/spec-r62-icdadv-vQ3M9B`): `dist-check.py --check` exit 0;
+`openspec validate --all --strict` 78 of 78; PyYAML — the `vulkaninfo` step has no working directory and writes
+`vulkaninfo.log`, the tests' step writes `../nextest-picture.log` from `src`, the upload takes both. On two drifts of
+my scratch copy the guard says what the cases expect: `tee ../vulkaninfo.log` → "`../vulkaninfo.log` is written by a
+step and not taken by the upload step" (and "…`vulkaninfo.log` is taken by the upload step and written by none"); the
+upload without `vulkaninfo.log` → "`vulkaninfo.log` is written by a step and not taken by the upload step".
+
+Not verified: the artifact's content on the runner — a run of the CI alone. One thing to know, not a finding: the
+guard reads a working directory as one word (`(\S+)`), so a step of this job given one by an expression with a space
+would be read wrong — red, and saying so, never green.
+
+What this sha leaves to the run: everything of the list above (the registry on the runner, PATH alone to the loader,
+lavapipe on the runner's Windows, the PowerShell step in work), then tasks 3.3 and 4.1–4.3.
