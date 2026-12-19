@@ -1910,6 +1910,294 @@ fn t3686_the_cis_configuration_differs_from_the_stage_only_by_named_reasons() {
     }
 }
 
+// The steps of the picture job by name (t4645 takes them out and moves them by these).
+const WP_REGISTRATION: &str = "Lavapipe's manifest where the loader looks for an administrator";
+const WP_VULKANINFO: &str = "The loader's own words (lavapipe is listed)";
+const WP_LOADER: &str = "The loader the tests will load, by its bare name";
+const WP_TESTS: &str = "The picture tests on Vulkan";
+const WP_FFMPEG: &str = "The pinned FFmpeg build for Windows (gyan.dev 9.0.2, hash checked, as windows-test takes it)";
+/// A drift of the workflow, the edit that makes it and the words with which the guard names it.
+type Drift = (&'static str, fn(&Path), &'static str);
+
+/// A step's first line, by its name.
+fn step_head(name: &str) -> String {
+    format!("      - name: {name}\n")
+}
+
+/// Where a step of the workflow starts and where the next one does: the blank line between two
+/// steps belongs to the first.
+fn step_span(ci: &str, name: &str) -> (usize, usize) {
+    const MARK: &str = "      - ";
+    let head = step_head(name);
+    let at = ci
+        .find(&head)
+        .unwrap_or_else(|| panic!("ci.yml has no step named {name:?}: update the case"));
+    let next = format!("\n{MARK}");
+    let end = ci[at + MARK.len()..]
+        .find(&next)
+        .map_or(ci.len(), |i| at + MARK.len() + i + 1);
+    (at, end)
+}
+
+/// The step `name` is taken out of the copy's workflow (t4645: the registration or a probe gone).
+fn remove_step(dir: &Path, name: &str) {
+    let p = dir.join(CI);
+    let ci = std::fs::read_to_string(&p).unwrap();
+    let (at, end) = step_span(&ci, name);
+    std::fs::write(&p, [&ci[..at], &ci[end..]].concat()).unwrap();
+}
+
+/// The step `name` stands after the step `after` in the copy's workflow (t4645: after the tests).
+fn step_after(dir: &Path, name: &str, after: &str) {
+    let p = dir.join(CI);
+    let ci = std::fs::read_to_string(&p).unwrap();
+    let (at, end) = step_span(&ci, name);
+    let block = ci[at..end].to_string();
+    let ci = [&ci[..at], &ci[end..]].concat();
+    let end = step_span(&ci, after).1;
+    std::fs::write(&p, [&ci[..end], &block, &ci[end..]].concat()).unwrap();
+}
+
+/// The first run's own line is back after the PATH line: a driver named by a variable
+/// (found-defects 855).
+fn driver_by_variable(dir: &Path, var: &str) {
+    let path_line = "          echo \"$(cygpath -w \"$PWD/vk\")\" >> \"$GITHUB_PATH\"\n";
+    let line = format!(
+        "          echo \"{var}=$(cygpath -w \"$PWD/vk/lvp_icd.x86_64.json\")\" >> \"$GITHUB_ENV\"\n"
+    );
+    edit(dir, CI, path_line, &format!("{path_line}{line}"));
+}
+
+/// The first `from` after `anchor` in the file is replaced: the picture job's copy of a line the
+/// `windows-test` job has too (t4645: FFmpeg's pin and the folder its tests are told).
+fn edit_after(dir: &Path, file: &str, anchor: &str, from: &str, to: &str) {
+    let p = dir.join(file);
+    let text = std::fs::read_to_string(&p).unwrap();
+    let head = text
+        .find(anchor)
+        .unwrap_or_else(|| panic!("{file} no longer contains {anchor:?}: update the case"));
+    let at = text[head..]
+        .find(from)
+        .unwrap_or_else(|| panic!("{file} has no {from:?} after {anchor:?}: update the case"));
+    let at = head + at;
+    std::fs::write(&p, [&text[..at], to, &text[at + from.len()..]].concat()).unwrap();
+}
+
+/// t4645 (windows-picture-icd-registry, distribution): the picture job of Windows names lavapipe
+/// to the loader where an administrator's process reads it, and takes FFmpeg for Windows as the
+/// `windows-test` job does. GitHub's runner runs the job with an administrator's token, and the
+/// loader of the pin gives such a process none of `VK_DRIVER_FILES`; and the job's filter takes
+/// `package(kt-media)`, whose tests need FFmpeg (found-defects 855: the job's first run was red by
+/// both — 155 tests on the adapter, 32 on `FFmpeg not found`). Each class of drift is red on a copy
+/// — a driver named by a variable again, the registration gone, of another shape, in another shell
+/// or after the tests, either probe gone, weakened or after the tests, the FFmpeg step gone, after
+/// the tests, of another pin or another folder, its folder not named to the tests — and the job as
+/// its first run had it is red. A comment's words are not a check met: `registration-not-cmd`
+/// leaves `shell: cmd` quoted in the step's comment, `loader-by-another-call` leaves the name in
+/// the step's messages.
+#[test]
+fn t4645_guard_catches_the_windows_picture_drift() {
+    if cfg!(windows) {
+        eprintln!("t4645 skipped on Windows: a repository guard run by python3; it runs in the Linux job");
+        return;
+    }
+    const REGISTERED: &str = "the windows-picture job registers lavapipe's manifest in \
+        `HKLM\\SOFTWARE\\Khronos\\Vulkan\\Drivers` by a `reg add` before its tests";
+    const WORDS: &str = "the windows-picture job runs `vulkaninfo.exe --summary` with \
+        `VK_LOADER_DEBUG=error,warn` before its tests";
+    const BARE_NAME: &str = "the windows-picture job loads `vulkan-1.dll` by its bare name \
+        (`LoadLibraryExW(name, 0, 0)`) before its tests";
+    const TAKES_FFMPEG: &str = "the windows-picture job takes FFmpeg for Windows as the `windows-test` job does, \
+        before its tests";
+    const NAMES_FFMPEG: &str = "the windows-picture job's tests name FFmpeg's folder by `KT_FFMPEG_WIN_DIR` and \
+        `KINETREN_FFMPEG_DIR`";
+    const FFMPEG_PIN: &str =
+        ".github/workflows/ci.yml (the windows-picture job): the Windows FFmpeg pin must be";
+    const FFMPEG_WIN_DIR_LINE: &str =
+        "          KT_FFMPEG_WIN_DIR: ${{ github.workspace }}\\src\\target\\ffmpeg-win\\9.0.2\n";
+    const KINETREN_FFMPEG_DIR_LINE: &str =
+        "          KINETREN_FFMPEG_DIR: ${{ github.workspace }}\\src\\target\\ffmpeg-win\\9.0.2\n";
+    let cases: [Drift; 27] = [
+        (
+            "job",
+            |d| edit(d, CI, "\n  windows-picture:\n", "\n  win-picture:\n"),
+            "no `windows-picture` job",
+        ),
+        (
+            "driver-by-variable",
+            |d| driver_by_variable(d, "VK_DRIVER_FILES"),
+            "the windows-picture job sets `VK_DRIVER_FILES`",
+        ),
+        (
+            "icd-by-variable",
+            |d| driver_by_variable(d, "VK_ICD_FILENAMES"),
+            "the windows-picture job sets `VK_ICD_FILENAMES`",
+        ),
+        (
+            "add-drivers-by-variable",
+            |d| driver_by_variable(d, "VK_ADD_DRIVER_FILES"),
+            "the windows-picture job sets `VK_ADD_DRIVER_FILES`",
+        ),
+        (
+            // the tests' own `env:` block is a door too
+            "driver-in-the-tests-env",
+            |d| {
+                edit(
+                    d,
+                    CI,
+                    "          WGPU_BACKEND: vulkan\n",
+                    "          WGPU_BACKEND: vulkan\n          VK_DRIVER_FILES: vk\\lvp_icd.x86_64.json\n",
+                )
+            },
+            "the windows-picture job sets `VK_DRIVER_FILES`",
+        ),
+        ("no-registration", |d| remove_step(d, WP_REGISTRATION), REGISTERED),
+        ("registration-after-the-tests", |d| step_after(d, WP_REGISTRATION, WP_TESTS), REGISTERED),
+        (
+            "registration-not-a-dword-zero",
+            |d| edit(d, CI, "/t REG_DWORD /d 0 /f", "/t REG_DWORD /d 1 /f"),
+            "the windows-picture job registers the manifest as a `REG_DWORD` 0 whose name is the path",
+        ),
+        (
+            "registration-names-another-manifest",
+            |d| {
+                edit(
+                    d,
+                    CI,
+                    r#"\vk\lvp_icd.x86_64.json" /t REG_DWORD"#,
+                    r#"\vk\other.json" /t REG_DWORD"#,
+                )
+            },
+            "the windows-picture job registers the manifest as a `REG_DWORD` 0 whose name is the path",
+        ),
+        (
+            // `shell: cmd` stays quoted in the step's comment: the guard reads the key, not the words
+            "registration-not-cmd",
+            |d| edit(d, CI, "        shell: cmd\n        run: reg add", "        run: reg add"),
+            "the windows-picture job registers the manifest in a `shell: cmd` step",
+        ),
+        ("no-vulkaninfo", |d| remove_step(d, WP_VULKANINFO), WORDS),
+        (
+            "no-vulkaninfo-debug",
+            |d| edit(
+                d,
+                CI,
+                "VK_LOADER_DEBUG=error,warn vk/vulkaninfo.exe --summary",
+                "vk/vulkaninfo.exe --summary",
+            ),
+            WORDS,
+        ),
+        (
+            "no-llvmpipe-check",
+            |d| edit(d, CI, "grep -q llvmpipe ../vulkaninfo.log", "grep -q GPU ../vulkaninfo.log"),
+            "the windows-picture job runs `vulkaninfo.exe --summary` with `VK_LOADER_DEBUG=error,warn` \
+             before its tests and is red unless `llvmpipe` is listed",
+        ),
+        ("vulkaninfo-after-the-tests", |d| step_after(d, WP_VULKANINFO, WP_TESTS), WORDS),
+        ("no-bare-name", |d| remove_step(d, WP_LOADER), BARE_NAME),
+        (
+            // the name stays in the step's messages: the guard reads the call
+            "loader-by-another-call",
+            |d| {
+                edit(
+                    d,
+                    CI,
+                    "public static extern IntPtr LoadLibraryExW(",
+                    "public static extern IntPtr LoadLibraryW(",
+                );
+                edit(d, CI, "$k::LoadLibraryExW('vulkan-1.dll'", "$k::LoadLibraryW('vulkan-1.dll'")
+            },
+            BARE_NAME,
+        ),
+        (
+            "any-loader-passes",
+            |d| edit(d, CI, "if ($got -ne $want) {", "if ($false) {"),
+            "the windows-picture job loads `vulkan-1.dll` by its bare name (`LoadLibraryExW(name, 0, 0)`) \
+             before its tests and is red unless it is the job's `vk\\vulkan-1.dll`",
+        ),
+        ("loader-after-the-tests", |d| step_after(d, WP_LOADER, WP_TESTS), BARE_NAME),
+        (
+            "no-tests-step",
+            |d| {
+                edit(
+                    d,
+                    CI,
+                    "cargo nextest run --archive-file target/windows-tests.tar.zst --workspace-remap /d/kt/src \\\n            --no-fail-fast -E 'package(kt-gpu)",
+                    "cargo nextest list --archive-file target/windows-tests.tar.zst --workspace-remap /d/kt/src \\\n            --no-fail-fast -E 'package(kt-gpu)",
+                )
+            },
+            "the windows-picture job runs `cargo nextest run`",
+        ),
+        (
+            // the job as its first run had it: the variable, no registration, no probes, no FFmpeg
+            "first-run",
+            |d| {
+                driver_by_variable(d, "VK_DRIVER_FILES");
+                remove_step(d, WP_REGISTRATION);
+                remove_step(d, WP_VULKANINFO);
+                remove_step(d, WP_LOADER);
+                remove_step(d, WP_FFMPEG);
+                edit_after(d, CI, &step_head(WP_TESTS), FFMPEG_WIN_DIR_LINE, "");
+                edit_after(d, CI, &step_head(WP_TESTS), KINETREN_FFMPEG_DIR_LINE, "");
+            },
+            "the windows-picture job sets `VK_DRIVER_FILES`",
+        ),
+        // FFmpeg for Windows, as the `windows-test` job takes it: the second cause of the first run
+        ("no-ffmpeg", |d| remove_step(d, WP_FFMPEG), TAKES_FFMPEG),
+        ("ffmpeg-after-the-tests", |d| step_after(d, WP_FFMPEG, WP_TESTS), TAKES_FFMPEG),
+        (
+            "no-win-dir",
+            |d| edit_after(d, CI, &step_head(WP_TESTS), FFMPEG_WIN_DIR_LINE, ""),
+            NAMES_FFMPEG,
+        ),
+        (
+            "no-ffmpeg-dir",
+            |d| edit_after(d, CI, &step_head(WP_TESTS), KINETREN_FFMPEG_DIR_LINE, ""),
+            NAMES_FFMPEG,
+        ),
+        (
+            "ffmpeg-pin",
+            |d| {
+                edit_after(
+                    d,
+                    CI,
+                    &step_head(WP_FFMPEG),
+                    "packages/ffmpeg-9.0.2-full_build",
+                    "packages/ffmpeg-9.0.1-full_build",
+                )
+            },
+            FFMPEG_PIN,
+        ),
+        (
+            "ffmpeg-hash",
+            |d| {
+                edit_after(
+                    d,
+                    CI,
+                    &step_head(WP_FFMPEG),
+                    "echo \"4d2060a8b34a940a",
+                    "echo \"5d2060a8b34a940a",
+                )
+            },
+            FFMPEG_PIN,
+        ),
+        (
+            "ffmpeg-another-folder",
+            |d| {
+                edit_after(
+                    d,
+                    CI,
+                    &step_head(WP_FFMPEG),
+                    "-osrc/target/ffmpeg-win/9.0.2 ffmpeg.7z",
+                    "-osrc/target/ffmpeg-win/other ffmpeg.7z",
+                )
+            },
+            "the windows-picture job unpacks FFmpeg into `src/target/ffmpeg-win/<the pinned version>`",
+        ),
+    ];
+    assert_each_is_caught("t4645", &cases);
+}
+
 /// The symbolic links under `dir`, a link not followed: it is an end of the walk.
 fn links_under(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };

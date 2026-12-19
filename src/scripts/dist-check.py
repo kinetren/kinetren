@@ -14,7 +14,11 @@ import check and no DLL in the zip, the release attaching the zip, and the CI jo
 that runs the cross-built archive on windows-latest without compiling there. FFmpeg 9
 on Linux (change ffmpeg-9): the test-only `ffmpeg-test` stage with its pinned source
 tarball (the same pin as the vendored headers), `make ffmpeg-test` and the `ffmpeg9`
-CI job with the expected major, and no release taking from that stage. The caches (change
+CI job with the expected major, and no release taking from that stage. The Windows picture job (change
+windows-picture-icd-registry, found-defects 855): the runner is an administrator and the Vulkan loader ignores a
+driver named by a variable, so the job registers lavapipe's manifest in the registry and, before its tests, makes
+the loader say what it found; its first run fetched no FFmpeg for Windows either, so the job takes the pinned
+build as the `windows-test` job does and names its folder to its tests. The caches (change
 ci-speedup): every job that compiles restores one before it compiles, only the default branch
 writes one, a key names what decides the content, and the test-order profile names real tests.
 
@@ -37,6 +41,8 @@ DOCKERFILE = "src/packaging/Dockerfile"
 RELEASE_BUILD = "src/scripts/release-build.sh"
 MAKEFILE = "Makefile"
 CI = ".github/workflows/ci.yml"
+# the picture job's copy of the Windows FFmpeg pin (found-defects 855), named apart in the guard's words
+PICTURE_PIN = f"{CI} (the windows-picture job)"
 RELEASE = ".github/workflows/release.yml"
 README = "README.md"
 APP_MANIFEST = "src/apps/kt-app/Cargo.toml"
@@ -369,11 +375,18 @@ def check_windows(r):
 def check_windows_pin(r, ci_job):
     """One Windows FFmpeg pin (ffmpeg-9, t860): the version and SHA-256 of the program's
     Download button (`ffmpeg_setup.rs`, the folder name in kt-dirs), of the tests' fetch script
-    and of the windows-latest job are one — the tests must load the build people download."""
+    and of the windows-latest jobs are one — the tests must load the build people download. The
+    picture job's copy is read when it names FFmpeg at all; that it names it is
+    `check_windows_picture`'s word (found-defects 855, its second cause)."""
     pins = {}
     v = re.search(r"ffmpeg-(\d+\.\d+(?:\.\d+)?)-full_build-shared\.7z", ci_job)
     h = re.search(r'echo "([0-9a-f]{64})  ffmpeg\.7z"', ci_job)
     pins[CI] = (v.group(1) if v else None, h.group(1) if h else None)
+    picture = ci_jobs(r.read(CI) or "").get("windows-picture", "")
+    v = re.search(r"ffmpeg-(\d+\.\d+(?:\.\d+)?)-full_build-shared\.7z", picture)
+    if v:
+        h = re.search(r'echo "([0-9a-f]{64})  ffmpeg\.7z"', picture)
+        pins[PICTURE_PIN] = (v.group(1), h.group(1) if h else None)
     fetch = r.read(FETCH_WIN)
     if fetch is not None:
         v = re.search(r"^VERSION=(\S+)\s*$", fetch, re.M)
@@ -440,6 +453,94 @@ def check_ffmpeg_test(r):
     rb = r.read(RELEASE_BUILD)
     if rb is not None and "ffmpeg-test" in rb:
         r.err(RELEASE_BUILD, "takes from the ffmpeg-test stage: its FFmpeg is for tests, never shipped")
+
+
+# the three variables the Vulkan loader reads through `loader_secure_getenv`, which gives a process of high
+# integrity nothing (Vulkan-Loader v1.4.335, `loader/loader_environment.c`)
+DRIVER_VARIABLES = ("VK_DRIVER_FILES", "VK_ICD_FILENAMES", "VK_ADD_DRIVER_FILES")
+VULKAN_DRIVERS_KEY = "HKLM\\SOFTWARE\\Khronos\\Vulkan\\Drivers"
+# the two variables with which the Windows jobs' tests are told FFmpeg's folder (kt-ffmpeg's search)
+FFMPEG_VARIABLES = ("KT_FFMPEG_WIN_DIR", "KINETREN_FFMPEG_DIR")
+
+
+def uncommented(text):
+    """The lines that are not comments: what the workflow does, not what it says about it. A comment may
+    quote the key or the call it explains (`shell: cmd`, `LoadLibraryExW`), and that quote is not a check met."""
+    return "\n".join(line for line in text.split("\n") if not line.lstrip().startswith("#"))
+
+
+def check_windows_picture(r):
+    """The picture job of Windows names lavapipe to the loader where an administrator's process reads it
+    (change windows-picture-icd-registry, found-defects 855, t4645). GitHub's runner runs the job with an
+    administrator's token, and the loader of the pin (VulkanRT 1.4.335.0) gives a process of high integrity none
+    of `VK_DRIVER_FILES`, `VK_ICD_FILENAMES` or `VK_ADD_DRIVER_FILES`: the job's first run on the real runner found
+    no driver. The manifest is registered in `HKLM\\SOFTWARE\\Khronos\\Vulkan\\Drivers` — a `REG_DWORD` 0 whose
+    name is its path, by a `shell: cmd` step (in bash Git's MSYS rewrites `/v`) — and two steps before the tests
+    make the next red name itself. The job also takes FFmpeg for Windows as the `windows-test` job does — its first
+    run fetched none, and 32 of its tests said `FFmpeg not found` — and names the folder to its tests by the same
+    two variables. Comments are not read: a key or a call quoted in one is not a check met."""
+    ci = r.read(CI)
+    if ci is None:
+        return
+    job = ci_jobs(ci).get("windows-picture")
+    if job is None:
+        r.err(CI, "no `windows-picture` job")
+        return
+    code = uncommented(job)
+    for var in DRIVER_VARIABLES:
+        if re.search(rf"\b{var}\s*[=:]", code):
+            r.err(CI, f"the windows-picture job sets `{var}`: the runner is an administrator and the loader "
+                      "ignores a driver named by a variable (found-defects 855) — the manifest goes in the registry")
+    steps = [uncommented(s) for s in ci_steps(job)]
+    tests = [i for i, s in enumerate(steps) if "cargo nextest run" in s]
+    if not tests:
+        r.err(CI, "the windows-picture job runs `cargo nextest run`: its probes are placed before the tests")
+    before = steps[:tests[0]] if tests else steps
+    key = VULKAN_DRIVERS_KEY
+    reg = [s for s in before if f'reg add "{key}"' in s]
+    if not reg:
+        r.err(CI, f"the windows-picture job registers lavapipe's manifest in `{key}` by a `reg add` before its "
+                  "tests (found-defects 855: the runner is an administrator, and the loader ignores a driver named "
+                  "by a variable)")
+    else:
+        s = reg[0]
+        if not (re.search(r"/t REG_DWORD\b", s) and re.search(r"/d 0\b", s)
+                and re.search(r'/v "%GITHUB_WORKSPACE%\\vk\\lvp_icd\.x86_64\.json"', s)):
+            r.err(CI, "the windows-picture job registers the manifest as a `REG_DWORD` 0 whose name is the path "
+                      "of `lvp_icd.x86_64.json`")
+        if not re.search(r"^\s*shell:\s*cmd\s*$", s, re.M):
+            r.err(CI, "the windows-picture job registers the manifest in a `shell: cmd` step (in bash Git's MSYS "
+                      "rewrites `/v`)")
+    # FFmpeg for Windows, as the `windows-test` job takes it: the job's filter takes `package(kt-media)`, whose
+    # tests need it (found-defects 855, the second cause: 32 tests of its first run said `FFmpeg not found`)
+    ffmpeg = [s for s in before if "full_build-shared.7z" in s and "7z e" in s]
+    version = None
+    if not ffmpeg:
+        r.err(CI, "the windows-picture job takes FFmpeg for Windows as the `windows-test` job does, before its tests "
+                  "(the pinned build, hash checked, unpacked): its filter takes `package(kt-media)`, whose tests "
+                  "said `FFmpeg not found` (found-defects 855)")
+    else:
+        m = re.search(r"ffmpeg-(\d+\.\d+(?:\.\d+)?)-full_build-shared\.7z", ffmpeg[0])
+        version = m.group(1) if m else None
+        if version is None or f"-osrc/target/ffmpeg-win/{version}" not in ffmpeg[0]:
+            r.err(CI, "the windows-picture job unpacks FFmpeg into `src/target/ffmpeg-win/<the pinned version>`")
+    if tests:
+        folder = re.escape(version or "")
+        named = [re.search(rf"^\s*{var}:\s*.*ffmpeg-win\\{folder}\s*$", steps[tests[0]], re.M)
+                 for var in FFMPEG_VARIABLES]
+        if version is None or not all(named):
+            r.err(CI, "the windows-picture job's tests name FFmpeg's folder by `KT_FFMPEG_WIN_DIR` and "
+                      "`KINETREN_FFMPEG_DIR`, the folder the job unpacked (as the `windows-test` job's tests do; "
+                      "found-defects 855)")
+    if not any(re.search(r"VK_LOADER_DEBUG=error,warn\s+vk/vulkaninfo\.exe\s+--summary\b", s)
+               and re.search(r"grep\s+-q\s+llvmpipe\b", s) for s in before):
+        r.err(CI, "the windows-picture job runs `vulkaninfo.exe --summary` with `VK_LOADER_DEBUG=error,warn` before "
+                  "its tests and is red unless `llvmpipe` is listed")
+    if not any(re.search(r"::\s*LoadLibraryExW\s*\(\s*'vulkan-1\.dll'\s*,[^,\n]*,\s*0\s*\)", s)
+               and "Join-Path $env:GITHUB_WORKSPACE 'vk\\vulkan-1.dll'" in s and re.search(r"\$got\s+-ne\s+\$want\b", s)
+               for s in before):
+        r.err(CI, "the windows-picture job loads `vulkan-1.dll` by its bare name (`LoadLibraryExW(name, 0, 0)`) "
+                  "before its tests and is red unless it is the job's `vk\\vulkan-1.dll`")
 
 
 def check_readme(r):
@@ -882,6 +983,7 @@ def main():
     check_release(r)
     check_windows(r)
     check_ffmpeg_test(r)
+    check_windows_picture(r)
     check_readme(r)
     check_binary_name(r)
     check_mime(r)
