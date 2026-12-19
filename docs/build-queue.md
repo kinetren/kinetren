@@ -65,6 +65,41 @@ fix, for a change after the stage — not held for the stage). The fix is merged
 began at 10:43 on `3e5c8f48` (`finish-s28-final3.log`, about 50 minutes). If it is green: the owner-checks rows (C28,
 C29, C30), the registry's M2, the orchestrator's paragraph, a last reading, then master and the release builds.
 
+**An update of 2026-12-17 (11:55). Stage 28 is in master.** The third finish run (`3e5c8f48`, 10:43–11:30) was green
+everywhere: the workshop 2831 of 2831, the live 149 of 149, the FFmpeg 9 job 1013 of 1013 in 247 s (the pair in its
+first lines), the Windows job under wine 2815 of 2815. master is `0a17e0fc` — the merge of orch `58ab4a6f`; the
+packages `kinetren-26.12.17-0a17e0fc` for Linux and Windows are in `src/target/dist-out/`, their checksums read equal;
+the pushing is the owner's. What stays open: found-defects 1187 (the program's defect on the stack of Ubuntu 22.04,
+without a witness in the CI), 1188's picture after a lost device (C29), the README's promise (C30 — the owner's word).
+The order from here, by the orchestrator: fx-graph — `t4507-device-notice`, `testkit-export-engines`, `dot-memo-popups`
+phase 2; features-slow — `follow-ups-s28`, then wand-follow 2.4's code; mosh-sharp's `archive-16` waits for its merge.
+The next rewrite of this queue follows that merge.
+
+**The same day (11:55). `archive-16` read ahead of its merge** (`703f9feb`, mosh-sharp's; `docs/reviews/archive-16.md`):
+merge-ok — a trial merge with orch's tip is clean, the sixteen archived deltas are word for word the merged main
+specs' (58 requirements: 56 equal, 2 removed as intended), no task unticked, validate 75 of 75 in the merged export.
+
+**An update of 2026-12-17 (23:20). The first CI run of master, and the two branches after the stage, read** (orch
+`7959160f`; `docs/reviews/ci-first-run-855.md`, `follow-ups-s28.md`, the re-checks of `rest-wake-t4507.md` and
+`wand-follow-s4-3.2-design.md`).
+- **The first CI run of that master (135374988666): `windows-picture` was red by TWO causes.** 155 of its 187 reds are the
+  adapter's — found-defects 855, the loader that ignores `VK_DRIVER_FILES` for an administrator's process; 32 are
+  `kt-media::ffmpeg_conformance`'s, which found no FFmpeg on a runner whose job fetches none
+  (`.github/workflows/ci.yml:410-468`, beside `windows-test`'s step at `:376-384`). **The change
+  `windows-picture-icd-registry` must bring the pinned FFmpeg to the job too**, and its guard read it — with the registry
+  alone the owner's push is red by 32 — and at the branch's tip of 23:30 (`8da971d9`, the apply phase) the job still has
+  no FFmpeg step. The documents that say "every one" and "one cause" (rows 855 and 103, the registry's
+  M1, `orchestrator.md`, the user-feedback entry) are NOT merge-ok until the second cause is in them.
+- fx-graph's `t4507-device-notice` (`40537373`): merge-ok — the wait ends on the device's own notice; row 1204's A2 closed.
+- features-slow's `follow-ups-s28` (`23c44268`): merge-ok — the guard of 852 (t4800, t4801), `ffmpeg-download-keep-first`
+  (1047, 1250; t4802, t4803), `forgotten-cache-folder` (1049, 1251; t4804–t4806); no number collision with orch — the
+  conflict in `docs/found-defects.md` is orch's rows 855 and 856 beside the branch's 1048, keep both; three advisories.
+  wand-follow 2.4's design re-worked in it (`90b4964a`): merge-ok — F1 closed by the fifth scenario and t4636, A1–A6
+  taken; builds are allowed for 2.4's code.
+- The order stands: these two branches merge, then `archive-16`, then fx-graph's `windows-picture-icd-registry` (with
+  the FFmpeg step — its sha comes to review), `testkit-export-engines`, `dot-memo-popups` phase 2; features-slow's
+  wand-follow 2.4 code. The next rewrite of this queue follows archive-16's merge.
+
 **The sections of the old file.** Kept under their names, their text as it stood: "Areas", "Findings while ordering",
 "Defects of kt-app…", "Claims of his…", "Tests of spec-features", "Tests of spec-engine" (each with a dated line
 saying what was added). "The cache changes as one order" is kept with a dated update. Renamed, their matter carried

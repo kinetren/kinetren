@@ -114,19 +114,42 @@ Why: a single tolerance methodology is the only thing that tells "the GPU broke"
 - **TEST** t632 (`src/libs/kt-gpu/tests/gpu_render.rs`), t631b (`src/libs/kt-engine/tests/nest_render.rs`)
 
 ### Requirement: Determinism — byte-for-byte on one device
-Video SHALL be byte-for-byte identical between runs on one device: no atomics, a fixed order of
-passes, zeroing load ops, a shader ping-pong composite of two accumulators, no samplers (bilinear
-done by hand). Between machines and drivers it SHALL stay within the tolerances of the stored
-frames. A committed byte hash of video (GOLDEN_VIDEO, GOLDEN_TITLE_VIDEO) SHALL hold on a software
-adapter only (`hash_holds`); a card is held to the stored frames. Audio is byte for byte always
-(capability `audio-render`). Wall-clock time in offline paths MUST NOT be read.
-Why: exact values compare only on one device, and across devices only by tolerance; any ordering
-variable (atomics, fixed-function blending, a driver's sub-texel grid) breaks both.
+Determinism SHALL hold at three levels:
+
+1. **Exact everywhere: inputs and decisions.**
+   - The model, the file's text, undo, and every key and hash computed from inputs.
+   - Every count, and every structural decision: which frames and samples, in what order, which events, which program.
+   - Integer kernels and formulas, and noise seeds.
+2. **Repeatable.** Video and audio SHALL be byte-for-byte identical between runs of one build on one machine and device.
+   This means:
+   - no atomics in reductions;
+   - a fixed order of passes and sums;
+   - zeroing load ops;
+   - a shader ping-pong composite of two accumulators.
+
+   The order SHALL be fixed, and a change MAY choose a new one.
+3. **Within tolerance.** Across machines, devices, drivers, operating systems, processors and builds, results SHALL stay
+   within the tolerance classes of the stored references:
+   - `FrameTol` for video;
+   - `AudioTol` for audio (capability `audio-render`).
+
+A golden reference of a result SHALL be a stored frame or stream compared through its class, never a hash of the result.
+Wall-clock time in offline paths MUST NOT be read.
+
+Why: the owner, 2026-11-30 (Q87): "отменяем строгость правила "байт в байт" … его надо ослабить". Inputs and decisions are
+exact for free. Run-to-run equality is cheap and keeps the kept stores invisible, the trials comparable and the tests
+reproducible. Last bits across machines and builds cost frozen math, SIMD twins and per-platform goldens, and nobody sees or
+hears them.
 
 #### Scenario: Two engines on one adapter and a "dirty" pool
 - **WHEN** two independent GPU engines execute one plan, and the texture pool of the first is dirtied by other plans (a geometry series, a K×-barrier)
 - **THEN** the frames are byte-for-byte equal; recomputation with a dirty pool and a plan-cache hit give the same bytes
 - **TEST** t183 (`src/libs/kt-gpu/tests/parity.rs`), t187b (`src/libs/kt-gpu/tests/pan3d.rs`), t184b — GPU export is deterministic on the device (`src/libs/kt-gpu/tests/gpu_render.rs`)
+
+#### Scenario: The export reference is stored, not hashed
+- **WHEN** the reference project's raw streams are rendered on any shipped platform
+- **THEN** the video frames are within `FrameTol` of the stored frames and the audio within `AudioTol` of the stored stream, with one reference for every platform; two runs on one machine give the same bytes
+- **TEST** t11 (`src/libs/kt-engine/tests/golden_export.rs`), t4182 (`src/libs/kt-engine/tests/golden_export.rs`)
 
 ### Requirement: The chain plan is built in one place; geometry series in one pass
 All decisions about the video effect chain (segmentation into runs and barriers, legacy/fused,
@@ -2247,3 +2270,22 @@ Why: found-defects 839 — three seconds without a decoded frame, three times, l
 - **WHEN** a heavy moment's source is held behind a gate for longer than any former limit and then released, and another moment's source answers with an error
 - **THEN** the first moment is written to disk with no abandon record and the waiting made no more than a pass per insertion and four a second; the second is asked twice and left, with its record
 - **TEST** t4144 (`src/libs/kt-engine/tests/render_cache.rs`)
+
+### Requirement: A decode step no slot consumes comes back to the canvas
+A layer read at a decode step SHALL reach the composite at the canvas's size at every moment, also at one
+whose resolved chain has no placement that consumes the step: a zoom curve at 1, slots that are all identity.
+The slots in front of a stream stage SHALL ask no decode step of its layer.
+
+Why: found-defects 843 — such a layer was never drawn: the preview stood at Loading, an export could not
+write the frame, a debug build panicked.
+
+#### Scenario: A zoom animation stands at 1
+- **PATH** A 4K event, the preview at 1/4 → Geometry › Zoom with keys 1, 1 and 4 → the playhead before the second key → the picture is there → play: the zoom begins with no jump
+- **WHEN** a curve of a slot, of the Geometry node, under a mask, a level or a track's level stands at 1
+- **THEN** the frame is complete at every moment
+- **TEST** t3262 (`src/libs/kt-engine/tests/decode_scale.rs`)
+
+#### Scenario: A Datamosh behind a zoom
+- **WHEN** a zooming Geometry stands in front of a stream stage, or after it
+- **THEN** the frame is complete
+- **TEST** t3263 (`src/libs/kt-engine/tests/stream_stage.rs`)

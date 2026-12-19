@@ -331,6 +331,9 @@ fn t4507_the_readout_costs_nothing_at_rest() {
     let mut h = scene();
     let deadline = kt_time::test_deadline();
     let notices = h.state().notices.len();
+    // the device's own notice: `warn`'s, whose text begins with the catalog's words of AUDIO_DEVICE — what follows them is
+    // the device's error; a notice of another kind in these steps ends nothing (the review's A2 of found-defects 1204)
+    let device_words = tr(k::msg::AUDIO_DEVICE).split("{0}").next().unwrap_or_default().to_string();
     h.state_mut().player.play();
     for _ in 0..10 {
         h.step();
@@ -342,7 +345,9 @@ fn t4507_the_readout_costs_nothing_at_rest() {
     // device; bounded by the deadline, never by a count of steps (t1671).
     until(&mut h, "the Play's device never answered", |app: &KtApp| {
         app.audio.as_ref().is_some_and(|a| a.ctl().open.load(std::sync::atomic::Ordering::Acquire))
-            || app.notices.len() > notices
+            || app.notices.iter().skip(notices).any(|n| {
+                n.severity == crate::app::Severity::Warn && n.text.starts_with(&device_words)
+            })
     });
     // what a play of the program measured (the harness's play measures nothing here, with a sound device or without:
     // t4500 holds the engine's path)

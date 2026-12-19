@@ -95,7 +95,7 @@ set.
 ### Requirement: Family crates are leaves; the core never depends on a plugin
 The built-in plugins SHALL live in family crates under `src/plugins/`, each depending only on
 the plugin API crate (and, where declared, on a low crate from a closed list, e.g. the text
-crate for the title). The plugin API crate SHALL depend only on the time crate, serde and libm (the frozen math, t1066). The
+crate for the title). The plugin API crate SHALL depend only on the time crate and serde (its `math` forwards to std, determinism-relaxed). The
 core crates (model, fx, engine, gpu, media, cache, otio) MUST NOT depend on a family crate or on
 the built-in assembler; the assembler SHALL be depended on only by the two programs and by test
 targets, and the registry SHALL be handed to the core at run time. Editing the source of one
@@ -106,7 +106,7 @@ convenient `use`.
 
 #### Scenario: The crate graph keeps plugins at the leaves
 - **WHEN** the workspace manifests are read (normal, build and dev dependencies separately)
-- **THEN** the plugin API crate's normal dependencies are exactly the time crate, libm and serde; no
+- **THEN** the plugin API crate's normal dependencies are exactly the time crate and serde (libm only a dev-dependency, t4181's yardstick); no
   core crate has a normal or build dependency on a family crate or the assembler; every family
   crate depends on the API crate and only on crates from the declared closed list; the assembler
   appears as a normal dependency only of kt-app and kt-cli
@@ -276,11 +276,10 @@ of `AUDIO_BURST_FRAMES` frames from the event's values and the GLOBAL sample num
 frame; a synthesizing kind has no picture. The registry SHALL refuse, by id, a kind that declares
 both a synthesizer and a tone. The sine and the dBFS-to-amplitude conversion SHALL live once, in
 `kt_plugin_api::generator` (`sine`, `db_amp`), called by the host's tone and by every kernel that
-plays a sine, through the frozen math (`kt_plugin_api::math`). The built-in set SHALL include the
+plays a sine, through `kt_plugin_api::math`. The built-in set SHALL include the
 `generators-audio` family after `generators-test`.
 Why: a level and an on/off cannot express a frequency, a noise colour or a sweep; two sine texts
-would drift in phase and in bytes (the rule of R.53), and a platform `sin` would differ across
-machines (t1066).
+would drift in phase and in bytes (the rule of R.53).
 
 #### Scenario: Two answers to "what does it sound like" are refused
 - **WHEN** a generator kind declaring both a synthesizer and a tone is registered; then a kind with a synthesizer only
@@ -498,33 +497,27 @@ Why: FXC refuses what naga and Vulkan pass, and no other job reaches it.
 - **TEST** t1652 (`src/libs/kt-gpu/tests/compute_host.rs`)
 
 ### Requirement: An audio kernel's block runs at the CPU's level, with the same bytes
-An audio plugin state's `process` SHALL run its per-block body through `kt_plugin_api::fast!`: compiled
-a second time with AVX2 enabled and taken where the CPU reports AVX2, the baseline x86-64 build
-otherwise (and on every other architecture as built). The two SHALL give the same bytes: no FMA in the
-feature set, no reordered float sums, the rounding functions exact by IEEE 754. `KT_SIMD=0` forces the
-baseline path for the process; `cpu::with_baseline` does so for one thread (the reference of t1981). A
-per-sample helper the body calls is `#[inline]`, or it keeps the baseline code.
-Why: SSE2 has no instruction for `floor`/`ceil`/`round`/`trunc`: on the shipped build each one on a
-per-sample path was a call into the C library through the PLT — ten of the 21 audio kernels, fifteen
-call sites in VHS Tape's sound — and the loops around them could not use wider registers.
+An audio plugin state's `process` SHALL run its per-block body through `kt_plugin_api::fast!`. The body is compiled a second
+time with AVX2 enabled and taken where the CPU reports AVX2. Otherwise the baseline x86-64 build runs, and on every other
+architecture the body runs as built.
+
+The two paths:
+
+- SHALL each be repeatable on their machine;
+- SHALL stay within the kind's `AudioTol` class of each other;
+- MAY use FMA and a new order of sums.
+
+`KT_SIMD=0` forces the baseline path for the process; `cpu::with_baseline` does so for one thread. A per-sample helper the
+body calls is `#[inline]`, or it keeps the baseline code.
+
+Why: SSE2 has no instruction for `floor`/`ceil`/`round`/`trunc`. On the shipped build each one on a per-sample path was a
+call into the C library through the PLT, and the loops around them could not use wider registers. Holding the two paths to
+the bit forbade FMA; "byte for byte" was relaxed on 2026-11-30 (Q87).
 
 #### Scenario: Both paths give the same bytes
-- **WHEN** every audio kind's digests are taken on the CPU's path and inside `cpu::with_baseline`
-- **THEN** both equal the digests printed before the paths existed
+- **WHEN** every audio kind renders on the CPU's path and inside `cpu::with_baseline`, twice each
+- **THEN** each path repeats its bytes, and the two are within the kind's class of each other and of its stored reference
 - **TEST** t1981 (`src/libs/kt-engine/tests/audio_fx_cost.rs`)
-
-### Requirement: A cheaper form of a frozen function is that function to the bit
-A replacement of a frozen-math call on a per-sample path by a cheaper form SHALL return the same bits on
-every input, proved exhaustively where the input is one `f32`. `math::powf_neg_half(x)` is
-`powf(x, -0.5)`: `1 / sqrt(x)` in `f64`, and `powf` itself outside the positive finite numbers and where
-the `f64` value lies within 2⁸ `f64` ulps of a boundary between two `f32` roundings.
-Why: VHS Tape's Hi-Fi compander took a `pow` per sample per channel, 17 % of the effect's cost; kt-fx
-CLAUDE.md: a rounding trick is closed by an exhaustive test.
-
-#### Scenario: The replacement equals pow on every float
-- **WHEN** `powf_neg_half` and `powf(x, -0.5)` are taken on every positive finite `f32`, zero, the infinities, NaN and a negative
-- **THEN** their bits are equal on all of them
-- **TEST** t1982 (`src/libs/kt-plugin-api/tests/math.rs`)
 
 ### Requirement: A kernel names its passes and its dispatches
 A barrier kernel MAY name each of its `shaders()` with `BarrierKernel::pass_names` (same order, same
@@ -595,7 +588,7 @@ reads a neighbourhood or the host's bindings would compile in its own pass and b
 
 #### Scenario: The registry refuses a tap that is not a pure point function
 - **WHEN** point-wise plugins register with a WGSL lacking its `tap_<id>`, with a `textureLoad`, and with a read of `P`
-- **THEN** each is refused with the reason; every built-in point-wise plugin registers, and `fuses_in_runs` is true for posterize, color grade, duotone and vignette and false for noise, greenscreen, every barrier and geometry plugin and every audio kind
+- **THEN** each is refused with the reason; every built-in point-wise plugin registers, and `fuses_in_runs` is true for posterize, color grade, duotone, vignette and the internal `matte_view` and false for noise, greenscreen, every barrier and geometry plugin and every audio kind
 - **TEST** t2194 (`src/libs/kt-plugin-api/tests/registry.rs`), t2195 (`src/libs/kt-plugins-builtin/tests/fuses.rs`)
 
 ### Requirement: A stream kernel stops between history positions when nobody wants the frame
@@ -627,14 +620,14 @@ compute jobs): in live `ui_wait` the preview's thread held 4 cores for seconds a
 `audio_codec`'s transforms (`dct4`, `mdct`, `imdct`) SHALL use stack scratch, the encoder and decoder
 SHALL update their predictors without copying the prediction, and their callers SHALL decode a packet's
 bits without cloning them unless they damage them (Datamosh's flips, into a buffer the caller keeps). The
-coded and decoded samples SHALL be the same bytes.
+decoded samples SHALL repeat their bytes and stay within SIGNAL of the stored references (determinism-relaxed).
 Why: found-defects row 314: four vectors, a prediction clone and a payload clone per 1024-sample frame and
 channel in Datamosh's sound and Camera ISP's microphone.
 
 #### Scenario: A frame of the codec allocates nothing
 - **WHEN** an encoder and a decoder, predicting and not, code 64 frames after a warm-up of 4, with a counting allocator on the thread
-- **THEN** the 64 frames allocate nothing but each packet's payload, and the decoded samples equal the digest printed before the change
-- **TEST** t2317 (`src/libs/kt-plugin-api/tests/codec_alloc.rs`)
+- **THEN** the 64 frames allocate nothing but each packet's payload, and the decoded samples repeat their bytes and are within SIGNAL of `t2317_predict_<bool>`
+- **TEST** t2317 (`src/libs/kt-engine/tests/codec_alloc.rs`)
 
 ### Requirement: The compute door keeps buffers and the stream memo has a live tier
 A compute host MAY keep the buffers a job names on its device (`ComputeHost::run_keeping`) as held
@@ -850,3 +843,14 @@ Why: D4's row "a channel join puts them back" — processing one channel apart n
 - **THEN** the band view shows a line per crossover the bands count has; the first drag raises the low crossover in the model and leaves the others; the second stops before its neighbour
 - **PATH** effects window of an audio event with a Band split → a strip of three tinted bands over the spectrum with two lines → drag the first line to the right → the low band grows and the number field shows the new frequency → drag it on past the second line → it stops just before it
 - **TEST** t4308e (`src/apps/kt-app/src/node_editor_tests.rs`), live scenario `node_graph_outputs`
+
+### Requirement: A kernel says when it reads its neighbours, and a kind may be the program's own
+`VideoKernel::neighbours(values)` (default `false`) SHALL say whether a dual-position kernel reads more than its pixel at
+these values: the planner SHALL then treat the slot as a barrier, and as a tap otherwise. A kind whose `UiDecl.internal`
+is set SHALL be offered by no list a person picks from and SHALL be refused in a project (`ProjectError::InternalKind`).
+Why: chroma-key-upgrade — a choked key inside a geometry series reads a neighbourhood; a Viewer's stage is no effect.
+
+#### Scenario: The same slot is a tap or a barrier by its values
+- **WHEN** a geometry series with a key inside is planned with choke 0 and with choke 2
+- **THEN** it is one fused run, then run, barrier, run
+- **TEST** t3565 (`src/libs/kt-fx/tests/geo_fuse.rs`)

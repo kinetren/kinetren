@@ -331,8 +331,10 @@ tool" button mode); Ctrl on an event still disables snapping. Moving a batch mov
 camera blocks go with the events by the same shift, each on its own row, in the same undo step; a
 press on a selected event or block keeps the selection. A frame in progress is anchored in the
 timeline's time and rows, not on the screen: a wheel scroll or zoom during it keeps its corner on
-the moment it was pressed at. Moving a batch moves only along
-time, mutual shifts do not change, the stop is the first contact of any participant,
+the moment it was pressed at. Moving a batch moves along
+time and, by as many rows as the event under the pointer, across the tracks of that event's kind (the
+selected events of the other kind and the link partners keep theirs; kkt-26.11.29 F1); mutual shifts do
+not change, the stop is the first contact of any participant or the first or last track of the kind,
 the commit is one batch from the ORIGINAL starts with the crossfade handles returned.
 Operations that make no sense on a set require exactly one selected item and say so.
 Double-click on an event — the FX window; a TRIPLE click on an event, Shift+double-click and the
@@ -416,10 +418,34 @@ Ctrl+C copy every event of every track inside the loop.
 - **TEST** t926 (`src/apps/kt-app/src/layout_tests.rs`)
 
 #### Scenario: A region that crops the one selected event copies its part
-- **WHEN** one event with an audio partner is selected and a region covers its first part and part of another event on the same track; Ctrl+C; Ctrl+V at a free place; then a region that does not touch the selected event; Ctrl+C
-- **THEN** the first clipboard holds the selected event and its partner cropped to the region and nothing of the other event, the paste puts these two parts; with the region away from the event the whole event is copied as before
-- **PATH** click an event → drag a region over its first part that also crosses the event before it → Ctrl+C → the status line "Copied the selected event's part under the region: 2" → move the playhead to empty time → Ctrl+V → only that part of the event and of its audio appear
+- **WHEN** a region covers the first part of an event with an audio partner and part of another event on the same track, and the event is clicked AFTER the region; Ctrl+C; Ctrl+V at a free place; then the event is clicked and the same region is set after it; Ctrl+C; then a region away from the selected event; Ctrl+C
+- **THEN** the first clipboard holds the clicked event and its partner cropped to the region and nothing of the other event, the paste puts these two parts; a region set after the click copies itself with its events, cropped (kkt-26.11.29 F2: what was done last is copied); the region away from the event copies the region's own events, not the selected one
+- **PATH** drag a region over an event's first part that also crosses the event before it → click the event → Ctrl+C → "Copied the selected event's part under the region: 2" → Ctrl+V elsewhere → only that part and its audio appear; click the event → drag a region over it and its neighbour → Ctrl+C → "Copied the region: 3"
 - **TEST** t3105 (`src/apps/kt-app/src/layout_tests.rs`)
+
+#### Scenario: Ctrl+X cuts what Ctrl+C copies
+- **WHEN** a region covers parts of two events; Ctrl+X; the playhead moves; Ctrl+V; then one event is selected with no region; Ctrl+X; Ctrl+Z
+- **THEN** the clipboard holds the region's parts and the region's interior is empty on every track, the parts outside it stay in place, the paste puts the cut parts; the selected event goes whole and one undo brings it back
+- **PATH** drag a region over parts of two events → Ctrl+X (or Edit › Cut) → the region's interior is empty, the status says what was copied → move the playhead → Ctrl+V → the cut parts stand there; click one event → Ctrl+X → it is gone → Ctrl+Z → it is back
+- **TEST** t3751 (`src/apps/kt-app/src/layout_tests.rs`); live `timeline_gestures` (`src/scripts/live/timeline_gestures.py`)
+
+#### Scenario: Several selected events go to other tracks
+- **WHEN** two video events on V1 and an audio event are selected and one video event is dragged a row down, then on below the last video track, then a row up
+- **THEN** both video events stand on V2 shifted together in time and the audio event keeps its track; past the last video track they stay on V2; up again they stand on V1
+- **PATH** Ctrl+click two video events and an audio event → drag one video event down a row → both video events move to V2 together, the audio stays on A1 → drag on further down → they stop at V2
+- **TEST** t3750 (`src/apps/kt-app/src/layout_tests.rs`); live `timeline_gestures` (`src/scripts/live/timeline_gestures.py`)
+
+#### Scenario: An event with a fade is lengthened by its edge
+- **WHEN** a video event with a corner fade-in is dragged by its left edge below the top strip, and an audio event with a corner fade-out by its right edge
+- **THEN** both events grow by the drag and their fades stand at their new ends unchanged
+- **PATH** an event with a fade-in → the pointer on its left edge below the top strip → drag left → the event is longer, the fade-in at its new start
+- **TEST** t3748 (`src/apps/kt-app/src/layout_tests.rs`); live `timeline_gestures` (`src/scripts/live/timeline_gestures.py`)
+
+#### Scenario: A fade is pushed in to nothing at every zoom
+- **WHEN** at 2000, 1000, 300, 90 and 30 ticks a pixel a corner fade's inner edge is dragged below the top strip to within a pixel of the event's corner, on a video fade-in and an audio fade-out
+- **THEN** both fades are gone at every zoom
+- **PATH** an event with a fade-in, any zoom → drag the fade's inner edge to the event's corner → release → the fade is gone
+- **TEST** t3749 (`src/apps/kt-app/src/layout_tests.rs`); live `timeline_gestures` (`src/scripts/live/timeline_gestures.py`)
 
 #### Scenario: Triple click on an event sets the region over it
 - **WHEN** an event with an audio partner and no FX window open is triple-clicked on its body (harness step 0.02 s between clicks); separately with the FX window of another event already open
@@ -1918,32 +1944,37 @@ Why: the owner, `v26.10` line 33 — "это полезно, надо вынес
 
 ### Requirement: A marker's note is typed at its flag and read on hover
 The marker's right-click menu SHALL offer "Note…", which opens a multi-line field at the marker's
-flag: Enter SHALL start a new line, Ctrl+Enter or a click elsewhere SHALL keep the text as one undo
-step, Esc SHALL leave the note as it was. A marker with a note SHALL show the note glyph after its
-name on the time-label row, and hovering its flag SHALL read the note in the status line.
+flag: Enter or a click elsewhere SHALL keep the text as one undo step, Ctrl+Enter SHALL start a new line, Esc SHALL
+leave the note as it was. A marker with a note SHALL show the note glyph after its name on the time-label row, and
+hovering its flag SHALL read the note in the status line and show the whole note, wrapped, under the flag.
 Why: `v26.10` line 34, the owner: "нужен механизм заметок(чтобы прям можно было текст писать
-многострочный…)".
+многострочный…)"; kkt-26.12.05 lines 22 and 42 (H18, H33): "комментарии в маркерах очень неудобно читать", "нажатие
+enter приводило к применению заметки. ну да а ctrl+enter новая строка" — the decision that inverts t3113's Enter.
 
 #### Scenario: A note is typed at the flag and read on hover
-- **WHEN** a marker's menu gives Note…, two lines are typed with Enter between them and a click lands
-  elsewhere; the flag is hovered; Note… is opened again, more is typed and Esc pressed
-- **THEN** the field is multi-line, nothing is written while typing, the click keeps both lines as one
-  undo step, the note glyph is drawn, the status line reads "take 3 · warmer", and Esc changes nothing
-- **PATH** right-click a marker's flag → Note… → a multi-line field under the flag; type two lines
-  (Enter between them) and click elsewhere → the note glyph stands after the flag; hover the flag →
-  the status line reads both lines; Note… again, type more, Esc → the note as it was
+- **WHEN** a marker's menu gives Note…, two lines are typed with Ctrl+Enter between them and Enter pressed; the flag is
+  hovered; Note… is opened again, more is typed and Esc pressed
+- **THEN** the field is multi-line, nothing is written while typing, Ctrl+Enter keeps the field open with a new line,
+  Enter keeps both lines as one undo step, the note glyph is drawn, the status line reads "take 3 · warmer" and the
+  whole note stands under the flag, and Esc changes nothing
+- **PATH** right-click a marker's flag → Note… → a multi-line field under the flag; type two lines (Ctrl+Enter between
+  them) and press Enter → the note glyph stands after the flag; hover the flag → the status line reads both lines and
+  the note stands under the flag; Note… again, type more, Esc → the note as it was
 - **TEST** t3113 (`src/apps/kt-app/src/layout_tests.rs`)
 
 ### Requirement: A bin card lands with the scrubbed moment under the mouse
 A bin card dragged onto a track SHALL place the whole file with the file moment its press was on (on
-the scrub strip) under the mouse. Holding Alt over the track SHALL put the event's start under the
-mouse, Alt+Shift its end; the modifiers SHALL be read every frame, so pressing or releasing them
+the scrub strip) under the mouse. Holding Alt over the track SHALL put the event's start AT THE PLAYHEAD,
+Alt+Shift its end at the playhead, on the track under the mouse; the same SHALL hold for a file dragged from the
+system; the modifiers SHALL be read every frame, so pressing or releasing them
 mid-drag moves the landing before the drop. Before the release the drop ghost SHALL be the event —
 its length at the start the drop will use, with a tick at the mouse — and the status line SHALL name
 which point lands under the mouse and the keys for the others, in all five catalogs. While carried, the card's strip
 SHALL show the pressed moment, and the card SHALL NOT write its own hover text.
 Why: `v26.10` MW1 and his answer U9 of kkt-26.11.18b: "целиком, момент под мышью. а если прожали alt
-то начало события будет под курсором … чтобы уже визуально до вставки была голограма события".
+то начало события будет под курсором … чтобы уже визуально до вставки была голограма события"; "курсор" there is the
+timeline's cursor, the playhead (kkt-26.12.06 I1: "можно зажать какую-нибудь кнопку и поставить по началу к курсору …
+ЧТОБЫ БЫЛА КНОПКА ДЛЯ НАЧАЛА И КНОПКА ПО КОНЦУ!!!!"); it was built as "under the mouse".
 
 #### Scenario: The scrubbed moment lands under the mouse
 - **WHEN** a 12 s file's card is pressed at the middle of its strip and dropped on V1 at 20 s
@@ -1952,10 +1983,10 @@ Why: `v26.10` MW1 and his answer U9 of kkt-26.11.18b: "целиком, моме�
 - **TEST** t3117 (`src/apps/kt-app/src/layout_tests.rs`), live scenario `src/scripts/live/bin_drag_moment.py` (`./scripts/live-check.sh`)
 
 #### Scenario: Alt and Alt+Shift pressed mid-drag move the landing
-- **WHEN** the same drag has Alt pressed once the card is over the track; then again with Alt+Shift
-- **THEN** with Alt the event starts at the mouse, with Alt+Shift it ends there; the status line names the start, then the end
-- **PATH** carry the card over V1 → press Alt → the ghost jumps to start at the mouse → release → the event starts there; again with Alt+Shift → the ghost ends at the mouse → release
-- **TEST** t3118 (`src/apps/kt-app/src/layout_tests.rs`)
+- **WHEN** the playhead stands at 40 s and the drag over V1 at 20 s has Alt pressed once the card is over the track; then again with Alt+Shift
+- **THEN** with Alt the event starts at 40 s on V1, with Alt+Shift it ends there; the ghost stood there before the release; the status line names the start, then the end
+- **PATH** the playhead at 0:40 → carry the card over V1 at 0:20 → press Alt → the ghost jumps to start at the playhead on V1 → release → the event starts there; again with Alt+Shift → the ghost ends at the playhead → release
+- **TEST** t3118 (`src/apps/kt-app/src/layout_tests.rs`), live scenario `src/scripts/live/bin_drag_moment.py`
 
 #### Scenario: The ghost is the real event
 - **WHEN** the card is over the track before the release; the catalogs are read
@@ -2403,3 +2434,56 @@ Why: the owner, kkt-26.12.05 H30; Q90 (G20); checklist rules 18 and 34.
 - **THEN** each starts the frame's render into a card that goes onto the clipboard; the menus show the key on the row
 - **PATH** right-click the preview → "Copy frame Ctrl+Alt+C" stands under "Save frame as image" → click it → "saving the frame …" over the preview, then "Frame copied — paste it with Ctrl+V" → right-click an event → "Copy the frame shown" → the same → press Ctrl+Alt+C → the same
 - **TEST** t4427 (`src/apps/kt-app/src/frame_hold_tests.rs`); live `freeze_frame` (steps `copied`, `pasted`)
+
+### Requirement: A click is judged where it happened
+A press or a release of a pointer button SHALL be judged at the place where it happened, even when the frame
+that reads it also reads the pointer moving on: the moves after a button's event SHALL wait for the next frame.
+
+Why: found-defects 924 — a slow frame gave a ruler click to the media bin the pointer went to next.
+
+#### Scenario: A click and a move in one slow frame
+- **PATH** While the program is busy, click the ruler at 2 s and move the mouse straight on to the media bin → the cursor stands at 2 s
+- **WHEN** one frame reads a move to the ruler, a click and a move to the bin
+- **THEN** the cursor stands where the ruler was clicked, and the move is read by the next frame
+- **TEST** t3277 (`src/apps/kt-app/src/layout_tests.rs`), live `click_slow_frame`
+
+### Requirement: Every scroll bar has the one look
+A scroll bar the program draws itself (the timeline's rows) SHALL be painted as egui paints a scroll area's, from
+the same style: the width at rest and under the pointer, the colours, the opacities and the rounding.
+
+Why: the owner, kkt-26.11.29 F12 — the timeline's bar did not look like the media bin's.
+
+#### Scenario: The timeline's bar at rest and under the pointer
+- **PATH** Make the rows taller than the timeline (Ctrl+Shift+wheel over them) → a thin bar at the right edge, as the bin's → move the pointer onto it → it widens as the bin's does, the status line says what it is
+- **WHEN** the timeline's rows overflow and the pointer is away, then on the bar
+- **THEN** the bar is the style's dormant width and colour, then its full width
+- **TEST** t3280 (`src/apps/kt-app/src/layout_tests.rs`), live `scrollbar_look`
+
+### Requirement: The folded toolbar's menu opens over the row and fits the window
+When the bottom row does not fit, its "⋯" button SHALL be frameless, and its menu SHALL open above the row with
+square corners, inside the window at any width, wrapping its groups into rows. No hint of the status line SHALL be
+painted over a popup opened after it.
+
+Why: the owner, kkt-26.11.29 F11 — the hints lay over the unfolded part, the corners were round, a narrow window
+cut it, and the dots were framed.
+
+#### Scenario: The "⋯" menu in a narrow window
+- **PATH** Make the window narrow (640 points) → the row ends with "⋯" → click it → the menu opens above the row, its buttons in two rows, inside the window; hover one → its hint in the status line stays under the menu
+- **WHEN** the window is 560 or 640 points wide and the "⋯" menu is open
+- **THEN** the menu lies inside the window, its bottom above the row, and the status line's layer is under the menu's
+- **TEST** t3279 (`src/apps/kt-app/src/layout_tests.rs`), live `window_fill`
+
+### Requirement: One gesture is one undo step, in a window too
+Every edit SHALL close its undo step at the end of the person's gesture: a released pointer button, Enter or
+Tab, or the focus moving to another field. A window that edits live SHALL NOT merge its whole session into one
+step; its Cancel SHALL still restore the state it opened on. This replaces every clause that made "a window's
+session one history step" (effects, morpher, transition, camera, track and composition-parameter windows).
+
+Why: the owner, kkt-26.11.29 F6 — "я жму ctrl+z в кривых автоматизациях - а оно всё нахуй отменяет все мои
+шаги там".
+
+#### Scenario: Two drags in an open effects window, one Ctrl+Z
+- **PATH** Double click an event → its effects window → click the Geometry node → drag Zoom to the right, release → drag it again, release → Ctrl+Z → Zoom is the first drag's value and the window stays open → Ctrl+Z → Zoom is back at its start
+- **WHEN** a field of an open effects window is dragged twice and Ctrl+Z is pressed
+- **THEN** only the second drag is taken back, the window stays open, and a second Ctrl+Z takes back the first
+- **TEST** t3278 (`src/apps/kt-app/src/layout_tests.rs`), live `undo_gesture`

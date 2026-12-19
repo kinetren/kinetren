@@ -72,3 +72,34 @@ c2e43ecc.** No blocker; three advisories, words only.
   merged is safer than the one it replaces by the whole of the race that was. A change after the stage, as the row says.
 
 The third finish run began at 10:43 on `3e5c8f48` (`/tmp/kt-handover/finish-s28-final3.log`).
+
+## Re-check: 4053737317a573e42bfba5b389c6ca6ed0bf2df0 — the branch `t4507-device-notice` (row 1204's A2) — 2026-12-17
+
+**merge-ok 4053737317a573e42bfba5b389c6ca6ed0bf2df0.** One commit on orch `58ab4a6f`; two files — the test and row 1204. A
+trial merge into orch `7959160f` is clean.
+
+- **A2 is closed as asked** (`src/apps/kt-app/src/program_tests.rs:334-336`, `:346-351`). The wait ends on the device's own
+  notice: one posted since the Play (`skip(notices)`) with `Severity::Warn` whose text begins with the catalogue's words of
+  `AUDIO_DEVICE` (`src/apps/kt-app/i18n/en.toml:1135`, `audio_device = "Sound device: {0}"` — the prefix is "Sound device:
+  "). That is what `post_audio_errors` warns with (`src/apps/kt-app/src/app.rs:3873`) and nothing else says: by grep, the one
+  use of the key in kt-app outside the catalogues; `warn` is the door that gives a notice of that severity with a text of its
+  own (`app.rs:4279-4285`). A notice of another kind in those steps ends nothing now.
+- Harmless at both ends of the catalogue: a line without `{0}` gives the whole line as the prefix, and the match is still
+  right; the test and the program read the same catalogue through `tr`.
+- The rest is as merged: the ageing (`:374-379` — whatever status holds then), the settle (`:383-388`), `preview_current`
+  (`:389-391`), the reading put in again (`:394-404`), and the assertions after them untouched.
+- Row 1204: "Open (A2)" reads "Closed (A2 …; branch `t4507-device-notice`)", says what ended before and what ends now, and
+  carries the host's numbers (10 of 10 with the device hidden, 0.54–0.55 s; 10 of 10 with the real device, 1.43–1.93 s). The
+  wine runs are named the orchestrator's.
+- The orchestrator's loop on that sha (`<notes>/wine/t4507notice-{1..6}-40537373.log`), read by me: six files, each `1 test
+  run: 1 passed (1 leaky)` and `exit 0`; 1.35–2.18 s a run.
+
+**On "leaky" — my knowledge of nextest, not verified by running (I run no test).** nextest gives each test a process of its
+own. When the binary has reported the result, nextest waits `leak-timeout` (100 ms by default) for the process to end its
+output and exit. A process still writing, or still alive, after its result — a thread's late line, a device slow to close, a
+child process that inherited the pipes and holds them — gets the status `LEAK` beside its result. The result stands: `1
+passed (1 leaky)`, and a job with such lines is green (the third finish run's Windows job: `2815 passed (5 leaky)`). With
+`store-success-output = false` (`src/.config/nextest.toml`) the text is not kept, so the log shows nothing of it. To tell the
+two apart, run the one test with `--leak-timeout 10s`: the status goes — it was the exit; it stays — output after the result,
+which `--no-capture` shows. For t4507 the slow exit is the likely one (the kt-app process and its threads); for t4803 and
+t4804 of follow-ups-s28, the child process each starts by design. Not a finding.
