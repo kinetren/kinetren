@@ -17,11 +17,17 @@ See proposal.md — Why. The spec delta is `specs/distribution/spec.md`.
 - wgpu's words — "vulkan drivers/libraries could not be loaded" — say only that the backend was requested and did not
   start (`wgpu-types-30.0.0/src/adapter.rs:287–306`): the same for a loader not found and for a driver not found.
 - The job had no requirement of its own (the archived design of `gpu-render-hardening`, D4) and no guard read it.
+- The second cause of the first run (the review's F1 on found-defects 855): 32 tests failed with
+  `Decode("FFmpeg not found…")` in `kt-media::ffmpeg_conformance`. The job's filter takes `package(kt-media)`, whose
+  tests load FFmpeg; the `windows-test` job fetches the pinned build for Windows and names its folder to its tests by
+  `KT_FFMPEG_WIN_DIR` and `KINETREN_FFMPEG_DIR`, and `windows-picture` did neither. A first reading of the run had taken
+  all 187 for one cause.
 
 ## Goals / Non-Goals
 
 **Goals:**
 - lavapipe named to the loader by a door that an administrator's process can read.
+- FFmpeg for Windows in the job, as the `windows-test` job takes it.
 - A red of this job names itself, before the tests: what the loader found, and which loader the tests will load.
 - The defect cannot come back unread: a guard with cases.
 
@@ -79,14 +85,23 @@ patterns over the job's text, comments not read): no `windows-picture` job; no s
 by one of the three variables; the registration missing, after the tests, not a `REG_DWORD` 0 of
 `lvp_icd.x86_64.json`'s path, or not in a `shell: cmd` step; the `vulkaninfo` step missing, without
 `VK_LOADER_DEBUG=error,warn`, without the `llvmpipe` check, or after the tests; the `LoadLibraryExW('vulkan-1.dll', …, 0)`
-step missing, without its comparison with the job's loader, or after the tests. Why comments are not read: the first
-draft took `shell: cmd` and `LoadLibraryExW` as words, and two of its cases stayed green — a step's comment quotes
-the key it explains, and the loader step's messages name the call. Its cases are t4645
-(`src/apps/kt-cli/tests/dist_guard.rs`), twenty; on the guard's files of commit `0a17e0fc`, the first run's, the guard
-is red with four violations — the variable, the registration, the two probes.
+step missing, without its comparison with the job's loader, or after the tests; the FFmpeg step missing or after the
+tests, unpacked into another folder than its version's, or its folder not named to the tests by the two variables —
+and `check_windows_pin` reads the job's copy of the pin (D8). Why comments are not read: the first draft took
+`shell: cmd` and `LoadLibraryExW` as words, and two of its cases stayed green — a step's comment quotes the key it
+explains, and the loader step's messages name the call. Its cases are t4645
+(`src/apps/kt-cli/tests/dist_guard.rs`), twenty-seven; on the guard's files of commit `0a17e0fc`, the first run's, the
+guard is red with six violations — the variable, the registration, the two probes, the FFmpeg step, its folder.
 
 **D7. `continue-on-error` stays until the green.** Row 103. It goes in the commit after the first green run; the
 archive of this change waits for the same run.
+
+**D8. FFmpeg as the `windows-test` job takes it.** The same step — the pinned archive from gyan.dev, its SHA-256
+checked, unpacked by `7z e` into `src/target/ffmpeg-win/9.0.2` — and the same two variables in the test step's `env:`.
+Not one step shared by the two jobs: a workflow has no shared steps, and the guard keeps the copies equal
+(`check_windows_pin` reads this one too: t860, and t4645's `ffmpeg-pin`, `ffmpeg-hash`). The step's last line lists the
+DLLs it unpacked (`ls src/target/ffmpeg-win/9.0.2/bin`), so that a missing FFmpeg names itself in the log before 32
+tests say `FFmpeg not found`; of the first run it would have said that the folder was never there.
 
 ## The stand, and what it could not show
 
@@ -110,10 +125,14 @@ loader, and three tests that need the adapter with the loader through PATH only.
   (row 103 open) and the two logs say where it stopped.
 - [A later edit names the driver by a variable again] → the guard is red: t4645, `dist-check.py --check` in t834 and
   in `finish.sh`.
+- [The FFmpeg pin moves in the program and in `windows-test` but not here] → the guard is red: `check_windows_pin`
+  reads this job's copy too (t4645's `ffmpeg-pin`, `ffmpeg-hash`).
+- [A DLL of the pinned build is not unpacked] → the step's last line lists what was, before the tests say
+  `FFmpeg not found`.
 - [The two probes cost a moment of each run] → taken: they are what makes a red legible.
 
 ## Migration Plan
 
 No product changes; the change lands by the orchestrator's merge and the CI runs on the owner's push. On the first
-green: row 103 closes and `continue-on-error` goes in the commit after. On a red: the two logs say which of the three
-unknowns it is, and the job is as it was — `continue-on-error`.
+green: row 103 closes and `continue-on-error` goes in the commit after. On a red: the two logs and the FFmpeg listing
+say which of the unknowns it is, and the job is as it was — `continue-on-error`.

@@ -411,8 +411,9 @@ jobs:
     # The composite on Windows (gpu-render-hardening, D4): the runner has only WARP, which the engine
     # refuses, so a real Vulkan device comes from Mesa's lavapipe, pinned by hash. `continue-on-error`
     # until its first green run on the real runner: it could not be tried from outside GitHub, and its
-    # first run found no driver (found-defects 855; the registry step below is its fix, change
-    # windows-picture-icd-registry).
+    # first run was red by two causes (found-defects 855: the driver named by a variable the loader
+    # ignores, and no FFmpeg for Windows; the FFmpeg step and the registry step below are their fix,
+    # change windows-picture-icd-registry).
     needs: windows-build
     runs-on: windows-latest
     continue-on-error: true
@@ -432,6 +433,17 @@ jobs:
         with:
           name: windows-tests
           path: src
+
+      - name: The pinned FFmpeg build for Windows (gyan.dev 9.0.2, hash checked, as windows-test takes it)
+        # The step of the `windows-test` job, copied: this job's filter takes `package(kt-media)`, whose
+        # tests need FFmpeg, and its first run fetched none — 32 tests said `FFmpeg not found` (found-defects
+        # 855, the second cause). The pin is read here too (dist-check.py, t860 and t4645 keep the copies
+        # equal). The last line lists the DLLs, so that a missing one names itself before the tests do.
+        run: |
+          curl -fsSL --retry 3 -o ffmpeg.7z https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.0.2-full_build-shared.7z
+          echo "4d2060a8b34a940aa47d785142055bb92a63053781e55f2ace4546edd519a8f5  ffmpeg.7z" | sha256sum -c
+          7z e -y -bd -osrc/target/ffmpeg-win/9.0.2 ffmpeg.7z '*/bin/*.dll' '*/LICENSE' > /dev/null
+          ls src/target/ffmpeg-win/9.0.2/bin
 
       - name: Mesa lavapipe and the Vulkan loader (pinned)
         # The tests find the loader through PATH (ash loads `vulkan-1.dll` by its bare name). The driver
@@ -496,6 +508,9 @@ jobs:
         env:
           WGPU_BACKEND: vulkan
           KT_REQUIRE_GPU: "1"
+          # FFmpeg's folder for kt-media's tests, as the `windows-test` job names it (found-defects 855)
+          KT_FFMPEG_WIN_DIR: ${{ github.workspace }}\src\target\ffmpeg-win\9.0.2
+          KINETREN_FFMPEG_DIR: ${{ github.workspace }}\src\target\ffmpeg-win\9.0.2
         run: |
           set -o pipefail
           cargo nextest run --archive-file target/windows-tests.tar.zst --workspace-remap /d/kt/src \

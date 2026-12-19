@@ -1915,14 +1915,20 @@ const WP_REGISTRATION: &str = "Lavapipe's manifest where the loader looks for an
 const WP_VULKANINFO: &str = "The loader's own words (lavapipe is listed)";
 const WP_LOADER: &str = "The loader the tests will load, by its bare name";
 const WP_TESTS: &str = "The picture tests on Vulkan";
+const WP_FFMPEG: &str = "The pinned FFmpeg build for Windows (gyan.dev 9.0.2, hash checked, as windows-test takes it)";
 /// A drift of the workflow, the edit that makes it and the words with which the guard names it.
 type Drift = (&'static str, fn(&Path), &'static str);
+
+/// A step's first line, by its name.
+fn step_head(name: &str) -> String {
+    format!("      - name: {name}\n")
+}
 
 /// Where a step of the workflow starts and where the next one does: the blank line between two
 /// steps belongs to the first.
 fn step_span(ci: &str, name: &str) -> (usize, usize) {
     const MARK: &str = "      - ";
-    let head = format!("{MARK}name: {name}\n");
+    let head = step_head(name);
     let at = ci
         .find(&head)
         .unwrap_or_else(|| panic!("ci.yml has no step named {name:?}: update the case"));
@@ -1962,15 +1968,33 @@ fn driver_by_variable(dir: &Path, var: &str) {
     edit(dir, CI, path_line, &format!("{path_line}{line}"));
 }
 
+/// The first `from` after `anchor` in the file is replaced: the picture job's copy of a line the
+/// `windows-test` job has too (t4645: FFmpeg's pin and the folder its tests are told).
+fn edit_after(dir: &Path, file: &str, anchor: &str, from: &str, to: &str) {
+    let p = dir.join(file);
+    let text = std::fs::read_to_string(&p).unwrap();
+    let head = text
+        .find(anchor)
+        .unwrap_or_else(|| panic!("{file} no longer contains {anchor:?}: update the case"));
+    let at = text[head..]
+        .find(from)
+        .unwrap_or_else(|| panic!("{file} has no {from:?} after {anchor:?}: update the case"));
+    let at = head + at;
+    std::fs::write(&p, [&text[..at], to, &text[at + from.len()..]].concat()).unwrap();
+}
+
 /// t4645 (windows-picture-icd-registry, distribution): the picture job of Windows names lavapipe
-/// to the loader where an administrator's process reads it. GitHub's runner runs the job with an
-/// administrator's token, and the loader of the pin gives such a process none of `VK_DRIVER_FILES`
-/// (found-defects 855: the job's first run found no driver). Each class of drift is red on a copy —
-/// a driver named by a variable again, the registration gone, of another shape, in another shell
-/// or after the tests, either probe gone, weakened or after the tests — and the job as its first
-/// run had it (the variable back, the registration and both probes gone) is red. A comment's words
-/// are not a check met: `registration-not-cmd` leaves `shell: cmd` quoted in the step's comment,
-/// `loader-by-another-call` leaves the name in the step's messages.
+/// to the loader where an administrator's process reads it, and takes FFmpeg for Windows as the
+/// `windows-test` job does. GitHub's runner runs the job with an administrator's token, and the
+/// loader of the pin gives such a process none of `VK_DRIVER_FILES`; and the job's filter takes
+/// `package(kt-media)`, whose tests need FFmpeg (found-defects 855: the job's first run was red by
+/// both — 155 tests on the adapter, 32 on `FFmpeg not found`). Each class of drift is red on a copy
+/// — a driver named by a variable again, the registration gone, of another shape, in another shell
+/// or after the tests, either probe gone, weakened or after the tests, the FFmpeg step gone, after
+/// the tests, of another pin or another folder, its folder not named to the tests — and the job as
+/// its first run had it is red. A comment's words are not a check met: `registration-not-cmd`
+/// leaves `shell: cmd` quoted in the step's comment, `loader-by-another-call` leaves the name in
+/// the step's messages.
 #[test]
 fn t4645_guard_catches_the_windows_picture_drift() {
     if cfg!(windows) {
@@ -1983,7 +2007,17 @@ fn t4645_guard_catches_the_windows_picture_drift() {
         `VK_LOADER_DEBUG=error,warn` before its tests";
     const BARE_NAME: &str = "the windows-picture job loads `vulkan-1.dll` by its bare name \
         (`LoadLibraryExW(name, 0, 0)`) before its tests";
-    let cases: [Drift; 20] = [
+    const TAKES_FFMPEG: &str = "the windows-picture job takes FFmpeg for Windows as the `windows-test` job does, \
+        before its tests";
+    const NAMES_FFMPEG: &str = "the windows-picture job's tests name FFmpeg's folder by `KT_FFMPEG_WIN_DIR` and \
+        `KINETREN_FFMPEG_DIR`";
+    const FFMPEG_PIN: &str =
+        ".github/workflows/ci.yml (the windows-picture job): the Windows FFmpeg pin must be";
+    const FFMPEG_WIN_DIR_LINE: &str =
+        "          KT_FFMPEG_WIN_DIR: ${{ github.workspace }}\\src\\target\\ffmpeg-win\\9.0.2\n";
+    const KINETREN_FFMPEG_DIR_LINE: &str =
+        "          KINETREN_FFMPEG_DIR: ${{ github.workspace }}\\src\\target\\ffmpeg-win\\9.0.2\n";
+    let cases: [Drift; 27] = [
         (
             "job",
             |d| edit(d, CI, "\n  windows-picture:\n", "\n  win-picture:\n"),
@@ -2095,15 +2129,70 @@ fn t4645_guard_catches_the_windows_picture_drift() {
             "the windows-picture job runs `cargo nextest run`",
         ),
         (
-            // the job as its first run had it: the variable, no registration, no probes
+            // the job as its first run had it: the variable, no registration, no probes, no FFmpeg
             "first-run",
             |d| {
                 driver_by_variable(d, "VK_DRIVER_FILES");
                 remove_step(d, WP_REGISTRATION);
                 remove_step(d, WP_VULKANINFO);
                 remove_step(d, WP_LOADER);
+                remove_step(d, WP_FFMPEG);
+                edit_after(d, CI, &step_head(WP_TESTS), FFMPEG_WIN_DIR_LINE, "");
+                edit_after(d, CI, &step_head(WP_TESTS), KINETREN_FFMPEG_DIR_LINE, "");
             },
             "the windows-picture job sets `VK_DRIVER_FILES`",
+        ),
+        // FFmpeg for Windows, as the `windows-test` job takes it: the second cause of the first run
+        ("no-ffmpeg", |d| remove_step(d, WP_FFMPEG), TAKES_FFMPEG),
+        ("ffmpeg-after-the-tests", |d| step_after(d, WP_FFMPEG, WP_TESTS), TAKES_FFMPEG),
+        (
+            "no-win-dir",
+            |d| edit_after(d, CI, &step_head(WP_TESTS), FFMPEG_WIN_DIR_LINE, ""),
+            NAMES_FFMPEG,
+        ),
+        (
+            "no-ffmpeg-dir",
+            |d| edit_after(d, CI, &step_head(WP_TESTS), KINETREN_FFMPEG_DIR_LINE, ""),
+            NAMES_FFMPEG,
+        ),
+        (
+            "ffmpeg-pin",
+            |d| {
+                edit_after(
+                    d,
+                    CI,
+                    &step_head(WP_FFMPEG),
+                    "packages/ffmpeg-9.0.2-full_build",
+                    "packages/ffmpeg-9.0.1-full_build",
+                )
+            },
+            FFMPEG_PIN,
+        ),
+        (
+            "ffmpeg-hash",
+            |d| {
+                edit_after(
+                    d,
+                    CI,
+                    &step_head(WP_FFMPEG),
+                    "echo \"4d2060a8b34a940a",
+                    "echo \"5d2060a8b34a940a",
+                )
+            },
+            FFMPEG_PIN,
+        ),
+        (
+            "ffmpeg-another-folder",
+            |d| {
+                edit_after(
+                    d,
+                    CI,
+                    &step_head(WP_FFMPEG),
+                    "-osrc/target/ffmpeg-win/9.0.2 ffmpeg.7z",
+                    "-osrc/target/ffmpeg-win/other ffmpeg.7z",
+                )
+            },
+            "the windows-picture job unpacks FFmpeg into `src/target/ffmpeg-win/<the pinned version>`",
         ),
     ];
     assert_each_is_caught("t4645", &cases);
