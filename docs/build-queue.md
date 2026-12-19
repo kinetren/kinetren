@@ -113,6 +113,8 @@ read** (orch `4688b013`; `docs/reviews/windows-picture-icd-registry.md`, the re-
   writes its log one above the workspace, so the artifact will not hold it (the job's log will) — two words and one
   string of a case. **What only the owner's push tells:** the registry read on the runner, PATH alone to the loader,
   lavapipe on its Windows Server 2025 — then tasks 3.3 and 4.1–4.3 (row 103 closed, `continue-on-error` out, the archive).
+  Merged as `b6ac3286`; **A1–A3 closed by fx-graph's `icd-registry-advisories` (`452442b8`): merge-ok** — the log where
+  the upload reads it, a guard check with six cases more (t4645: 33), the delta's two sentences gone, the Risks' line.
 - fx-graph's `whats-new-dot-word` (`3c19cbf3`): merge-ok — the gap of the stage's close is half closed (the dot's word;
   the wand's "Track its region" waits for features-slow's branch).
 - The orchestrator's documents (`40cecf88`: my F1 in rows 855 and 103, the registry's M1, `orchestrator.md`,
