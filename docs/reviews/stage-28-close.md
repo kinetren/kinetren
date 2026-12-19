@@ -42,3 +42,18 @@ What's new has no line for the wand's follow ("Track its region", `en.toml:2301`
 the graph outputs' hint ("it says when reading it runs the effect twice"). C28 is the only place the release tells him
 of the follow. If that line is 2.4's to write, the release kt26.12.17 carries the feature in silence: say so, or the line
 comes with the next packages.
+
+## Re-check: fx-graph's `3c19cbf350828eb2fe79d332cbde74792fbd2dfe` — the What's new gap of the dot's word closed — 2026-12-20
+
+**merge-ok 3c19cbf350828eb2fe79d332cbde74792fbd2dfe.** One line after the Camera ISP's (`docs/guide/whats-new.md:14`):
+"**An output's dot says when reading it runs the effect twice.** In the effect graph, hover the dot of an output …:
+where reading it runs this effect a second time beside the chain, the dot says so — the picture stays as it is, and
+this effect costs twice."
+
+- The words are the catalogue's: `out_extra_beside_hint = "{0}: drag a wire out of this output. Reading it runs this
+  effect a second time beside the chain, so the picture stays as it is: this effect costs twice"`
+  (`src/apps/kt-app/i18n/en.toml:2574`).
+- The dot says it on hover: `hint_when(hover, resp, …)` with that key when `reads_beside` is true
+  (`src/apps/kt-app/src/node_editor.rs:1600-1603`).
+- A trial merge into orch `4688b013` is clean. The other gap of that reading — the wand's "Track its region" — waits
+  for features-slow's own branch, as the orchestrator says.

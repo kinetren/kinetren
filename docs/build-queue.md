@@ -100,6 +100,29 @@ specs' (58 requirements: 56 equal, 2 removed as intended), no task unticked, val
   the FFmpeg step — its sha comes to review), `testkit-export-engines`, `dot-memo-popups` phase 2; features-slow's
   wand-follow 2.4 code. The next rewrite of this queue follows archive-16's merge.
 
+**An update of 2026-12-20 (02:32). Three days later — the merges by the verdicts, and the change of the picture job
+read** (orch `4688b013`; `docs/reviews/windows-picture-icd-registry.md`, the re-checks of `ci-first-run-855.md` and
+`stage-28-close.md`).
+- Merged since, all by the verdicts: `33ca2977` (`t4507-device-notice`), `147efd09` (`follow-ups-s28`), `7ac72305` (my
+  branch through `50811add`), `80428eed` (**`archive-16`**: sixteen changes archived, their deltas in the main specs;
+  validate 77 of 77 on orch), `4688b013` ("продолжаем" registered). 55 changes are active on orch.
+- **fx-graph's `windows-picture-icd-registry` (`27b02b19`): merge-ok — both causes of found-defects 855 are in the job.**
+  The FFmpeg step and its two variables as `windows-test` has them; lavapipe's manifest in
+  `HKLM\SOFTWARE\Khronos\Vulkan\Drivers`; two probes before the tests; the guard `check_windows_picture` and t4645's
+  twenty-seven cases; by script in an export: `dist-check --check` exit 0, validate 78 of 78. A1: the `vulkaninfo` step
+  writes its log one above the workspace, so the artifact will not hold it (the job's log will) — two words and one
+  string of a case. **What only the owner's push tells:** the registry read on the runner, PATH alone to the loader,
+  lavapipe on its Windows Server 2025 — then tasks 3.3 and 4.1–4.3 (row 103 closed, `continue-on-error` out, the archive).
+- fx-graph's `whats-new-dot-word` (`3c19cbf3`): merge-ok — the gap of the stage's close is half closed (the dot's word;
+  the wand's "Track its region" waits for features-slow's branch).
+- The orchestrator's documents (`40cecf88`: my F1 in rows 855 and 103, the registry's M1, `orchestrator.md`,
+  `user-feedback.md`, with the lesson; `4688b013`): merge-ok; two lines for the words.
+- **The order now:** these merge; fx-graph — `testkit-export-engines` (rows from 1206, tests from t4646), then
+  `dot-memo-popups` phase 2; features-slow — `wand-follow-s3b` (2.4's code: A1 and A2 of the design's review are in at
+  `3c47b462`). mosh-sharp's queue is held for the owner. **This queue's rewrite against `4688b013` is next** — it
+  starts when no sha waits: the sixteen archived leave the tables, the new changes come in, the order for two chats is
+  written as it stands.
+
 **The sections of the old file.** Kept under their names, their text as it stood: "Areas", "Findings while ordering",
 "Defects of kt-app…", "Claims of his…", "Tests of spec-features", "Tests of spec-engine" (each with a dated line
 saying what was added). "The cache changes as one order" is kept with a dated update. Renamed, their matter carried
