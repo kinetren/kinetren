@@ -469,6 +469,14 @@ def uncommented(text):
     return "\n".join(line for line in text.split("\n") if not line.lstrip().startswith("#"))
 
 
+def written_logs(step):
+    """The `.log` files a step writes by `tee`, each against the step's working directory — the
+    workflow's root when it has none, which is where `actions/upload-artifact` reads them."""
+    wd = re.search(r"^\s*working-directory:\s*(\S+)\s*$", step, re.M)
+    return [os.path.normpath(os.path.join(wd.group(1) if wd else "", name)).replace(os.sep, "/")
+            for name in re.findall(r"\btee\s+(\S+\.log)\b", step)]
+
+
 def check_windows_picture(r):
     """The picture job of Windows names lavapipe to the loader where an administrator's process reads it
     (change windows-picture-icd-registry, found-defects 855, t4645). GitHub's runner runs the job with an
@@ -478,7 +486,8 @@ def check_windows_picture(r):
     name is its path, by a `shell: cmd` step (in bash Git's MSYS rewrites `/v`) — and two steps before the tests
     make the next red name itself. The job also takes FFmpeg for Windows as the `windows-test` job does — its first
     run fetched none, and 32 of its tests said `FFmpeg not found` — and names the folder to its tests by the same
-    two variables. Comments are not read: a key or a call quoted in one is not a check met."""
+    two variables. The logs its steps write are the ones its upload step takes. Comments are not read: a key or a
+    call quoted in one is not a check met."""
     ci = r.read(CI)
     if ci is None:
         return
@@ -541,6 +550,23 @@ def check_windows_picture(r):
                for s in before):
         r.err(CI, "the windows-picture job loads `vulkan-1.dll` by its bare name (`LoadLibraryExW(name, 0, 0)`) "
                   "before its tests and is red unless it is the job's `vk\\vulkan-1.dll`")
+    # the logs the steps write are the logs the upload takes: `upload-artifact` reads the workflow's root, and a
+    # step of another working directory writes `../x.log` one above the workspace (the review's A1)
+    uploads = [s for s in steps if re.search(r"uses:\s*actions/upload-artifact@", s)]
+    if not uploads:
+        r.err(CI, "the windows-picture job uploads its logs: no `actions/upload-artifact` step")
+    taken = set(re.findall(r"(\S+\.log)\b", uploads[0])) if uploads else set()
+    written = {name for s in steps for name in written_logs(s)}
+    for name in sorted(written ^ taken):
+        r.err(CI, "the windows-picture job uploads the logs its steps write: "
+                  f"`{name}` is " + ("written by a step and not taken by the upload step" if name in written
+                                     else "taken by the upload step and written by none")
+                  + " (`upload-artifact` reads the workflow's root; a step of another working directory writes "
+                    "`../x.log` outside the workspace)")
+    # a probe step that is not there is named above; one that is there must write its log for the upload
+    probe = next((s for s in before if "vulkaninfo.exe --summary" in s), "")
+    if probe and not written_logs(probe):
+        r.err(CI, "the windows-picture job's vulkaninfo step writes its log by `tee`, for the upload step")
 
 
 def check_readme(r):

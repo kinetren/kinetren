@@ -9,7 +9,7 @@ the job with an administrator's token, the loader gives a process of high integr
 registry is read whatever the process's integrity is. Before its tests the job SHALL make the loader say what it
 found — `vulkaninfo --summary` beside the job's loader, the loader's warnings and errors in the log, red unless a
 lavapipe device is listed — and SHALL load `vulkan-1.dll` the way the tests do, by its bare name, red unless the
-module is the job's own. Until the job's first green run on the real runner it stays `continue-on-error`.
+module is the job's own.
 Why: its first run (CI run 135374988666, 2026-12-17) named lavapipe by `VK_DRIVER_FILES`, and 155 of its 426 tests
 failed on the adapter — 124 of them with wgpu's "vulkan drivers/libraries could not be loaded", words that say the
 same of a loader not found and of a driver not found, so the log could not tell which it was (found-defects 855; 32
@@ -22,16 +22,17 @@ more failed for want of FFmpeg: the next requirement). The two steps before the 
   with `/t REG_DWORD /d 0` and the name of `lvp_icd.x86_64.json`, and sets none of `VK_DRIVER_FILES`,
   `VK_ICD_FILENAMES` and `VK_ADD_DRIVER_FILES`; a copy where the registration is missing, stands after the tests,
   is not a `REG_DWORD` 0 of that manifest's path, stands in a step of another shell, or sets one of the three fails
-  naming the job. What a comment says is not read: the key and the command are
+  naming the job
 - **TEST** t4645 (`src/apps/kt-cli/tests/dist_guard.rs`)
 
 #### Scenario: The loader says what it found before the tests
 
 - **WHEN** `dist-check.py --check` reads `ci.yml`
 - **THEN** the `windows-picture` job has, before the step that runs its tests, a step that runs `vulkaninfo.exe
-  --summary` with `VK_LOADER_DEBUG=error,warn` and looks for `llvmpipe` in its output, and a step that calls
-  `LoadLibraryExW('vulkan-1.dll', 0, 0)` and is red unless the module it loaded is the job's `vk\vulkan-1.dll`; a
-  copy where either step is missing, weakened, or stands after the tests fails naming the job
+  --summary` with `VK_LOADER_DEBUG=error,warn`, looks for `llvmpipe` in its output and writes its log where the
+  job's upload step reads it, and a step that calls `LoadLibraryExW('vulkan-1.dll', 0, 0)` and is red unless the
+  module it loaded is the job's `vk\vulkan-1.dll`; a copy where either step is missing, weakened, or stands after
+  the tests, or where a log a step writes is not one the upload step takes, fails naming the job
 - **TEST** t4645 (`src/apps/kt-cli/tests/dist_guard.rs`)
 
 ### Requirement: The Windows picture job takes FFmpeg for Windows as the windows-test job does

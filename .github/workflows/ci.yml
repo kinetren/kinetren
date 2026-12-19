@@ -472,11 +472,13 @@ jobs:
       - name: The loader's own words (lavapipe is listed)
         # `vulkaninfo` opens the loader beside itself, whatever PATH says, and the loader's warnings and
         # errors go into the log: a red here names itself ("Found no drivers!"), before the tests each say
-        # only that they found no adapter (found-defects 855).
+        # only that they found no adapter (found-defects 855). The step runs in the workspace's root, and
+        # so its log must be written there, where the upload step reads: `../vulkaninfo.log` lands one
+        # above the workspace, and the artifact would hold the test log alone.
         run: |
           set -o pipefail
-          VK_LOADER_DEBUG=error,warn vk/vulkaninfo.exe --summary 2>&1 | tr -d '\r' | tee ../vulkaninfo.log
-          grep -q llvmpipe ../vulkaninfo.log || { echo "::error::vulkaninfo lists no llvmpipe (lavapipe) device: the loader found no driver (found-defects 855)"; exit 1; }
+          VK_LOADER_DEBUG=error,warn vk/vulkaninfo.exe --summary 2>&1 | tr -d '\r' | tee vulkaninfo.log
+          grep -q llvmpipe vulkaninfo.log || { echo "::error::vulkaninfo lists no llvmpipe (lavapipe) device: the loader found no driver (found-defects 855)"; exit 1; }
 
       - name: The loader the tests will load, by its bare name
         # ash loads `vulkan-1.dll` as `LoadLibraryExW(name, 0, 0)` does: the application's folder, the

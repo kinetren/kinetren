@@ -13,7 +13,9 @@
       `registration-not-cmd`)
 - [x] 1.3 `vulkaninfo.exe` is taken from the pinned VulkanRT zip beside the loader, and a step before the tests runs
       it as `VK_LOADER_DEBUG=error,warn vk/vulkaninfo.exe --summary`, red unless `llvmpipe` is in its output;
-      `vulkaninfo.log` is uploaded with the test log (t4645's cases `no-vulkaninfo`, `vulkaninfo-after-the-tests`)
+      `vulkaninfo.log` is written in the workflow's root — the step has no working directory — where the upload step
+      reads, and goes with the test log into the artifact (t4645's cases `no-vulkaninfo`, `vulkaninfo-after-the-tests`,
+      `log-outside-the-workspace`, `log-not-uploaded`, `log-of-another-folder`, `log-not-written`)
 - [x] 1.4 A PowerShell step before the tests loads `vulkan-1.dll` by its bare name (`LoadLibraryExW(name, 0, 0)`)
       and is red unless the module is the job's `vk\vulkan-1.dll` (t4645's cases `no-bare-name`,
       `loader-after-the-tests`, `any-loader-passes`)
@@ -29,15 +31,17 @@
       `VK_ICD_FILENAMES` or `VK_ADD_DRIVER_FILES`, registers the manifest in a `shell: cmd` step as a `REG_DWORD` 0
       of its path, has the two probe steps before its tests, and takes FFmpeg for Windows before its tests — unpacked
       into the folder of its version, which the tests' step names by the two variables; `check_windows_pin` reads the
-      job's copy of the pin. Comments are not read (a key or a call quoted in one is not a check met — the first draft
+      job's copy of the pin; the logs the steps write are the ones the upload step takes, and the `vulkaninfo` step
+      writes one. Comments are not read (a key or a call quoted in one is not a check met — the first draft
       took a comment's `shell: cmd` and `LoadLibraryExW` for them). `python3 -I scripts/dist-check.py --check` is
       green on the tree, and red with six violations — the variable, the registration, the two probes, the FFmpeg
       step, its folder — on the guard's files of commit `0a17e0fc`, the first run's (t834 on the tree)
-- [x] 2.2 The cases in `src/apps/kt-cli/tests/dist_guard.rs` (t4645), twenty-seven: an unchanged copy passes; each
+- [x] 2.2 The cases in `src/apps/kt-cli/tests/dist_guard.rs` (t4645), thirty-three: an unchanged copy passes; each
       break — the job renamed, the three variables (and one in the tests' `env:`), the registration gone, after the
       tests, not a `REG_DWORD` 0, of another manifest, in another shell, either probe gone, weakened or after the
       tests, no step running the tests, the FFmpeg step gone, after the tests, of another pin, of another hash, of
-      another folder, its folder not named to the tests, and the job as its first run had it — is red naming the job.
+      another folder, its folder not named to the tests, a log written outside the workspace, not uploaded, written
+      by none, not written, no upload step, and the job as its first run had it — is red naming the job.
       t4645 passes, and the whole `dist_guard.rs` with `name_guard` is 37 of 37
 
 ## 3. Documents
@@ -57,3 +61,12 @@
       copy of `openspec/`; the two requirements deployed into `openspec/specs/distribution/spec.md`, the "why" appended
       to `openspec/specs/distribution/design.md`
 - [ ] 4.3 `src/scripts/finish.sh` on the merged tree is the orchestrator's, once per stage
+
+## 5. The review's advisories on the merge (2026-12-20)
+
+- [x] 5.1 A1: the `vulkaninfo` step's log was written one above the workspace (`tee ../vulkaninfo.log` in a step
+      with no working directory), and the artifact would have held the test log alone — `tee vulkaninfo.log`; the
+      guard reads the logs the steps write against the upload step's list (tasks 1.3 and 2.x above)
+- [x] 5.2 A2: the delta's first scenario loses its last sentence, and the first requirement the one about
+      `continue-on-error` (task 4.1 removes the flag before the archive deploys the text)
+- [x] 5.3 A3: the Risks say that the job now stops where `windows-test` stopped on the 17th (found-defects 856)
