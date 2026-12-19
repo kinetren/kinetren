@@ -3279,3 +3279,10 @@ picture, другая windows-test - тесты упали из-за 503 у са
     GitHub's runner is one (155 tests) — and the job fetches no FFmpeg for Windows (32 tests), which the review found
     after a first reading had taken all 187 for one. The job had been written without a runner to try it on (`continue-on-error` until its
     first green, row 103). The fix goes as a change, `windows-picture-icd-registry`.
+
+## 2026-12-20 — "продолжаем"
+
+At 02:12, after two days in which no chat worked (a restart of the tool cut both executors' turns at 23:36 on
+2026-12-17: fx-graph's on the second cause of found-defects 855, features-slow's right after the commit of A1 and
+A2): "продолжаем". The work goes on where each tree stands — a chat that was cut keeps its history, and its
+worktree says what is committed and what is not.
