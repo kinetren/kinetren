@@ -6,6 +6,9 @@
 > (`docs/reviews/lost-device-words-design.md`) are taken here — A1 in D2 and D3 (state 7), A3 in D6 and D8, A4 in
 > D2, A5 in D3 (state 6), A7 in D2 (one noun), A9 in D1. The line numbers are those of the tree at orch `d5eb26c1`;
 > the apply phase moved some of them in `app.rs`. The numbers of the runs are in tasks.md.
+> The review of the apply (`docs/reviews/lost-device-words.md`): merge-ok, four advisories — A1 and A4 are taken in
+> the commit that archives the change (A3's one fake is left for the next touch of the test files; A2 is the walk
+> of the checklist in that commit's report).
 
 ## Context
 
@@ -157,8 +160,8 @@ stands and after it. *Scenario:* "A device on its way".
 part of it, so the frame is asked at once; the place is empty until the frame lands, and Loading stands after 180 ms
 if it does not — the rule of a fresh preview (the requirement above this one). In the product this state comes
 with a restart; in the harness t4615's third scene walks it.
-*Test:* t4650 (the half with a picture needs a device; without one it returns, as t4615 does). *Scenario:* "A
-device that stands again".
+*Test:* t4650 (the half with a picture needs a device; without one it does not run and says so — under
+`KT_REQUIRE_GPU=1` that is a failure — as t4615's third scene does). *Scenario:* "A device that stands again".
 
 **5. Rest.** The words are drawn by the frame that finds the state; they ask for nothing. No clock, no retry, no
 wake is added: D1 is six lines in a branch that asks nothing, and the words are a `painter.galley` in a frame that
@@ -215,9 +218,11 @@ theirs changes and none can show the dead picture.
 
 - The walker of image shapes is t2533's (`images`, a local function of the test,
   `src/apps/kt-app/src/layout_tests.rs:21611`) — t4648 copies it, as it is one screen.
-- t4615 is not renumbered and not weakened; no scene of it changes. Its first scene (no executor) now shows the
-  words — it asserts asks and clocks only. t185, t3819, t2533, t3634 and the six idle tests of 1188 are not
-  changed; if one fails under the new code, it is a cause to find, written here before any assertion moves.
+- t4615 is not renumbered and not weakened; no assertion of it changes. Its first scene (no executor) now shows
+  the words — it asserts asks and clocks only; its third scene, which needs a device, says what did not run where
+  none stands and fails there under `KT_REQUIRE_GPU=1` (the review of the apply, A1). t185, t3819, t2533, t3634
+  and the six idle tests of 1188 are not changed; if one fails under the new code, it is a cause to be found,
+  written here before any assertion moves.
 - A unit test's nextest filter needs the `::` form; an integration binary's is `test(/^t4648_/)` — with both
   slashes.
 

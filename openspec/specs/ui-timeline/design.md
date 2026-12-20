@@ -777,3 +777,6 @@ Measured in the live `idle` with a frame log (each painted frame's first differi
   The state "a device on its way" has no harness test: the harness has no window device.
 - **Live.** `scripts/live/no_device_words.py` on `KT_VIDEO_DEVICE=none` (one read, in `init_video_gpu`); the loss
   itself is held by t4648 alone.
+- **The archive** (2026-12-20, `openspec/changes/archive/2026-12-20-lost-device-words/`): the requirement added here
+  and the one above it modified in place; the review's A1 — a test's half that needs a device says so where none
+  stands, and fails there under `KT_REQUIRE_GPU=1` (t4650, t4615's third scene).
