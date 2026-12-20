@@ -941,16 +941,19 @@ measured as a pair (no tool does it on both builds); t4113 holds the order and t
 - **Three states of the device, one place.** On its way (`KtApp::gpu_building`: the engine-build thread runs):
   asked as ever, and Loading is the truth. Ready (`Player::video_executor_ready`: an executor stands and is not
   poisoned): as ever. None for good, or lost: nothing is asked and nothing is waited for — no scrim, no clock, no
-  retries; the Performance line ("FX: no device", "FX: GPU lost: …") and the notice say why. The device's epoch in
+  retries; the Performance line ("FX: no device", "FX: GPU lost: …"), the notice and — since lost-device-words —
+  the place's own words say why, and the picture shown before a loss does not stay. The device's epoch in
   the key (found-defects 990) asks the frame anew when an executor stands.
 - **Why the state on its way asks.** `compose_at` submits the frame's decodes before it looks for an executor, so
   they are decoded by the time the device stands. The first cut of the fix asked nothing in that state either:
   t3634 (found-defects 990's test) waited for an answer in the whole run and took the deadline — a design error the
   run caught, in the fix and not in the test.
-- **What stays as found.** After a loss the picture shown before it stays on screen, as it stayed before under a
-  false Loading; the notice says the picture is off until a restart. An empty place would be the honest one. No
-  path clears the texture today (a closed project's picture stays until the next frame), so it is a product
-  decision, not taken here.
+- **What stayed as found — until lost-device-words (2026-12-20).** After a loss the picture shown before it
+  stayed on screen, under a false Loading before; the notice said the picture is off until a restart, and no path
+  cleared the texture, so it was left as a product decision. The owner's C29 ("c29: написать") took it:
+  `openspec/specs/ui-timeline/design.md`, "The preview's place says in words when no picture can come" — the
+  `!compose` branch forgets the picture and the place says why. A device lost at rest is said at the next ask
+  (found-defects 1207).
 - **The clocks a test sees without a device.** A rest past an hour with no edit; after an edit the autosave's
   clock asks one frame in 30 s (under test its write is a day ahead; the wake is not); after a warning the status
   line asks its end in 6 s. t4615 names each.

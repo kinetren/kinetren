@@ -2647,6 +2647,10 @@ silent_program = "The edit is silent: there is nothing to match"
 sound_changed = "The sound or its target changed while it was measured: nothing was written"
 program_done = "Program matched: {0} dB, measured {1} LUFS, now {2} LUFS"
 
+[preview]
+device_lost = "Video device lost — the picture is off until a restart"
+no_device = "No video device — the picture and the render are off"
+
 [preview.zoom]
 fit = "Fit"
 hint = "Preview zoom: Ctrl+wheel zooms around the pointer, the wheel and a middle drag move the picture, Shift+0 fits it"
