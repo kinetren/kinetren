@@ -136,3 +136,31 @@ takes the class and names the wider case (A4).
 - **kt-cli's guards that read the live scripts** (t3271, t3238) were not run by the author — met by reading; the finish run tells.
 - **The detached preview in the harness:** no test; the fourth screenshot alone.
 - **A device lost at rest:** row 1207, open — the one case where the owner's "the last frame does not stay" is not yet true.
+
+## Re-check: 71462631ff94614add8414ccd89e8c9b23390fbc — A1 and A4 taken, the change archived (fx-graph's `lost-device-words-advisories`, on orch `96b44bb4`) — 2026-12-20
+
+**merge-ok 71462631ff94614add8414ccd89e8c9b23390fbc.** Ten files, +124/−22: the two `else` clauses in `idle_tests.rs`, one comment, the change under
+`openspec/changes/archive/2026-12-20-lost-device-words/`, the main spec of `ui-timeline` and its design, row 1188's Where. A trial merge into orch
+`076ab53b` (the tip now) is clean: tree `c8622c1e`.
+
+- **A1 is taken, by the code.** t4615's third scene (`src/apps/kt-app/src/idle_tests.rs:2363-2371`) and t4650's half with a picture (`:2494-2499`): each
+  `if let Some(engine) = kt_gpu::offline_engine() { … }` has an `else` that asserts first — `KT_REQUIRE_GPU` not `1` — and then prints what did not run:
+  `no_device()`'s form (`src/apps/kt-app/src/layout_tests.rs:24-27`). t4615's three lines of the `if` and every assertion before them are as they were;
+  the `else` only adds. The author's logs say the same in runs: with a device 6 of 6 (`ldw-adv-run.log`); with the Vulkan devices hidden both pass and
+  print their line; under `KT_REQUIRE_GPU=1` both fail on the assert's message (`ldw-adv-nodevice.log`, rc 100). The delta's TEST line of t4650, the
+  design's state 4 and the proposal say the new truth; the design's "no scene of it changes" became "no assertion of it changes".
+- **A4 is taken** (`src/apps/kt-app/src/app.rs:8799`): "over the empty place — which says why itself; the panel's line and the notice say it too".
+- **A2 is answered:** the walk of the checklist by number came with the author's report (task 7.2).
+- **The archive is right, by script.** The archived delta EQUAL to the main spec for both requirements, in exports of the tip and of the merged tree: the
+  MODIFIED one in place (`openspec/specs/ui-timeline/spec.md:1883`; its old sentence "A picture shown before the loss stays as it was held" gone; the next
+  requirement at `:1918`, as it was), the ADDED one at the file's end (`:2492-2550`; seven scenarios, seven PATHs). The spec's headings: 79 requirements
+  before, 80 after, none gone; 263 scenarios before, 270 after. The diff's three hunks are that block and the file's end. `openspec validate --all
+  --strict` 76 of 76 and `--specs --strict` 22 of 22; the four index guards rc 0 — in both trees. The change's folder is out of `openspec/changes/`.
+- **Row 1188's Where** names the archive (`docs/found-defects.md:140`).
+- **Nothing else is touched**: the stat is the ten files.
+
+**One advisory.** **A5. An open task inside an archived change** (`openspec/changes/archive/2026-12-20-lost-device-words/tasks.md:137-140`): A3 — one fake
+for the six executors that answer `DeviceLost` — is left unticked there, to be taken at the next touch of the test files. An archived tasks file is not
+where the next reader looks, and `docs/found-defects.md` is the one list of what was seen and not fixed. **Fix:** a clause in row 1207, whose change adds
+its loss scene to those files — or a row from 1208: "six copies of the test's executor answering `DeviceLost`; one `pub(crate)` at the next touch (the
+archived task 7.3)".
