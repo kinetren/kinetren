@@ -238,3 +238,23 @@ log's lines, the 375 px, the three runs. For its sha, three things: the class ce
 the tests' measure and not the stand, as that cell itself says three sentences later ("Reproduced on the host without wine"); the Verdict cell's "Under
 wine: owed — the orchestrator's run on the sha" may name the stand already made on the trial commit, 5 of 5; and the row says neither that the reset
 is tested by nothing (A6) nor what stays unverified under wine after the cure — t4648, t4650's halves, t4615's third scene.
+
+**Verdict for the author's sha — merge-ok 71ad3c16473d4ec9f2629fb95954c9f781b43ebe (17:57).** The sha is the tree read above: its three files of code are
+the trial commit's, with no line of difference under `src/`, and row 1209 stands at `docs/found-defects.md:563` (six cells, as 1188 and 1207). The
+commit message's figures are the author's logs': `ldww-final-nodev.log` — 6 run, 6 passed (t4649 0.046 s, t4652 0.218 s; the three device-needing
+halves print their lines); `ldww-final-nodev-require.log` — under `KT_REQUIRE_GPU=1` three pass and the three doors fail by their assert;
+`ldww-wincheck.log` — rc 0, no rustc warning; `ldww-check.log` — rc 0; `ldww-clippy.log` — kt-app 8 in the product and 20 in the tests, rc 0. By
+script on the merged tree (a trial merge into orch `2d65d36f`, tree `7778965f` — the tree of the orchestrator's merge commit `28d1f320`): in a full
+export `openspec validate --all --strict` 76 of 76 and the four guards rc 0. Nothing of the author's text report is needed for this verdict.
+
+**Advisories for this sha.**
+- **A6. The reset is held by no test** — as above: one assertion in t4648 (`layout_tests.rs:21679-21681`), or a sentence in row 1209.
+- **A7. "THIS frame"** (`layout_tests.rs:31`) — as above.
+- **A8. Row 1209's words** (`docs/found-defects.md:563`). Its class cell opens "the STAND, in the tests' measure — not the product": it is the tests'
+  measure and not the stand — the cell itself says "Reproduced on the host without wine". **Fix:** "the TESTS' measure — not the stand, not the
+  product: the wine container and a host without a device are one machine". Its Verdict cell's "Under wine: owed — the orchestrator's run on the
+  sha" may name the stand made on the trial commit (5 of 5, `ldw-probe-a824547f.log`) and, once green, the whole Windows job on `7778965f`. And the
+  row does not say what stays unverified under wine after the cure — t4648 (a picture before the loss), t4650's halves, t4615's third scene: one
+  clause.
+
+Read on the way, no verdict: the branch moved to `0d28b6b0` (17:54) — row 1209 names the fix's commit; one row of documents and nothing else.
