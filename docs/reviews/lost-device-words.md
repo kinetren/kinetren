@@ -230,3 +230,11 @@ at 60.
 container and a Linux host without a device are one machine); the two reds of the first run with the log's words; the cure in its three places; the runs
 above; what stays unverified under wine after it — t4648 (a picture before the loss), t4650's halves, t4615's third scene, a loss in a real window, a
 card.
+
+**Read on the way, no verdict yet (17:52): the author's commit `71ad3c16473d4ec9f2629fb95954c9f781b43ebe` stands on `lost-device-words-wine`** (17:50, from
+orch `2d65d36f`): four files, +20/−6 — the trial commit's three files with no line of difference under `src/`, and row 1209
+(`docs/found-defects.md:563`; six cells, as its neighbours 1188 and 1207). The row's figures are the logs': the Summary line, both messages with the
+log's lines, the 375 px, the three runs. For its sha, three things: the class cell opens "the STAND, in the tests' measure — not the product" — it is
+the tests' measure and not the stand, as that cell itself says three sentences later ("Reproduced on the host without wine"); the Verdict cell's "Under
+wine: owed — the orchestrator's run on the sha" may name the stand already made on the trial commit, 5 of 5; and the row says neither that the reset
+is tested by nothing (A6) nor what stays unverified under wine after the cure — t4648, t4650's halves, t4615's third scene.
