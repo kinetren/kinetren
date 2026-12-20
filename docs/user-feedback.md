@@ -3286,3 +3286,8 @@ At 02:12, after two days in which no chat worked (a restart of the tool cut both
 2026-12-17: fx-graph's on the second cause of found-defects 855, features-slow's right after the commit of A1 and
 A2): "продолжаем". The work goes on where each tree stands — a chat that was cut keeps its history, and its
 worktree says what is committed and what is not.
+An hour and a half later, 03:44, after my answer offered him a push of a branch other than master to try
+`windows-picture`: "я не буду пушить не в мастер НИКОГДА. можешь даже не предлагать". **Rule: he pushes master alone —
+a push of any other branch is never offered to him, not as a step and not as an option.** What only the CI can show waits
+for the next stage's push of master and is named as not verified until then. The words that offered it are corrected
+where they stood (kkt-26.12.20 M1, `docs/build-queue.md`).

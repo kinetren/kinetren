@@ -187,8 +187,9 @@ those lists meet the open changes.
 
 **The orchestrator's own, before any chat — text and the owner's push; no slot, no run.**
 
-- **The owner's push, and `windows-picture`'s first green run** (table A). The CI runs on every push of any branch; the
-  change is in orch (`82ed7832`), and the owner may push a branch to try the job. On the green: task 3.3 (the run's
+- **The owner's push, and `windows-picture`'s first green run** (table A). The change is in orch (`82ed7832`);
+  the owner pushes master alone (kkt-26.12.20 M2), so the job's first green run is the push of master that closes the
+  next stage. On the green: task 3.3 (the run's
   lines into row 855, row 103 closed), 4.1 (`continue-on-error` out), 4.2 (the archive). On a red: the two logs and the
   FFmpeg listing say which of the three unknowns it was (the change's design, "Migration Plan").
 - **Two archives** of features-slow's built changes — `ffmpeg-download-keep-first` 3.2 and `forgotten-cache-folder` 3.2:

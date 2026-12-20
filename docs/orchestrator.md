@@ -322,6 +322,9 @@ The owner, kkt-26.12.05 H34: "я по прежнему напоминаю что
   he is asked to check or decide, on which release, and beside it the orchestrator's links (claim,
   found-defects row, change, executor) so his answer leads straight to the place to fix. A report
   that asks him something adds the row in the same turn; an answer moves it to "Answered".
+- **He pushes master alone** (owner, 2026-12-20, kkt-26.12.20 M2: "я не буду пушить не в мастер НИКОГДА. можешь
+  даже не предлагать"): a push of any other branch is never offered to him — not as a step, not as an option. What only
+  the CI can show waits for the next stage's push of master and is named as not verified until then.
 
 ## Three execute, two prepare (2026-11-20)
 
