@@ -2571,3 +2571,99 @@ fn t4651_the_words_ask_for_no_frame() {
     let d = next_repaint(&h);
     assert!(d >= Duration::from_secs(h.state().autosave_secs), "a lost GPU, its line gone: the program asks for a frame in {d:?}");
 }
+
+/// The program comes to rest: for several frames running no frame is asked for an hour (t4447's idiom), on the deadline.
+fn settled(h: &mut Harness<'_, KtApp>, what: &str) {
+    let deadline = kt_time::test_deadline();
+    let mut quiet = 0;
+    let mut steps = 0u32;
+    while quiet < 5 {
+        h.step();
+        quiet = if next_repaint(h) > Duration::from_secs(3600) { quiet + 1 } else { 0 };
+        steps += 1;
+        // fifteen seconds of the harness's clock without one quiet frame: something asks again and again — say what
+        if steps.is_multiple_of(750) {
+            let causes: Vec<String> = h.ctx.repaint_causes().into_iter().map(|c| format!("{}:{}", c.file.rsplit('/').next().unwrap_or(c.file), c.line)).collect();
+            let a = h.state();
+            panic!(
+                "{what}: the program never came to rest — a frame is asked in {:?}; the repaint causes: {}; a status line {}; the preview asked {:?}, incomplete since {:?}",
+                next_repaint(h),
+                causes.join(", "),
+                a.status.as_ref().map_or("none", |s| s.0.as_str()),
+                a.preview_asked,
+                a.incomplete_since
+            );
+        }
+        assert!(std::time::Instant::now() < deadline, "{what}: the program never came to rest — a frame is asked in {:?}", next_repaint(h));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// Test t4626 (wand-follow 3.2, the delta's "Rest costs nothing"): a following wand on an event, a following wand on a
+/// composition's instance (the one case that can ask work at rest, D9.4) and a static wand on a track, their paths laid;
+/// the program is paused, the instance's mask row is open and the pointer moves over the paused picture. The pass reads
+/// no frame, no picture is composed for any of the three, the row shows no percentage and the program asks for no frame.
+/// - **PATH** pause with the instance's mask row open, its path laid → move the mouse over the picture → the row shows
+///   no "Tracking its region", the outline stands still, nothing repaints
+#[test]
+fn t4626_three_wands_laid_cost_nothing_at_rest() {
+    crate::alone::own_process!();
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    use egui_kittest::kittest::Queryable;
+    let (mut h, sc) = crate::mask_tests::wands_scene(None);
+    let laid = |a: &KtApp, c: kt_model::ClipId| a.player.wand_follow().mask_state((c, None, sc.mask)).is_some_and(|s| s.laid);
+    crate::layout_tests::step_until(&mut h, "the event's wand was never laid", |a| laid(a, sc.clip));
+    crate::layout_tests::step_until(&mut h, "the instance's wand was never laid", |a| laid(a, sc.inst));
+    // the person saved: the autosave's clock (30 s, t1833) asks nothing — the wands alone are measured
+    h.state_mut().dirty_content = false;
+    h.state_mut().dirty_ui = false;
+    // the pointer's frame: the seed's, where its path is drawn over the paused picture
+    h.state_mut().player.seek(sc.key_tl);
+    let read = h.state().player.wand_follow().frames_read();
+    let pictures = kt_gpu::wand_pictures();
+    settled(&mut h, "three wands laid");
+    let cpu0 = cpu_time();
+    for i in 0..40 {
+        let r = h.state().preview_img_rect;
+        h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(
+            r.left() + r.width() * (0.3 + 0.01 * (i % 20) as f32),
+            r.top() + r.height() * 0.4,
+        )));
+        h.step();
+    }
+    settled(&mut h, "after the pointer over the paused picture");
+    let f = h.state().player.wand_follow();
+    assert_eq!(f.frames_read(), read, "the pass read a frame at rest");
+    drop(f);
+    assert_eq!(kt_gpu::wand_pictures(), pictures, "a picture was composed at rest for the instance's wand");
+    assert!(h.query_by_label_contains("Tracking its region").is_none(), "a laid wand's row shows a percentage");
+    if let (Some(a), Some(b)) = (cpu0, cpu_time()) {
+        eprintln!("t4626: 40 frames of a moving pointer over three laid wands: {:?} of processor time", b - a);
+    }
+}
+
+/// Test t4626b (found-defects 1255, the third symptom of 1252): a span the pass gave up — the source gives no frame from
+/// the cut — is not laid and is asked no more; the wand's row shows no percentage under a count that never moves, and
+/// the program rests as in t4626.
+#[test]
+fn t4626b_a_wand_the_pass_gave_up_shows_no_percentage_and_rests() {
+    crate::alone::own_process!();
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    use egui_kittest::kittest::Queryable;
+    let (mut h, sc) = crate::mask_tests::wands_scene(Some(5));
+    let gave_up = |a: &KtApp, c: kt_model::ClipId| a.player.wand_follow().mask_state((c, None, sc.mask)).is_some_and(|s| s.given_up);
+    crate::layout_tests::step_until(&mut h, "the pass never gave the event's span up", |a| gave_up(a, sc.clip));
+    crate::layout_tests::step_until(&mut h, "the pass never gave the instance's span up", |a| gave_up(a, sc.inst));
+    // the person saved (t4626)
+    h.state_mut().dirty_content = false;
+    h.state_mut().dirty_ui = false;
+    let read = h.state().player.wand_follow().frames_read();
+    settled(&mut h, "a wand the pass gave up");
+    assert_eq!(h.state().player.wand_follow().frames_read(), read, "the pass read the span it gave up again");
+    assert!(h.query_by_label_contains("Tracking its region").is_none(), "a wand the pass gave up shows a percentage under a count that never moves");
+    assert!(next_repaint(&h) > Duration::from_secs(3600), "a wand the pass gave up asks for a frame in {:?}", next_repaint(&h));
+}

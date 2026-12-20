@@ -457,8 +457,11 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
                 });
             // v14 (shape-masks): masks on an event, a slot or a track
             let has_v14 = p.has_masks();
+            // v22 (wand-follow D6, found-defects 1256): a wand seed switched off
+            if p.a_wand_switched_off() {
+                crate::meta::KT_META_V22
             // v21 (fx-graph-outputs D6): a wire from an effect's extra output
-            if p.has_outputs() {
+            } else if p.has_outputs() {
                 crate::meta::KT_META_V21
             // v20 (chroma-key-upgrade): a greenscreen's rows of the new model
             } else if p.has_key_model() {

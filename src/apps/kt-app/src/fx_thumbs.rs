@@ -284,6 +284,8 @@ pub struct FxThumbService {
     /// playing or exporting by the scheduler's votes (it slept 25 ms between cells then); no thread
     /// of its own, no 1 s timer.
     lane: kt_time::sched::LaneRef,
+    /// The last question "does this project hold a following wand" and its answer: the project's address and revision.
+    follows: std::cell::Cell<(usize, u64, bool)>,
 }
 
 impl FxThumbService {
@@ -291,7 +293,7 @@ impl FxThumbService {
         let shared = Shared::new();
         let sh = shared.clone();
         let lane = kt_time::sched::Lane::service("fx-thumbs", kt_time::sched::Class::Visible, move |ctx| pump(&sh, ctx));
-        FxThumbService { shared, tex: std::cell::RefCell::new(TexCache::default()), lane }
+        FxThumbService { shared, tex: std::cell::RefCell::new(TexCache::default()), lane, follows: std::cell::Cell::new((0, 0, false)) }
     }
 
     /// Enqueue a request (dedup). Drawing is never blocked.
@@ -434,8 +436,16 @@ impl<'a> PickerCtx<'a> {
     pub fn for_scene(svc: &'a FxThumbService, scene: Scene, decode_ok: bool) -> PickerCtx<'a> {
         let t = scene.t.0;
         let mut pv = PickerCtx::new(svc, FxThumbBase::Pattern, Vec::new(), 0.0, t, None);
-        // a path kept since moves the key (spec-engine's note on S4 3.0): the generation only moves where wands follow
-        let paths = scene.wand.as_ref().map_or(0, |w| w.generation());
+        // a path kept since moves the key (spec-engine's note on S4 3.0) — only in a project where a wand follows
+        // (spec-features' A3 on 3.1): elsewhere no cell is asked again for a path
+        let follows = {
+            let (at, rev, was) = svc.follows.get();
+            let now = (std::sync::Arc::as_ptr(&scene.project) as usize, scene.rev);
+            let yes = if (at, rev) == now { was } else { scene.project.follows_a_wand() };
+            svc.follows.set((now.0, now.1, yes));
+            yes
+        };
+        let paths = if follows { scene.wand.as_ref().map_or(0, |w| w.generation()) } else { 0 };
         let rev = scene.rev ^ paths.wrapping_mul(0x9e37_79b9_7f4a_7c15);
         pv.base = FxThumbBase::Scene { rev, place: scene.place.tag(), t };
         pv.scene = Some(scene);

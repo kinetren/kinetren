@@ -96,3 +96,32 @@ fn t1336_the_echo_choice_through_the_otio_door() {
     let back = kt_otio::load_project(&text, None).unwrap().project;
     assert_eq!(back.clips[0].fx, p.clips[0].fx);
 }
+
+/// Test t4809 (wand-follow D6, found-defects 1256): a wand seed switched off goes through the `.otio` door with its
+/// flag, and the envelope is v22 ONLY then — a build before wand-follow ignores the field and would drop the choice
+/// on its rewrite, so it refuses the file instead (R.29, as v12–v21 do). A seed that follows raises nothing: it is
+/// magic-wand-mask's v14.
+#[test]
+fn t4809_a_wand_switched_off_raises_the_envelope() {
+    let mut p = project();
+    p.clips[0].masks.picture.push(Mask::new(
+        1,
+        "Shirt",
+        MaskShape::Wand { seeds: vec![Seed { id: 0, x: 0.5, y: 0.5, sub: false, follow: true }], tol: WAND_TOL, range: false, space: WandSpace::Rgb, fill: false },
+    ));
+    let text0 = kt_otio::save_project(&p, &Default::default(), None);
+    assert_eq!(kt_otio::kt_version(&kt_otio::parse_document(&text0).unwrap()), Some(14), "a following wand is v14");
+    assert!(!text0.contains("\"follow\""), "a following seed is not written");
+    if let MaskShape::Wand { seeds, .. } = &mut p.clips[0].masks.picture[0].shape {
+        seeds[0].follow = false;
+    }
+    let text = kt_otio::save_project(&p, &Default::default(), None);
+    assert!(text.contains("\"follow\": false"), "the flag the person set is not in the file");
+    assert_eq!(
+        kt_otio::kt_version(&kt_otio::parse_document(&text).unwrap()),
+        Some(22),
+        "a seed switched off does not raise the envelope: a build before wand-follow would drop the choice on its rewrite"
+    );
+    let back = kt_otio::load_project(&text, None).unwrap().project;
+    assert_eq!(back.clips[0].masks, p.clips[0].masks);
+}

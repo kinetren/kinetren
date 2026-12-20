@@ -115,6 +115,40 @@ pub(crate) struct WandPathMemo {
     paths: Arc<Vec<(MaskId, Vec<kt_engine::wand_follow::SeedPath>)>>,
 }
 
+/// What the overlay's map depends on: reference px ↔ canvas px ↔ screen.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct DrawKey {
+    xf: [f64; 6],
+    size: (f64, f64),
+    img: egui::Rect,
+    canvas: (f64, f64),
+}
+
+/// One wand's seed paths as the overlay draws them: the shapes, and the harness tags (`mask.path.<seed>` → the path's
+/// box), noted again at every draw.
+pub(crate) struct WandDrawn {
+    shapes: Vec<egui::Shape>,
+    notes: Vec<(String, egui::Rect)>,
+}
+
+#[derive(PartialEq)]
+pub(crate) struct WandDrawKey {
+    owner: MaskOwner,
+    id: MaskId,
+    rev: u64,
+    generation: u64,
+    now: i64,
+    view: DrawKey,
+    col: egui::Color32,
+}
+
+/// One wand's seed paths as the overlay draws them at a model revision, store generation, frame and view: built once,
+/// never per repaint (spec-features' A1 on 3.1).
+pub(crate) struct WandDrawMemo {
+    key: WandDrawKey,
+    drawn: Arc<WandDrawn>,
+}
+
 /// A seed's followed sample at the timeline tick `t` (the frame that holds it): `None` — not laid there.
 fn followed_at(p: &kt_engine::wand_follow::SeedPath, t: Tick) -> Option<kt_fx::wand_follow::Sample> {
     let i = p.frames.partition_point(|(f, _)| f.0 <= t.0).checked_sub(1)?;
@@ -133,6 +167,10 @@ impl View {
     fn to_canvas(&self, p: (f64, f64)) -> (f64, f64) {
         let [a, b, c, d, e, f] = self.sp.xf;
         (a * p.0 + b * p.1 + c, d * p.0 + e * p.1 + f)
+    }
+    /// What `to_screen` depends on — the memo's key for what is drawn through this map.
+    fn draw_key(&self) -> DrawKey {
+        DrawKey { xf: self.sp.xf, size: (self.sp.ref_w, self.sp.ref_h), img: self.img, canvas: self.canvas }
     }
     pub(crate) fn to_screen(&self, p: (f64, f64)) -> egui::Pos2 {
         let q = self.to_canvas(p);
@@ -196,9 +234,17 @@ fn outlines(m: &Mask, v: &View) -> Vec<Vec<egui::Pos2>> {
 }
 
 /// A wand's seed paths within a second of `now` on the paused preview: runs of frames as polylines (lost ones in the
-/// error colour), the reference frames as dots; each frame's harness tag is the path's box (`mask.path.<seed>`).
-fn draw_paths(painter: &egui::Painter, v: &View, paths: &[kt_engine::wand_follow::SeedPath], now: Tick, col: egui::Color32) {
+/// error colour), the reference frames as dots; each frame's harness tag is the path's box (`mask.path.<seed>`). Built
+/// by `wand_path_drawn` once per model revision, store generation, frame and view — never per repaint (D5).
+fn path_shapes(
+    v: &View,
+    paths: &[kt_engine::wand_follow::SeedPath],
+    now: Tick,
+    col: egui::Color32,
+    notes: &mut Vec<(String, egui::Rect)>,
+) -> Vec<egui::Shape> {
     let (lo, hi) = (now.0 - kt_time::TICK_HZ, now.0 + kt_time::TICK_HZ);
+    let mut shapes = Vec::new();
     for p in paths {
         let near: Vec<(Tick, egui::Pos2, bool)> = p
             .frames
@@ -209,19 +255,20 @@ fn draw_paths(painter: &egui::Painter, v: &View, paths: &[kt_engine::wand_follow
         for run in near.chunk_by(|a, b| a.2 == b.2) {
             let c = if run[0].2 { crate::app::HINT_ERROR } else { col.gamma_multiply(0.8) };
             if run.len() > 1 {
-                painter.add(egui::Shape::line(run.iter().map(|r| r.1).collect(), egui::Stroke::new(1.0, c)));
+                shapes.push(egui::Shape::line(run.iter().map(|r| r.1).collect(), egui::Stroke::new(1.0, c)));
             } else {
-                painter.circle_filled(run[0].1, 1.0, c);
+                shapes.push(egui::Shape::circle_filled(run[0].1, 1.0, c));
             }
         }
         for r in near.iter().filter(|r| p.refs.contains(&r.0)) {
-            painter.circle_filled(r.1, DOT - 1.0, col);
+            shapes.push(egui::Shape::circle_filled(r.1, DOT - 1.0, col));
         }
         if (cfg!(test) || crate::widgets::field_probe::on()) && !near.is_empty() {
             let pts: Vec<egui::Pos2> = near.iter().map(|r| r.1).collect();
-            crate::widgets::field_probe::note(&format!("mask.path.{}", p.seed), egui::Rect::from_points(&pts));
+            notes.push((format!("mask.path.{}", p.seed), egui::Rect::from_points(&pts)));
         }
     }
+    shapes
 }
 
 /// The outline of a mask on the screen: its cubics flattened (display only).
@@ -430,6 +477,36 @@ impl KtApp {
         let paths = Arc::new(paths);
         self.wand_path_memo = Some(WandPathMemo { key, paths: paths.clone() });
         paths
+    }
+
+    /// The seed paths of `owner`'s wand `id` as the overlay draws them (wand-follow D5): built once per model revision,
+    /// store generation, frame and view — never per repaint (spec-features' A1 on 3.1; D5 promises no allocation in the
+    /// draw paths). The harness tags are noted again at every draw.
+    pub(crate) fn wand_path_drawn(
+        &mut self,
+        owner: MaskOwner,
+        id: MaskId,
+        v: &View,
+        paths: &[kt_engine::wand_follow::SeedPath],
+        now: Tick,
+        col: egui::Color32,
+    ) -> Arc<WandDrawn> {
+        let key = WandDrawKey {
+            owner,
+            id,
+            rev: self.model.revision(),
+            generation: self.player.wand_follow().paths.generation(),
+            now: now.0,
+            view: v.draw_key(),
+            col,
+        };
+        if let Some(m) = self.wand_draw_memo.as_ref().filter(|m| m.key == key) {
+            return m.drawn.clone();
+        }
+        let mut notes = Vec::new();
+        let drawn = Arc::new(WandDrawn { shapes: path_shapes(v, paths, now, col, &mut notes), notes });
+        self.wand_draw_memo = Some(WandDrawMemo { key, drawn: drawn.clone() });
+        drawn
     }
 
     /// Write an owner's mask list: ONE command, the given gesture token.
@@ -819,7 +896,11 @@ impl KtApp {
             // its seeds' paths a second either side of the frame on screen: a thin line, red where lost, a dot at
             // each reference frame (wand-follow D5)
             if let Some((_, paths)) = followed.iter().find(|(id, _)| *id == m.id) {
-                draw_paths(painter, &v, paths, now, accent);
+                let d = self.wand_path_drawn(edit.owner, m.id, &v, paths, now, accent);
+                painter.extend(d.shapes.iter().cloned());
+                for (name, r) in &d.notes {
+                    crate::widgets::field_probe::note(name, *r);
+                }
             }
             for (g, p) in &hs {
                 match g {
