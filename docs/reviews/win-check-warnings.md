@@ -68,3 +68,11 @@ No assertion moves; t4615, t2951, t830, t3726 and the tests of the two watchers 
 - The runs are the author's: the Windows check's 0, clippy's none, the crate's 960. Nothing of behaviour changed, so nothing needed a run that was not made.
 - The class stays open in the row's own words: the Linux clippy's other warnings stand, and whether the Windows check should refuse warnings (`-D warnings`)
   is a decision of its own.
+
+## Re-check: A1 and A2 taken (2026-12-20 12:10)
+
+features-slow's `3beb47cebb4641c5aa34067266d55b23f6ee35bb` (on `wand-follow-s4`, one commit over `36cb1953`): row 1253 by the counts above — 18 = the
+product build's 11 and the test build's 7, twenty items, the Linux clippy's 8 — with the class's decision in its last cell (the Windows type-check
+takes `-D warnings` after stage 29); and one blank line at `src/apps/kt-app/src/reel_preview.rs:299-300`. Both closed. The tip is merge-ok in
+`docs/reviews/wand-follow-s4.md` (Re-check); one figure of the row's history is still to correct there — its A6: the first text said 5 under the
+second heading, naming six, not 7.

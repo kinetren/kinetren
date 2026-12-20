@@ -109,4 +109,30 @@ not a question of C33.
   the processor time of t4626's forty frames is not printed in the author's logs.
 - The row at the default width of the mask panel (A1 b); the two followed wands on one event (A4) — by reading.
 - The branch's tip moved on while this was read: `3beb47ce`, two files — row 1253's words and one blank line, what the review of
-  `win-check-warnings` asked (A1, A2). Not read here; it waits for its own sha.
+  `win-check-warnings` asked (A1, A2). It is read below.
+
+## Re-check: the tip `3beb47ce` — the (d) advisories, one commit over `36cb1953` (2026-12-20 12:10)
+
+**Verdict: merge-ok 3beb47cebb4641c5aa34067266d55b23f6ee35bb.** No finding; A1–A5 above stand. The commit is two files, +1/−2, and no line of
+behaviour: row 1253 of `docs/found-defects.md` by the counts of the review of `win-check-warnings`, and one blank line where two stood.
+
+- **The row** (`docs/found-defects.md:475`), read whole: 18 warnings are the product build's 11 (the ten, and one naming `renders`, `failure`,
+  `pending` and `cancel_all`) and the test build's 7 (three unused imports, `arm`, `end_now`, `cancel_all` and the `drop`); the Linux clippy said
+  8 of them (the product build's one and the test build's seven); twenty items — 10, 6 and 4 — for eighteen warnings, one naming four methods and
+  `cancel_all` counted in both builds. Each figure is the review's, from `fs-w24-c6.log` and `fs-w24-c4.log`. The fix cell names orch `a7e3e48f`
+  and the review's two advisories as closed by this commit; the last cell carries the class's decision — the Windows type-check takes
+  `-D warnings` after stage 29 — where `docs/build-queue.md` has it too (the entries of 09:50 and 11:30). Six cells, as its neighbours.
+- **The blank line** (`src/apps/kt-app/src/reel_preview.rs:299-300`): one.
+- **The author's runs for this commit** (`fs-w24-chain.log`, 11:40): `i7` — `windows-test.sh --check`, exit 0, no rustc warning line (its four
+  warnings are the build script's i18n notes, as before); `n1` — `cargo check -p kt-app --all-targets`, exit 0, none.
+- **By script.** Orch moved while the first verdict was written: `0fbd0606` (12:07) holds `36cb1953` and this review's `cda851cc`. The tip's
+  trial merge into it is clean (tree `bcb356d1`) and brings those two files and nothing else. In a full export of that tree:
+  `openspec validate --all --strict` 76 of 76; the four guards rc 0.
+
+- **A6. One figure of the row's history is wrong** (`docs/found-defects.md:475`): "the first text said 7 under the second heading and 7 of the
+  18 for the Linux clippy". The first text (`36cb1953`) said **5** under the second heading, naming six — "5 that no build uses where it compiles
+  them", then six names; its "7 of the 18" is what the second half says. **Fix:** "the first text said 5 under the second heading, naming six, and
+  7 of the 18 for the Linux clippy".
+
+Not verified: nothing here needed a run — no line of behaviour changed. `-D warnings` in the Windows check is a change to come after stage 29;
+it is not in this tree.
