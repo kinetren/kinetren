@@ -22,11 +22,14 @@ See proposal.md — Why. The spec delta is `specs/video-plan/spec.md` (one requi
     `GpuFxEngine`'s `settle_prewarm` is `settle()`) — on the old door one shadow per engine;
   - *the player* (`player.rs:875`, `1636`, `1652`) and *the stream front* (`prewarm_stream_front`,
     `video_stream.rs:356`, on a thread of its own) — not export doors of the testkit;
-  - *a frame's first-seen geometry shape* (`Compiled::shape`, `compiled.rs:560–571`). A run shape is never asked by an
-    export's frame: it takes the settled form (gpu-leftovers D3, `engine.rs:1085`, `2101`, `2488`), and `run_settled`
-    compiles it in the frame (`compiled.rs:614–638`).
+  - *a frame's first-seen geometry shape* (`Compiled::shape`, `compiled.rs:560–571`) — a preview frame's and an
+    export frame's alike (`engine.rs:4847`). A run shape is never asked by an export's frame: it takes the settled form
+    (gpu-leftovers D3, `engine.rs:1085`, `2101`, `2488`), and `run_settled` compiles it in the frame
+    (`compiled.rs:614–638`).
   So the raw video stream (`render_raw_video_range_with`, the pipelined renders), which prewarms nothing, asked the
-  worker nothing and opened no shadow on the old door either.
+  worker nothing for its runs and opened no shadow on the old door either — measured with two projects that carry no
+  geometry shape (below). By reading, not measured: a raw-stream export whose frames carry a first-seen geometry shape
+  still asks the worker, and on a preview engine that job opens the shadow — t301's `pan3d` may be one.
 - Measured on the old door on this host (llvmpipe, LLVM 20.1.2, Vulkan), before `testkit.rs` changed:
   - the engine of `backends()`, warmed as the MP4 export warms it: one shadow — t4644 red, 2.7 s;
   - `backends_many(3)`: three — t4646 red, 6.2 s;
@@ -110,8 +113,9 @@ refuses every engine, the export's too (`GpuInitError::Unsupported`), so `no_gpu
   preview's kind, with its shadow on a software Vulkan adapter (D3).
 - *The numbers*: four things differ between the two constructors on one adapter — the shadow, the role's label,
   the uploads kept, the adapter asked for. No test of kt-engine reads the role's words (grep: none names `headless`,
-  `export device` or the engine's type); none outside kt-gpu names `shadow_opens`, `prewarm_effects` or
-  `KT_GPU_SHADOW`.
+  `export device` or the engine's type); none of the nineteen names `shadow_opens`, `prewarm_effects` or
+  `KT_GPU_SHADOW` — t4647 of this change, outside the nineteen, reads the count alone (`export_totals.rs:139`,
+  `:146`).
 
 **D3. The doors that stay the preview's.**
 - *The shared test engine*, `engine()` — `ENGINE`, opened by `no_gpu` through `crate::test_engine()`: `GpuFxEngine::new`
@@ -128,9 +132,14 @@ refuses every engine, the export's too (`GpuInitError::Unsupported`), so `no_gpu
   `tests/llvm_gate.rs` t4551 and t4552 open `GpuFxEngine::new(GpuContext::new_headless())` by hand (t4552 asserts the
   shadow opens once and is kept); `tests/fused_runs.rs` takes `test_engine()` in `warm_engine()` (t2190, t2450,
   t2515, t2516); `tests/exit_begins.rs` t3604 opens `GpuFxEngine::new`; `tests/prewarm.rs` (t2120, t2121),
-  `exit_while_warming.rs` (t2129), `prewarm_gl.rs` (t2128) warm the preview's engine; `export_ring.rs` and
-  `stream_stage.rs` open `new_for_export` by hand where they mean an export's engine. t4552 and t2515 stand in the
-  delta as the scenario of this door.
+  `exit_while_warming.rs` (t2129), `prewarm_gl.rs` (t2128) warm the preview's engine; t2298
+  (`tests/export_ring.rs:180–184`) opens `new_for_export` by hand for an export device beside a preview one, and
+  kt-engine's t3820 (`tests/stream_stage.rs:927–928`) opens it on the compute host's device by hand. Nine tests hand
+  the raw video stream the preview's engine by hand — `tests/export_ring.rs` t1457, t1573, t2901, t3314, t3318;
+  `tests/gpu_render.rs` t184, t184b, t301/t1575 (preview and export on one engine on purpose); kt-engine's t3445
+  (`tests/persistent_cache.rs:317`): none of them is a door of the testkit, and on the raw stream no prewarm pays the
+  shadow — the engine's kind only; whether t301's geometry shapes ask the worker was not measured. t4552 and t2515
+  stand in the delta as the scenario of this door.
 - *Other crates* take the testkit only through `no_gpu`, `engine()` and the compose doors (kt-media's `gen_*` tests,
   the plugins' tests, kt-fx, kt-app's `fx_thumbs.rs`, kt-cli's `tests/cli.rs`): nothing changes for them.
 
