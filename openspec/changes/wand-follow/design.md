@@ -617,10 +617,13 @@ sees. Its words, for the orchestrator to number:
 - **One span of each per key.** Two events of one file — a slowed one and a plain one, in t4628 — hold one half-span of each
   with the same key; the look keeps the LONGER of the two, and the shorter reads the path it lays (before: the first met was laid,
   and the longer one laid it again from the reference).
-- **The count that says done comes last** (found-defects 1254, fixed here). A span's last frame is counted after its path is in the
-  store, and the count that completes a laying is said once a fresh look has published the rows' states: before, the count came
+- **The count that says done comes last — in the pass's laying** (`run`; found-defects 1254, fixed here). A span's last frame is counted
+  after its path is in the store, and the count that completes a laying is said once a fresh look has published the rows' states: before, the count came
   first and the states with the pass's next look — a reader waiting for the count (the tests' `laid`) came a moment too soon in 6 of
-  900 runs. The count's number of calls is the same.
+  900 runs. The count's number of calls is the same. **An export's `lay_for` keeps its own order**: one look for its range, published
+  BEFORE the laying, and the count said after each put with no look after — its rows say laid from the pass's next look, which it wakes.
+  No reader meets that count with a state today (the export's callback reads the count alone; the row's percentage needs `done < of`),
+  and a test that waits for it reads `mask_state` only after the pass's look (the review of 2.4, A1).
 - **A span the source cuts short is not asked again while the build stands** (found-defects 1252, fixed here): `lay` says how a
   span ended — laid, failed, stopped — and a failed span's key stays in a set until the build moves. Before, the pass looked
   again at once and asked the span as fast as it could.
@@ -634,17 +637,25 @@ sees. Its words, for the orchestrator to number:
 - Everything that only a run tells: the pass's time a frame on the heavy showcase, the idle check, t4627's pixel, the
   agreement of the pass's picture with the live one at the analysis size, the cost of a `VideoRenderer` per build on
   the pass's thread.
+- **Built and tested by nothing (the review of 2.4, A7):** an export's laying of a composition's missing spans whole —
+  `lay_for`'s callers are the two export bodies (`src/libs/kt-engine/src/export.rs`), and t4624b exports a file's event; and the
+  order of an inner span by the root ticks of the instance nearest the playhead (`Job.tl`, through `ToRoot`). A render started right
+  after a project with an instance's wand opens is the first thing a person meets there.
 - **The door on the Windows loader.** Under wine (2026-12-20, `d885be5e`, the orchestrator's run) the filter's 20 tests
-  passed (t4622 and t100 leaky), but t4627 and t4624b skip themselves: the `windows` container has no Vulkan driver
-  ("wgpu adapter unavailable … vulkan drivers/libraries could not be loaded"), so `VideoGpuExec::wand_picture` composed
-  nothing there. Its first run on Windows is the CI's `windows-picture` job at the push of master.
+  passed (t4622 and t100 leaky), but three of the twenty passed by skip: t4627 and t4624b (the `windows` container has no Vulkan
+  driver — "wgpu adapter unavailable … vulkan drivers/libraries could not be loaded") and t4625 (it returns at once through
+  `no_device()`; the kt-app binary ran captured, so its line is not in the log). So 17 of the 20 ran their bodies,
+  `VideoGpuExec::wand_picture` composed nothing there, and the instance's follow is unverified under wine. Its first run on Windows
+  is the CI's `windows-picture` job at the push of master. Nothing of the fix of 1254 ran under wine either (`d885be5e` is before it):
+  its 33 lines are unrun on the Windows loader until the merged tree's run.
 
 ## D6. Format
 
 `Seed.follow: bool`, `#[serde(default = true)]`, written only when false; the file version by content (the next free
 one at the merge): 19 on this branch (`PROJECT_FILE_VERSION_WAND_FOLLOW`, after save-frame's 18), moved up if another
 change takes 19 first. The creation key is `Mask::key_new_seed`, called by the gesture that puts the seed. OTIO: in the mask's `metadata["kt"]` with the wand; the "What OTIO export loses" row of the wand
-gains "and whether its seeds follow".
+gains "and whether its seeds follow". The envelope's version is NOT raised for the flag as built — a build before this change
+drops it on its rewrite (found-defects 1256, the class of `KT_META_V12`–`V21`, raised only by content).
 
 ## D7. Class walk — "a per-frame result that depends on the frames before it"
 

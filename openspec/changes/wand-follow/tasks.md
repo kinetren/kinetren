@@ -53,7 +53,9 @@
   store publishes what names a composition (`WandPaths::instance`). (c) `frame_tick` and `own_tick` take a key on the ruler to its
   frame; the window is `wand_paths::warped_range` — the warp's span as the plan's position has it, never below the file's first frame
   (t4808); the keys stay on the ruler. (d) as designed. (e) an inner span is laid on its composition's grid and read through the
-  store in the sub-plan. (f) i18n ×5 as D9.7.
+  store in the sub-plan; its place in the pass is ordered by the root ticks of the instance nearest the playhead (`Job.tl`, through
+  `ToRoot`), and an export lays the missing spans of each composition whose instance its range touches (`owners` with a range,
+  `lay_for`). The last two are built and tested by nothing yet (design, "Not verified"; the review of 2.4, A7). (f) i18n ×5 as D9.7.
   **Red first, shown** (`src/target/fs-w24-red1.log`: the old skips put back in five places, each marked): t4627 "the instance's pass:
   the pass never finished", t4629 "the slowed event's pass: the pass read nothing", t4628 "the pass looked at the wand" (`None`),
   t4636 "the seed … is off the disc", t4807 "asked the span it could not lay again … 425 against 41"; t4635 with the media identities
@@ -61,9 +63,10 @@
   `c6.log`): `tests/wand_follow.rs` 11 of 11 and t4808 (12 of 12); kt-app t4625, t125 (both), t100, t128, t171 (6 of 6); the whole
   kt-engine and kt-gpu 884 of 884 (7 skipped); `cargo check --workspace --all-targets` (c3); `cargo clippy --workspace --all-targets`
   with nothing of this change among its warnings (c4); `scripts/windows-test.sh --check` (c6).
-  **Under wine** (the orchestrator, 2026-12-20, `d885be5e`): the filter's 20 of 20 passed (t4622 and t100 leaky); t4627 and t4624b
-  skip themselves there — the `windows` container has no Vulkan driver — so the door `wand_picture` is not verified on the Windows
-  loader until the CI's `windows-picture` job (design, "Not verified").
+  **Under wine** (the orchestrator, 2026-12-20, `d885be5e`): the filter's 20 of 20 passed (t4622 and t100 leaky), but three passed by skip: t4627 and t4624b
+  (the `windows` container has no Vulkan driver) and t4625 (through `no_device()`). So 17 of the 20 ran their bodies; the door
+  `wand_picture` and the instance's follow are not verified on the Windows loader until the CI's `windows-picture` job (design,
+  "Not verified").
   **Found on the way:** found-defects 1252 (fixed, t4807); the rescans counter of commit 3c47b462 stood above the FFmpeg window's
   strings and t125 read every `ffmpeg.*` key unused (R.49) — it stands in the file's test module now.
   **Measured (D9.4), on llvmpipe with the tests' disc — not the heavy showcase:** 1.0–1.5 ms a composed frame at 320×180 and
@@ -88,7 +91,17 @@
   (3a94fdaa): A1 the paused path's polylines memoized per revision (D5 promises no allocation per repaint), A2 the row
   keeps the width of "…100 %" and of the lost mark so it does not wrap and unwrap while the pass lays (rule 3), A3 the
   effect cells take the store's generation only for a scene with a following wand
-- [ ] 3.3 What's new (the line of D9.7, corrected by the review); F-MSK-010 verdict (the card's Cons line is
+- [x] 3.3 What's new (the line of D9.7, corrected by the review); F-MSK-010 verdict (the card's Cons line is
   corrected already; `status`, `tests` and the verdict with the code); the owner's row that cites H23 (its words in
   D9.7, numbered by the orchestrator — `docs/owner-checks.md` has C rows only, and C20 asks of a track's wand what
   D8 made still); the OTIO lost-list row
+  **As written (2026-12-20, branch `wand-follow-s4`).** What's new: D9.7's line stands as its own bullet after the
+  wand's (`docs/guide/whats-new.md`), and the wand's bullet is stage 28's again; its words are the catalogue's
+  (`follow`, `follow_pct`, `follow_lost`, `loading` of `en.toml`) and the time is `format_timecode`'s. The card
+  F-MSK-010: `status: done`, `we_have: yes`, `tests` with the change's tests but t4626 — it joins with 3.2; the verdict
+  says what a card has not measured. The owner's row is C31 (the orchestrator, orch `02208dbc`; C20 closed as
+  superseded). The lost list: a row of its own after `magic-wand-mask`'s; writing it found that the envelope's version
+  is not raised for `Seed.follow` (found-defects 1256). With 3.3 the review's advisories of 2.4 are closed in words: A1
+  (the count's rule is the pass's — kt-engine's note, D9.9, row 1254), A3 (the idle tests hold no wand yet), A4 (t4625
+  skips under wine too — 17 of 20 ran), A6, A7 (the two built and untested things, under "Not verified"), A8 (a working
+  tree, not a commit); A2 is row 1255 and A5 waits for 3.2's run.

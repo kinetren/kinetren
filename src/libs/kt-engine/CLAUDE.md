@@ -581,9 +581,12 @@ opening. This is not a regression — the key is a function of the model, not of
   and the reader (`own_tick`) take each key's frame as the frame the plan shows at the ruler's tick, by `clip_timeline_at`
   and `frame_tick`/`clip_frame_keys`; no host changes where it keys. **A span ends one of three ways** (`Laid`): a frame the
   source does not give marks the span's key for the build (`gave_up`), and the pass parks instead of asking again
-  (found-defects 1252); a new build clears the set. **The count that says done comes last**: a span's last frame is counted after its
+  (found-defects 1252); a new build clears the set. **The count that says done comes last, in the pass's laying** (`run`): a span's last frame is counted after its
   path is in the store, and the count that completes a laying is said after a fresh look published the rows' states (found-defects
-  1254) — a test that waits for `progress()` may read the store and `mask_state` at once. Two events of one file hold one span of each per key: the look keeps the
+  1254) — a test that waits for the pass's `progress()` may read the store and `mask_state` at once. An export's `lay_for` keeps
+  its own order: it publishes before it lays and says its count after each put, with no look after — its rows say laid from the
+  pass's next look, which it wakes; a reader of the export's count waits for that look before it reads `mask_state` (the review of
+  2.4, `docs/reviews/wand-follow-s3b.md`, A1). Two events of one file hold one span of each per key: the look keeps the
   longer. The executor is a giver (`Config::executor`, kt-gpu's `wand_engine`), asked by a look that has a composition's span
   to lay and by nothing else. t4627 (composes: needs a device), t4628, t4635, t4636, t4629, t4807, t4808 (`wand_paths.rs`).
 

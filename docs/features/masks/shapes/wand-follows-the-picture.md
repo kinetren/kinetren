@@ -1,20 +1,20 @@
 ---
 id: F-MSK-010
 title: A wand that follows the picture — the seeds carried over time, the region found again on every frame
-status: candidate
+status: done
 priority: B
 cost: M
 category: masks/shapes
 editors: [vegas-pro-2026, premiere-26, resolve-21, fcp-12, after-effects-26]
-we_have: partial
-crates: [kt-model, kt-fx, kt-engine, kt-app]
+we_have: yes
+crates: [kt-model, kt-fx, kt-engine, kt-gpu, kt-app]
 invariants: [4, 5, 7, 11, 12]
 ui_rules: [4, 12, 16, 27]
 round: kkt-26.12.05
 point: H23
-tests: []
+tests: [t4620, t4620b, t4621, t4622, t4622b, t4623, t4624, t4624b, t4625, t4627, t4628, t4629, t4631, t4635, t4636, t4807, t4808]
 depends_on: [F-MSK-008, F-MSK-005]
-checked: 2026-12-05
+checked: 2026-12-20
 ---
 
 # F-MSK-010 — A wand that follows the picture — the seeds carried over time, the region found again on every frame
@@ -76,13 +76,10 @@ as search snippets, so nothing is quoted verbatim. The owner's words are in "Ess
 ## How it fits Kinotrain
 
 CAPABILITY: openspec/specs/video-fx/
-- The wand today: `MaskShape::Wand` seeds as mask rows (`src/libs/kt-model/src/mask.rs`), contours per frame in
-  `src/libs/kt-fx/src/wand.rs`, the picture from `layer_src` (`src/libs/kt-engine/src/video.rs`) or the
-  sub-composite read back (`src/libs/kt-gpu/src/engine.rs` `wand_read`).
-- The matcher to reuse: `point-tracker` D3 (ZNCC over a luma pyramid, sub-pixel, confidence), not built yet.
-- Invariant 4: a span not followed yet is cold on the coverage bars and asked in the order; invariant 5: the pass
-  opens its own offline source; invariant 11: the path is a function of the frames and the seeds; invariant 12:
-  nothing runs at rest once the path is known. UI rules 4 and 27: following is on by default.
+- The built chain: `Seed.follow` on a wand's seed (`src/libs/kt-model/src/mask.rs`); the follow step — `point-tracker` D3's matcher — in `src/libs/kt-fx/src/track.rs`;
+  the pass, a Background job with sources of its own, in `src/libs/kt-engine/src/wand_follow.rs` and its cache in `src/libs/kt-engine/src/wand_paths.rs`;
+  a composition's picture through one door, `VideoGpuExec::wand_picture` (`src/libs/kt-gpu/src/engine.rs`). The decisions: the change `wand-follow`'s
+  design (D1–D9), in `openspec/changes/wand-follow/design.md` until it is archived. Invariants 4, 5, 11, 12; UI rules 4, 12, 16, 27.
 
 ## Estimate
 
@@ -97,9 +94,17 @@ CAPABILITY: openspec/specs/video-fx/
 
 ## Verdict
 
-Candidate, designed as `wand-follow` (2026-12-05): each seed is carried by its region's box (ZNCC over the edge
-texture) and found again by colour inside it. The pass runs in time order from the seed's keys, which are the
-reference frames, and its path is a cache keyed by what determines it. The region stays the per-frame wand.
+Done as `wand-follow` (2026-12-20; tasks 1.1–3.1b in the orchestrator's tree, 3.2 and 3.3 with them). Each seed is
+carried by its region's box (ZNCC over the edge texture) and found again by colour inside it. The pass runs in time
+order from the seed's keys — the reference frames — behind the play, in a Background job with sources of its own, and
+its path is a cache keyed by what determines it, with a disk tier. A wand follows on every event: a file, a generator,
+a title; under a time-stretch effect, in its source's frames; on a composition's instance, in the composed picture (one
+composite and one readback a frame of the pass — slower than a file's, and the first play shows it); an event inside a
+composition as on the root. A track's wand stands still by design (wand-follow D8.2) and its row says so. The mask's row
+has "Track its region", the pass's percentage, and "Lost at" with its time and a hint. Measured on software rendering
+alone (llvmpipe) with the tests' disc: 1.0–1.5 ms a composed frame at 320×180 and 6.3 ms at 1920×1080; **on a card not
+measured** — the owner's row C31 says so, and his run is the first. Open at this commit: the idle check of task 3.2
+(t4626 and the live `idle` with three wands), which joins this card's tests when it is in.
 
 ## Sources
 
