@@ -164,6 +164,13 @@ stay; the tools differ:
   stopped.
 - **A report is the chat's last message.** Reviews and verdicts are carried by the orchestrator (`SendToSession`), as
   before. The reviewer is one chat (`spec`), which does what spec-engine and spec-features did.
+- **A chat's turn ends when its model answers with text and no tool call** (2026-12-20: features-slow at 09:36 after its
+  last command, fx-graph at 10:14 and 10:28 after an interim "ход не кончен"). An interim message is thus a cut turn:
+  the report never comes, `ListSessions` says `idle`, the work stands uncommitted or unreported. Every brief and
+  order says: no interim messages — the last message of the turn is the report; what must be said on the way goes
+  into a tool call. When a turn ends without a report, the orchestrator reads the tree and the logs itself
+  (`git log`, `src/target/*.log`) and resumes the chat with that state and the next steps; a fact taken from a commit
+  message is said to be so.
 - **At most two chats work at a time** (the owner, the same day, an hour after four had started: "чет там всё
   рассыпалось-остановилось.. давай потихоньку в два чата тогда работать", kkt-26.12.15 L5): two executors, or one
   executor and the reviewer; a third starts when one has ended its turn. **An executor does not prune**: the
