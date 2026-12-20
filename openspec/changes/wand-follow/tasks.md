@@ -94,7 +94,8 @@
   **As built (2026-12-20, branch `wand-follow-s4`) — the harness's half; the live half is owed.** t4626 (`src/apps/kt-app/src/idle_tests.rs`, the
   scene `wands_scene` of `mask_tests.rs`): a following wand on the event, one on a composition's instance and a static one on a
   track, laid, the instance's mask row open, the pointer over the paused picture — the pass reads no frame, no picture is
-  composed, the row shows no percentage, no frame is asked; t4626b the same for a wand whose span the pass gave up
+  composed, the row shows no percentage, no frame is asked (t4626 is a guard — its one red was its scene's autosave clock, cured by
+  marking the project saved); t4626b the same for a wand whose span the pass gave up
   (found-defects 1255 — red first: the row asked a frame every 250 ms). A1: the paths' shapes are built once per revision,
   generation, frame and view (`wand_path_drawn`). A2: the row keeps the width of "…100 %" and of the lost mark. A3: the
   effect cells' key takes the store's generation only in a project where a wand follows (`Project::follows_a_wand`). With
@@ -107,10 +108,10 @@
   **As written (2026-12-20, branch `wand-follow-s4`).** What's new: D9.7's line stands as its own bullet after the
   wand's (`docs/guide/whats-new.md`), and the wand's bullet is stage 28's again; its words are the catalogue's
   (`follow`, `follow_pct`, `follow_lost`, `loading` of `en.toml`) and the time is `format_timecode`'s. The card
-  F-MSK-010: `status: done`, `we_have: yes`, `tests` with the change's tests but t4626 — it joins with 3.2; the verdict
+  F-MSK-010: `status: done`, `we_have: yes`, `tests` with all the change's tests, t4626 and t4626b included; the verdict
   says what a card has not measured. The owner's row is C31 (the orchestrator, orch `02208dbc`; C20 closed as
   superseded). The lost list: a row of its own after `magic-wand-mask`'s; writing it found that the envelope's version
   is not raised for `Seed.follow` (found-defects 1256). With 3.3 the review's advisories of 2.4 are closed in words: A1
-  (the count's rule is the pass's — kt-engine's note, D9.9, row 1254), A3 (the idle tests hold no wand yet), A4 (t4625
+  (the count's rule is the pass's — kt-engine's note, D9.9, row 1254), A3 (closed by t4626 and t4626b), A4 (t4625
   skips under wine too — 17 of 20 ran), A6, A7 (the two built and untested things, under "Not verified"), A8 (a working
   tree, not a commit); A2 is row 1255 and A5 waits for 3.2's run.
