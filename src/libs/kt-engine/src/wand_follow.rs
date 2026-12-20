@@ -1017,6 +1017,10 @@ fn lay(
     // passes through its key exactly (the seed's handle stays where the person put it) and moves on from there
     let mut off = (0.0, 0.0);
     let mut out: Vec<Sample> = Vec::with_capacity(job.ticks.len());
+    // the span's last frame is counted once its path is in the store: a count that says "done" means every path can be read
+    // (found-defects 1254: said before the put, a reader that waits for the count could come a moment too soon)
+    let whole = job.ticks.len() as u64;
+    let mut mine = 0u64;
     let backward = job.ticks.len() > 1 && job.ticks[1] < job.ticks[0];
     let blocks: Vec<Vec<i64>> = if backward {
         job.ticks.chunks(frames.block()).map(|c| c.to_vec()).collect()
@@ -1052,7 +1056,10 @@ fn lay(
             };
             out.push(Sample { x: s.x + off.0, y: s.y + off.1, ..s });
             *done += 1;
-            on(*done, of);
+            mine += 1;
+            if mine < whole {
+                on(*done, of);
+            }
         }
     }
     if job.durable && let Some(folder) = folder {
@@ -1060,6 +1067,9 @@ fn lay(
         let _ = kt_media::cache_folder::job(|| folder.write(&rel(job.key), KIND, FORMAT, &encode(&out)));
     }
     f.paths.put(job.key, out.into());
+    if whole > 0 {
+        on(*done, of);
+    }
     Laid::Yes
 }
 
@@ -1124,8 +1134,27 @@ pub(crate) fn run(f: Arc<WandFollow>, parts: PreviewParts, stop: Arc<AtomicBool>
             }
             w.1.as_ref().is_none_or(|keys| keys.as_ref().is_none_or(|keys| keys.contains(&key)))
         };
-        f.lay_found(found, &keep_going, &mut |done, of| f.say(Progress { done, of }), &f.gave_up);
+        // the count that says "done" is said once the states of what was laid are published: a reader that waits for the count
+        // finds the paths in the store and the rows saying laid (found-defects 1254 — the states were published by the NEXT look,
+        // a moment after the count)
+        let complete = std::cell::RefCell::new(None::<(u64, u64)>);
+        let mut count = |done: u64, of: u64| {
+            if done == of {
+                *complete.borrow_mut() = Some((done, of));
+            } else {
+                f.say(Progress { done, of });
+            }
+        };
+        let laid = f.lay_found(found, &keep_going, &mut count, &f.gave_up);
         drop(lane);
+        if laid && let Some((done, of)) = complete.take() {
+            let found = {
+                let skip = f.gave_up.lock().unwrap();
+                f.look(&built.project, None, step, &cfg, &skip)
+            };
+            f.publish(&found);
+            f.say(Progress { done, of });
+        }
         // a laid span changes what a frame shows: the preview composes again, as after a source's retune
         parts.content_moved();
     }

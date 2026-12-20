@@ -617,6 +617,10 @@ sees. Its words, for the orchestrator to number:
 - **One span of each per key.** Two events of one file — a slowed one and a plain one, in t4628 — hold one half-span of each
   with the same key; the look keeps the LONGER of the two, and the shorter reads the path it lays (before: the first met was laid,
   and the longer one laid it again from the reference).
+- **The count that says done comes last** (found-defects 1254, fixed here). A span's last frame is counted after its path is in the
+  store, and the count that completes a laying is said once a fresh look has published the rows' states: before, the count came
+  first and the states with the pass's next look — a reader waiting for the count (the tests' `laid`) came a moment too soon in 6 of
+  900 runs. The count's number of calls is the same.
 - **A span the source cuts short is not asked again while the build stands** (found-defects 1252, fixed here): `lay` says how a
   span ended — laid, failed, stopped — and a failed span's key stays in a set until the build moves. Before, the pass looked
   again at once and asked the span as fast as it could.
@@ -630,6 +634,10 @@ sees. Its words, for the orchestrator to number:
 - Everything that only a run tells: the pass's time a frame on the heavy showcase, the idle check, t4627's pixel, the
   agreement of the pass's picture with the live one at the analysis size, the cost of a `VideoRenderer` per build on
   the pass's thread.
+- **The door on the Windows loader.** Under wine (2026-12-20, `d885be5e`, the orchestrator's run) the filter's 20 tests
+  passed (t4622 and t100 leaky), but t4627 and t4624b skip themselves: the `windows` container has no Vulkan driver
+  ("wgpu adapter unavailable … vulkan drivers/libraries could not be loaded"), so `VideoGpuExec::wand_picture` composed
+  nothing there. Its first run on Windows is the CI's `windows-picture` job at the push of master.
 
 ## D6. Format
 

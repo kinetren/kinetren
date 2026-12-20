@@ -61,6 +61,9 @@
   `c6.log`): `tests/wand_follow.rs` 11 of 11 and t4808 (12 of 12); kt-app t4625, t125 (both), t100, t128, t171 (6 of 6); the whole
   kt-engine and kt-gpu 884 of 884 (7 skipped); `cargo check --workspace --all-targets` (c3); `cargo clippy --workspace --all-targets`
   with nothing of this change among its warnings (c4); `scripts/windows-test.sh --check` (c6).
+  **Under wine** (the orchestrator, 2026-12-20, `d885be5e`): the filter's 20 of 20 passed (t4622 and t100 leaky); t4627 and t4624b
+  skip themselves there — the `windows` container has no Vulkan driver — so the door `wand_picture` is not verified on the Windows
+  loader until the CI's `windows-picture` job (design, "Not verified").
   **Found on the way:** found-defects 1252 (fixed, t4807); the rescans counter of commit 3c47b462 stood above the FFmpeg window's
   strings and t125 read every `ffmpeg.*` key unused (R.49) — it stands in the file's test module now.
   **Measured (D9.4), on llvmpipe with the tests' disc — not the heavy showcase:** 1.0–1.5 ms a composed frame at 320×180 and
