@@ -28,6 +28,15 @@ pub(crate) fn no_device() -> bool {
     none
 }
 
+/// The canvas of the preview as the product lays it out THIS frame — the project's frame, noted where a live
+/// scenario reads it (`preview.picture`) and cut to the panel: what the tests of the EMPTY place measure by.
+/// Never by `preview_img_rect`: that is the picture's rect, written only while a picture is drawn, and `NOTHING`
+/// where no device ever stood (stage 29's finish run under wine: t4649 and t4652 read it and were red; on Linux a
+/// device stands first, and the rect it left stood in for the canvas — found-defects 1209).
+pub(crate) fn canvas_shown(a: &KtApp) -> egui::Rect {
+    crate::widgets::field_probe::rect_of("preview.picture").unwrap_or(egui::Rect::NOTHING).intersect(a.preview_rect)
+}
+
 /// Step frames until `done` holds: what another thread makes true (a decode, a composite, a build, a
 /// job) is waited for as long as it takes, never for a number of frames (found-defects 844; the bound is
 /// `test_deadline`, a guard against a hang).
@@ -21671,7 +21680,8 @@ fn t4648_a_lost_device_takes_the_picture_and_the_place_says_so() {
     assert!(app.preview_buf.is_empty() && app.preview_key.is_none(), "the bytes or the key of the picture are kept after the loss");
     assert!(app.preview_asked.is_none() && app.incomplete_since.is_none(), "a frame is asked or loading after the loss");
     let rect = app.preview_rect;
-    let shown = app.preview_img_rect.intersect(rect);
+    // the canvas by the product's note of it: the picture's rect is forgotten with the picture
+    let shown = crate::layout_tests::canvas_shown(app);
     // the words, where Loading is written
     let words = tr(k::preview::DEVICE_LOST).to_string();
     let texts = crate::reach_tests::painted_texts(&h);
@@ -21749,14 +21759,12 @@ fn t4652_the_words_of_a_missing_device_fit_every_place_and_language() {
     }
     // the scene's ground, waited for and never counted in frames: the project's canvas is on screen
     fn canvas_on(h: &mut Harness<'static, KtApp>) {
-        crate::layout_tests::step_until(h, "the canvas is on screen", |a| {
-            a.preview_img_rect.intersect(a.preview_rect).width() > 8.0
-        });
+        crate::layout_tests::step_until(h, "the canvas is on screen", |a| crate::layout_tests::canvas_shown(a).width() > 8.0);
     }
     // the words in the place: the canvas they stand in, and the text as painted
     fn read(h: &Harness<'static, KtApp>, lang: Lang, words: &str) -> (egui::Rect, crate::reach_tests::PaintedText) {
         let a = h.state();
-        let shown = a.preview_img_rect.intersect(a.preview_rect);
+        let shown = crate::layout_tests::canvas_shown(a);
         assert!(shown.is_finite() && shown.width() > 8.0, "{lang:?}: scene guard: the canvas is on screen: {shown:?}");
         let at = crate::reach_tests::painted_texts(h)
             .into_iter()

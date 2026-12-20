@@ -8795,6 +8795,9 @@ impl KtApp {
                 self.player.give_back_preview_buffer(old);
             }
             self.preview_key = None;
+            // its rect goes with it (found-defects 1209): `preview_img_rect` is written only while a picture is
+            // drawn (below, under the texture), and kept it went on answering where a picture that is gone stood
+            self.preview_img_rect = egui::Rect::NOTHING;
         }
         self.preview_current = self.preview_asked.is_none() && self.preview_key == Some((key_now.0, key_now.1, true));
         if !compose {
