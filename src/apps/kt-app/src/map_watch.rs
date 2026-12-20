@@ -5,9 +5,11 @@
 //! nobody sees it. eframe asks once, after the first frame, so the program looks once more: while its
 //! window is a child of the root, unmapped and without `WM_STATE` (nobody manages it), it asks again.
 
+#[cfg(any(target_os = "linux", test))]
 use std::time::Duration;
 
-/// How the window stands.
+/// How the window stands. The look that makes one is Linux's (`watch`); the test t3726 stands on every system.
+#[cfg(any(target_os = "linux", test))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct State {
     /// A direct child of the root: not inside a frame of the window manager's.
@@ -18,12 +20,15 @@ pub struct State {
 }
 
 /// Was the map request lost? (t3726)
+#[cfg(any(target_os = "linux", test))]
 pub fn lost(s: State) -> bool {
     s.on_root && !s.mapped && !s.managed
 }
 
 /// Between looks, and how many: a window manager's start on a loaded machine, not a poll for life.
+#[cfg(any(target_os = "linux", test))]
 const EVERY: Duration = Duration::from_secs(1);
+#[cfg(any(target_os = "linux", test))]
 const LOOKS: u32 = 120;
 
 /// Look until the window is taken; called once, after the first frames have been painted.

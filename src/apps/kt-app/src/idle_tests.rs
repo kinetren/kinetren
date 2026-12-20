@@ -2360,12 +2360,216 @@ fn t4615_with_no_executor_the_preview_asks_nothing_and_rests() {
     still(&mut h, "a lost GPU, its warning line gone");
     rest(&h, "a lost GPU", Duration::from_secs(h.state().autosave_secs));
     // an executor that stands asks the picture anew (found-defects 990); without a device on this machine the half
-    // cannot run: the two above already did
+    // cannot run — it says so, and under KT_REQUIRE_GPU=1 that is a failure
     if let Some(engine) = kt_gpu::offline_engine() {
         h.state_mut().player.set_video_gpu(Some(engine));
         crate::layout_tests::step_until(&mut h, "the picture after an executor stood", |a| a.preview_current);
         assert!(h.state().player.video_executor_ready());
+    } else {
+        assert!(std::env::var("KT_REQUIRE_GPU").as_deref() != Ok("1"), "KT_REQUIRE_GPU=1, but no video device: the third scene of t4615");
+        eprintln!("skipped: no video device — the third scene of t4615 (an executor that stands asks the picture anew) did not run");
     }
+}
+
+/// Test t4649 (lost-device-words): no video device at all — the place says so in words, where Loading is written;
+/// before, it was an empty rectangle with no word, and the bell said why once and went by itself. And the one
+/// chain of the centre (the review's A1): a Play that waits for its sound device is said first — the words do
+/// not stand on that text — and when the wait ends the words are back. The scene removes the executor itself, so
+/// the old code is red on any machine.
+/// - **PATH** a machine with no video device: the program starts → the preview's place says that there is no video
+///   device → Play while the sound device is slow to open: "Waiting for the sound device…" there → the device
+///   opened: the words are back
+#[test]
+fn t4649_with_no_video_device_the_place_says_so() {
+    crate::alone::own_process!();
+    crate::plugins::install();
+    let mut h = rest_harness();
+    h.state_mut().player.set_video_gpu(None);
+    h.step();
+    h.step();
+    let words = crate::i18n::tr(crate::i18n::k::preview::NO_DEVICE).to_string();
+    let waiting = crate::i18n::tr(crate::i18n::k::perf::WAITING_SOUND_DEVICE).to_string();
+    let shown = |h: &Harness<'_, KtApp>| h.state().preview_img_rect.intersect(h.state().preview_rect);
+    let in_place = |h: &Harness<'_, KtApp>, t: &crate::reach_tests::PaintedText| t.rect.intersects(h.state().preview_rect);
+    let texts = |h: &Harness<'_, KtApp>| crate::reach_tests::painted_texts(h);
+    let app = h.state();
+    assert!(app.preview_asked.is_none() && app.incomplete_since.is_none(), "with no video device a frame is asked or loading");
+    assert!(app.preview_texture_id().is_none(), "a picture is held with no video device");
+    let canvas = shown(&h);
+    let at = texts(&h).into_iter().find(|t| t.src == words).expect("the place does not say that there is no video device");
+    assert!(
+        canvas.contains_rect(at.rect) && at.rows == 1 && (at.rect.center() - canvas.center()).length() < 4.0,
+        "the words stand outside the canvas's centre: {:?} in {canvas:?}",
+        at.rect
+    );
+    // a Play that waits for its sound device: said first, where the words are — the words do not stand on it
+    let ord = std::sync::atomic::Ordering::Release;
+    h.state().player.shared.device_waiting.store(true, ord);
+    h.state().player.transport.set_playing(true);
+    h.state_mut().device_wait_since = Some(std::time::Instant::now() - Duration::from_secs(3));
+    h.step();
+    let now = texts(&h);
+    assert!(now.iter().any(|t| t.src == waiting && in_place(&h, t)), "the preview does not say it waits for the sound device");
+    assert!(!now.iter().any(|t| t.src == words && in_place(&h, t)), "the words stand on the sound device's wait: two texts in one centre");
+    // the device opened: the words are back
+    h.state().player.shared.device_waiting.store(false, ord);
+    h.state().player.transport.set_playing(false);
+    h.step();
+    h.step();
+    let now = texts(&h);
+    assert!(now.iter().any(|t| t.src == words && in_place(&h, t)), "the words did not come back after the wait");
+    assert!(!now.iter().any(|t| t.src == waiting), "the waiting text stayed after the device opened");
+    assert!(h.state().preview_asked.is_none() && h.state().incomplete_since.is_none(), "with no video device a frame is asked or loading after a play");
+}
+
+/// Test t4650 (lost-device-words): a device that stands again after the words — the words go at the next frame,
+/// the frame is asked anew, and with a device the picture lands with no word over it; the same after a loss (the
+/// poisoning cleared, the epoch moved — t4615's third scene). Without a device the picture's halves do not run and
+/// say so — under `KT_REQUIRE_GPU=1` that is a failure; the words' half ran before them.
+/// - **PATH** the words stand in the preview's place → a device stands → the words go; Loading if the frame is
+///   long, then the picture → the device is lost and stands again: the same
+#[test]
+fn t4650_a_device_that_stands_again_takes_the_words_away() {
+    crate::alone::own_process!();
+    crate::plugins::install();
+    let mut h = rest_harness();
+    let none = crate::i18n::tr(crate::i18n::k::preview::NO_DEVICE).to_string();
+    let lost = crate::i18n::tr(crate::i18n::k::preview::DEVICE_LOST).to_string();
+    let stands = |h: &Harness<'_, KtApp>, words: &str| {
+        crate::reach_tests::painted_texts(h).iter().any(|t| t.src == words && t.rect.intersects(h.state().preview_rect))
+    };
+    struct DeadGpu(kt_engine::GpuBackendInfo);
+    impl kt_engine::VideoGpuExec for DeadGpu {
+        fn execute_into(&self, _p: &kt_engine::FramePlan<'_>, _o: &mut Vec<u8>) -> Result<bool, kt_engine::GpuExecError> {
+            Err(kt_engine::GpuExecError::DeviceLost)
+        }
+        fn info(&self) -> &kt_engine::GpuBackendInfo {
+            &self.0
+        }
+    }
+    // no video device: the words
+    h.state_mut().player.set_video_gpu(None);
+    h.step();
+    h.step();
+    assert!(stands(&h, &none), "the place does not say that there is no video device");
+    // a device stands: the very next frame asks, and the words are gone
+    if let Some(engine) = kt_gpu::offline_engine() {
+        let engine = engine as Arc<dyn kt_engine::VideoGpuExec>;
+        let before = h.state().preview_key;
+        h.state_mut().player.set_video_gpu(Some(engine.clone()));
+        h.step();
+        let app = h.state();
+        assert!(app.preview_asked.is_some() || app.preview_key != before, "the device stood and the frame was not asked");
+        assert!(!stands(&h, &none), "the words stayed after the device stood");
+        crate::layout_tests::step_until(&mut h, "the picture after an executor stood", |a| a.preview_key.is_some_and(|k| k.2));
+        h.step();
+        assert!(h.state().preview_texture_id().is_some() || h.state().preview_on_display, "scene guard: the picture came");
+        assert!(!stands(&h, &none), "the words stand over the picture");
+        // the device is lost: the words of a loss; it stands again: the words go, the picture anew
+        {
+            let app = h.state_mut();
+            app.player.set_video_gpu(Some(Arc::new(DeadGpu(kt_engine::GpuBackendInfo {
+                name: "lost".into(),
+                backend: "Test".into(),
+                software: true,
+                driver: String::new(),
+            }))));
+            app.preview_key = None;
+        }
+        crate::layout_tests::step_until(&mut h, "the loss of the device is noticed", |a| a.gpu_fx_lost_notified);
+        h.step();
+        h.step();
+        assert!(h.state().preview_texture_id().is_none(), "the picture stays after the loss");
+        assert!(stands(&h, &lost), "the place does not say that the video device is lost");
+        let before = h.state().preview_key;
+        h.state_mut().player.set_video_gpu(Some(engine));
+        h.step();
+        let app = h.state();
+        assert!(app.preview_asked.is_some() || app.preview_key != before, "the device stood again and the frame was not asked");
+        assert!(!stands(&h, &lost), "the words stayed after the device stood again");
+        crate::layout_tests::step_until(&mut h, "the picture after the device stood again", |a| a.preview_key.is_some_and(|k| k.2));
+        h.step();
+        assert!(h.state().preview_texture_id().is_some() || h.state().preview_on_display, "scene guard: the picture came again");
+        assert!(!stands(&h, &lost), "the words of the loss stand over the picture");
+    } else {
+        // no device on this machine: the half that needs one does not run, and it is said — under KT_REQUIRE_GPU=1
+        // that is a failure, as a silent "passed" on the first assertion alone would lie
+        assert!(std::env::var("KT_REQUIRE_GPU").as_deref() != Ok("1"), "KT_REQUIRE_GPU=1, but no video device: the picture's halves of t4650");
+        eprintln!("skipped: no video device — the picture's halves of t4650 (a device stands, is lost and stands again) did not run");
+    }
+}
+
+/// Test t4651 (lost-device-words): rest after the words — in both states (no device, a lost one) they ask for no
+/// frame: no clock, no retry. t4615's clocks, read with the words on screen.
+/// - **PATH** the words stand in the preview's place → a minute passes: nothing changes, the program rests → an
+///   edit → the same words
+#[test]
+fn t4651_the_words_ask_for_no_frame() {
+    crate::alone::own_process!();
+    crate::plugins::install();
+    let mut h = rest_harness();
+    let none = crate::i18n::tr(crate::i18n::k::preview::NO_DEVICE).to_string();
+    let lost_words = crate::i18n::tr(crate::i18n::k::preview::DEVICE_LOST).to_string();
+    let stands = |h: &Harness<'_, KtApp>, words: &str| {
+        crate::reach_tests::painted_texts(h).iter().any(|t| t.src == words && t.rect.intersects(h.state().preview_rect))
+    };
+    struct DeadGpu(kt_engine::GpuBackendInfo);
+    impl kt_engine::VideoGpuExec for DeadGpu {
+        fn execute_into(&self, _p: &kt_engine::FramePlan<'_>, _o: &mut Vec<u8>) -> Result<bool, kt_engine::GpuExecError> {
+            Err(kt_engine::GpuExecError::DeviceLost)
+        }
+        fn info(&self) -> &kt_engine::GpuBackendInfo {
+            &self.0
+        }
+    }
+    // no video device: the words stand, and nothing asks for a frame
+    h.state_mut().player.set_video_gpu(None);
+    h.step();
+    h.step();
+    assert!(stands(&h, &none), "the place does not say that there is no video device");
+    assert!(h.state().preview_asked.is_none() && h.state().incomplete_since.is_none(), "no video device: a frame is asked or loading");
+    // nothing asks for a frame before then: no scrim at 180 ms and no retry up to 8 s (both were the defect)
+    let d = next_repaint(&h);
+    assert!(d >= Duration::from_secs(3600), "no video device: the program asks for a frame in {d:?}");
+    // an edit of the project changes the key: the same words, and the autosave's clock is the one frame left
+    assert!(h.state_mut().apply(kt_model::Command::AddMedia { id: MediaId(1), path: "synth:ramp".into() }), "scene: the edit");
+    // the edit draws its own frames; once they are past, only the autosave's clock asks (t4615 reads it so)
+    for _ in 0..8 {
+        h.step();
+        assert!(stands(&h, &none), "the words left the place after an edit");
+        assert!(h.state().preview_asked.is_none() && h.state().incomplete_since.is_none(), "no video device, after an edit: a frame is asked or loading");
+    }
+    let d = next_repaint(&h);
+    assert!(d >= Duration::from_secs(h.state().autosave_secs), "no video device, after an edit: the program asks for a frame in {d:?}");
+    // a lost GPU: the loss is said once (t185), the words of a loss stand, and the same rest
+    h.state_mut().player.set_video_gpu(Some(Arc::new(DeadGpu(kt_engine::GpuBackendInfo {
+        name: "lost".into(),
+        backend: "Test".into(),
+        software: true,
+        driver: String::new(),
+    }))));
+    crate::layout_tests::step_until(&mut h, "the loss of the GPU is noticed", |a| a.gpu_fx_lost_notified);
+    for _ in 0..8 {
+        h.step();
+        assert!(h.state().preview_asked.is_none() && h.state().incomplete_since.is_none(), "a lost GPU: a frame is asked or loading");
+        assert!(stands(&h, &lost_words), "a lost GPU: the words of the loss left the place");
+    }
+    let said = crate::tf!(crate::i18n::k::msg::VIDEO_FX_GPU_LOST, "DeviceLost");
+    assert_eq!(h.state().notices.iter().filter(|n| n.text == said).count(), 1, "the loss is said once, then no more");
+    // the loss's warning line goes away by itself (t1833): its end is the one frame left to ask for — no retry's
+    let d = next_repaint(&h);
+    assert!(
+        d > crate::app::COMPOSE_RETRY_MIN && d <= Duration::from_millis(STATUS_TTL_MS + 5),
+        "a lost GPU: the program asks for a frame in {d:?}"
+    );
+    if let Some((_, at)) = h.state_mut().status.as_mut() {
+        *at = std::time::Instant::now() - Duration::from_millis(STATUS_TTL_MS + 10);
+    }
+    h.step();
+    assert!(stands(&h, &lost_words), "the words of the loss left the place");
+    assert!(h.state().preview_asked.is_none() && h.state().incomplete_since.is_none(), "a lost GPU, its line gone: a frame is asked or loading");
+    let d = next_repaint(&h);
+    assert!(d >= Duration::from_secs(h.state().autosave_secs), "a lost GPU, its line gone: the program asks for a frame in {d:?}");
 }
 
 /// The program comes to rest: for several frames running no frame is asked for an hour (t4447's idiom), on the deadline.

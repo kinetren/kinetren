@@ -946,6 +946,13 @@ impl KtApp {
     /// repeated for each new KtApp (opening a project recreates both the player and
     /// the real detection). A creation failure: no picture, and the notice says why.
     fn init_video_gpu(&mut self, frame: &eframe::Frame) {
+        // KT_VIDEO_DEVICE=none — the program as a machine with no video device shows it (lost-device-words): the
+        // place's words cannot be seen live otherwise, the UI and the preview sharing the display's device. What a
+        // build that failed answers: the bell says why, and no engine is built
+        if std::env::var("KT_VIDEO_DEVICE").as_deref() == Ok("none") {
+            self.warn(crate::tf!(k::msg::VIDEO_DEVICE_MISSING, "KT_VIDEO_DEVICE=none"));
+            return;
+        }
         let Some(rs) = frame.wgpu_render_state() else {
             self.warn(crate::tf!(k::msg::VIDEO_DEVICE_MISSING, "no wgpu render state"));
             return;
@@ -8772,16 +8779,27 @@ impl KtApp {
             // nothing is asked, so nothing is waited for. An ask made before the executor went is answered and taken above:
             // it is not a picture, and not a frame still loading either
             self.preview_asked = None;
-            if self.preview_key.is_some_and(|k| !k.2) {
-                self.preview_key = None;
-            }
             self.preview_catching_up = 0;
             complete = true;
+            // lost-device-words (the owner's C29; found-defects 1188): the last picture does not stay while none
+            // can come. Not drawn, and forgotten here, so both doors of the picture answer none without a second
+            // thought — the docked place, the detached window, the glow under the panels, the geometry dump. The
+            // display's registrations are freed by its Drop; the bytes of the last frame go back once (the lines
+            // run every frame under this branch, and the composer keeps one spare: an empty Vec would replace it)
+            self.texture = None;
+            self.glow_texture = None;
+            self.preview_display = None;
+            self.preview_on_display = false;
+            if !self.preview_buf.is_empty() {
+                let old = std::mem::take(&mut self.preview_buf);
+                self.player.give_back_preview_buffer(old);
+            }
+            self.preview_key = None;
         }
         self.preview_current = self.preview_asked.is_none() && self.preview_key == Some((key_now.0, key_now.1, true));
         if !compose {
             // no device at all, or a lost one, is no load: nothing is waited for, so no scrim and no clock stand over
-            // the empty place or the picture held — the panel's line and the notice say why
+            // the empty place — which says why itself; the panel's line and the notice say it too
             self.incomplete_since = None;
         } else if complete {
             self.incomplete_since = None;
@@ -9071,6 +9089,31 @@ impl KtApp {
                     egui::FontId::proportional(16.0),
                     egui::Color32::from_gray(230),
                 );
+            } else if !compose && shown.is_positive() {
+                // lost-device-words (the owner's C29; found-defects 1188): no picture can come — the video device is
+                // lost, or there is none — and the place says so, as the LAST choice of this one chain: the sound
+                // device's wait is said first (a Play may wait for it with no video device), and Loading never stands
+                // under `!compose`. Where Loading is written and in its style, no scrim; one line inside the canvas,
+                // cut with an ellipsis when the whole text is wider (checklist 7: the helper is one for all places).
+                // Nothing while a fresh project's canvas is not on screen yet
+                let (probe, key) =
+                    if matches!(self.player.video_backend(), kt_engine::VideoBackendStatus::Poisoned { .. }) {
+                        ("preview.device_lost", k::preview::DEVICE_LOST)
+                    } else {
+                        ("preview.no_device", k::preview::NO_DEVICE)
+                    };
+                let color = egui::Color32::from_gray(230);
+                let galley = crate::widgets::elide_galley(
+                    &painter,
+                    tr(key).to_string(),
+                    egui::FontId::proportional(16.0),
+                    color,
+                    shown.width() - 48.0,
+                );
+                // the probe is the text's own rect: a live scenario judges the words against the canvas by it
+                let pos = shown.center() - galley.size() / 2.0;
+                crate::widgets::field_probe::note(probe, egui::Rect::from_min_size(pos, galley.size()));
+                painter.galley(pos, galley, color);
             }
         }
     }

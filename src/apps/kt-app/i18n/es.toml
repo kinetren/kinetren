@@ -2642,6 +2642,10 @@ silent_program = "El montaje está en silencio: no hay nada que ajustar"
 sound_changed = "El sonido o su objetivo cambió durante la medición: no se escribió nada"
 program_done = "Programa ajustado: {0} dB, medido {1} LUFS, ahora {2} LUFS"
 
+[preview]
+device_lost = "Se perdió el dispositivo de vídeo — no habrá imagen hasta reiniciar"
+no_device = "Sin dispositivo de vídeo — no hay imagen ni render"
+
 [preview.zoom]
 fit = "Ajustar"
 hint = "Zoom de la vista previa: Ctrl+rueda alrededor del puntero, la rueda y el botón central mueven la imagen, Shift+0 la ajusta"
