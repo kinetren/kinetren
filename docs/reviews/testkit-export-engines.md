@@ -121,3 +121,39 @@ words.
   cards the nineteen's bytes against the shared engine's composites — the Risks name it (`design.md:194-195`).
 - The FFmpeg 9 container's gain for t3998 under the stand's conditions: one test was timed on this host, 20.5 s against 13.1 s.
 - That the raw stream never started the worker: fx-graph's two measurements; my reading of `engine.rs:3944-3949` agrees.
+
+## Re-check: 0f56f3355701926f692be1740e233cc3c755de63 — the branch `testkit-export-engines-advisories`, A1–A4 closed and the change archived (on orch `d5eb26c1`) — 2026-12-20
+
+**merge-ok 0f56f3355701926f692be1740e233cc3c755de63.** One commit, nine files, +111/−15, no line of code; the branch's tip is the sha;
+a trial merge into orch `d5eb26c1` is clean.
+
+- **A1 is closed** (`docs/found-defects.md:551`): "…and five more of the disk tier's reading are green under it (210 tests; the
+  nineteen alone hold 163)" — 163 + 47 by my count too.
+- **A2 is closed** (the archived `design.md:116-118`): "none of the nineteen names `shadow_opens`… — t4647 of this change, outside
+  the nineteen, reads the count alone (`export_totals.rs:139`, `:146`)".
+- **A3 is closed, and my list was short by one.** Nine tests, not the seven I wrote: my list held eight (t184 and t301 on one line)
+  and missed `t184b` (`src/libs/kt-gpu/tests/gpu_render.rs:152-162` — a raw-stream export on `test_engine()`), because I looked for
+  test functions with `fn t[0-9]*_`, which a letter after the number escapes. The archived `design.md:135-142` names the nine and
+  the two that open the export engine by hand: t2298 (`tests/export_ring.rs:180-184`) and kt-engine's t3820
+  (`tests/stream_stage.rs:917-928`, `new_for_export(host.context())` at `:928`) — both by my reading.
+- **A4 is closed**: row 1199's last cell ends "…and the front's shadow for an export with stream stages in the program
+  (`lib.rs:234-238`, `video_stream.rs:356-368`) — not measured, not walked", and its list of places names the requirement in the
+  main spec.
+- **One thing the author found while closing A3; it corrects my A3 too** (the archived `design.md:25-32`, row 1199, the main
+  design). The raw stream asked the worker nothing *for its runs* — two projects measured, both without a geometry shape. A
+  first-seen geometry shape is asked by an export's frame as by a preview's: `engine.rs:4847` calls `self.c.shape(u.h)` (unless
+  `geom_interpret`), `compiled.rs:560-572` sends a shape seen for the first time to the worker (`:568`), and that job calls
+  `shadow_for` (`:786`). So a raw-stream export with such shapes on a preview engine opens the shadow too — by reading, not
+  measured; t301's `pan3d` may be one. My A3 said "no shadow" of them all; the archived design says it right.
+- **The archive.** The change stands in `openspec/changes/archive/2026-12-20-testkit-export-engines/` (57 active changes left);
+  its proposal and its delta are byte-equal to what was merged; its tasks have no open box (4.2 at `tasks.md:47`; section 6,
+  `:60-72`, is the four advisories). The requirement stands in the main spec at `openspec/specs/video-plan/spec.md:2293-2336` and
+  EQUALS its delta by my script, text equal ignoring wraps. The section written by hand, `openspec/specs/video-plan/design.md:966-988`,
+  says what I verified at the first reading — what paid, what did not (with the geometry shape), the door, what stays the
+  preview's, the evidence. `src/libs/kt-gpu/CLAUDE.md:226-229` names the change beside the row.
+
+Verified by script, in two exports of the tip (`/tmp/spec-r62-tkea-pbmYIK` — `openspec/` alone; `/tmp/spec-r62-tkea-full-upqiGG` —
+the whole tree): `openspec validate --all --strict` 78 of 78; the delta against main EQUAL; the four guards rc 0. The trial-merge
+tree `97c9131b` is the commit's own tree — orch is its parent — so "on the merged tree" is the commit.
+
+Not verified: no run — the archive moves no code, and the numbers are the first reading's.
