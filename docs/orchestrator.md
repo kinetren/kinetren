@@ -164,10 +164,19 @@ stay; the tools differ:
   stopped.
 - **A report is the chat's last message.** Reviews and verdicts are carried by the orchestrator (`SendToSession`), as
   before. The reviewer is one chat (`spec`), which does what spec-engine and spec-features did.
+- **A chat's turn ends when its model answers with text and no tool call** (2026-12-20: features-slow at 09:36 after its
+  last command, fx-graph at 10:14 and 10:28 after an interim "ход не кончен"). An interim message is thus a cut turn:
+  the report never comes, `ListSessions` says `idle`, the work stands uncommitted or unreported. Every brief and
+  order says: no interim messages — the last message of the turn is the report; what must be said on the way goes
+  into a tool call. When a turn ends without a report, the orchestrator reads the tree and the logs itself
+  (`git log`, `src/target/*.log`) and resumes the chat with that state and the next steps; a fact taken from a commit
+  message is said to be so.
 - **At most two chats work at a time** (the owner, the same day, an hour after four had started: "чет там всё
   рассыпалось-остановилось.. давай потихоньку в два чата тогда работать", kkt-26.12.15 L5): two executors, or one
   executor and the reviewer; a third starts when one has ended its turn. **An executor does not prune**: the
-  orchestrator prunes targets and removes `incremental`. A command in a chat of its own can stop on the owner's click
+  orchestrator prunes targets and removes `incremental` — unless the owner himself orders a clean in that chat
+  (2026-12-20, kkt-26.12.20 M7: then at once, build caches only). A command in a chat of its own can stop on the
+  owner's click
   without a visible reason — fx-graph's prune stood 19 minutes while the same command in features-slow's chat ran
   without a question.
 - **Heavy runs of a whole crate, the workspace, a container, wine or a live check take the machine's lock**
@@ -223,17 +232,25 @@ stay; the tools differ:
   `ARG UBUNTU_NOBLE_DIGEST` beside `UBUNTU_DIGEST` before the first FROM; its Mesa 25.2.8 / LLVM 20.1.2 are the
   host's, where the stage's tests are green for months. The release images stay on `base` (22.04); the image of
   22.04 is kept as `kinetren-build:ffmpeg-test-22.04` for the stand row 1187 names.
+- **The GitHub runner is an administrator, and the Vulkan loader ignores its driver variables for one**
+  (2026-12-17, found-defects 855). `VK_DRIVER_FILES`, `VK_ICD_FILENAMES` and `VK_ADD_DRIVER_FILES` are read by
+  `loader_secure_getenv`, which gives a process of high integrity nothing (`loader/loader_environment.c` of
+  Vulkan-Loader v1.4.335) — the job's lavapipe was never named, and 155 tests said "no wgpu adapter"; 32 more said
+  "FFmpeg not found" — the job fetched no FFmpeg for Windows either (the review's F1 on the row: **a red job is
+  counted by the text of each panic, never by its site alone** — my first reading took all 187 for the adapter). A
+  CI step
+  that puts a Vulkan driver on the runner registers its manifest in `HKLM\SOFTWARE\Khronos\Vulkan\Drivers`
+  (`REG_DWORD` 0). **Wine hides every `VK_*` variable from the Windows processes it starts** (they would name the
+  host's loader's drivers): to give one to a program under wine, set it inside — `cmd /c "set VK_…=… &&
+  prog.exe"`. A stand of the Windows loader under wine shows the rule, not the green: `CreateDXGIFactory1` does
+  not open in the headless container, and the loader reads that key only after it does. The stand's files:
+  `src/target/lvp-probe/` of this worktree (the loader and lavapipe unpacked by the job's sha256 in `vk/`,
+  `vulkaninfo.exe` beside a copy of the loader in `info/`, `probe.sh`, a wine prefix), its logs in
+  `<notes>/windows-picture-855/`.
 
-**Stage 28, where it stands (2026-12-17, 11:35).** master is Stage 27 (`d83b48d6`) until the merge that follows this paragraph; orch moves with each merge (`git log orch-26-11-01`). The Windows job's 46 reds (found-defects 851) are closed and the job is green under wine. Three finish runs closed the stage: the first (`7276dfa1`, 03:55–05:59) red on the FFmpeg 9 job — found-defects 1187: on the image's Mesa 23.2 / LLVM 15 a test process crashed at its exit, with the LLVM gate merged, and once without the shadow device too (`22d87c66`, the lever of the morning: no cure); the second (`56984ccc`, 08:05–08:53) green on the FFmpeg 9 job's new image (Ubuntu 24.04 since `37901d32`: 1013 of 1013 in 247 s) and red by one test under wine (found-defects 1204, t4507's race with the Play's sound device); the third (`3e5c8f48`, 10:43–11:29) green everywhere: workshop tests 2831 of 2831, live 149 of 149, the FFmpeg 9 job 1013 of 1013 in 247 s, the Windows job 2815 of 2815. The product's defect on the stack of 22.04 stays OPEN in row 1187: no job of the CI runs that stack from now on; the witness to come is a counted stand in the kept image `kinetren-build:ffmpeg-test-22.04`, and the cure is a change after the stage. The stage closes with the merge to master and the release builds; the other open changes go on beside it (kkt-26.12.16 M3).
-(`git log orch-26-11-01`). The Windows job's 46 reds (found-defects 851) are closed and the job is green under
-wine (2815 of 2815 in the finish run of 03:55–05:59 on `7276dfa1`). That run's one red was the FFmpeg 9 job —
-found-defects 1187: on the image's Mesa 23.2 / LLVM 15 a test process crashed at its exit, with the LLVM gate
-merged; without the shadow device (`22d87c66`, the lever of the morning) once again (`d18cc1c6`: t2151) — no cure.
-The test image stands on Ubuntu 24.04 since `37901d32`; its job on `d349ed8f`: 1013 of 1013 in 257 s. The
-product's defect on the stack of 22.04 stays OPEN in row 1187: no job of the CI runs that stack from now on; the
-witness to come is a counted stand in the kept image, and the cure is a change after the stage. The stage closes
-on a second finish run with both container jobs green, the merge to master and the release builds; the other open
-changes go on beside it (kkt-26.12.16 M3).
+**Stage 28, where it stands (2026-12-17, 21:45).** master is Stage 28 — `0a17e0fc72f75be7a001bcaa5c4cb0ec767f7b3f`, the merge of orch `58ab4a6f`, pushed by the owner; orch moves with each merge (`git log orch-26-11-01`). Three finish runs closed the stage: the first (`7276dfa1`, 03:55–05:59) red on the FFmpeg 9 job — found-defects 1187: on the image's Mesa 23.2 / LLVM 15 a test process crashed at its exit, with the LLVM gate merged, and once without the shadow device too (`22d87c66`, the lever of the morning: no cure); the second (`56984ccc`, 08:05–08:53) green on the FFmpeg 9 job's new image (Ubuntu 24.04 since `37901d32`: 1013 of 1013 in 247 s) and red by one test under wine (found-defects 1204, t4507's race with the Play's sound device); the third (`3e5c8f48`, 10:43–11:29) green everywhere: workshop tests 2831 of 2831, live 149 of 149, the FFmpeg 9 job 1013 of 1013 in 247 s, the Windows job 2815 of 2815. The release is `kt26.12.17-0a17e0fc` in `src/target/dist-out/`. The product's defect on the stack of 22.04 stays OPEN in row 1187: no job of the CI runs that stack from now on; the witness to come is a counted stand in the kept image `kinetren-build:ffmpeg-test-22.04`, and the cure is a change after the stage. **The first CI run of that master (135374988666; the owner, kkt-26.12.17):** `test` 2831 of 2831, `ffmpeg9` 1013 of 1013 — its Mesa 25.2.8 / LLVM 20.1.2 in the first lines, the job's first green in the CI — `windows-build` and `flatpak` green; `windows-test` ran no test: its FFmpeg download got the site's 503 four times (found-defects 856, by the owner's word no fix); `windows-picture`, the job's first run on the real runner, red by 187 of 426, by two causes (found-defects 855: the Vulkan loader ignores `VK_DRIVER_FILES` for an administrator's process and the GitHub runner is one — 155 tests; the job fetches no FFmpeg for Windows — 32). The fix is the change `windows-picture-icd-registry` (fx-graph); the job stays `continue-on-error` until its first green, which needs his push. The other open changes go on beside it (kkt-26.12.16 M3).
+
+**Stage 29, where it stands (2026-12-20, 18:00).** master takes Stage 29 with the merge of orch's tip of this day; the release carries master's hash. The stage took one finish run and one job alone. The finish run (`2d65d36f`, 12:33–14:31, 7065 s) was green on three stages — the workshop tests 2856 of 2856 (21 skipped by their own reason), live 150 of 150, the FFmpeg 9 job 1026 of 1026 in 300 s — and red on the Windows job: 2838 of 2840 under wine, the two reds t4649 and t4652 of `lost-device-words`. The cause was in the change, not in the stand: the tests measured the no-device words by the picture's rect, which under wine is `NOTHING` (no picture is ever painted there), while on Linux a device stands first and the rect the painted picture left stood in for the canvas; and in the product that rect went on answering where a forgotten picture had stood. The cure is `71ad3c16` (fx-graph's — found-defects 1209: the rect goes with the picture, the tests measure by the canvas the product notes as `preview.picture`; the review `2598646e`; the wine stand on it 5 of 5). The Windows job alone on the final tree closes the stage — its numbers are in the note of the close in `docs/build-queue.md`. **What the stage brought:** the preview says in words when its video device is gone (the owner's C29; his check C32); the magic wand follows on a composition's instance and on an event under a time-stretch effect (wand-follow 2.4 and 3.3; his check C31); the CI's `windows-picture` job names lavapipe by the registry and fetches FFmpeg for Windows (found-defects 855's two causes); the testkit's export doors open the product's export engine (1199); t4507's wait ends on the device's own notice (1204); the follow-ups of stage 28 with their archives; sixteen built changes archived; the Windows type-check without warnings (1253). **What stays open:** found-defects 1187 (the program's defect on the stack of Ubuntu 22.04), 1207 (a device lost at rest is noticed at the first click), 1257–1259 (wand-follow: the cells' key, the follows cache keyed by an address, the clone at each draw); the live `idle` with three wands and D9.4's numbers on the heavy showcase go first after the stage, before the archive of wand-follow; the CI's `windows-picture` job has had no green run — its first green is his push of this master, and the icd change's tasks 3.3, 4.1–4.3 with row 103 wait for it; the Windows type-check takes `-D warnings` in the change `windows-check-refuse-warnings` (proposed).
 
 ## A UI review is against the whole checklist (2026-12-05)
 
@@ -306,6 +323,23 @@ The owner, kkt-26.12.05 H34: "я по прежнему напоминаю что
   building; builds died with ENOSPC and a written file came out empty). After every commit an executor
   runs target-prune and deletes `target/debug/incremental` (in ZCode the orchestrator does, see "In ZCode"); over 40 GB it deletes `target/debug/deps`
   too. Feature switches that double the artefacts (frozen vs std math) are built one at a time.
+- **`df -h /media/e/developer` at the start of every turn of the orchestrator, and a floor of 60 GB free**
+  (2026-12-20, kkt-26.12.20 M6: the disk stood at 100 % from 04:50 to 06:03 — five days after the move to ZCode
+  the orchestrator had pruned nothing, and the owner wrote "чаты видимо засрали всё место"). The moment the floor
+  is crossed, before any other work: `cargo clean` of an idle tree's target (a chat whose turn ended for long, a
+  held chat — mosh-sharp's gave 43.3 GB); `cargo clean` of orch's `target/ffmpeg-test-container` when no finish
+  run is near (24.6 GB; the next finish run rebuilds it); `scripts/target-prune.py` over each active Linux target
+  BETWEEN its chat's turns — it builds twice, so under the lock and never inside a turn; over 40 GB
+  `target/debug/deps` goes too, as the line above says. **Docker's storage lies on the same disk**
+  (`/media/e/developer/docker`, root's — `du` cannot read it, `docker system df` is the measure: 62 GB on
+  2026-12-20, 35 of them reclaimable): it is the owner's; the report names its numbers, and it is touched on his
+  word alone. What the trees weighed that morning: orch 124 GB (debug 42, win-container 52, ffmpeg-test-container
+  24), features-slow 44, fx-graph 28, mosh-sharp's idle tree 44 — four trees with targets do not fit on 325 GB,
+  three do. **features-slow cleaned at 06:07 by the owner's own order in its chat** (kkt-26.12.20 M7:
+  "ЧИСТЬ ДИСК БЛЯДЬ…": `deps` and `incremental` of orch, of its own tree, and fx-graph's `incremental` — 90 GB,
+  nothing lost, both other trees idle). His order given in a chat stands above "an executor does not prune" and
+  is done at once, build caches only; without such an order the rule of "In ZCode" stands — the executor
+  reports, and the orchestrator cleans.
 
 ## Reports to the owner
 
@@ -316,6 +350,9 @@ The owner, kkt-26.12.05 H34: "я по прежнему напоминаю что
   he is asked to check or decide, on which release, and beside it the orchestrator's links (claim,
   found-defects row, change, executor) so his answer leads straight to the place to fix. A report
   that asks him something adds the row in the same turn; an answer moves it to "Answered".
+- **He pushes master alone** (owner, 2026-12-20, kkt-26.12.20 M2: "я не буду пушить не в мастер НИКОГДА. можешь
+  даже не предлагать"): a push of any other branch is never offered to him — not as a step, not as an option. What only
+  the CI can show waits for the next stage's push of master and is named as not verified until then.
 
 ## Three execute, two prepare (2026-11-20)
 

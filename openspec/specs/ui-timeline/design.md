@@ -751,3 +751,32 @@ Measured in the live `idle` with a frame log (each painted frame's first differi
   build's kind is the one fact that tells the harness from the program.
 - **Class walk.** `under_wine()` has one use in kt-app, this one. No other place asks wine for a look.
 - **t4614** holds the rule's table and reads the harness's own app; its second half was red under wine only.
+
+## The preview's place says in words when no picture can come (lost-device-words, found-defects 1188; 2026-12-20)
+
+- **Why.** Found-defects 1188 cured the false Loading with no video device and after a loss, and left the picture
+  shown before a loss on screen — what a paused picture looks like, with nothing in the place to say it will never
+  move again; with no device the place was an empty rectangle. The owner's C29 (kkt-26.12.20 M4: "c29: написать"):
+  the place says in words that the device is gone; the last picture does not stay.
+- **One branch.** `draw_preview`'s `!compose` — no executor and none on its way — forgets the picture: the bytes'
+  texture and its glow, the display's registration (freed by its `Drop`), the bytes of the last frame (given back
+  once), the key. Both doors of the picture (`preview_texture_id`, `preview_glow_id`) answer none by themselves, so
+  the detached window, the glow under the panels and the geometry dump change nothing.
+- **Two states, two truths.** `Poisoned` — "Video device lost — the picture is off until a restart"; `Missing` —
+  "No video device — the picture and the render are off" (`preview.device_lost`, `preview.no_device`). The noun is
+  the catalogue's own, the bell's: one name on the screen. The driver's reason stays in the notice (once) and in the
+  Performance line. The words with no device are an extension of the owner's letter, by his rules 33–34.
+- **Where and how.** Where Loading is written and in its style (the owner's K2), the last choice of the centre's
+  one chain: a Play's wait for its sound device is said first. One line inside the canvas, `widgets::elide_galley`
+  when wider — never wrapped.
+- **What is not moved.** A device on its way is Loading (found-defects 990); nothing is asked and nothing wakes the
+  program while no picture can come; the notice once; the export, the compose thread, kt-engine. A device lost at
+  rest is noticed at the next ask (found-defects 1207): the one case where the last picture stays.
+- **Tests.** t4648 (a loss: the words, not the picture, the handles `None`), t4649 (no device; the sound device's
+  wait first), t4650 (a device that stands again), t4651 (rest after the words), t4652 (any size, five languages).
+  The state "a device on its way" has no harness test: the harness has no window device.
+- **Live.** `scripts/live/no_device_words.py` on `KT_VIDEO_DEVICE=none` (one read, in `init_video_gpu`); the loss
+  itself is held by t4648 alone.
+- **The archive** (2026-12-20, `openspec/changes/archive/2026-12-20-lost-device-words/`): the requirement added here
+  and the one above it modified in place; the review's A1 — a test's half that needs a device says so where none
+  stands, and fails there under `KT_REQUIRE_GPU=1` (t4650, t4615's third scene).

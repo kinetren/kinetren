@@ -122,3 +122,29 @@ fn t3998_frames_and_samples_end_at_their_totals() {
     assert_eq!(short.totals(), "frames 516/517, sound 412672/413364 samples");
     assert_eq!(ExportStats { video_frames: 5, ..Default::default() }.short(), (None, None));
 }
+
+/// t4647 (found-defects 1199; capability `video-plan`): an MP4 export through the testkit opens no shadow device. The
+/// export prewarms every device it composes on and waits for the worker before its first frame (pipeline-prewarm D5),
+/// and on the preview's engine — the one the testkit used to hand out — that worker's first job opened the shadow.
+#[test]
+fn t4647_an_mp4_export_through_the_testkit_opens_no_shadow() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    if !kt_media::muxer::availability().video.iter().any(|(_, l)| l.iter().any(|e| e.name == "libx264")) {
+        eprintln!("t4647 skipped: this FFmpeg has no libx264");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let before = kt_gpu::shadow_opens();
+    let out = dir.path().join("t4647.mp4");
+    let s = export(&project(30), &out, Some((Tick(0), Tick(90_000 / 2))));
+    assert_eq!(s.short(), (None, None), "{}", s.totals());
+    let file = probe_output(&out.to_string_lossy()).expect("our reader opens the output");
+    assert_eq!(file.packets.len() as u64, s.video_frames, "the file holds the frames");
+    assert_eq!(
+        kt_gpu::shadow_opens(),
+        before,
+        "an MP4 export through the testkit opened a shadow device: its engine is the preview's, not the export's (found-defects 1199)"
+    );
+}

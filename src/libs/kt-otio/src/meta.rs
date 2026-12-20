@@ -15,7 +15,7 @@ pub const KT_NS: &str = "kt";
 /// it is v=1, byte-stable, and opens in old builds.
 /// One Pan3d does NOT bump the version: an unknown effect
 /// degrades into foreign-passthrough.
-pub const KT_META_VERSION: u32 = 21;
+pub const KT_META_VERSION: u32 = 22;
 pub const KT_META_V1: u32 = 1;
 /// Cameras and camera tracks (R.29).
 pub const KT_META_V2: u32 = 2;
@@ -108,6 +108,9 @@ pub const KT_META_V20: u32 = 20;
 /// split, a key's matte. An old build cannot read the wire and would refuse the effect's envelope or drop it on
 /// rewrite. Raised ONLY by content.
 pub const KT_META_V21: u32 = 21;
+/// wand-follow: a wand seed switched off (`follow: false` in a mask's seeds). An old build ignores the field — it would
+/// read the seed as following and drop the person's choice on its rewrite (found-defects 1256). Raised ONLY by content.
+pub const KT_META_V22: u32 = 22;
 
 // ---- typed metadata.kt envelopes (otio-types approach) -----------------
 // Structurally small things get OWN types (model evolution does not silently move the file schema);

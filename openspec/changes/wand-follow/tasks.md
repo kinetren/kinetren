@@ -1,9 +1,9 @@
 # Tasks: wand-follow
 
-> Go 2026-12-08 (orchestrator), base orch `af0b536f`. Tests t4620–t4629 (features-slow's block t4620–t4639). The matcher is
+> Go 2026-12-08 (orchestrator), base orch `af0b536f`. Tests t4620–t4629, t4635, t4636 (features-slow's block t4620–t4639). The matcher is
 > `point-tracker` D3's and is built here, in kt-fx `track.rs` (S1); point-tracker calls it.
-> Stages, each a commit and its review: S1 (1.1), S2 (2.1), S3 (2.2–2.3, an event), S3b (2.4, a track and a composition),
-> S4 (3.x).
+> Stages, each a commit and its review: S1 (1.1), S2 (2.1), S3 (2.2–2.3, an event), S3b (2.4, a composition and a
+> time-stretch effect — a track stays static, D8.2), S4 (3.x).
 
 ## 1. The follow step
 - [x] 1.1 kt-fx: the luma pyramid and ZNCC step of `point-tracker` D3 as one shared function; the region box template
@@ -18,10 +18,60 @@
 - [x] 2.3 the pass: a Background job with its own offline source, at-rest start, cancel and restart on an edit, the
   wait while playing said, the order and coverage, the export's wait and progress (D4); t4623, t4624, t4624b
   (the export: t4624b, the window's phase t4631)
-- [ ] 2.4 S3b (D8.1): a composition instance's wand and a wand on an event under a time-warping effect follow — each
-  frame of the pass composes the event's sub-composite and reads it back once (the offline executor), the path per
-  timeline frame, keyed by `plan_key`; a track's wand stays static (D8.2); measured on the heavy showcase (the pass's time per frame, the composites it adds);
-  t4627–t4629 (`src/libs/kt-engine/tests/wand_follow.rs`)
+- [x] 2.4 S3b (D9; the reviewer's three answers of 2026-12-17, `docs/reviews/wand-follow-s4-3.2-design.md`): a
+  composition is a source. (a) kt-gpu: the pass's engine — a sibling of the offline engine of its own — and ONE door
+  for the picture (`wand_read`, reached by the pass and the live plan alike through `VideoGpuExec`); kt-app and kt-cli
+  hand it through one kt-gpu function; `park_offline_engine` parks it. (b) kt-engine, the composition: the nest's
+  construction lifted out of `layer_src` into one function both call; the pass composes the instance's picture per
+  frame of its own time with sources of its own, one composite and one readback, then a look at the stop and the
+  build; the key = `instance_content` + the identities of the media the composition reads, nothing of the instance's
+  timing (D9.2); the sub-plan reads the store and the pass walks the composition's own clips (D9.1); a source the
+  pass cannot open → `unfollowed` with a reason. (c) kt-engine, the time-stretch event: one mapping for three asks
+  (`clip_frame_keys`), the warp's span as the material window, the tick floored to the grid; `Unfollowed::TimeWarp`
+  goes; the `TimeWarp` declaration's doc says the rule (D9.3). (d) the readers: the four editors and the overlay in
+  D4's list (done in the design, D9.5). (e) an inner span's place in the pass: keyed and laid on its
+  composition's grid, ordered by the root ticks of the instance nearest the playhead; an export lays the missing
+  spans of each composition whose instance the range touches (D9.1). (f) i18n ×5: `follow_off_composition` changes
+  its words, `follow_off_warp` goes, `follow_off_executor` is new (D9.7); t125, t100, t128, t171. **Red first:**
+  t4627, t4628 and t4636 are red on the code before by construction (both owners are `unfollowed` today, and the
+  sub-plan gets no paths) — shown so, then green. t4627 (`src/libs/kt-engine/tests/wand_follow.rs`: the instance —
+  three frames within one analysis pixel, one readback a pass frame, under the composition's key; one case: the
+  instance under Slowed reads the same path; needs a device: skips with its reason, red under `KT_REQUIRE_GPU=1`),
+  t4628 (the time-stretched event: the same three frames, no composite and no readback, under the file's key, shared
+  with an unwarped event, alive after a restart; the blend case; runs wherever a decoder does), t4636 (an event's
+  wand inside a composition: the instance's three frames within one analysis pixel, no composite and no readback,
+  the file's key — the review's F1), t4629 rewritten (unfollowed only without an executor; a track's wand reads
+  nothing), t4635 (the key: inside re-lays, beside does not, two instances read one path, equal after a load);
+  kt-app t4625's composition case flips (the switch on, the progress and "Lost at" as for a file). Measured on the
+  heavy showcase: the pass's time a frame for an instance's wand beside a file's, the composites it adds, and the
+  builds the second renderer adds (D9.4's numbers)
+  **As built (2026-12-20, branch `wand-follow-s3b`; design D9.9).** (a) `kt_gpu::wand_engine()` — the offline engine's sibling in
+  a `WAND` OnceLock beside the others, parked by `park_offline_engine`; ONE door `VideoGpuExec::wand_picture(plan, id)`
+  (`resolve_plan`, `wand_read`; the trait's default says Unsupported), counted by `wand_pictures()`; the executor is a giver
+  (`Config::executor`), asked only by a look that has a composition's span to lay. (b) `nest_plan` is one function (`layer_src` and
+  `nest_plan_at`), `Compose` the pass's second renderer with a cache of its own, `composition_ident` the key as a function, and the
+  store publishes what names a composition (`WandPaths::instance`). (c) `frame_tick` and `own_tick` take a key on the ruler to its
+  frame; the window is `wand_paths::warped_range` — the warp's span as the plan's position has it, never below the file's first frame
+  (t4808); the keys stay on the ruler. (d) as designed. (e) an inner span is laid on its composition's grid and read through the
+  store in the sub-plan; its place in the pass is ordered by the root ticks of the instance nearest the playhead (`Job.tl`, through
+  `ToRoot`), and an export lays the missing spans of each composition whose instance its range touches (`owners` with a range,
+  `lay_for`). The last two are built and tested by nothing yet (design, "Not verified"; the review of 2.4, A7). (f) i18n ×5 as D9.7.
+  **Red first, shown** (`src/target/fs-w24-red1.log`: the old skips put back in five places, each marked): t4627 "the instance's pass:
+  the pass never finished", t4629 "the slowed event's pass: the pass read nothing", t4628 "the pass looked at the wand" (`None`),
+  t4636 "the seed … is off the disc", t4807 "asked the span it could not lay again … 425 against 41"; t4635 with the media identities
+  out alone (`fs-w24-buildA.log`): "a file relinked inside: the key stayed". **Then green, on a cold target** (`fs-w24-c1.log` …
+  `c6.log`): `tests/wand_follow.rs` 11 of 11 and t4808 (12 of 12); kt-app t4625, t125 (both), t100, t128, t171 (6 of 6); the whole
+  kt-engine and kt-gpu 884 of 884 (7 skipped); `cargo check --workspace --all-targets` (c3); `cargo clippy --workspace --all-targets`
+  with nothing of this change among its warnings (c4); `scripts/windows-test.sh --check` (c6).
+  **Under wine** (the orchestrator, 2026-12-20, `d885be5e`): the filter's 20 of 20 passed (t4622 and t100 leaky), but three passed by skip: t4627 and t4624b
+  (the `windows` container has no Vulkan driver) and t4625 (through `no_device()`). So 17 of the 20 ran their bodies; the door
+  `wand_picture` and the instance's follow are not verified on the Windows loader until the CI's `windows-picture` job (design,
+  "Not verified").
+  **Found on the way:** found-defects 1252 (fixed, t4807); the rescans counter of commit 3c47b462 stood above the FFmpeg window's
+  strings and t125 read every `ffmpeg.*` key unused (R.49) — it stands in the file's test module now.
+  **Measured (D9.4), on llvmpipe with the tests' disc — not the heavy showcase:** 1.0–1.5 ms a composed frame at 320×180 and
+  6.3 ms at 1920×1080, the second renderer 55–140 µs. **Not measured:** the heavy showcase, a card, the builder-cost guard —
+  the numbers the task asks for are owed where a card is.
 
 ## 3. Interface and close
 - [x] 3.0 the opener: kt-app sets the player's `wand_follow::Config` (its sources' factory, the project's cache folder)
@@ -35,9 +85,33 @@
 - [x] 3.1b (D8.4, D8.5; before 3.1 merges): the pass publishes `unfollowed` with its reason for a wand it skips; the
   row greys the switch and says why in its hover; a track's wand row's hover says it stands still and where tracking
   is made; one catalog key per reason ×5; t4625 gains the track case and a composition instance case
-- [ ] 3.2 idle check on the heavy showcase with a following wand on an event and a static wand on a track (D8.2: no
-  pass work for it, no repaint from either); t4626. With it spec-features' advisories on 3.1 (3a94fdaa): A1 the paused
-  path's polylines memoized per revision (D5 promises no allocation per repaint), A2 the row keeps the width of
-  "…100 %" and of the lost mark so it does not wrap and unwrap while the pass lays (rule 3), A3 the effect cells take the
-  store's generation only for a scene with a following wand
-- [ ] 3.3 What's new; F-MSK-010 verdict; kkt-26.12.05 H23 row; the OTIO lost-list row
+- [ ] 3.2 idle check on the heavy showcase with a following wand on an event, a following wand on a composition's
+  instance (the case that can ask work at rest, D9.4) and a static wand on a track (D8.2: no pass work for any of
+  them, no repaint from any); t4626; live `idle` takes the three wands. With it spec-features' advisories on 3.1
+  (3a94fdaa): A1 the paused path's polylines memoized per revision (D5 promises no allocation per repaint), A2 the row
+  keeps the width of "…100 %" and of the lost mark so it does not wrap and unwrap while the pass lays (rule 3), A3 the
+  effect cells take the store's generation only for a scene with a following wand
+  **As built (2026-12-20, branch `wand-follow-s4`) — the harness's half; the live half is owed.** t4626 (`src/apps/kt-app/src/idle_tests.rs`, the
+  scene `wands_scene` of `mask_tests.rs`): a following wand on the event, one on a composition's instance and a static one on a
+  track, laid, the instance's mask row open, the pointer over the paused picture — the pass reads no frame, no picture is
+  composed, the row shows no percentage, no frame is asked (t4626 is a guard — its one red was its scene's autosave clock, cured by
+  marking the project saved); t4626b the same for a wand whose span the pass gave up
+  (found-defects 1255 — red first: the row asked a frame every 250 ms). A1: the paths' shapes are built once per revision,
+  generation, frame and view (`wand_path_drawn`). A2: the row keeps the width of "…100 %" and of the lost mark. A3: the
+  effect cells' key takes the store's generation only in a project where a wand follows (`Project::follows_a_wand`). With
+  it found-defects 1256: the OTIO envelope is v22 when a seed is switched off (t4809, red first). **Owed:** the live `idle`
+  with the three wands on the heavy showcase, and D9.4's numbers measured on it — the task stays open until they are in.
+- [x] 3.3 What's new (the line of D9.7, corrected by the review); F-MSK-010 verdict (the card's Cons line is
+  corrected already; `status`, `tests` and the verdict with the code); the owner's row that cites H23 (its words in
+  D9.7, numbered by the orchestrator — `docs/owner-checks.md` has C rows only, and C20 asks of a track's wand what
+  D8 made still); the OTIO lost-list row
+  **As written (2026-12-20, branch `wand-follow-s4`).** What's new: D9.7's line stands as its own bullet after the
+  wand's (`docs/guide/whats-new.md`), and the wand's bullet is stage 28's again; its words are the catalogue's
+  (`follow`, `follow_pct`, `follow_lost`, `loading` of `en.toml`) and the time is `format_timecode`'s. The card
+  F-MSK-010: `status: done`, `we_have: yes`, `tests` with all the change's tests, t4626 and t4626b included; the verdict
+  says what a card has not measured. The owner's row is C31 (the orchestrator, orch `02208dbc`; C20 closed as
+  superseded). The lost list: a row of its own after `magic-wand-mask`'s; writing it found that the envelope's version
+  is not raised for `Seed.follow` (found-defects 1256). With 3.3 the review's advisories of 2.4 are closed in words: A1
+  (the count's rule is the pass's — kt-engine's note, D9.9, row 1254), A3 (closed by t4626 and t4626b), A4 (t4625
+  skips under wine too — 17 of 20 ran), A6, A7 (the two built and untested things, under "Not verified"), A8 (a working
+  tree, not a commit); A2 is row 1255 and A5 waits for 3.2's run.

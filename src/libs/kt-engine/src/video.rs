@@ -702,23 +702,21 @@ fn nest_blend(c: &VideoClip, inherited: bool) -> bool {
 /// live in it (R.33). One rule for the engine, the model and the UI
 /// (`kt_model::clip_material_at`): reverse mirror, edge clamp — also there.
 fn clip_material_pos(c: &VideoClip, t: Tick, grid: &FpsGrid) -> Tick {
-    let span = (c.end.0 - c.start.0).max(1);
-    let Some(w) = &c.warp else {
-        return kt_model::clip_material_at(
-            c.source_in,
-            c.start,
-            Tick(span),
-            c.reversed,
-            grid.frame_step(),
-            t,
-        );
+    material_pos(c.source_in, c.start, (c.end.0 - c.start.0).max(1), c.reversed, c.warp.as_ref(), grid.frame_step(), t)
+}
+
+/// [`clip_material_pos`] for one time map — a renderer's clip and a model event alike ([`frame_tick`]).
+#[allow(clippy::too_many_arguments)]
+fn material_pos(source_in: Tick, start: Tick, span: i64, reversed: bool, warp: Option<&VideoWarp>, step: i64, t: Tick) -> Tick {
+    let Some(w) = warp else {
+        return kt_model::clip_material_at(source_in, start, Tick(span), reversed, step, t);
     };
     // Stretching (R.37 item 2): material follows the integral of the speed. Beyond the body
     // (transition handles) tau leaves [0,1] — the map continues with the edge
     // segment, exactly as chain_source_window_ext does for audio.
-    let tau = (t.0 - c.start.0) as f64 / span as f64;
+    let tau = (t.0 - start.0) as f64 / span as f64;
     let consumed = w.material_ticks(span, tau);
-    if c.reversed {
+    if reversed {
         // WARP, THEN MIRROR — not the other way round. The audio path (`fill_source`)
         // mirrors the ALREADY consumed forward stream; a mirror before the warp would run
         // the speed curve backwards and desynchronize A/V. The anchor is
@@ -731,14 +729,21 @@ fn clip_material_pos(c: &VideoClip, t: Tick, grid: &FpsGrid) -> Tick {
         // go further) and the START OF THE FILE — with a signed speed the span drifts past
         // the entry point and may go left of zero (R.57). There is no frame there for any
         // source, so we hold the edge one.
-        Tick(
-            (c.source_in.0 + smin + smax - grid.frame_step() - consumed)
-                .max(c.source_in.0 + smin)
-                .max(0),
-        )
+        Tick((source_in.0 + smin + smax - step - consumed).max(source_in.0 + smin).max(0))
     } else {
-        Tick((c.source_in.0 + consumed).max(0))
+        Tick((source_in.0 + consumed).max(0))
     }
+}
+
+/// The tick of its OWN time at which the event's frame at the timeline moment `t` stands — the tick the plan reads a wand's path with
+/// (`clip_frame_keys`'s first; wand-follow D9.3), on the timeline's grid of `step` ticks: a file's material tick, under a time-stretch effect
+/// the mapped one; a composition instance's inner tick, on its reel's own grid with `own_fps` (R.62). For a model event, without a
+/// renderer: the follow pass maps a seed's keys and a path's frames by it. The material's last frame is not held here (the plan's
+/// `material_end` needs the opened source).
+pub(crate) fn frame_tick(c: &kt_model::ClipEvent, t: Tick, step: i64, own_fps: Option<u32>) -> Tick {
+    let m = material_pos(c.source_in, c.start, c.duration.0.max(1), c.reversed, kt_model::clip_warp(c).as_ref(), step.max(1), t).0;
+    let on = own_fps.filter(|f| *f > 0).map_or(step.max(1), |f| kt_time::TICK_HZ / f as i64);
+    Tick(m - m.rem_euclid(on.max(1)))
 }
 
 pub struct VideoRenderer {
@@ -1821,7 +1826,9 @@ impl VideoRenderer {
     }
 
     /// The followed seeds' paths (wand-follow D3): with them a wand seed takes its position from its path, and a frame
-    /// whose path is not known yet is incomplete. The reels keep their seeds at their keys until wand-follow S3b.
+    /// whose path is not known yet is incomplete. A composition's own events read them through the root's renderer too
+    /// (the sub-plan's context takes them from the root's, wand-follow D9.1); what names a composition instance's own
+    /// paths the pass publishes into the store.
     pub fn set_wand_paths(&mut self, paths: Option<Arc<crate::wand_paths::WandPaths>>) {
         self.wand_paths = paths;
     }
@@ -2505,6 +2512,50 @@ impl VideoRenderer {
         self.plan_with(cache, t, quality, false)
     }
 
+    /// An instance of a reel among this renderer's events, with its sub-renderer (the pass's doors below).
+    fn nest_of(&self, id: kt_model::ClipId) -> Option<(&VideoClip, &VideoRenderer)> {
+        let clip = self.clips.iter().find(|c| c.id == id && c.nest.is_some())?;
+        let sub = self.nests.get(clip.nest.as_ref()?)?;
+        Some((clip, sub))
+    }
+
+    /// What the sub-plan of the instance `id` reads at the composition's own tick `inner`, asked at `quality` — the order of the follow
+    /// pass's own cache, as `layers_at` is of the prefetch's (invariant 4: one door, `nest_plan`).
+    pub fn nest_layers(&self, id: kt_model::ClipId, inner: Tick, quality: Quality) -> Option<Vec<(MediaId, Tick, Quality)>> {
+        let (clip, sub) = self.nest_of(id)?;
+        Some(sub.layers_at(inner, clip_decode_quality(clip, quality)))
+    }
+
+    /// The instance `id`'s nest layer as the plan assembles it (`nest_plan`): the same clips, inner time and overrides, at `quality`, its
+    /// events' following seeds reading `paths`. The follow pass's door to a composition's picture (wand-follow D9.1): what it hands the
+    /// executor composes is what the live plan's instance shows, at another size.
+    pub fn nest_plan_at<'a>(
+        &'a self,
+        id: kt_model::ClipId,
+        cache: &BurstCache,
+        inner: Tick,
+        quality: Quality,
+        paths: Option<&'a crate::wand_paths::WandPaths>,
+    ) -> Option<FramePlan<'a>> {
+        let (clip, sub) = self.nest_of(id)?;
+        let outer = PlanCtx {
+            grid: &self.grid,
+            cameras: &self.cameras,
+            cam_rows: &self.cam_rows,
+            project_size: self.project_size,
+            nests: &self.nests,
+            stages: &self.stages,
+            blend_footage: false,
+            stream_memo: &self.stream_memo,
+            stream_view: false,
+            stream_pacing: self.pacing(),
+            probe: false,
+            wand_paths: paths,
+        };
+        let plan = nest_plan(sub, clip, &outer, cache, inner, clip_decode_quality(clip, quality));
+        Some(plan)
+    }
+
     /// The plan whose only use is its key (structured-telemetry): a stream stage gives the key its
     /// kernel names for the frame and runs nothing (`StreamKernel::key`), so asking whether the
     /// executor keeps the moment's composite costs no history. Its key equals the key of the
@@ -2780,44 +2831,19 @@ fn layer_src<'a>(
     // snap to, yet it has titles and automation, for which a floor shows up as
     // stepping in two-frame jumps.
     let input = match clip.nest.and_then(|k| ctx.nests.get(&k).map(|r| (k.0, r))) {
-        Some((id, sub)) => {
-            let blend = nest_blend(clip, ctx.blend_footage);
-            let sub_ctx = PlanCtx {
-                grid: &sub.grid,
-                cameras: &sub.cameras,
-                cam_rows: &sub.cam_rows,
-                project_size: sub.project_size,
-                nests: &sub.nests,
-                stages: &sub.stages,
-                stream_memo: ctx.stream_memo,
-                stream_view: false,
-                stream_pacing: ctx.stream_pacing,
-                probe: ctx.probe,
-                blend_footage: blend,
-                // a reel's seeds stand at their keys until wand-follow S3b
-                wand_paths: None,
-            };
+        // the nest's construction is ONE place (`nest_plan`): the follow pass asks it too (wand-follow D9.1)
+        Some((id, sub)) => crate::video_plan::LayerInput::Nest(Box::new(crate::video_plan::NestSrc {
+            seq: id,
+            content_hash: clip.content,
+            inner_t: src_pts,
+            blend: nest_blend(clip, ctx.blend_footage),
+            nest_scale: stage,
             // The sub-plan is assembled at S×Quality (R.50, B5): the chain on the
             // nesting zooms the ASSEMBLED picture, and without headroom it would be
             // soft. The children compute their own step already against the ENLARGED
             // Quality — the conjugation of the item 317 rule one level up.
-            let plan = build_plan(
-                &sub.clips,
-                &sub.index,
-                &sub_ctx,
-                cache,
-                src_pts,
-                clip_decode_quality(clip, quality),
-            );
-            crate::video_plan::LayerInput::Nest(Box::new(crate::video_plan::NestSrc {
-                seq: id,
-                content_hash: clip.content,
-                inner_t: src_pts,
-                blend,
-                nest_scale: stage,
-                plan,
-            }))
-        }
+            plan: nest_plan(sub, clip, ctx, cache, src_pts, clip_decode_quality(clip, quality)),
+        })),
         None => {
             let base = match streamed.as_ref().and_then(|s| s.2.clone()) {
                 Some(h) => crate::video_plan::LayerInput::Held(h),
@@ -2869,9 +2895,10 @@ fn layer_src<'a>(
         }
     }
     // the followed seeds take their positions from their paths (wand-follow D2, D3); a path not known yet makes the frame
-    // incomplete, as a frame not decoded does (no-partial-picture)
+    // incomplete, as a frame not decoded does (no-partial-picture). Asked with the frame's OWN tick of the owner's time (`src_pts`):
+    // under a time-stretch effect the frame is the source's at the mapped tick (wand-follow D9.3)
     let input = match ctx.wand_paths.filter(|p| p.is_active()) {
-        Some(paths) if follow_seeds(clip, &mut masks, ctx, cache, source, mat, paths) == Followed::Unknown => {
+        Some(paths) if follow_seeds(clip, &mut masks, ctx, cache, source, src_pts.0, paths) == Followed::Unknown => {
             crate::video_plan::LayerInput::Frame(None)
         }
         _ => input,
@@ -2902,6 +2929,36 @@ fn layer_src<'a>(
     }
 }
 
+/// The sub-plan of a reel's instance — the nest's construction in ONE place (wand-follow D9.1): `layer_src` assembles it into the root plan,
+/// and the follow pass asks it ([`VideoRenderer::nest_plan_at`]) for the picture it lays an instance's path on. The same clips, inner time and
+/// overrides; at `quality`, which is S× the caller's (R.50, B5).
+fn nest_plan<'a>(
+    sub: &'a VideoRenderer,
+    clip: &'a VideoClip,
+    outer: &PlanCtx<'a>,
+    cache: &BurstCache,
+    inner: Tick,
+    quality: Quality,
+) -> FramePlan<'a> {
+    let blend = nest_blend(clip, outer.blend_footage);
+    let sub_ctx = PlanCtx {
+        grid: &sub.grid,
+        cameras: &sub.cameras,
+        cam_rows: &sub.cam_rows,
+        project_size: sub.project_size,
+        nests: &sub.nests,
+        stages: &sub.stages,
+        stream_memo: outer.stream_memo,
+        stream_view: false,
+        stream_pacing: outer.stream_pacing,
+        probe: outer.probe,
+        blend_footage: blend,
+        // a composition's own events are events: their following seeds read the store, as on the root (wand-follow D9.1)
+        wand_paths: outer.wand_paths,
+    };
+    build_plan(&sub.clips, &sub.index, &sub_ctx, cache, inner, quality)
+}
+
 /// What following did to a layer's wand seeds.
 #[derive(PartialEq, Eq)]
 enum Followed {
@@ -2911,14 +2968,24 @@ enum Followed {
     Unknown,
 }
 
-/// The material span an event's paths are laid over (its body on the linear material axis), `lo..hi`.
+/// The material an event's paths are laid over, `lo..hi` (`hi` exclusive), its ends on the frame grid of `step`.
 fn material_span(clip: &VideoClip, step: i64) -> (i64, i64) {
-    crate::wand_paths::material_range(clip.source_in, clip.start, clip.end - clip.start, clip.reversed, step)
+    let step = step.max(1);
+    match &clip.warp {
+        // an event under a time-stretch effect: its window is the warp's span, not the linear range — its frames are the source's at the
+        // mapped ticks (wand-follow D9.3)
+        Some(w) => crate::wand_paths::warped_range(clip.source_in, w.span(), clip.reversed, w.blend(), step),
+        None => crate::wand_paths::material_range(clip.source_in, clip.start, clip.end - clip.start, clip.reversed, step),
+    }
 }
 
-/// Put each following seed of the layer's wands at its path's position at `mat` (wand-follow D2, D3). The original masks
-/// carry the keys (`MasksPlan::at` drops them): the ops are the slots' lists in order, then the picture's. A warped
-/// event, a source with no identity or no native size: its seeds stand at their keys.
+/// Put each following seed of the layer's wands at its path's position at `at`, the frame's own tick of the owner's time (wand-follow D2, D3).
+/// The original masks carry the keys (`MasksPlan::at` drops them): the ops are the slots' lists in order, then the picture's.
+///
+/// What names the paths (wand-follow D9.2, D9.3): a file's — its identity and native size from the cache — over the event's window on the
+/// project grid; a composition instance's — what the pass published into the store for the content its instances share — over the
+/// instance's linear window on the reel's own grid. A source with no identity, an instance the pass found unfollowed: its seeds stand at
+/// their keys. An instance the pass has not looked at yet: `Unknown` while one of its seeds follows (the path may be coming).
 #[allow(clippy::too_many_arguments)]
 fn follow_seeds(
     clip: &VideoClip,
@@ -2926,23 +2993,47 @@ fn follow_seeds(
     ctx: &PlanCtx<'_>,
     cache: &BurstCache,
     source: SourceId,
-    mat: Tick,
+    at: i64,
     paths: &crate::wand_paths::WandPaths,
 ) -> Followed {
     use crate::wand_paths::{WandFacts, half_spans, path_key, refs, seed_at};
     let Some(plan) = clip.masks.as_deref() else { return Followed::Known };
-    if clip.warp.is_some() || !plan.has_wand() {
+    if !plan.has_wand() {
         return Followed::Known;
     }
-    let (Some(native), Some(Some(ident))) = (clip.native, cache.idents(&[source]).into_iter().next()) else {
-        return Followed::Known;
+    let originals: Vec<&Vec<kt_model::Mask>> = plan.slots.iter().map(|s| &s.1).chain(plan.picture.iter().map(|p| &p.1)).collect();
+    let follows = |orig: &Vec<kt_model::Mask>| {
+        orig.iter().any(|o| {
+            let kt_model::MaskShape::Wand { seeds: keyed, .. } = &o.shape else { return false };
+            keyed.iter().any(|k| refs(o, k).is_some())
+        })
     };
-    let analysis = kt_fx::wand::analysis_size(native.0, native.1);
-    let step = ctx.grid.frame_step();
-    let (lo, hi) = material_span(clip, step);
-    let originals = plan.slots.iter().map(|s| &s.1).chain(plan.picture.iter().map(|p| &p.1));
+    let (ident, analysis, step, lo, hi) = match clip.nest.and_then(|k| ctx.nests.get(&k)) {
+        Some(_) => {
+            // the reel's own grid (R.62), else the project's: the tick `clip_frame_keys` hands the sub-plan is on it
+            let step = clip.nest_fps.filter(|f| *f > 0).map_or(ctx.grid.frame_step(), |f| kt_time::TICK_HZ / f as i64);
+            match paths.instance(clip.content) {
+                Some(crate::wand_paths::Instance::Followed { ident, analysis }) => {
+                    let (lo, hi) = crate::wand_paths::material_range(clip.source_in, clip.start, clip.end - clip.start, clip.reversed, step);
+                    (ident, analysis, step, lo, hi)
+                }
+                Some(crate::wand_paths::Instance::Unfollowed) => return Followed::Known,
+                None => {
+                    return if ops.iter().zip(originals.iter().copied()).any(|(_, o)| follows(o)) { Followed::Unknown } else { Followed::Known };
+                }
+            }
+        }
+        None => {
+            let (Some(native), Some(Some(ident))) = (clip.native, cache.idents(&[source]).into_iter().next()) else {
+                return Followed::Known;
+            };
+            let step = ctx.grid.frame_step();
+            let (lo, hi) = material_span(clip, step);
+            (ident.key, kt_fx::wand::analysis_size(native.0, native.1), step, lo, hi)
+        }
+    };
     let mut unknown = false;
-    for (op, orig) in ops.iter_mut().zip(originals) {
+    for (op, orig) in ops.iter_mut().zip(originals.iter().copied()) {
         if !op.masks.iter().any(|m| m.shape.is_wand()) {
             continue;
         }
@@ -2954,9 +3045,10 @@ fn follow_seeds(
             };
             for s in seeds.iter_mut() {
                 let Some(k) = keyed.iter().find(|k| k.id == s.id) else { continue };
-                let Some(r) = refs(o, k) else { continue };
+                // a key stands on the animation ruler (R.33, as every automation key); its frame is the frame the plan shows there
+                let Some(r): Option<Vec<(i64, f64, f64)>> = refs(o, k).map(|r| r.into_iter().map(|(t, x, y)| (own_tick(clip, t, ctx.grid), x, y)).collect()) else { continue };
                 let spans = half_spans(k.id, &r, lo, hi, step);
-                match seed_at(&spans, mat.0, step, paths, |sp| path_key(ident.key, analysis, sp, facts, step)) {
+                match seed_at(&spans, at, step, paths, |sp| path_key(ident, analysis, sp, facts, step)) {
                     Some(Some(at)) => (s.x, s.y) = (at.x, at.y),
                     Some(None) => unknown = true,
                     None => {}
@@ -2965,6 +3057,14 @@ fn follow_seeds(
         }
     }
     if unknown { Followed::Unknown } else { Followed::Known }
+}
+
+/// The frame of the event's OWN time that stands at the animation ruler's tick `ruler` (wand-follow D9.3): where that tick is on the
+/// timeline (`clip_timeline_at`, the linear inverse), the frame the plan shows there — `clip_frame_keys`'s first, the one function that
+/// picks the picture.
+fn own_tick(clip: &VideoClip, ruler: i64, grid: &FpsGrid) -> i64 {
+    let t = kt_model::clip_timeline_at(clip.source_in, clip.start, clip.end - clip.start, clip.reversed, grid.frame_step(), Tick(ruler));
+    clip_frame_keys(clip, t, grid, false).0 .0
 }
 
 /// A decoded frame's bytes as a wand reads them, shared with the plan (no copy).

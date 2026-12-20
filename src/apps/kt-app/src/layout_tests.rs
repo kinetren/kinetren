@@ -28,6 +28,15 @@ pub(crate) fn no_device() -> bool {
     none
 }
 
+/// The canvas of the preview as the product lays it out THIS frame — the project's frame, noted where a live
+/// scenario reads it (`preview.picture`) and cut to the panel: what the tests of the EMPTY place measure by.
+/// Never by `preview_img_rect`: that is the picture's rect, written only while a picture is drawn, and `NOTHING`
+/// where no device ever stood (stage 29's finish run under wine: t4649 and t4652 read it and were red; on Linux a
+/// device stands first, and the rect it left stood in for the canvas — found-defects 1209).
+pub(crate) fn canvas_shown(a: &KtApp) -> egui::Rect {
+    crate::widgets::field_probe::rect_of("preview.picture").unwrap_or(egui::Rect::NOTHING).intersect(a.preview_rect)
+}
+
 /// Step frames until `done` holds: what another thread makes true (a decode, a composite, a build, a
 /// job) is waited for as long as it takes, never for a number of frames (found-defects 844; the bound is
 /// `test_deadline`, a guard against a hang).
@@ -21626,6 +21635,178 @@ fn t2533_no_picture_yet_is_an_empty_place_under_loading() {
     );
 }
 
+/// Test t4648 (lost-device-words, the owner's C29 "c29: написать"; found-defects 1188's open half): a device
+/// lost in the middle of a session — the picture shown before does not stay. The place says in words that the
+/// video device is lost, where Loading is written; no picture is drawn in it and the picture's handles are
+/// forgotten; nothing is asked, no scrim stands, and the notice is said once (t185).
+/// - **PATH** a project is open, its picture shown → the device is lost: the picture goes, the preview's place
+///   says that the video device is lost, one notice says the picture is off until a restart → an edit: the same
+///   words, nothing loads
+#[test]
+fn t4648_a_lost_device_takes_the_picture_and_the_place_says_so() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, _clip) = harness_geom_ctl();
+    assert!(h.state().texture.is_some() || h.state().preview_on_display, "scene guard: a picture came");
+    struct DeadGpu(kt_engine::GpuBackendInfo);
+    impl kt_engine::VideoGpuExec for DeadGpu {
+        fn execute_into(&self, _p: &kt_engine::FramePlan<'_>, _o: &mut Vec<u8>) -> Result<bool, kt_engine::GpuExecError> {
+            Err(kt_engine::GpuExecError::DeviceLost)
+        }
+        fn info(&self) -> &kt_engine::GpuBackendInfo {
+            &self.0
+        }
+    }
+    {
+        let app = h.state_mut();
+        app.player.set_video_gpu(Some(std::sync::Arc::new(DeadGpu(kt_engine::GpuBackendInfo {
+            name: "lost".into(),
+            backend: "Test".into(),
+            software: true,
+            driver: String::new(),
+        }))));
+        // a recomposition asks the lost executor (the key has settled on the frames before)
+        app.preview_key = None;
+    }
+    crate::layout_tests::step_until(&mut h, "the loss of the device is noticed", |a| a.gpu_fx_lost_notified);
+    h.step();
+    h.step();
+    // the picture is gone, and its handles with it
+    let app = h.state();
+    assert!(matches!(app.player.video_backend(), kt_engine::VideoBackendStatus::Poisoned { .. }), "scene guard: the device is lost");
+    assert!(app.preview_texture_id().is_none(), "the picture shown before the loss stays on screen");
+    assert!(app.texture.is_none() && app.glow_texture.is_none() && !app.preview_on_display, "a handle of the picture is kept after the loss");
+    assert!(app.preview_buf.is_empty() && app.preview_key.is_none(), "the bytes or the key of the picture are kept after the loss");
+    assert!(app.preview_asked.is_none() && app.incomplete_since.is_none(), "a frame is asked or loading after the loss");
+    let rect = app.preview_rect;
+    // the canvas by the product's note of it: the picture's rect is forgotten with the picture
+    let shown = crate::layout_tests::canvas_shown(app);
+    // the words, where Loading is written
+    let words = tr(k::preview::DEVICE_LOST).to_string();
+    let texts = crate::reach_tests::painted_texts(&h);
+    let at = texts.iter().find(|t| t.src == words && t.rect.intersects(rect)).unwrap_or_else(|| panic!("the place does not say the device is lost"));
+    assert!(shown.contains_rect(at.rect) && at.rows == 1 && (at.rect.center() - shown.center()).length() < 4.0, "the words stand outside the canvas's centre: {:?} in {shown:?}", at.rect);
+    let loading = tr(k::perf::LOADING).to_string();
+    assert!(!texts.iter().any(|t| t.src == loading && t.rect.intersects(rect)), "Loading stands over the lost device");
+    // no image is painted in the preview's place
+    fn images(shape: &egui::epaint::Shape, out: &mut Vec<egui::Rect>) {
+        use egui::epaint::Shape;
+        match shape {
+            Shape::Vec(v) => v.iter().for_each(|s| images(s, out)),
+            Shape::Mesh(m) if m.texture_id != egui::TextureId::default() => out.push(m.calc_bounds()),
+            _ => {}
+        }
+    }
+    let mut painted = Vec::new();
+    for cs in &h.output().shapes {
+        images(&cs.shape, &mut painted);
+    }
+    assert!(
+        !painted.iter().any(|r| r.intersects(rect.shrink(8.0)) && r.width() > rect.width() * 0.5),
+        "a picture is drawn in the preview after the loss: {painted:?}"
+    );
+    // the notice once (t185 and t3819 count it too)
+    let lost = crate::tf!(k::msg::VIDEO_FX_GPU_LOST, "DeviceLost");
+    assert_eq!(h.state().notices.iter().filter(|n| n.text == lost).count(), 1, "the loss is said once");
+    // an edit changes the key: the same words, and nothing is asked
+    assert!(h.state_mut().apply(kt_model::Command::AddMedia { id: kt_model::MediaId(9001), path: "synth:ramp".into() }), "scene: the edit");
+    for _ in 0..4 {
+        h.step();
+    }
+    let app = h.state();
+    assert!(
+        app.preview_asked.is_none() && app.incomplete_since.is_none() && app.preview_texture_id().is_none(),
+        "after an edit with a lost device a frame is asked, loading stands or a picture is held"
+    );
+    assert!(crate::reach_tests::painted_texts(&h).iter().any(|t| t.src == words && t.rect.intersects(rect)), "the words left the place after an edit");
+}
+
+/// Test t4652 (lost-device-words): the words at any size, in every language — one line inside the project's
+/// canvas, at the centre where Loading is written; whole when they fit, cut with an ellipsis when the whole
+/// text is wider than the canvas less its margins. Never wrapped.
+/// - **PATH** the words stand in the preview's place → the window is made as small as it goes: the words are
+///   inside the preview's frame, cut with an ellipsis if long → the same with a portrait project → a wide
+///   window: whole
+#[test]
+fn t4652_the_words_of_a_missing_device_fit_every_place_and_language() {
+    const MARGIN: f32 = 48.0;
+    // the window of a given size, in a language, with no video device — and a portrait project when asked
+    fn sized(lang: Lang, w: f32, hh: f32, portrait: bool) -> Harness<'static, KtApp> {
+        crate::i18n::set_lang(lang);
+        let mut app = KtApp::new_empty(None);
+        app.recovery_on_drop = false;
+        app.workspace_file = Some(std::env::temp_dir().join(format!("kt-ws-{}-{:p}.json", std::process::id(), &app)));
+        if portrait {
+            let mut p = app.model.project().clone();
+            p.settings.width = 1080;
+            p.settings.height = 1920;
+            p.settings.settings_explicit = true;
+            p.validate().unwrap();
+            app.model = kt_model::TimelineModel::new(p);
+        }
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(w, hh))
+            .with_step_dt(0.02)
+            .build_ui_state(|ui, app: &mut KtApp| app.draw_all(ui), app);
+        crate::icons::install_fonts(&h.ctx);
+        canvas_on(&mut h);
+        h.state_mut().player.set_video_gpu(None);
+        // the frame that finds no picture can come forgets the picture and writes the words; the next one is still
+        h.step();
+        h.step();
+        h
+    }
+    // the scene's ground, waited for and never counted in frames: the project's canvas is on screen
+    fn canvas_on(h: &mut Harness<'static, KtApp>) {
+        crate::layout_tests::step_until(h, "the canvas is on screen", |a| crate::layout_tests::canvas_shown(a).width() > 8.0);
+    }
+    // the words in the place: the canvas they stand in, and the text as painted
+    fn read(h: &Harness<'static, KtApp>, lang: Lang, words: &str) -> (egui::Rect, crate::reach_tests::PaintedText) {
+        let a = h.state();
+        let shown = crate::layout_tests::canvas_shown(a);
+        assert!(shown.is_finite() && shown.width() > 8.0, "{lang:?}: scene guard: the canvas is on screen: {shown:?}");
+        let at = crate::reach_tests::painted_texts(h)
+            .into_iter()
+            .find(|t| t.src == words && t.rect.intersects(a.preview_rect))
+            .unwrap_or_else(|| panic!("{lang:?}: the place does not say there is no video device"));
+        (shown, at)
+    }
+    for lang in Lang::ALL {
+        let mut h = harness_lang_dt(lang, Some(0.02));
+        canvas_on(&mut h);
+        h.state_mut().player.set_video_gpu(None);
+        h.step();
+        h.step();
+        let words = tr(k::preview::NO_DEVICE).to_string();
+        let (shown, at) = read(&h, lang, &words);
+        assert!(!at.elided && at.rows == 1, "{lang:?}: the words are cut or wrapped at the default size: {:?}", at.rect);
+        assert!(
+            shown.contains_rect(at.rect) && (at.rect.center() - shown.center()).length() < 4.0,
+            "{lang:?}: the words stand outside the canvas's centre: {:?} in {shown:?}",
+            at.rect
+        );
+        let whole = at.rect.width();
+        // the smallest window, and a portrait project in it: inside the canvas, cut only when the whole text is wider
+        for portrait in [false, true] {
+            let h = sized(lang, 640.0, 640.0, portrait);
+            let (shown, at) = read(&h, lang, &words);
+            assert!(
+                shown.contains_rect(at.rect) && at.rows == 1 && (at.rect.center() - shown.center()).length() < 4.0,
+                "{lang:?} (portrait {portrait}): the words stand outside the smallest window's canvas: {:?} in {shown:?}",
+                at.rect
+            );
+            assert_eq!(
+                at.elided,
+                whole > (shown.width() - MARGIN).max(8.0),
+                "{lang:?} (portrait {portrait}): cut {:?} where the whole text is {whole:.0} px and the canvas is {:.0} px",
+                at.elided,
+                shown.width()
+            );
+        }
+    }
+}
+
 /// Test t2457 (class-walk-revision): two more gestures measured between reads count the busy frame
 /// and every press, as test-hygiene made the rest. The preview's single click waited a fixed 300 ms
 /// from when its frame happened to run: on 450 ms frames the play fired before egui's widened double
@@ -22893,7 +23074,6 @@ fn t3107_render_loudness_values_stand_against_their_norms() {
 #[test]
 fn t3681_a_reversed_events_warm_material_is_drawn_where_it_is_shown() {
     use kt_model::ClipKind;
-    use kt_time::Tick;
     let (mut h, _g) = harness_three_clips_dt(Some(0.02));
     let c = h.state().model.project().clips.iter().find(|c| c.kind == ClipKind::Video).cloned().expect("a video event");
     h.state_mut().model.apply(kt_model::Command::SetReversed { id: c.id, reversed: true }).unwrap();

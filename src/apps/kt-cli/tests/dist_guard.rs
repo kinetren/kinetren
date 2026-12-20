@@ -1823,6 +1823,17 @@ fn t3685_heavy_scripts_run_inside_the_memory_bound() {
         assert!(heavy.contains(must), "heavy.sh lost `{must}`");
     }
     assert!(!heavy.contains(".config"), "heavy.sh writes into ~/.config: runtime properties only");
+    // the container gate (`--yield`) waits for the slice's WORK — anonymous and shared memory, the dirty pages and
+    // the kernel's part, read from the cgroup's `memory.stat` — and reads `MemoryCurrent` only where that file is
+    // not readable: `MemoryCurrent` is nearly all page cache, and a gate on it refused every container stage for
+    // an hour while the slice held 1 MB of work (found-defects 1048)
+    let gate = heavy.find("slice_work_kb() {").unwrap_or_else(|| panic!("heavy.sh lost the container gate's slice_work_kb"));
+    let gate = &heavy[gate..];
+    let stat = gate.find("/memory.stat").unwrap_or_else(|| panic!("the container gate no longer reads the slice's work from memory.stat"));
+    let work = gate.find("\"anon shmem ").unwrap_or_else(|| panic!("the container gate's work no longer counts anonymous and shared memory"));
+    let current = gate.find("-p MemoryCurrent").unwrap_or_else(|| panic!("heavy.sh lost the MemoryCurrent fallback of the gate"));
+    assert!(stat < current && work < current, "heavy.sh's container gate reads `MemoryCurrent` before the slice's work: page cache would shut it again (found-defects 1048)");
+    assert!(heavy.contains("now=$(slice_work_kb)"), "the container gate's loop no longer asks the slice's work");
     // the system's Docker runs a container outside the user slice (the review's F1): each docker run is bounded by its
     // own --memory and --memory-swap, and the heavy slice gives that much up while it runs
     for name in ["ffmpeg-test.sh", "windows-test.sh"] {
@@ -1897,4 +1908,576 @@ fn t3686_the_cis_configuration_differs_from_the_stage_only_by_named_reasons() {
         assert!(!k.starts_with("CARGO_PROFILE_"), "the CI or a container sets {k}: another profile than the stage's");
         assert!(named(k), "the CI or a container sets {k}, which differs from the stage for no named reason");
     }
+}
+
+// The steps of the picture job by name (t4645 takes them out and moves them by these).
+const WP_REGISTRATION: &str = "Lavapipe's manifest where the loader looks for an administrator";
+const WP_VULKANINFO: &str = "The loader's own words (lavapipe is listed)";
+const WP_LOADER: &str = "The loader the tests will load, by its bare name";
+const WP_TESTS: &str = "The picture tests on Vulkan";
+const WP_FFMPEG: &str = "The pinned FFmpeg build for Windows (gyan.dev 9.0.2, hash checked, as windows-test takes it)";
+const WP_UPLOAD: &str = "Upload the logs";
+/// A drift of the workflow, the edit that makes it and the words with which the guard names it.
+type Drift = (&'static str, fn(&Path), &'static str);
+
+/// A step's first line, by its name.
+fn step_head(name: &str) -> String {
+    format!("      - name: {name}\n")
+}
+
+/// Where a step of the workflow starts and where the next one does: the blank line between two
+/// steps belongs to the first.
+fn step_span(ci: &str, name: &str) -> (usize, usize) {
+    const MARK: &str = "      - ";
+    let head = step_head(name);
+    let at = ci
+        .find(&head)
+        .unwrap_or_else(|| panic!("ci.yml has no step named {name:?}: update the case"));
+    let next = format!("\n{MARK}");
+    let end = ci[at + MARK.len()..]
+        .find(&next)
+        .map_or(ci.len(), |i| at + MARK.len() + i + 1);
+    (at, end)
+}
+
+/// The step `name` is taken out of the copy's workflow (t4645: the registration or a probe gone).
+fn remove_step(dir: &Path, name: &str) {
+    let p = dir.join(CI);
+    let ci = std::fs::read_to_string(&p).unwrap();
+    let (at, end) = step_span(&ci, name);
+    std::fs::write(&p, [&ci[..at], &ci[end..]].concat()).unwrap();
+}
+
+/// The step `name` stands after the step `after` in the copy's workflow (t4645: after the tests).
+fn step_after(dir: &Path, name: &str, after: &str) {
+    let p = dir.join(CI);
+    let ci = std::fs::read_to_string(&p).unwrap();
+    let (at, end) = step_span(&ci, name);
+    let block = ci[at..end].to_string();
+    let ci = [&ci[..at], &ci[end..]].concat();
+    let end = step_span(&ci, after).1;
+    std::fs::write(&p, [&ci[..end], &block, &ci[end..]].concat()).unwrap();
+}
+
+/// The first run's own line is back after the PATH line: a driver named by a variable
+/// (found-defects 855).
+fn driver_by_variable(dir: &Path, var: &str) {
+    let path_line = "          echo \"$(cygpath -w \"$PWD/vk\")\" >> \"$GITHUB_PATH\"\n";
+    let line = format!(
+        "          echo \"{var}=$(cygpath -w \"$PWD/vk/lvp_icd.x86_64.json\")\" >> \"$GITHUB_ENV\"\n"
+    );
+    edit(dir, CI, path_line, &format!("{path_line}{line}"));
+}
+
+/// The first `from` after `anchor` in the file is replaced: the picture job's copy of a line the
+/// `windows-test` job has too (t4645: FFmpeg's pin and the folder its tests are told).
+fn edit_after(dir: &Path, file: &str, anchor: &str, from: &str, to: &str) {
+    let p = dir.join(file);
+    let text = std::fs::read_to_string(&p).unwrap();
+    let head = text
+        .find(anchor)
+        .unwrap_or_else(|| panic!("{file} no longer contains {anchor:?}: update the case"));
+    let at = text[head..]
+        .find(from)
+        .unwrap_or_else(|| panic!("{file} has no {from:?} after {anchor:?}: update the case"));
+    let at = head + at;
+    std::fs::write(&p, [&text[..at], to, &text[at + from.len()..]].concat()).unwrap();
+}
+
+/// t4645 (windows-picture-icd-registry, distribution): the picture job of Windows names lavapipe
+/// to the loader where an administrator's process reads it, and takes FFmpeg for Windows as the
+/// `windows-test` job does. GitHub's runner runs the job with an administrator's token, and the
+/// loader of the pin gives such a process none of `VK_DRIVER_FILES`; and the job's filter takes
+/// `package(kt-media)`, whose tests need FFmpeg (found-defects 855: the job's first run was red by
+/// both — 155 tests on the adapter, 32 on `FFmpeg not found`). Each class of drift is red on a copy
+/// — a driver named by a variable again, the registration gone, of another shape, in another shell
+/// or after the tests, either probe gone, weakened or after the tests, the FFmpeg step gone, after
+/// the tests, of another pin or another folder, its folder not named to the tests — and the job as
+/// its first run had it is red. The logs the steps write are the logs the upload step takes: a
+/// step with no working directory writes `../x.log` one above the workspace, where nothing reads
+/// it. A comment's words are not a check met: `registration-not-cmd` leaves `shell: cmd` quoted in
+/// the step's comment, `loader-by-another-call` leaves the name in the step's messages.
+#[test]
+fn t4645_guard_catches_the_windows_picture_drift() {
+    if cfg!(windows) {
+        eprintln!("t4645 skipped on Windows: a repository guard run by python3; it runs in the Linux job");
+        return;
+    }
+    const REGISTERED: &str = "the windows-picture job registers lavapipe's manifest in \
+        `HKLM\\SOFTWARE\\Khronos\\Vulkan\\Drivers` by a `reg add` before its tests";
+    const WORDS: &str = "the windows-picture job runs `vulkaninfo.exe --summary` with \
+        `VK_LOADER_DEBUG=error,warn` before its tests";
+    const BARE_NAME: &str = "the windows-picture job loads `vulkan-1.dll` by its bare name \
+        (`LoadLibraryExW(name, 0, 0)`) before its tests";
+    const TAKES_FFMPEG: &str = "the windows-picture job takes FFmpeg for Windows as the `windows-test` job does, \
+        before its tests";
+    const NAMES_FFMPEG: &str = "the windows-picture job's tests name FFmpeg's folder by `KT_FFMPEG_WIN_DIR` and \
+        `KINETREN_FFMPEG_DIR`";
+    const FFMPEG_PIN: &str =
+        ".github/workflows/ci.yml (the windows-picture job): the Windows FFmpeg pin must be";
+    const FFMPEG_WIN_DIR_LINE: &str =
+        "          KT_FFMPEG_WIN_DIR: ${{ github.workspace }}\\src\\target\\ffmpeg-win\\9.0.2\n";
+    const KINETREN_FFMPEG_DIR_LINE: &str =
+        "          KINETREN_FFMPEG_DIR: ${{ github.workspace }}\\src\\target\\ffmpeg-win\\9.0.2\n";
+    const WRITES_ITS_LOG: &str = "the windows-picture job's vulkaninfo step writes its log by `tee`";
+    const LOG_OUTSIDE: &str = "`../vulkaninfo.log` is written by a step and not taken by the upload step";
+    const LOG_NOT_TAKEN: &str = "`vulkaninfo.log` is written by a step and not taken by the upload step";
+    const TEST_LOG_NOT_TAKEN: &str =
+        "`nextest-picture.log` is written by a step and not taken by the upload step";
+    const LOG_OF_ANOTHER_FOLDER: &str = "`vk/vulkaninfo.log` is written by a step and not taken by the upload step";
+    let cases: [Drift; 33] = [
+        (
+            "job",
+            |d| edit(d, CI, "\n  windows-picture:\n", "\n  win-picture:\n"),
+            "no `windows-picture` job",
+        ),
+        (
+            "driver-by-variable",
+            |d| driver_by_variable(d, "VK_DRIVER_FILES"),
+            "the windows-picture job sets `VK_DRIVER_FILES`",
+        ),
+        (
+            "icd-by-variable",
+            |d| driver_by_variable(d, "VK_ICD_FILENAMES"),
+            "the windows-picture job sets `VK_ICD_FILENAMES`",
+        ),
+        (
+            "add-drivers-by-variable",
+            |d| driver_by_variable(d, "VK_ADD_DRIVER_FILES"),
+            "the windows-picture job sets `VK_ADD_DRIVER_FILES`",
+        ),
+        (
+            // the tests' own `env:` block is a door too
+            "driver-in-the-tests-env",
+            |d| {
+                edit(
+                    d,
+                    CI,
+                    "          WGPU_BACKEND: vulkan\n",
+                    "          WGPU_BACKEND: vulkan\n          VK_DRIVER_FILES: vk\\lvp_icd.x86_64.json\n",
+                )
+            },
+            "the windows-picture job sets `VK_DRIVER_FILES`",
+        ),
+        ("no-registration", |d| remove_step(d, WP_REGISTRATION), REGISTERED),
+        ("registration-after-the-tests", |d| step_after(d, WP_REGISTRATION, WP_TESTS), REGISTERED),
+        (
+            "registration-not-a-dword-zero",
+            |d| edit(d, CI, "/t REG_DWORD /d 0 /f", "/t REG_DWORD /d 1 /f"),
+            "the windows-picture job registers the manifest as a `REG_DWORD` 0 whose name is the path",
+        ),
+        (
+            "registration-names-another-manifest",
+            |d| {
+                edit(
+                    d,
+                    CI,
+                    r#"\vk\lvp_icd.x86_64.json" /t REG_DWORD"#,
+                    r#"\vk\other.json" /t REG_DWORD"#,
+                )
+            },
+            "the windows-picture job registers the manifest as a `REG_DWORD` 0 whose name is the path",
+        ),
+        (
+            // `shell: cmd` stays quoted in the step's comment: the guard reads the key, not the words
+            "registration-not-cmd",
+            |d| edit(d, CI, "        shell: cmd\n        run: reg add", "        run: reg add"),
+            "the windows-picture job registers the manifest in a `shell: cmd` step",
+        ),
+        ("no-vulkaninfo", |d| remove_step(d, WP_VULKANINFO), WORDS),
+        (
+            "no-vulkaninfo-debug",
+            |d| edit(
+                d,
+                CI,
+                "VK_LOADER_DEBUG=error,warn vk/vulkaninfo.exe --summary",
+                "vk/vulkaninfo.exe --summary",
+            ),
+            WORDS,
+        ),
+        (
+            "no-llvmpipe-check",
+            |d| edit(d, CI, "grep -q llvmpipe vulkaninfo.log", "grep -q GPU vulkaninfo.log"),
+            "the windows-picture job runs `vulkaninfo.exe --summary` with `VK_LOADER_DEBUG=error,warn` \
+             before its tests and is red unless `llvmpipe` is listed",
+        ),
+        ("vulkaninfo-after-the-tests", |d| step_after(d, WP_VULKANINFO, WP_TESTS), WORDS),
+        ("no-bare-name", |d| remove_step(d, WP_LOADER), BARE_NAME),
+        (
+            // the name stays in the step's messages: the guard reads the call
+            "loader-by-another-call",
+            |d| {
+                edit(
+                    d,
+                    CI,
+                    "public static extern IntPtr LoadLibraryExW(",
+                    "public static extern IntPtr LoadLibraryW(",
+                );
+                edit(d, CI, "$k::LoadLibraryExW('vulkan-1.dll'", "$k::LoadLibraryW('vulkan-1.dll'")
+            },
+            BARE_NAME,
+        ),
+        (
+            "any-loader-passes",
+            |d| edit(d, CI, "if ($got -ne $want) {", "if ($false) {"),
+            "the windows-picture job loads `vulkan-1.dll` by its bare name (`LoadLibraryExW(name, 0, 0)`) \
+             before its tests and is red unless it is the job's `vk\\vulkan-1.dll`",
+        ),
+        ("loader-after-the-tests", |d| step_after(d, WP_LOADER, WP_TESTS), BARE_NAME),
+        (
+            "no-tests-step",
+            |d| {
+                edit(
+                    d,
+                    CI,
+                    "cargo nextest run --archive-file target/windows-tests.tar.zst --workspace-remap /d/kt/src \\\n            --no-fail-fast -E 'package(kt-gpu)",
+                    "cargo nextest list --archive-file target/windows-tests.tar.zst --workspace-remap /d/kt/src \\\n            --no-fail-fast -E 'package(kt-gpu)",
+                )
+            },
+            "the windows-picture job runs `cargo nextest run`",
+        ),
+        (
+            // the job as its first run had it: the variable, no registration, no probes, no FFmpeg
+            "first-run",
+            |d| {
+                driver_by_variable(d, "VK_DRIVER_FILES");
+                remove_step(d, WP_REGISTRATION);
+                remove_step(d, WP_VULKANINFO);
+                remove_step(d, WP_LOADER);
+                remove_step(d, WP_FFMPEG);
+                edit_after(d, CI, &step_head(WP_TESTS), FFMPEG_WIN_DIR_LINE, "");
+                edit_after(d, CI, &step_head(WP_TESTS), KINETREN_FFMPEG_DIR_LINE, "");
+            },
+            "the windows-picture job sets `VK_DRIVER_FILES`",
+        ),
+        // FFmpeg for Windows, as the `windows-test` job takes it: the second cause of the first run
+        ("no-ffmpeg", |d| remove_step(d, WP_FFMPEG), TAKES_FFMPEG),
+        ("ffmpeg-after-the-tests", |d| step_after(d, WP_FFMPEG, WP_TESTS), TAKES_FFMPEG),
+        (
+            "no-win-dir",
+            |d| edit_after(d, CI, &step_head(WP_TESTS), FFMPEG_WIN_DIR_LINE, ""),
+            NAMES_FFMPEG,
+        ),
+        (
+            "no-ffmpeg-dir",
+            |d| edit_after(d, CI, &step_head(WP_TESTS), KINETREN_FFMPEG_DIR_LINE, ""),
+            NAMES_FFMPEG,
+        ),
+        (
+            "ffmpeg-pin",
+            |d| {
+                edit_after(
+                    d,
+                    CI,
+                    &step_head(WP_FFMPEG),
+                    "packages/ffmpeg-9.0.2-full_build",
+                    "packages/ffmpeg-9.0.1-full_build",
+                )
+            },
+            FFMPEG_PIN,
+        ),
+        (
+            "ffmpeg-hash",
+            |d| {
+                edit_after(
+                    d,
+                    CI,
+                    &step_head(WP_FFMPEG),
+                    "echo \"4d2060a8b34a940a",
+                    "echo \"5d2060a8b34a940a",
+                )
+            },
+            FFMPEG_PIN,
+        ),
+        (
+            "ffmpeg-another-folder",
+            |d| {
+                edit_after(
+                    d,
+                    CI,
+                    &step_head(WP_FFMPEG),
+                    "-osrc/target/ffmpeg-win/9.0.2 ffmpeg.7z",
+                    "-osrc/target/ffmpeg-win/other ffmpeg.7z",
+                )
+            },
+            "the windows-picture job unpacks FFmpeg into `src/target/ffmpeg-win/<the pinned version>`",
+        ),
+        // The logs the steps write are the logs the upload takes: the step of `vulkaninfo` has no
+        // working directory, and `tee ../vulkaninfo.log` wrote one above the workspace
+        (
+            "log-outside-the-workspace",
+            |d| edit(d, CI, "| tee vulkaninfo.log\n", "| tee ../vulkaninfo.log\n"),
+            LOG_OUTSIDE,
+        ),
+        (
+            "log-not-uploaded",
+            |d| {
+                edit(
+                    d,
+                    CI,
+                    "            nextest-picture.log\n            vulkaninfo.log\n",
+                    "            nextest-picture.log\n",
+                )
+            },
+            LOG_NOT_TAKEN,
+        ),
+        (
+            "test-log-not-uploaded",
+            |d| {
+                edit(
+                    d,
+                    CI,
+                    "            nextest-picture.log\n            vulkaninfo.log\n",
+                    "            vulkaninfo.log\n",
+                )
+            },
+            TEST_LOG_NOT_TAKEN,
+        ),
+        (
+            "log-of-another-folder",
+            |d| {
+                let head = step_head(WP_VULKANINFO);
+                edit(d, CI, &head, &format!("{head}        working-directory: vk\n"))
+            },
+            LOG_OF_ANOTHER_FOLDER,
+        ),
+        (
+            "log-not-written",
+            |d| edit(d, CI, " | tr -d '\\r' | tee vulkaninfo.log\n", " | tr -d '\\r'\n"),
+            WRITES_ITS_LOG,
+        ),
+        (
+            "no-upload-step",
+            |d| remove_step(d, WP_UPLOAD),
+            "the windows-picture job uploads its logs: no `actions/upload-artifact` step",
+        ),
+    ];
+    assert_each_is_caught("t4645", &cases);
+}
+
+/// The symbolic links under `dir`, a link not followed: it is an end of the walk.
+fn links_under(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        // `DirEntry::file_type` answers of the entry itself, not of what a link points at
+        if e.file_type().is_ok_and(|t| t.is_symlink()) {
+            out.push(e.path());
+        } else if e.file_type().is_ok_and(|t| t.is_dir()) {
+            links_under(&e.path(), out);
+        }
+    }
+}
+
+/// t4800 (found-defects 852; spec's A8 on a7be1946): `.agents/` is what gives a tool that reads `AGENTS.md` — and
+/// nothing else of this repository — the OpenSpec steps and the skills: two links, `.agents/commands/opsx` to
+/// `.claude/commands/opsx` and `.agents/skills` to `.claude/skills`. A dropped or a renamed target would leave the
+/// file pointing at nothing, and no test said it. Every link under `.agents` resolves, inside the repository, to a
+/// folder of the link's own name, and the two are there.
+#[test]
+fn t4800_agents_links_resolve_to_the_folders_they_name() {
+    if cfg!(windows) {
+        eprintln!("t4800 skipped on Windows: `.agents` holds symbolic links, which a checkout there may write as files; it runs in the Linux job");
+        return;
+    }
+    let root = repo();
+    let mut links = Vec::new();
+    links_under(&root.join(".agents"), &mut links);
+    for must in [".agents/commands/opsx", ".agents/skills"] {
+        assert!(links.contains(&root.join(must)), "{must} is no longer a link under `.agents`: a tool that reads `AGENTS.md` finds no OpenSpec steps there");
+    }
+    for link in &links {
+        let target = std::fs::read_link(link).unwrap_or_else(|e| panic!("{}: {e}", link.display()));
+        let resolved = std::fs::canonicalize(link)
+            .unwrap_or_else(|e| panic!("{} -> {} resolves to nothing: {e}", link.display(), target.display()));
+        assert!(resolved.is_dir(), "{} -> {} is not a folder", link.display(), resolved.display());
+        assert_eq!(
+            resolved.file_name(),
+            link.file_name(),
+            "{} -> {} does not resolve to a folder of the link's own name",
+            link.display(),
+            resolved.display()
+        );
+        assert!(resolved.starts_with(&root), "{} -> {} leaves the repository", link.display(), resolved.display());
+    }
+}
+
+/// A segment of a path as `AGENTS.md` writes it for every match: `*` and a `<placeholder>` stand for any text
+/// of the segment (`src/libs/*/CLAUDE.md`, `openspec/specs/<cap>/spec.md`, `openspec-*/SKILL.md`).
+fn wildcard_match(pattern: &str, text: &str) -> bool {
+    // a `<placeholder>` is any text of the segment: it stands as one `*`
+    let mut plain = String::new();
+    let mut inside = false;
+    for c in pattern.chars() {
+        match c {
+            '<' => {
+                if !inside {
+                    plain.push('*');
+                }
+                inside = true;
+            }
+            '>' => inside = false,
+            _ if !inside => plain.push(c),
+            _ => {}
+        }
+    }
+    let (p, t): (Vec<char>, Vec<char>) = (plain.chars().collect(), text.chars().collect());
+    let (mut pi, mut ti, mut star, mut back) = (0, 0, None, 0);
+    while ti < t.len() {
+        if pi < p.len() && p[pi] == '*' {
+            star = Some(pi);
+            pi += 1;
+            back = ti;
+        } else if pi < p.len() && p[pi] == t[ti] {
+            pi += 1;
+            ti += 1;
+        } else if let Some(s) = star {
+            back += 1;
+            ti = back;
+            pi = s + 1;
+        } else {
+            return false;
+        }
+    }
+    while pi < p.len() && p[pi] == '*' {
+        pi += 1;
+    }
+    pi == p.len()
+}
+
+/// What a path of `AGENTS.md` names under `from`: the path itself, or every match where a segment is a pattern.
+fn matches_of(pattern: &str, from: &Path) -> Vec<PathBuf> {
+    let mut at = vec![from.to_path_buf()];
+    for seg in pattern.split('/') {
+        let mut next = Vec::new();
+        for dir in &at {
+            if seg.contains(['*', '<']) {
+                if let Ok(rd) = std::fs::read_dir(dir) {
+                    next.extend(rd.flatten().filter(|e| wildcard_match(seg, &e.file_name().to_string_lossy())).map(|e| e.path()));
+                }
+            } else if dir.join(seg).exists() {
+                next.push(dir.join(seg));
+            }
+        }
+        at = next;
+    }
+    at
+}
+
+fn names_a_path(span: &str) -> bool {
+    span.contains('/')
+        || span.rsplit_once('.').is_some_and(|(_, ext)| !ext.is_empty() && ext.len() <= 4 && ext.chars().all(|c| c.is_ascii_alphanumeric()))
+}
+
+/// Where a path `AGENTS.md` names is: from the repository's root; a bare file name beside the path named before
+/// it in the same item (`propose.md` in `.claude/commands/opsx/`, `design.md` next to a spec), else in the root
+/// (`CLAUDE.md`), else where a path the file names in full elsewhere ends with it (`heavy.sh`, of
+/// `src/scripts/heavy.sh` — `tails` holds every such path with its places); a path of more than one segment also
+/// from `src/`, where a script is written as its readers call it (`scripts/live-check.sh`).
+fn located(span: &str, beside: &[PathBuf], root: &Path, tails: &[(String, Vec<PathBuf>)]) -> Result<Vec<PathBuf>, String> {
+    let found = |from: &Path| matches_of(span.trim_end_matches('/'), from);
+    let mut at = if span.contains('/') { found(root) } else { Vec::new() };
+    if at.is_empty() && !span.contains('/') {
+        at.extend(beside.iter().filter(|d| d.join(span).exists()).map(|d| d.join(span)));
+    }
+    if at.is_empty() {
+        at = found(root);
+    }
+    if at.is_empty() && !span.contains('/') {
+        at.extend(tails.iter().filter(|(t, _)| *t == span).flat_map(|(_, at)| at.clone()));
+    }
+    if at.is_empty() && span.contains('/') {
+        at = found(&root.join("src"));
+    }
+    if at.is_empty() {
+        Err(format!("`{span}` names nothing: not from the repository's root, not beside the path before it, not from `src/`"))
+    } else if span.ends_with('/') && !at.iter().all(|p| p.is_dir()) {
+        Err(format!("`{span}` is written as a folder and is not one"))
+    } else {
+        Ok(at)
+    }
+}
+
+fn has_heading(file: &Path, text: &str) -> bool {
+    let Ok(t) = std::fs::read_to_string(file) else { return false };
+    t.lines().any(|l| {
+        let l = l.trim_start();
+        l.starts_with('#') && l.trim_start_matches('#').trim_start().starts_with(text)
+    })
+}
+
+fn starts_item(line: &str) -> bool {
+    let digits = line.bytes().take_while(u8::is_ascii_digit).count();
+    digits > 0 && line[digits..].starts_with(". ")
+}
+
+/// t4801 (found-defects 852): each place `AGENTS.md` points at exists. The file is read as its numbered items. In
+/// an item every backticked path is looked for — from the repository's root, and from `src/` where a script is
+/// written as its readers call it (`scripts/live-check.sh`); a segment with `*` or a `<placeholder>` stands for
+/// every match and must have one (`src/libs/*/CLAUDE.md`, `openspec/specs/<cap>/spec.md`); a bare file name
+/// stands beside the path named before it in the item (`propose.md` in `.claude/commands/opsx/`, `design.md` next
+/// to a spec) or in the root (`CLAUDE.md`), or it is the end of a path the file names in full elsewhere
+/// (`heavy.sh`, of `src/scripts/heavy.sh`). A double-quoted string in the file is a heading of the `CLAUDE.md`
+/// named in the same item (the root's "Rules for agents"; kt-app's "UI/UX is made FOR THE USER", its checklist and
+/// its numbered classes). A path of the host (`~/…`) and a worktree of a session (a fresh checkout has none) are
+/// not the repository's and are not asked.
+#[test]
+fn t4801_agents_md_names_what_exists() {
+    if cfg!(windows) {
+        eprintln!("t4801 skipped on Windows with t4800: the links it stands beside are a Linux checkout's; the paths and the headings are read by the Linux job");
+        return;
+    }
+    let root = repo();
+    let text = std::fs::read_to_string(root.join("AGENTS.md")).expect("AGENTS.md in the repository's root");
+    // `.claude/worktrees/<name>`: a session makes it; a fresh checkout has none
+    const NOT_THE_REPOSITORY: &[&str] = &[".claude/worktrees/<name>"];
+    // every path of more than one segment the file names, with where it is: a bare file name that ends one of
+    // them is a mention of it
+    let tails: Vec<(String, Vec<PathBuf>)> = text
+        .split('`')
+        .skip(1)
+        .step_by(2)
+        .filter(|s| s.contains('/') && !NOT_THE_REPOSITORY.contains(s) && !s.starts_with('~'))
+        .filter_map(|s| {
+            located(s, &[], &root, &[]).ok().map(|at| (s.trim_end_matches('/').rsplit('/').next().unwrap_or(s).to_string(), at))
+        })
+        .collect();
+    let mut checked = Vec::new();
+    let mut quoted = 0;
+    let mut read_item = |no: usize, text: &str| {
+        assert_eq!(text.matches('`').count() % 2, 0, "AGENTS.md, item {no}: a backtick is not closed");
+        assert_eq!(text.matches('"').count() % 2, 0, "AGENTS.md, item {no}: a double quote is not closed");
+        let quotes: Vec<&str> = text.split('"').skip(1).step_by(2).collect();
+        let (mut beside, mut claudes) = (Vec::new(), Vec::new());
+        for span in text.split('`').skip(1).step_by(2) {
+            if NOT_THE_REPOSITORY.contains(&span) || span.starts_with('~') || !names_a_path(span) {
+                continue;
+            }
+            let at = located(span, &beside, &root, &tails).unwrap_or_else(|e| panic!("AGENTS.md, item {no}: {e}"));
+            checked.push(span.to_string());
+            beside = if span.ends_with('/') { at.clone() } else { at.iter().filter_map(|p| p.parent().map(Path::to_path_buf)).collect() };
+            claudes.extend(at.iter().filter(|p| p.file_name().is_some_and(|n| n == "CLAUDE.md")).cloned());
+        }
+        for q in &quotes {
+            // a quote wraps with its line in the file: one space where the line broke
+            let q = q.split_whitespace().collect::<Vec<_>>().join(" ");
+            assert!(claudes.iter().any(|f| has_heading(f, &q)), "AGENTS.md, item {no}: \"{q}\" is a heading of no `CLAUDE.md` named in the item");
+        }
+        quoted += quotes.len();
+    };
+    let (mut no, mut item) = (0, String::new());
+    for line in text.lines() {
+        if starts_item(line) {
+            read_item(no, &item);
+            no += 1;
+            item.clear();
+        }
+        item.push_str(line);
+        item.push('\n');
+    }
+    read_item(no, &item);
+    // the guard read the file as it is, not an empty list
+    for must in ["CLAUDE.md", "src/apps/kt-app/CLAUDE.md", "docs/orchestrator.md", "src/scripts/heavy.sh", "scripts/live-check.sh", ".claude/commands/opsx/"] {
+        assert!(checked.contains(&must.to_string()), "AGENTS.md no longer names `{must}`, or the guard did not read it (found-defects 852's list)");
+    }
+    assert!(quoted >= 4, "AGENTS.md names {quoted} headings in quotes; the root's rules, kt-app's section, its checklist and its classes were 4");
 }

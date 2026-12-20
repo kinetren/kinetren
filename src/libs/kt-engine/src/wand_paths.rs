@@ -90,6 +90,22 @@ pub fn material_range(source_in: Tick, start: Tick, duration: Tick, reversed: bo
     (floor(a.min(b)), floor(a.max(b)) + step)
 }
 
+/// The material an event under a time-stretch effect shows, `lo..hi` (`hi` exclusive), on the grid of `step` ticks: its frames
+/// are the source's at the mapped ticks, whose range from the entry point is `span` (R.57) — the same rule as the plan's position
+/// (`video::material_pos`): a speed that runs back past the entry point holds the file's first frame, so the window starts there
+/// and never below zero; a reversed event mirrors the consumed stream and stands a frame lower (WARP, THEN MIRROR); a blending one
+/// also reads the frame after each position that stands between frames. The plan and the pass both ask it, as [`material_range`].
+pub fn warped_range(source_in: Tick, span: (i64, i64), reversed: bool, blend: bool, step: i64) -> (i64, i64) {
+    let step = step.max(1);
+    let (a, b) = span;
+    let floor = |m: i64| m - m.rem_euclid(step);
+    let low = (source_in.0 + a.min(b)).max(0);
+    let high = source_in.0 + if reversed { a.max(b) - step } else { a.max(b) };
+    let high = if blend && high.rem_euclid(step) != 0 { floor(high) + step } else { high };
+    let (lo, hi) = (floor(low), floor(high) + step);
+    (lo, hi.max(lo + step))
+}
+
 /// The half-spans of a seed's reference keys over the material `lo..hi` (`hi` exclusive) on a grid of `step` ticks.
 pub fn half_spans(seed: u32, refs: &[(i64, f64, f64)], lo: i64, hi: i64, step: i64) -> Vec<HalfSpan> {
     let step = step.max(1);
@@ -160,6 +176,21 @@ pub fn path_key(ident: u64, analysis: (u32, u32), span: &HalfSpan, w: WandFacts,
 /// The samples of one half-span, from its reference outward.
 pub type Path = Arc<[Sample]>;
 
+/// What the pass found of a composition, by the content its instances share (`video::instance_content`; wand-follow D9.1, D9.2). A
+/// composition is a source: its identity stands in its paths' keys where a file's does — and only the pass knows it, which opens the
+/// composition's sources — so it is published here, and the reader asks the store as it asks the cache for a file's identity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Instance {
+    /// Followed: its identity, and the analysis size of its raster (what `path_key` takes of a file's identity and native size).
+    Followed {
+        ident: u64,
+        analysis: (u32, u32),
+    },
+    /// Not followed: a source inside it the pass cannot open, or no executor to compose its picture. Its seeds stand at their keys, and
+    /// the row says why.
+    Unfollowed,
+}
+
 /// The known paths, by key, bounded by bytes (oldest first out).
 pub struct WandPaths {
     inner: Mutex<Store>,
@@ -169,6 +200,9 @@ pub struct WandPaths {
     /// Moves with every path kept: a reader that keeps a result made while a path was not known keys it by this
     /// (the effect cells, spec-engine's note on S4 3.0).
     generation: std::sync::atomic::AtomicU64,
+    /// What the pass found of the compositions in use, by content; replaced as one at each look, so a reader never sees a
+    /// half-looked project. A content not here yet was not looked at: its path may be coming.
+    instances: Mutex<HashMap<u64, Instance>>,
 }
 
 struct Store {
@@ -188,6 +222,7 @@ impl Default for WandPaths {
             inner: Mutex::new(Store { map: HashMap::new(), order: VecDeque::new(), bytes: 0, account: None }),
             active: Default::default(),
             generation: Default::default(),
+            instances: Mutex::new(HashMap::new()),
         }
     }
 }
@@ -204,6 +239,16 @@ impl WandPaths {
     /// How many paths were kept so far (see the field).
     pub fn generation(&self) -> u64 {
         self.generation.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// What the pass found of every composition in use at its last look (see the field).
+    pub fn set_instances(&self, found: HashMap<u64, Instance>) {
+        *self.instances.lock().unwrap() = found;
+    }
+
+    /// What the pass found of the composition of content `content`; `None` — not looked at.
+    pub fn instance(&self, content: u64) -> Option<Instance> {
+        self.instances.lock().unwrap().get(&content).copied()
     }
 
     pub fn get(&self, key: u64) -> Option<Path> {
@@ -321,5 +366,31 @@ mod tests {
         paths.put(key(&spans[1]), (0..5).map(|i| Sample { x: i as f64, y: 1.0, conf: 80.0, lost: false }).collect());
         assert!(seed_at(&spans, 33 * STEP, STEP, &paths, key).flatten().is_some());
         assert_eq!(seed_at(&spans, 45 * STEP, STEP, &paths, key), Some(None), "past a short path's end");
+    }
+
+    /// Test t4808 (wand-follow D9.3): the window of an event under a time-stretch effect is the warp's span from the entry
+    /// point, as the plan's position has it — where a speed runs back past the file's start the window starts at the first
+    /// frame, never below zero; a reversed event mirrors the stream and stands a frame lower; a blending one takes the frame
+    /// after a position that stands between frames, and none after one on the grid.
+    #[test]
+    fn t4808_the_window_of_a_time_stretched_event() {
+        let f = |n: i64| n * STEP;
+        // backward from frame 59 at −1 over 60 frames: the run past the start holds the first frame
+        assert_eq!(warped_range(Tick(f(59)), (f(-60), 0), false, false, STEP), (0, f(60)));
+        assert_eq!(warped_range(Tick(f(59)), (f(-60), 0), false, true, STEP), (0, f(60)), "a speed on the grid: no frame after");
+        // −1.5 from frame 59: the same frames, the positions between them
+        assert_eq!(warped_range(Tick(f(59)), (f(-90), 0), false, true, STEP), (0, f(60)));
+        // half speed from frame 0 over 60 frames: the source's frames 0 to 30 (29.5 rounds up in the warp)
+        assert_eq!(warped_range(Tick(0), (0, f(30)), false, false, STEP), (0, f(31)));
+        // a file that runs back from a point it does not reach: from frame 10 the run reaches frame 0
+        assert_eq!(warped_range(Tick(f(10)), (f(-20), 0), false, false, STEP), (0, f(11)));
+        // the entry point between frames, "blend": the frame after the highest position's
+        assert_eq!(warped_range(Tick(f(59) + STEP / 2), (f(-60), 0), false, true, STEP), (0, f(61)));
+        assert_eq!(warped_range(Tick(f(59) + STEP / 2), (f(-60), 0), false, false, STEP), (0, f(60)));
+        // reversed: the mirror of the consumed stream, a frame lower — forward from 0 over 60 frames shows frames 0 to 59
+        assert_eq!(warped_range(Tick(0), (0, f(60)), true, false, STEP), (0, f(60)));
+        assert_eq!(warped_range(Tick(f(10)), (f(-20), 0), true, false, STEP), (0, f(10)));
+        // reversed at −1 from frame 0: the mirror runs ahead of the start, and the first frame is held
+        assert_eq!(warped_range(Tick(0), (f(-60), 0), true, false, STEP), (0, f(1)));
     }
 }

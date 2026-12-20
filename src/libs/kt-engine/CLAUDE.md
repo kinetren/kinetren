@@ -559,9 +559,38 @@ opening. This is not a regression — the key is a function of the model, not of
   through `WandFollow::lay_for`. The interface asks what the pass published (`mask_state`: laid, the first lost frame;
   `seed_paths` over the sources the pass opened), never a source of its own; `WandPaths::generation` moves with
   every path kept, for a reader that keeps a result made before a path was known (the effect cells). A path passes
-  through its key exactly (the key's sub-pixel offset rides on every sample, found-defects 1029). **What the pass skips
-  is decided in one place** (`followed_file`: a composition's instance, a time-warping chain) and published with its
-  reason (`MaskState::unfollowed`): the row greys its switch by it, never by a test of its own (D8.4). t4622–t4624b, t4629.
+  through its key exactly (the key's sub-pixel offset rides on every sample, found-defects 1029). **What the pass does not
+  follow is decided in one place** (`look` in `wand_follow.rs`: a composition with a file inside it cannot open, a composition
+  without an executor for its picture) and published with its reason (`MaskState::unfollowed`): the row greys its switch by
+  it, never by a test of its own (D8.4). **A wand with a span the pass gave up** (a frame the source does not give,
+  found-defects 1252) is published `MaskState::given_up`: not laid, asked no more until the build moves — the row shows no
+  percentage for it and rests (found-defects 1255, t4626b). t4622–t4624b, t4629, t4626.
+- **A composition is a source** (wand-follow 2.4, D9; `design.md` D9.1–D9.3 and D9.9 "As built"): every event with a following
+  wand is laid — the root's, and the clips of the compositions the root's instances show (`owners`, recursively; a composition
+  placed nowhere is not walked). An event under a time-stretch effect follows its SOURCE's frames: the reader asks the path with
+  the frame's own tick (`src_pts`, what `clip_frame_keys` picks), its window is the warp's span as the plan's position has it
+  (`wand_paths::warped_range`: never below the file's first frame, a reversed event a frame lower, "blend" the frame after a
+  position between frames — asked by the pass and the plan alike), and its path is the file's.
+  An instance follows its COMPOSED picture, on the composition's own time: the pass builds the nest's sub-plan through
+  `VideoRenderer::nest_plan_at` (the SAME construction as `layer_src`'s — `nest_plan` is one function; a change to the nest goes
+  through it or the pass lays a path on another picture than the one the person sees), reads what it wants into a cache of its
+  own (`nest_layers`, `Compose`), and takes the picture through ONE door, `VideoGpuExec::wand_picture` — kt-gpu answers with
+  `resolve_plan` and the live plan's own `wand_read`. **What names a composition is published by the pass and asked of the store**
+  (`WandPaths::instance(content)`: `Followed { ident, analysis }` or `Unfollowed`): only the pass opens the composition's sources,
+  so no reader computes the key itself; a content not in the map was not looked at, and a frame is incomplete there while one
+  of its seeds follows. The key is `composition_ident` — `instance_content` plus the identities of the media the composition
+  reads — and nothing of the instance's timing or effects. **The keys stay on the animation ruler** (R.33): the pass (`refs_of`)
+  and the reader (`own_tick`) take each key's frame as the frame the plan shows at the ruler's tick, by `clip_timeline_at`
+  and `frame_tick`/`clip_frame_keys`; no host changes where it keys. **A span ends one of three ways** (`Laid`): a frame the
+  source does not give marks the span's key for the build (`gave_up`), and the pass parks instead of asking again
+  (found-defects 1252); a new build clears the set. **The count that says done comes last, in the pass's laying** (`run`): a span's last frame is counted after its
+  path is in the store, and the count that completes a laying is said after a fresh look published the rows' states (found-defects
+  1254) — a test that waits for the pass's `progress()` may read the store and `mask_state` at once. An export's `lay_for` keeps
+  its own order: it publishes before it lays and says its count after each put, with no look after — its rows say laid from the
+  pass's next look, which it wakes; a reader of the export's count waits for that look before it reads `mask_state` (the review of
+  2.4, `docs/reviews/wand-follow-s3b.md`, A1). Two events of one file hold one span of each per key: the look keeps the
+  longer. The executor is a giver (`Config::executor`, kt-gpu's `wand_engine`), asked by a look that has a composition's span
+  to lay and by nothing else. t4627 (composes: needs a device), t4628, t4635, t4636, t4629, t4807, t4808 (`wand_paths.rs`).
 
 ## One build per project version, shared (edit-without-rebuild)
 

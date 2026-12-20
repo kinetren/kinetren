@@ -223,7 +223,10 @@ is no picture, and an export refuses.
   device on ONE queue thread. The worker submits one pipeline at a time after `wait_frames` (a new frame
   entry point takes `self.compiled.frame()`), and a watched software device warms a shadow device first
   (`open_shadow`: same adapter, its own queue; the driver's disk cache carries the code over). An export
-  (`new_for_export`) has no shadow: it settles before its first frame.
+  (`new_for_export`) has no shadow: it settles before its first frame. A test's export takes that engine — the
+  testkit's `backends()`, `backends_many()` and the doors built on them open `export_engine()`
+  (testkit-export-engines, found-defects 1199; t4644, t4646, t4647) — while the tests of the shadow and of the warm
+  worker take the preview's engine by hand (`GpuFxEngine::new`, `test_engine()`).
 - **`new_kept` only for the editor's display device**: `wgpu::Device` compares by its id inside its
   instance, so a device of another instance can equal one of ours; every other engine compiles its own.
 - **Background GPU work holds the exit** (`exit.rs`, row 172, t2129): a thread of ours that compiles or
@@ -324,7 +327,13 @@ is no picture, and an export refuses.
   290) the preview's slow-chain route has it to itself (`serve_preview` registers its ring as one that
   fronts the person's frame: a software device's ring then bounds and cuts lower classes, t2337).
   Effect thumbnails, reel strips and posters (and the render-ahead producer under `KT_RENDER_AHEAD_DEVICE=side`) compose on `side_engine()`, its `sibling`:
-  the same device, queue, ring and `Compiled` (nothing compiles, t2338), its own `Inner` and lock. Serials of frames are process-wide because it serves a fresh cache per job
+  the same device, queue, ring and `Compiled` (nothing compiles, t2338), its own `Inner` and lock.
+  The wand's follow pass takes a composition's picture through `wand_engine()` — the offline engine's `sibling`, in a `WAND`
+  OnceLock beside side, front and offline (wand-follow D9.1): the pass's many small frames, each ending in a readback, are
+  its own. Its one door is `VideoGpuExec::wand_picture` — `resolve_plan`, then the same `wand_read` a wand on a sub-composite
+  uses (a submission of the plan's jobs, reduced to the analysis size, read back and waited for); an engine that does not
+  answer it says `Unsupported` (the trait's default) and the pass says the wand unfollowed — and a picture counts in
+  `wand_pictures()` beside `wand_reads()`. `park_offline_engine` parks it with the others. Serials of frames are process-wide because it serves a fresh cache per job
   (t1574). A blended frame's upload key takes the pair and the weight (t250): it carries its base
   frame's serial.
 

@@ -707,3 +707,42 @@ Why: the R.70 rules.
 - **WHEN** a project with a wand of three seeds, one keyed and one led by a formula, on an event and a wand on a track is saved and read back; then a wand without an add seed and one with two seeds of one id are validated
 - **THEN** it round-trips byte-stable at the wand's version, a project with classic masks only keeps its version; the wand on the track is valid; the two bad lists are refused naming the cause
 - **TEST** t3538 (`src/libs/kt-model/tests/masks.rs`)
+
+### Requirement: A key written before opens with its rows and the new rows raise the file by content
+A greenscreen slot of an older file SHALL read with its rows as they are and SHALL be written back with the same text;
+the new rows SHALL be omitted at their defaults, and a file holding any of them SHALL take the next free project file
+version, which an older build refuses by naming it.
+Why: R.70's rules; A22 changes the picture, not the file.
+
+#### Scenario: Old keys keep their text, new rows raise the file
+- **WHEN** a project with a key of the older rows is saved and opened, also with a curve on `tolerance` within the older range and with a formula on it; then each new row is set, `tolerance` goes past 200 by its value, by a key of a curve or by an instance's override, and a new row is published from a reel
+- **THEN** the first text is format 1, holds none of the new rows and reads back the same, the curve with it; each of the others carries the new version; a version above what the build reads is refused naming it
+- **TEST** t3561 (`src/libs/kt-model/tests/plugin_format.rs`)
+
+### Requirement: The project file is `.ktren`, the former `.kt` goes through import
+A project SHALL be saved and offered as `.ktren`. Open, a drop and the editor's argument SHALL refuse a `.kt` or a
+`.ktproj` and name the import item; the recents, the recovery list and a start project SHALL import a `.kt` themselves.
+An import SHALL leave the original unchanged and open an unnamed document whose save name is the stem with `.ktren`.
+kt-cli SHALL read both by content. The installed file association SHALL claim `.ktren` only.
+Why: the owner, 2026-11-07: ".ktren breaking change"; `*.kt` is Kotlin's glob and opens projects in code editors.
+
+#### Scenario: A new project is saved as `.ktren`
+- **WHEN** a new project is saved with no extension typed, and its recovery file is written
+- **THEN** both end in `.ktren`; the content reads back equal; the reader still refuses a foreign root by name
+- **TEST** t4259 (`src/libs/kt-model/tests/project_file.rs`)
+
+#### Scenario: A `.kt` is refused by Open and named by the door
+- **WHEN** a `.kt` is dropped on the window, opened by the dialog and given as the argument
+- **THEN** each time the window stays as it was and the notice names the import item; nothing is written
+- **PATH** drag `old.kt` from the file manager onto the window → the notice "Projects of this format are opened through File › Import older Kinetren project…" → File menu → Import older Kinetren project… → pick `old.kt` → the title shows `old.ktren*` (unnamed) and the timeline is the same → Ctrl+S → the dialog offers `old.ktren` in the same folder → Save → the title shows `old.ktren`, the `.kt` is as it was
+- **TEST** t4260 (`src/apps/kt-app/src/layout_tests.rs`), live scenario `import_kt`
+
+#### Scenario: The recents import, with the media resolved
+- **WHEN** a `.kt` is imported from the recents with relative media beside it, and by the start
+- **THEN** every file resolves against the original folder, the document is unnamed with the save hint, the recents row keeps its place
+- **TEST** t4261 (`src/apps/kt-app/src/layout_tests.rs`)
+
+#### Scenario: A recovery file of the former build is offered
+- **WHEN** the recovery folder holds one `.kt` and one `.ktren` recovery file
+- **THEN** both are listed, newest first, and the `.kt` one recovers
+- **TEST** t4262 (`src/apps/kt-app/src/layout_tests.rs`)

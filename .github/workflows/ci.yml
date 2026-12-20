@@ -410,7 +410,10 @@ jobs:
   windows-picture:
     # The composite on Windows (gpu-render-hardening, D4): the runner has only WARP, which the engine
     # refuses, so a real Vulkan device comes from Mesa's lavapipe, pinned by hash. `continue-on-error`
-    # until its first green run on the real runner: it could not be tried from outside GitHub.
+    # until its first green run on the real runner: it could not be tried from outside GitHub, and its
+    # first run was red by two causes (found-defects 855: the driver named by a variable the loader
+    # ignores, and no FFmpeg for Windows; the FFmpeg step and the registry step below are their fix,
+    # change windows-picture-icd-registry).
     needs: windows-build
     runs-on: windows-latest
     continue-on-error: true
@@ -431,7 +434,22 @@ jobs:
           name: windows-tests
           path: src
 
+      - name: The pinned FFmpeg build for Windows (gyan.dev 9.0.2, hash checked, as windows-test takes it)
+        # The step of the `windows-test` job, copied: this job's filter takes `package(kt-media)`, whose
+        # tests need FFmpeg, and its first run fetched none — 32 tests said `FFmpeg not found` (found-defects
+        # 855, the second cause). The pin is read here too (dist-check.py, t860 and t4645 keep the copies
+        # equal). The last line lists the DLLs, so that a missing one names itself before the tests do.
+        run: |
+          curl -fsSL --retry 3 -o ffmpeg.7z https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.0.2-full_build-shared.7z
+          echo "4d2060a8b34a940aa47d785142055bb92a63053781e55f2ace4546edd519a8f5  ffmpeg.7z" | sha256sum -c
+          7z e -y -bd -osrc/target/ffmpeg-win/9.0.2 ffmpeg.7z '*/bin/*.dll' '*/LICENSE' > /dev/null
+          ls src/target/ffmpeg-win/9.0.2/bin
+
       - name: Mesa lavapipe and the Vulkan loader (pinned)
+        # The tests find the loader through PATH (ash loads `vulkan-1.dll` by its bare name). The driver
+        # is not named by `VK_DRIVER_FILES`: the runner is an administrator, and the loader of the pin
+        # (VulkanRT 1.4.335.0) gives a process of high integrity none of that variable (found-defects
+        # 855: the job's first run found no driver). The next step registers the manifest instead.
         run: |
           curl -fsSL --retry 3 -o mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/26.2.6/mesa3d-26.2.6-release-msvc.7z
           echo "b2e00615feaba45942343c265cc8c5f576142ca682c1ac6661922d4b72492877  mesa.7z" | sha256sum -c
@@ -439,10 +457,49 @@ jobs:
           echo "4f856da356ffb1c16fbfc792cae70f6e6873680e6b62bc132b9d7131cbc97fe2  vkrt.zip" | sha256sum -c
           mkdir vk
           7z e -y -bd -ovk mesa.7z 'x64/vulkan_lvp.dll' 'x64/lvp_icd.x86_64.json' > /dev/null
-          7z e -y -bd -ovk vkrt.zip '*/x64/vulkan-1.dll' > /dev/null
+          7z e -y -bd -ovk vkrt.zip '*/x64/vulkan-1.dll' '*/x64/vulkaninfo.exe' > /dev/null
           ls vk
           echo "$(cygpath -w "$PWD/vk")" >> "$GITHUB_PATH"
-          echo "VK_DRIVER_FILES=$(cygpath -w "$PWD/vk/lvp_icd.x86_64.json")" >> "$GITHUB_ENV"
+
+      - name: Lavapipe's manifest where the loader looks for an administrator
+        # A REG_DWORD 0 whose name is the manifest's path. The registry is read whatever the process's
+        # integrity is, where `VK_DRIVER_FILES` is not (Vulkan-Loader v1.4.335: `windows_get_registry_files`
+        # in loader/loader.c; the variable is read through `loader_secure_getenv`, loader/loader_environment.c).
+        # `shell: cmd`: in bash Git's MSYS rewrites `/v` (as the junction's step below).
+        shell: cmd
+        run: reg add "HKLM\SOFTWARE\Khronos\Vulkan\Drivers" /v "%GITHUB_WORKSPACE%\vk\lvp_icd.x86_64.json" /t REG_DWORD /d 0 /f
+
+      - name: The loader's own words (lavapipe is listed)
+        # `vulkaninfo` opens the loader beside itself, whatever PATH says, and the loader's warnings and
+        # errors go into the log: a red here names itself ("Found no drivers!"), before the tests each say
+        # only that they found no adapter (found-defects 855). The step runs in the workspace's root, and
+        # so its log must be written there, where the upload step reads: `../vulkaninfo.log` lands one
+        # above the workspace, and the artifact would hold the test log alone.
+        run: |
+          set -o pipefail
+          VK_LOADER_DEBUG=error,warn vk/vulkaninfo.exe --summary 2>&1 | tr -d '\r' | tee vulkaninfo.log
+          grep -q llvmpipe vulkaninfo.log || { echo "::error::vulkaninfo lists no llvmpipe (lavapipe) device: the loader found no driver (found-defects 855)"; exit 1; }
+
+      - name: The loader the tests will load, by its bare name
+        # ash loads `vulkan-1.dll` as `LoadLibraryExW(name, 0, 0)` does: the application's folder, the
+        # system folders, then PATH. Red here, once, unless it is the job's own: wgpu's "vulkan
+        # drivers/libraries could not be loaded" says the same of a loader not found and of a driver not
+        # found (found-defects 855).
+        shell: powershell
+        run: |
+          $k = Add-Type -PassThru -Name Loader -Namespace Kt -MemberDefinition '[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern IntPtr LoadLibraryExW(string name, IntPtr file, uint flags);'
+          $h = $k::LoadLibraryExW('vulkan-1.dll', [IntPtr]::Zero, 0)
+          if ($h -eq [IntPtr]::Zero) {
+            Write-Output "::error::vulkan-1.dll is not found by its bare name (LoadLibraryExW(name, 0, 0)): the tests would find no loader (found-defects 855)"
+            exit 1
+          }
+          $got = (Get-Process -Id $PID).Modules | Where-Object { $_.ModuleName -eq 'vulkan-1.dll' } | Select-Object -First 1 -ExpandProperty FileName
+          $want = Join-Path $env:GITHUB_WORKSPACE 'vk\vulkan-1.dll'
+          Write-Output "LoadLibraryExW(vulkan-1.dll, 0, 0) loaded: $got"
+          if ($got -ne $want) {
+            Write-Output "::error::the tests would load $got, not the job's $want (found-defects 855)"
+            exit 1
+          }
 
       - name: The checkout where the tests' compile-time paths point
         shell: cmd
@@ -453,16 +510,21 @@ jobs:
         env:
           WGPU_BACKEND: vulkan
           KT_REQUIRE_GPU: "1"
+          # FFmpeg's folder for kt-media's tests, as the `windows-test` job names it (found-defects 855)
+          KT_FFMPEG_WIN_DIR: ${{ github.workspace }}\src\target\ffmpeg-win\9.0.2
+          KINETREN_FFMPEG_DIR: ${{ github.workspace }}\src\target\ffmpeg-win\9.0.2
         run: |
           set -o pipefail
           cargo nextest run --archive-file target/windows-tests.tar.zst --workspace-remap /d/kt/src \
             --no-fail-fast -E 'package(kt-gpu) | package(kt-fx) | package(kt-media) | package(fx-video-tape) | package(fx-video-camera)' \
             2>&1 | tee ../nextest-picture.log
 
-      - name: Upload the log
+      - name: Upload the logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: nextest-picture-log
-          path: nextest-picture.log
+          path: |
+            nextest-picture.log
+            vulkaninfo.log
           retention-days: 3

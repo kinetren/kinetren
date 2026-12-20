@@ -67,6 +67,12 @@ Media sources: the trait `MediaSource`, `SyntheticSource` (tests), `FfmpegSource
   one per project folder, everything in it recomputable. One `Folder` per place and process
   (`Folder::open` memoizes), shared by the lanes; it never touches the user's data folder until a binary
   said where it is (`set_data_root`), so a test writes nothing of his.
+  - **An untitled project's folder is held by an owner lock, and is let go before anything removes it**
+    (`owner`, `sweep_untitled`; found-defects 1044, 1049, 1251): on the first save `carry` releases the
+    lock, retires the folder (`Folder::forget` — through a retired folder nothing more is written or
+    made, whatever lane still holds it) and removes it. A removal the system still refuses leaves one
+    `CacheFolder` record (`REMOVE_REFUSED`), and the folder goes at the next start's sweep, which also
+    takes a folder without an owner whose name is an hour old. t3838, t4804–t4806.
   - **An entry is a file that appears by a rename**, under a 32-byte header (kind, the kind's version,
     length, checksum): what does not verify is a miss and is removed, its neighbours untouched. A kind's
     version replaces the schema bump, which wiped every media's index.

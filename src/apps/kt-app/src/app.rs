@@ -809,6 +809,7 @@ pub struct KtApp {
     /// The followed seeds' paths of the owner being edited (wand-follow D5), once per model revision and path-store
     /// generation: the overlay puts the seeds where the picture has them and draws their path on a pause.
     pub(crate) wand_path_memo: Option<crate::maskctl::WandPathMemo>,
+    pub(crate) wand_draw_memo: Option<crate::maskctl::WandDrawMemo>,
     /// Version of the CONTENT of the sources at the last composite
     /// (R.53, item 412): the preview key must account for it, otherwise an edit of
     /// parameters with a still cursor does not reach the screen.
@@ -945,6 +946,13 @@ impl KtApp {
     /// repeated for each new KtApp (opening a project recreates both the player and
     /// the real detection). A creation failure: no picture, and the notice says why.
     fn init_video_gpu(&mut self, frame: &eframe::Frame) {
+        // KT_VIDEO_DEVICE=none — the program as a machine with no video device shows it (lost-device-words): the
+        // place's words cannot be seen live otherwise, the UI and the preview sharing the display's device. What a
+        // build that failed answers: the bell says why, and no engine is built
+        if std::env::var("KT_VIDEO_DEVICE").as_deref() == Ok("none") {
+            self.warn(crate::tf!(k::msg::VIDEO_DEVICE_MISSING, "KT_VIDEO_DEVICE=none"));
+            return;
+        }
         let Some(rs) = frame.wgpu_render_state() else {
             self.warn(crate::tf!(k::msg::VIDEO_DEVICE_MISSING, "no wgpu render state"));
             return;
@@ -1369,6 +1377,7 @@ impl KtApp {
             mask_ctl: None,
             mask_ctl_drawn: false,
             wand_path_memo: None,
+            wand_draw_memo: None,
             preview_content: 0,
             preview_project: 0,
             preview_device: 0,
@@ -1789,6 +1798,7 @@ impl KtApp {
             mask_ctl: None,
             mask_ctl_drawn: false,
             wand_path_memo: None,
+            wand_draw_memo: None,
             preview_content: 0,
             preview_project: 0,
             preview_device: 0,
@@ -5254,7 +5264,14 @@ impl KtApp {
             reply.send(crate::project_lock::acquire(&p));
             crate::wake::now();
         });
-        self.lock_ask = Some(LockAsk { answer, path: path.to_path_buf(), since: std::time::Instant::now(), waived: false });
+        self.lock_ask = Some(LockAsk {
+            answer,
+            path: path.to_path_buf(),
+            since: std::time::Instant::now(),
+            waived: false,
+            #[cfg(test)]
+            past_bound: false,
+        });
         self.take_lock(media_grace());
     }
 
@@ -5268,7 +5285,7 @@ impl KtApp {
             // refusing to work because the data directory is missing is not allowed
             None if ask.answer.abandoned() => crate::project_lock::LockState::Unavailable,
             None => {
-                let left = LOCK_WAIT.saturating_sub(ask.since.elapsed());
+                let left = lock_left(ask);
                 if !self.save_after_lock {
                 } else if left.is_zero() {
                     self.waive_lock();
@@ -8762,16 +8779,30 @@ impl KtApp {
             // nothing is asked, so nothing is waited for. An ask made before the executor went is answered and taken above:
             // it is not a picture, and not a frame still loading either
             self.preview_asked = None;
-            if self.preview_key.is_some_and(|k| !k.2) {
-                self.preview_key = None;
-            }
             self.preview_catching_up = 0;
             complete = true;
+            // lost-device-words (the owner's C29; found-defects 1188): the last picture does not stay while none
+            // can come. Not drawn, and forgotten here, so both doors of the picture answer none without a second
+            // thought — the docked place, the detached window, the glow under the panels, the geometry dump. The
+            // display's registrations are freed by its Drop; the bytes of the last frame go back once (the lines
+            // run every frame under this branch, and the composer keeps one spare: an empty Vec would replace it)
+            self.texture = None;
+            self.glow_texture = None;
+            self.preview_display = None;
+            self.preview_on_display = false;
+            if !self.preview_buf.is_empty() {
+                let old = std::mem::take(&mut self.preview_buf);
+                self.player.give_back_preview_buffer(old);
+            }
+            self.preview_key = None;
+            // its rect goes with it (found-defects 1209): `preview_img_rect` is written only while a picture is
+            // drawn (below, under the texture), and kept it went on answering where a picture that is gone stood
+            self.preview_img_rect = egui::Rect::NOTHING;
         }
         self.preview_current = self.preview_asked.is_none() && self.preview_key == Some((key_now.0, key_now.1, true));
         if !compose {
             // no device at all, or a lost one, is no load: nothing is waited for, so no scrim and no clock stand over
-            // the empty place or the picture held — the panel's line and the notice say why
+            // the empty place — which says why itself; the panel's line and the notice say it too
             self.incomplete_since = None;
         } else if complete {
             self.incomplete_since = None;
@@ -9061,6 +9092,31 @@ impl KtApp {
                     egui::FontId::proportional(16.0),
                     egui::Color32::from_gray(230),
                 );
+            } else if !compose && shown.is_positive() {
+                // lost-device-words (the owner's C29; found-defects 1188): no picture can come — the video device is
+                // lost, or there is none — and the place says so, as the LAST choice of this one chain: the sound
+                // device's wait is said first (a Play may wait for it with no video device), and Loading never stands
+                // under `!compose`. Where Loading is written and in its style, no scrim; one line inside the canvas,
+                // cut with an ellipsis when the whole text is wider (checklist 7: the helper is one for all places).
+                // Nothing while a fresh project's canvas is not on screen yet
+                let (probe, key) =
+                    if matches!(self.player.video_backend(), kt_engine::VideoBackendStatus::Poisoned { .. }) {
+                        ("preview.device_lost", k::preview::DEVICE_LOST)
+                    } else {
+                        ("preview.no_device", k::preview::NO_DEVICE)
+                    };
+                let color = egui::Color32::from_gray(230);
+                let galley = crate::widgets::elide_galley(
+                    &painter,
+                    tr(key).to_string(),
+                    egui::FontId::proportional(16.0),
+                    color,
+                    shown.width() - 48.0,
+                );
+                // the probe is the text's own rect: a live scenario judges the words against the canvas by it
+                let pos = shown.center() - galley.size() / 2.0;
+                crate::widgets::field_probe::note(probe, egui::Rect::from_min_size(pos, galley.size()));
+                painter.galley(pos, galley, color);
             }
         }
     }
@@ -12281,17 +12337,33 @@ pub(crate) fn claim_lane() -> &'static kt_time::sched::LaneRef {
 }
 
 /// A claim on its way.
+/// What is left of a save's wait for the lock's answer. A test's mark stands for a bound that ran out
+/// (`LockAsk::past_bound`); it is read under `cfg(test)`, where the field is compiled.
+fn lock_left(ask: &LockAsk) -> std::time::Duration {
+    #[cfg(test)]
+    if ask.past_bound {
+        return std::time::Duration::ZERO;
+    }
+    LOCK_WAIT.saturating_sub(ask.since.elapsed())
+}
+
 pub(crate) struct LockAsk {
     answer: kt_time::sched::Answer<crate::project_lock::LockState>,
     path: PathBuf,
     pub(crate) since: std::time::Instant,
     /// A save went on without the answer: the next ones do not wait for it.
     waived: bool,
+    /// A test's: the ask counts as one whose whole bound ran out (disk_tests t3731, t3738). A machine up for
+    /// less than the test's `LOCK_WAIT` has no instant that old to stand in `since`.
+    #[cfg(test)]
+    pub(crate) past_bound: bool,
 }
 
 /// A save waits for its project's lock this long (a Save As on a disk that stands), then goes on as the
-/// owner's.
-pub(crate) const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+/// owner's. Under test it is the test's bound, as `ANSWER_GRACE` and `CLOSE_WAIT` are: no frame of a loaded
+/// run takes past it, and a test that wants the "does not answer" branch sets `since` by hand (disk_tests t3731).
+pub(crate) const LOCK_WAIT: std::time::Duration =
+    if cfg!(test) { kt_time::TEST_WAIT } else { std::time::Duration::from_secs(10) };
 
 /// How long the UI thread waits for a job's answer inside the frame that asked (one-scheduler):
 /// a small save lands in the same frame, a slow disk in a later one. The harness waits the

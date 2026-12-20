@@ -262,7 +262,7 @@ pub fn mask_list(
                         let r = ui.add_enabled(false, egui::Checkbox::new(&mut false, tr(k::masks::FOLLOW)));
                         let why = match why {
                             kt_engine::wand_follow::Unfollowed::Composition => tr(k::masks::FOLLOW_OFF_COMPOSITION),
-                            kt_engine::wand_follow::Unfollowed::TimeWarp => tr(k::masks::FOLLOW_OFF_WARP),
+                            kt_engine::wand_follow::Unfollowed::Executor => tr(k::masks::FOLLOW_OFF_EXECUTOR),
                         };
                         crate::widgets::field_probe::note(&format!("masks.row.{i}.follow"), r.rect);
                         crate::app::hint_into(hover, r, why);
@@ -274,7 +274,19 @@ pub fn mask_list(
                     crate::app::hint_into(hover, r, tr(k::masks::FOLLOW_HINT));
                     let Some(f) = cx.follow.filter(|_| was) else { return };
                     let p = f.progress();
-                    if st.is_none_or(|s| !s.laid) && p.of > 0 && p.done < p.of {
+                    // the row keeps its width while the pass lays and when a loss is said (rule 3; spec-features' A2 on
+                    // 3.1): the place of the longest words is taken for as long as the wand follows, so in a narrow
+                    // panel the row neither wraps nor unwraps
+                    let font = egui::TextStyle::Body.resolve(ui.style());
+                    let wide = {
+                        let measure = |text: String| ui.painter().layout_no_wrap(text, font.clone(), egui::Color32::PLACEHOLDER).size().x;
+                        measure(crate::tf!(k::masks::FOLLOW_PCT, 100))
+                            .max(measure(crate::tf!(k::masks::FOLLOW_LOST, crate::util::format_timecode(kt_time::Tick(0), cx.fps))))
+                    };
+                    let before = ui.cursor().min.x;
+                    // a wand the pass gave a span up is not laying any more: no percentage under a count that never
+                    // moves, no repaint at rest (found-defects 1255)
+                    if st.is_none_or(|s| !s.laid && !s.given_up) && p.of > 0 && p.done < p.of {
                         ui.label(crate::tf!(k::masks::FOLLOW_PCT, p.done * 100 / p.of));
                         // the count moves while the pass lays: drawn again a few times a second, only then
                         crate::wake::after(ui.ctx(), std::time::Duration::from_millis(250));
@@ -285,6 +297,10 @@ pub fn mask_list(
                         if crate::app::hint_into(hover, r, tr(k::masks::FOLLOW_LOST_HINT)).clicked() {
                             out.seek = Some(t);
                         }
+                    }
+                    let rest = wide - (ui.cursor().min.x - before);
+                    if rest > 0.0 {
+                        ui.allocate_exact_size(egui::vec2(rest, ui.spacing().interact_size.y), egui::Sense::empty());
                     }
                 });
                 if on != was {

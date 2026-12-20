@@ -671,3 +671,26 @@ one reference. The walk of every removal and of every rename over a file outside
 first, what is left to the system's answer, and found-defects 1047 found by it — is the archived change's design (D1 and
 the class walks); the requirement is in the spec, its test t3838. The same change closed the Windows job's other reds of
 paths and folders (found-defects 1042, 1043, 1045, 1046), all of the tests.
+
+## Downloading the pinned FFmpeg build from inside the program (Windows) (ffmpeg-download-keep-first, archived 2026-12-20)
+
+Why: found-defects 1047 — a Download that ended after the folder of its own version appeared in the download folder
+removed that folder before it renamed the new one there. On Windows the removal is refused while another copy of the
+program has the DLLs of that folder loaded, and it may already have taken the files no process loads; the rename then
+failed on what stayed, and the window said only the system's words. The class of found-defects 1044, a removal that meets
+a handle. The download removes no version folder now: one that is there when the unpacking ends stays whole, the
+temporary folder goes, nothing is installed and the download answers "kept". The same change closed the class's second
+member, found-defects 1250 — `remove_stale` took the files of another copy's download that stood still: a download holds
+an owner lock from its first byte to its end, and a sweep takes a leftover only when that lock is free. Why "install
+beside and take at the next start" was rejected, the words of the window, and the walk of the class are the archived
+change's design (D1–D5); the requirement is in the spec, its tests t4802 and t4803.
+
+## A folder the program removes is let go first (forgotten-cache-folder, archived 2026-12-20)
+
+Why: found-defects 1049, left by the fix of 1044 — a lane that still held the untitled folder after the first save made
+it again without an `owner`, and no sweep ever took it; and a removal the system still refused was met in silence. A
+folder the program lets go makes nothing under its old name now — a write through it keeps nothing, an owner that would
+write its own files is refused — the refusal is one record of the trace, and an untitled folder without an owner whose
+name is an hour old is taken by the next start's sweep (found-defects 1251, found by the class walk). The walk of "a
+folder forgotten while a lane still holds it" is the archived change's design (D1–D3); the requirement is in the spec,
+its tests t4804–t4806.

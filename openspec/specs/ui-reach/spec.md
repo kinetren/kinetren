@@ -514,8 +514,8 @@ item "Import .ktproj…" was an extra door with the same meaning.
 The "File" menu SHALL have the item "Import older Kinetren project…" (the industry name —
 "Import project", as in Premiere/Resolve), which reads an envelope file of the PREVIOUS version,
 applying repairs of the old forms, and opens it as an UNNAMED document of the current form
-(R.70: of its own `.kt` format) with the "has edits" flag raised and a hint to save it as
-`<name>.kt` next to the source (the next record goes in the new form; the source
+(R.70: of its own `.ktren` format) with the "has edits" flag raised and a hint to save it as
+`<name>.ktren` next to the source (the next record goes in the new form; the source
 is not touched). An ordinary "Open" SHALL reject such a file with the file's version and with the name of the
 import item in the error text (rule 19: the dialog says where to change the decision), rather than
 "metadata.kt is unreadable". The item SHALL be in the verb registry and reachable from the menu and from the
@@ -527,7 +527,7 @@ format under its own name.
 
 #### Scenario: An old file through import, "Open" names the door
 - **WHEN** a v5 file with `targets: null` on the morphers (the form `untitled2_v26.09.26.otio`) is opened via "Open"; then via "Import older Kinetren project…"
-- **THEN** "Open" rejects it with a text containing the file's version (5) and the name of the import item; the import opens the project: morphers with `null` act on "everything below", the number of events and morphers equals the file's, the document has no path and carries the `<name>.kt` hint, the title bears the asterisk, saving writes its own format, and the next "Open" already reads the file itself
+- **THEN** "Open" rejects it with a text containing the file's version (5) and the name of the import item; the import opens the project: morphers with `null` act on "everything below", the number of events and morphers equals the file's, the document has no path and carries the `<name>.ktren` hint, the title bears the asterisk, saving writes its own format, and the next "Open" already reads the file itself
 - **PATH** File → Open → old file → error window: "version 5; use File → Import older Kinetren project…" → File → Import older… → the same file → timeline with events and morphers, title "untitled *"
 - **TEST** t783 (`src/apps/kt-app/src/reach_tests.rs`), t783b (`src/libs/kt-otio/tests/convert.rs`), live scenario `src/scripts/live/import_old.py`
 
@@ -1407,7 +1407,10 @@ deleting the folder removes it. During the download the window SHALL show the ho
 "mirror k of n", the received and total size, the speed and the time left (a rate smoothed
 over the last seconds; a dash while nothing arrives), the verifying step, and "unpacking: n
 of m files". After a success the window SHALL name the installed folder and the verified hash. After a
-failure it lists one line per mirror tried, with that mirror's reason. An **Open folder** button
+failure it lists one line per mirror tried, with that mirror's reason. When the folder of the pin's name appears in the download folder while the download runs, the window SHALL keep that
+folder, show nothing as installed, and say in the error style which folder appeared, that it is the one kept and used and
+this download is not, and what to do: **Rescan**, or a restart if FFmpeg is already loaded; the Download button is gone, as after any download, and nothing is rescanned until
+the person asks. An **Open folder** button
 SHALL open the installed folder, or the folder of the loaded FFmpeg, in the system file
 manager. The texts come from the five catalogs. The window repaints only while the
 download runs (invariant 12), and the speed and time left are computed by a pure function of the
@@ -1446,6 +1449,12 @@ the program.
 - **THEN** all five catalogs have every key with the same positional placeholders, no extra or unused keys, every non-ASCII glyph is in the loaded fonts, and t100, t125, t128 and t171 stay green
 - **PATH** View → Language → Arabic (then Chinese, Russian, Spanish) → View → FFmpeg… → the "what happens" block, the progress line and **Open folder** are in that language with no tofu boxes and no English left over
 - **TEST** t953 (`src/apps/kt-app/src/i18n_tests.rs`, `src/apps/kt-app/src/font_tests.rs`)
+
+#### Scenario: A folder that appeared meanwhile is kept, and the window says so
+- **WHEN** the harness window (the Windows rules forced, its download root in the test's own folder) starts the download from a local test server that serves slowly; while it runs the folder `<root>/9.0.2/` is made with a file of its own; the download ends; **Open folder** is pressed
+- **THEN** the folder is still there with its file and the download root holds no temporary folder; the window shows "FFmpeg 9.0.2 appeared in the download folder meanwhile. That folder is kept and is used; this download is not. Press Rescan, or restart if FFmpeg is loaded." in the error style, no "Installed into" and no "SHA-256 … matches"; **Download** is gone; nothing was rescanned; **Open folder** shows a loaded FFmpeg's folder, else the download root. On the old code the folder was removed (on Linux) and the window showed it as installed: red on any system
+- **PATH** View → FFmpeg… → **Download FFmpeg 9.0.2** → while the bar moves, the folder `9.0.2` appears in the download folder (a second copy of the program finished the same download) → when this download ends: red "FFmpeg 9.0.2 appeared in the download folder meanwhile. That folder is kept and is used; this download is not. Press Rescan, or restart if FFmpeg is loaded." → the Download button is gone → **Rescan** → the window shows the found FFmpeg as after any download (used now, or after a restart when one was already loaded)
+- **TEST** t4802 (`src/apps/kt-app/src/reach_tests.rs`)
 
 ### Requirement: A track is reordered by dragging its header, and the header says so
 Pressing a track header's free area (outside its badges and its height edge) and dragging SHALL
@@ -2163,3 +2172,157 @@ click armed it with no way out, the highlight was faint and there was no cursor.
 - **THEN** the wand mask has its seed at the press, one undo step
 - **PATH** the preview's menu → Wand → press on the picture, move a few pixels, release → the wand mask with its seed at the press
 - **TEST** t4417 (`src/apps/kt-app/src/mask_tests.rs`)
+
+### Requirement: A key is analyzed and inspected where it is edited
+The greenscreen's form SHALL offer "Analyze" beside the key colour in an event's, a morpher's and a track's chain,
+and the track's window SHALL draw the form of its selected effect. While
+the Viewer is on a video node, its badge over the preview SHALL offer Composite, Matte and Status, and Screen for a key;
+the view SHALL be a state of the Viewer alone: it SHALL NOT be a value of the project, SHALL NOT be rendered, and SHALL
+end with the Viewer. An internal stage used for it SHALL NOT stand in any picker, and a file naming one SHALL be refused.
+Why: F-MSK-004 trick 1 — a key cannot be tuned without seeing its matte; UI rules 13, 17.
+
+#### Scenario: Key a shot by mouse
+- **WHEN** a greenscreen is added to an event, "Analyze" is clicked, the key's node is Ctrl+Shift+clicked, "Status" is chosen in the badge, then Esc
+- **THEN** the slot's rows are set in one undo step and the status line names the screen; the preview shows the tinted matte; after Esc the composite is back; the project's text never held the view and an export of the range is the composite
+- **PATH** effects window → "+" → "Greenscreen" → the slot's form → click "Analyze" → the progress window, then the background is gone and the status line reads "Screen: green (31, 178, 64)…" → Ctrl+Shift+click the key's node → the badge "Viewer: Greenscreen" with four chips → click "Status" → a black and white matte with tinted dirt → Esc → the composite
+- **TEST** t3563 (`src/apps/kt-app/src/node_editor_tests.rs`), live scenario `key`
+
+#### Scenario: Analyze says why it cannot
+- **WHEN** "Analyze" is clicked on an event with no saturated area, then on one whose tolerance has a curve, then an edit is made while it runs, then on a track with no event at the cursor
+- **THEN** in turn: nothing changes and the status says there is no green or blue area; the colour is set and the status names the animated row that stayed; the result is not applied and the status says the project changed; the button does nothing and the status says why
+- **PATH** the form → "Analyze" → a red status line "No saturated green or blue area in this picture" → another event, whose Tolerance has a key → "Analyze" → the colour changes, "Tolerance is animated and stays"
+- **TEST** t3564 (`src/apps/kt-app/src/reach_tests.rs`)
+
+#### Scenario: The internal view stage is nowhere to be picked
+- **WHEN** the registry that the effect picker, the library and the guides read is walked, the picker is searched, and a project file holding a `matte_view` slot is opened
+- **THEN** none of them names it; the file is refused naming the slot
+- **PATH** effects window → "+" → search "matte" → no such effect → File → Open a file that holds the stage → an error naming the slot, the open project stays
+- **TEST** t3566 (`src/apps/kt-app/src/reach_tests.rs`)
+
+#### Scenario: A matte looked at costs nothing at rest
+- **WHEN** the Viewer is on the Status of a choked and softened key behind VHS Tape and Camera ISP, paused, its effects window open, and the mouse moves over the chips and the form
+- **THEN** no frame is asked for and nothing is composed again
+- **PATH** a heavy event with a Greenscreen → its effects window → Ctrl+Shift+click the key's node → "Status" → the mouse rests, then moves over the chips and the form → nothing redraws by itself
+- **TEST** t3569 (`src/apps/kt-app/src/idle_tests.rs`)
+
+### Requirement: A tool window can live outside the main window in the program's own style
+Every tool window of the registry, the project settings and the render's progress SHALL stand outside the main window when its title is dragged past the main window's edge (no button
+detaches it); out, it SHALL be an OS
+window without the system's decorations, drawn with the shell's own title row, theme, cross and Esc behaviour,
+its body the same as inside; it SHALL move by its title anywhere, over the main window too, without falling back
+inside; its dock button SHALL bring it back. Each window SHALL keep its own place (a second of a kind opens a step
+below the first); Preferences and View SHALL reset every window's place and bring every window back inside; its hover
+hints SHALL stand in the main status line and its buttons SHALL not change under a moving pointer.
+Whether a window kind is detached and its size (and its position where the platform gives one) SHALL be kept in
+the machine's settings, not the project. A detached window SHALL repaint only when its own content or input
+changes, never because the main window plays. The questions (save on close, the name prompts, the recovery
+offer) SHALL stay over the main window (the owner's Q66 a). On Wayland a window SHALL detach too, its place the
+system's (Q67 a).
+Why: the owner, v26.10 W2 — "за пределы основного окна, без потери производительности, и с полностью тем же стилем".
+
+#### Scenario: Detach the effects window and play
+- **WHEN** the effects window is dragged out of the main window, moved over it by its title, a parameter changed in it, the project played for five seconds, the program restarted, and the window docked back with its button
+- **THEN** the window stands outside the main window with the program's title row; the parameter change shows in the preview; during play the detached surface presents no frame while its chain is static and the main V-fps equals the run without it; after the restart it opens detached at its size (and place on X11); docked, it opens inside
+- **PATH** double-click an event → the effects window → drag its title past the main window's edge → the window becomes a separate window → drag its title over the main window: it moves and stays a window of its own → the pointer over its dock button: the main status line says what it does → drag a slider → the preview changes → Space → plays at full rate → restart the program → open the effects window → it opens outside → click the dock button → it returns inside
+- **TEST** t3901, t3901b, t3901c (`src/apps/kt-app/src/reach_tests.rs`), t3902 (`src/apps/kt-app/src/window_fill_tests.rs`), t3903, t3903b (`src/apps/kt-app/src/idle_tests.rs`), live scenario `detached`
+
+### Requirement: Every window moves by its title
+Every window of the registry SHALL move when its title is dragged; a place the program gives a window SHALL be where it
+first appears, never a pin.
+Why: the owner, kkt-26.12.05 line 19 (H15): "rendersettings окно несдвигаемо.. я не могу смотреть маркеры комплаенса".
+
+#### Scenario: The render settings window moves off the markers
+- **WHEN** each registry window is opened and dragged by its title toward the screen's middle
+- **THEN** each moved at least half the way (egui keeps a window inside the screen); none stayed in place
+- **PATH** File › Render… → drag the settings window by its title to the side → it moves, the compliance markers on the timeline show beside it
+- **TEST** t3754 (`src/apps/kt-app/src/window_fill_tests.rs`)
+
+### Requirement: A control stays as narrow as its column and lists every step
+The persistent cache switch SHALL stay at the width of its neighbouring combos at every choice in every catalog, and its
+list SHALL offer every step the preview offers (Auto, 1/2, 1/4, 1/8, 1/16, Off).
+Why: the owner, kkt-26.12.05 line 18 (H14): "As in the preview - СЛИШКОМ длинный … почему там так мало пунктов? ну типо 1/16
+по какой причине нет?".
+
+#### Scenario: The cache switch at every choice
+- **WHEN** each choice is set in each of the five catalogs; the list is opened and 1/16 picked
+- **THEN** the switch is never wider than egui's combo width; the list has the six choices; 1/16 is taken
+- **PATH** the switch beside the preview quality → it reads Auto → its list: Auto, 1/2, 1/4, 1/8, 1/16, Off → 1/16 → it reads 1/16
+- **TEST** t3755 (`src/apps/kt-app/src/reach_tests.rs`), live scenario `persistent_cache`
+
+### Requirement: A background analysis says its progress and what holds it
+The analysis window and the program loudness window SHALL show the running analysis's percentage on its bar and, while the
+analysis lane is paused (the project plays, a render runs), say on the bar what holds it and that it goes on after.
+Why: the owner, kkt-26.12.05 lines 36–37 (H27): "в окне анализа материала - нет прогресс бара никакого… анализ не завершится
+пока я не остановлю проигрывание... и мне об этом даже не говорится".
+
+#### Scenario: Playing holds the analysis, and the window says so
+<!-- the name is kept; since background-during-play (archived 2026-12-09) a play no longer holds an analysis, its pressure does -->
+- **WHEN** an analysis reports 40 %, then the project plays; then the play's pressure is up; then it drops
+- **THEN** the bar reads 40 % and keeps moving while the project plays, with no waiting words; under the pressure it adds that the analysis waits while the play needs the machine; when the pressure drops the words go
+- **PATH** Program loudness › Measure → the analysis window: a bar with its percentage → Space → the bar moves on → the play falls short of time → the bar says it waits while the play needs the machine → the play keeps up again → the words go and the bar moves
+- **TEST** t3756 (`src/apps/kt-app/src/reach_tests.rs`, rewritten by background-during-play), t4536 (`src/apps/kt-app/src/reach_tests.rs`)
+
+### Requirement: The render's findings are its range's, and none is a dead end
+The render window SHALL list the edit's findings within the range the render covers and say that they are the edit's
+before a render; each finding SHALL offer Ignore (not shown again in this project, its marker removed); the list and a
+compliance marker's menu SHALL offer Clear markers, and the marker's menu Resolve.
+Why: the owner, kkt-26.12.05 lines 20–21 (H16, H17): "я не делал рендера проекта а комплаенс уже показывает… вне региона
+рендера", "маркеры комплаенса можно пометить все.. но их нельзя все убрать.. их нельзя резолвить или ставить в игнор".
+
+#### Scenario: A gap outside the region, ignored and cleared
+- **WHEN** a gap stands at 4–18 s and the region is 0–3 s; then the whole project is chosen; Mark all, Clear markers, Mark
+  all, Ignore, Resolve
+- **THEN** nothing is listed for the region; the whole project lists the gap; Clear markers leaves no compliance marker;
+  an ignored finding and its marker go; a resolved one goes and is remembered for the project
+- **PATH** File › Render… → Compliance: nothing found, the line says the edit within the render's range → Whole project →
+  the gap → Mark all → Clear markers → Mark → right click the marker → Resolve
+- **TEST** t3757 (`src/apps/kt-app/src/reach_tests.rs`), live scenario `compliance`
+
+### Requirement: Esc undoes the newest state first
+Esc SHALL clear a region or a selection made after the window on top opened before it closes that window; one made
+before stays until the window is closed.
+Why: the owner, kkt-26.12.05 line 41 (H32): "открываю fx-окно, выделяю регион, и esc не окно закрывает а все таки регион
+снимает".
+
+#### Scenario: The region made after the window goes first
+- **WHEN** the effects window opens, then a region is set, then Esc twice; again with the region first
+- **THEN** the first Esc clears the region and keeps the window, the second closes it; with the region first the window
+  closes first
+- **PATH** double-click an event → the effects window → drag a region on the ruler → Esc: the region goes → Esc: the window closes
+- **TEST** t3758 (`src/apps/kt-app/src/reach_tests.rs`)
+
+### Requirement: A text says what the person cannot see, a button what it does
+No always-shown text SHALL state what the person sees anyway or a plan of the program's; the empty media bin SHALL say
+what to do inside a place of its own; the program stage's button SHALL name its quantity before it is pressed; a bin
+group SHALL move by its frame alone.
+Why: the owner, kkt-26.12.05 line 38 (H29): "текст что гайд на английском… empty - drop media files on the window
+сделать нормально… сгруппированные медиа перемещать только за рамку… кнопка Program… не понятно что делает".
+
+#### Scenario: The empty bin, the LUFS button and the group's frame
+- **WHEN** a new project opens; then a file's card is grouped, the card is dragged, then the frame
+- **THEN** no catalog text carries a self-evident or plan phrase; the bin's words stand centred inside its dashed place;
+  the button under the meters reads "LUFS…"; the card's drag leaves the group, the frame's drag moves it with its card
+- **PATH** a new project, the welcome window closed: the bin is a dashed place with a video icon and "empty — drop media
+  files on the window" centred in it → a file's card › right click › Group, Enter: a frame around the card → drag the
+  card down: it stays, and the status line says in red that a group moves by its frame → drag the frame down: the frame
+  and the card move together; dragged past the top-left, the group stops there whole
+  → under the meters "LUFS…" → its window turns the stage on: the button reads "LUFS" over "+x.x dB"
+- **TEST** t3759 (`src/apps/kt-app/src/reach_tests.rs`), t99 (`src/apps/kt-app/src/layout_tests.rs`), live `bin_group_frame`
+
+### Requirement: The Guide's search ranks by words, marks them, and finds inside a page
+The Guide's search SHALL find sections holding every word of the query (two characters at least), ranked by weight (a
+word in the heading, the whole phrase, the section a found index entry opens; the version history at half), each with
+a line of its text; the words SHALL be marked in the list and on the page a result opens, and the page's own find
+field SHALL count them and go to the next and previous match.
+Why: the owner, kkt-26.12.05 line 4 (H1): "поиск в гайде выдает мусор, нет подсветки слов, нет поиска внутри документов".
+
+#### Scenario: "loop" in the Guide
+- **WHEN** "loop" is typed in the Guide's search, its first result clicked, "region" typed in the page's find field and
+  Enter pressed; then "zzqx" searched
+- **THEN** "Markers and the region" comes first with a line of its text, "loop" marked; the Timeline page opens with it
+  marked and the find field counting it; Enter goes to the second match of "region" and the count follows; "zzqx" says
+  nothing was found; one letter lists no section
+- **PATH** Help › Guide → type "loop": "Markers and the region" first, a line of its text under it, "loop" marked → click
+  it: the Timeline page at that section, "loop" marked, the find field above the page reads "loop" and "1 of 1" → type
+  "region" there, Enter: "2 of 5", the page at the second match → search "zzqx": "Nothing found: try another word"
+- **TEST** t3760 (`src/apps/kt-app/src/reach_tests.rs`), live `welcome`

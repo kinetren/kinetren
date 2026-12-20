@@ -941,16 +941,19 @@ measured as a pair (no tool does it on both builds); t4113 holds the order and t
 - **Three states of the device, one place.** On its way (`KtApp::gpu_building`: the engine-build thread runs):
   asked as ever, and Loading is the truth. Ready (`Player::video_executor_ready`: an executor stands and is not
   poisoned): as ever. None for good, or lost: nothing is asked and nothing is waited for — no scrim, no clock, no
-  retries; the Performance line ("FX: no device", "FX: GPU lost: …") and the notice say why. The device's epoch in
+  retries; the Performance line ("FX: no device", "FX: GPU lost: …"), the notice and — since lost-device-words —
+  the place's own words say why, and the picture shown before a loss does not stay. The device's epoch in
   the key (found-defects 990) asks the frame anew when an executor stands.
 - **Why the state on its way asks.** `compose_at` submits the frame's decodes before it looks for an executor, so
   they are decoded by the time the device stands. The first cut of the fix asked nothing in that state either:
   t3634 (found-defects 990's test) waited for an answer in the whole run and took the deadline — a design error the
   run caught, in the fix and not in the test.
-- **What stays as found.** After a loss the picture shown before it stays on screen, as it stayed before under a
-  false Loading; the notice says the picture is off until a restart. An empty place would be the honest one. No
-  path clears the texture today (a closed project's picture stays until the next frame), so it is a product
-  decision, not taken here.
+- **What stayed as found — until lost-device-words (2026-12-20).** After a loss the picture shown before it
+  stayed on screen, under a false Loading before; the notice said the picture is off until a restart, and no path
+  cleared the texture, so it was left as a product decision. The owner's C29 ("c29: написать") took it:
+  `openspec/specs/ui-timeline/design.md`, "The preview's place says in words when no picture can come" — the
+  `!compose` branch forgets the picture and the place says why. A device lost at rest is said at the next ask
+  (found-defects 1207).
 - **The clocks a test sees without a device.** A rest past an hour with no edit; after an edit the autosave's
   clock asks one frame in 30 s (under test its write is a day ahead; the wake is not); after a warning the status
   line asks its end in 6 s. t4615 names each.
@@ -962,3 +965,27 @@ measured as a pair (no tool does it on both builds); t4113 holds the order and t
 - **Evidence.** Under wine (dc0cb916): 37 of 37 passed in 3 s, 16 lines `skipped: no video device`, one
   `skipped: no wgpu adapter` (t3634). On the host: the whole crate 958 of 958 with a device, 956 of 958 in 21 s
   with no video device and no sound device.
+
+## A test's export composes on the engine the product's export opens (testkit-export-engines, found-defects 1199; 2026-12-20)
+
+- **What was paid.** The testkit's export doors (`backends`, `backends_many`, and `render`, `render_range`,
+  `export_with` built on them) opened `test_engine()` — the preview's engine, with its shadow on a software Vulkan
+  adapter. The MP4 export prewarms every device it composes on and waits for the worker before its first frame, so
+  every MP4 export test opened a shadow and paid its compile, on a path the product's export never walks: in the
+  FFmpeg 9 container t3998 took 5 min 48 s against 2 min 42 s with no shadow, and the finish run's first fault of
+  found-defects 1187 fell in such a process. Six test files of kt-engine stood on that door.
+- **What did not pay.** The raw video stream (`render_raw_video_range_with`, the pipelined renders — thirteen
+  files) prewarms nothing, and an export's frame takes the settled form for its runs (gpu-leftovers D3), so it asked
+  the worker nothing: no shadow there, on the old door too (two projects measured). A first-seen geometry shape is
+  the one ask an export's frame still makes of the worker (`engine.rs`): by reading, a raw-stream export with such
+  shapes on a preview engine opens the shadow too — not measured.
+- **The door.** `backends()` and `backends_many(n)` take their engines from `kt_gpu::export_engine()` — the product's
+  own function, `new_for_export`: no shadow, the export's role, the uploads of its three last frames. The skip stays
+  in `no_gpu`; an adapter that is there and an engine that does not build is a failure.
+- **What stays the preview's.** The shared test engine and the compose doors; the tests of the shadow and of the warm
+  worker, which open the preview's engine by hand; the stream front — in the program too (`stream_front_engine` is
+  built of preview-kind engines), so an export with stream stages on a software adapter still warms a shadow
+  through it: not measured, not walked (row 1199).
+- **Evidence.** On this host's lavapipe, red on the old door: t4644 (1 shadow against 0), t4646 (3 against 0), t4647
+  (1 against 0). Green on the new: kt-gpu 159 of 159; the nineteen files and five more of the disk tier 210 of 210,
+  no test leaned on the preview's engine; t3998 20.5 s on the old door, 13.1 s on the new.

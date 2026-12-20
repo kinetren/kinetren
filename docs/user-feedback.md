@@ -3266,3 +3266,51 @@ A day after the move, at 23:17: "Принимаешь отчеты? Ничего
    two chats at a time, and the build queue is kept against the current orch (it stood two weeks old). While the
    finish run holds the machine, an executor does the propose phase — reading, documents, specs — and builds after
    "builds allowed".
+
+## 2026-12-17 — the first CI run of master: two jobs (verbatim: `docs/ktprompts/kkt-26.12.17.txt`, row M1)
+
+After the first run of master `0a17e0fc` (run 135374988666), about 20:56: "там в логе упало две задачи - одна windows
+picture, другая windows-test - тесты упали из-за 503 у сайта - это пофиг. а вот picture - там что-то случилось".
+1. **"это пофиг"** — a red that is a site's is recorded (found-defects 856) and costs no work. One thing said back to
+    him: that job ran no test at all — its step that fetches FFmpeg for Windows was the one that fell — so the run
+    says nothing about the stage's tests on the real runner; that proof stays the third finish run's job under wine.
+2. **"а вот picture - там что-то случилось"** — read to its causes in the same evening (found-defects 855): the job's
+    first run on the real runner; the Vulkan loader ignores `VK_DRIVER_FILES` for an administrator's process, and
+    GitHub's runner is one (155 tests) — and the job fetches no FFmpeg for Windows (32 tests), which the review found
+    after a first reading had taken all 187 for one. The job had been written without a runner to try it on (`continue-on-error` until its
+    first green, row 103). The fix goes as a change, `windows-picture-icd-registry`.
+
+## 2026-12-20 — "продолжаем"
+
+At 02:12, after two days in which no chat worked (a restart of the tool cut both executors' turns at 23:36 on
+2026-12-17: fx-graph's on the second cause of found-defects 855, features-slow's right after the commit of A1 and
+A2): "продолжаем". The work goes on where each tree stands — a chat that was cut keeps its history, and its
+worktree says what is committed and what is not.
+An hour and a half later, 03:44, after my answer offered him a push of a branch other than master to try
+`windows-picture`: "я не буду пушить не в мастер НИКОГДА. можешь даже не предлагать". **Rule: he pushes master alone —
+a push of any other branch is never offered to him, not as a step and not as an option.** What only the CI can show waits
+for the next stage's push of master and is named as not verified until then. The words that offered it are corrected
+where they stood (kkt-26.12.20 M1, `docs/build-queue.md`).
+
+His answers, 03:50: "c29: написать" — the preview's place says in words that the graphics device is gone; and "c30:
+оставить, не еби мозг, она же запустилась тогда на системе той.. а ты про краш говоришь.." — the README's promise
+stays as it is, and the matter is not brought to him again without a new reason.
+1. **"где вопросы?"** — a question for him is SHOWN in the chat when it is asked, in Russian, ready to answer; he
+    had to ask for C29 and C30 himself, because they stood only as rows of `docs/owner-checks.md`. Rule: a new
+    question gets its row AND its text in the report of the same turn.
+2. **"она же запустилась тогда на системе той.. а ты про краш говоришь.."** — what runs on a system is said as what
+    runs: the fault of row 1187 is a crash at closing, in test processes, without a graphics card; it is never spoken
+    of as if the program did not start there, and it is not made his question again.
+
+At about 06:00, with the data disk full since 04:50: "у нас место на диске закончилось.. чаты видимо засрали всё
+место..". True — and the fault is the orchestrator's: since the move to ZCode on 2026-12-15 the rule says the
+orchestrator prunes the sessions' targets, and it had pruned nothing for five days. Rule: `df -h /media/e/developer`
+at the start of every turn of the orchestrator; a floor of 60 GB free; the moment it is crossed a build cache goes
+(an idle tree's target first), before any other work; Docker's storage on the same disk is named in the report and
+touched on his word alone. An executor that meets a full disk cleans nothing, stops and reports — both did at
+first; features-slow then cleaned at 06:07 by HIS order in its chat (M7 below: 90 GB of caches in three trees).
+
+At about 06:05, straight into the executor chat features-slow, with the disk full: "ЧИСТЬ ДИСК БЛЯДЬ. ЭТО ТВОИ АГЕНТЫ ТАМ ВСЕ ЗАСРАЛИ. НА МАШИНЕ НИКТО БОЛЬШЕ НЕ РАБОТАЕТ КРОМЕ ВАС!!!" —
+the machine is his, with us alone on it: a full disk is his machine broken, not a build's inconvenience. An
+order he gives in a chat is done at once — build caches only — and his anger is answered with numbers: what was
+removed per tree, free before and after, in one screen.

@@ -21,6 +21,10 @@ Windows removes none.
   `image` crate and t2979 is compiled on Linux only (1046).
 - **Found by the walk (1047, open):** the FFmpeg window's Download removes a folder whose DLLs a copy of the
   program has loaded. It is recorded, not fixed here.
+- **Found by the runs (1048, Internal):** the `--check` of the Windows compile stood its ten minutes twice and
+  exited 75 — `heavy.sh`'s gate for a container stage waited for the heavy slice's `MemoryCurrent`, which is
+  nearly all page cache. The orchestrator fixed the gate on orch 2e214e7f; the row is recorded with this change
+  because its runs found it.
 
 ## Capabilities
 
@@ -39,4 +43,5 @@ None.
   (`Folder::release_owner`); `carry` removes the untitled folder only after that. No other crate sees the field.
 - Tests: `src/libs/kt-dirs/tests/dirs.rs`, `src/libs/kt-media/tests/cache_folder.rs`,
   `src/apps/kt-cli/tests/cli.rs`, `src/apps/kt-app/src/{user_store,reach_tests,thumbs,plugins}.rs`.
-- `docs/found-defects.md` rows 1042–1047; a line in What's new for 1044.
+- `docs/found-defects.md` rows 1042–1048 (1047 found by the walk and open; 1048 found by the runs and fixed on
+  orch); a line in What's new for 1044.
