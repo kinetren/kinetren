@@ -962,3 +962,27 @@ measured as a pair (no tool does it on both builds); t4113 holds the order and t
 - **Evidence.** Under wine (dc0cb916): 37 of 37 passed in 3 s, 16 lines `skipped: no video device`, one
   `skipped: no wgpu adapter` (t3634). On the host: the whole crate 958 of 958 with a device, 956 of 958 in 21 s
   with no video device and no sound device.
+
+## A test's export composes on the engine the product's export opens (testkit-export-engines, found-defects 1199; 2026-12-20)
+
+- **What was paid.** The testkit's export doors (`backends`, `backends_many`, and `render`, `render_range`,
+  `export_with` built on them) opened `test_engine()` — the preview's engine, with its shadow on a software Vulkan
+  adapter. The MP4 export prewarms every device it composes on and waits for the worker before its first frame, so
+  every MP4 export test opened a shadow and paid its compile, on a path the product's export never walks: in the
+  FFmpeg 9 container t3998 took 5 min 48 s against 2 min 42 s with no shadow, and the finish run's first fault of
+  found-defects 1187 fell in such a process. Six test files of kt-engine stood on that door.
+- **What did not pay.** The raw video stream (`render_raw_video_range_with`, the pipelined renders — thirteen
+  files) prewarms nothing, and an export's frame takes the settled form for its runs (gpu-leftovers D3), so it asked
+  the worker nothing: no shadow there, on the old door too (two projects measured). A first-seen geometry shape is
+  the one ask an export's frame still makes of the worker (`engine.rs`): by reading, a raw-stream export with such
+  shapes on a preview engine opens the shadow too — not measured.
+- **The door.** `backends()` and `backends_many(n)` take their engines from `kt_gpu::export_engine()` — the product's
+  own function, `new_for_export`: no shadow, the export's role, the uploads of its three last frames. The skip stays
+  in `no_gpu`; an adapter that is there and an engine that does not build is a failure.
+- **What stays the preview's.** The shared test engine and the compose doors; the tests of the shadow and of the warm
+  worker, which open the preview's engine by hand; the stream front — in the program too (`stream_front_engine` is
+  built of preview-kind engines), so an export with stream stages on a software adapter still warms a shadow
+  through it: not measured, not walked (row 1199).
+- **Evidence.** On this host's lavapipe, red on the old door: t4644 (1 shadow against 0), t4646 (3 against 0), t4647
+  (1 against 0). Green on the new: kt-gpu 159 of 159; the nineteen files and five more of the disk tier 210 of 210,
+  no test leaned on the preview's engine; t3998 20.5 s on the old door, 13.1 s on the new.
