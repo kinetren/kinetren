@@ -80,3 +80,28 @@ log; the CI log shows what the row says of it — the step extracted the three f
 
 - What the picture job says after both fixes — only the CI's run tells (how many of the 155 need FFmpeg too).
 - The count of the first green: not this review's.
+
+## Re-check: the orchestrator's `40cecf88` (F1 taken) and `4688b013` ("продолжаем") — 2026-12-20
+
+**merge-ok 40cecf88. merge-ok 4688b013.**
+
+- F1 is taken where it was asked. Row 855 (`docs/found-defects.md:352`): "187 of 426 red by two causes: 155 with …
+  (`lib.rs:343` ×124, kt-gpu's own test files ×27, `generator.rs:419` ×4), and 32 with `Decode("FFmpeg not found…")`";
+  "the 239 passed need neither"; the fix names both. Row 103 (`:165`): "red by two causes — … and the job fetched no
+  FFmpeg for Windows". The registry's M1 (`docs/ktprompts/kkt-26.12.17-index.md:10`): "155 tests failed …; 32 more
+  failed with "FFmpeg not found" … 187 of 426 in all", the fix both. `docs/orchestrator.md:229-231` (155 and 32, with
+  the lesson: a red job is counted by the text of each panic) and the stage paragraph ("by two causes … 155 tests; …
+  32"). `docs/user-feedback.md:3277-3281`: "read to its causes … (155 tests) … (32 tests), which the review found
+  after a first reading had taken all 187 for one".
+- The lesson is in the right place — the bullet every executor reads — in one sentence.
+- `4688b013`: "продолжаем" is verbatim, its time (02:12) and its cause (a restart of the tool at 23:36 on the 17th)
+  are said; "the work goes on where each tree stands" is what happened.
+
+Two lines for the words:
+
+1. Row 855, the wgpu sentence: "… says only that the backend was requested and did not start (`wgpu-types-30.0.0/src/
+   adapter.rs:287–306`); the loader itself." — the edit cut "was found". The sentence was the point of the row's "Not
+   the cause": the loader WAS found, the driver was not.
+2. `docs/orchestrator.md:237-238`, the stand's files: "`src/target/lvp-probe/` of this worktree (the two archives by
+   the job's sha256, `probe.sh`)" — the folder today holds `vk\`, `info\`, `probe.sh` and `wineprefix\`; the two
+   archives are gone from it (read on 2026-12-20). "(what the two archives gave: `vk/`, `info/`; `probe.sh`)".

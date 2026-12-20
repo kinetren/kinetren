@@ -167,7 +167,9 @@ stay; the tools differ:
 - **At most two chats work at a time** (the owner, the same day, an hour after four had started: "чет там всё
   рассыпалось-остановилось.. давай потихоньку в два чата тогда работать", kkt-26.12.15 L5): two executors, or one
   executor and the reviewer; a third starts when one has ended its turn. **An executor does not prune**: the
-  orchestrator prunes targets and removes `incremental`. A command in a chat of its own can stop on the owner's click
+  orchestrator prunes targets and removes `incremental` — unless the owner himself orders a clean in that chat
+  (2026-12-20, kkt-26.12.20 M7: then at once, build caches only). A command in a chat of its own can stop on the
+  owner's click
   without a visible reason — fx-graph's prune stood 19 minutes while the same command in features-slow's chat ran
   without a question.
 - **Heavy runs of a whole crate, the workspace, a container, wine or a live check take the machine's lock**
@@ -235,7 +237,8 @@ stay; the tools differ:
   host's loader's drivers): to give one to a program under wine, set it inside — `cmd /c "set VK_…=… &&
   prog.exe"`. A stand of the Windows loader under wine shows the rule, not the green: `CreateDXGIFactory1` does
   not open in the headless container, and the loader reads that key only after it does. The stand's files:
-  `src/target/lvp-probe/` of this worktree (the two archives by the job's sha256, `probe.sh`), its logs in
+  `src/target/lvp-probe/` of this worktree (the loader and lavapipe unpacked by the job's sha256 in `vk/`,
+  `vulkaninfo.exe` beside a copy of the loader in `info/`, `probe.sh`, a wine prefix), its logs in
   `<notes>/windows-picture-855/`.
 
 **Stage 28, where it stands (2026-12-17, 21:45).** master is Stage 28 — `0a17e0fc72f75be7a001bcaa5c4cb0ec767f7b3f`, the merge of orch `58ab4a6f`, pushed by the owner; orch moves with each merge (`git log orch-26-11-01`). Three finish runs closed the stage: the first (`7276dfa1`, 03:55–05:59) red on the FFmpeg 9 job — found-defects 1187: on the image's Mesa 23.2 / LLVM 15 a test process crashed at its exit, with the LLVM gate merged, and once without the shadow device too (`22d87c66`, the lever of the morning: no cure); the second (`56984ccc`, 08:05–08:53) green on the FFmpeg 9 job's new image (Ubuntu 24.04 since `37901d32`: 1013 of 1013 in 247 s) and red by one test under wine (found-defects 1204, t4507's race with the Play's sound device); the third (`3e5c8f48`, 10:43–11:29) green everywhere: workshop tests 2831 of 2831, live 149 of 149, the FFmpeg 9 job 1013 of 1013 in 247 s, the Windows job 2815 of 2815. The release is `kt26.12.17-0a17e0fc` in `src/target/dist-out/`. The product's defect on the stack of 22.04 stays OPEN in row 1187: no job of the CI runs that stack from now on; the witness to come is a counted stand in the kept image `kinetren-build:ffmpeg-test-22.04`, and the cure is a change after the stage. **The first CI run of that master (135374988666; the owner, kkt-26.12.17):** `test` 2831 of 2831, `ffmpeg9` 1013 of 1013 — its Mesa 25.2.8 / LLVM 20.1.2 in the first lines, the job's first green in the CI — `windows-build` and `flatpak` green; `windows-test` ran no test: its FFmpeg download got the site's 503 four times (found-defects 856, by the owner's word no fix); `windows-picture`, the job's first run on the real runner, red by 187 of 426, by two causes (found-defects 855: the Vulkan loader ignores `VK_DRIVER_FILES` for an administrator's process and the GitHub runner is one — 155 tests; the job fetches no FFmpeg for Windows — 32). The fix is the change `windows-picture-icd-registry` (fx-graph); the job stays `continue-on-error` until its first green, which needs his push. The other open changes go on beside it (kkt-26.12.16 M3).
@@ -311,6 +314,23 @@ The owner, kkt-26.12.05 H34: "я по прежнему напоминаю что
   building; builds died with ENOSPC and a written file came out empty). After every commit an executor
   runs target-prune and deletes `target/debug/incremental` (in ZCode the orchestrator does, see "In ZCode"); over 40 GB it deletes `target/debug/deps`
   too. Feature switches that double the artefacts (frozen vs std math) are built one at a time.
+- **`df -h /media/e/developer` at the start of every turn of the orchestrator, and a floor of 60 GB free**
+  (2026-12-20, kkt-26.12.20 M6: the disk stood at 100 % from 04:50 to 06:03 — five days after the move to ZCode
+  the orchestrator had pruned nothing, and the owner wrote "чаты видимо засрали всё место"). The moment the floor
+  is crossed, before any other work: `cargo clean` of an idle tree's target (a chat whose turn ended for long, a
+  held chat — mosh-sharp's gave 43.3 GB); `cargo clean` of orch's `target/ffmpeg-test-container` when no finish
+  run is near (24.6 GB; the next finish run rebuilds it); `scripts/target-prune.py` over each active Linux target
+  BETWEEN its chat's turns — it builds twice, so under the lock and never inside a turn; over 40 GB
+  `target/debug/deps` goes too, as the line above says. **Docker's storage lies on the same disk**
+  (`/media/e/developer/docker`, root's — `du` cannot read it, `docker system df` is the measure: 62 GB on
+  2026-12-20, 35 of them reclaimable): it is the owner's; the report names its numbers, and it is touched on his
+  word alone. What the trees weighed that morning: orch 124 GB (debug 42, win-container 52, ffmpeg-test-container
+  24), features-slow 44, fx-graph 28, mosh-sharp's idle tree 44 — four trees with targets do not fit on 325 GB,
+  three do. **features-slow cleaned at 06:07 by the owner's own order in its chat** (kkt-26.12.20 M7:
+  "ЧИСТЬ ДИСК БЛЯДЬ…": `deps` and `incremental` of orch, of its own tree, and fx-graph's `incremental` — 90 GB,
+  nothing lost, both other trees idle). His order given in a chat stands above "an executor does not prune" and
+  is done at once, build caches only; without such an order the rule of "In ZCode" stands — the executor
+  reports, and the orchestrator cleans.
 
 ## Reports to the owner
 
@@ -321,6 +341,9 @@ The owner, kkt-26.12.05 H34: "я по прежнему напоминаю что
   he is asked to check or decide, on which release, and beside it the orchestrator's links (claim,
   found-defects row, change, executor) so his answer leads straight to the place to fix. A report
   that asks him something adds the row in the same turn; an answer moves it to "Answered".
+- **He pushes master alone** (owner, 2026-12-20, kkt-26.12.20 M2: "я не буду пушить не в мастер НИКОГДА. можешь
+  даже не предлагать"): a push of any other branch is never offered to him — not as a step, not as an option. What only
+  the CI can show waits for the next stage's push of master and is named as not verified until then.
 
 ## Three execute, two prepare (2026-11-20)
 
