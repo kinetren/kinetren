@@ -298,7 +298,6 @@ impl ReelPreviews {
         }
     }
 
-
     /// Advance the service: take the ready result, start the next one. `true` means something
     /// changed (a reason to redraw).
     pub fn poll(&mut self) -> bool {
