@@ -2389,7 +2389,9 @@ fn t4649_with_no_video_device_the_place_says_so() {
     h.step();
     let words = crate::i18n::tr(crate::i18n::k::preview::NO_DEVICE).to_string();
     let waiting = crate::i18n::tr(crate::i18n::k::perf::WAITING_SOUND_DEVICE).to_string();
-    let shown = |h: &Harness<'_, KtApp>| h.state().preview_img_rect.intersect(h.state().preview_rect);
+    // the canvas by the product's note of it (`canvas_shown`): the picture's rect is `NOTHING` where no picture is
+    // ever drawn — the stand without a device (found-defects 1209)
+    let shown = |h: &Harness<'_, KtApp>| crate::layout_tests::canvas_shown(h.state());
     let in_place = |h: &Harness<'_, KtApp>, t: &crate::reach_tests::PaintedText| t.rect.intersects(h.state().preview_rect);
     let texts = |h: &Harness<'_, KtApp>| crate::reach_tests::painted_texts(h);
     let app = h.state();
