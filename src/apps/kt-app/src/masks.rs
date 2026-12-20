@@ -262,7 +262,7 @@ pub fn mask_list(
                         let r = ui.add_enabled(false, egui::Checkbox::new(&mut false, tr(k::masks::FOLLOW)));
                         let why = match why {
                             kt_engine::wand_follow::Unfollowed::Composition => tr(k::masks::FOLLOW_OFF_COMPOSITION),
-                            kt_engine::wand_follow::Unfollowed::TimeWarp => tr(k::masks::FOLLOW_OFF_WARP),
+                            kt_engine::wand_follow::Unfollowed::Executor => tr(k::masks::FOLLOW_OFF_EXECUTOR),
                         };
                         crate::widgets::field_probe::note(&format!("masks.row.{i}.follow"), r.rect);
                         crate::app::hint_into(hover, r, why);

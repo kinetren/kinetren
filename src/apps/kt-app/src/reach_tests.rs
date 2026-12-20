@@ -6411,7 +6411,7 @@ fn t4802_a_folder_that_appeared_meanwhile_is_kept_and_the_window_says_so() {
     // 2. the window: View → FFmpeg… → Download, and the folder appears while the bar moves
     let (mut h, dir) = ffmpeg_window("t4802", src.urls.clone(), src.sha256.clone(), src.size);
     let download = crate::tf!(k::ffmpeg::DOWNLOAD, PINNED_VERSION);
-    let rescans = crate::ffmpeg_setup::RESCANS.load(Ordering::Relaxed);
+    let rescans = crate::ffmpeg_setup::tests::RESCANS.load(Ordering::Relaxed);
     h.get_by_label(&download).click();
     // the frame of the click starts the job (kittest's click queues its events for the next frame)
     h.step();
@@ -6450,7 +6450,7 @@ fn t4802_a_folder_that_appeared_meanwhile_is_kept_and_the_window_says_so() {
     assert_eq!(h.state().ffmpeg_ui.message, Some((true, kept.clone())));
     // the program rescanned nothing of its own: `ffmpeg_rescan` did not run while the job ended and the frames after it
     // (the window's frame takes `rescan_wanted` before any test could read it — the count is what stands)
-    assert_eq!(crate::ffmpeg_setup::RESCANS.load(Ordering::Relaxed), rescans, "the program rescanned after a kept download");
+    assert_eq!(crate::ffmpeg_setup::tests::RESCANS.load(Ordering::Relaxed), rescans, "the program rescanned after a kept download");
     assert_eq!(h.state().ffmpeg_ui.last, None, "the mirrors tried are not the reason: the list goes");
     let shown = crate::layout_tests::shown_texts(&h);
     assert!(shown.contains(&kept), "the kept line is not shown:\n{shown:?}");

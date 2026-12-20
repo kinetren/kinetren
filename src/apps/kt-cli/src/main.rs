@@ -1680,6 +1680,9 @@ fn wand_config(project_path: &str) -> kt_engine::wand_follow::Config {
             kt_media::factory::open_source(p, db.as_mut(), kt_media::factory::Purpose::Facts).ok()
         }),
         root: Some(cache_dir(project_path)),
+        // a composition's picture is composed for the pass as the app's is (wand-follow D9.1): one function of kt-gpu, asked when
+        // a composition's span is first to be laid
+        executor: Some(std::sync::Arc::new(kt_gpu::wand_engine)),
     }
 }
 

@@ -41,7 +41,7 @@ pub use exit::{busy, wait_background};
 /// Write the pass times measured since the last write (the program's close, on a thread).
 pub use seeds::flush as flush_pass_times;
 pub use pipeline_cache::set_cache_dir;
-pub use engine::{held_pictures, wand_reads, present_checks, present_waits, DisplayTarget, GpuFxEngine, assembled_composite, assembled_shaders, plugin_taps, plugin_transitions, plugin_warps};
+pub use engine::{held_pictures, wand_pictures, wand_reads, present_checks, present_waits, DisplayTarget, GpuFxEngine, assembled_composite, assembled_shaders, plugin_taps, plugin_transitions, plugin_warps};
 
 /// Textures, buffers and pipelines the engine and the compute host created since the process
 /// started (gpu-pass-cost): after warm-up a frame creates none (t2023). Bind groups and command
@@ -210,6 +210,18 @@ pub fn side_engine() -> Option<std::sync::Arc<GpuFxEngine>> {
 
 static SIDE: std::sync::OnceLock<Option<std::sync::Arc<GpuFxEngine>>> = std::sync::OnceLock::new();
 
+/// The engine of the wand's follow pass (wand-follow D9.1): the offline engine's sibling, as the side engine's — this one's
+/// device and queue, its compiled pipelines, its own frame state and lock. Not the display engine's (its queue is the
+/// person's) and not the side engine itself: the pass's many small frames, each ending in a readback, would churn the memo
+/// the cells' scenes are kept in, and a cell would wait a pass frame while the pass waited its whole composite. Asked by a
+/// look that has a composition's span to lay and by nothing else, so a project without a following wand on a composition
+/// opens nothing. `None` — no device.
+pub fn wand_engine() -> Option<std::sync::Arc<dyn kt_engine::VideoGpuExec>> {
+    WAND.get_or_init(|| offline_engine().map(|e| e.sibling())).clone().map(|e| e as _)
+}
+
+static WAND: std::sync::OnceLock<Option<std::sync::Arc<GpuFxEngine>>> = std::sync::OnceLock::new();
+
 /// Whether the offline engine's device (the side engine's too: one `Compiled`) still compiles pipelines: a poster, a
 /// reel strip or an effect cell composed now may wait on a compile (found-defects 1151). An offline engine not opened
 /// yet is not warming (nothing is opened to ask).
@@ -252,7 +264,7 @@ pub fn front_on_compute() -> Option<std::sync::Arc<GpuFxEngine>> {
 /// start. A frame on the device at exit kills the process: libLLVM's destructors run under
 /// llvmpipe's threads (gpu-render-hardening, D6).
 pub fn park_offline_engine() {
-    for e in [SIDE.get(), FRONT.get(), OFFLINE.get()].into_iter().flatten().flatten() {
+    for e in [SIDE.get(), FRONT.get(), OFFLINE.get(), WAND.get()].into_iter().flatten().flatten() {
         e.park();
     }
     // the preview's engine off the window's device (GL): its thread may be composing at exit too

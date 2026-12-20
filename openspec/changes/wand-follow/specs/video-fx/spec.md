@@ -27,6 +27,11 @@ Why: the owner, kkt-26.12.05 H23 — "нормальный magic wand котор
 - **THEN** the folder holds one entry per half-span, the new run reads the path from it and decodes no frame, and its samples are the first run's
 - **TEST** t4622b (`src/libs/kt-engine/tests/wand_follow.rs`)
 
+#### Scenario: A span the source cuts short is asked once per build
+- **WHEN** a seed keyed at frame 30 lies on an event whose source gives its frames to frame 39 and fails from frame 40 on, and the pass runs; then the project is changed so that a new build stands
+- **THEN** the pass lays the backward span (frames 0–30), reads the forward one to the cut (frames 30–39) and asks it no more while the build stands — 41 frames read, not one more in 400 ms; the row says the wand is not laid and no frame lost, and the seed at frame 50 says its path is not known while frame 10 has its path; the new build asks the cut span once more (51 frames read in all)
+- **TEST** t4807 (`src/libs/kt-engine/tests/wand_follow.rs`)
+
 #### Scenario: Loss is said, at its time
 - **WHEN** the disc crosses the picture's right edge, from frame 39 (its edge reaches the picture's) to frame 41 (gone)
 - **THEN** the seed is lost at a frame of 39–42 and holds its last position after it; the pass's row state names the earliest frame where a span of the wand is lost (walked from its key), the mask row says "Lost at" with that frame's time in the error style, its hint says what to do (a key where the light changed, or a wider tolerance), and a click on that time moves the playhead there
@@ -86,6 +91,11 @@ Why: the owner, kkt-26.12.05 H23; no option keyed to one event kind (2026-11-29)
 - **WHEN** the disc's event carries Slowed with its rate at −1 (the event plays backwards) and a wand seeded at frame 30; separately, the same with the effect's frame row on "blend"
 - **THEN** at frames 0, 30 and 59 the region covers the disc within one analysis pixel; the pass composes no sub-composite and reads nothing back; the path is the file's — the one an unwarped event of that file reads — and survives a restart; with "blend" the seed at a frame is within one source frame's motion of the second blended frame
 - **TEST** t4628 (`src/libs/kt-engine/tests/wand_follow.rs`)
+
+#### Scenario: The window of a time-stretched event is where its frames are
+- **WHEN** an event under Slowed runs back past its file's start (its rate at −1 from the file's last frame over one frame more than the file has), is reversed under the effect, or blends frames with its entry point between two of them
+- **THEN** the pass lays over the frames the event shows and no other: from the file's first frame, never a tick below zero; a reversed event's window a frame lower, as its picture is; a blending one takes the frame after each position that stands between frames, and none after one on the grid — the same window the plan reads the path with
+- **TEST** t4808 (`src/libs/kt-engine/src/wand_paths.rs`)
 
 #### Scenario: A track's wand stands still and says why; nothing reads on where nothing follows
 - **WHEN** a wand is made on a track over the moving disc; the pass runs; the track's Masks row is hovered; and a composition instance's wand is given to a pass that has no executor for its picture

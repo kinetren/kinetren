@@ -1047,6 +1047,12 @@ pub struct OutputDecl {
 pub const MAX_OUTPUTS: usize = 8;
 
 /// A time-warp declaration (D11.5): which rows the host's warp machinery reads.
+///
+/// The rule a kind stands on when it declares one (wand-follow D9.3): it hands its video to the host's
+/// map and alters no pixel — its output frame is its source's frame at the mapped time, or a mix of two
+/// adjacent ones by the frame row. So the host may answer every per-frame question of the event in the
+/// source's own frames (the magic wand's follow does). A kind that warps time AND pixels does not
+/// declare a time warp: its event goes by its composed picture, as a composition's instance does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TimeWarp {
     /// The signed rate row (−32…32, R.57): a Smooth number, its curve is the speed profile.

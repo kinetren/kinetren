@@ -464,6 +464,15 @@ pub trait VideoGpuExec: Send + Sync {
     fn execute_once(&self, plan: &FramePlan<'_>, out: &mut Vec<u8>) -> Result<bool, GpuExecError> {
         self.execute_into(plan, out)
     }
+    /// The picture a wand on a composition's instance reads (magic-wand-mask D3, wand-follow D9.1): the plan's jobs
+    /// composed on the device in a submission of their own, reduced to the analysis size and read back — the same door
+    /// the live plan reads a sub-composite through (`resolve_chain` → `wand_read`), so the picture the follow pass lays a
+    /// path on is the picture the region is found in. `Ok(None)` — the plan is incomplete: nothing is composed.
+    /// `Err(Unsupported)` — this executor composes no picture for a wand.
+    fn wand_picture(&self, plan: &FramePlan<'_>, id: u64) -> Result<Option<kt_fx::wand::WandPicture>, GpuExecError> {
+        let _ = (plan, id);
+        Err(GpuExecError::Unsupported("no picture for a wand"))
+    }
     /// `execute_once` whose complete frame stays on the compute host's device
     /// (stream-front-on-device, found-defects 543): the slots in front of a stream stage feed its
     /// codec without a processor round trip. The bytes are `execute_once`'s, tightly packed RGBA.

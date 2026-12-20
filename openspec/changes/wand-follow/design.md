@@ -449,6 +449,17 @@ composition that pass is slower than for a file — a composite and a readback a
   composites it adds — and the builds the second renderer adds (D9.1): its time per published build on the pass's
   thread, beside the preview's, and whether the builder-cost guard (the review's row 364) counts it — task 2.4's
   measurement, written here when it is measured and not before.
+- **Measured (2026-12-20), on what this host has — and on what it has not.** llvmpipe, no card; the tests' disc, not the heavy
+  showcase; the `test` profile (optimized); a composition of one layer, one seed, 61 frames (`src/target/fs-w24-buildB.log`; the
+  timing line that printed them was temporary and is out of the tree). A composed picture with its readback costs **1.0–1.5 ms a
+  frame at a 320×180 raster** (61 frames in 60–90 ms) and **6.3 ms at 1920×1080** (382 ms); the follow's own step beside it — 1.1–1.3
+  ms and 9.4 ms a frame, so at the larger raster the tracking, not the composite, is the larger half; a file's frame from the tests'
+  source (a generator, not a decoder) 0.3–0.4 ms, with the same step. The second renderer builds in **55–140 µs**, once per laying that
+  has a composition's span. An instance's whole first pass — 61 frames, each composed and followed — stands laid 0.13–0.14 s after
+  the player's start at 320×180 and 0.96 s at 1920×1080 (the first player of a process: 1.1 s, the device's start included). So at
+  30 fps a one-layer 1080p composition is followed at about twice real time on llvmpipe. **Not measured:** the heavy showcase (a
+  composition of many layers over real files), a card, and whether the builder-cost guard (the review's row 364) counts the second
+  renderer's build — 55–140 µs is a reading of the time, not the guard's count.
 - **What the person sees when the playhead outruns the pass** (D4's order: the spans the loop region shows go first,
   then the ones nearest the playhead): the outline stands still under Loading for the frames between the playhead and
   the laid span, then follows again; a loop's second lap is complete. The interface says it in the row — the
@@ -557,6 +568,62 @@ sees. Its words, for the orchestrator to number:
 - **`SIDE` or a device of its own for the pass** (D9.1).
 - **`reel_as_root` as the pass's door**: it builds a root plan, not the nest's, and takes no overrides; the picture
   would not be the one the live plan reads.
+
+### D9.9 As built (2026-12-20) — what the code adds to D9.1–D9.3, each found while it was written
+
+- **The executor is a giver, not an engine.** `Config::executor: Option<Arc<dyn Fn() -> Option<Arc<dyn VideoGpuExec>>>>`, and
+  kt-app and kt-cli hand `Arc::new(kt_gpu::wand_engine)`. A look asks it only when it found a composition's span to lay (D9.1's
+  laziness, held exactly: a project whose composition paths the folder or the store holds asks nothing); with none, or with no
+  device, the wands of that composition are `Unfollowed::Executor` and their rows say so. kt-gpu counts the pictures it gives
+  (`wand_pictures()`, beside `wand_reads()`): t4627 holds the pass to one picture and one readback a frame.
+- **What names a composition is published, not recomputed.** Only the pass opens a composition's sources, so only it knows
+  their identities; the reader (the live plan, the export, the editors) asks the store: `WandPaths::instance(content)` answers
+  `Followed { ident, analysis }` or `Unfollowed` for the content the instances share (`instance_content`, which is also the nest
+  key's second half). The pass replaces the whole map at each look, so a reader never sees a half-looked project. A content not
+  in the map was not looked at: a frame is incomplete there while one of its seeds follows (the pass looks within the build —
+  Loading for a moment, not a seed standing at its key).
+- **The doors the pass uses (kt-engine `video.rs`).** The lift is `nest_plan(sub, clip, outer, cache, inner, quality)` — one
+  construction that `layer_src` folds into the root plan and `VideoRenderer::nest_plan_at` hands to the pass; with it
+  `nest_layers` (the order of the pass's own cache, `layers_at` at the instance's decode quality). The sub-plan's context takes the
+  root's paths (`outer.wand_paths`), which is what makes a composition's own events events.
+- **The frames.** `Compose` (in `wand_follow.rs`): one `VideoRenderer` of the project per laying — built when the first
+  composition's span is to be laid, dropped with the look — a `BurstCache` of its own (64 MB of video), the files the pass opened
+  (their names adopted into the cache, so an inner event's following seed reads its path there too) and the generators raised by
+  `gen_sources`. A frame: what the plan wants is read into the cache, the sub-plan is built, the executor composes and reads it
+  back. A picture that cannot be made (a source not here, an incomplete composite) ends the span as failed.
+- **The key, as a function.** `wand_follow::composition_ident(project, seq, overrides, ident_of)` — the content, then every media
+  the composition reads (a nested composition by its own content and media), mixed with a tag of its own; `None` when a file
+  inside cannot be opened (then `Unfollowed::Composition`, the reworded reason). Durable only when every source inside is. The
+  analysis size is the raster's (`s.raster`, else the project's — as `build_reel` assembles it); the step is the reel's own fps
+  (`nest_fps`), else the project's. t4635 asks the function directly, so it needs no device.
+- **The keys stay on the animation ruler.** D9.3 asks that the key's frame, the pass's spans and the reader's sample be one
+  axis — the frame's own tick. The keys are automation keys and stay where R.33 puts every automation key (the curve editor
+  shows them there); the pass (`refs_of`) and the reader (`own_tick`) take each key's frame as the frame the plan shows at that
+  tick of the ruler — `clip_timeline_at`, then `clip_frame_keys` / `frame_tick`, the one function that picks the picture. The
+  host is not touched. A speed curve that runs back turns the ruler's order around: the references are sorted by their frames.
+- **A time-stretched event's window is where its frames are** (`wand_paths::warped_range`, asked by the pass's `window` and
+  the plan's `material_span` alike). D9.3's line 2 says "the warp's span, not the linear range"; as built it is the span as the
+  plan's position has it (`video::material_pos`): a speed that runs back past the entry point holds the file's first frame, so
+  the window starts at frame 0 and never at a tick below zero (at −1 from frame 59 over 60 frames the run reaches −1: 60 frames,
+  not 61 with a frame no source has); a reversed event mirrors the consumed stream and its window stands a frame lower; a
+  blending one also takes the frame after each position that stands between frames, and none after one on the grid — so a whole
+  speed blends nothing and lays what the unblended event laid (t4628's count of 0). At half speed over 60 frames the last frame
+  shows the source's frame 30 (`material_ticks` rounds 29.5 up). t4808 asks the function; t4628's and t4629's counts stand on it.
+- **A slowed instance lays again when its span ends past the unslowed one's.** An instance under Slowed reads the same path
+  at the ticks the effect maps its frames to, and its window on its own time is the warp's span. An instance of 118 frames at
+  half speed maps to frames 0–59 — the unslowed instance's window, and nothing is laid again; one of 120 maps to 0–60, and its
+  forward half-span (30–60) is another key than the unslowed's (30–59), so the pass lays it. That is the file's rule (D2: a
+  span's end is in its key — an event one frame longer lays its forward half-span again), and the instance keeps it.
+- **One span of each per key.** Two events of one file — a slowed one and a plain one, in t4628 — hold one half-span of each
+  with the same key; the look keeps the LONGER of the two, and the shorter reads the path it lays (before: the first met was laid,
+  and the longer one laid it again from the reference).
+- **A span the source cuts short is not asked again while the build stands** (found-defects 1252, fixed here): `lay` says how a
+  span ended — laid, failed, stopped — and a failed span's key stays in a set until the build moves. Before, the pass looked
+  again at once and asked the span as fast as it could.
+- **Where a row says a loss under a warp.** `lost_at` and the order's `Job.tl` need the root's tick of a frame of the owner's
+  own time; without a warp it is the linear inverse, with one the frame whose mapped tick is the nearest — found by a cursor
+  (`TickMap`), since the samples of a span come in one direction. An event inside a composition goes through the instance's map
+  (`ToRoot`).
 
 ### Not verified
 
