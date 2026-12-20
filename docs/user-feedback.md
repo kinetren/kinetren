@@ -3314,3 +3314,14 @@ At about 06:05, straight into the executor chat features-slow, with the disk ful
 the machine is his, with us alone on it: a full disk is his machine broken, not a build's inconvenience. An
 order he gives in a chat is done at once — build caches only — and his anger is answered with numbers: what was
 removed per tree, free before and after, in one screen.
+
+## 2026-12-20, about 18:50 — the owner's answer to stage 29's report
+
+With the report of stage 29 in his hands (master `ddbc7f7f`, the release `kt26.12.20-ddbc7f7f`): з1–з4 and C33 of kkt-26.12.20 (M8, verbatim there). What he corrected:
+
+- **A check does not scare with a state he never met.** C32 told him of a lost video device as if it were a known trouble of his machine. Nobody had met it there: the state is the program's, and the question C29 was the orchestrator's. Rule: a check names what HE met or what the stage changed; a state only the program can meet is said to be one, with what is recorded when it comes.
+- **The device comes back without restarting the program.** "почему после C32 мы вынуждены перезапускать всю программу? что за бред.. почему не дать перезапустить устройство?" The words "до перезапуска" were the design's limit, not his: the player takes a new engine at any time, and nobody rebuilt it. Rule: a state that makes the person leave his work is a defect of the design, not a limit to be worded — it is built away, and until it is, a check says so.
+- **A cause is written so that it is understood after the fact.** "нужно либо сейчас понять почему оно теряется, либо на будущее расставить трейсы для понимания": at a loss one block goes into the journal and the crash report — the reason, the adapter, the driver and its version, the memory on the device, the work in flight.
+- **A check row carries its context.** "C28 ты дал мне текст без контекста - что там бядь открыто??" — a row's first line says what is open and why; then what to try.
+- **A state is shown where the person looks, for as long as it stands; how, is designed — not asked.** "твое вот это СТРОКА - она блядь где появится? на один микрокадр который монтажер не увидет никогда? … такое поведение неприемлемо - думай как нормально делать." The orchestrator's C33 offered three wordings without saying where they stand and for how long; the form is refused. Rule: he is asked about a limit, a mode or a look he set; HOW a state is made visible is designed, built and shown to him — by a live scenario's screenshot — never asked as a choice of words; nothing that tells a cause may flash.
+- **Built changes are archived and merged as they close.** "у нас вроде много незаархивированных спек, и вероятно даже несмерженых - надо аккуратно их архивировать и мержить, а какие-то может и устарели уже." — the audit first, then an archive pass; a change does not wait for weeks behind one unticked task.
