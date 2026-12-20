@@ -198,9 +198,14 @@ it, as the wand promised.
   asked again under its key. The key takes the path store's generation (`WandPaths::generation`, moved by every path
   kept), so a cell is asked again once a path lands. The generation moves only where wands follow; a per-cell bit of
   "its seeds' paths are known at its frame" would need the cell's path keys (the sources' identities) on the
-  interface thread, and the generation is exact enough: a pass keeps a path per span, not per frame.
+  interface thread, and the generation is exact enough: a pass keeps a path per span, not a frame. As built (3.2): the
+  generation is in a cell's key only when the project holds a following wand (`Project::follows_a_wand`) — a cell's frame
+  is a composite of its track's stack, so which wands it reads is the plan's walk and the scope is the project, not the
+  event (spec-features' A3 on 3.1); in a project with no following wand no cell is asked again for a path.
 - **The paused preview** draws each seed's path ±1 s as a thin line. Lost frames are red, and the reference frames are
-  dots; this is one mesh per revision (rule 12 of the root: no allocation in draw paths).
+  dots; this is one mesh per revision (rule 12 of the root: no allocation in draw paths). The paths' shapes are built
+  once per model revision, store generation, frame and view (`wand_path_drawn`, 3.2) — before, on every repaint of the
+  overlay (spec-features' A1 on 3.1); a draw hands egui the shapes it kept.
 - **Correcting** is the existing seed drag: at a frame it writes a key there (a reference frame), and the pass
   re-lays the neighbouring half-spans. Backspace on a seed key removes that key.
 - **Progress and loss** stand in the row: "Following… 40 %" ("paused" only under the play's pressure vote, D4), "lost at 00:12:05" in the error
@@ -465,7 +470,10 @@ composition that pass is slower than for a file — a composite and a readback a
   the laid span, then follows again; a loop's second lap is complete. The interface says it in the row — the
   percentage — and nowhere else (rule 13).
 - **The idle check (3.2) takes the instance's wand:** it alone can ask work at rest (a composite) where a file's asks
-  none.
+  none. In the harness t4626 holds the three wands laid — a following one on an event, one on a composition's instance,
+  a static one on a track — with the instance's mask row open and the pointer over the paused picture: the pass reads no
+  frame, no picture is composed, the row shows no percentage and the program asks for no frame; t4626b the same for a wand
+  whose span the pass gave up. The live `idle` on the heavy showcase with the three wands is still owed (tasks 3.2).
 
 ### D9.5 The readers — eleven, and the plan named seven
 
@@ -626,7 +634,12 @@ sees. Its words, for the orchestrator to number:
   and a test that waits for it reads `mask_state` only after the pass's look (the review of 2.4, A1).
 - **A span the source cuts short is not asked again while the build stands** (found-defects 1252, fixed here): `lay` says how a
   span ended — laid, failed, stopped — and a failed span's key stays in a set until the build moves. Before, the pass looked
-  again at once and asked the span as fast as it could.
+  again at once and asked the span as fast as it could. The row rests too (found-defects 1255, 3.2): a wand with a span in
+  that set is published `MaskState::given_up`, and the row shows no percentage for it — before, "Tracking its region: N %"
+  under a count that never moved and a repaint every 250 ms for as long as the build stood. The row names no cause yet.
+- **The row keeps its width** (3.2; spec-features' A2 on 3.1, rule 3): the place of "…100 %" and of the longest "Lost at" is
+  taken for as long as the wand follows, so in a narrow mask panel the row neither wraps nor unwraps while the pass lays
+  and when the loss is said.
 - **Where a row says a loss under a warp.** `lost_at` and the order's `Job.tl` need the root's tick of a frame of the owner's
   own time; without a warp it is the linear inverse, with one the frame whose mapped tick is the nearest — found by a cursor
   (`TickMap`), since the samples of a span come in one direction. An event inside a composition goes through the instance's map
@@ -634,6 +647,8 @@ sees. Its words, for the orchestrator to number:
 
 ### Not verified
 
+- **The idle check on the heavy showcase**: the live `idle` with the three wands (`src/scripts/live/idle.py`) is not
+  written; t4626 and t4626b hold the harness's scene of three wands, on the tests' disc.
 - Everything that only a run tells: the pass's time a frame on the heavy showcase, the idle check, t4627's pixel, the
   agreement of the pass's picture with the live one at the analysis size, the cost of a `VideoRenderer` per build on
   the pass's thread.
@@ -654,8 +669,8 @@ sees. Its words, for the orchestrator to number:
 `Seed.follow: bool`, `#[serde(default = true)]`, written only when false; the file version by content (the next free
 one at the merge): 19 on this branch (`PROJECT_FILE_VERSION_WAND_FOLLOW`, after save-frame's 18), moved up if another
 change takes 19 first. The creation key is `Mask::key_new_seed`, called by the gesture that puts the seed. OTIO: in the mask's `metadata["kt"]` with the wand; the "What OTIO export loses" row of the wand
-gains "and whether its seeds follow". The envelope's version is NOT raised for the flag as built — a build before this change
-drops it on its rewrite (found-defects 1256, the class of `KT_META_V12`–`V21`, raised only by content).
+gains "and whether its seeds follow". The envelope's version is v22 only by content — a wand seed switched off (found-defects 1256: as first built the
+flag went out under v14 and a build before this change dropped it on its rewrite; the class of `KT_META_V12`–`V21`); t4809.
 
 ## D7. Class walk — "a per-frame result that depends on the frames before it"
 

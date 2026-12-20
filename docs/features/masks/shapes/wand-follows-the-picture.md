@@ -12,7 +12,7 @@ invariants: [4, 5, 7, 11, 12]
 ui_rules: [4, 12, 16, 27]
 round: kkt-26.12.05
 point: H23
-tests: [t4620, t4620b, t4621, t4622, t4622b, t4623, t4624, t4624b, t4625, t4627, t4628, t4629, t4631, t4635, t4636, t4807, t4808]
+tests: [t4620, t4620b, t4621, t4622, t4622b, t4623, t4624, t4624b, t4625, t4626, t4626b, t4627, t4628, t4629, t4631, t4635, t4636, t4807, t4808, t4809]
 depends_on: [F-MSK-008, F-MSK-005]
 checked: 2026-12-20
 ---
@@ -103,8 +103,8 @@ composite and one readback a frame of the pass — slower than a file's, and the
 composition as on the root. A track's wand stands still by design (wand-follow D8.2) and its row says so. The mask's row
 has "Track its region", the pass's percentage, and "Lost at" with its time and a hint. Measured on software rendering
 alone (llvmpipe) with the tests' disc: 1.0–1.5 ms a composed frame at 320×180 and 6.3 ms at 1920×1080; **on a card not
-measured** — the owner's row C31 says so, and his run is the first. Open at this commit: the idle check of task 3.2
-(t4626 and the live `idle` with three wands), which joins this card's tests when it is in.
+measured** — the owner's row C31 says so, and his run is the first. The idle check of task 3.2 is in the
+harness (t4626, t4626b); open: the live `idle` with the three wands on the heavy showcase.
 
 ## Sources
 

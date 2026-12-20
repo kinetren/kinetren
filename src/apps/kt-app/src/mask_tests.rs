@@ -761,6 +761,34 @@ impl kt_media::MediaSource for GoneDisc {
     }
 }
 
+/// A source whose frames from the material tick `from` on cannot be read: the pass gives a span it reaches that cut
+/// up (found-defects 1252; the row's rest, 1255 — t4626b).
+struct CutSource {
+    inner: Box<dyn kt_media::MediaSource>,
+    from: i64,
+}
+
+impl kt_media::MediaSource for CutSource {
+    fn info(&self) -> &kt_media::MediaInfo {
+        self.inner.info()
+    }
+    fn identity(&self) -> Option<kt_media::SourceIdent> {
+        self.inner.identity()
+    }
+    fn read_audio_burst(&mut self, idx: i64) -> Result<kt_media::AudioBurst, kt_media::MediaError> {
+        self.inner.read_audio_burst(idx)
+    }
+    fn read_video_frame(&mut self, pts: kt_time::Tick, q: Option<kt_media::Quality>) -> Result<kt_media::VideoFrame, kt_media::MediaError> {
+        if pts.0 >= self.from {
+            return Err(kt_media::MediaError::Decode("cut".into()));
+        }
+        self.inner.read_video_frame(pts, q)
+    }
+    fn keyframe_before(&self, pts: kt_time::Tick) -> Option<kt_time::Tick> {
+        self.inner.keyframe_before(pts)
+    }
+}
+
 /// Test t4625 (wand-follow D2, D5): a wand's seed is keyed where it is put; its row in the Geometry node says the region
 /// is tracked and, once laid, where the seed is lost, in the error style; a click there moves the cursor to that frame;
 /// back on the key's frame the paused picture shows the seed's path; unticking the switch is one step and leaves every
@@ -961,4 +989,72 @@ fn t4625_the_wand_row_tracks_and_says_where_it_is_lost() {
     h.step();
     h.step();
     assert_eq!(h.state().status_line_shown.0, crate::i18n::tr(crate::i18n::k::masks::FOLLOW_OFF_EXECUTOR), "the greyed switch does not say why");
+}
+
+/// The scene of the idle check (wand-follow 3.2, t4626): a following wand on the event, a static wand on its track and a
+/// following wand on a composition's instance — the scene's third event collapsed — with the instance's mask row open.
+pub(crate) struct WandsScene {
+    pub clip: kt_model::ClipId,
+    pub inst: kt_model::ClipId,
+    pub mask: kt_model::MaskId,
+    /// The frame the seeds were keyed at, on the timeline.
+    pub key_tl: kt_time::Tick,
+}
+
+/// The three wands of t4626 on the executor the test hands, as t4625 makes them. With `cut`, the pass's sources give no
+/// frame from `cut` frames after the seeds' key: the pass gives the forward spans up.
+pub(crate) fn wands_scene(cut: Option<i64>) -> (Harness<'static, KtApp>, WandsScene) {
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl_file();
+    let owner = MaskOwner::Picture(clip);
+    let c = h.state().model.clip(clip).cloned().expect("event");
+    let step = h.state().player.video_grid().frame_step();
+    let key_at = h.state().mask_curve_at(owner);
+    // the disc goes five frames after the seed's frame
+    let gone = key_at.0 + 5 * step;
+    let opener: kt_engine::wand_follow::Open = std::sync::Arc::new(move |p| {
+        let named = kt_media::factory::open_pseudo(p)?.ok()?;
+        let disc = GoneDisc { info: named.info().clone(), ident: named.identity(), gone };
+        Some(match cut {
+            Some(frames) => Box::new(CutSource { inner: Box::new(disc), from: key_at.0 + frames * step }) as Box<dyn kt_media::MediaSource>,
+            None => Box::new(disc),
+        })
+    });
+    h.state().player.wand_follow().set_config(Some(kt_engine::wand_follow::Config {
+        open: opener,
+        root: None,
+        executor: Some(std::sync::Arc::new(kt_gpu::wand_engine)),
+    }));
+    // a following wand on the event: one seed on the disc, keyed where it is put
+    preview_menu(&mut h, crate::i18n::tr(crate::i18n::k::masks::WAND));
+    let s = at(&h, owner, (0.5, 0.5));
+    click_at(&mut h, s, egui::Modifiers::NONE);
+    let wand = picture(&h, clip)[0].clone();
+    // a static wand on the track (D8.2)
+    let tid = h.state().model.project().track_at(kt_model::LaneKind::Video, c.lane).unwrap().id;
+    let still = Mask { auto: Vec::new(), ..wand.clone() };
+    assert!(h.state_mut().apply(Command::SetTrackMasks { id: tid, masks: vec![still] }), "the track took no wand");
+    // a following wand on a composition's instance (D9.1): the scene's third event, collapsed
+    h.state_mut().selected.clear();
+    h.state_mut().selected.insert(kt_model::ClipId(3));
+    h.state_mut().collapse_selection();
+    h.step();
+    let inst = {
+        let p = h.state().model.project();
+        p.clips.iter().find(|e| matches!(p.source(e.media), Some(kt_model::Source::Seq(_)))).map(|e| e.id).expect("the collapse made no instance")
+    };
+    let mut masks = h.state().model.clip(inst).unwrap().masks.clone();
+    masks.picture = vec![wand.clone()];
+    assert!(h.state_mut().apply(Command::SetMasks { id: inst, masks }), "the instance took no wand");
+    // the instance's mask row is open, as the delta's PATH has it
+    h.state_mut().open_fx_editor(inst);
+    if let Some(ed) = h.state_mut().fx_editors.first_mut() {
+        ed.selected.insert(inst, crate::widgets::ChainSel::Lead);
+    }
+    for _ in 0..4 {
+        h.step();
+    }
+    let r = h.get_by_label(crate::i18n::tr(crate::i18n::k::masks::MODE_SUBTRACT)).rect();
+    wheel_down(&mut h, r.center() - egui::vec2(0.0, 120.0));
+    let key_tl = kt_model::clip_timeline_at(c.source_in, c.start, c.duration, c.reversed, step, key_at);
+    (h, WandsScene { clip, inst, mask: wand.id, key_tl })
 }

@@ -107,6 +107,9 @@ pub struct MaskState {
     /// The first timeline frame where a seed is lost (the earliest of every span's first lost frame, walked from its
     /// reference): the row says it in the error style, a click goes there.
     pub lost_at: Option<Tick>,
+    /// A span of its seeds the pass gave up in this build — a frame the source does not give: not laid, and asked no
+    /// more until the build moves. The row shows no percentage for it and rests (found-defects 1255).
+    pub given_up: bool,
 }
 
 /// One following seed's path over the event, for the paused preview: each frame's timeline tick and sample, and the
@@ -336,6 +339,7 @@ impl WandFollow {
                             let st = found.states.entry((o.c.id, *slot, m.id)).or_insert(MaskState { laid: true, ..Default::default() });
                             if !held {
                                 st.laid = false;
+                                st.given_up |= skip.contains(&key);
                             } else if let Some(i) = lost {
                                 let t = Tick(to_root.root(span.at + span.dir as i64 * i as i64 * o.step));
                                 st.lost_at = Some(st.lost_at.map_or(t, |a| a.min(t)));

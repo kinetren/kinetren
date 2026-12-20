@@ -809,6 +809,7 @@ pub struct KtApp {
     /// The followed seeds' paths of the owner being edited (wand-follow D5), once per model revision and path-store
     /// generation: the overlay puts the seeds where the picture has them and draws their path on a pause.
     pub(crate) wand_path_memo: Option<crate::maskctl::WandPathMemo>,
+    pub(crate) wand_draw_memo: Option<crate::maskctl::WandDrawMemo>,
     /// Version of the CONTENT of the sources at the last composite
     /// (R.53, item 412): the preview key must account for it, otherwise an edit of
     /// parameters with a still cursor does not reach the screen.
@@ -1369,6 +1370,7 @@ impl KtApp {
             mask_ctl: None,
             mask_ctl_drawn: false,
             wand_path_memo: None,
+            wand_draw_memo: None,
             preview_content: 0,
             preview_project: 0,
             preview_device: 0,
@@ -1789,6 +1791,7 @@ impl KtApp {
             mask_ctl: None,
             mask_ctl_drawn: false,
             wand_path_memo: None,
+            wand_draw_memo: None,
             preview_content: 0,
             preview_project: 0,
             preview_device: 0,

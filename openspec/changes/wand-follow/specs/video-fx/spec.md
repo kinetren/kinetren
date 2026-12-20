@@ -29,8 +29,8 @@ Why: the owner, kkt-26.12.05 H23 — "нормальный magic wand котор
 
 #### Scenario: A span the source cuts short is asked once per build
 - **WHEN** a seed keyed at frame 30 lies on an event whose source gives its frames to frame 39 and fails from frame 40 on, and the pass runs; then the project is changed so that a new build stands
-- **THEN** the pass lays the backward span (frames 0–30), reads the forward one to the cut (frames 30–39) and asks it no more while the build stands — 41 frames read, not one more in 400 ms; the row says the wand is not laid and no frame lost, and the seed at frame 50 says its path is not known while frame 10 has its path; the new build asks the cut span once more (51 frames read in all)
-- **TEST** t4807 (`src/libs/kt-engine/tests/wand_follow.rs`)
+- **THEN** the pass lays the backward span (frames 0–30), reads the forward one to the cut (frames 30–39) and asks it no more while the build stands — 41 frames read, not one more in 400 ms; the row says the wand is not laid and no frame lost, and the seed at frame 50 says its path is not known while frame 10 has its path; the new build asks the cut span once more (51 frames read in all); the wand's row shows no percentage while the build stands and asks for no repaint
+- **TEST** t4807 (`src/libs/kt-engine/tests/wand_follow.rs`), t4626b (`src/apps/kt-app/src/idle_tests.rs`)
 
 #### Scenario: The count that says done comes last
 - **WHEN** the pass has laid every span of a wand whose path was missing, and a reader waits for the pass's count to read done

@@ -562,7 +562,9 @@ opening. This is not a regression — the key is a function of the model, not of
   through its key exactly (the key's sub-pixel offset rides on every sample, found-defects 1029). **What the pass does not
   follow is decided in one place** (`look` in `wand_follow.rs`: a composition with a file inside it cannot open, a composition
   without an executor for its picture) and published with its reason (`MaskState::unfollowed`): the row greys its switch by
-  it, never by a test of its own (D8.4). t4622–t4624b, t4629.
+  it, never by a test of its own (D8.4). **A wand with a span the pass gave up** (a frame the source does not give,
+  found-defects 1252) is published `MaskState::given_up`: not laid, asked no more until the build moves — the row shows no
+  percentage for it and rests (found-defects 1255, t4626b). t4622–t4624b, t4629, t4626.
 - **A composition is a source** (wand-follow 2.4, D9; `design.md` D9.1–D9.3 and D9.9 "As built"): every event with a following
   wand is laid — the root's, and the clips of the compositions the root's instances show (`owners`, recursively; a composition
   placed nowhere is not walked). An event under a time-stretch effect follows its SOURCE's frames: the reader asks the path with

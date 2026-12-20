@@ -91,6 +91,15 @@
   (3a94fdaa): A1 the paused path's polylines memoized per revision (D5 promises no allocation per repaint), A2 the row
   keeps the width of "…100 %" and of the lost mark so it does not wrap and unwrap while the pass lays (rule 3), A3 the
   effect cells take the store's generation only for a scene with a following wand
+  **As built (2026-12-20, branch `wand-follow-s4`) — the harness's half; the live half is owed.** t4626 (`src/apps/kt-app/src/idle_tests.rs`, the
+  scene `wands_scene` of `mask_tests.rs`): a following wand on the event, one on a composition's instance and a static one on a
+  track, laid, the instance's mask row open, the pointer over the paused picture — the pass reads no frame, no picture is
+  composed, the row shows no percentage, no frame is asked; t4626b the same for a wand whose span the pass gave up
+  (found-defects 1255 — red first: the row asked a frame every 250 ms). A1: the paths' shapes are built once per revision,
+  generation, frame and view (`wand_path_drawn`). A2: the row keeps the width of "…100 %" and of the lost mark. A3: the
+  effect cells' key takes the store's generation only in a project where a wand follows (`Project::follows_a_wand`). With
+  it found-defects 1256: the OTIO envelope is v22 when a seed is switched off (t4809, red first). **Owed:** the live `idle`
+  with the three wands on the heavy showcase, and D9.4's numbers measured on it — the task stays open until they are in.
 - [x] 3.3 What's new (the line of D9.7, corrected by the review); F-MSK-010 verdict (the card's Cons line is
   corrected already; `status`, `tests` and the verdict with the code); the owner's row that cites H23 (its words in
   D9.7, numbered by the orchestrator — `docs/owner-checks.md` has C rows only, and C20 asks of a track's wand what

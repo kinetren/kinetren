@@ -7344,6 +7344,27 @@ impl Project {
             })
     }
 
+    /// Any wand seed `take` accepts, anywhere `has_masks` looks (wand-follow): a seed that follows — the effect cells' key
+    /// (spec-features' A3 on 3.1); a seed switched off — the OTIO envelope's v22 (found-defects 1256).
+    fn any_wand_seed(&self, take: impl Fn(&crate::mask::Seed) -> bool) -> bool {
+        let masks = |ms: &[crate::Mask]| {
+            ms.iter().any(|m| matches!(&m.shape, crate::MaskShape::Wand { seeds, .. } if seeds.iter().any(&take)))
+        };
+        let event = |c: &ClipEvent| masks(&c.masks.picture) || c.masks.slots.iter().any(|s| masks(s));
+        let reel = |clips: &Events<ClipEvent>, tracks: &[Track]| clips.iter().any(event) || tracks.iter().any(|t| masks(&t.masks));
+        reel(&self.clips, &self.tracks) || self.sequences.iter().any(|s| reel(&s.clips, &s.tracks))
+    }
+
+    /// A wand seed that follows somewhere in the project: a path landing can move what a picture shows.
+    pub fn follows_a_wand(&self) -> bool {
+        self.any_wand_seed(|s| s.follow)
+    }
+
+    /// A wand seed the person switched off somewhere in the project (wand-follow D6: written only then).
+    pub fn a_wand_switched_off(&self) -> bool {
+        self.any_wand_seed(|s| !s.follow)
+    }
+
     /// A synced frame hold on any event (frame-hold-kinds D5): format 17 by content.
     pub fn has_holds(&self) -> bool {
         self.clips.iter().any(|c| !c.holds.is_empty())
