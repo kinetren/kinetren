@@ -3301,3 +3301,12 @@ stays as it is, and the matter is not brought to him again without a new reason.
 2. **"она же запустилась тогда на системе той.. а ты про краш говоришь.."** — what runs on a system is said as what
     runs: the fault of row 1187 is a crash at closing, in test processes, without a graphics card; it is never spoken
     of as if the program did not start there, and it is not made his question again.
+
+At about 06:00, with the data disk full since 04:50: "у нас место на диске закончилось.. чаты видимо засрали всё
+место..". True — and the fault is the orchestrator's: since the move to ZCode on 2026-12-15 the rule says the
+orchestrator prunes the sessions' targets, and it had pruned nothing for five days. Rule: `df -h /media/e/developer`
+at the start of every turn of the orchestrator; a floor of 60 GB free; the moment it is crossed a build cache goes
+(an idle tree's target first), before any other work; Docker's storage on the same disk is named in the report and
+touched on his word alone. An executor that meets a full disk cleans nothing, stops and reports — both did at
+first; features-slow then cleaned by itself (06:07: 90 GB of caches in three trees, two of them not its own): the
+rule stands, and was repeated to it.

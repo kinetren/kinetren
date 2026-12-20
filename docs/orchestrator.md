@@ -312,6 +312,22 @@ The owner, kkt-26.12.05 H34: "я по прежнему напоминаю что
   building; builds died with ENOSPC and a written file came out empty). After every commit an executor
   runs target-prune and deletes `target/debug/incremental` (in ZCode the orchestrator does, see "In ZCode"); over 40 GB it deletes `target/debug/deps`
   too. Feature switches that double the artefacts (frozen vs std math) are built one at a time.
+- **`df -h /media/e/developer` at the start of every turn of the orchestrator, and a floor of 60 GB free**
+  (2026-12-20, kkt-26.12.20 M6: the disk stood at 100 % from 04:50 to 06:03 — five days after the move to ZCode
+  the orchestrator had pruned nothing, and the owner wrote "чаты видимо засрали всё место"). The moment the floor
+  is crossed, before any other work: `cargo clean` of an idle tree's target (a chat whose turn ended for long, a
+  held chat — mosh-sharp's gave 43.3 GB); `cargo clean` of orch's `target/ffmpeg-test-container` when no finish
+  run is near (24.6 GB; the next finish run rebuilds it); `scripts/target-prune.py` over each active Linux target
+  BETWEEN its chat's turns — it builds twice, so under the lock and never inside a turn; over 40 GB
+  `target/debug/deps` goes too, as the line above says. **Docker's storage lies on the same disk**
+  (`/media/e/developer/docker`, root's — `du` cannot read it, `docker system df` is the measure: 62 GB on
+  2026-12-20, 35 of them reclaimable): it is the owner's; the report names its numbers, and it is touched on his
+  word alone. What the trees weighed that morning: orch 124 GB (debug 42, win-container 52, ffmpeg-test-container
+  24), features-slow 44, fx-graph 28, mosh-sharp's idle tree 44 — four trees with targets do not fit on 325 GB,
+  three do. **features-slow cleaned by itself that minute** (06:07: `deps` and `incremental` of orch, of its own
+  tree, and fx-graph's `incremental` — 90 GB, nothing lost, both other trees idle): the rule of "In ZCode"
+  stands — an executor does not prune, not where the orchestrator failed to either; it reports, and the
+  orchestrator cleans.
 
 ## Reports to the owner
 
