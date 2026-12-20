@@ -3291,3 +3291,13 @@ An hour and a half later, 03:44, after my answer offered him a push of a branch 
 a push of any other branch is never offered to him, not as a step and not as an option.** What only the CI can show waits
 for the next stage's push of master and is named as not verified until then. The words that offered it are corrected
 where they stood (kkt-26.12.20 M1, `docs/build-queue.md`).
+
+His answers, 03:50: "c29: написать" — the preview's place says in words that the graphics device is gone; and "c30:
+оставить, не еби мозг, она же запустилась тогда на системе той.. а ты про краш говоришь.." — the README's promise
+stays as it is, and the matter is not brought to him again without a new reason.
+1. **"где вопросы?"** — a question for him is SHOWN in the chat when it is asked, in Russian, ready to answer; he
+    had to ask for C29 and C30 himself, because they stood only as rows of `docs/owner-checks.md`. Rule: a new
+    question gets its row AND its text in the report of the same turn.
+2. **"она же запустилась тогда на системе той.. а ты про краш говоришь.."** — what runs on a system is said as what
+    runs: the fault of row 1187 is a crash at closing, in test processes, without a graphics card; it is never spoken
+    of as if the program did not start there, and it is not made his question again.

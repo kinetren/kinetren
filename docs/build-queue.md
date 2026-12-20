@@ -451,6 +451,14 @@ into the new ones: "Running now" and "Built: to archive, not to build" → "The 
 "The plan's two rewrites" is kept in short (its `second-source-input` half is history: archived 2026-12-01). New: "What
 the old file said and what it cost". A change now has one row, not two or four.
 
+**2026-12-20, 03:55 (the orchestrator): the owner answered the two questions of stage 28** (kkt-26.12.20 M4, M5;
+`docs/owner-checks.md` › Answered). C29 — "c29: написать": the preview's place says in words that the graphics device
+is gone, not the last frame alone — **a new change `lost-device-words`, fx-graph's, after `testkit-export-engines`
+(row 2)**: found-defects 1188's open half, the catalog's words (`video_fx_none`, `video_fx_lost`), a What's new line,
+the UI checklist. C30 — "c30: оставить": the README's promise stays as it is and the matter is not brought to him
+again; the cure of found-defects 1187 (row 9) stays our work. And his "я жду" (M3): the stage closes in the default
+order — after `wand-follow` 2.4 and `testkit-export-engines`.
+
 ## What the old file said and what it cost (2026-12-17)
 
 - **Its premise.** "Three at a time" — since 2026-12-15 two chats work at a time (kkt-26.12.15 L5).
