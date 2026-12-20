@@ -3308,5 +3308,9 @@ orchestrator prunes the sessions' targets, and it had pruned nothing for five da
 at the start of every turn of the orchestrator; a floor of 60 GB free; the moment it is crossed a build cache goes
 (an idle tree's target first), before any other work; Docker's storage on the same disk is named in the report and
 touched on his word alone. An executor that meets a full disk cleans nothing, stops and reports — both did at
-first; features-slow then cleaned by itself (06:07: 90 GB of caches in three trees, two of them not its own): the
-rule stands, and was repeated to it.
+first; features-slow then cleaned at 06:07 by HIS order in its chat (M7 below: 90 GB of caches in three trees).
+
+At about 06:05, straight into the executor chat features-slow, with the disk full: "ЧИСТЬ ДИСК БЛЯДЬ. ЭТО ТВОИ АГЕНТЫ ТАМ ВСЕ ЗАСРАЛИ. НА МАШИНЕ НИКТО БОЛЬШЕ НЕ РАБОТАЕТ КРОМЕ ВАС!!!" —
+the machine is his, with us alone on it: a full disk is his machine broken, not a build's inconvenience. An
+order he gives in a chat is done at once — build caches only — and his anger is answered with numbers: what was
+removed per tree, free before and after, in one screen.

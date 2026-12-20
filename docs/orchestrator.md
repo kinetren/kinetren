@@ -167,7 +167,9 @@ stay; the tools differ:
 - **At most two chats work at a time** (the owner, the same day, an hour after four had started: "чет там всё
   рассыпалось-остановилось.. давай потихоньку в два чата тогда работать", kkt-26.12.15 L5): two executors, or one
   executor and the reviewer; a third starts when one has ended its turn. **An executor does not prune**: the
-  orchestrator prunes targets and removes `incremental`. A command in a chat of its own can stop on the owner's click
+  orchestrator prunes targets and removes `incremental` — unless the owner himself orders a clean in that chat
+  (2026-12-20, kkt-26.12.20 M7: then at once, build caches only). A command in a chat of its own can stop on the
+  owner's click
   without a visible reason — fx-graph's prune stood 19 minutes while the same command in features-slow's chat ran
   without a question.
 - **Heavy runs of a whole crate, the workspace, a container, wine or a live check take the machine's lock**
@@ -324,10 +326,11 @@ The owner, kkt-26.12.05 H34: "я по прежнему напоминаю что
   2026-12-20, 35 of them reclaimable): it is the owner's; the report names its numbers, and it is touched on his
   word alone. What the trees weighed that morning: orch 124 GB (debug 42, win-container 52, ffmpeg-test-container
   24), features-slow 44, fx-graph 28, mosh-sharp's idle tree 44 — four trees with targets do not fit on 325 GB,
-  three do. **features-slow cleaned by itself that minute** (06:07: `deps` and `incremental` of orch, of its own
-  tree, and fx-graph's `incremental` — 90 GB, nothing lost, both other trees idle): the rule of "In ZCode"
-  stands — an executor does not prune, not where the orchestrator failed to either; it reports, and the
-  orchestrator cleans.
+  three do. **features-slow cleaned at 06:07 by the owner's own order in its chat** (kkt-26.12.20 M7:
+  "ЧИСТЬ ДИСК БЛЯДЬ…": `deps` and `incremental` of orch, of its own tree, and fx-graph's `incremental` — 90 GB,
+  nothing lost, both other trees idle). His order given in a chat stands above "an executor does not prune" and
+  is done at once, build caches only; without such an order the rule of "In ZCode" stands — the executor
+  reports, and the orchestrator cleans.
 
 ## Reports to the owner
 
