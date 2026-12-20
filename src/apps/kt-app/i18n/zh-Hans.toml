@@ -2642,6 +2642,10 @@ silent_program = "编辑内容为静音：无可匹配"
 sound_changed = "测量期间声音或目标已更改：未写入任何内容"
 program_done = "节目已匹配：{0} dB，原 {1} LUFS，现 {2} LUFS"
 
+[preview]
+device_lost = "视频设备已丢失 — 重启前没有画面"
+no_device = "没有视频设备 — 没有画面，也无法渲染"
+
 [preview.zoom]
 fit = "适合"
 hint = "预览缩放：Ctrl+滚轮围绕指针缩放，滚轮和中键拖动移动画面，Shift+0 适合窗口"

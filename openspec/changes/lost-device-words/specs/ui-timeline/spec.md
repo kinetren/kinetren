@@ -28,7 +28,7 @@ was presented incomplete, `show_incomplete: !shown_any`, because the scrim was d
 #### Scenario: No video device, or a lost one, is no load
 - **WHEN** no video device stands and none is on its way, or the device that stood is lost
 - **THEN** the preview asks no frame and nothing is loading: the place is empty with no scrim and says why in words (the next requirement; before lost-device-words only the Performance line and the notice did), no clock asks for a frame (a rest past an hour; after an edit only the autosave's clock). Before found-defects 1188 every ask was answered with no picture and read as a frame still loading: "Loading" for ever, and its clock and the retries woke the program after every change
-- **PATH** a machine with no video device: the program starts → the preview's place is empty and says that there is no graphics device → an edit → the same words, nothing loads, the program rests → the device is lost on another machine → the picture goes, the place says the graphics device is lost, one notice says the picture is off until a restart, no Loading stands
+- **PATH** a machine with no video device: the program starts → the preview's place is empty and says that there is no video device → an edit → the same words, nothing loads, the program rests → the device is lost on another machine → the picture goes, the place says the video device is lost, one notice says the picture is off until a restart, no Loading stands
 - **TEST** t4615 (`src/apps/kt-app/src/idle_tests.rs`; its scene removes the executor itself, so it is red on the old code on any machine), t4649 (`src/apps/kt-app/src/idle_tests.rs`: the words of the place with no device), t1833, t3003, t3006, t3221, t3236, t3281 (`src/apps/kt-app/src/idle_tests.rs`: green where no device stands)
 
 #### Scenario: A person opens the heavy showcase
@@ -40,31 +40,40 @@ was presented incomplete, `show_incomplete: !shown_any`, because the scrim was d
 ## ADDED Requirements
 
 ### Requirement: The preview's place says in words when no picture can come
-When no picture can come to the preview — the graphics device is lost, or there is none and none is on its
+When no picture can come to the preview — the video device is lost, or there is none and none is on its
 way — the place SHALL NOT keep the picture shown before: the picture is not drawn, and its texture, its glow,
 the display's registration of it and the bytes of the last frame are forgotten. The place SHALL say why in
 words, where Loading is written and in its style, in one line inside the project's canvas (cut with an
-ellipsis when wider, never wrapped): after a loss "Graphics device lost — the picture is off until a
-restart" (`preview.device_lost`); with no device "No graphics device — the picture and the render are off"
+ellipsis when wider, never wrapped): after a loss "Video device lost — the picture is off until a restart"
+(`preview.device_lost`); with no device "No video device — the picture and the render are off"
 (`preview.no_device`), in the five catalogues. The detached preview is the same place and says the same
-words. The words SHALL NOT stand while a device is on its way — Loading is the truth then — and when an
-executor stands again they SHALL go and the frame SHALL be asked anew. The words SHALL ask for no frame: no
-clock, no retry, no wake. Nothing of this touches the export, the compose thread or the notice, which is
-said once as before.
+words. The words SHALL be the last choice of the place's one text of the centre: a Play's wait for its sound
+device is said first, and the words stand again when the wait ends. The words SHALL NOT stand while a video
+device is on its way — Loading is the truth then — and when an executor stands again they SHALL go and the
+frame SHALL be asked anew. The words SHALL ask for no frame: no clock, no retry, no wake. Nothing of this
+touches the export, the compose thread or the notice, which is said once as before.
 Why: the owner's C29 (kkt-26.12.20 M4: "c29: написать") — found-defects 1188 left the last frame on screen
-after a loss, and an empty place that says why is the honest one.
+after a loss, and an empty place that says why is the honest one. The words with no device at all are an
+extension of his letter, by his rules 33 and 34 (a text says what the person cannot see; what stands still
+says why).
 
 #### Scenario: A device lost in the middle of a session
 - **WHEN** the executor that stood is lost (a compose answers DeviceLost) and a picture was shown before
-- **THEN** the picture shown before is not drawn and its handles are forgotten; the place says "Graphics device lost — the picture is off until a restart" where Loading is written; no Loading and no scrim stand; nothing is asked; the notice is said once and the Performance line says "FX: GPU lost: …"
-- **PATH** a project plays → the device is lost: the picture goes, the preview's place says that the graphics device is lost, one notice says the picture is off until a restart → an edit: the same words, nothing loads
+- **THEN** the picture shown before is not drawn and its handles are forgotten; the place says "Video device lost — the picture is off until a restart" where Loading is written; no Loading and no scrim stand; nothing is asked; the notice is said once and the Performance line says "FX: GPU lost: …"
+- **PATH** a project plays → the device is lost: the picture goes, the preview's place says that the video device is lost, one notice says the picture is off until a restart → an edit: the same words, nothing loads
 - **TEST** t4648 (`src/apps/kt-app/src/layout_tests.rs`), t185 and t3819 (`src/apps/kt-app/src/layout_tests.rs`: the notice once)
 
 #### Scenario: No video device at all
 - **WHEN** no executor stands and none is on its way
-- **THEN** the place says "No graphics device — the picture and the render are off" where Loading is written, with no picture, no scrim and no ask
-- **PATH** a machine with no video device: the program starts → the preview's place says that there is no graphics device → an edit → the same words, the program rests
+- **THEN** the place says "No video device — the picture and the render are off" where Loading is written, with no picture, no scrim and no ask
+- **PATH** a machine with no video device: the program starts → the preview's place says that there is no video device → an edit → the same words, the program rests
 - **TEST** t4649 (`src/apps/kt-app/src/idle_tests.rs`; its scene removes the executor itself, so it is red on the old code on any machine)
+
+#### Scenario: No device, and a Play waiting for the sound device
+- **WHEN** no video device stands and a Play waits for its sound device past its two seconds
+- **THEN** one text stands in the centre: the sound device's wait; the words of the missing device do not stand on it, and when the wait ends they stand again
+- **PATH** the place says there is no video device → Play while the sound device is slow to open: "Waiting for the sound device…" there, one text → the device opened: the words are back
+- **TEST** t4649 (`src/apps/kt-app/src/idle_tests.rs`, its second scene)
 
 #### Scenario: A device on its way
 - **WHEN** the device is on its way (`gpu_building`: the engine is being built)
@@ -87,5 +96,5 @@ after a loss, and an empty place that says why is the honest one.
 #### Scenario: The words at any size, in every language
 - **WHEN** the words stand in each of the five languages, at the default size of the window, at its smallest (640 px), and with a portrait project
 - **THEN** they are written in one line inside the project's canvas, centred; whole when they fit, cut with an ellipsis when the whole text is wider than the canvas
-- **PATH** the words stand → the window is made as small as it goes: the words are inside the preview's frame, cut with an ellipsis if long → the window is wider: whole
-- **TEST** t4652 (`src/apps/kt-app/src/layout_tests.rs`)
+- **PATH** the words stand → the window is made as small as it goes: the words are inside the preview's frame, cut with an ellipsis if long → a double click on the preview: its own window says the same
+- **TEST** t4652 (`src/apps/kt-app/src/layout_tests.rs`), live `no_device_words.py` (`src/scripts/live/no_device_words.py`, via `src/scripts/live-check.sh`)

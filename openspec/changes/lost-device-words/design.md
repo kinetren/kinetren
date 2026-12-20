@@ -1,8 +1,11 @@
 # Design: lost-device-words
 
-> fx-graph, 2026-12-20. Propose phase: every line number below was read in the tree at orch `d5eb26c1`; nothing
-> was built or run. The eight states of the brief are D3 — each is a scenario of the delta, and each has a test or
-> the reason it has none.
+> fx-graph, 2026-12-20. Propose phase: every line number below was read in the tree at orch `d5eb26c1`. The eight
+> states of the brief are D3 — each is a scenario of the delta, and each has a test or the reason it has none.
+> Apply phase (the same day): built and run; the design review's advisories A1–A9
+> (`docs/reviews/lost-device-words-design.md`) are taken here — A1 in D2 and D3 (state 7), A3 in D6 and D8, A4 in
+> D2, A5 in D3 (state 6), A7 in D2 (one noun), A9 in D1. The line numbers are those of the tree at orch `d5eb26c1`;
+> the apply phase moved some of them in `app.rs`. The numbers of the runs are in tasks.md.
 
 ## Context
 
@@ -50,8 +53,10 @@ self.texture = None;
 self.glow_texture = None;
 self.preview_display = None; // its Drop frees the display's two registrations
 self.preview_on_display = false;
-let old = std::mem::take(&mut self.preview_buf);
-self.player.give_back_preview_buffer(old);
+if !self.preview_buf.is_empty() {
+    let old = std::mem::take(&mut self.preview_buf);
+    self.player.give_back_preview_buffer(old);
+}
 self.preview_key = None;
 ```
 
@@ -63,6 +68,12 @@ self.preview_key = None;
 - **Why `preview_key = None`.** The key said "a complete picture of tick t is shown"; with no picture it is false.
   When an executor stands again the epoch is part of the key (`preview_device`, `app.rs:8610`, `:8617`), so the
   frame is asked anew either way (state 4).
+- **Once.** The lines run on every frame of the branch: the handles are `None` after the first, the display's
+  `Drop` runs once, and the bytes go back when they are there — an empty `Vec` each frame would replace the
+  composer's one spare (`src/libs/kt-engine/src/compose_queue.rs:126–128`; the review's A9).
+- **The mode is not switched off.** `geom_ctl` keeps its value and the place's menu offers it; the edit stays in
+  the inspector and in the timeline; the canvas zooms and pans. What is not drawn without a picture is drawn again
+  with the first picture of a device that stands.
 - **Why this branch and not the place of the notice** (`app.rs:2142`): the notice is read once a frame in `ui()`,
   before the panels; the picture is kept by `draw_preview`. The frame that finds `!compose` is the first that
   neither asks nor waits — it is the frame that forgets.
@@ -84,8 +95,8 @@ Two new keys in a new section `[preview]` of the five catalogues, beside `[previ
 
 | key | en | ru | es | zh-Hans | ar |
 |---|---|---|---|---|---|
-| `preview.device_lost` | Graphics device lost — the picture is off until a restart | Видеоустройство потеряно — картинки не будет до перезапуска | Se perdió el dispositivo gráfico — no habrá imagen hasta reiniciar | 图形设备已丢失 — 重启前没有画面 | فُقد جهاز الرسوميات — لن تكون هناك صورة حتى إعادة التشغيل |
-| `preview.no_device` | No graphics device — the picture and the render are off | Нет видеоустройства — картинки и рендера не будет | Sin dispositivo gráfico — no hay imagen ni render | 没有图形设备 — 没有画面，也无法渲染 | لا يوجد جهاز رسوميات — لا صورة ولا تصيير |
+| `preview.device_lost` | Video device lost — the picture is off until a restart | Видеоустройство потеряно — картинки не будет до перезапуска | Se perdió el dispositivo de vídeo — no habrá imagen hasta reiniciar | 视频设备已丢失 — 重启前没有画面 | فُقد جهاز الفيديو — لن تكون هناك صورة حتى إعادة التشغيل |
+| `preview.no_device` | No video device — the picture and the render are off | Нет видеоустройства — картинки и рендера не будет | Sin dispositivo de vídeo — no hay imagen ni render | 没有视频设备 — 没有画面，也无法渲染 | لا يوجد جهاز فيديو — لا صورة ولا تصيير |
 
 - **Which one.** `Poisoned` — the first; `Missing` — the second. Two states, two truths: one says the device
   worked and is gone, with what to do (a restart); the other says there is none. The driver's reason stays where it
@@ -96,8 +107,20 @@ Two new keys in a new section `[preview]` of the five catalogues, beside `[previ
   error's text. In a one-line place it is the first thing an elision loses, and the bell has said it. The
   `perf.video_fx_*` texts are the Performance panel's rows ("FX: …"), written for a table's column; `perf.loading`
   names a wait. No sentence of the catalogue says "the device is gone, nothing comes" without an argument.
-- **Why "graphics device".** The guide's own noun (`docs/guide/whats-new.md`: "without a graphics device"). The
-  second halves are the bell's own: "the picture is off until a restart", "the picture and the render are off".
+- **One noun on the screen (the review's A7).** "Video device" — the catalogue's own: the bell's
+  (`msg.video_device_missing`, "No video device, …") and the place's, so a machine with no device is not called
+  "video device" in the bell and "graphics device" in the place. The guide keeps its own noun for the graphics
+  hardware in its older lines ("graphics device", the Datamosh lines); its line of this change names the screen's
+  words. The second halves are the bell's own: "the picture is off until a restart", "the picture and the render
+  are off".
+- **The last choice of the centre's one chain (the review's A1).** The sound device's wait is painted at the same
+  centre on a Play while the device opens, whatever the video state (`app.rs:9047–9071`, `:3885–3887`). The words
+  are the last else of that block: the wait first, the words otherwise — Loading never stands under `!compose`.
+  With no device and a slow sound device one text stands, not two on one another (t4649's second scene).
+- **Beyond the letter of C29 (the review's A4).** The owner's question and his answer were of a loss. The words
+  with no device at all are an extension: they follow from his rules 33 and 34 and from the brief's state 2, which
+  asked for one decision with its reason (D3). It is named as a second thing he will see, in his check line of
+  C29 (the orchestrator's line, `docs/owner-checks.md`).
 - **The cause first.** An elided line keeps its head; the first words say what happened, the tail what it means.
 - **The forms** (`src/apps/kt-app/build.rs:142–171`): no placeholder; under 160 characters; no ASCII comma,
   semicolon or question mark in Arabic. English is the source; the build makes `k::preview::DEVICE_LOST` and
@@ -116,7 +139,8 @@ t3819 count it — not changed). No Loading, no scrim, nothing asked (t4615 — 
 **2. No video device at all (`Missing`).** Decision: the place says the no-device words there too. Why: what
 stands still says why (checklist 34) and a text says what the person cannot see (33) — the bell said it once at
 the start and goes by itself, the Performance line is in another window; before this change the place was an empty
-rectangle with no word. The same branch, D1 with nothing to forget, the second key.
+rectangle with no word. The same branch, D1 with nothing to forget, the second key. An extension of the
+owner's letter, which was of a loss (D2, the review's A4).
 *Test:* t4649 (on any machine: the scene removes the executor itself). *Scenario:* "No video device at all".
 
 **3. A device on its way (`gpu_building` is set).** `compose` is true (`app.rs:8633`): the frames are asked, and
@@ -142,12 +166,15 @@ is drawn anyway. What woke nothing before wakes nothing now (t4615; the six idle
 *Test:* t4651, the clocks of t4615 read again with the words on screen. *Scenario:* "Rest after the words".
 
 **6. The texture.** D1: not drawn, and the handle forgotten — both, for the reasons written there. At the moment
-of loss the person sees no Loading and no scrim: 1188's lines are not touched.
+of loss the person sees no Loading and no scrim: 1188's lines are not touched. *Scenario:* "A device lost in the
+middle of a session", its second clause; *Test:* t4648 — the handles are `None`.
 
 **7. The place itself.**
 - *Where:* where Loading is written — `shown`, the project's canvas inside the place (`app.rs:8986`), centred.
   The owner's rule for this place's texts (Context). In a portrait project the canvas is a narrow column in a wide
-  place: the words take the canvas's width, not the panel's, as Loading does.
+  place: the words take the canvas's width, not the panel's, as Loading does. The last choice of the centre's one
+  chain (D2): while a Play waits for its sound device, that text stands and the words do not. A fresh project's
+  canvas is not on screen in its first frames: nothing is written there.
 - *How:* Loading's style without its scrim — `FontId::proportional(16.0)`, grey 230, on the place's background
   (`rgb(10, 10, 12)`, grey 38 at a zoom). One line, never wrapped: the catalogue's rule is that a reordered
   Arabic line cannot be wrapped again. Measured (`layout_no_wrap`) against `shown.width() - 48`; when wider, cut
@@ -160,8 +187,8 @@ of loss the person sees no Loading and no scrim: 1188's lines are not touched.
   screenshots the second window.
 - *Nothing else new is drawn in the place.* Background, click area, menu, hint, the viewer's corner: as they are.
   What is drawn only with a picture is not drawn (D1).
-- *For a live scenario:* `field_probe::note("preview.device_lost", shown)` and `note("preview.no_device", shown)`
-  — the form `"preview.loading"` takes (`:9050`).
+- *For a live scenario:* `field_probe::note("preview.device_lost", …)` and `note("preview.no_device", …)` with the
+  rect of the text itself — a scenario judges the words against the canvas (`preview.picture`) by it.
 *Test:* t4652 — five languages, the default size whole and centred, the smallest window and a portrait project
 inside the canvas, elided only when the whole text is wider than it. *Scenario:* "The words at any size, in every
 language".
@@ -181,7 +208,7 @@ theirs changes and none can show the dead picture.
 | test | file | scene | on the old code |
 |---|---|---|---|
 | t4648 | `layout_tests.rs` | a picture is shown (`harness_geom_ctl`; skips where no device stands) → the executor is exchanged for one answering `DeviceLost`, the key dropped → the words in the canvas's centre, no image shape in the place, no scrim, both doors `None`, `preview_display` `None`, `preview_buf` empty, `preview_key` `None`, the notice once | red: the picture stays, no words |
-| t4649 | `idle_tests.rs` | `set_video_gpu(None)` → `preview.no_device` in the place, nothing asked, no scrim | red: no words |
+| t4649 | `idle_tests.rs` | `set_video_gpu(None)` → `preview.no_device` in the place, nothing asked, no scrim. Then a Play waiting for its sound device (the review's A1): the wait is said, the words do not stand on it; when the wait ends they are back | red: no words |
 | t4650 | `idle_tests.rs` | the words of t4649 → an executor stands (`offline_engine()`, or return) → at the next frame no words, a frame asked; then the picture and still no words | red by its first half: the words with no device |
 | t4651 | `idle_tests.rs` | with the words standing, in both states: `next_repaint` past an hour with no edit (after a loss: once the notice's line is gone); after an edit the autosave's clock — t4615's clocks | red by its first half: the words |
 | t4652 | `layout_tests.rs` | `Lang::ALL`: the default size — whole, inside the canvas, centred; 640 × 640 and a portrait project — inside the canvas, `elided` only when the whole text is wider than the canvas less 48 px | red: no words |
@@ -200,8 +227,11 @@ theirs changes and none can show the dead picture.
 (`player.rs:2203`), and kt-gpu's device-lost callback only writes a line to the journal
 (`src/libs/kt-gpu/src/errors.rs:73–78`, read at `app.rs:13596`). So when the device dies while the program rests,
 the picture stays until the person's next input — a click, an edit, a play — asks a frame; from that frame D1
-holds. The cure is a hook from kt-gpu's callback to the player and one wake; it is not this change. A row in
-`docs/found-defects.md` (from 1207) in the apply phase, after a look for a row that already says it.
+holds. The cure is not this change. **Its shape (the review's A3):** kt-gpu's device-lost callback calls a hook; the
+hook wakes the UI and makes the next frame ask once — a wake alone brings nothing: at rest the key is unchanged
+and nothing is composed, so the frame must be asked. **Said where the owner reads:** row 1188 — fixed for a loss
+a compose meets; at rest row 1207; the What's new line says it; his check line of C29 (the orchestrator's). Row
+1207 of `docs/found-defects.md` is taken in the apply phase (no row said it: the last was 1205, 1206 stays free).
 
 ## D7. The live scenario and its debug env
 
@@ -218,16 +248,20 @@ holds. The cure is a hook from kt-gpu's callback to the player and one wake; it 
 - **The lost state is not shown live, by decision.** It would need a seam in the player's or the engine's path — a
   wrapper that answers `DeviceLost` after some frames — which is product code for one screenshot of a look that
   differs from the other state by two words. The state is held by t4648, and the notices by t185 and t3819.
-- **The guard `live-coverage.py --check`:** two new probe names are two places no scenario touched — the new
-  scenario aims at them, so the declared limit does not move.
+- **The guard `live-coverage.py --check` (the review's A2).** The live coverage stood at its declared limit, 80
+  of 80. Two new probe names are two places: the scenario aims at `preview.no_device` and takes a negative aim at
+  `preview.device_lost` — absent in the state it shows — and the guard counts both (`src/scripts/live-coverage.py:63–72`);
+  the limit does not move.
 
 ## D8. Documents (the apply phase)
 
-- `docs/found-defects.md`: row 1188 — "LEFT as found" → fixed, in the sha of the built change; the row of D6.
+- `docs/found-defects.md`: row 1188 — fixed for a loss a compose meets; at rest the picture stays until the next
+  ask: row 1207 (the review's A3); row 1207 — the row of D6.
 - `docs/guide/whats-new.md`, the month's section, a person's words, no change name and no test number:
-  "**The preview says when its graphics device is gone.** If the graphics device is lost while you work, the last
-  picture no longer stays on screen as if the play were paused: the preview's place says that the device is lost
-  and the picture is off until a restart. On a computer with no graphics device the place says so from the start."
+  "**The preview says when its video device is gone.** … On a computer with no video device the place says so from
+  the first start. A video device lost while the program rests is said at your first click, edit or play — until
+  then the last picture stays." And the line above it, of found-defects 1188, ends "the place says why" (the
+  review's A6: it ended "the place stays as it is", and under it the section said two things).
 - `openspec/specs/ui-timeline/design.md`: a section — the why, D1, the two states, the words.
 - `openspec/specs/video-plan/design.md`, "Nothing is asked where nothing can compose": the bullet "What stays as
   found" (`:950`) says the picture stays — corrected by hand to point at this change; the bullet "Three states of
@@ -235,10 +269,11 @@ holds. The cure is a hook from kt-gpu's callback to the player and one wake; it 
 - kt-app `CLAUDE.md`: the line of `KT_VIDEO_DEVICE=none`.
 - The report of the apply phase walks the UI checklist, items 1–43, by number.
 
-## What is not verified here
+## What is not verified
 
-- Nothing was built: the words' widths, the elision in Arabic, the smallest window's canvas and the portrait
-  project's are measured by t4652 in the apply phase; if a sentence does not fit where the design says it should
-  be whole, the sentence is shortened on the side of the translation, never the place widened (t128's rule).
-- Whether the harness can draw the detached viewport: no test does today; if it can, t4652 gains that step.
-- Under wine: no code under `cfg(windows)` is touched and the six idle tests of 1188 are not changed.
+- The loss seen in a window: no live scenario shows it (D7) — t4648 holds it in the harness alone.
+- Whether the harness can draw the detached viewport: no test does; the live scenario detaches the preview, and its
+  fourth screenshot is the second window with the same words.
+- Under wine and on a card: the five tests and the whole crate ran on this host's lavapipe alone; no code under
+  `cfg(windows)` is touched and the six idle tests of 1188 are not changed.
+- A device lost at rest: row 1207, open.

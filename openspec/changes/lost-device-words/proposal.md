@@ -1,8 +1,9 @@
 # Proposal: lost-device-words
 
 > fx-graph, 2026-12-20. The owner's decision on C29 (kkt-26.12.20 M4, 03:50: "c29: написать"): the preview's
-> place says in words when no picture can come — the graphics device is lost, or there is none — and the picture
-> shown before a loss does not stay. Found-defects 1188's open half. Propose phase: nothing was built or run.
+> place says in words when no picture can come — the video device is lost, or there is none — and the picture
+> shown before a loss does not stay. Found-defects 1188's open half. Reviewed as a design
+> (`docs/reviews/lost-device-words-design.md`): merge-ok, builds allowed; the apply phase took its nine advisories.
 
 ## Why
 
@@ -37,22 +38,25 @@ How it is today, by reading the tree at orch `d5eb26c1`:
   so both doors of the picture (`preview_texture_id`, `preview_glow_id`) answer none by themselves and need no
   change: the docked place, the detached window, the glow under the panels, the geometry dump.
 - The place says why — where Loading is written and in its style, one line, elided when wider than the frame's
-  place: after a loss "Graphics device lost — the picture is off until a restart"; with no device "No graphics
-  device — the picture and the render are off". Two new keys in a new section `[preview]` of the five catalogues:
-  `preview.device_lost`, `preview.no_device`.
+  place: after a loss "Video device lost — the picture is off until a restart"; with no device "No video device —
+  the picture and the render are off". Two new keys in a new section `[preview]` of the five catalogues:
+  `preview.device_lost`, `preview.no_device` — the catalogue's own noun, the bell's. With no device at all the
+  words are an extension of the owner's letter, which was of a loss: they follow from his rules 33 and 34
+  (design.md, D2).
 - As today, and not moved: a device on its way is Loading (found-defects 990); while no picture can come nothing is
   asked and nothing wakes the program; the notice is said once; the export, the compose thread and kt-engine are
   not touched.
 - Tests, red on the old code first: t4648 (a device lost in the middle of a session: the words, not the picture,
-  the handles forgotten), t4649 (no device at all: the words), t4650 (a device that stands again: the words go, the
-  frame is asked anew), t4651 (rest after the words: no clock), t4652 (the words at any size, in five languages).
+  the handles forgotten), t4649 (no device at all: the words; and a Play waiting for its sound device is said
+  first — the centre's one chain), t4650 (a device that stands again: the words go, the frame is asked anew),
+  t4651 (rest after the words: no clock), t4652 (the words at any size, in five languages).
   The state "a device on its way" has no test of its own; the reason is in design.md (D3, state 3). t4615, t185,
   t3819, t2533 and the six idle tests of 1188 are not changed.
 - One live scenario, `scripts/live/no_device_words.py`, on one debug env, `KT_VIDEO_DEVICE=none`: it starts the
   program the way a machine with no video device shows it. The place's words cannot be seen live otherwise — the
   UI and the preview share the display's device (design.md, D7).
-- Documents: found-defects 1188 (its open half: fixed in the apply phase's sha); a row for what the design found
-  and does not cure — a device lost at rest is noticed at the next ask (rows from 1207); a line of What's new; a
+- Documents: found-defects 1188 (fixed for a loss a compose meets); row 1207 for what the design found and does
+  not cure — a device lost at rest is noticed at the next ask; a line of What's new; a
   section in `openspec/specs/ui-timeline/design.md`; the old fact in `openspec/specs/video-plan/design.md` ("What
   stays as found") corrected by hand; the UI checklist, items 1–43, walked in the apply report.
 
