@@ -32,6 +32,11 @@ Why: the owner, kkt-26.12.05 H23 — "нормальный magic wand котор
 - **THEN** the pass lays the backward span (frames 0–30), reads the forward one to the cut (frames 30–39) and asks it no more while the build stands — 41 frames read, not one more in 400 ms; the row says the wand is not laid and no frame lost, and the seed at frame 50 says its path is not known while frame 10 has its path; the new build asks the cut span once more (51 frames read in all)
 - **TEST** t4807 (`src/libs/kt-engine/tests/wand_follow.rs`)
 
+#### Scenario: The count that says done comes last
+- **WHEN** the pass has laid every span of a wand whose path was missing, and a reader waits for the pass's count to read done
+- **THEN** at that moment every path is in the store and the wand's row says laid — never the count first and the row a moment after
+- **TEST** t4628 (`src/libs/kt-engine/tests/wand_follow.rs`; found-defects 1254: 6 of 900 runs red before the fix, 0 of 2400 after)
+
 #### Scenario: Loss is said, at its time
 - **WHEN** the disc crosses the picture's right edge, from frame 39 (its edge reaches the picture's) to frame 41 (gone)
 - **THEN** the seed is lost at a frame of 39–42 and holds its last position after it; the pass's row state names the earliest frame where a span of the wand is lost (walked from its key), the mask row says "Lost at" with that frame's time in the error style, its hint says what to do (a key where the light changed, or a wider tolerance), and a click on that time moves the playhead there

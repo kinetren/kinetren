@@ -581,7 +581,9 @@ opening. This is not a regression — the key is a function of the model, not of
   and the reader (`own_tick`) take each key's frame as the frame the plan shows at the ruler's tick, by `clip_timeline_at`
   and `frame_tick`/`clip_frame_keys`; no host changes where it keys. **A span ends one of three ways** (`Laid`): a frame the
   source does not give marks the span's key for the build (`gave_up`), and the pass parks instead of asking again
-  (found-defects 1252); a new build clears the set. Two events of one file hold one span of each per key: the look keeps the
+  (found-defects 1252); a new build clears the set. **The count that says done comes last**: a span's last frame is counted after its
+  path is in the store, and the count that completes a laying is said after a fresh look published the rows' states (found-defects
+  1254) — a test that waits for `progress()` may read the store and `mask_state` at once. Two events of one file hold one span of each per key: the look keeps the
   longer. The executor is a giver (`Config::executor`, kt-gpu's `wand_engine`), asked by a look that has a composition's span
   to lay and by nothing else. t4627 (composes: needs a device), t4628, t4635, t4636, t4629, t4807, t4808 (`wand_paths.rs`).
 
