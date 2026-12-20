@@ -164,3 +164,69 @@ for the six executors that answer `DeviceLost` — is left unticked there, to be
 where the next reader looks, and `docs/found-defects.md` is the one list of what was seen and not fixed. **Fix:** a clause in row 1207, whose change adds
 its loss scene to those files — or a row from 1208: "six copies of the test's executor answering `DeviceLost`; one `pub(crate)` at the next touch (the
 archived task 7.3)".
+
+## Re-check: the cure of the two reds under wine (found-defects 1209) — read by the orchestrator's trial commit a824547fb1e9bd8e3d55511595e0a8ca88486b2d ("not to be merged"), from orch `2d65d36f` — 2026-12-20 17:55
+
+**The content is merge-ok: three files, +19/−6.** The author's commit takes this verdict when its diff against `a824547f` under `src/` is empty — at
+17:42 the author's working tree is — and row 1209 carries what the end of this section lists. Lines below are the trial commit's.
+
+**What was red, and its class.** Stage 29's first finish run (orch `2d65d36f`, 12:33–14:31, `/tmp/kt-handover/finish-s29-run1.log`): the workshop, live
+and the FFmpeg 9 job green; Windows under wine red by two tests of this change — t4649 (`idle_tests.rs:2400`, 0.6 s) and t4652 (`layout_tests.rs:37`,
+600 s to the deadline). The class is the tests' MEASURE on a machine where no picture ever stood. `KtApp::preview_img_rect` has one write, inside the
+block that draws a picture (`src/apps/kt-app/src/app.rs:8991`), and is `Rect::NOTHING` from the constructors (`:1302`, `:1723`); no `cfg` stands in
+`app.rs:8600-9120`. The canvas is laid out every frame (`img_rect`, `:8883`) and the words stand at the centre of `img_rect ∩ rect` (`:9010`) — the
+red run itself shows them painted, `[[613.5 245.0] - [988.5 263.0]]`, one row. t4649's `shown` read the field (with a device: the stale rect of a
+picture from `rest_harness()`'s first frames stood in for the canvas); t4652's ground `canvas_on` waited for the field before it removed the executor,
+and had no door. The wine container and a Linux host with the Vulkan hidden are one machine here: fx-graph's `ldww-red-nodev.log` — the old tests
+on the old product, Linux, no device — has the same two reds with the same words and numbers (t4649 0.08 s, t4652 600.0 s). Before that run the two
+tests had never run without a device on Linux: the change's own no-device log (`ldw-adv-nodevice.log`) held t4615 and t4650 alone. No product code
+reads the field — the one reader outside the test files is `src/apps/kt-app/src/maskctl.rs:764`, under `#[cfg(test)]` — so a person without a video
+device sees the words: by the code and by the harness, not by a run in a real window.
+
+**The cure, by place.**
+- **`canvas_shown`** (`src/apps/kt-app/src/layout_tests.rs:31-38`): `field_probe::rect_of("preview.picture")`, cut by `preview_rect`. The product
+  notes `preview.picture` at `app.rs:8885` on every frame in which the preview's place is drawn — before any condition on the picture — and the note
+  reaches a test's map before the dump's switch (`src/apps/kt-app/src/widgets.rs:1250-1259`: the `cfg(test)` insert stands above `if !on()`), so it
+  is there without `KT_GEOM_DUMP` and without a device. It is what the live scenario of these words already measures by
+  (`src/scripts/live/no_device_words.py:32`, `:64`). With a picture the note and the field are one number: `:8883` feeds both `:8885` and `:8991`.
+- **The three tests** — t4649 (`idle_tests.rs:2392-2394`), t4648 (`layout_tests.rs:21684`), t4652 (`:21762`, `:21767`): the same assertions, measured
+  by the canvas the words are placed in. None weakens: the words inside the canvas, one row, within 4 px of its centre; cut exactly when wider than
+  the canvas less its margin; t4648's "no image painted", the notice once, the words after an edit — unchanged.
+- **The reset** (`app.rs:8798-8800`): under `!compose`, after `preview_key = None`, `preview_img_rect = Rect::NOTHING`. A person's program does not
+  change: nothing outside `cfg(test)` reads the field — not the detached window, not the glow (its rect is the local `img_rect`, inside `if let
+  Some(tex_id) = self.preview_texture_id()`, `:8890-8903`, and under `!compose` there is no texture), not the geometry dump (its notes are the local
+  rects; `preview.frame` is noted only with a picture, `:8993`). So `NOTHING` can make nothing worse there: the field stops answering where a picture
+  that is gone stood.
+
+**The runs, read.** Red: the finish run's log (wine) and `ldww-red-nodev.log` (Linux, no device). The reset shown to act: `ldww-red-oldtests-newproduct.log`
+— the three tests with their OLD measure against the reset, with a device: all three red at the field. Green, the author's: `ldww-green-dev.log` 5 of
+5; `ldww-green-nodev.log` 5 of 5; `ldww-nodev-require.log` — under `KT_REQUIRE_GPU=1` without a device t4649, t4651 and t4652 pass (they need none)
+and t4615's third scene, t4650's halves and t4648 fail with the flag's words; `ldww-ktapp-whole.log` — the whole of kt-app on Linux with a device:
+967 run, 967 passed, 3 skipped (970 by count). The orchestrator's wine stand on `a824547f` (17:34–17:37, `--no-capture`, t4648–t4652): 5 of 5 —
+t4649 3.5 s, t4652 0.66 s; t4648 and t4650 by the halves that do not run there, each with its printed reason.
+
+**For the stage's merge — the jobs, not the whole run.** What differs between the first run's tree and the final tree reaches kt-app alone: one product
+line no product code reads, and two test files. No crate depends on kt-app (no `Cargo.toml` names it but its own and the workspace's list), and the
+FFmpeg 9 job runs `-p kt-ffmpeg -p kt-media -p kt-engine -p kt-cli` (`src/scripts/ffmpeg-test.sh:56`). Enough for the master merge, then: the Windows
+job wholly on the final tree; kt-app wholly on Linux on it (with a device — made: 967 of 967 on this content — and the five without); the live scenario
+`no_device_words` on it; the guards of `finish.sh` on it (documents change, and only its guards make a run red); the stage's version by `git describe`
+of the final tree. What then stands by reading and not by a run — the other live scenarios and the other crates' tests, whose sources are those of the
+first run — the stage's report says so. A whole `finish.sh` on the final tree is the letter of `docs/orchestrator.md:35-42` ("on the merged tree when the
+stage's last change is merged"); it wants room first: the first run's test build took 37 GB in 25 minutes, and the disk stands at 76 GB with the floor
+at 60.
+
+**Advisories.**
+- **A6. The reset is held by no test in the final tree.** All three readers of the field in the no-picture state now measure by the note: take the line
+  out and every test stays green. **Fix, one line in t4648 beside its neighbours** (`layout_tests.rs:21679-21681`): `assert!(app.preview_img_rect ==
+  egui::Rect::NOTHING, "the rect of the picture is kept after the loss")` — red without the line (the lost picture's rect stands), green with. Or, if
+  the line is left as it is, a sentence in row 1209 that it is tested by nothing.
+- **A7. "THIS frame"** (`layout_tests.rs:31`): the note is the last one taken (`widgets.rs:1274`, "last noted"), kept across frames and cleared by
+  nothing but a test's `clear_seen` — true while the preview's place is drawn every frame, as in these three tests. **Fix:** "as the product laid it out
+  in the last frame the place was drawn".
+- An observation, no fix asked: t4652's ground no longer waits for a picture, so on a machine with a device its scene may be "no picture ever" too; the
+  passage from a picture to the words is t4648's (`:21651`, "a picture came") and t4649's with a device.
+
+**What row 1209 is to say, for the author's sha:** the class (the tests' measure; the field is the picture's rect, written only with a picture; the wine
+container and a Linux host without a device are one machine); the two reds of the first run with the log's words; the cure in its three places; the runs
+above; what stays unverified under wine after it — t4648 (a picture before the loss), t4650's halves, t4615's third scene, a loss in a real window, a
+card.
