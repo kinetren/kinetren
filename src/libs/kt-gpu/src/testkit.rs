@@ -1,6 +1,7 @@
 //! What the tests of other crates compose through (compute-kernels-render, D5): one engine per test
 //! process, opened at the first guard. A test starts with `if no_gpu(install) { return; }`: without a
-//! device it skips with a printout (`KT_REQUIRE_GPU=1` makes that a failure).
+//! device it skips with a printout (`KT_REQUIRE_GPU=1` makes that a failure). An export takes engines
+//! of its own (`backends`), the product's export engine.
 
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, OnceLock};
@@ -45,16 +46,23 @@ pub fn engine() -> Arc<GpuFxEngine> {
     ENGINE.get().and_then(Clone::clone).expect("a test that composes starts with `no_gpu`")
 }
 
-/// An export's backends: an engine of its own, as in the product. Parallel tests would fill one
-/// engine's readback ring.
-pub fn backends() -> ExportBackends {
-    let own = crate::test_engine().expect("a test that exports starts with `no_gpu`");
-    ExportBackends { video_gpu: Some(own as Arc<dyn VideoGpuExec>), ..Default::default() }
+/// The engine a test's export composes on: the product's own door (`export_engine`) — no shadow device, the export's
+/// role and frame state (found-defects 1199). A test that exports starts with `no_gpu`: without an adapter it skips
+/// there; an adapter that is there and an engine that does not build is a failure.
+fn export_engine() -> Arc<GpuFxEngine> {
+    crate::export_engine().unwrap_or_else(|err| panic!("a test that exports starts with `no_gpu`: the export's engine did not open: {err}"))
 }
 
-/// `backends` with a device per frame worker, the path of a software adapter.
+/// An export's backends: an engine of its own, as the product's export opens it. Parallel tests would fill one
+/// engine's readback ring.
+pub fn backends() -> ExportBackends {
+    ExportBackends { video_gpu: Some(export_engine() as Arc<dyn VideoGpuExec>), ..Default::default() }
+}
+
+/// `backends` with a device per frame worker, the path of a software adapter. The count is the test's: in the
+/// program `export_engines` takes it from the cores and the memory.
 pub fn backends_many(n: usize) -> ExportBackends {
-    let more = (1..n).map(|_| crate::test_engine().expect("a test that exports starts with `no_gpu`") as Arc<dyn VideoGpuExec>);
+    let more = (1..n).map(|_| export_engine() as Arc<dyn VideoGpuExec>);
     ExportBackends { video_gpu_more: more.collect(), ..backends() }
 }
 
@@ -114,7 +122,7 @@ pub fn render_range(
     render_raw_video_range_with(project, sources, quality, range, &backends(), cancel, progress, emit)
 }
 
-/// The MP4 export on the test engine, reporting progress alone.
+/// The MP4 export on the testkit's export engine, reporting progress alone.
 #[allow(clippy::too_many_arguments)]
 pub fn export_with(
     project: &Project,
