@@ -23066,7 +23066,6 @@ fn t3107_render_loudness_values_stand_against_their_norms() {
 #[test]
 fn t3681_a_reversed_events_warm_material_is_drawn_where_it_is_shown() {
     use kt_model::ClipKind;
-    use kt_time::Tick;
     let (mut h, _g) = harness_three_clips_dt(Some(0.02));
     let c = h.state().model.project().clips.iter().find(|c| c.kind == ClipKind::Video).cloned().expect("a video event");
     h.state_mut().model.apply(kt_model::Command::SetReversed { id: c.id, reversed: true }).unwrap();

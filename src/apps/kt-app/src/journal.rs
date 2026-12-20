@@ -38,10 +38,12 @@ pub const NATIVE_RAW_SEEN: &str = "kt-app-crash.raw.seen";
 /// A report's one-line summary of a native crash: the signal, the thread, the function.
 pub const SUMMARY_MARK: &str = "summary: ";
 
-/// Name of the per-user data directory under `$XDG_DATA_HOME`.
+/// Name of the per-user data directory under `$XDG_DATA_HOME`. Read by `data_dir_in` and the test t830 — Linux's and the tests'.
+#[cfg(any(target_os = "linux", test))]
 pub const DATA_DIR_NAME: &str = "kinetren";
 /// The directory of the program's former name (before 2026-10-21). It is
 /// moved into place once (`data_dir_in`); nothing reads it afterwards.
+#[cfg(any(target_os = "linux", test))]
 pub const FORMER_DATA_DIR_NAME: &str = "kinotrain";
 
 /// The program's data directory (`$XDG_DATA_HOME/kinetren`, `%APPDATA%\kinetren\data`).
@@ -76,6 +78,9 @@ pub fn data_dir() -> PathBuf {
 /// that is then renamed, and the former directory is left as it was. When
 /// both exist the new one wins and nothing is merged: a merge could bring
 /// back deleted presets or stale locks.
+/// Its one caller is Linux's (`data_dir`); the test t830 stands on every system, so the item is Linux's or a test's — never dead
+/// in a build that compiles it for nothing (found-defects 1253).
+#[cfg(any(target_os = "linux", test))]
 pub fn data_dir_in(base: &Path) -> PathBuf {
     let new = base.join(DATA_DIR_NAME);
     let former = base.join(FORMER_DATA_DIR_NAME);
@@ -124,6 +129,7 @@ fn test_data_dir() -> PathBuf {
     .clone()
 }
 
+#[cfg(any(target_os = "linux", test))]
 fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
     for e in std::fs::read_dir(from)? {

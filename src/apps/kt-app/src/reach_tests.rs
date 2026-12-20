@@ -8348,7 +8348,10 @@ fn t3266_next_lesson_waits_for_no_disk() {
     h.step();
     assert!(h.state().dirty_content || h.state().dirty_ui, "the scene has nothing to lose — the test proves nothing");
     let (go, hold) = std::sync::mpsc::channel::<()>();
-    crate::app::save_lane().post(move |_| drop(hold.recv()));
+    // held until the test lets go: the lane runs this and waits (a `drop` of the `Copy` result would say nothing)
+    crate::app::save_lane().post(move |_| {
+        let _ = hold.recv();
+    });
     h.get_by_label(tr(k::lessons::NEXT)).click();
     for _ in 0..3 {
         h.step();
@@ -8455,8 +8458,7 @@ fn t1219_the_camera_window_is_the_pipeline() {
 ///   and the neighbour stay, its linked sound is silent there → Ctrl+Z → as before
 #[test]
 fn t1627_frame_hold_keeps_the_length_and_goes_on_from_the_frame() {
-    use crate::i18n::{Lang, k, tr, set_lang};
-    use egui_kittest::kittest::Queryable;
+    use crate::i18n::{Lang, set_lang};
     use kt_model::*;
     use kt_time::{Tick, TickRange};
     const SEC: i64 = 90_000;

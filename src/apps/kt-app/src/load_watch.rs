@@ -244,6 +244,7 @@ fn thread_ticks() -> std::collections::BTreeMap<String, u64> {
 
 /// A thread's name and its user + system ticks from `/proc/<pid>/task/<tid>/stat`. The name may
 /// hold spaces and brackets, so it is cut at the LAST `)`.
+#[cfg(any(target_os = "linux", test))]
 pub(crate) fn parse_stat(stat: &str) -> Option<(&str, u64)> {
     let name = &stat[stat.find('(')? + 1..stat.rfind(')')?];
     let rest: Vec<&str> = stat[stat.rfind(')')? + 2..].split_whitespace().collect();
@@ -252,6 +253,7 @@ pub(crate) fn parse_stat(stat: &str) -> Option<(&str, u64)> {
 }
 
 /// `llvmpipe-12` → `llvmpipe`, `av:vp9:df3` → `av:vp9`, `media-worker-5` → `media-worker`.
+#[cfg(any(target_os = "linux", test))]
 pub(crate) fn pool_name(name: &str) -> &str {
     let t = name.trim_end_matches(|c: char| c.is_ascii_digit());
     let t = t.strip_suffix(":df").or_else(|| t.strip_suffix(":df-")).unwrap_or(t);

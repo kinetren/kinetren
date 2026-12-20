@@ -197,7 +197,8 @@ impl ReelPreviews {
     }
 
     /// Number of real renders over the service's lifetime (disk hits
-    /// are not counted).
+    /// are not counted). The tests' own: no product code asks (found-defects 1253).
+    #[cfg(test)]
     pub fn renders(&self) -> usize {
         self.renders
     }
@@ -212,6 +213,7 @@ impl ReelPreviews {
         self.failed.len()
     }
 
+    #[cfg(test)]
     pub fn failure(&self, key: &ReelKey) -> Option<&str> {
         self.failed.get(key).map(|s| s.as_str())
     }
@@ -220,6 +222,7 @@ impl ReelPreviews {
         self.running.as_ref().is_some_and(|(_, j)| j.is_running())
     }
 
+    #[cfg(test)]
     pub fn pending(&self) -> usize {
         self.queue.len() + usize::from(self.running.is_some())
     }
@@ -295,13 +298,6 @@ impl ReelPreviews {
         }
     }
 
-    pub fn cancel_all(&mut self) {
-        if let Some((_, j)) = &self.running {
-            j.cancel();
-        }
-        self.queue.clear();
-        self.running = None;
-    }
 
     /// Advance the service: take the ready result, start the next one. `true` means something
     /// changed (a reason to redraw).
