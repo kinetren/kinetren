@@ -844,3 +844,12 @@ for this change: it can only take work away).
 
 **Rejected.** `hint_into` taking `&'static str` (the compiler would refuse every made text): it turns two legitimate
 sites into `hint_when` by force and says nothing useful at the error; a reader names the four sites and the door.
+
+## The FFmpeg window tells what the download does, how fast, and where it went (ffmpeg-download-keep-first, archived 2026-12-20)
+
+Why: found-defects 1047 met the person as the system's words over a download that installed nothing. When the folder of
+the pin's name appears in the download folder while the download runs, the window keeps that folder, shows nothing as
+installed and says in the error style which folder appeared, that it is the one kept and used, and what to do — Rescan,
+or a restart if FFmpeg is loaded; the program does not rescan by itself (the kt-app checklist, items 16 and 34). The
+words and the two questions of the review are the archived change's design (D2–D4); the requirement is in the spec, its
+test t4802.

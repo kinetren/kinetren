@@ -1256,6 +1256,13 @@ Where to look in the code: `track_window.rs` (the ducking section), `pubparam.rs
   start agree with the picture; `write_mask_gesture` puts every seed the gesture did not move back on its keys
   first. A new gesture on a wand goes through it, or every seed is keyed at the frame. The row reads
   `WandFollow::mask_state` and `progress`; it opens no source. t4625.
+  **A composition is a source since wand-follow 2.4 (D9)**: an instance's wand and an event's wand inside a composition
+  follow; kt-app hands the pass its executor through ONE kt-gpu function (`Config { executor: Some(Arc::new(kt_gpu::wand_engine)) }`
+  in `set_persistent_cache`), asked by the pass only when a composition's span is first to be laid — never at a start. The
+  row greys the switch for the two reasons that remain: a file inside the composition cannot be opened
+  (`follow_off_composition`), or this place has no executor (`follow_off_executor`); `follow_off_warp` is gone. A seed's key
+  stays on the animation ruler (`mask_curve_at`): the engine takes the key's frame as the one the plan shows there. t4625's
+  instance case composes (the test hands `wand_engine`).
 
 ## The effect chain is a node editor (fx-graph v1b)
 

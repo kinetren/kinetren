@@ -2105,6 +2105,25 @@ impl VideoGpuExec for GpuFxEngine {
         r
     }
 
+    /// The follow pass's door (wand-follow D9.1): `resolve_plan` and the same `wand_read` the live plan's nest goes
+    /// through — nothing of a frame's memo, timer piece or readback ring: one submission and its wait.
+    fn wand_picture(&self, plan: &FramePlan<'_>, id: u64) -> Result<Option<kt_fx::wand::WandPicture>, GpuExecError> {
+        self.yield_to_display();
+        let _hold = crate::holds::within(self.role(), "wand_picture");
+        let _gate = self.compiled.gl_gate();
+        let _frame = self.compiled.frame();
+        let mut g = self.locked();
+        g.guarded(|g| {
+            let (jobs, complete) = g.resolve_plan(plan)?;
+            if !complete {
+                return Ok(None);
+            }
+            let pic = g.wand_read(&jobs, (plan.out_w, plan.out_h), id)?;
+            WAND_PICTURES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            Ok(Some(pic))
+        })
+    }
+
     fn execute_held(&self, plan: &FramePlan<'_>) -> Result<HeldOut, GpuExecError> {
         let _hold = crate::holds::within(self.role(), "execute_held");
         let _gate = self.compiled.gl_gate();
@@ -4952,6 +4971,15 @@ static WAND_READS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::
 /// How many sub-composites were read back for a wand since the process started.
 pub fn wand_reads() -> u64 {
     WAND_READS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Pictures the follow pass took through its door (`VideoGpuExec::wand_picture`, wand-follow D9.1): counted beside `WAND_READS`, so a test
+/// holds the pass to one readback a frame.
+static WAND_PICTURES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// How many pictures the follow pass composed and read back since the process started.
+pub fn wand_pictures() -> u64 {
+    WAND_PICTURES.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Held stream pictures an engine converted on its device, and read back from another (tests,

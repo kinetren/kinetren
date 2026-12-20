@@ -18,7 +18,7 @@
 - [x] 2.3 the pass: a Background job with its own offline source, at-rest start, cancel and restart on an edit, the
   wait while playing said, the order and coverage, the export's wait and progress (D4); t4623, t4624, t4624b
   (the export: t4624b, the window's phase t4631)
-- [ ] 2.4 S3b (D9; the reviewer's three answers of 2026-12-17, `docs/reviews/wand-follow-s4-3.2-design.md`): a
+- [x] 2.4 S3b (D9; the reviewer's three answers of 2026-12-17, `docs/reviews/wand-follow-s4-3.2-design.md`): a
   composition is a source. (a) kt-gpu: the pass's engine — a sibling of the offline engine of its own — and ONE door
   for the picture (`wand_read`, reached by the pass and the live plan alike through `VideoGpuExec`); kt-app and kt-cli
   hand it through one kt-gpu function; `park_offline_engine` parks it. (b) kt-engine, the composition: the nest's
@@ -45,6 +45,30 @@
   kt-app t4625's composition case flips (the switch on, the progress and "Lost at" as for a file). Measured on the
   heavy showcase: the pass's time a frame for an instance's wand beside a file's, the composites it adds, and the
   builds the second renderer adds (D9.4's numbers)
+  **As built (2026-12-20, branch `wand-follow-s3b`; design D9.9).** (a) `kt_gpu::wand_engine()` — the offline engine's sibling in
+  a `WAND` OnceLock beside the others, parked by `park_offline_engine`; ONE door `VideoGpuExec::wand_picture(plan, id)`
+  (`resolve_plan`, `wand_read`; the trait's default says Unsupported), counted by `wand_pictures()`; the executor is a giver
+  (`Config::executor`), asked only by a look that has a composition's span to lay. (b) `nest_plan` is one function (`layer_src` and
+  `nest_plan_at`), `Compose` the pass's second renderer with a cache of its own, `composition_ident` the key as a function, and the
+  store publishes what names a composition (`WandPaths::instance`). (c) `frame_tick` and `own_tick` take a key on the ruler to its
+  frame; the window is `wand_paths::warped_range` — the warp's span as the plan's position has it, never below the file's first frame
+  (t4808); the keys stay on the ruler. (d) as designed. (e) an inner span is laid on its composition's grid and read through the
+  store in the sub-plan. (f) i18n ×5 as D9.7.
+  **Red first, shown** (`src/target/fs-w24-red1.log`: the old skips put back in five places, each marked): t4627 "the instance's pass:
+  the pass never finished", t4629 "the slowed event's pass: the pass read nothing", t4628 "the pass looked at the wand" (`None`),
+  t4636 "the seed … is off the disc", t4807 "asked the span it could not lay again … 425 against 41"; t4635 with the media identities
+  out alone (`fs-w24-buildA.log`): "a file relinked inside: the key stayed". **Then green, on a cold target** (`fs-w24-c1.log` …
+  `c6.log`): `tests/wand_follow.rs` 11 of 11 and t4808 (12 of 12); kt-app t4625, t125 (both), t100, t128, t171 (6 of 6); the whole
+  kt-engine and kt-gpu 884 of 884 (7 skipped); `cargo check --workspace --all-targets` (c3); `cargo clippy --workspace --all-targets`
+  with nothing of this change among its warnings (c4); `scripts/windows-test.sh --check` (c6).
+  **Under wine** (the orchestrator, 2026-12-20, `d885be5e`): the filter's 20 of 20 passed (t4622 and t100 leaky); t4627 and t4624b
+  skip themselves there — the `windows` container has no Vulkan driver — so the door `wand_picture` is not verified on the Windows
+  loader until the CI's `windows-picture` job (design, "Not verified").
+  **Found on the way:** found-defects 1252 (fixed, t4807); the rescans counter of commit 3c47b462 stood above the FFmpeg window's
+  strings and t125 read every `ffmpeg.*` key unused (R.49) — it stands in the file's test module now.
+  **Measured (D9.4), on llvmpipe with the tests' disc — not the heavy showcase:** 1.0–1.5 ms a composed frame at 320×180 and
+  6.3 ms at 1920×1080, the second renderer 55–140 µs. **Not measured:** the heavy showcase, a card, the builder-cost guard —
+  the numbers the task asks for are owed where a card is.
 
 ## 3. Interface and close
 - [x] 3.0 the opener: kt-app sets the player's `wand_follow::Config` (its sources' factory, the project's cache folder)

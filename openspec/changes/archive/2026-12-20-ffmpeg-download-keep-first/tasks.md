@@ -14,4 +14,4 @@
 ## 3. The record
 
 - [x] 3.1 rows 1047 and 1250 → fixed with the evidence; row 1044's verdict says where its lock is reused; the What's new line (kt26.12)
-- [ ] 3.2 the wine run is the orchestrator's (the filter names t4802 and t4803); the change archived with its deltas in `openspec/specs/media-index/spec.md` and `openspec/specs/ui-reach/spec.md`, and its "why" appended to both designs
+- [x] 3.2 the wine run is the orchestrator's (the filter names t4802 and t4803): 10 of 10 on 23c44268 (2026-12-17), merge-ok with A1–A3 (`docs/reviews/follow-ups-s28.md`); the change archived with its deltas in `openspec/specs/media-index/spec.md` and `openspec/specs/ui-reach/spec.md`, and its "why" appended to both designs (2026-12-20, branch `wand-follow-s3b`: each delta was the main requirement plus its scenarios — nothing of the main specs was lost)

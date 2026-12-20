@@ -128,6 +128,9 @@ impl KtApp {
                 crate::util::open_source_indexed(&p, index.as_deref()).ok()
             }),
             root: root.clone().filter(|_| mode != CopyMode::Off),
+            // a composition's picture is composed for the pass on the offline device's sibling (wand-follow D9.1): asked by the pass
+            // when a composition's span is first to be laid, never at a start
+            executor: Some(Arc::new(kt_gpu::wand_engine)),
         }));
         self.player.render_cache().set_notify(crate::wake::soon);
         let copies = self.player.copies();

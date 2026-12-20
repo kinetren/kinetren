@@ -327,7 +327,13 @@ is no picture, and an export refuses.
   290) the preview's slow-chain route has it to itself (`serve_preview` registers its ring as one that
   fronts the person's frame: a software device's ring then bounds and cuts lower classes, t2337).
   Effect thumbnails, reel strips and posters (and the render-ahead producer under `KT_RENDER_AHEAD_DEVICE=side`) compose on `side_engine()`, its `sibling`:
-  the same device, queue, ring and `Compiled` (nothing compiles, t2338), its own `Inner` and lock. Serials of frames are process-wide because it serves a fresh cache per job
+  the same device, queue, ring and `Compiled` (nothing compiles, t2338), its own `Inner` and lock.
+  The wand's follow pass takes a composition's picture through `wand_engine()` — the offline engine's `sibling`, in a `WAND`
+  OnceLock beside side, front and offline (wand-follow D9.1): the pass's many small frames, each ending in a readback, are
+  its own. Its one door is `VideoGpuExec::wand_picture` — `resolve_plan`, then the same `wand_read` a wand on a sub-composite
+  uses (a submission of the plan's jobs, reduced to the analysis size, read back and waited for); an engine that does not
+  answer it says `Unsupported` (the trait's default) and the pass says the wand unfollowed — and a picture counts in
+  `wand_pictures()` beside `wand_reads()`. `park_offline_engine` parks it with the others. Serials of frames are process-wide because it serves a fresh cache per job
   (t1574). A blended frame's upload key takes the pair and the weight (t250): it carries its base
   frame's serial.
 
