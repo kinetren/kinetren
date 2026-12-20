@@ -16,7 +16,9 @@ use std::time::Duration;
 pub const EXIT_BOUND: Duration = Duration::from_secs(8);
 
 /// Arm the watcher: past `bound` it records what the close still waited for and calls `fire`
-/// (the product's: `end_now`). Once per process; a second arm is ignored.
+/// (the product's: `end_now`). Once per process; a second arm is ignored. The product's alone: its one
+/// call is `not(test)`, and the test t2951 drives `watch` itself (found-defects 1253).
+#[cfg(not(test))]
 pub fn arm(bound: Duration, fire: impl FnOnce() + Send + 'static) {
     kt_time::shutdown::ends_by(std::time::Instant::now() + bound);
     static ARMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -56,6 +58,7 @@ fn forced() {
 }
 
 /// The product's end of a forced exit: no C exit hooks, no destructors.
+#[cfg(not(test))]
 pub fn end_now() {
     unsafe extern "C" {
         fn _exit(code: std::ffi::c_int) -> !;
