@@ -44,8 +44,9 @@
 
 - [x] 4.1 Found-defects 1199: the defect half fixed, the price half open; where the price was paid — the MP4 door,
       the raw stream never — and the stream front said in the row
-- [ ] 4.2 After merge-ok: the archive — the requirement into `openspec/specs/video-plan/spec.md`, the why into its
-      `design.md`
+- [x] 4.2 After merge-ok (83d0a461 = orch `d5eb26c1`, 2026-12-20): the archive — `openspec archive --yes` after a
+      dry run in a `mktemp -d` copy of `openspec/`; the requirement deployed into `openspec/specs/video-plan/spec.md`,
+      the why appended to `openspec/specs/video-plan/design.md` by hand (the CLI writes no design)
 
 ## 5. Not verified here
 
@@ -53,3 +54,19 @@
   host's lavapipe alone. On a card t4644's second half says so and returns: no shadow opens there at all.
 - The time a whole run of the nineteen saves under the stand's conditions (the FFmpeg 9 container): one test was
   timed, t3998.
+- Whether a raw-stream export with geometry shapes opens a shadow on a preview engine: by reading it does (a
+  first-seen geometry shape still goes to the worker, `engine.rs:4847`); t301's `pan3d` was not measured.
+
+## 6. The review's advisories (2026-12-20, `docs/reviews/testkit-export-engines.md`; each checked against the tree)
+
+- [x] 6.1 A1: row 1199's count — the nineteen files hold 163 tests; 210 is the run of the nineteen and the five of
+      the disk tier's reading (163 + 47, counted by script)
+- [x] 6.2 A2: D2's sentence — none of the nineteen names the counter; t4647 of this change, outside them, reads it
+      alone (`export_totals.rs:139`, `:146`)
+- [x] 6.3 A3: D3 names the nine tests that hand the raw video stream a preview engine opened by hand — the review's
+      eight and t184b (`gpu_render.rs:153–162`), by the tree — and the two that open the export engine by hand
+      (t2298, t3820)
+- [x] 6.4 A4: row 1199's last cell names the front's shadow for an export with stream stages in the program — not
+      measured, not walked
+- [x] 6.5 The row's and the Context's words made exact: the raw stream asked the worker nothing for its runs (two
+      projects without geometry shapes measured); a first-seen geometry shape still goes to the worker
