@@ -51,7 +51,8 @@ How it is today, by reading the tree at orch `d5eb26c1`:
   first — the centre's one chain), t4650 (a device that stands again: the words go, the frame is asked anew),
   t4651 (rest after the words: no clock), t4652 (the words at any size, in five languages).
   The state "a device on its way" has no test of its own; the reason is in design.md (D3, state 3). t4615, t185,
-  t3819, t2533 and the six idle tests of 1188 are not changed.
+  t3819, t2533 and the six idle tests of 1188 keep their assertions (t4615's third scene says what did not run
+  where no device stands).
 - One live scenario, `scripts/live/no_device_words.py`, on one debug env, `KT_VIDEO_DEVICE=none`: it starts the
   program the way a machine with no video device shows it. The place's words cannot be seen live otherwise — the
   UI and the preview share the display's device (design.md, D7).

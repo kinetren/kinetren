@@ -2360,11 +2360,14 @@ fn t4615_with_no_executor_the_preview_asks_nothing_and_rests() {
     still(&mut h, "a lost GPU, its warning line gone");
     rest(&h, "a lost GPU", Duration::from_secs(h.state().autosave_secs));
     // an executor that stands asks the picture anew (found-defects 990); without a device on this machine the half
-    // cannot run: the two above already did
+    // cannot run — it says so, and under KT_REQUIRE_GPU=1 that is a failure
     if let Some(engine) = kt_gpu::offline_engine() {
         h.state_mut().player.set_video_gpu(Some(engine));
         crate::layout_tests::step_until(&mut h, "the picture after an executor stood", |a| a.preview_current);
         assert!(h.state().player.video_executor_ready());
+    } else {
+        assert!(std::env::var("KT_REQUIRE_GPU").as_deref() != Ok("1"), "KT_REQUIRE_GPU=1, but no video device: the third scene of t4615");
+        eprintln!("skipped: no video device — the third scene of t4615 (an executor that stands asks the picture anew) did not run");
     }
 }
 
@@ -2421,8 +2424,8 @@ fn t4649_with_no_video_device_the_place_says_so() {
 
 /// Test t4650 (lost-device-words): a device that stands again after the words — the words go at the next frame,
 /// the frame is asked anew, and with a device the picture lands with no word over it; the same after a loss (the
-/// poisoning cleared, the epoch moved — t4615's third scene). Without a device the picture's halves return, as
-/// t4615 does: the words' half ran before them.
+/// poisoning cleared, the epoch moved — t4615's third scene). Without a device the picture's halves do not run and
+/// say so — under `KT_REQUIRE_GPU=1` that is a failure; the words' half ran before them.
 /// - **PATH** the words stand in the preview's place → a device stands → the words go; Loading if the frame is
 ///   long, then the picture → the device is lost and stands again: the same
 #[test]
@@ -2488,6 +2491,11 @@ fn t4650_a_device_that_stands_again_takes_the_words_away() {
         h.step();
         assert!(h.state().preview_texture_id().is_some() || h.state().preview_on_display, "scene guard: the picture came again");
         assert!(!stands(&h, &lost), "the words of the loss stand over the picture");
+    } else {
+        // no device on this machine: the half that needs one does not run, and it is said — under KT_REQUIRE_GPU=1
+        // that is a failure, as a silent "passed" on the first assertion alone would lie
+        assert!(std::env::var("KT_REQUIRE_GPU").as_deref() != Ok("1"), "KT_REQUIRE_GPU=1, but no video device: the picture's halves of t4650");
+        eprintln!("skipped: no video device — the picture's halves of t4650 (a device stands, is lost and stands again) did not run");
     }
 }
 

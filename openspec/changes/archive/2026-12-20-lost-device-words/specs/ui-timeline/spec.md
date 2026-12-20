@@ -85,7 +85,7 @@ says why).
 - **WHEN** an executor stands after the words stood
 - **THEN** the words go, the frame is asked anew, and the picture is shown when it lands; the words do not come back
 - **PATH** the words stand in the preview's place → a device stands → the words go; the place is empty, Loading if the frame is long, then the picture
-- **TEST** t4650 (`src/apps/kt-app/src/idle_tests.rs`; the half with a picture returns where no device stands), t4615 (`src/apps/kt-app/src/idle_tests.rs`: its third scene)
+- **TEST** t4650 (`src/apps/kt-app/src/idle_tests.rs`; the half with a picture does not run where no device stands and says so, failing there under `KT_REQUIRE_GPU=1`), t4615 (`src/apps/kt-app/src/idle_tests.rs`: its third scene)
 
 #### Scenario: Rest after the words
 - **WHEN** the words stand, with no device and after a loss

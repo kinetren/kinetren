@@ -8796,7 +8796,7 @@ impl KtApp {
         self.preview_current = self.preview_asked.is_none() && self.preview_key == Some((key_now.0, key_now.1, true));
         if !compose {
             // no device at all, or a lost one, is no load: nothing is waited for, so no scrim and no clock stand over
-            // the empty place or the picture held — the panel's line and the notice say why
+            // the empty place — which says why itself; the panel's line and the notice say it too
             self.incomplete_since = None;
         } else if complete {
             self.incomplete_since = None;

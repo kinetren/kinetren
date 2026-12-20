@@ -22,7 +22,8 @@ red was run again on the final tests and the old product lines (5.3).
       stand on it, and they are back when the wait ends. Red: "the place does not say that there is no video
       device"; green
 - [x] 1.3 t4650 (`idle_tests.rs`): the words → a device stands → at the next frame no words, a frame asked, then
-      the picture; the device lost → the words of a loss → it stands again → the same. Red by its first half; green
+      the picture; the device lost → the words of a loss → it stands again → the same. Red by its first half; green.
+      Without a device the picture's halves do not run and say so; under `KT_REQUIRE_GPU=1` that is a failure (7.1)
 - [x] 1.4 t4651 (`idle_tests.rs`): rest after the words, in both states — t4615's clocks: a rest past an hour with
       no edit, the autosave's clock after an edit, the notice's line the one frame after a loss. Red by its first
       half; green
@@ -31,8 +32,9 @@ red was run again on the final tests and the old product lines (5.3).
       48 px. Red: "En: the place does not say there is no video device"; green
 - [x] 1.6 The state "a device on its way" has no test: the harness has no window device, `gpu_building` cannot be
       set in a test (design.md, D3, state 3)
-- [x] 1.7 t4615, t185, t3819, t2533, t3634 and the six idle tests of 1188 are not renumbered, not weakened and not
-      changed; green in the whole crate's run (5.1)
+- [x] 1.7 t4615, t185, t3819, t2533, t3634 and the six idle tests of 1188 are not renumbered, not weakened and
+      their assertions not changed; green in the whole crate's run (5.1). After the review t4615's third scene says
+      what did not run where no device stands (7.1)
 - [x] 1.8 Two scenes were corrected after the first red run, each for a cause found: t4651 read its clock one frame
       after the edit and saw the edit's own redraw ("the program asks for a frame in 0ns") — now it reads the clock
       after the edit's own eight frames, as t4615 does; t4652 met a fresh app whose canvas is not on screen in its
@@ -107,8 +109,12 @@ red was run again on the final tests and the old product lines (5.3).
       no video device"); the patch applied back — the diff equals the saved one — and the five run — **5 passed**
       (2.3 s); the tree equal to the one 5.1 ran on
 - [x] 5.4 The report of the apply phase: the UI checklist, items 1–43, walked by number; `du -sh target`
-- [ ] 5.5 After the review's merge-ok: the archive (a dry run in a fresh `mktemp -d`; the delta and the main spec
-      together; `openspec validate --all --strict` in an export)
+- [x] 5.5 After the review's merge-ok (`docs/reviews/lost-device-words.md`, merge-ok `bf2d6624`): the archive — a dry
+      run in a fresh `mktemp -d`, then the CLI (`openspec archive lost-device-words --yes`): the change under
+      `openspec/changes/archive/2026-12-20-lost-device-words/`, its MODIFIED requirement in place in
+      `openspec/specs/ui-timeline/spec.md` (equal to the delta's block, its old sentence gone) and its ADDED
+      requirement at the file's end (seven scenarios, seven `PATH`s); the main spec and the archived delta equal the
+      dry run's; `openspec validate --all --strict` in an export of the commit (7.5)
 
 ## 6. Not verified
 
@@ -118,3 +124,21 @@ red was run again on the final tests and the old product lines (5.3).
 - Under wine and on a card: the five tests and the whole crate ran on this host's lavapipe alone. No code under
   `cfg(windows)` is touched, and the six idle tests of 1188 are not changed.
 - A device lost at rest: row 1207, open.
+
+## 7. The review's advisories (`docs/reviews/lost-device-words.md`: merge-ok, four)
+
+- [x] 7.1 A1: t4650 returned without a device and said nothing, and so did t4615's third scene. Both have an `else`
+      now: the reason is printed, and under `KT_REQUIRE_GPU=1` it is an assert — as `no_device()` does for t4648.
+      Run on this host with the Vulkan devices hidden (`VK_DRIVER_FILES=/nonexistent/vk.json …`): both pass and print
+      "skipped: no video device — …"; with `KT_REQUIRE_GPU=1` both fail on "KT_REQUIRE_GPU=1, but no video device:
+      the picture's halves of t4650" and "…: the third scene of t4615". With a device: t4648, t4649, t4650, t4651,
+      t4652 and t4615 — 6 run, 6 passed (2.4 s)
+- [x] 7.2 A2: the walk of the checklist, items 1–43, is in the report of this commit
+- [ ] 7.3 A3: one `pub(crate)` fake for the six copies of the executor that answers `DeviceLost` (`idle_tests.rs`
+      ×3, `layout_tests.rs` ×3) — not in this commit: it is six sites in three tests that this change's documents
+      call unchanged, not three lines. Taken at the next touch of these files (row 1207's change adds its loss
+      scene there)
+- [x] 7.4 A4: the comment of `draw_preview`'s clock (`app.rs`) said "the picture held" — "over the empty place —
+      which says why itself; the panel's line and the notice say it too"
+- [x] 7.5 `cargo check -p kt-app --tests` rc 0 (37 s); the four guards and `openspec validate --all --strict` in an
+      export of the staged tree — the numbers are in the report
