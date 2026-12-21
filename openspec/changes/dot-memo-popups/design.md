@@ -2,6 +2,10 @@
 
 > fx-graph. Phase 1, second reading (2026-12-17), after `docs/reviews/dot-memo-popups-design.md`: F1–F5 are closed in this file.
 > Nothing was built or run. Where a number needs a build, the text says "not measured" and which run would tell.
+> Put on orch `ec1929e5` on 2026-12-21 (the port of the three commits, their content unchanged), with the re-check's
+> three advisories taken in words: A7 in D2, A8 in D1, A9 in D6 (row 1213). The line numbers were read again on that
+> tree: 25 stand where they were; those that moved are the port's — the two of `ffmpeg_setup.rs` and the rest of its
+> lines, the two of `app.rs`'s event name, the strip's two, t83's; every other is read again at the apply.
 
 ## What the walk found (on 4c357d3b, by reading; nothing was run)
 
@@ -9,8 +13,8 @@
 sources; `on_hover_text_at_pointer(`, `on_hover_ui(`, `show_tooltip`, `on_disabled_hover_text` and `Order::Tooltip`
 have no caller there. The seven: `fx_registry.rs` 861 (a factory preset's button in the picker), 873 (**Delete** in
 a preset's context menu); `node_editor.rs` 1299 (a chain head whose label is long), 1441 (a chip whose name is
-long); `morpher_editor.rs` 138 (the morpher's source name when long); `ffmpeg_setup.rs` 870 (the sentence before a
-download), 894 (the line after a success).
+long); `morpher_editor.rs` 138 (the morpher's source name when long); `ffmpeg_setup.rs` 954 (the sentence before a
+download), 976–978 (the line after a success).
 
 **The pop-ups open nothing.** `theme.rs` sets `interaction.tooltip_delay = 1.0e6` (item 14 of round 8) and
 `tooltip_grace_time = 0.0`. egui 0.36.1 opens a tooltip when the pointer, the scroll and the last click have all
@@ -39,14 +43,14 @@ lines at the end.
 | a chain head's label (`node_editor.rs` 1273) | the same, `HEAD_W` 168 less 28 | the first line of its context menu (`node_editor.rs` 1286) | **here** |
 | the morpher's source (`morpher_editor.rs` 130) | `elided_name`: the width of twenty-two 'M's | the source picker's list of project media (`media_picker`, `morpher_editor.rs` 141 — read by its comment, not line by line); the pop-up that was to show it never opened | **here** |
 | a preset's button (`fx_registry.rs` 845) | `elided_name` | a preset of the person's own: the Rename field of its context menu; a factory preset: nowhere — no menu | **here** |
-| a preset's caption under its picture — in the Presets row (`fx_registry.rs` 843) and as a single-effect preset's cell under its effect's card (999), both through `preview_cell`, 596–628 | a galley to `CELL_DRAW_W`, 80 points | the same | **here**: the whole name; on the cell of 999, which has the variant's hint, the hint follows it |
+| a preset's caption under its picture — in the Presets row (`fx_registry.rs` 843) and as a single-effect preset's cell under its effect's card (999), both through `preview_cell`, 518–629 | a galley to `CELL_DRAW_W`, 80 points | the same | **here**: the whole name; on the cell of 999, which has the variant's hint, the hint follows it |
 | a context box's name (`node_editor.rs` 1325) | `node_name` | its own window (a double click, `node_editor.rs` 1305) | left: reachable |
 | the Title family combo (`gen_ui.rs` 1038) | `elided_name` | the combo's open list | left: reachable |
 | a track's name in the loudness list (`program_ui.rs` 372) | `elided_name` | the track window's name field (`track_window.rs` 215) | left: reachable |
 | a bin card's caption (`bin_panel.rs` 1335) | `elide_galley` | the card's hover hint carries the whole path (`bin_panel.rs` 1356) | left: reachable |
 | a lane's label (`timeline.rs` 6982–6991) | a galley to `LANE_LABEL_MAX_W`, 160 points | a track's own name: the track window's field; a reel's name inside a nested block: the reel name window | left: reachable |
 | a crumb (`toolbar.rs` 116–127) | `cut_name(name, 18)`: by a count of letters | the reel name window — Rename on the reel's card in the bin (`bin_panel.rs` 1386) or in the timeline's nest menu (`timeline.rs` 7432) | left: reachable |
-| an event's name in a window's title and in a line of a message (`event_name`, `app.rs` 10578, 10588) | `cut_name`, 24 and 40 | a file: the bin card's hover hint; a text generator's text: its own field; a reel: the reel name window | left: readable where the name is owned |
+| an event's name in a window's title and in a line of a message (`event_name`, `app.rs` 10634, 10644) | `cut_name`, 24 and 40 | a file: the bin card's hover hint; a text generator's text: its own field; a reel: the reel name window | left: readable where the name is owned |
 | a mask's name (`masks.rs` 142) | by hand: `chars().take(18)`, no ellipsis | not a person's name: the program's own "<stem> N", and the stems are at most seven letters in the five catalogs (`masks.stem`, `wand_stem`) — 18 is not reached; no field renames a mask | left: never cut through the program |
 | a controls-style tile in Preferences (`prefs_window.rs` 289) | `elide_galley` | a word of the catalog, not a name | not of this class |
 
@@ -86,6 +90,15 @@ the words, and the words say why.
 Not measured: whether each language's line fits the status strip in the harness's window — t4640's run tells (it
 reads the drawn galley's width against the strip).
 
+**The fit is held in the five languages, not in t4640's one (the re-check's A8).** t4640 runs in one language; a
+line that fits in English may not in Russian. The line to measure is the longest of each key's five — read from the
+catalogues on 2026-12-21: `msg.preset_factory` — ru, 51 characters (es 50, en 46, ar 42, zh-Hans 13);
+`fx.delete_preset_hint` — en, 58 (es 55, ru 51, ar 37, zh-Hans 18); a slot's own hint behind a name — ru, 67
+(`fx.slot_hint`; en 55, es 55). So the fit is a unit check that needs no hover: each key's five lines are laid out
+as the status line lays them and measured against the strip's rect (`self.statusbar_rect`, `app.rs:3219`), the
+`"<name>: <hint>"` line with the longest name the harness has. t4640 keeps the line it draws in its own language;
+the check over the catalogues is task 1.1's second half.
+
 ## D2 — A long name: the name first, then the control's own hint, on one line
 
 The status line holds one hint. A chip already says what a slot does; a head says what the head is. A person who
@@ -105,12 +118,19 @@ alone, through `hint_when` too. The label itself does not change: rule 7 keeps i
 - **The three forms of a preset's name.** The button's galley (845) is `elided_name`'s; a caption's (843, 999) is the
   caption's own. Any of them cut, and the hint is the name: alone on the button and on the cell of the Presets row,
   which have no other hint; on the cell of 999 the variant's hint follows it, as on a chip.
+- **How a caption's cut comes out of `preview_cell` (the re-check's A7).** A caption's galley is local to
+  `preview_cell` (`fx_registry.rs` 518–629; the caption is laid out at 609–629), which answers `(Response,
+  Option<…>)` today. From phase 2 on it answers one small struct — the `Response`, the `Option` it answers now, and
+  `caption_elided: bool`, read off the galley it made (`galley.elided`) before the galley is painted — so that its
+  three call sites (843, 946, 999) ask it the same way and none lays a caption out a second time. The button's galley
+  (845) is `elided_name`'s and is read where it is made. One way for every caption under a picture; a second way is
+  not invented at a call site.
 - **Beyond the strip's room: the name alone.** The status line is one unwrapped line, its plate clamped at the
-  strip's left (`app.rs:3308–3312`), so a line too long loses its tail. The name comes first; where the two do not
+  strip's left (`app.rs:3318–3322`), so a line too long loses its tail. The name comes first; where the two do not
   fit the strip's width, the slot's own hint is left out — every chip whose name fits still shows it. "Fit" is
   measured on the hovered frame, the laid-out line against the strip; no count of characters is a rule
   (`docs/user-feedback.md:584`: "one line of ≤160 characters … Nobody decided this").
-- **Outside t83, in its manner** (`layout_tests.rs:295–329`: hover, then read the status line's drawn text and its
+- **Outside t83, in its manner** (`layout_tests.rs:305–332`: hover, then read the status line's drawn text and its
   kind in the same frame — what is drawn is what is checked). t83 does not change. t4641 holds a name under 22
   letters on a chip, and a line beyond the strip's room.
 
@@ -133,7 +153,7 @@ The FFmpeg window takes the same form under the sentence before the download and
   a key nobody uses, so the catalogs do not carry it before the code does. A button has its hint (rule 10). Its place is
   found by a probe, `field_probe::note("ffmpeg.hash_copy")`, as the precedent's `controls.code_copy`.
 - **The widths do not change.** The label wraps as any label does at the window's width; nothing in the body is
-  wider than before. The window keeps its default 560 and its least 400 (`ffmpeg_setup.rs:805`): item 29's guards
+  wider than before. The window keeps its default 560 and its least 400 (`ffmpeg_setup.rs:889`): item 29's guards
   (t779, t1125, t1127) are not touched, and this window's own earlier decision stands — "the body must not widen the
   560 px window" (`openspec/specs/ui-reach/design.md:316–317`).
 
@@ -177,8 +197,15 @@ text that comes through a parameter, and to another door — written in its comm
 - **The class "data a person must copy" is not walked through the program (F4).** The requirement's sentence is
   narrowed to what this change does: the whole SHA-256 the FFmpeg window checks. Its first members, read: the pinned
   hash before the download and the installed build's after a success — here; the mismatch line after a failed check
-  (`ffmpeg_setup.rs:318`), two whole hashes in a wrapping label, drawn again under "Tried:" for each mirror that
-  failed so (885–889) — readable, not selectable, and a text of a failure inside a list of reasons: not taken here;
-  the destination folder before the download (871) and the installed folder after it (892) — paths, whose door is
+  (`ffmpeg_setup.rs:348`), two whole hashes in a wrapping label, drawn again under "Tried:" for each mirror that
+  failed so (966–970) — readable, not selectable, and a text of a failure inside a list of reasons: not taken here;
+  the destination folder before the download (955) and the installed folder after it (976) — paths, whose door is
   **Open folder**: not taken here; Preferences' code (`prefs_window.rs:397–408`): the form's source, done. Row 1203
   is the walk of the rest.
+- **The catalogues are not strict TOML (row 1213; the re-check's A9).** In each of the five, the table `[trn]`
+  (`en.toml:1313`) has the keys `kind`, `dir` and `shape` (1316–1318), and the tables `[trn.kind]`, `[trn.dir]` and
+  `[trn.shape]` stand further down (1338, 1379, 1385): a key that is also a table is refused by a strict reader —
+  Python's `tomllib` stops every one of the five files at 1338, "Cannot overwrite a value" (read on 2026-12-21).
+  There since cc671cd3 (2026-09-06). The product is right — `build.rs` reads the catalogues line by line; a strict
+  reader — an editor, a linter, a script that parses the catalogues — is not. The fix is a rename of three keys or
+  three tables and their uses: row 1213's, not this change's.

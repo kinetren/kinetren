@@ -1,7 +1,8 @@
 # Tasks: dot-memo-popups
 
 > fx-graph. Phase 1 (2026-12-17): proposed, nothing built; the design was re-read by the reviewer and its five
-> findings closed in the change's files. Phase 2, after the orchestrator's "builds allowed": every new test is shown
+> findings closed in the change's files; put on orch `ec1929e5` on 2026-12-21 with the re-check's A7–A9 taken in
+> words (tasks 1.1 and 1.4, row 1213). Phase 2, after the orchestrator's "builds allowed": every new test is shown
 > red on the old code first. Tests t4640–t4643; t4613 and t950 change their numbers and words. The new tests stand
 > outside t83, in its manner; t83 does not change.
 
@@ -10,7 +11,9 @@
 - [ ] 1.1 `fx_registry.rs` 861, 873: the factory preset's button and **Delete** give their catalog hint through
       `hint_into`; t4640 (`src/apps/kt-app/src/reach_tests.rs`), with its PATH: the two lines in the status line in
       the same frame, each fitting the status strip, and — the barrier's own guard (the review's A2) — the applied
-      style's `tooltip_delay` an hour or more
+      style's `tooltip_delay` an hour or more; and the fit in the five languages, a unit check that needs no hover —
+      each key's five lines laid out against the strip's rect, the longest first (ru 51, en 58, ru 67; the design's
+      D1 — the re-check's A8)
 - [ ] 1.2 The factory preset's words say why (D1): `msg.preset_factory` in the five catalogs (changed in phase 1,
       with this design); the catalog and font guards over the changed key (t100, t125, t128, t171, t953) run in
       phase 2 — they need a build
@@ -20,11 +23,12 @@
 - [ ] 1.4 `morpher_editor.rs` 138 and `fx_registry.rs` 843, 845, 999: the morpher's cut source name and a preset's cut
       name — on its button, in the caption under its picture in the Presets row, on a single-effect preset's cell under
       its effect's card; t4642 (`src/apps/kt-app/src/reach_tests.rs`), with
-      its PATH
+      its PATH; `preview_cell` answers one small struct with `caption_elided`, and its three call sites (843, 946,
+      999) ask it the same way (the design's D2 — the re-check's A7)
 
 ## 2. The hash
 
-- [ ] 2.1 `ffmpeg_setup.rs` 870, 894: under the sentence before the download and under the line after the success —
+- [ ] 2.1 `ffmpeg_setup.rs` 954, 976–978: under the sentence before the download and under the line after the success —
       the whole SHA-256 as a monospace label that follows the style (selectable in a left-to-right language, not in
       Arabic), beside a **Copy** button (`Context::copy_text`; the word `k::controls::code::COPY`; the hint
       `ffmpeg.copy_hash_hint`, a new string in the five catalogs, added with the button (t125 fails a key nobody
@@ -33,7 +37,7 @@
       with its PATH: the copy is read from the context's output (`Output::copied_text`), never from a widget's
       state — in Arabic by the button; in a left-to-right language at the window's least width (400), by the button
       and by a selection; the button's hint in the status line; t950's THEN and PATH made true
-- [ ] 2.2 `short_hash`'s doc (`ffmpeg_setup.rs:698–702`: "the full value goes into the hover") changes with the code
+- [ ] 2.2 `short_hash`'s doc (`ffmpeg_setup.rs:782–783`: "the full value goes into the hover") changes with the code
 
 ## 3. The guard and the paper
 
