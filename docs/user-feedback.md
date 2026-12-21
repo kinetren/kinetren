@@ -3325,3 +3325,11 @@ With the report of stage 29 in his hands (master `ddbc7f7f`, the release `kt26.1
 - **A check row carries its context.** "C28 ты дал мне текст без контекста - что там бядь открыто??" — a row's first line says what is open and why; then what to try.
 - **A state is shown where the person looks, for as long as it stands; how, is designed — not asked.** "твое вот это СТРОКА - она блядь где появится? на один микрокадр который монтажер не увидет никогда? … такое поведение неприемлемо - думай как нормально делать." The orchestrator's C33 offered three wordings without saying where they stand and for how long; the form is refused. Rule: he is asked about a limit, a mode or a look he set; HOW a state is made visible is designed, built and shown to him — by a live scenario's screenshot — never asked as a choice of words; nothing that tells a cause may flash.
 - **Built changes are archived and merged as they close.** "у нас вроде много незаархивированных спек, и вероятно даже несмерженых - надо аккуратно их архивировать и мержить, а какие-то может и устарели уже." — the audit first, then an archive pass; a change does not wait for weeks behind one unticked task.
+
+## 2026-12-20, about 20:10 — the CI after the push of stage 29
+
+"там опять сдох CI раньше он у нас зеленый был все ок было windows-test. test тоже джоба сдыхает, например, на t4501_a_clean_play_is_a_measurement - тестовую джобу то ты и сам можешь прогнать и выяснить проблемы, windows так уж и быть - нет." (kkt-26.12.20 M9, verbatim there). What it teaches:
+
+- **The Linux jobs of the CI are the orchestrator's to run and to explain.** "тестовую джобу то ты и сам можешь прогнать и выяснить проблемы": before a push of master is asked for, the CI's Linux jobs have run here the way the CI runs them, and a red after a push is reproduced here and its cause named — not waited for on the runner.
+- **"It was green" is said of what ran.** "раньше он у нас зеленый был": what had been green was the wine stand's Windows job. The real runner's `windows-test` ran its tests for the first time with that push. A report says which stand proved what.
+- **Windows he excuses.** "windows так уж и быть - нет": what only the real runner shows waits for the next push of master; the job is made to keep its evidence (found-defects 860).
