@@ -28,8 +28,9 @@ pub(crate) fn no_device() -> bool {
     none
 }
 
-/// The canvas of the preview as the product lays it out THIS frame — the project's frame, noted where a live
-/// scenario reads it (`preview.picture`) and cut to the panel: what the tests of the EMPTY place measure by.
+/// The canvas of the preview as the product laid it out in the last frame the place was drawn — the project's
+/// frame, noted where a live scenario reads it (`preview.picture`) and cut to the panel: what the tests of the
+/// EMPTY place measure by.
 /// Never by `preview_img_rect`: that is the picture's rect, written only while a picture is drawn, and `NOTHING`
 /// where no device ever stood (stage 29's finish run under wine: t4649 and t4652 read it and were red; on Linux a
 /// device stands first, and the rect it left stood in for the canvas — found-defects 1209).
@@ -21677,6 +21678,7 @@ fn t4648_a_lost_device_takes_the_picture_and_the_place_says_so() {
     assert!(matches!(app.player.video_backend(), kt_engine::VideoBackendStatus::Poisoned { .. }), "scene guard: the device is lost");
     assert!(app.preview_texture_id().is_none(), "the picture shown before the loss stays on screen");
     assert!(app.texture.is_none() && app.glow_texture.is_none() && !app.preview_on_display, "a handle of the picture is kept after the loss");
+    assert!(app.preview_img_rect == egui::Rect::NOTHING, "the rect of the picture is kept after the loss");
     assert!(app.preview_buf.is_empty() && app.preview_key.is_none(), "the bytes or the key of the picture are kept after the loss");
     assert!(app.preview_asked.is_none() && app.incomplete_since.is_none(), "a frame is asked or loading after the loss");
     let rect = app.preview_rect;
