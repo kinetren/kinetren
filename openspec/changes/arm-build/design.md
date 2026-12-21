@@ -49,7 +49,22 @@ the reference and judges nothing); the script counts the lines and prints the ro
 | Date | Tree | Instrument | Audio cases moved | Largest | Frames moved | Other numbers |
 |---|---|---|---|---|---|---|
 | 2026-12-01 | orch `273c2ded` | the `aarch64-cross` stage of `packaging/Dockerfile` and `scripts/aarch64-test.sh` of the branch `arm-build` (never merged): cross-built, run under `qemu-aarch64`; NEON baseline, aarch64 glibc's libm; `KT_PRINT_DIFF=only` | 5 of 373 | pitch shift 5.9e-7 LU, 6.5e-6 dB a band (SIGNAL), max\|Δ\| 1.96e-5; phaser 5.25e-7, RMS −147.4 dBFS (CLOSE) | 0 of 5 (CPU frames only: no adapter under qemu) | — |
-| to repeat | the tree of the instrument's commit | `src/packaging/Dockerfile.aarch64`, `src/scripts/aarch64-test.sh` | — | — | — | written here by the measurement's commit |
+| 2026-12-22 00:43 | orch `ec1929e5`'s sources of the three packages, on the instrument's commit `fc6f6be5` | `src/packaging/Dockerfile.aarch64`, `src/scripts/aarch64-test.sh`: cross-built (170 crates, 9 min 04 s, 21 GB), run under `qemu-aarch64`; NEON baseline, aarch64 glibc's libm; `KT_PRINT_DIFF=only`; 14 tests, all ended, the longest 82.5 s | 10 of 495 | pitch shift 5.87e-7 LU, 6.49e-6 dB a band (SIGNAL), max\|Δ\| 1.96e-5 — the row of 2026-12-01 to three digits; the phaser 5.25e-7, RMS −148 dBFS (t2171's specialized path) and 4.92e-7, RMS −147.4 dBFS (t1981's two paths); the warp 1.19e-7; Pitch's vocoder of t2315: twin and laps max\|Δ\| 3.08e-3, RMS −73.8 dBFS, 1.04e-6 LU, 4.70e-3 dB a band — and curved max\|Δ\| 2.50e-4, RMS −77.4 dBFS, 8.99e-4 LU, 6.47e-4 dB a band; a nested reel 3.17e-8 | not measured: no `KT_DIFF frame` line is printed under qemu (0 of 0) — the five CPU frame lines of 2026-12-01 are no longer in these tests' reach without a device or a decoder | the same fourteen with the comparisons judging (`--judge`): 13 hold, t2680 does not — "vocoder curved against its reference" is out of SIGNAL by its loudness, 8.99e-4 LU against 1.1e-5 (row 1214); t1019's 33 transition numbers 0; t2174's meter 0 |
+
+**Two runs, and what each says.** The first (2026-12-21, 12:54) was cut 4.2 s into its tests by the instrument's author:
+the cross build had taken 21 GB — against the 6 GB its door named — and the disk stood below its floor; the six
+SIGTERMs of its log are that stop, not timeouts. The second (2026-12-22, 00:43) ran on the same binaries: all fourteen
+end in 83 s under emulation, the slowest (t2680, 82.5 s; t2171, 76.9 s) is slow, not hung — a test's wait is bounded
+by its own guard (`kt_time::test_deadline()`, t1671), and none reached it.
+
+**What the judging says (row 1214).** On aarch64 Pitch's vocoder stands out of its class in one of t2680's forms: its
+loudness moves by 8.99e-4 LU where SIGNAL allows 1.1e-5; its third-octave band stands (6.47e-4 of 5.5e-3 dB), and the
+twin-and-laps form stands at 85 % of that band (4.70e-3 dB) with a loudness of 1.04e-6 LU. By D2's rule it is that
+platform's measurement, and the class is set at twice it — which here means SIGNAL's loudness for every kind (the
+pitch shift moves 5.9e-7 there) or a class of the vocoder's own. That is task 1.2's, after a reading: rustfft picks
+its own path on aarch64 (NEON), as its SSE path moved the vocoder on x86 by 3.7e-3 (the archived table's row); whether
+the loudness moves with the FFT's last bits or with a kernel of ours is what the reading is for. The measurement's
+numbers are the row above either way.
 
 Rejected (revision 1): "the aarch64 digests equal x86's byte for byte". NEON and aarch64's libm round some last bits their
 own way; holding them to x86's bits was this design's hardest point, and the owner's G17 relaxed it.
@@ -61,8 +76,11 @@ toolchain as the build container, and no release path names it — the distribut
 adds what the one measurement needs: the C cross compiler and the arm64 libc, the Rust target, nextest, `qemu-user`.
 Nothing is shipped from it. `scripts/aarch64-test.sh` is made as `windows-test.sh` is (2026-12-21): it runs itself again
 through `heavy.sh` (found-defects 849: inside the machine's memory bound; exit 75 is "not run"), bounds its container by
-the session's `CMAX`, passes `CARGO_INCREMENTAL=0`, builds into `target/aarch64-check` behind a door of its own with the
-size named in its header, and names every variable it passes in t3686's table.
+the session's `CMAX`, passes `CARGO_INCREMENTAL=0`, builds into `target/aarch64-check` — 21 GB, behind two doors: before
+a run the disk must have them and its floor free, and while a container runs the free space is read four times a minute
+and below the floor the container is stopped (the first run crossed the floor: its door named 6 GB) — and names every
+variable it passes in t3686's table. With no arguments it is the measurement (`KT_PRINT_DIFF=only`, the lines counted at
+the end); `--judge` runs the same fourteen with the comparisons judging, as the stage does.
 
 ## D3. CI and release
 

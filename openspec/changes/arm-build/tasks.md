@@ -11,7 +11,7 @@
 - [x] 0.3 the owner's answer folded in (D5: Linux aarch64 first)
 - [x] 0.4 the design's revision 3 on orch: the pointers to the archived determinism-relaxed, the measurement's table in D2, nextest and the GPU doors in D3, the Flatpak manifest
 - [x] 0.5 the instrument of the measurement: `src/packaging/Dockerfile.aarch64` (the base and the toolchain of the build container; the cross compiler, the arm64 libc, the target, nextest, qemu-user), `src/scripts/aarch64-test.sh` (through `heavy.sh`, `CMAX`, `CARGO_INCREMENTAL=0`, exit 75 as "not run", its own target behind a door with the size named), the script in t3686's two lists with its variables named, the distribution guard's rule for the one instrument and its cases
-- [ ] 0.6 the measurement under the lock on the instrument's tree: D2's second row, with the tree's sha
+- [x] 0.6 the measurement under the lock on the instrument's tree: D2's second row, with the tree's sha (2026-12-22, on `fc6f6be5`: 10 of 495 audio cases moved, all fourteen tests ended in 83 s under qemu; judged 13 of 14 — row 1214; no frame line under qemu, so frames are not measured)
 
 ## 1. Build and CI — the apply
 
