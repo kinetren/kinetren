@@ -23,9 +23,11 @@ message, the first line = the stage and what was done).
     only for large latencies — the model's table had it at 2 048/2 048 and for 480; the sweep adds
     480/512…1 024 and 1 024/1 024…2 048. The design holds; nothing to revise.
 - [x] 1.2 Add the output latency (ms, from `latency_smooth`) and the last callback size (frames) to the perf panel's audio rows in `src/apps/kt-app/src/app.rs` and the five catalogs (a permanent diagnostic; `i18n_tests.rs`/`font_tests.rs` stay green). Verify `cargo test -p kt-app i18n font` is green
-- [ ] 1.3 Probe on wine: build the Windows zip (`./scripts/release-build.sh --target windows`), and on a wine machine WITH an audio device (the owner's; the build container has none) open a copy of `src/fixtures/demo.ktproj` (our fixture, not the owner's project), draw a region, place the cursor before it, press Play; record the perf panel's latency, callback size and the "V skipped" rollback count during the freeze, plus the black box (`Ev::Wrap`/`Ev::Stall`). Verify the rollback count grows during the freeze (the hypothesis) and write the numbers here; if it does not grow, the cause is elsewhere — stop and revise
+- [x] 1.3 Probe on wine: build the Windows zip (`./scripts/release-build.sh --target windows`), and on a wine machine WITH an audio device (the owner's; the build container has none) open a copy of `src/fixtures/demo.ktproj` (our fixture, not the owner's project), draw a region, place the cursor before it, press Play; record the perf panel's latency, callback size and the "V skipped" rollback count during the freeze, plus the black box (`Ev::Wrap`/`Ev::Stall`). Verify the rollback count grows during the freeze (the hypothesis) and write the numbers here; if it does not grow, the cause is elsewhere — stop and revise
   - Pending: needs the owner's wine machine with an audio device (the build container has
     none). The perf panel rows of 1.2 ("Out latency … ms", "Callback frames …") are what to read.
+  - Moved to owner-check C17 by the owner's word of 2026-12-21 (kkt-26.12.20 M10, "в.1. архивируй"): the
+    change is archived with this task open; the numbers, when he sends them, go to found-defects 16.
 
 ## 2. The display lap
 
@@ -57,7 +59,9 @@ message, the first line = the stage and what was done).
     works on). t804 was red from this round's stage-0 proposals: `render-window-v1-parity` and
     `shared-window-shell` named live scenarios not yet on disk; they now name them by task, and t804 is
     green.
-- [ ] 3.5 Ask the owner to repeat item 1 on wine with the new build (Play from outside, a second region); record his answer in `docs/user-feedback.md`
+- [x] 3.5 Ask the owner to repeat item 1 on wine with the new build (Play from outside, a second region); record his answer in `docs/user-feedback.md`
+  - Asked in owner-check C17 since 2026-11-25 (kt26.12.08); by the owner's word of 2026-12-21 the change is archived
+    with the answer still to come - the row stays open until it does.
 
 ## 4. Finish
 
@@ -68,4 +72,6 @@ message, the first line = the stage and what was done).
     neither path touches the display clock. Screenshots: `target/live-out/loop/05-step-outside-region.png`,
     `06-step-outside-cursor.png`, `07-step-outside-start.png`, `08-step-outside-mid-lap.png`,
     `09-step-outside-after-folds.png`.
-- [ ] 4.2 After archiving: append the "why" (release by the display lap, not the head's wrap; the jump clamp; the wine latency numbers of 1.3) to `openspec/specs/transport/design.md`
+- [x] 4.2 After archiving: append the "why" (release by the display lap, not the head's wrap; the jump clamp; the wine latency numbers of 1.3) to `openspec/specs/transport/design.md`
+  - Done at the archive, 2026-12-21, without the wine numbers: the probe (1.3) was never run on a machine with a sound
+    device - it is owner-check C17's.

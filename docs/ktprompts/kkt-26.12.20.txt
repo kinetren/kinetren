@@ -38,3 +38,11 @@ At about 20:10, after his push of master (the CI's run of it in his hands) — v
 
 kt.9/fails/26.12.20/ci-fail.txt там опять сдох CI раньше он у нас зеленый был все ок было windows-test.
 test тоже джоба сдыхает, например, на t4501_a_clean_play_is_a_measurement - тестовую джобу то ты и сам можешь прогнать и выяснить проблемы, windows так уж и быть - нет.
+
+At about 12:20, with my report of 12:15 in his hands (four questions and the CI job's log) — verbatim.
+
+в.4. А.
+чтобы скинуть лог джобы нужно чтобы я мог что-то запушить... а мне нечего..
+в.1. архивируй
+в.2. открывай
+в.3. перепредолжить
