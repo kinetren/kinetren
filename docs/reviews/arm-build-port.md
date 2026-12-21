@@ -222,6 +222,11 @@ Fresh exports (`git archive <tree> | tar -x`), each with the resolved file in pl
   errors), `live-coverage`, `specs-user-path`, `ktprompts-index`, `capture-guard` (27 allowed) and `dist-check` (from the export's
   root, by the export's own script); `bash -n` on the instrument's script.
 
+**Orch's tip `b8fd9935`, after the body above was written** (02:21: the owner's messages of 2026-12-22 — `docs/build-queue.md`,
+`docs/ktprompts/kkt-26.12.22.txt` and its index, `docs/user-feedback.md`; none of the port's files, and `docs/found-defects.md` the
+same blob as at `3b7eee6e`). The trial merge of the tip into it: the same one conflict (tree `cbe60c51`); the resolved file stands
+as it is. On a fresh export of that tree with it (`/tmp/spec-r62-ab2z-rBettF`): validate 76 of 76, six guards rc 0.
+
 ## (7) The three commits after the sha sent — re-checks, by the order's «если он двинется»
 
 - **`c82a7801`** (00:56, +4/−3): the script's header says "the twelve tests of design D2 (fourteen functions: t11 has three)" and
