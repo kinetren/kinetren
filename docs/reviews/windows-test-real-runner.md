@@ -204,3 +204,34 @@ branch changed**, so "take theirs" or "take ours" on a hunk loses a row:
 - 859's green on the real runner: the same push.
 - The author's numbers (161 of 161, 21 of 21, 37 of 37 and 36 of 37, t4658's nineteen) were not run again here; the counts by attribute
   agree.
+
+## Re-check — §5 was not computed, and it is wrong — 2026-12-21, 12:15
+
+The orchestrator's wine stand on `501c04ad` (10:32; 17 tests, 16 green) is red by `kt-plugin-api::math t4181` — by its own class
+line, before the sweep is read: `src/libs/kt-plugin-api/tests/math.rs:173-174`.
+
+- `bound(name)` is `if cfg!(windows) && name.starts_with("pow(") { 700 } else { 2 }` (`:60-62`) — every name on `pow(`, `pow(2, x)`
+  among them.
+- `:173`: `let pow = if cfg!(windows) { 700 } else { 2 };`
+- `:174`: `assert_eq!((bound("sin"), bound("pow(2, x)"), bound("pow(10, x)")), (2, 2, pow), "the classes");`
+
+**By hand, on both sides.** Under Windows (and so under wine): the left is `(2, 700, 700)`, the right `(2, 2, 700)` — red. Not under
+Windows: `(2, 2, 2)` and `(2, 2, 2)` — green. Before the commit the line could not fail: it passed its flags by hand
+(`bound("pow(2, x)", false)`, `bound("pow(10, x)", true)`), so the left was always `(2, 2, 700)`.
+
+**What this review said, and where it failed.** Section (5): "Under wine the bound was 700 before and is 700 now — green before by
+wine's C, green now by Windows' class"; the verdict: "859's class is Windows'"; "Not verified": "859's green on the real runner: the
+same push". All three were written from `bound()` alone — its body was read, the line that reads it was not computed — and the
+stand's own run of that line stood nowhere in "Not verified". A function's body is not its caller's value.
+
+**The class, walked now.** The commit adds three lines under `cfg!(windows)`: t4658's skip (`src/apps/kt-cli/tests/dist_guard.rs`:
+under Windows it prints and returns, elsewhere it runs — as this review read it, and the guard ran here), and t4181's two above. One
+of the three was not computed.
+
+**What the sweep will read once the class line is right** — by hand from the stand's and the runner's numbers (350 ulps at
+`pow(10, x)`, 1 at `pow(2, x)`): `pow(10, x)` 350 ≤ 700; `pow(2, x)` 1 ≤ 2 if its class stays two, 1 ≤ 700 if it does not; every other
+tally as the stand measured before the commit. A run tells — the follow-up's stand, before its merge.
+
+**Rule for the next review.** A line that reads differently under `cfg!(windows)` — or under any predicate the stand does not share
+with the target — is computed by hand on both sides, and the run of that line stands in "Not verified" by its name. The walk is by
+the added lines of the diff (`git show <sha> -- src | grep -n "cfg"`), not by memory of what was read.
