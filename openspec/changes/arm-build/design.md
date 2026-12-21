@@ -80,7 +80,10 @@ the session's `CMAX`, passes `CARGO_INCREMENTAL=0`, builds into `target/aarch64-
 a run the disk must have them and its floor free, and while a container runs the free space is read four times a minute
 and below the floor the container is stopped (the first run crossed the floor: its door named 6 GB) — and names every
 variable it passes in t3686's table. With no arguments it is the measurement (`KT_PRINT_DIFF=only`, the lines counted at
-the end); `--judge` runs the same fourteen with the comparisons judging, as the stage does.
+the end); `--judge` runs the same fourteen with the comparisons judging, as the stage does; `--check` type-checks
+the three packages and their tests for aarch64 without a link or a run (2026-12-22: `Finished` in 1 min 35 s, 644 MB
+left in `target/aarch64-check`, one warning — row 1215, the class walk's last row). The watcher of the floor is one for
+the whole script, ended by the `EXIT` trap: a path that fails leaves no loop behind.
 
 ## D3. CI and release
 
@@ -103,6 +106,7 @@ there if the builder needs it named.
 | video | GPU driver differences | `FrameTol` (as across x86 devices) |
 | FFmpeg dlopen | SONAMEs | the same search plan; t3981 on the ARM runner |
 | the crash handler (kt-crash) | stack unwinding per arch | t3982 symbolizes a test crash on aarch64 |
+| a field read on one architecture alone | `dead_code` where it is not read: a check that refuses warnings is red on the ARM job | the instrument's `--check` (2026-12-22: one warning, row 1215 — `WarpSinc.avx` of kt-fx; cured at the apply, task 1.2), and from task 1.2 the job's own check |
 
 ## Rejected
 

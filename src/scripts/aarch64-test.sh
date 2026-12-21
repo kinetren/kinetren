@@ -53,7 +53,8 @@ if [ "$AVAIL_GB" -lt $((NEED_GB + FLOOR_GB)) ] && [ -z "${KT_AARCH64_TARGET_NEW:
 fi
 
 # the floor is watched while a container runs: every 15 s the free space is read; below the floor the instrument's
-# container is stopped, and the run ends by its own code
+# container is stopped, and the run ends by its own code. The watcher is one for the whole script (started below,
+# after the image exists; ended by the EXIT trap).
 watch_floor() {
     local a
     while sleep 15; do
@@ -72,6 +73,12 @@ if ! command -v docker > /dev/null; then
 fi
 IMAGE=kinetren-build:aarch64
 docker build --network=host -t "$IMAGE" -f packaging/Dockerfile.aarch64 packaging
+
+# one watcher for the whole script, started once the image exists (it stops the containers of that image): the EXIT
+# trap ends it on every path — a command that fails under errexit, a signal, the end (2026-12-22: the check branch
+# started its own under errexit, and a failed check left it behind)
+watch_floor & WATCH=$!
+trap 'kill "$WATCH" 2> /dev/null || true' EXIT
 
 if [ ! -d fixtures/out ] && command -v ffmpeg > /dev/null; then
     bash fixtures/gen.sh
@@ -99,23 +106,19 @@ CMAX="$("$CMAX" --container-size)"
 LOG="$PWD/target/aarch64-check.log"
 if [ "${1:-}" = "--check" ]; then
     shift
-    watch_floor & WATCH=$!
     "$(dirname "$0")/heavy.sh" --yield "$CMAX" docker run --rm --memory="$CMAX" --memory-swap="$CMAX" --network=host -u "$UID_GID" -v "$PWD/..:/kt" -w /kt/src \
         -e CARGO_BUILD_JOBS -e CARGO_INCREMENTAL=0 \
         -v "$REGISTRY:/usr/local/cargo/registry" \
         -e CARGO_TARGET_DIR=/kt/src/target/aarch64-check -e RUSTFLAGS= \
         -e HOME=/tmp \
         "$IMAGE" cargo check --target aarch64-unknown-linux-gnu --all-targets "${PACKAGES[@]}" "$@"
-    rc=$?
-    kill "$WATCH" 2> /dev/null || true
-    exit "$rc"
+    exit $?
 fi
 # what nextest is asked: the packages, the tests when they are the default, then the caller's own arguments
 ARGS=("${PACKAGES[@]}")
 if [ "${#TESTS[@]}" -gt 0 ]; then ARGS+=(-E "${TESTS[0]}"); fi
 # the measurement: the output of every test is kept to the end (`--success-output=final`), for the lines to count
 set +e
-watch_floor & WATCH=$!
 "$(dirname "$0")/heavy.sh" --yield "$CMAX" docker run --rm --memory="$CMAX" --memory-swap="$CMAX" --network=host -u "$UID_GID" -v "$PWD/..:/kt" -w /kt/src \
     -e CARGO_BUILD_JOBS -e NEXTEST_TEST_THREADS -e CARGO_INCREMENTAL=0 \
     -v "$REGISTRY:/usr/local/cargo/registry" \
@@ -123,7 +126,6 @@ watch_floor & WATCH=$!
     -e HOME=/tmp -e KT_PRINT_DIFF \
     "$IMAGE" cargo nextest run --target aarch64-unknown-linux-gnu --no-fail-fast --color never --success-output=final "${ARGS[@]}" "$@" 2>&1 | tee "$LOG"
 rc=${PIPESTATUS[0]}
-kill "$WATCH" 2> /dev/null || true
 if [ "$MODE" = judge ]; then
     echo "aarch64-test.sh --judge: nextest rc=$rc (0 — every comparison stood within its class); the log: $LOG"
     exit "$rc"
@@ -150,22 +152,23 @@ for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
         tests[m.group(3)] = (m.group(1), m.group(2))
 
 
-def show(title, items, key, fmt):
+def show(title, items, key, fmt, pick):
+    # the row with the largest `key`, and the columns `pick` of THAT row - the number the title names
     if not items:
         return
-    label, *rest = max(items, key=key)
-    print(f"    {title} " + fmt.format(*rest) + f" ({label.strip()})")
+    row = max(items, key=key)
+    print(f"    {title} " + fmt.format(*pick(row)) + f" ({row[0].strip()})")
 
 
 moved = [r for r in rows if r[1] != 0]
 fmoved = [f for f in frames if f[1] != 0]
 print(f"the measurement (arm-build, design D2): audio cases {len(moved)} of {len(rows)} moved")
-show("largest max |Δ|", rows, lambda r: r[1], "{:g}; rms {:g} dBFS, lu {:g}, band {:g} dB")
-show("largest LU", rows, lambda r: r[3], "{:g}")
-show("largest band", rows, lambda r: r[4], "{:g} dB")
-show("largest RMS", rows, lambda r: r[2], "{:g} dBFS")
+show("largest max |Δ|", rows, lambda r: r[1], "{:g}; rms {:g} dBFS, lu {:g}, band {:g} dB", lambda r: r[1:])
+show("largest LU", rows, lambda r: r[3], "{:g}", lambda r: r[3:])
+show("largest band", rows, lambda r: r[4], "{:g} dB", lambda r: r[4:])
+show("largest RMS", rows, lambda r: r[2], "{:g} dBFS", lambda r: r[2:])
 print(f"    frames {len(fmoved)} of {len(frames)} moved")
-show("worst frame", frames, lambda f: f[1], "{:g}")
+show("worst frame", frames, lambda f: f[1], "{:g}", lambda f: f[1:])
 for label, mx, rms, lu, band in moved[:40]:
     print(f"    MOVED {label.strip()}: max {mx:g} rms {rms:g} dBFS lu {lu:g} band {band:g} dB")
 ends = {}
