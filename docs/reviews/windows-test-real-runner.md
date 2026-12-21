@@ -1,4 +1,4 @@
-# Review: the cures of found-defects 858, 859 and 860 — the first complete run of `windows-test` on the real runner — 501c04adf41b4c442a25f9eab4f1b43bc48aba66 (fx-graph's, branch `windows-test-real-runner`, from orch `1a024cbd`) — 2026-12-21 10:15
+# Review: the cures of found-defects 858, 859 and 860 — the first complete run of `windows-test` on the real runner — 501c04adf41b4c442a25f9eab4f1b43bc48aba66 (fx-graph's, branch `windows-test-real-runner`, from orch `1a024cbd`) — 2026-12-21 10:05
 
 Reviewer: spec. Scope: one commit, 13 files, +399/−79 — `src/libs/kt-gpu/src/engine.rs` (+129), `src/libs/kt-gpu/src/lib.rs` (+43),
 five test files of kt-gpu, `src/libs/kt-gpu/CLAUDE.md`, `src/libs/kt-plugin-api/tests/math.rs`, `.github/workflows/ci.yml` (+70),
