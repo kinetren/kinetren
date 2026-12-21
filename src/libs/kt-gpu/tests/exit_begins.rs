@@ -2,17 +2,13 @@
 //! work stops between its steps. An engine built on a thread then gives up between two pipelines instead
 //! of compiling the whole set, and no background work is left for the exit hook to wait out — a stream
 //! front's engine compiling for seconds under load held the exit past the close's bound, and the exit's
-//! watcher forced the end. One process per test (nextest): the flag is the process's. Without an
-//! adapter: skip.
+//! watcher forced the end. One process per test (nextest): the flag is the process's. Without an adapter, or
+//! with the only adapter the engine refuses (WARP — found-defects 858): skip.
 
 #[test]
 fn t3604_a_bounded_close_stops_an_engine_build() {
     kt_plugins_builtin::install();
-    let Ok(ctx) = kt_gpu::GpuContext::new_headless() else {
-        assert!(std::env::var("KT_REQUIRE_GPU").as_deref() != Ok("1"), "KT_REQUIRE_GPU=1, but no device");
-        eprintln!("skipped: no device");
-        return;
-    };
+    let Some(ctx) = kt_gpu::headless_or_skip() else { return };
     // the close becomes bounded while the build compiles (its guard is up)
     use std::sync::atomic::{AtomicBool, Ordering};
     static BUILT: AtomicBool = AtomicBool::new(false);

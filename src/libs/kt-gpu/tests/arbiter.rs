@@ -28,16 +28,10 @@ fn lock() -> std::sync::MutexGuard<'static, ()> {
     ONE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// One headless device, as the program opens it; `None` — no adapter (skip).
+/// One headless device, as the program opens it; `None` — no adapter, or the only one is one the engine
+/// refuses (WARP on a runner without a card — found-defects 858): skip.
 fn context() -> Option<GpuContext> {
-    match GpuContext::new_headless() {
-        Ok(c) => Some(c),
-        Err(e) if std::env::var("KT_REQUIRE_GPU").as_deref() != Ok("1") => {
-            eprintln!("skipped: wgpu adapter unavailable ({e})");
-            None
-        }
-        Err(e) => panic!("KT_REQUIRE_GPU=1, but no wgpu adapter: {e}"),
-    }
+    kt_gpu::headless_or_skip()
 }
 
 fn same(ctx: &GpuContext) -> GpuContext {
