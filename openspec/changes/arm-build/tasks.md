@@ -10,7 +10,7 @@
 - [x] 0.2 proposal (the owner's two items and this design's reading), design (D1–D4), delta `distribution`; `openspec validate arm-build --strict`
 - [x] 0.3 the owner's answer folded in (D5: Linux aarch64 first)
 - [x] 0.4 the design's revision 3 on orch: the pointers to the archived determinism-relaxed, the measurement's table in D2, nextest and the GPU doors in D3, the Flatpak manifest
-- [ ] 0.5 the instrument of the measurement: `src/packaging/Dockerfile.aarch64` (the base and the toolchain of the build container; the cross compiler, the arm64 libc, the target, nextest, qemu-user), `src/scripts/aarch64-test.sh` (through `heavy.sh`, `CMAX`, `CARGO_INCREMENTAL=0`, exit 75 as "not run", its own target behind a door with the size named), the script in t3686's two lists with its variables named, the distribution guard's rule for the one instrument and its cases
+- [x] 0.5 the instrument of the measurement: `src/packaging/Dockerfile.aarch64` (the base and the toolchain of the build container; the cross compiler, the arm64 libc, the target, nextest, qemu-user), `src/scripts/aarch64-test.sh` (through `heavy.sh`, `CMAX`, `CARGO_INCREMENTAL=0`, exit 75 as "not run", its own target behind a door with the size named), the script in t3686's two lists with its variables named, the distribution guard's rule for the one instrument and its cases
 - [ ] 0.6 the measurement under the lock on the instrument's tree: D2's second row, with the tree's sha
 
 ## 1. Build and CI — the apply
