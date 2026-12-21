@@ -102,6 +102,12 @@ The export of tree `9705f84a` with the resolved file in place of the conflicted 
 `openspec validate --all --strict` 77 of 77; six guards rc 0 — `features-index` (264 notes, 0 errors), `live-coverage`,
 `specs-user-path`, `ktprompts-index`, `capture-guard` (27 allowed), `dist-check`.
 
+**Orch's tip `38873da8`, after the body above was written** (the owner's answers of 12:20; one change archived,
+`loop-play-latency-hold`; `docs/found-defects.md` changed in row 16's last cell alone). The resolution was computed again against
+that file — the same three hunks, the same six rows; `fd-resolved-full.txt` in the folder is this one (the one against `13c21b98`
+beside it). The trial merge into the tip: the same one conflict (tree `99addc50`). On a fresh export of that tree with the resolved
+file: validate 76 of 76 (54 active and 22 specs), six guards rc 0.
+
 ## Advisories — words
 
 - **B1.** Rows 1200–1203 carry six cells under the Internal table's five columns, as they did on 12-17 and as their neighbours
