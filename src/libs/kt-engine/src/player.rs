@@ -2775,6 +2775,13 @@ fn seek_where_it_stands(shared: &AudioShared, transport: &Transport, workers: &W
 /// reset of the first store may have passed before that push.
 fn seek_all(shared: &AudioShared, transport: &Transport, workers: &Workers, wake: &Wake, t: Tick) -> u64 {
     shared.flush.store(true, Ordering::Release);
+    if SEEK_SPLIT_HELD.load(Ordering::Relaxed) {
+        SEEK_SPLIT_STANDING.store(true, Ordering::Relaxed);
+        while SEEK_SPLIT_HELD.load(Ordering::Relaxed) {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        SEEK_SPLIT_STANDING.store(false, Ordering::Relaxed);
+    }
     let made = transport.seek(t);
     let generation = transport.generation();
     shared.flush.store(true, Ordering::Release);
@@ -2872,20 +2879,25 @@ pub fn hold_pass_bursts_for_tests(ms: u64) {
 }
 
 /// Where a test holds the render thread (tests only, found-defects 857): before it pushes a burst of a running play's
-/// pass, or before it commits a start's pass. A seek made while it stands lands inside that pass on any machine.
+/// pass or before it commits a start's pass — before the seek's check, or behind it with the burst still unwritten.
+/// A seek made while it stands lands inside that pass on any machine.
 #[doc(hidden)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum RenderHold {
-    /// Before the push of a running pass's burst.
+    /// Before the seek's check of a running pass's burst.
     Push,
-    /// Before a start's pass is committed to the ring.
+    /// Behind that check: the burst is of the pass's generation and not yet pushed.
+    Pushing,
+    /// Before the seek's check of a start's pass.
     Commit,
+    /// Behind that check: the start's pass is of its generation and not yet written.
+    Committing,
 }
 
-static RENDER_HELD: [std::sync::atomic::AtomicBool; 2] =
-    [std::sync::atomic::AtomicBool::new(false), std::sync::atomic::AtomicBool::new(false)];
-static RENDER_STANDING: [std::sync::atomic::AtomicBool; 2] =
-    [std::sync::atomic::AtomicBool::new(false), std::sync::atomic::AtomicBool::new(false)];
+static RENDER_HELD: [std::sync::atomic::AtomicBool; 4] =
+    [const { std::sync::atomic::AtomicBool::new(false) }; 4];
+static RENDER_STANDING: [std::sync::atomic::AtomicBool; 4] =
+    [const { std::sync::atomic::AtomicBool::new(false) }; 4];
 
 /// Hold the render thread at `at` until this is called again with `hold` false (tests only).
 #[doc(hidden)]
@@ -2897,6 +2909,23 @@ pub fn hold_render_thread_for_tests(at: RenderHold, hold: bool) {
 #[doc(hidden)]
 pub fn render_thread_stands_for_tests(at: RenderHold) -> bool {
     RENDER_STANDING[at as usize].load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Tests only (found-defects 857): a seek stands between its two stores — the flush before the generation and the one
+/// behind it — until the test lets go, so a burst is pushed between them on any machine. Never set in the product.
+static SEEK_SPLIT_HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static SEEK_SPLIT_STANDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Hold every seek between its two stores until this is called again with `hold` false (tests only).
+#[doc(hidden)]
+pub fn hold_a_seek_for_tests(hold: bool) {
+    SEEK_SPLIT_HELD.store(hold, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// A seek stands between its two stores (tests only).
+#[doc(hidden)]
+pub fn a_seek_stands_for_tests() -> bool {
+    SEEK_SPLIT_STANDING.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// The stand itself, on the render thread: until the test lets go, or the player stops.
@@ -3792,8 +3821,6 @@ fn audio_render_loop(ctx: RenderCtx) {
             // render_looped_with (the wrap does NOT bump the generation — FX live)
             let mut room = producer.slots();
             let mut pass_bursts = 0;
-            // a seek landed inside this pass: it is left behind (found-defects 857 — see the push below)
-            let mut cut = false;
             // the play's pressure (background-during-play D1): the ring below a third of its room once the sound runs,
             // read here where the pass sees it; never in the callback (invariant 6)
             let sounding = transport.is_playing() && !hold && shared.first_sound_us.load(Ordering::Acquire) != 0;
@@ -3912,20 +3939,24 @@ fn audio_render_loop(ctx: RenderCtx) {
                 // pushing it and what followed — the old place sounded after the seek, and a pass the device kept up
                 // with never ended, so the new place never came. Not pushed; the pass ends here, and the next one
                 // renders the new place from its first frame. Read again behind every push and the commit below: the
-                // seek's flush may have been drained while they were written.
+                // seek's flush may have been drained while they were written. At each cut the flush is asked for at
+                // once, before anything else this thread does: the consumer's one reset of the seek's own flush may
+                // have passed before the pass's last push, and the next start waits for the reset behind it (D3) —
+                // in between a callback can hand out one fill of the old place, no more.
                 if transport.generation() != generation {
-                    cut = true;
+                    shared.flush.store(true, Ordering::Release);
                     break;
                 }
                 if whole_pass {
                     start_pass.extend_from_slice(&chunk);
                     room -= chunk.len();
                 } else {
+                    stand_held(RenderHold::Pushing, &stop);
                     for &s in chunk.iter() {
                         let _ = producer.push(s);
                     }
                     if transport.generation() != generation {
-                        cut = true;
+                        shared.flush.store(true, Ordering::Release);
                         break;
                     }
                     room = producer.slots();
@@ -3936,17 +3967,15 @@ fn audio_render_loop(ctx: RenderCtx) {
                 stand_held(RenderHold::Commit, &stop);
                 // one commit: the callback sees nothing of the pass, then all of it. Of a place a seek has left: never
                 if transport.generation() == generation {
+                    stand_held(RenderHold::Committing, &stop);
                     if let Ok(c) = producer.write_chunk_uninit(start_pass.len()) {
                         c.fill_from_iter(start_pass.drain(..));
                     }
-                    cut |= transport.generation() != generation;
+                    if transport.generation() != generation {
+                        shared.flush.store(true, Ordering::Release);
+                    }
                 }
                 start_pass.clear();
-            }
-            if cut {
-                // the seek's own flush may have been drained before this pass's last push: asked for once more, the
-                // consumer resets behind that push too, and the next start waits for that reset (D3)
-                shared.flush.store(true, Ordering::Release);
             }
             if live_frames + kept_frames == 0 {
                 fill.cancel();
