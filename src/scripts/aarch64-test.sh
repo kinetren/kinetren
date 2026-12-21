@@ -11,8 +11,9 @@
 # this script: under emulation a slow test is slow, and one that ends by its guard says so itself.
 #
 # Usage:  scripts/aarch64-test.sh [nextest args…]              the measurement: with no args the three packages and
-#                                                               the twelve tests of design D2, their output kept
-#         scripts/aarch64-test.sh --judge                           the same fourteen tests with the comparisons
+#                                                               the twelve tests of design D2 (fourteen functions:
+#                                                               t11 has three), their output kept
+#         scripts/aarch64-test.sh --judge                           the same fourteen with the comparisons
 #                                                               JUDGING, as the stage does: whether aarch64
 #                                                               stands within every class is read here
 #         scripts/aarch64-test.sh --check [cargo check args…]  that the three packages and their tests TYPE-CHECK
