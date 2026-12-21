@@ -569,6 +569,76 @@ def check_windows_picture(r):
         r.err(CI, "the windows-picture job's vulkaninfo step writes its log by `tee`, for the upload step")
 
 
+def check_windows_test_wer(r):
+    """The `windows-test` job keeps WER's evidence of a test that dies natively (found-defects 860: t4455 died with
+    0xc0000005 on the real runner and the log holds no stack; t4658). Before the tests, a `shell: powershell` step
+    turns WER on and sets LocalDumps — a mini dump (`DumpType` 1) of every process that dies, into `wer-dumps` of
+    the workspace, counted (`DumpCount`) — and writes the moment to `WER_SINCE`. After the tests, at a failure, a
+    step reads the Application log's errors since that moment — Id 1000 and 1001: the faulting module and its
+    offset, the report and its dump — into the job's log and into `wer-application.log` in the workflow's root;
+    and an upload step at a failure takes the dumps and that log, kept as the test log is. Comments are not read."""
+    ci = r.read(CI)
+    if ci is None:
+        return
+    job = ci_jobs(ci).get("windows-test")
+    if job is None:
+        return  # check_windows has said it
+    # a step's lines without its name and its comments: a key or a call in the name is not a check met either
+    code = [uncommented(re.sub(r"^name:[^\n]*\n", "", s, count=1)) for s in ci_steps(job)]
+    tests = [i for i, s in enumerate(code) if "cargo nextest run" in s]
+    if not tests:
+        return  # and here
+    first = tests[0]
+    dumps = [i for i, s in enumerate(code) if "DumpFolder" in s]
+    if not dumps:
+        r.err(CI, "the windows-test job sets WER's LocalDumps before its tests: a test that dies natively leaves a "
+                  "dump (found-defects 860)")
+    else:
+        i, s = dumps[0], code[dumps[0]]
+        if not re.search(r"\bLocalDumps\b", s):
+            r.err(CI, "the windows-test job sets WER's LocalDumps before its tests: a test that dies natively "
+                      "leaves a dump (found-defects 860)")
+        if i > first:
+            r.err(CI, "the windows-test job sets WER's LocalDumps before its tests")
+        if not re.search(r"^\s*shell:\s*powershell\s*$", s, re.M):
+            r.err(CI, "the windows-test job sets WER's LocalDumps in a `shell: powershell` step (in bash Git's MSYS "
+                      "rewrites the arguments)")
+        if not re.search(r"DumpType\s+-Value\s+1\b", s):
+            r.err(CI, "the windows-test job's LocalDumps are mini dumps (`DumpType` 1)")
+        if not (re.search(r"Join-Path\s+\$env:GITHUB_WORKSPACE\s+'wer-dumps'", s)
+                and re.search(r"DumpFolder\s+-Value\s+\$dumps\b", s)):
+            r.err(CI, "the windows-test job's LocalDumps go to `wer-dumps` of the workspace")
+        if not re.search(r"DumpCount\s+-Value\s+\d+\b", s):
+            r.err(CI, "the windows-test job's LocalDumps are counted (`DumpCount`)")
+        if not re.search(r"WER_SINCE=.*GITHUB_ENV", s):
+            r.err(CI, "the windows-test job's LocalDumps step writes the moment to `WER_SINCE`")
+    seen = [i for i, s in enumerate(code) if "Get-WinEvent" in s]
+    if not seen:
+        r.err(CI, "the windows-test job prints the Application log's errors after its tests, at a failure")
+    else:
+        i, s = seen[0], code[seen[0]]
+        if i < first:
+            r.err(CI, "the windows-test job prints the Application log's errors after its tests")
+        if not re.search(r"^\s*if:\s*failure\(\)\s*$", s, re.M):
+            r.err(CI, "the windows-test job prints the Application log's errors at a failure")
+        if not (re.search(r"LogName\s*=\s*'Application'", s) and re.search(r"Id\s*=\s*1000\s*,\s*1001\b", s)):
+            r.err(CI, "the windows-test job reads the Application log's errors of Id 1000 and 1001: the faulting "
+                      "module and the dump")
+        if not (re.search(r"\$env:WER_SINCE\b", s) and re.search(r"StartTime\s*=\s*\$since\b", s)):
+            r.err(CI, "the windows-test job reads the Application log since the LocalDumps step (`WER_SINCE`)")
+        if not re.search(r"Tee-Object\s+-FilePath\s+wer-application\.log\b", s):
+            r.err(CI, "the windows-test job's WER step writes the Application log's errors to `wer-application.log`")
+        if re.search(r"^\s*working-directory:", s, re.M):
+            r.err(CI, "the windows-test job's WER step writes `wer-application.log` in the workflow's root "
+                      "(`upload-artifact` reads no other folder)")
+    uploads = [s for i, s in enumerate(code)
+               if i > first and re.search(r"uses:\s*actions/upload-artifact@", s) and re.search(r"^\s*if:\s*failure\(\)\s*$", s, re.M)]
+    if not any(re.search(r"^\s*wer-dumps/\s*$", s, re.M) and re.search(r"^\s*wer-application\.log\s*$", s, re.M) for s in uploads):
+        r.err(CI, "the windows-test job uploads WER's dumps (`wer-dumps/`) and `wer-application.log` at a failure")
+    if not any(re.search(r"^\s*wer-dumps/\s*$", s, re.M) and re.search(r"retention-days:\s*3\b", s) for s in uploads):
+        r.err(CI, "the windows-test job's upload of the dumps is kept as the test log is (`retention-days: 3`)")
+
+
 def check_readme(r):
     md = r.read(README)
     if md is None:
@@ -1010,6 +1080,7 @@ def main():
     check_windows(r)
     check_ffmpeg_test(r)
     check_windows_picture(r)
+    check_windows_test_wer(r)
     check_readme(r)
     check_binary_name(r)
     check_mime(r)

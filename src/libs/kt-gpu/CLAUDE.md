@@ -429,11 +429,14 @@ is no picture, and an export refuses.
   arithmetic. Arrays (`var a: array<…>`) with dynamic indices are fine. A shader the backend
   rejects is an INTERNAL wgpu error: `GpuFxEngine::new` pushes an internal scope next to the
   validation one, so opening the engine fails with an error instead of panicking.
-- WARP ("Microsoft Basic Render Driver") is refused with `GpuInitError::Unsupported`: on the
-  GPU-less Windows CI runner the passes ran for minutes and died inside it. A machine with only
-  WARP has no picture; `KT_GPU_ALLOW_WARP=1` lets it through for experiments, and the GPU tests skip
-  on it as they do without an adapter. `compile_check` builds every pipeline and runs no frame: t1650
-  gets FXC, the compiler of every D3D12 machine, from WARP in CI.
+- WARP ("Microsoft Basic Render Driver") is refused with `GpuInitError::Unsupported`
+  (`GpuFxEngine::engine_refusal`, the one predicate): on the GPU-less Windows CI runner the passes ran
+  for minutes and died inside it. A machine with only WARP has no picture; `KT_GPU_ALLOW_WARP=1` lets it
+  through for experiments, and the GPU tests skip on it as they do without an adapter — through a door:
+  a test that builds an engine opens its device by `kt_gpu::headless_or_skip` (or `test_engine`), which
+  asks the predicate; `GpuContext::new_headless` alone opens a device on WARP, and nine tests built an
+  engine on it with `expect` (found-defects 858). `compile_check` builds every pipeline and runs no
+  frame: t1650 gets FXC, the compiler of every D3D12 machine, from WARP in CI.
 
 ## Shape masks (shape-masks)
 

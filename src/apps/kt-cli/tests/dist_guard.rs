@@ -2255,6 +2255,63 @@ fn t4645_guard_catches_the_windows_picture_drift() {
     assert_each_is_caught("t4645", &cases);
 }
 
+const WT_DUMPS: &str = "WER keeps a dump of a test that dies (LocalDumps)";
+const WT_TESTS: &str = "Tests (the cross-built archive, no compilation)";
+const WT_SEEN: &str = "What WER saw (a test that died natively names its module)";
+const WT_UPLOAD: &str = "Upload the dumps of a failed run";
+
+/// t4658 (found-defects 860): the `windows-test` job keeps WER's evidence of a test that dies natively — t4455
+/// died with `0xc0000005` on the real runner and the log holds no stack. Before the tests a step turns WER on and
+/// sets LocalDumps (mini dumps, into `wer-dumps` of the workspace, counted, the moment written to `WER_SINCE`);
+/// after them, at a failure, a step prints the Application log's errors since that moment (Id 1000 and 1001)
+/// and writes them to `wer-application.log` in the workflow's root; an upload at a failure takes the dumps and
+/// the log, kept three days. Each class of drift is red on a copy — a step gone, moved after the tests or
+/// before them, of another shell, dumps of another type or folder, a log of one Id or of the whole day, a log
+/// written outside the root or by nobody, an upload that takes neither, at any outcome, kept longer, and a key
+/// quoted in a comment alone — and `dist-check.py` is green on the workflow as it stands (t834).
+#[test]
+fn t4658_guard_catches_the_windows_test_wer_drift() {
+    if cfg!(windows) {
+        eprintln!("t4658 skipped on Windows: a repository guard run by python3; it runs in the Linux job");
+        return;
+    }
+    // the first `from` of a step: its own lines, not another step's
+    fn dumps(d: &Path, from: &str, to: &str) {
+        edit_after(d, CI, &step_head(WT_DUMPS), from, to)
+    }
+    fn seen(d: &Path, from: &str, to: &str) {
+        edit_after(d, CI, &step_head(WT_SEEN), from, to)
+    }
+    fn upload(d: &Path, from: &str, to: &str) {
+        edit_after(d, CI, &step_head(WT_UPLOAD), from, to)
+    }
+    let cases: [Drift; 19] = [
+        ("no-dumps-step", |d| remove_step(d, WT_DUMPS), "the windows-test job sets WER's LocalDumps before its tests: a test that dies natively leaves a dump (found-defects 860)"),
+        ("dumps-after-the-tests", |d| step_after(d, WT_DUMPS, WT_TESTS), "the windows-test job sets WER's LocalDumps before its tests"),
+        ("dumps-in-bash", |d| dumps(d, "        shell: powershell\n", "        shell: bash\n"), "the windows-test job sets WER's LocalDumps in a `shell: powershell` step"),
+        ("full-dumps", |d| dumps(d, "DumpType -Value 1", "DumpType -Value 2"), "the windows-test job's LocalDumps are mini dumps (`DumpType` 1)"),
+        ("dumps-of-another-folder", |d| dumps(d, "Join-Path $env:GITHUB_WORKSPACE 'wer-dumps'", "Join-Path $env:RUNNER_TEMP 'wer-dumps'"), "the windows-test job's LocalDumps go to `wer-dumps` of the workspace"),
+        ("dumps-uncounted", |d| dumps(d, "          New-ItemProperty -Path $local -Name DumpCount -Value 32 -PropertyType DWord -Force | Out-Null\n", ""), "the windows-test job's LocalDumps are counted (`DumpCount`)"),
+        ("no-since", |d| dumps(d, "GITHUB_ENV", "GITHUB_OUTPUT"), "the windows-test job's LocalDumps step writes the moment to `WER_SINCE`"),
+        ("key-in-a-comment", |d| dumps(d, "$local = \"$wer\\LocalDumps\"", "$local = \"$wer\\Dumps\""), "the windows-test job sets WER's LocalDumps before its tests: a test that dies natively leaves a dump (found-defects 860)"),
+        ("no-wer-step", |d| remove_step(d, WT_SEEN), "the windows-test job prints the Application log's errors after its tests, at a failure"),
+        ("wer-before-the-tests", |d| step_after(d, WT_TESTS, WT_SEEN), "the windows-test job prints the Application log's errors after its tests"),
+        ("wer-at-any-outcome", |d| seen(d, "        if: failure()\n", ""), "the windows-test job prints the Application log's errors at a failure"),
+        ("wer-of-one-id", |d| seen(d, "Id = 1000, 1001", "Id = 1000"), "the windows-test job reads the Application log's errors of Id 1000 and 1001: the faulting module and the dump"),
+        ("wer-since-not-read", |d| seen(d, "StartTime = $since", "StartTime = (Get-Date).AddDays(-1)"), "the windows-test job reads the Application log since the LocalDumps step (`WER_SINCE`)"),
+        ("wer-log-not-written", |d| seen(d, "          } | Tee-Object -FilePath wer-application.log\n", "          }\n"), "the windows-test job's WER step writes the Application log's errors to `wer-application.log`"),
+        ("wer-log-outside", |d| {
+            let head = step_head(WT_SEEN);
+            edit(d, CI, &head, &format!("{head}        working-directory: src\n"))
+        }, "the windows-test job's WER step writes `wer-application.log` in the workflow's root"),
+        ("dumps-not-uploaded", |d| upload(d, "            wer-dumps/\n", ""), "the windows-test job uploads WER's dumps (`wer-dumps/`) and `wer-application.log` at a failure"),
+        ("log-not-uploaded", |d| upload(d, "            wer-application.log\n", ""), "the windows-test job uploads WER's dumps (`wer-dumps/`) and `wer-application.log` at a failure"),
+        ("upload-at-any-outcome", |d| upload(d, "        if: failure()\n", ""), "the windows-test job uploads WER's dumps (`wer-dumps/`) and `wer-application.log` at a failure"),
+        ("upload-kept-longer", |d| upload(d, "          retention-days: 3\n", "          retention-days: 30\n"), "the windows-test job's upload of the dumps is kept as the test log is (`retention-days: 3`)"),
+    ];
+    assert_each_is_caught("t4658", &cases);
+}
+
 /// The symbolic links under `dir`, a link not followed: it is an end of the walk.
 fn links_under(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };

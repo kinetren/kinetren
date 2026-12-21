@@ -1590,11 +1590,29 @@ impl GpuFxEngine {
         Self::build(ctx, true, false, false).map(|_| ())
     }
 
+    /// What the engine says of an adapter before anything is built on it: `Unsupported` for the one it will
+    /// not run on. WARP ("Microsoft Basic Render Driver", Windows' software D3D12 rasterizer) is refused: on
+    /// the GPU-less Windows CI runner the engine's passes ran for minutes and then died inside it (access
+    /// violations, heap corruption — windows-build). A machine with only WARP gets no engine instead of a
+    /// crash. `compile_only` is the compile check of t1650, which runs on WARP too; `KT_GPU_ALLOW_WARP=1`
+    /// lets it through for experiments. The tests' doors ask it before they build (`headless_or_skip`): on a
+    /// runner whose only adapter is WARP a test skips with this reason instead of panicking (found-defects 858).
+    pub fn engine_refusal(ai: &wgpu::AdapterInfo, compile_only: bool) -> Result<(), GpuInitError> {
+        if ai.name.to_lowercase().contains("microsoft basic render")
+            && !compile_only
+            && std::env::var("KT_GPU_ALLOW_WARP").as_deref() != Ok("1")
+        {
+            return Err(GpuInitError::Unsupported(format!("{} (software D3D12): no picture", ai.name)));
+        }
+        Ok(())
+    }
+
     fn build(ctx: GpuContext, compile_only: bool, keep: bool, export: bool) -> Result<Option<Arc<GpuFxEngine>>, GpuInitError> {
         let device = ctx.device;
         let queue = ctx.queue;
         let ai = &ctx.adapter_info;
         let name_l = ai.name.to_lowercase();
+        Self::engine_refusal(ai, compile_only)?;
         let info = GpuBackendInfo {
             name: ai.name.clone(),
             backend: format!("{:?}", ai.backend),
@@ -1606,21 +1624,6 @@ impl GpuFxEngine {
                 // Windows' software rasterizer (WARP)
                 || name_l.contains("microsoft basic render"),
         };
-
-        // WARP ("Microsoft Basic Render Driver", Windows' software D3D12 rasterizer) is
-        // refused: on the GPU-less Windows CI runner the engine's passes ran for minutes and
-        // then died inside it (access violations, heap corruption — windows-build). A machine
-        // with only WARP gets no engine instead of a crash.
-        // KT_GPU_ALLOW_WARP=1 lets it through for experiments.
-        if name_l.contains("microsoft basic render")
-            && !compile_only
-            && std::env::var("KT_GPU_ALLOW_WARP").as_deref() != Ok("1")
-        {
-            return Err(GpuInitError::Unsupported(format!(
-                "{} (software D3D12): no picture",
-                ai.name
-            )));
-        }
         // a shadow device (pipeline-prewarm D2b) for a watched software rasterizer, on Vulkan: the gain
         // (the driver's disk cache carrying the code over) was measured there; on GL each device needs
         // an EGL instance of its own (segv-crashes), and the shadow's would buy nothing measured
@@ -5109,5 +5112,101 @@ mod readback_tests {
         assert!(fills_readback(false, false, false), "an offline engine on a card");
         assert!(fills_readback(false, false, true), "an offline engine on a CPU device");
         assert!(!fills_readback(true, false, true), "the bytes path keeping its composites");
+    }
+}
+
+#[cfg(test)]
+mod refusal_tests {
+    use crate::GpuFxEngine;
+    use crate::GpuInitError;
+
+    /// An assembled adapter: a name on the given type and backend, the rest as wgpu's own default.
+    fn adapter(name: &str, device_type: wgpu::DeviceType, backend: wgpu::Backend) -> wgpu::AdapterInfo {
+        wgpu::AdapterInfo { name: name.to_string(), ..wgpu::AdapterInfo::new(device_type, backend) }
+    }
+
+    const WARP: fn() -> wgpu::AdapterInfo = || {
+        adapter("Microsoft Basic Render Driver", wgpu::DeviceType::Cpu, wgpu::Backend::Dx12)
+    };
+
+    /// The words of the door for WARP: the adapter's name and the engine's.
+    const REFUSED: &str = "the only adapter is Microsoft Basic Render Driver, which the engine refuses: \
+                           unsupported adapter: Microsoft Basic Render Driver (software D3D12): no picture";
+
+    /// t4656 (found-defects 858): the engine's refusal of an adapter, on assembled facts — the real runner's
+    /// WARP is refused, by its name whatever its case; llvmpipe, a card and a GL adapter are not; the compile
+    /// check runs on WARP too. The machine's own adapter is not asked: no device is opened here, and no flag
+    /// of a job is read: a job that requires its GPU runs this test as it is.
+    #[test]
+    fn t4656_the_engine_refuses_warp_alone() {
+        assert_ne!(std::env::var("KT_GPU_ALLOW_WARP").as_deref(), Ok("1"), "KT_GPU_ALLOW_WARP=1 stands: the refusal cannot be read");
+        let refused = GpuFxEngine::engine_refusal(&WARP(), false).expect_err("WARP is refused");
+        assert!(matches!(&refused, GpuInitError::Unsupported(t) if t == "Microsoft Basic Render Driver (software D3D12): no picture"), "{refused:?}");
+        assert!(GpuFxEngine::engine_refusal(&WARP(), true).is_ok(), "the compile check runs on WARP (t1650)");
+        let lower = adapter("microsoft basic render driver", wgpu::DeviceType::Cpu, wgpu::Backend::Dx12);
+        assert!(GpuFxEngine::engine_refusal(&lower, false).is_err(), "the name is read without its case");
+        let lava = adapter("llvmpipe (LLVM 20.1.2, 256 bits)", wgpu::DeviceType::Cpu, wgpu::Backend::Vulkan);
+        assert!(GpuFxEngine::engine_refusal(&lava, false).is_ok(), "lavapipe is a full-fledged adapter");
+        let card = adapter("NVIDIA GeForce RTX 3060", wgpu::DeviceType::DiscreteGpu, wgpu::Backend::Vulkan);
+        assert!(GpuFxEngine::engine_refusal(&card, false).is_ok(), "a card");
+        let gl = adapter("ANGLE (Intel, Mesa Intel(R) Graphics, OpenGL 4.6)", wgpu::DeviceType::IntegratedGpu, wgpu::Backend::Gl);
+        assert!(GpuFxEngine::engine_refusal(&gl, false).is_ok(), "a GL adapter");
+    }
+
+    /// t4657: what a test's door says, and the two flags of the refusal — in children of this test, each with
+    /// the two variables of its own: with neither, WARP is refused and the door skips with the adapter's name,
+    /// llvmpipe stands open and no adapter skips as before; `KT_GPU_ALLOW_WARP=1` lets WARP through and the
+    /// door stands open; `KT_REQUIRE_GPU=1` turns a door's skip into a panic that names the adapter. The
+    /// parent reads its children's ends alone: a job that requires its GPU runs this test as it is. No device
+    /// is opened.
+    #[test]
+    fn t4657_the_door_and_the_flags_of_the_refusal() {
+        const CHILD: &str = "KT_T4657_CHILD";
+        use crate::test_door;
+        let lava = adapter("llvmpipe (LLVM 20.1.2, 256 bits)", wgpu::DeviceType::Cpu, wgpu::Backend::Vulkan);
+        if let Ok(mode) = std::env::var(CHILD) {
+            match mode.as_str() {
+                "plain" => {
+                    assert!(GpuFxEngine::engine_refusal(&WARP(), false).is_err(), "without a flag WARP is refused");
+                    assert_eq!(test_door(Ok(&WARP())).unwrap_err(), REFUSED);
+                    assert!(test_door(Ok(&lava)).is_ok(), "lavapipe stands open");
+                    let none = GpuInitError::NoAdapter("vulkan drivers/libraries could not be loaded".into());
+                    assert_eq!(
+                        test_door(Err(&none)).unwrap_err(),
+                        "wgpu adapter unavailable (no wgpu adapter: vulkan drivers/libraries could not be loaded)"
+                    );
+                }
+                "allow" => {
+                    assert!(GpuFxEngine::engine_refusal(&WARP(), false).is_ok(), "KT_GPU_ALLOW_WARP=1 lets WARP through");
+                    assert!(test_door(Ok(&WARP())).is_ok(), "and a door stands open on it");
+                }
+                _ => {
+                    let said = std::panic::catch_unwind(|| test_door(Ok(&WARP()))).expect_err("KT_REQUIRE_GPU=1: a door does not skip");
+                    let said = said.downcast_ref::<String>().cloned().or_else(|| said.downcast_ref::<&str>().map(|s| s.to_string()));
+                    assert!(
+                        said.as_deref().is_some_and(|s| s.starts_with("KT_REQUIRE_GPU=1, but the only adapter is Microsoft Basic Render Driver")),
+                        "the panic names the adapter: {said:?}"
+                    );
+                }
+            }
+            return;
+        }
+        let children: [(&str, Vec<(&str, &str)>); 3] = [
+            ("plain", Vec::new()),
+            ("allow", vec![("KT_GPU_ALLOW_WARP", "1")]),
+            ("require", vec![("KT_REQUIRE_GPU", "1")]),
+        ];
+        for (mode, vars) in children {
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "engine::refusal_tests::t4657_the_door_and_the_flags_of_the_refusal", "--nocapture"])
+                .env(CHILD, mode)
+                .env_remove("KT_REQUIRE_GPU")
+                .env_remove("KT_GPU_ALLOW_WARP")
+                .envs(vars)
+                .output()
+                .expect("the child runs");
+            let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            assert!(out.status.success(), "the child `{mode}` ended by {:?}\n{said}", out.status);
+        }
     }
 }
