@@ -18,6 +18,7 @@ the line and the notice said "(DeviceLost)" for a broken rule of our own as for 
 #### Scenario: GPU loss
 - **WHEN** the device is lost during a session
 - **THEN** the notice is shown once for that loss, there is no picture from that executor, the program restarts the device by itself, and the backend status is honest at every step
+- **PATH** a project plays → the device is lost: the picture goes, one notice says that the video device is being restarted, the Performance panel's line counts the attempt → a device stands: the picture is back where the playhead stands, the line is as it was → the device is lost and stays lost: after the fifth attempt the notice says once that the picture is off and the line says what happened, in words
 - **TEST** t185 (`src/apps/kt-app/src/layout_tests.rs`), t4670 (`src/apps/kt-app/src/idle_tests.rs`)
 
 ### Requirement: The preview's place says in words when no picture can come
@@ -116,7 +117,7 @@ the rest.
 
 #### Scenario: The device is lost and returns by itself
 - **PATH** a project plays → the device is lost: the picture goes, the place says the device is being restarted, one notice says so → a device stands: the picture is back where the playhead stands, the words and the notice's line are gone, the project is as it was
-- **TEST** t4666 (`src/apps/kt-app/src/idle_tests.rs`: the harness's builder answers a lost executor twice, then a whole one), live `device_recovery.py` (`src/scripts/live/device_recovery.py`, its first scene, by `KT_VIDEO_DEVICE=lost-after=N`)
+- **TEST** t4666 (`src/apps/kt-app/src/idle_tests.rs`: the harness's builder answers a lost executor twice, then a whole one), live `device_recovery.py`, its first scene (`KT_VIDEO_DEVICE=lost-after=N`; the scenario is written by this change's apply, and its path is named there — design, D8)
 
 #### Scenario: Five attempts, then the button
 - **WHEN** every attempt ends in an executor that is lost again
@@ -133,9 +134,11 @@ the rest.
 #### Scenario: The source is said
 - **WHEN** the loss is of each of the three kinds — the device lost, a readback that did not stand, a rule broken by a frame
 - **THEN** the notice and the Performance line say which it was, in words, and the notice is said once for that loss
+- **PATH** the device is reset by its driver → the notice and the Performance line say that the video device was lost → a frame cannot be read back → they say that a frame could not be read → a frame breaks a rule of the API → they say that it is the program's own error; in each the notice is said once, and the place counts the attempts under the same words
 - **TEST** t4670 (`src/apps/kt-app/src/idle_tests.rs`)
 
 #### Scenario: No video device, and the button
 - **WHEN** there is no video device and the button is pressed
 - **THEN** the program looks for a device again as at its start: a device that stands brings the picture; none — the bell says why again and the words stay
+- **PATH** a machine with no video device: the preview's place says so and the button stands under the words → the button, or Tab to it and Enter: "Restarting the video device: attempt 1 of 5", the button is grey while it runs → a device stands: the picture comes and the words go; none: the bell says why again and the words stay
 - **TEST** t4671 (`src/apps/kt-app/src/layout_tests.rs`, its button's scene)
