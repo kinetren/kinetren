@@ -8,7 +8,7 @@ use kt_model::*;
 use kt_time::work::{Work, count};
 use kt_time::{AUDIO_CHANNELS, Tick};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 /// t4202 counts audio renders process-wide (`kt_time::work`): every test here builds a player and renders, so each holds
 /// this, or a sibling's bursts land in its count (red beside them, green alone: found-defects 1035).
@@ -67,47 +67,95 @@ fn project(program: Option<ProgramStage>) -> Project {
     p
 }
 
-/// An output device with no clock of its own: while `listen` is set it hands out whole quanta as
-/// the ring holds them and keeps what it played; it drops the ring on a flush.
+/// What the device saw, for a test that asks what was heard after a seek (t4813).
+#[derive(Default)]
+struct DeviceLog {
+    /// Frames heard so far.
+    heard: AtomicUsize,
+    /// The frame in what was heard that follows the ring's last drop or the transport's last jump.
+    from: AtomicUsize,
+    /// Drops and jumps so far.
+    resets: AtomicU64,
+}
+
+/// An output device with no clock of its own: while `listen` is set it hands out whole quanta as the ring holds them
+/// and keeps what it played; it drops the ring on a flush. `decoded_to` — the project's end in frames: nothing past it
+/// is decoded, so its gate stops there (None — no gate).
 fn device(
+    player: &Player,
+    ring: rtrb::Consumer<f32>,
+    listen: Arc<AtomicBool>,
+    stop: Arc<AtomicBool>,
+    decoded_to: Option<i64>,
+) -> std::thread::JoinHandle<Vec<f32>> {
+    device_with_log(player, ring, listen, stop, decoded_to).0
+}
+
+/// The device of [`device`] with what it saw.
+fn device_with_log(
     player: &Player,
     mut ring: rtrb::Consumer<f32>,
     listen: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
-    paced: Option<(i64, i64)>,
-) -> std::thread::JoinHandle<Vec<f32>> {
+    decoded_to: Option<i64>,
+) -> (std::thread::JoinHandle<Vec<f32>>, Arc<DeviceLog>) {
     let shared = player.shared.clone();
     let transport = player.transport.clone();
     let cache = player.cache.clone();
-    // it has no clock of its own: it waits for the decode of what the render thread reads next
-    // (by what it heard, not by the playhead: that moves once a pass, however long the pass)
-    let decoded = move |head: i64| {
-        let Some((from, end)) = paced else { return true };
+    // it has no clock of its own: it waits for the decode of what the render thread reads next (by what was heard,
+    // not by the playhead: that moves once a pass, however long the pass)
+    let decoded = move |frames: i64| {
+        let Some(end) = decoded_to else { return true };
         // nothing past the project's end is decoded: the window stops there (i64::MAX: no end)
-        let at = (from + head) / 1024;
+        let at = frames / 1024;
         let to = (at + 64).min((end + 1023) / 1024).max(at);
         let have = cache.coverage(kt_cache::SourceId(1), kt_cache::BurstKind::Audio, at..to);
         have.iter().map(|r| r.end - r.start).sum::<i64>() == to - at
     };
     // it drains flushes itself: a start writes nothing while one is pending (found-defects 946)
     shared.drains_flush.store(true, Ordering::Release);
-    std::thread::spawn(move || {
+    let log = Arc::new(DeviceLog::default());
+    let seen = log.clone();
+    let dev = std::thread::spawn(move || {
         let mut heard = Vec::new();
+        // The timeline place of the next frame to be heard, and how much was heard since the place was taken. It is
+        // taken again at a drop of the ring and at a jump of the transport: a seek moves the place, and counted from
+        // what was heard before it alone, a seek back asked the decode of the place the decoder had left, for ever
+        // (found-defects 857). Between them the count is by what was heard, not by the playhead (a forward play).
+        let mut generation = transport.generation();
+        let mut base = transport.playhead_frames();
+        let mut since = 0i64;
         while !stop.load(Ordering::Acquire) {
-            if shared.flush.swap(false, Ordering::AcqRel) {
+            let dropped = shared.flush.swap(false, Ordering::AcqRel);
+            if dropped {
                 while ring.pop().is_ok() {}
             }
-            if !listen.load(Ordering::Acquire) || !transport.is_playing() || ring.slots() < QUANTUM * CH || !decoded((heard.len() / CH) as i64) {
+            let now = transport.generation();
+            if dropped || now != generation {
+                generation = now;
+                base = transport.playhead_frames();
+                since = 0;
+                seen.from.store(heard.len() / CH, Ordering::Release);
+                seen.resets.fetch_add(1, Ordering::Relaxed);
+            }
+            if !listen.load(Ordering::Acquire)
+                || !transport.is_playing()
+                || ring.slots() < QUANTUM * CH
+                || !decoded(base + since)
+            {
                 std::thread::sleep(std::time::Duration::from_millis(1));
                 continue;
             }
             for _ in 0..QUANTUM * CH {
                 heard.push(ring.pop().unwrap());
             }
+            since += QUANTUM as i64;
+            seen.heard.store(heard.len() / CH, Ordering::Release);
             shared.consumed_frames.fetch_add(QUANTUM as i64, Ordering::AcqRel);
         }
         heard
-    })
+    });
+    (dev, log)
 }
 
 fn wait(what: &str, mut ok: impl FnMut() -> bool) {
@@ -126,7 +174,7 @@ fn hear(player: &Player, ring: rtrb::Consumer<f32>, from: i64, n: usize) -> Vec<
 /// The same, with nothing decoded past `end` (the project's end, in frames).
 fn hear_to(player: &Player, ring: rtrb::Consumer<f32>, from: i64, n: usize, end: i64) -> Vec<f32> {
     let (listen, stop) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
-    let dev = device(player, ring, listen.clone(), stop.clone(), Some((from, end)));
+    let dev = device(player, ring, listen.clone(), stop.clone(), Some(end));
     player.pause();
     player.seek(Tick::from_audio_frames(from));
     wait("the seek reached the device", || !player.shared.flush.load(Ordering::Acquire));
@@ -310,7 +358,7 @@ fn t4501_a_clean_play_is_a_measurement() {
     // sought while playing
     let (player, ring) = Player::new(p.clone(), vec![(MediaId(1), source())]);
     let (listen, stop) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicBool::new(false)));
-    let dev = device(&player, ring, listen, stop.clone(), Some((0, end)));
+    let dev = device(&player, ring, listen, stop.clone(), Some(end));
     player.play();
     wait("it plays", || player.transport.playhead_frames() > SEC / 2);
     player.seek(Tick::from_audio_frames(2 * SEC));
@@ -324,4 +372,73 @@ fn t4501_a_clean_play_is_a_measurement() {
     let mut starved = live.record;
     starved.starved_at = Some(3 * SEC);
     assert_eq!(play_measurement(&starved, &live.pre, (0, end), false, true), Err(PlayRefusal::Starved(3 * SEC)));
+}
+
+/// t4813 (found-defects 857): a seek lands INSIDE a pass of the render thread — before a running pass pushes its
+/// rendered burst, and before a start's pass is committed; a test's gate makes it happen on any machine. Nothing of the
+/// place before the seek is heard after it: the burst is not pushed, the pass is not committed, the consumer's reset is
+/// asked for once more, and the new place is fed from its first frame. The source's samples are their own positions
+/// (`AudioPattern::Ramp`), so what was heard says where it is from.
+#[test]
+fn t4813_a_seek_inside_a_pass_leaves_nothing_of_the_old_place_in_the_ring() {
+    use kt_engine::player::{RenderHold, hold_render_thread_for_tests as hold, render_thread_stands_for_tests as stands};
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    // the gates never outlive this test, on a panic too
+    struct LetGo;
+    impl Drop for LetGo {
+        fn drop(&mut self) {
+            hold(RenderHold::Push, false);
+            hold(RenderHold::Commit, false);
+        }
+    }
+    let _let_go = LetGo;
+    // the engine's ring, sixteen bursts (`RING_CAPACITY_FRAMES`, private to it)
+    const RING: usize = 16 * 1024;
+    const RAMP: f32 = 1e6;
+    let end = 6 * SEC;
+    let mut p = project(None);
+    if let Some(c) = p.clips.edit_where(|c| c.id == ClipId(1)) {
+        c.fx.clear();
+    }
+    let ramp = || Box::new(SyntheticSource::new(Tick(90_000 * 600), AudioPattern::Ramp)) as Box<dyn kt_media::MediaSource>;
+    let (player, ring) = Player::new(p, vec![(MediaId(1), ramp())]);
+    let (listen, stop) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicBool::new(false)));
+    let (dev, log) = device_with_log(&player, ring, listen, stop.clone(), Some(end));
+    let mut marks: Vec<(usize, i64)> = Vec::new();
+    // a seek made while the render thread stands at `at`; the place it went to is then heard a ring and a quantum deep
+    let mut seek_inside = |at: RenderHold, target: i64| {
+        let resets = log.resets.load(Ordering::Acquire);
+        player.seek(Tick::from_audio_frames(target));
+        wait("the seek's flush was drained while the render thread stands", || {
+            log.resets.load(Ordering::Acquire) > resets && !player.shared.flush.load(Ordering::Acquire)
+        });
+        let from = log.from.load(Ordering::Acquire);
+        // nothing of the new place is heard while the thread stands: the count starts at the mark
+        let heard = log.heard.load(Ordering::Acquire);
+        hold(at, false);
+        wait("the place of the seek was heard a ring deep", || log.heard.load(Ordering::Acquire) >= heard + RING + 2 * QUANTUM);
+        marks.push((from, target));
+    };
+    // 1. inside the start's pass: its whole ring is rendered and not yet committed
+    hold(RenderHold::Commit, true);
+    player.play();
+    wait("the render thread stands before a commit", || stands(RenderHold::Commit));
+    seek_inside(RenderHold::Commit, 2 * SEC);
+    // 2. inside a running pass: its burst is rendered and not yet pushed
+    hold(RenderHold::Push, true);
+    wait("the render thread stands before a push", || stands(RenderHold::Push));
+    seek_inside(RenderHold::Push, 4 * SEC);
+    player.pause();
+    stop.store(true, Ordering::Release);
+    let heard = dev.join().unwrap();
+    // what followed each seek is its place, frame after frame
+    let at = |i: usize| (heard[i * CH] * RAMP).round() as i64;
+    let mut wrong = Vec::new();
+    for (k, &(from, target)) in marks.iter().enumerate() {
+        let to = marks.get(k + 1).map_or(heard.len() / CH, |m| m.0);
+        if let Some(i) = (from..to).find(|&i| at(i) != target + (i - from) as i64) {
+            wrong.push(format!("after the seek to frame {target}: frame {} of what followed is from frame {}", i - from, at(i)));
+        }
+    }
+    assert!(wrong.is_empty(), "the place before a seek was heard after it: {}", wrong.join("; "));
 }
