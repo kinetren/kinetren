@@ -2770,10 +2770,14 @@ fn seek_where_it_stands(shared: &AudioShared, transport: &Transport, workers: &W
 
 /// A seek: the flush BEFORE the generation, so a render thread that sees the new generation sees the flush and holds the
 /// start's pass until the consumer drained it (D3); the workers drop requests of older generations.
+/// And once more BEHIND the generation (found-defects 857): a pass reads the generation around each of its pushes, but
+/// a burst pushed between the two stores belongs to a generation the pass still sees as its own, and the consumer's one
+/// reset of the first store may have passed before that push.
 fn seek_all(shared: &AudioShared, transport: &Transport, workers: &Workers, wake: &Wake, t: Tick) -> u64 {
     shared.flush.store(true, Ordering::Release);
     let made = transport.seek(t);
     let generation = transport.generation();
+    shared.flush.store(true, Ordering::Release);
     for w in workers.read().unwrap().values() {
         w.cancel_generations_below(generation);
     }
@@ -2865,6 +2869,46 @@ static PASS_BURST_HOLD_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::Ato
 #[doc(hidden)]
 pub fn hold_pass_bursts_for_tests(ms: u64) {
     PASS_BURST_HOLD_MS.store(ms, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Where a test holds the render thread (tests only, found-defects 857): before it pushes a burst of a running play's
+/// pass, or before it commits a start's pass. A seek made while it stands lands inside that pass on any machine.
+#[doc(hidden)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum RenderHold {
+    /// Before the push of a running pass's burst.
+    Push,
+    /// Before a start's pass is committed to the ring.
+    Commit,
+}
+
+static RENDER_HELD: [std::sync::atomic::AtomicBool; 2] =
+    [std::sync::atomic::AtomicBool::new(false), std::sync::atomic::AtomicBool::new(false)];
+static RENDER_STANDING: [std::sync::atomic::AtomicBool; 2] =
+    [std::sync::atomic::AtomicBool::new(false), std::sync::atomic::AtomicBool::new(false)];
+
+/// Hold the render thread at `at` until this is called again with `hold` false (tests only).
+#[doc(hidden)]
+pub fn hold_render_thread_for_tests(at: RenderHold, hold: bool) {
+    RENDER_HELD[at as usize].store(hold, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The render thread stands at `at` (tests only).
+#[doc(hidden)]
+pub fn render_thread_stands_for_tests(at: RenderHold) -> bool {
+    RENDER_STANDING[at as usize].load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The stand itself, on the render thread: until the test lets go, or the player stops.
+fn stand_held(at: RenderHold, stop: &AtomicBool) {
+    if !RENDER_HELD[at as usize].load(Ordering::Relaxed) {
+        return;
+    }
+    RENDER_STANDING[at as usize].store(true, Ordering::Relaxed);
+    while RENDER_HELD[at as usize].load(Ordering::Relaxed) && !stop.load(Ordering::Acquire) {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    RENDER_STANDING[at as usize].store(false, Ordering::Relaxed);
 }
 
 /// The sources the player raised and what it knows of them, shared by the UI thread (a file
@@ -3748,6 +3792,8 @@ fn audio_render_loop(ctx: RenderCtx) {
             // render_looped_with (the wrap does NOT bump the generation — FX live)
             let mut room = producer.slots();
             let mut pass_bursts = 0;
+            // a seek landed inside this pass: it is left behind (found-defects 857 — see the push below)
+            let mut cut = false;
             // the play's pressure (background-during-play D1): the ring below a third of its room once the sound runs,
             // read here where the pass sees it; never in the callback (invariant 6)
             let sounding = transport.is_playing() && !hold && shared.first_sound_us.load(Ordering::Acquire) != 0;
@@ -3858,6 +3904,19 @@ fn audio_render_loop(ctx: RenderCtx) {
                         shared.pressure.raise(press_sign::RING);
                     }
                 }
+                if !whole_pass {
+                    stand_held(RenderHold::Push, &stop);
+                }
+                // A SEEK THAT LANDED INSIDE THIS PASS leaves it behind (found-defects 857): the burst was rendered
+                // of the place before the seek, with the generation read once at the pass's head. The pass went on
+                // pushing it and what followed — the old place sounded after the seek, and a pass the device kept up
+                // with never ended, so the new place never came. Not pushed; the pass ends here, and the next one
+                // renders the new place from its first frame. Read again behind every push and the commit below: the
+                // seek's flush may have been drained while they were written.
+                if transport.generation() != generation {
+                    cut = true;
+                    break;
+                }
                 if whole_pass {
                     start_pass.extend_from_slice(&chunk);
                     room -= chunk.len();
@@ -3865,16 +3924,29 @@ fn audio_render_loop(ctx: RenderCtx) {
                     for &s in chunk.iter() {
                         let _ = producer.push(s);
                     }
+                    if transport.generation() != generation {
+                        cut = true;
+                        break;
+                    }
                     room = producer.slots();
                 }
             }
             live_m.maybe_publish(&live);
             if !start_pass.is_empty() {
-                // one commit: the callback sees nothing of the pass, then all of it
-                if let Ok(c) = producer.write_chunk_uninit(start_pass.len()) {
-                    c.fill_from_iter(start_pass.drain(..));
+                stand_held(RenderHold::Commit, &stop);
+                // one commit: the callback sees nothing of the pass, then all of it. Of a place a seek has left: never
+                if transport.generation() == generation {
+                    if let Ok(c) = producer.write_chunk_uninit(start_pass.len()) {
+                        c.fill_from_iter(start_pass.drain(..));
+                    }
+                    cut |= transport.generation() != generation;
                 }
                 start_pass.clear();
+            }
+            if cut {
+                // the seek's own flush may have been drained before this pass's last push: asked for once more, the
+                // consumer resets behind that push too, and the next start waits for that reset (D3)
+                shared.flush.store(true, Ordering::Release);
             }
             if live_frames + kept_frames == 0 {
                 fill.cancel();
