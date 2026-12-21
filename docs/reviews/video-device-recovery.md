@@ -237,3 +237,26 @@ on GL and for the headless device, and the line should say so.
 No build and no run: the panic of the UI thread at a lost window device is by reading (no lost-device handling in egui-wgpu
 or eframe 0.36.1); a real loss on a real card — nobody's machine here can make one, and D12 says so; the cost of an attempt,
 the size of the block and the pauses are the apply's numbers (task 7.4). Where a run would tell, the apply's report says it.
+
+## Re-check — the tip `ae42472059eb4b8fed68f197bcfcd44b8dd6ef0d` (sent with the order of 11:05) — 2026-12-21, 12:15
+
+**Verdict: merge-ok `ae42472059eb4b8fed68f197bcfcd44b8dd6ef0d`.** One file, +4/−1 — `specs/ui-timeline/spec.md`: the three `PATH`
+lines of F1, and the TEST line of "The device is lost and returns by itself" (`:119`) with the scenario's name and without its path.
+Both guards of F1 and F2 are green: on the trial merge into orch `b1efff94` (clean, tree `c1984c2e`) six guards rc 0 and validate
+76 of 76; orch `00460698` already holds the tip. Three advisories, all words of the new lines, for the apply with the main review:
+
+- **F2 as I wrote it was broader than the guard.** `live-coverage.py` reads paths alone: `SPEC_LIVE = re.compile(r"src/scripts/live/
+  ([a-z_0-9]+)\.py")` (`src/scripts/live-coverage.py:85`), and a name whose file is absent is dead (`:264-268`). Only `:119` carried a
+  path; the names at `:88` and `:125` were never red. The author's one line is the exact fix; my three were more than the guard asks.
+- **C1. A wrong letter.** The new TEST line ends "design, D8": the stand-in is D12 (`design.md:300-308`); D8 is the tests that stand
+  and the ones that move (`:257`). `D8` → `D12`.
+- **C2. The PATH of "No video device, and the button" now writes five attempts into the contract for a machine that has no device**
+  — «the button, or Tab to it and Enter: "Restarting the video device: attempt 1 of 5", the button is grey while it runs». D3 says
+  "looks for a device again as at its start", and at the start there is one look. With A11 (b): the press is one look under the words
+  of no device, and this line says so.
+- **C3. The PATH of "The source is said" begins with a step that cannot stand where the person is** — "the device is reset by its
+  driver → the notice and the Performance line say that the video device was lost". On the window's shared device that reset is D11's
+  crash and no notice comes; it stands on GL and for the headless device — the line says where. And "they say that it is the program's
+  own error" quotes no word of D1: the person reads "a rule of the API was broken by the frame: …" — quote it.
+
+A1–A13 of the main review stand as written.
