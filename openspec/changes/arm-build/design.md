@@ -76,8 +76,9 @@ toolchain as the build container, and no release path names it — the distribut
 adds what the one measurement needs: the C cross compiler and the arm64 libc, the Rust target, nextest, `qemu-user`.
 Nothing is shipped from it. `scripts/aarch64-test.sh` is made as `windows-test.sh` is (2026-12-21): it runs itself again
 through `heavy.sh` (found-defects 849: inside the machine's memory bound; exit 75 is "not run"), bounds its container by
-the session's `CMAX`, passes `CARGO_INCREMENTAL=0`, builds into `target/aarch64-check` — 21 GB, behind two doors: before
-a run the disk must have them and its floor free, and while a container runs the free space is read four times a minute
+the session's `CMAX`, passes `CARGO_INCREMENTAL=0`, builds into `target/aarch64-check` — 21 GB, 24 with the image
+(2.77 GB, built once) — behind two doors: before a run the disk must have them and its floor free, and while a container
+runs the free space is read four times a minute
 and below the floor the container is stopped (the first run crossed the floor: its door named 6 GB) — and names every
 variable it passes in t3686's table. With no arguments it is the measurement (`KT_PRINT_DIFF=only`, the lines counted at
 the end); `--judge` runs the same fourteen with the comparisons judging, as the stage does; `--check` type-checks

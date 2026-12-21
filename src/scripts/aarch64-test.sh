@@ -20,11 +20,12 @@
 #                                                               for aarch64 (no link, no run)
 #
 # The image is built from packaging/Dockerfile.aarch64 — an instrument of this one task, not a stage of the build
-# container (whose whole text keys four caches of the CI). The cross build goes into target/aarch64-check: 21 GB for
-# the three packages' tests (measured 2026-12-21: 170 crates, 9 min 04 s; a tree that changed under it rebuilds a part
-# of that, never more than all of it). Two doors keep the disk's floor (docs/orchestrator.md):
-# - before a run the disk must have 21 GB and the floor of 60 GB free, or nothing is run; KT_AARCH64_TARGET_NEW=1 runs
-#   it on the caller's own responsibility for the disk;
+# container (whose whole text keys four caches of the CI); it takes 2.77 GB once. The cross build goes into
+# target/aarch64-check: 21 GB for the three packages' tests (measured 2026-12-21: 170 crates, 9 min 04 s; a tree that
+# changed under it rebuilds a part of that, never more than all of it). Two doors keep the disk's floor
+# (docs/orchestrator.md):
+# - before a run the disk must have 24 GB — the build and the image, by fact — and the floor of 60 GB free, or nothing
+#   is run; KT_AARCH64_TARGET_NEW=1 runs it on the caller's own responsibility for the disk;
 # - while a container runs the free space is read four times a minute, and below the floor the instrument's container
 #   is stopped (2026-12-21: the first run took 21 GB in nine minutes against the 6 GB its door named then, and crossed
 #   the floor — an estimate is an estimate).
@@ -39,8 +40,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.." # src/
 
-# the door of its own target (the header): the cross build's size and the disk's floor
-NEED_GB=21
+# the door of its own target (the header): what a first run takes — the cross build's 21 GB (measured 2026-12-21) and
+# the image's 2.77 GB — and the disk's floor
+NEED_GB=24
 FLOOR_GB="${KT_AARCH64_FLOOR_GB:-60}"
 free_gb() { df -BG --output=avail . | tail -1 | tr -dc '0-9'; }
 AVAIL_GB="$(free_gb)"
@@ -48,7 +50,7 @@ if [ "${KT_AARCH64_FLOOR_GB:-}" ]; then
     echo "aarch64-test.sh: the floor of this run is $FLOOR_GB GB (KT_AARCH64_FLOOR_GB), not 60 — by the orchestrator's word"
 fi
 if [ "$AVAIL_GB" -lt $((NEED_GB + FLOOR_GB)) ] && [ -z "${KT_AARCH64_TARGET_NEW:-}" ]; then
-    echo "aarch64-test.sh: the disk has $AVAIL_GB GB free; the cross build is $NEED_GB GB and the floor is $FLOOR_GB GB. Nothing is run. KT_AARCH64_TARGET_NEW=1 runs it on the caller's own responsibility for the disk" >&2
+    echo "aarch64-test.sh: the disk has $AVAIL_GB GB free; the build with its image is $NEED_GB GB and the floor is $FLOOR_GB GB. Nothing is run. KT_AARCH64_TARGET_NEW=1 runs it on the caller's own responsibility for the disk" >&2
     exit 2
 fi
 
