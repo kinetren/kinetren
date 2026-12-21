@@ -1,45 +1,96 @@
 # Design: arm-build
 
-> DESIGN ONLY, revision 1 (2026-11-22), base `3d66d630`. Q1 decided 2026-11-23 (D5): Linux aarch64 first.
+> Revision 3 (2026-12-21, on orch `ec1929e5`; fx-graph, by reading, after the audit's list D —
+> `docs/reviews/changes-audit.md` §4): the pointers to what is archived, the measurement's home (D2), nextest and the
+> GPU doors in D3, the Flatpak manifest (D3, task 1.4). Revision 2 (2026-12-01, on orch `273c2ded`, the branch that
+> never merged): determinism-relaxed's D7 folded in — aarch64 is held by the stored references within the classes, not
+> by x86's bytes. Revision 1 (2026-11-22), base `3d66d630`. Q1 decided 2026-11-23 (D5): Linux aarch64 first.
 
 ## Context
 
 - Releases: Linux x86-64 tarball (Ubuntu 22.04 container, glibc ≥ 2.35, no libav in `ldd`) and the Windows zip
   (mingw cross-build), Flatpak (spec `distribution`).
 - The audio fast path: `kt_plugin_api::fast!` compiles a block twice on x86-64 (baseline and AVX2 with a runtime
-  choice), same bytes (no FMA, no reordered sums, exact rounding); `KT_SIMD=0` forces the baseline (spec plugins, t1981).
-- Determinism: audio byte for byte across machines; frozen math for transcendental functions (t1066).
+  choice); since determinism-relaxed the two are within the kind's class of each other (t1981). `KT_SIMD=0` forces the
+  baseline.
+- Determinism — `determinism-relaxed`, archived 2026-12-17 (`openspec/changes/archive/2026-12-17-determinism-relaxed/`;
+  its text is history's and is not edited): the same bytes run to run on one machine; across machines within the kind's
+  class of ONE stored reference (`AudioTol`, `FrameTol`); `kt_plugin_api::math` forwards to std (t4181). Its D2 sets
+  every threshold at twice the largest difference measured over five platforms — Linux x86-64 with glibc, Windows by
+  mingw under wine, `std` against the former frozen math, the AVX2 path against the baseline, and "aarch64 once
+  `arm-build` runs". The fifth is this change's; its measurement lives here (D2), no longer in the archived table.
+- The owner's G17 (`docs/ktprompts/kkt-26.11.30-index.md`, row G17 — the answer to Q87): "the strictness of 'byte for
+  byte' is cancelled: the rule must be relaxed".
 
 ## D1. The build
 
 An aarch64 stage in `packaging/Dockerfile` (Ubuntu 22.04 arm64 base, the same packages), `release-build.sh --target
 linux-aarch64` → `kinetren-<version>-linux-aarch64.tar.gz`; the same `ldd` and GLIBC checks. Built natively on an ARM
-runner (no QEMU: too slow for a full build).
+runner (no QEMU: too slow for a full build). The stage is the apply's: the base is taken by a digest there, and an arm64
+base needs a manifest-list digest or a second `ARG` (task 1.1).
 
-## D2. Byte equality across architectures
+Before a runner exists the references are measured here by an instrument of this one task (D2): `src/packaging/
+Dockerfile.aarch64` and `src/scripts/aarch64-test.sh` — the tests cross-built for `aarch64-unknown-linux-gnu` and run
+under `qemu-aarch64`, the audio references alone.
 
-On aarch64 `fast!` emits one path (NEON is in the baseline target features; no FMA feature enabled: rustc does not
-contract `a*b+c` without it). The golden audio digests (t2/t3 and t1981's per-kind digests) run on the ARM job and must
-equal the x86 values committed in the tests. A difference is a defect to find (an FMA, a libm call), never a second
-golden.
+## D2. aarch64 is held by the stored references (revision 2)
+
+On aarch64 `fast!` emits one path (NEON is in the baseline target features). The ARM job runs the same reference tests as
+x86 — t11, t973c, t1981, t2171, t2173, t2315, t2680, t2317, t2174, t1019, t1048, t4180 — against the SAME stored files,
+within each kind's class; and each path repeats its bytes there (level 2). A failure on the edge is that platform's
+measurement: the class is set at twice it (determinism-relaxed D2), never a second reference.
+
+**The measurement's home is this table (revision 3).** The archived design's D2 table holds the first aarch64 row as it
+was written on 2026-12-01; a table in an archive is not edited, and the number there is a fact of one tree. A row here is
+current when it was taken by the instrument of this change on the tree it names; a tree that moves the audio kernels, the
+math or the toolchain repeats it. The run is `KT_PRINT_DIFF=only` (each comparison prints what lies between the run and
+the reference and judges nothing); the script counts the lines and prints the row.
+
+| Date | Tree | Instrument | Audio cases moved | Largest | Frames moved | Other numbers |
+|---|---|---|---|---|---|---|
+| 2026-12-01 | orch `273c2ded` | the `aarch64-cross` stage of `packaging/Dockerfile` and `scripts/aarch64-test.sh` of the branch `arm-build` (never merged): cross-built, run under `qemu-aarch64`; NEON baseline, aarch64 glibc's libm; `KT_PRINT_DIFF=only` | 5 of 373 | pitch shift 5.9e-7 LU, 6.5e-6 dB a band (SIGNAL), max\|Δ\| 1.96e-5; phaser 5.25e-7, RMS −147.4 dBFS (CLOSE) | 0 of 5 (CPU frames only: no adapter under qemu) | — |
+| to repeat | the tree of the instrument's commit | `src/packaging/Dockerfile.aarch64`, `src/scripts/aarch64-test.sh` | — | — | — | written here by the measurement's commit |
+
+Rejected (revision 1): "the aarch64 digests equal x86's byte for byte". NEON and aarch64's libm round some last bits their
+own way; holding them to x86's bits was this design's hardest point, and the owner's G17 relaxed it.
+
+**The instrument (revision 3) — a file of its own, not a stage.** The four caches of the CI are keyed by the whole of
+`packaging/Dockerfile` (`.github/workflows/ci.yml`, lines 208, 234, 289 and 316), so a line there costs the next run two
+images and two cold cross-builds. `src/packaging/Dockerfile.aarch64` takes the base by the same digest and the same pinned
+toolchain as the build container, and no release path names it — the distribution guard holds all three (task 0.5); it
+adds what the one measurement needs: the C cross compiler and the arm64 libc, the Rust target, nextest, `qemu-user`.
+Nothing is shipped from it. `scripts/aarch64-test.sh` is made as `windows-test.sh` is (2026-12-21): it runs itself again
+through `heavy.sh` (found-defects 849: inside the machine's memory bound; exit 75 is "not run"), bounds its container by
+the session's `CMAX`, passes `CARGO_INCREMENTAL=0`, builds into `target/aarch64-check` behind a door of its own with the
+size named in its header, and names every variable it passes in t3686's table.
 
 ## D3. CI and release
 
-`ci.yml`: an `ubuntu-24.04-arm` job runs `cargo test --workspace` (the synthetic and the audio goldens; GPU tests on the
-software adapter). `release.yml`: the aarch64 tarball beside the x86 one; Flathub builds aarch64 from the manifest's
-arch list.
+`ci.yml`: an `ubuntu-24.04-arm` job runs the workspace tests under nextest (R.68 — the speed of verification; never
+`cargo test`): the synthetic and the audio goldens. **The GPU tests' door (found-defects 858, 2026-12-21):** a test
+skips only where no adapter stands or where the engine refuses the only one (WARP on a Windows runner without a card);
+a software adapter the engine takes — lavapipe — is a device the tests run on, as in the x86 Linux job. So the ARM job
+sets `KT_REQUIRE_GPU=1` (a missing device is a red, not a skip), and prints in its first lines the adapter it found;
+task 1.2 writes that name here. A software adapter is not named in advance: whether GitHub's ARM runner has one is the
+first run's to say. `release.yml`: the aarch64 tarball beside the x86 one. The Flatpak: the manifest
+`src/packaging/flatpak/com.kinetren.Kinetren.yml` (in the tree since stage 28; its shape is guarded by t966–t968) names
+no architecture today — which arches Flathub builds from it is its own default; task 1.4 reads it and names aarch64
+there if the builder needs it named.
 
 ## D4. Class walk — "what differs on another architecture"
 
 | Thing | Risk | Guard |
 |---|---|---|
-| audio kernels | FMA, libm, sum order | t3980 digests equal x86 |
+| audio kernels | FMA, libm, sum order | t3980: the stored references within the classes |
 | video | GPU driver differences | `FrameTol` (as across x86 devices) |
 | FFmpeg dlopen | SONAMEs | the same search plan; t3981 on the ARM runner |
 | the crash handler (kt-crash) | stack unwinding per arch | t3982 symbolizes a test crash on aarch64 |
-| fonts, i18n | none | — |
 
 ## Rejected
 
 - **A NEON intrinsics path** — the baseline already has NEON; an intrinsics path would be a second text to keep equal.
-- **QEMU cross-builds** — hours per build; native ARM runners exist.
+- **QEMU cross-builds for a release** — hours per build; native ARM runners exist. (For the measurement of the audio
+  references alone qemu is the instrument: three packages' tests, not the workspace — D2.)
+- **An `aarch64-cross` stage of `packaging/Dockerfile` as the measuring instrument (revision 2's)** — a line in that
+  file rebuilds the CI's two images and two cross-builds (D2). The release stage of task 1.1 is another matter: it is
+  what the CI is for.
