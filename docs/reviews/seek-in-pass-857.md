@@ -164,7 +164,7 @@ the pass ends; the door that reproduces it on any machine.
 - The author's numbers (200 of 200 each way, the stands of 2000, 729 of 729) are the author's; not one was run again here.
 - The program's callback after a seek inside a pass: by reading only.
 
-## Re-check: the branch at its HEAD — 484e73c5 (the code `2534281f`, the rows `2e024ed0`, orch `0ffc6e12` merged in) — 2026-12-21 09:20
+## Re-check: the branch at its HEAD — 484e73c5 (the code `2534281f`, the rows `2e024ed0`, orch `0ffc6e12` merged in) — 2026-12-21 09:10
 
 **Verdict: merge-ok 484e73c5.** It is in orch already, as `c1b120a1`; this review as `398d4eab`. `2e024ed0` changes `docs/found-defects.md`
 alone (+3/−1): row 857's State and Verdict cells, rows 1260 and 1261, all five cells by the header. The merge conflicts with nothing —
