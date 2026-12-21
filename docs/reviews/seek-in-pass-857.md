@@ -163,3 +163,56 @@ the pass ends; the door that reproduces it on any machine.
 - t4813 and t4501 under wine on the orchestrator's stand (the filter reaches the tool with `-E`).
 - The author's numbers (200 of 200 each way, the stands of 2000, 729 of 729) are the author's; not one was run again here.
 - The program's callback after a seek inside a pass: by reading only.
+
+## Re-check: the branch at its HEAD — 484e73c5 (the code `2534281f`, the rows `2e024ed0`, orch `0ffc6e12` merged in) — 2026-12-21 09:10
+
+**Verdict: merge-ok 484e73c5.** It is in orch already, as `c1b120a1`; this review as `398d4eab`. `2e024ed0` changes `docs/found-defects.md`
+alone (+3/−1): row 857's State and Verdict cells, rows 1260 and 1261, all five cells by the header. The merge conflicts with nothing —
+against orch `0ffc6e12` the branch differs in the four files of the fix and the rows. On the tree that holds it (orch `ff82ab81`)
+`openspec validate --all --strict` 75 of 75 and six guards rc 0. No sentence of the three rows is false as far as this reading goes. A3–A5
+above stand as words owed at the next touch of the rows (A5 is decided in `docs/build-queue.md`, `ff82ab81`: no one-shape-by-script
+normalization — what the row then owes is its true width in words). The order's two questions:
+
+- **B1. Row 1260 is open for a real device too, and its condition is wider than the row writes.** The row is right that it is open; it
+  names one end of the condition ("a render slower than the device") and the order's "≤ 341 ms" names a bound that is not the pass's. The
+  length of a pass on a real device is below.
+- **B2. Row 1261's class is the table's, and it does not touch row 858.** The Internal table has taken rows in the first table's six-cell
+  shape since `:158` (row 74) from every chat that writes there — fx-graph's 1209 and 1211 among them, yesterday; it is not the fix's and
+  not features-slow's alone, and the file is the orchestrator's. Row 858 is five cells by the header (`:355`), as 857, 859, 860, 1260 and
+  1261: it renders as written. The class is of six-cell rows; neither cure that row 1261 names touches a five-cell row unless the header is
+  widened — the cure declined. For the day the table is brought to one shape: 855 and 856 have four cells (Item, Where, Verdict — no State),
+  harmless on GitHub, a third shape among the 35.
+- **B3. Two words of row 1260.** "What only a pass's head sees waits for that end — … the meter's publish": the publish runs at the pass's
+  END (`:3934`), not at its head; once per pass either way. And its by-reading members are more than the fold and the two branches: the
+  publish and the pass's prefetch asks (`:3615-3748`) are read, not seen (A4).
+
+### B1 — the length of a pass on a real device (by reading)
+
+A burst is 1024 frames (`kt-time/src/lib.rs:166`), 21.3 ms of sound (`t_p`); the ring is 16 bursts (`player.rs:36`). The loop goes on while
+the ring has room for one burst (`:3806`) and sleeps 8 ms after every pass (`:3969`, `s`). A pass of n bursts is n renders (`n · t_r`) and
+the sleep; the device takes those n bursts in `n · t_p`. So the ring keeps its level while `n · t_r + s ≤ n · t_p`, that is while
+`n ≥ s / (t_p − t_r)`:
+
+| the render of a burst | what a pass is | the head comes |
+|---|---|---|
+| up to 13.3 ms (62 % of `t_p`) | one burst tops up what the device took; the ring stays full | every 8 ms |
+| 19 ms (89 %) | 3–4 bursts, the ring neither full nor empty | every ~75 ms |
+| 20.5 ms (96 %) | ~10 bursts | every ~213 ms |
+| 21.2 ms (99 %) | ~61 bursts | every ~1.3 s |
+| 21.3 ms and more | never ends: the ring stands empty, the device frees each burst as it is pushed | never |
+
+- The second and third lines are the row's defect in the program: the sound is whole (no underrun until the last line), and once per pass
+  the playhead steps — with it the picture and the cursor — a press of reverse or of Loop waits, the live meter publishes. The pressure
+  SLOW's own threshold (`:3899`, 75 % of a burst's time, 16 ms) stands inside that range.
+- "≤ 341 ms" is the ring's span, not a pass's bound: a pass is bounded by the room the device has given it, and that grows as the render
+  slows. The thread's comment at `:3892-3894` says the same of the last line.
+- The stand has no clock: it takes a quantum as soon as the ring holds one and the decode gate opens, so there the last line holds at any
+  speed — which is why the hang was cheap in the test (2 in 60) and needs a loaded render in the program.
+- **Fix, words, row 1260's first cell:** "In the program, a render that takes more than about 13 ms of a burst's 21 (with the 8 ms after each
+  pass, one burst a pass keeps up only below that): the head's rhythm coarsens from 8 ms towards nothing as the render nears a burst's time —
+  about 75 ms at 19 ms, 213 ms at 20.5, 1.3 s at 21.2 — and with a render slower than the device the ring stands empty and the pass never
+  ends." Its state cell keeps "not reproduced in the program" until the run below.
+
+**Not verified — the run that would tell:** the bench's device is clocked by the wall (`preview_bench.rs:157-240`);
+`hold_pass_bursts_for_tests(19)` on a play, and `loop_stats.render_passes` — the loop's iterations, `:3964` — per second: about 125 at a
+head every 8 ms, about 13 at 75 ms.
