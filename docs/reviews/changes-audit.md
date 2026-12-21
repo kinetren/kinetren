@@ -56,6 +56,10 @@ table is right in 52 of 54; the two differences are in section 0, item 6.
 
 ## 2. A. Archive now — 4
 
+**Taken 2026-12-21 — the first two, by the orchestrator (`b593cb80`, merge-ok in `docs/reviews/archive-a.md`): geometry-curves and ui-disk-calls
+are under `openspec/changes/archive/2026-12-21-`, their seven requirements in the main specs word for word. Two of the four are left:
+loop-play-latency-hold and windows-picture-icd-registry.**
+
 | Change | What to do before `openspec archive` | The delta's state |
 |---|---|---|
 | **geometry-curves** | Tick 2.3 by `13e39a46` and row 838. 3.1 is the archive itself. The dry run in a `mktemp -d` copy; nothing else is open. | 4 `ADDED` pending (`automation` ×3, `video-plan` ×1), nothing deployed; no `MODIFIED` — nothing to re-sync. |
