@@ -66,6 +66,7 @@ fn t4900_the_no_device_skip_needs_the_device_to_be_missing() {
 fn t151_cli_otio_workflows() {
     kt_plugins_builtin::install();
     let dir = std::env::temp_dir().join(format!("kt-cli-t151-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir); // the same number of a process may have run before (found-defects 1210)
     std::fs::create_dir_all(&dir).unwrap();
 
     // new → a project file of ITS OWN format: the marker and version in the first line
@@ -163,6 +164,7 @@ fn t151_cli_otio_workflows() {
 fn t290_probe_reports_what_layers_changed() {
     kt_plugins_builtin::install();
     let dir = std::env::temp_dir().join(format!("kt-cli-t290-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir); // the same number of a process may have run before (found-defects 1210)
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("probe.kt");
 
@@ -486,9 +488,12 @@ fn t389_render_refuses_missing_media_unless_allowed() {
 fn t727_probe_reports_conform_geometry() {
     kt_plugins_builtin::install();
     let dir = std::env::temp_dir().join(format!("kt-cli-t727-{}", std::process::id()));
+    // a folder of an earlier run may stand under this number of the process — under wine the numbers repeat from run
+    // to run (found-defects 1210): the scene starts on an empty one, forces its file, and takes the folder away at its end
+    let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("probe.kt");
-    let st = cli().args(["demo", path.to_str().unwrap()]).output().unwrap();
+    let st = cli().args(["demo", path.to_str().unwrap(), "--force"]).output().unwrap();
     assert!(st.status.success(), "{}", String::from_utf8_lossy(&st.stderr));
     let out = cli().args(["probe", path.to_str().unwrap(), "0", "2"]).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
@@ -496,6 +501,7 @@ fn t727_probe_reports_conform_geometry() {
     assert!(text.contains("conform"), "probe must print the conform:\n{text}");
     assert!(text.contains("rule="), "…with the event rule:\n{text}");
     assert!(text.contains("decode="), "…and the decode size:\n{text}");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Test 740b (R.62, change B): kt-cli says WHAT WILL NOT GET INTO THE FILE —
@@ -1916,6 +1922,7 @@ fn t3821_one_device_crosses_nothing_over_a_loop() {
 fn t3722_a_run_of_ours_writes_nothing_into_the_persons_directory() {
     kt_plugins_builtin::install();
     let dir = std::env::temp_dir().join(format!("kt-cli-t3722-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir); // the same number of a process may have run before (found-defects 1210)
     let home = dir.join("home");
     std::fs::create_dir_all(&home).unwrap();
     let of = |args: &[&str]| {
@@ -1972,6 +1979,7 @@ fn t3722_a_run_of_ours_writes_nothing_into_the_persons_directory() {
 #[test]
 fn t3374_edit_cost_prints_the_copies_of_an_edit() {
     let dir = std::env::temp_dir().join(format!("kt-cli-t3374-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir); // the same number of a process may have run before (found-defects 1210)
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("demo.kt");
     let st = cli().args(["demo", path.to_str().unwrap()]).output().unwrap();
