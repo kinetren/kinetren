@@ -937,8 +937,12 @@ impl Compose {
             raised.insert(addr, s);
         }
         let cache = Arc::new(kt_cache::BurstCache::new(kt_cache::CacheConfig { max_audio_bytes: 1, max_video_bytes: 64 << 20 }));
+        // the pass's renderer of the project is built here, once per laying that has a composition's span: counted with
+        // its time (design D9.10) — the player's `engine_builds` does not count it
+        let began = std::time::Instant::now();
         let mut video = VideoRenderer::new_with_facts(project, &facts);
         crate::export::adopt_sources(&cache, &mut video, opened.iter().filter_map(|(m, o)| o.as_ref().map(|o| (*m, o.src.as_ref()))));
+        kt_time::work::timed(kt_time::work::Work::WandBuild, 1, began.elapsed());
         Compose { video, cache, raised }
     }
 
@@ -1016,6 +1020,11 @@ fn lay(
     of: u64,
     on: &mut dyn FnMut(u64, u64),
 ) -> Laid {
+    // what this span costs the program, counted with its time (design D9.10): a file's frame, or a composed one
+    let work = match job.frames {
+        Frames::File(_) => kt_time::work::Work::WandFile,
+        Frames::Reel { .. } => kt_time::work::Work::WandReel,
+    };
     let mut follow: Option<Follow> = None;
     // the follow stands on analysis pixels: its samples carry the key's offset from the pixel it starts on, so the path
     // passes through its key exactly (the seed's handle stays where the person put it) and moves on from there
@@ -1038,6 +1047,7 @@ fn lay(
         // read ascending, walked in the span's order
         let mut asc = block.clone();
         asc.sort_unstable();
+        let began = std::time::Instant::now();
         let mut got: HashMap<i64, WandPicture> = frames.read(&asc).into_iter().collect();
         for t in &block {
             let Some(pic) = got.remove(t) else { return Laid::Failed };
@@ -1065,6 +1075,7 @@ fn lay(
                 on(*done, of);
             }
         }
+        kt_time::work::timed(work, block.len() as u64, began.elapsed());
     }
     if job.durable && let Some(folder) = folder {
         // no room is "not kept": the span is laid again by the next process

@@ -1043,3 +1043,22 @@ fn t4807_a_span_the_source_cuts_short_is_not_asked_again_for_this_build() {
     std::thread::sleep(Duration::from_millis(400));
     assert_eq!(f.frames_read(), 51, "the new build asked the span more than once");
 }
+
+/// Test t4812 (wand-follow D9.10): the pass counts its work — every frame of a file's event it follows is one
+/// `wand_file_frames` with its time; a pass over a file's event composes nothing and builds no renderer, so
+/// `wand_reel_frames` and `wand_builds` stand. The counters are the live meter's eyes on a pass in flight, and D9.4's
+/// numbers are count ÷ time.
+#[test]
+fn t4812_the_pass_counts_its_frames_and_builds() {
+    use kt_time::work::{Work, count, times};
+    let p = project(across, &[30]);
+    let player = player(&p, across);
+    let (f0, r0, b0) = (count(Work::WandFile), count(Work::WandReel), count(Work::WandBuild));
+    let t0 = times();
+    let done = laid(&player, "the counted pass");
+    assert_eq!(count(Work::WandFile) - f0, done.of, "a file's frame followed and not counted");
+    assert_eq!(count(Work::WandReel), r0, "a pass over a file's event composed a picture");
+    assert_eq!(count(Work::WandBuild), b0, "a pass over a file's event built a renderer");
+    assert!(times()[Work::WandFile as usize] > t0[Work::WandFile as usize], "the frames' time was not kept");
+}
+
