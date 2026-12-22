@@ -85,7 +85,7 @@
 - [x] 3.1b (D8.4, D8.5; before 3.1 merges): the pass publishes `unfollowed` with its reason for a wand it skips; the
   row greys the switch and says why in its hover; a track's wand row's hover says it stands still and where tracking
   is made; one catalog key per reason ×5; t4625 gains the track case and a composition instance case
-- [ ] 3.2 idle check on the heavy showcase with a following wand on an event, a following wand on a composition's
+- [x] 3.2 idle check on the heavy showcase with a following wand on an event, a following wand on a composition's
   instance (the case that can ask work at rest, D9.4) and a static wand on a track (D8.2: no pass work for any of
   them, no repaint from any); t4626; live `idle` takes the three wands. With it spec-features' advisories on 3.1
   (3a94fdaa): A1 the paused path's polylines memoized per revision (D5 promises no allocation per repaint), A2 the row
@@ -97,10 +97,26 @@
   composed, the row shows no percentage, no frame is asked (t4626 is a guard — its one red was its scene's autosave clock, cured by
   marking the project saved); t4626b the same for a wand whose span the pass gave up
   (found-defects 1255 — red first: the row asked a frame every 250 ms). A1: the paths' shapes are built once per revision,
-  generation, frame and view (`wand_path_drawn`). A2: the row keeps the width of "…100 %" and of the lost mark. A3: the
+  generation, frame and view (`wand_path_drawn`; cloned at each draw — found-defects 1259). A2: the row keeps the width of "…100 %" and of the lost mark. A3: the
   effect cells' key takes the store's generation only in a project where a wand follows (`Project::follows_a_wand`). With
   it found-defects 1256: the OTIO envelope is v22 when a seed is switched off (t4809, red first). **Owed:** the live `idle`
   with the three wands on the heavy showcase, and D9.4's numbers measured on it — the task stays open until they are in.
+  **As built (2026-12-22, branch `wand-follow-s5`) — the live half.** The pass made visible first (design D9.10): three counters with their
+  time, `WandFile`, `WandReel`, `WandBuild` (t4810, t4812); `kt-cli showcase --wands` makes the scene — a following wand on the longest plain
+  cut of a file, one on the instance under the playhead at open (t4811: red first on the rule "the first instance", which put the wand on the
+  intro 20 s away from the cursor), a static one on the first video track; the live scenario `idle_wands` (`src/scripts/live/idle_wands.py`)
+  waits for the counters, prints D9.4's line, holds that the frame under the playhead is shown, opens the instance's row, sweeps the pointer and
+  rests over the whole list. Rows: 1258 fixed (the cache holds the `Arc<Project>` and compares by identity), 1259 fixed in its first two things
+  (a memo per wand, up to eight kept; the clone at each draw said in the comment and here); its third — the row lays out its two longest strings
+  every frame it is drawn — is row 1268, open and said; 1257's words are in the row.
+  **The runs.** (1) g1 red by the scenario's own step 2 — the wand on the intro, not on the instance under the cursor; cured in the showcase,
+  t4811. (2) g2 and g3 green — over a BLACK preview: the screenshot of the row and the dump said `picture: false`, the probe `preview.loading`
+  standing, the `preview-compose` thread at 0 ticks; a diagnostic run (one `eprintln` at every "frame not to be had" of the pass — never
+  taken) showed the pass laid and kept every span. By reading: two names for one span when a key stands off the frame grid (found-defects
+  1266, D9.11). (3) The scenario holds the picture; t4825 red on the old naming, green after the cure (`video::inner_tick`); the final run g4
+  green WITH the picture — its line of D9.4 is the design's. (4) The RED variant of the rest check: the pass's park at rest taken out (the
+  thread looks again five times a second) — the scenario went red at its first wait, by the program's own rest word: "still working after
+  300 s of a pause … not at rest: ['wand-follow']"; the variant reverted, the file equal to the saved copy, the next run green.
 - [x] 3.3 What's new (the line of D9.7, corrected by the review); F-MSK-010 verdict (the card's Cons line is
   corrected already; `status`, `tests` and the verdict with the code); the owner's row that cites H23 (its words in
   D9.7, numbered by the orchestrator — `docs/owner-checks.md` has C rows only, and C20 asks of a track's wand what
@@ -114,4 +130,4 @@
   is not raised for `Seed.follow` (found-defects 1256). With 3.3 the review's advisories of 2.4 are closed in words: A1
   (the count's rule is the pass's — kt-engine's note, D9.9, row 1254), A3 (closed by t4626 and t4626b), A4 (t4625
   skips under wine too — 17 of 20 ran), A6, A7 (the two built and untested things, under "Not verified"), A8 (a working
-  tree, not a commit); A2 is row 1255 and A5 waits for 3.2's run.
+  tree, not a commit); A2 is row 1255; A5 (D9.4's numbers on the heavy showcase) is closed by the live `idle_wands` of 3.2 — D9.4.
