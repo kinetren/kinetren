@@ -1489,6 +1489,9 @@ fn t3238_the_live_rig_waits_for_the_window() {
 /// dead with its code; a supervisor whose child ended is dead (the crash window is not the
 /// program's); a live one with no askable X server is "still starting". The stand and `kt_live`
 /// ask `_why.dead` in every wait for the window and print the start line (display, pid, log).
+/// Found-defects 1212: a child in its death reads dead at every ask — the wait asks again the
+/// moment it ends, as a stand does when it reports, and the letters of `/proc` a process dies
+/// through are named here; a failed ask kills its supervisor, or the test waits its 30 s out.
 #[test]
 fn t3239_a_window_wait_names_why_and_ends_on_a_dead_program() {
     let dir = repo().join("src/scripts/live");
@@ -1519,20 +1522,28 @@ seen = []
 assert _why.dead(p, seen), "an ended program is not dead"
 s = _why.state(":9999", p, log, seen)
 assert "ended (code 3)" in s and "first line of the program" in s, s
+# the letters /proc/<pid>/stat reads a dead process in (found-defects 1212): named here, so the cure cannot be undone unnoticed
+assert all(_why._dead(c) for c in "ZXx") and not any(_why._dead(c) for c in "RSDtTIPW"), "a dead letter read alive, or a live one read dead"
 sup = subprocess.Popen(["sh", "-c", "sleep 30 & wait; exec sleep 30"])
-deadline = time.time() + 600
-seen = []
-while not seen and time.time() < deadline:
-    _why.dead(sup, seen); time.sleep(0.05)
-assert seen, "the child was never seen"
-s = _why.state(":9999", sup, log, seen)
-assert "still starting" in s, s
-subprocess.run(["kill", str(seen[0])])
-while not _why.dead(sup, seen) and time.time() < deadline:
-    time.sleep(0.05)
-assert _why.dead(sup, seen), "a supervisor whose child ended is not dead"
-assert "editor process ended" in _why.state(":9999", sup, log, seen)
-sup.kill(); sup.wait()
+try:
+    deadline = time.time() + 600
+    seen = []
+    while not seen and time.time() < deadline:
+        _why.dead(sup, seen); time.sleep(0.05)
+    assert seen, "the child was never seen"
+    s = _why.state(":9999", sup, log, seen)
+    assert "still starting" in s, s
+    subprocess.run(["kill", str(seen[0])])
+    # the wait asks, and asks once more the moment it ends - as a stand does when it reports; a child in its death
+    # must read dead at every ask (found-defects 1212: the second ask met `X` and the test failed)
+    while not _why.dead(sup, seen) and time.time() < deadline:
+        time.sleep(0.05)
+    assert _why.dead(sup, seen), "a supervisor whose child ended is not dead"
+    assert "editor process ended" in _why.state(":9999", sup, log, seen)
+finally:
+    # a failed ask must not leave the supervisor behind: after its exec it is `sleep 30`, and it holds this
+    # process's pipes, which the test waits on for its whole life (30 s a red, and a stand-in left on the machine)
+    sup.kill(); sup.wait()
 print("ok")
 "#;
     let log = std::env::temp_dir().join(format!("t3239-{}.log", std::process::id()));
@@ -2280,14 +2291,18 @@ const WT_SEEN: &str = "What WER saw (a test that died natively names its module)
 const WT_UPLOAD: &str = "Upload the dumps of a failed run";
 
 /// t4658 (found-defects 860): the `windows-test` job keeps WER's evidence of a test that dies natively — t4455
-/// died with `0xc0000005` on the real runner and the log holds no stack. Before the tests a step turns WER on and
-/// sets LocalDumps (mini dumps, into `wer-dumps` of the workspace, counted, the moment written to `WER_SINCE`);
-/// after them, at a failure, a step prints the Application log's errors since that moment (Id 1000 and 1001)
-/// and writes them to `wer-application.log` in the workflow's root; an upload at a failure takes the dumps and
-/// the log, kept three days. Each class of drift is red on a copy — a step gone, moved after the tests or
-/// before them, of another shell, dumps of another type or folder, a log of one Id or of the whole day, a log
-/// written outside the root or by nobody, an upload that takes neither, at any outcome, kept longer, and a key
-/// quoted in a comment alone — and `dist-check.py` is green on the workflow as it stands (t834).
+/// died with `0xc0000005` on the real runner and the log holds no stack. Before the tests a step that never
+/// fails the job turns WER on, shows no dialog, prints WER's policy key and sets LocalDumps (mini dumps, into
+/// `wer-dumps` of the workspace, counted, the moment written to `WER_SINCE` in ascii); after them, at a failure
+/// and before the upload, a step prints the Application log's errors since that moment — Id 1000 and 1001 of
+/// WER's two providers — and writes them to `wer-application.log` in the workflow's root as UTF-8 with no BOM;
+/// an upload at a failure takes the dumps and the log, kept three days. Each class of drift is red on a copy —
+/// a step gone, moved after the tests or before them, of another shell, a step that may fail the job, WER off
+/// or with its dialog, the policy key unread, dumps of another type or folder, uncounted, the moment lost or
+/// written in UTF-8, a log of one Id or of any provider, of the whole day, written outside the root or by
+/// nobody or in UTF-16, read after the upload, an upload that takes neither, at any outcome, kept longer, and a
+/// key quoted in a comment alone — one drift, one error — and `dist-check.py` is green on the workflow as it
+/// stands (t834).
 #[test]
 fn t4658_guard_catches_the_windows_test_wer_drift() {
     if cfg!(windows) {
@@ -2304,7 +2319,7 @@ fn t4658_guard_catches_the_windows_test_wer_drift() {
     fn upload(d: &Path, from: &str, to: &str) {
         edit_after(d, CI, &step_head(WT_UPLOAD), from, to)
     }
-    let cases: [Drift; 19] = [
+    let cases: [Drift; 27] = [
         ("no-dumps-step", |d| remove_step(d, WT_DUMPS), "the windows-test job sets WER's LocalDumps before its tests: a test that dies natively leaves a dump (found-defects 860)"),
         ("dumps-after-the-tests", |d| step_after(d, WT_DUMPS, WT_TESTS), "the windows-test job sets WER's LocalDumps before its tests"),
         ("dumps-in-bash", |d| dumps(d, "        shell: powershell\n", "        shell: bash\n"), "the windows-test job sets WER's LocalDumps in a `shell: powershell` step"),
@@ -2318,15 +2333,21 @@ fn t4658_guard_catches_the_windows_test_wer_drift() {
         ("wer-at-any-outcome", |d| seen(d, "        if: failure()\n", ""), "the windows-test job prints the Application log's errors at a failure"),
         ("wer-of-one-id", |d| seen(d, "Id = 1000, 1001", "Id = 1000"), "the windows-test job reads the Application log's errors of Id 1000 and 1001: the faulting module and the dump"),
         ("wer-since-not-read", |d| seen(d, "StartTime = $since", "StartTime = (Get-Date).AddDays(-1)"), "the windows-test job reads the Application log since the LocalDumps step (`WER_SINCE`)"),
-        ("wer-log-not-written", |d| seen(d, "          } | Tee-Object -FilePath wer-application.log\n", "          }\n"), "the windows-test job's WER step writes the Application log's errors to `wer-application.log`"),
-        ("wer-log-outside", |d| {
-            let head = step_head(WT_SEEN);
-            edit(d, CI, &head, &format!("{head}        working-directory: src\n"))
-        }, "the windows-test job's WER step writes `wer-application.log` in the workflow's root"),
-        ("dumps-not-uploaded", |d| upload(d, "            wer-dumps/\n", ""), "the windows-test job uploads WER's dumps (`wer-dumps/`) and `wer-application.log` at a failure"),
-        ("log-not-uploaded", |d| upload(d, "            wer-application.log\n", ""), "the windows-test job uploads WER's dumps (`wer-dumps/`) and `wer-application.log` at a failure"),
-        ("upload-at-any-outcome", |d| upload(d, "        if: failure()\n", ""), "the windows-test job uploads WER's dumps (`wer-dumps/`) and `wer-application.log` at a failure"),
+        ("wer-log-not-written", |d| seen(d, "          [System.IO.File]::WriteAllText((Join-Path $env:GITHUB_WORKSPACE 'wer-application.log'), $text)\n", ""), "the windows-test job's WER step writes the Application log's errors to `wer-application.log` in the workflow's root"),
+        ("wer-log-outside", |d| seen(d, "Join-Path $env:GITHUB_WORKSPACE 'wer-application.log'", "Join-Path $env:RUNNER_TEMP 'wer-application.log'"), "the windows-test job's WER step writes the Application log's errors to `wer-application.log` in the workflow's root"),
+        ("dumps-not-uploaded", |d| upload(d, "            wer-dumps/\n", ""), "the windows-test job uploads WER's dumps (`wer-dumps/`)"),
+        ("log-not-uploaded", |d| upload(d, "            wer-application.log\n", ""), "the windows-test job's upload of the dumps takes `wer-application.log` too"),
+        ("upload-at-any-outcome", |d| upload(d, "        if: failure()\n", ""), "the windows-test job's upload of the dumps runs at a failure only"),
         ("upload-kept-longer", |d| upload(d, "          retention-days: 3\n", "          retention-days: 30\n"), "the windows-test job's upload of the dumps is kept as the test log is (`retention-days: 3`)"),
+        // the review of `501c04ad` (A4, A5): what the first writing did not hold
+        ("dumps-may-fail-the-job", |d| dumps(d, "        continue-on-error: true\n", ""), "the windows-test job's LocalDumps step never fails the job (`continue-on-error: true`)"),
+        ("wer-dialog", |d| dumps(d, "          New-ItemProperty -Path $wer -Name DontShowUI -Value 1 -PropertyType DWord -Force | Out-Null\n", ""), "the windows-test job's LocalDumps step shows no WER dialog (`DontShowUI` 1)"),
+        ("wer-turned-off", |d| dumps(d, "-Name Disabled -Value 0", "-Name Disabled -Value 1"), "the windows-test job's LocalDumps step turns WER on (`Disabled` 0)"),
+        ("wer-policy-not-printed", |d| dumps(d, "$policy = Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Error Reporting' -Name Disabled -ErrorAction SilentlyContinue\n", "$policy = $null\n"), "the windows-test job's LocalDumps step prints WER's policy key"),
+        ("wer-since-in-utf8", |d| dumps(d, "-Append -Encoding ascii", "-Append -Encoding utf8"), "the windows-test job's LocalDumps step writes `WER_SINCE` in ascii"),
+        ("wer-of-any-provider", |d| seen(d, "ProviderName = 'Application Error', 'Windows Error Reporting'; ", ""), "the windows-test job reads the Application log's errors of WER's two providers alone"),
+        ("wer-after-the-upload", |d| step_after(d, WT_SEEN, WT_UPLOAD), "the windows-test job prints the Application log's errors before the upload that takes them"),
+        ("wer-log-in-utf16", |d| seen(d, "[System.IO.File]::WriteAllText((Join-Path $env:GITHUB_WORKSPACE 'wer-application.log'), $text)", "$text | Tee-Object -FilePath (Join-Path $env:GITHUB_WORKSPACE 'wer-application.log')"), "the windows-test job's WER step writes `wer-application.log` as UTF-8 with no BOM"),
     ];
     assert_each_is_caught("t4658", &cases);
 }

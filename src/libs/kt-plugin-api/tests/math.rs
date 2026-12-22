@@ -7,9 +7,10 @@
 //! The classes (found-defects 1191, the Windows job under wine): two ulps of the result everywhere; the
 //! periodic `sin`, `cos` and `sincos` in the lesser of the result's ulps and the ulps of 1.0, the size of
 //! their range — near a zero of the function a last bit of the argument reduction is thousands of ulps of a
-//! result that is almost zero, and away from the zeros the result's own ulps stay the measure; `pow` on
+//! result that is almost zero, and away from the zeros the result's own ulps stay the measure; `pow(10, x)` on
 //! Windows at 700, twice what it measured — the wine stand's CRT (found-defects 1191) and the real runner's
-//! UCRT alike (859): its `pow` is its own C, 350 ulps at the worst.
+//! UCRT alike (859): its `pow` is its own C, 350 ulps at the worst there. `pow(2, x)` keeps two everywhere:
+//! 1 ulp at its worst on both of them (found-defects 859).
 
 use kt_plugin_api::math;
 
@@ -52,13 +53,14 @@ fn periodic(a: f64, b: f64) -> u64 {
     ulps64(a, b).min(ulps_of_one(a, b))
 }
 
-/// A forward's bound in the units its tally keeps: two, the former math's rounding; `pow` on Windows — the
-/// CRT's own, 350 ulps from the former math at the worst of a 20 000-point sweep (98.95 % differ) — at twice
-/// that. The class is Windows', not the wine stand's: the first complete run on the real runner measured what
-/// the stand had, to the digit (found-defects 859: 19790 of 20000 points, worst 350 ulps). Every other libm
-/// keeps two.
+/// A forward's bound in the units its tally keeps: two, the former math's rounding — and `pow(10, x)` on
+/// Windows at 700, twice the 350 ulps the CRT's own `pow` stood from the former math at the worst of a 20
+/// 000-point sweep (98.95 % of the points differ: found-defects 1191 on the wine stand, 859 on the real
+/// runner, to the digit). The forward that measures it, alone: the first cure widened every name on `pow(`
+/// and the line of the classes went red on the stand (`pow(2, x)` measures 1 ulp there, 1917 of 20000
+/// points), so `pow(2, x)` and every other libm keep two.
 fn bound(name: &str) -> u64 {
-    if cfg!(windows) && name.starts_with("pow(") { 700 } else { 2 }
+    if cfg!(windows) && name == "pow(10, x)" { 700 } else { 2 }
 }
 
 /// A deterministic sweep of `n` points over `[lo, hi]`, jittered so it does not sit on a grid.

@@ -394,11 +394,14 @@ jobs:
         # found-defects 860: t4455 died natively on this runner (0xc0000005) and the log holds no
         # stack. WER's LocalDumps writes a mini dump of a process that dies into a folder of the
         # workspace, and the Application log names the faulting module and its offset (Id 1000) and
-        # the dump (Id 1001). The runner is a throwaway machine under an administrator's token, so
-        # the key is the global one: every application, the test executables among them — their
+        # the dump (Id 1001). The runner is a throwaway machine under an administrator's token, so the
+        # key is the global one: every application, the test executables among them — their
         # names carry a hash and are known only after the archive is unpacked. `shell: powershell`:
         # in bash Git's MSYS rewrites the arguments. The step reports what it set and never fails
-        # the job: the evidence is a bonus, the tests are the job (dist-check.py, t4658).
+        # the job — `continue-on-error: true` says so here; the script's own manners did not (a .NET
+        # exception ends the step by 1, and the tests do not run): the evidence is a bonus, the
+        # tests are the job (dist-check.py, t4658).
+        continue-on-error: true
         shell: powershell
         run: |
           $ErrorActionPreference = 'Continue'
@@ -407,6 +410,8 @@ jobs:
           $wer = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting'
           New-Item -Path $wer -Force | Out-Null
           New-ItemProperty -Path $wer -Name Disabled -Value 0 -PropertyType DWord -Force | Out-Null
+          # no dialog: one can hold a dying process until a hand dismisses it, and the runner has none
+          New-ItemProperty -Path $wer -Name DontShowUI -Value 1 -PropertyType DWord -Force | Out-Null
           $local = "$wer\LocalDumps"
           New-Item -Path $local -Force | Out-Null
           New-ItemProperty -Path $local -Name DumpFolder -Value $dumps -PropertyType ExpandString -Force | Out-Null
@@ -418,6 +423,11 @@ jobs:
           "WER_SINCE=$((Get-Date).ToUniversalTime().ToString('o'))" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding ascii
           Get-Service -Name WerSvc | Format-List Name, Status
           Get-ItemProperty -Path $local | Format-List DumpFolder, DumpCount, DumpType
+          # a policy key outranks the one set above: `Disabled = 1` there means no dump comes, and the
+          # step below says "no application error". Printed, not set: the image's key is the runner's,
+          # and what it says is the first run's to read.
+          $policy = Get-ItemProperty -Path 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Error Reporting' -Name Disabled -ErrorAction SilentlyContinue
+          Write-Output "WER's policy key Disabled: $(if ($policy) { $policy.Disabled } else { 'not set on this image' })"
 
       - name: Tests (the cross-built archive, no compilation)
         working-directory: src
@@ -432,8 +442,10 @@ jobs:
       - name: What WER saw (a test that died natively names its module)
         # The Application log's errors since the LocalDumps step: Id 1000 — the faulting application,
         # its module, the exception code and the offset; Id 1001 — the report and where its dump
-        # went. Printed into the job's log and written beside the dumps, in the workflow's root,
-        # where the upload step reads. A failure with no such event says so: nothing died natively.
+        # went — read of WER's two providers alone (another provider's 1000 is not a death). Printed
+        # into the job's log and written beside the dumps in the workflow's root, where the upload
+        # step reads: as UTF-8 with no BOM, because Windows PowerShell's `Tee-Object` writes UTF-16,
+        # which reads only through `iconv`. A failure with no such event says so: nothing died natively.
         if: failure()
         shell: powershell
         run: |
@@ -442,15 +454,17 @@ jobs:
             exit 0
           }
           $since = [DateTime]::Parse($env:WER_SINCE)
-          $events = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000, 1001; StartTime = $since } -ErrorAction SilentlyContinue
+          $events = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error', 'Windows Error Reporting'; Id = 1000, 1001; StartTime = $since } -ErrorAction SilentlyContinue
           if (-not $events) {
             Write-Output "WER saw no application error in the Application log since $since"
             exit 0
           }
-          $events | Sort-Object TimeCreated | ForEach-Object {
+          $text = $events | Sort-Object TimeCreated | ForEach-Object {
             Write-Output "=== $($_.TimeCreated) - Id $($_.Id) - $($_.ProviderName) ==="
             Write-Output $_.Message
-          } | Tee-Object -FilePath wer-application.log
+          } | Out-String
+          Write-Output $text
+          [System.IO.File]::WriteAllText((Join-Path $env:GITHUB_WORKSPACE 'wer-application.log'), $text)
 
       - name: Upload the dumps of a failed run
         # WER's mini dumps and the Application log beside them (found-defects 860): the faulting module

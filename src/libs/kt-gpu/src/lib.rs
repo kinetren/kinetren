@@ -349,20 +349,19 @@ pub fn export_engines(w: u32, h: u32) -> Result<Vec<std::sync::Arc<GpuFxEngine>>
 /// creation of the engine as a whole, and the tests turned vacuously green via “skip without adapter”
 /// and the defect reached the user’s machine.
 pub fn test_engine() -> Option<std::sync::Arc<GpuFxEngine>> {
-    let ctx = match GpuContext::new_headless() {
-        Ok(c) => c,
-        Err(err) => {
-            if std::env::var("KT_REQUIRE_GPU").as_deref() == Ok("1") {
-                panic!("KT_REQUIRE_GPU=1, but no wgpu adapter: {err}");
-            }
-            eprintln!("skipped: wgpu adapter unavailable ({err}); apt install mesa-vulkan-drivers");
-            return None;
-        }
-    };
+    let opened = GpuContext::new_headless();
+    // the crate's door first, for its words: no adapter, or one the engine refuses (WARP) — the same said
+    // with `KT_REQUIRE_GPU=1` and without it (the review of 501c04ad, A7)
+    if let Err(why) = test_door(opened.as_ref().map(|c| &c.adapter_info)) {
+        eprintln!("skipped: {why}; apt install mesa-vulkan-drivers");
+        return None;
+    }
+    let ctx = opened.expect("the door stood open: the adapter is there");
     let name = ctx.adapter_info.name.clone();
-    match GpuFxEngine::engine_refusal(&ctx.adapter_info, false).and_then(|()| GpuFxEngine::new(ctx)) {
+    match GpuFxEngine::new(ctx) {
         Ok(e) => Some(e),
-        // the engine refuses this adapter on purpose (WARP): no GPU to test, as without one
+        // not the predicate's refusal — the door asked it above: the engine took the adapter and then
+        // stood down (the process is leaving); no GPU to test, as without one
         Err(err @ GpuInitError::Unsupported(_)) if std::env::var("KT_REQUIRE_GPU").as_deref() != Ok("1") => {
             eprintln!("skipped: {err}");
             None
@@ -375,7 +374,7 @@ pub fn test_engine() -> Option<std::sync::Arc<GpuFxEngine>> {
 
 /// What the door of a test says of the device it opened: `Ok` — the test runs on it; `Err(why)` — the test
 /// skips, and the door prints the reason. Two reasons: no adapter stands, or the engine refuses the one that
-/// does (`GpuFxEngine::engine_refusal`: WARP on a runner without a card — found-defects 858, where nine
+/// does (`GpuFxEngine::engine_refusal`: WARP on a runner without a card — found-defects 858, where ten
 /// tests built an engine on it with `expect` and panicked). Under `KT_REQUIRE_GPU=1` neither is a skip: a
 /// panic, as with no adapter.
 #[doc(hidden)]
