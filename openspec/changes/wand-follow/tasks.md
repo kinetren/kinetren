@@ -3,7 +3,7 @@
 > Go 2026-12-08 (orchestrator), base orch `af0b536f`. Tests t4620–t4629, t4635, t4636 (features-slow's block t4620–t4639). The matcher is
 > `point-tracker` D3's and is built here, in kt-fx `track.rs` (S1); point-tracker calls it.
 > Stages, each a commit and its review: S1 (1.1), S2 (2.1), S3 (2.2–2.3, an event), S3b (2.4, a composition and a
-> time-stretch effect — a track stays static, D8.2), S4 (3.x).
+> time-stretch effect — a track stays static, D8.2), S4 (3.x), S5 (4.x — D10, the owner's C33: after 3.2's live half).
 
 ## 1. The follow step
 - [x] 1.1 kt-fx: the luma pyramid and ZNCC step of `point-tracker` D3 as one shared function; the region box template
@@ -131,3 +131,35 @@
   (the count's rule is the pass's — kt-engine's note, D9.9, row 1254), A3 (closed by t4626 and t4626b), A4 (t4625
   skips under wine too — 17 of 20 ran), A6, A7 (the two built and untested things, under "Not verified"), A8 (a working
   tree, not a commit); A2 is row 1255; A5 (D9.4's numbers on the heavy showcase) is closed by the live `idle_wands` of 3.2 — D9.4.
+
+## 4. The wand's state as the person sees it (D10 — the owner's C33 of kkt-26.12.20; revision 3)
+The design of 2026-12-22, documents only; the code is a stage after 3.2's live half (s5). Tests t4817–t4824 (features-slow's
+block); each red on the code before by construction — the words and the line do not exist, and a frame past a cut holds Loading.
+
+- [ ] 4.1 the row (`src/apps/kt-app/src/masks.rs`): a track's wand's switch greyed and its line "Stands still"; a wand not followed —
+  the switch greyed, the line "Not followed" in the error style, the sentence on hover; a stopped span — "Stopped at …" in the error
+  style with the click; the row as high with a line as without (the reserved width measured by the longest name, the stopped
+  mark's, taken once — rule 3); the catalogue ×5 (t125, t100); t4817
+  (`src/apps/kt-app/src/mask_tests.rs`)
+- [ ] 4.2 Loading's word (K2; `src/apps/kt-app/src/app.rs`, where Loading's one text is chosen): a frame that waits for a following
+  wand's path says "Loading… — tracking the wand's region: N %", after the sound device's wait and the catch-up; the probe
+  `preview.wand_tracking`; t4818 (`src/apps/kt-app/src/mask_tests.rs`)
+- [ ] 4.3 kt-engine: a span the pass gives up is laid to its cut and marked lost from it (`lay` fills the rest of the span with lost
+  samples at the last good position and keeps it, not in the folder; the look publishes `laid`, `given_up` and `lost_at` = the cut;
+  the gave-up set keeps a copy of the samples against the memo's drop); t4807 rewritten to the new facts, t4822
+  (`src/libs/kt-engine/tests/wand_follow.rs`) — red first: today every frame past the cut asks a path and holds Loading
+  (found-defects 1265)
+- [ ] 4.4 the picture's corner line (`src/apps/kt-app/src/app.rs`, beside the frame save's chip; `src/apps/kt-app/src/save_frame.rs:507–534`'s
+  place and style; the probe `preview.wand_state`; `WandFollow::states()` gives one snapshot of the published map a repaint): lost,
+  stopped, not followed — in the error colour, elided, whole on hover, a click where there is a place to go, above a running frame
+  save, in the detached preview too; t4819, t4820 (`src/apps/kt-app/src/mask_tests.rs`)
+- [ ] 4.5 the bell: one Warn when the pass finds a wand not followed or stopped — `notice.wand_stopped`,
+  `notice.wand_not_followed` ×5 — with the button "Go there" (a `NoticeAction` of its own: the playhead to the frame, the event
+  selected); said once per finding and again when it comes back; a loss not noticed; nothing of a wand's state in the status line
+  without a hover; t4820, t4821, t4823 (`src/apps/kt-app/src/mask_tests.rs`)
+- [ ] 4.6 the corner line at rest: no wake, no repaint, no frame asked for it (found-defects 1255's rule, for the line); t4824
+  (`src/apps/kt-app/src/idle_tests.rs`)
+- [ ] 4.7 the live scenario `wand_states` on the showcase with wands (s5's `kt-cli showcase --wands`), on copies of the sources it
+  touches: eight steps, a screenshot each — the owner's evidence (C33; checklist 26); with it the What's new sentence (D10) and the
+  owner's row C31's sentence, the card's line
+- [ ] 4.8 `src/scripts/finish.sh` (orchestrator), version in the report

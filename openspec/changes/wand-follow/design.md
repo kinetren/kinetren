@@ -3,6 +3,8 @@
 > DESIGN ONLY, revision 1 (2026-12-05), base orch `bca9f4ce`. The owner's H23; note F-MSK-010.
 > Revision 2 (2026-12-17): D3, D4 and D8 corrected and D9 added for S3b (2.4), after the reviewer's three answers
 > (`docs/reviews/wand-follow-s4-3.2-design.md` on `claude/spec-review-r62`, d0caf95c).
+> Revision 3 (2026-12-22): D10 added — what the person sees of a wand's state, where it stands and for how long (the
+> owner's C33, kkt-26.12.20 line 33); D5, D8.4, D8.5, D9.4 and D9.9 revised by it. Documents only: nothing of D10 is built.
 
 ## Context
 
@@ -178,6 +180,7 @@ it, as the wand promised.
   thing), on, beside "every matching pixel". Off writes `follow: false` on every seed of that wand (one step); the
   seeds then stand as keyed. On again keys a seed with no key at the cursor (the switch is the person's gesture, rule
   25). A track's wand row has no switch: D8 decides that a track's wand stays static, and its hover says why.
+  **Revision 3 (D10):** the switch is on a track's row too, greyed, and the row's reserved place carries a standing line, "Stands still".
 - **Where the row reads it** (S4 3.1): the pass publishes a state per wand (`WandFollow::mask_state`, keyed by the
   event, the list — the picture's or a slot's — and the mask): `laid` when every span of its seeds is known,
   `lost_at` the earliest timeline frame where a span is lost, each span walked from its key (the onset, not the
@@ -214,7 +217,12 @@ it, as the wand promised.
   re-lays the neighbouring half-spans. Backspace on a seed key removes that key.
 - **Progress and loss** stand in the row: "Following… 40 %" ("paused" only under the play's pressure vote, D4), "lost at 00:12:05" in the error
   style (rule 16). A click on the time goes there.
-- **Hints** go to the status line (rule 10).
+  **Revision 3 (D10; reason: the owner's C33):** the row is one of the places, not the only one. What to do about a loss, why a
+  wand is not followed and where a span stopped STAND on the picture's corner line — the row's reserved place names the state — and
+  are no longer the hover's alone; a frame that waits for a path says what it waits for where Loading is written. D10 has the places,
+  the states and how long each stands.
+- **Hints** go to the status line (rule 10). Since revision 3 a hover repeats words that already stand and is never the only place
+  of a cause (D10).
 
 ## D8. Where a wand follows: every event, never a track (2026-12-09, the orchestrator's 3.2 question)
 
@@ -266,6 +274,10 @@ The owner's rules that decide it:
      a composition and make it on the instance."
    - The hover goes to the status line (rule 10). No new line is added (rule 13).
    - This is one catalog key ×5, and t4625's track case reads it.
+   **Revision 3 (D10; reason: the owner's C33 — a state is shown where the person looks, for as long as it stands).** The switch
+   IS on the row, greyed, and the row's reserved place carries a standing line — "Stands still" — so the state stands in the row, not
+   in a hover alone; the whole sentence and the way out stay the hover's (D10 says why: nothing is wrong with the picture). The place
+   is the one 3.2 reserved (rule 13: an already occupied spot). One new catalog key ×5.
 5. **No switch says "on" where nothing follows** (rule 33; spec-features' B1 on 3a94fdaa).
    - Until 2.4 lands, a composition instance's wand and a time-warped event's wand show "Track its region" ticked,
      while the pass skips them (`for_spans`: no `Source::File`, or `warps_time`).
@@ -275,6 +287,9 @@ The owner's rules that decide it:
      composition's picture (a test that hands none), and a source inside a composition that the pass cannot open.
      `Unfollowed::TimeWarp` goes with D9.3; the catalogue keys of the interim reasons go or change with the code.
    - This is part of 3.1 and must land before 3.1 merges.
+   **Revision 3 (D10):** the reason stands, not in the hover alone: on the picture's corner line (the whole sentence, in the error
+   style), and the row's reserved place says "Not followed" in the error style; the hover keeps the sentence; the bell says it once,
+   with a button that goes to the event. One new catalog key ×5; the sentences are 3.1b's.
 
 **Class walk** — "a mask that should move with the picture but has no time of its own":
 
@@ -485,6 +500,9 @@ composition that pass is slower than for a file — a composite and a readback a
   then the ones nearest the playhead): the outline stands still under Loading for the frames between the playhead and
   the laid span, then follows again; a loop's second lap is complete. The interface says it in the row — the
   percentage — and nowhere else (rule 13).
+  **Revision 3 (D10; reason: the owner's C33 and his K2 of kkt-26.11.10b, line 3):** "nowhere else" was the person's eternal
+  Loading whenever the mask row is closed. Where Loading is written, the line now says what the frame waits for — "Loading… — tracking
+  the wand's region: N %" — in the device words' own place (rule 13 holds: no place is taken from anything).
 - **The idle check (3.2) takes the instance's wand:** it alone can ask work at rest (a composite) where a file's asks
   none. In the harness t4626 holds the three wands laid — a following one on an event, one on a composition's instance,
   a static one on a track — with the instance's mask row open and the pointer over the paused picture: the pass reads no
@@ -656,6 +674,9 @@ sees. Its words, for the orchestrator to number:
   again at once and asked the span as fast as it could. The row rests too (found-defects 1255, 3.2): a wand with a span in
   that set is published `MaskState::given_up`, and the row shows no percentage for it — before, "Tracking its region: N %"
   under a count that never moved and a repaint every 250 ms for as long as the build stood. The row names no cause yet.
+  **Revision 3 (D10):** as built here, `lay` keeps nothing of a span that fails (`Laid::Failed` returns before the put), so every
+  frame of that span — the cut's own side, the key's own frame — stays unknown, and the preview holds Loading there for as long as the
+  build stands (found-defects 1265). D10 names the cause and shows the frames past the cut; tasks 4.3 and 4.4.
 - **The row keeps its width** (3.2; spec-features' A2 on 3.1, rule 3): the place of "…100 %" and of the longest "Lost at" is
   taken for as long as the wand follows, so in a narrow mask panel the row neither wraps nor unwraps while the pass lays
   and when the loss is said.
@@ -733,6 +754,173 @@ frame, the frame was incomplete as a frame not decoded is, and nothing would wak
 - **By reading, not reproduced (found-defects 1267):** an EVENT's wand inside a composition with an fps of its own. The pass maps its keys on
   the project's grid (`owner` gives an inner event the root's step), the plan reads the path on the reel's. The cure is two lines in `owner` —
   the grid of the timeline the event stands on, its instance's own — and wants a test first; not made here.
+
+## D10. What the person sees of a wand — where it stands and for how long (2026-12-22; the owner's C33)
+
+The owner, on the report of stage 29 (`docs/ktprompts/kkt-26.12.20.txt`, line 33 — C33): "твое вот это СТРОКА - она блядь где появится?
+на один микрокадр который монтажер не увидет никогда? или что блядь? такое поведение неприемлемо - думай как нормально делать." The rule
+`docs/user-feedback.md` keeps of it (2026-12-20, 18:50): a state is shown WHERE THE PERSON LOOKS and FOR AS LONG AS IT STANDS; HOW it is
+made visible is designed, built and shown to him by a live scenario's screenshot — never asked as a choice of words; nothing that names a
+cause may flash. K2 of kkt-26.11.10b (line 3) is the same rule for the preview: "catchung up надпись ну очевидно можно в том же месте
+где loading писать" — a wait says its cause where Loading is written.
+
+**What stands today, against it** (the code of 3.1–3.3 and of s4, read at orch `1fc63400`):
+- A loss is said in the row — "Lost at …" in red, a click goes there (`masks.rs:294–300`) — and WHAT TO DO is the hover's
+  (`follow_lost_hint`): the status line holds it six seconds (`STATUS_TTL_MS`) and the next note replaces it. The cause and the way out
+  stand nowhere, and only a person who opens the event's mask row and hovers the time ever reads them.
+- A wand the pass cannot follow shows a greyed, unticked box (`masks.rs:261–269`) — it reads as "off", though nobody switched it off —
+  and the reason in the box's hover. A track's wand has no switch at all, and its reason in the hover of the row (`:245–250`).
+- While the pass lays, a frame whose path is not laid holds "Loading…" with no word of what it waits for (`app.rs:9071–9094`): the row
+  has the percentage, and with the mask panel closed the person meets the eternal Loading of R.67 item 13 (checklist 34).
+- A span the pass gave up leaves EVERY frame of that span unknown for as long as the build stands — `lay` keeps nothing of a span that
+  fails (`wand_follow.rs:1043`: it returns before the put) — so the preview holds Loading there and the row "names no cause yet" (D9.9):
+  found-defects 1265.
+- At a lost frame the person sees the region go wrong or vanish, and nothing on the picture says why.
+
+**The decision: four places, each with one job — and the status line, for hovers alone.**
+
+1. **The picture's corner line** — new. One line over the picture at its lower left, in the place and style of a running frame save
+   (`save_frame.rs:507–534`: `black_alpha(190)`, 13 px, the probe is the line's own rect): the precedent of a state that stands over
+   the picture while its job runs (checklist 35), and a place that costs nothing standing — it is taken only while a line stands
+   (checklist 13). It stands while its state stands ON THE FRAME ON SCREEN and goes with it; its colour is the state's (below); it is
+   elided to the picture's width and whole on hover (`elide_galley`, checklist 7); where there is a place to go, a click goes there. With
+   a running frame save both stand, the wand's above the save's. It is drawn where that chip is drawn (`app.rs:9069–9070`), so it stands
+   in the detached preview as that chip does (t4819 holds that case too). Probe `preview.wand_state`. It is neither a scrim nor the
+   centre: the person must see the picture — the region on the object is what went wrong.
+2. **Loading's place** (K2; as built for the sound device's wait and the catch-up): a frame that WAITS for a path says what it waits for —
+   "Loading… — tracking the wand's region: N %" — the third choice of the place's one text (`app.rs:9079–9087`: the sound device's wait,
+   the catch-up, then this, then Loading's own word). The causes before it say that no picture can come at all; this one says a picture is
+   coming. Probe `preview.wand_tracking`. Gone the moment the picture comes; no word of it while the frame is complete.
+3. **The mask's row** (as built; its reserved width kept — checklist 3): the switch, then ONE line in the reserved place — the state's
+   NAME, short, in the state's colour; a click on a time goes there. It stands while the state stands AT ALL, whatever frame is on
+   screen. The names — "Tracking its region: N %", "Lost at 00:12:05.200 F06", "Stopped at …", "Not followed", "Stands still" — are each
+   no wider than the row's reserved width: the gallery 3.2 measures (`masks.rs:281–285`) takes the stopped mark too, three letters
+   wider than the lost mark and taken once for every following wand — so the row neither wraps nor unwraps when a state comes or
+   goes. The CAUSE is not the row's: it is too long for the row's width, and it stands where the person looks for it (1 and 4).
+4. **The bell** (item 18, as built): ONE Warn when the pass finds a state that means "this wand does not follow, though its switch is on"
+   — not followed (D8.5) and stopped at a cut (D9.9's gave up) — naming the event, the wand and the frame, with a button under the line
+   that goes there (a `NoticeAction` of its own beside `PersistentCache`, `app.rs:92–97`: the playhead goes to the frame and the event is
+   selected; the row is not opened — that is the person's next click). It is the place for a wand the person is NOT looking at: one that
+   stopped or lost its picture while another event was being edited. Said once per finding: not again while the state stands, again when
+   it comes back after it was gone (the interface keeps what it has said, by event, mask and cause; the bell's own "×N" is for consecutive
+   equals, `app.rs:5383–5396`). A LOSS is not noticed there: an object leaving the picture is the normal end of a track, and the picture
+   and the row say it where the person looks (checklist 9).
+5. **The status line: hovers only** (checklist 10). A hover repeats words that already stand — the switch's hint, the row's line, the
+   corner line when it is elided — and is never again the only place of a cause. Nothing of a wand's state is a `note()`, and nothing of
+   it flashes: a line comes with its state and goes with it. The pass laid is not said at all — its lines go and the outline follows
+   (checklist 9).
+
+**Which wands a frame reads.** The line and Loading's word are drawn from the model's facts and the pass's published map: at a repaint
+the interface walks the events whose span holds the frame on screen, on the tracks that are shown, and asks `mask_state` of each of their
+masks that follows (one snapshot of the map per repaint — the engine gives it, `WandFollow::states()`; the plan's walk is not asked on the
+interface thread, D5's rule of spec-features' A3). Several wands in a state at one frame: their lines stack, three at most, the third
+ending with "+N" of the rest.
+
+**The states.** One text per state; where each stands, and until when. Red (`app::HINT_ERROR`) is an impossibility — shown as an error, never
+as a faded hint (checklist 16); amber (`theme::BADGE_ON`, the analysis bar's colour) is a hold; the plain text is a job.
+
+| The wand | The picture | The row | The bell | Stands until |
+|---|---|---|---|---|
+| follows (laid) | the outline goes with the object; no line | the switch on; no line | — | — |
+| tracks (the pass lays: a wand made, the switch on, a key put or moved, a cache missed at an open; outrun by the playhead alike) | a frame that waits: "Loading… — tracking the wand's region: N %"; a frame that is shown: no line | "Tracking its region: N %", plain text; drawn again four times a second only while it runs (as built) | — | laid: both go, nothing is said |
+| held (the play's pressure vote holds the pass — D4; the words are `background-during-play`'s and come with it) | the waiting frame: Loading's line, then " — paused while playing" | "Paused while playing", amber | — | the vote drops |
+| lost (the object left the picture at frame F) | at or past F: the corner line, red — "Lost at 00:12:05.200 F06 — put a key where the light changed, or widen the tolerance"; before F no line; on the paused preview the path's lost frames red ±1 s (as built) | "Lost at 00:12:05.200 F06", red; a click goes there; its hover the whole sentence | — (not noticed) | a key stands at or past F — the pass lays again: "tracks" — or the switch goes off |
+| stopped (a span the pass gave up: the source gives no frame past F) | from F the picture IS SHOWN and the seed holds its last position (the engine's part, below; today Loading for as long as the build stands); the corner line, red — "Stopped at 00:00:16.800 F08 — the file gives no frame there" | "Stopped at 00:00:16.800 F08", red; a click goes there; its hover the sentence and the way out | one Warn — "«Wedding, cut 3»: the magic wand stopped at 00:00:16.800 — the file gives no frame there" — with the button "Go there" | the build moves and the span is laid, or the switch goes off |
+| not followed (no executor for a composition's picture; a file inside a composition the pass cannot open — D8.5) | the outline stands where its points are; the corner line, red — the reason's whole sentence (`follow_off_composition`, `follow_off_executor`, as built) | the switch greyed; "Not followed", red; its hover the sentence | one Warn — "«Wedding, cut 3»: the magic wand does not follow — " and the sentence — with the button "Go there" | the cause goes (the file comes back): "tracks" |
+| a track's wand (still by D8.2) | the outline where the colour is; no line | the switch greyed (today none) and "Stands still", plain text; its hover the sentence and the way out (`follow_track_still`, as built) | — | — |
+| hover | — | the switch: `follow_hint` (as built); the row's line: its whole sentence | — | — |
+
+**What stays the hover's alone, and why:** a track's wand's cause. Nothing is wrong with its picture — the state is by design (D8.2) and
+permanent; the row names it standing, the switch is greyed, and the reason is the greyed switch's hint, where checklist 10 puts it. The
+corner line is not spent on it: it would stand over every picture of every track's wand for ever.
+
+**The engine's part (task 4.3): a span the pass gives up is laid to its cut and marked lost from it.** Today `lay` returns `Laid::Failed` at
+the first frame the source does not give and keeps nothing of the span (`wand_follow.rs:1043`); its key goes into the gave-up set (`:438`),
+the row is published `given_up` (`:342`), and every frame of the span — the cut's own side, the key's own frame — asks a path the store
+does not hold: the plan gives the masked layer no picture, and Loading stands for as long as the build stands. The decision:
+- at the frame the source does not give, `lay` fills the rest of the span's ticks with LOST samples at the last good position — the key's,
+  when nothing was laid before the cut, as "the seed's colour takes no region at its own key" already does — and keeps the span. Not in the
+  folder: a span the source cut short is laid again by the next build, and the key stays in the gave-up set.
+- a key of that set is "known and stopped": the look publishes `laid`, `given_up`, and `lost_at` = the cut's timeline frame (the earliest, as
+  a loss's). The count of a laying is unchanged.
+- the reader changes nothing: `seed_at` (`wand_paths.rs:298`) answers a lost sample, the frame is complete, the picture is shown, and the
+  wand's region is the colour's at the held seed — as at any lost frame (the requirement's own words). The export reads what the store
+  holds, as for any lost span.
+- the memo may drop the span (bounded by bytes): the gave-up set keeps a copy of its samples with its key (25 bytes a frame), and a look
+  puts them back when the store no longer holds them — the span is asked no more while the build stands, as today.
+- `MaskState::given_up` stays for the row's word; t4807 is rewritten to the new facts (the seed at frame 50 lost at frame 39's position; 41
+  frames read, not one more; the new build asks once more — 51), t4626b (the idle with a gave-up wand) stands as it is.
+
+**The words** are the catalogue's, ×5 (t125, t100), each value at most 160 characters (D9.7's rule), and are NOT asked of the owner: the
+apply shows them to him by the live scenario's screenshots (C33). New keys: `masks.follow_stopped` "Stopped at {0}", `masks.follow_stopped_hint`
+"From here the file gives no frame, so the wand stands where it was last seen. Check the file, or end the event where the file ends. Click —
+go there", `masks.follow_not_followed` "Not followed", `masks.follow_track_line` "Stands still", `preview.wand_tracking` "Loading… — tracking the
+wand's region: {0} %", `preview.wand_lost` "Lost at {0} — put a key where the light changed, or widen the tolerance", `preview.wand_stopped`
+"Stopped at {0} — the file gives no frame there", `notice.wand_stopped` "“{0}”: the magic wand stopped at {1} — the file gives no frame there",
+`notice.wand_not_followed` "“{0}”: the magic wand does not follow — {1}", `win.notice_go_there` "Go there"; with `background-during-play`:
+`masks.follow_paused` "Paused while playing". The sentences of a refusal and of a track's wand are 3.1b's, unchanged. The times are
+`format_timecode`'s, as the row's are.
+
+**The cost at rest.** The line is drawn at a repaint that came for another reason; it asks no wake of its own — the percentage's wake is the
+row's (as built) and a path landing wakes the preview (as built). The walk is the model's events at one frame and one snapshot of the
+map: t4824 holds that nothing repaints and no frame is asked for it (found-defects 1255's rule, for the line).
+
+**Red first** (my block; each red on the code before by construction — the words and the line do not exist, and the frame past the cut
+holds Loading):
+
+| Test | Where | Holds |
+|---|---|---|
+| t4817 | `kt-app/src/mask_tests.rs` | the row: a track's wand's switch greyed and its line; a wand not followed — the switch greyed, the line red, the sentence on hover; a stopped span — the time red, the click; the row as high with a line as without |
+| t4818 | the same | Loading's words on a frame that waits for a path; the device's words and the catch-up keep theirs; nothing of it once the picture came |
+| t4819 | the same | the corner line at a loss: red, the whole sentence, at the picture's lower left; before the loss no line; above a running frame save; a click goes to the frame; elided when wider, whole on hover; the same in the detached preview |
+| t4820 | the same | stopped: the picture shown past the cut, no Loading; the row, the line, ONE notice with its button going to the event; the file back — "tracks", then laid, the lines gone |
+| t4821 | the same | not followed: the switch greyed, the line red with the sentence, one notice; the cause gone — the lines go |
+| t4822 | `kt-engine/tests/wand_follow.rs` | a gave-up span is laid to its cut and lost from it: `seed_at` answers a lost sample, `laid` and `given_up` and `lost_at` = the cut; 41 frames read and no more; the next build lays it again; the store's drop is repaired with no read |
+| t4823 | `kt-app/src/mask_tests.rs` | said once: a finding is noticed once while it stands and again when it comes back; nothing of a wand's state in the status line without a hover; a line does not come and go inside one laying |
+| t4824 | `kt-app/src/idle_tests.rs` | the corner line at rest: no repaint, no frame asked |
+
+**The live scenario** `wand_states` (planned; on the showcase with wands that s5's `kt-cli showcase --wands` makes, and on copies of the
+sources it touches — a file is renamed away and back, and the owner's media is not touched). Eight steps, a screenshot each — the owner's
+evidence (C33; checklist 26):
+1. a wand made on a moving object: the row's "Tracking its region: N %" and, on a frame not laid yet, Loading's words;
+2. laid: the quiet row, the outline following, no line;
+3. the frame past a loss: the red corner line with the sentence, the row's red time;
+4. the hover of the row's line: the status line repeats the sentence;
+5. a track's wand: the greyed switch and "Stands still", its hover;
+6. an instance's wand with a file inside the composition renamed away: "Not followed" red, the red line with the sentence, one notice; its
+   button goes to the event;
+7. the file back: "Tracking …", then laid — the lines gone, nothing said;
+8. an event whose source gives no frame past a cut: "Stopped at …", the picture shown past the cut, the red line with the cause, one
+   notice.
+A loss on real footage is made certain by the wand's own tolerance (a model's parameter, narrowed until the colour takes no region) or by
+footage where the object leaves; a cut by a fast-start copy of a source, cut short — the apply's fixtures.
+
+**What's new and the owner's row** (proposed words for 3.3's texts — the orchestrator numbers the row): the What's new line of D9.7 gains
+"…and while a moment is not tracked yet the preview says so where it says Loading; when the object leaves the picture, the picture's
+lower corner says what to do"; the owner's row C31 gains "…and over the picture's lower corner a red line says what to do. The same words
+stand in the bell once, with a button that goes there, when a wand stops or cannot follow".
+
+**Class walk** — "a state a person must see while it stands":
+
+| Place | Today | Decision |
+|---|---|---|
+| a wand's states | the row; hovers; Loading's bare word | D10 |
+| a lost video device, no device | the preview's place in words where Loading is written; the notice once (`lost-device-words`, the owner's C29) | the precedent of 2 and 4 |
+| the play's pressure (the analysis bar) | "paused" in the bar | `background-during-play`'s; its words take the row's amber when it lands (the table's "held") |
+| a render's phases | the render window, its phase | unchanged |
+| a missing source | a Warn per file; placeholders with names | F-RES-009's change designs the cause on the placeholder |
+| a save's failure; autosave | the bell, red on repeat | unchanged |
+
+**Rejected.**
+- **A scrim with the cause**: it hides the picture, and the picture is what the person must see.
+- **A notice per loss**: noise — an object leaving is the normal end of a track (checklist 9).
+- **The whole sentence in the row**: wider than the row's reserved width; the row would wrap and unwrap (checklist 3). The row names the
+  state; the sentence stands on the picture and in the hover.
+- **"Lost at" for a cut**: two causes, two things to do — a key or a wider tolerance against a file to check. "Stopped at" is its own word.
+- **A track's wand without a switch** (as built in 3.1b): a hunt — the person looks for the switch and finds none (checklist 16). The
+  switch is there, greyed, and the row says it stands still.
+- **A flash "Tracked" when the pass ends** (C33): the pass laid is said by its lines going.
+- **An unfollowed switch shown ON**: a switch that says "on" where nothing follows (checklist 33).
 
 ## D6. Format
 

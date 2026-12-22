@@ -5,6 +5,11 @@
 > run, no row taken before this text. The order's points are answered in order: the type — Context and
 > D1; the phrase and the poll — D2 and D3; the pre-render check — D5; rule 16 at the gesture of adding
 > and what a person sees — D4, D6, D7, D8; the fixtures — D9 and D10; the numbers — "The tests".
+>
+> **Revised on 2026-12-22 by the review** (`docs/reviews/why-it-does-not-open.md`, the verdict `78264faf`):
+> A1 — the walk's table read again at orch `c678da1c`: the thirteen callers the review named and eight more,
+> each with its Today and After ("The walk"); A3 — two words; A4 — a line in tasks section 9. The review's
+> A2 — the owner's question — is not touched here: it waits for his answer.
 
 ## Context: one string, four causes
 
@@ -53,18 +58,29 @@ check and the render disagree on "unavailable". Both are this change's.
 
 ## The walk: every place the error is folded into a string, and what it does after
 
-A defect is a class: the list is by reading the tree, every caller of the three doors
-(`kt_media::factory::open_source`, `open_source_or_placeholder`, `open_all`) and every maker of the error.
+A defect is a class: the list is by reading the tree — every caller of the three doors
+(`kt_media::factory::open_source`, `open_source_or_placeholder`, `open_all`), of the factory's public
+`open_indexed`, of the source's three constructors, and every maker of the error. The first list was read
+at orch `685861ac`; it had twenty-six rows and the review's A1 (`docs/reviews/why-it-does-not-open.md`)
+found thirteen callers it did not name. The table was read again on 2026-12-22 at orch `c678da1c`, by
+grep over `src/` for every call of those doors: the thirteen are the rows marked `(A1…)`, and the re-walk
+found eight more — one fold of an `FfError` in kt-cli (`decode_all`), the `frame` command's opens, two openers that
+drop by design in kt-cli, two in the render dialog, and the copies' `open` and `original`. One cite of mine
+is corrected: the swallowed burst is at `worker.rs:707`, at the base too. The compiler lists every match
+at the apply; the table is ahead of it. What does not change says so and why — a row that says
+"unchanged" is a decision, not an omission.
 
 | Site | Today | After |
 |---|---|---|
 | `kt-ffmpeg/src/source_impl.rs:194-201` `averr`; `:703`, `:709` | a string of FFmpeg's words and the code | `averr` keeps its words; the open classifies the code first: `NoFile` for ENOENT, EACCES, EPERM, ENOTDIR, ELOOP; `Unreadable` for the rest (D1) |
 | `:1285`, `:1549`; `avcodec_open2` at `:1296-1298` and the video's | "no audio decoder" / "no video decoder"; a string of `avcodec_open2`'s code | `NoDecoder { stream, codec, detail, facts }` — the codec's name by `avcodec_get_name`, the probe's facts (D1) |
 | `kt-ffmpeg/src/api.rs` | `avcodec_get_name` is not bound | one symbol bound in the four major tables (D2) |
+| `kt-media/src/ffmpeg.rs:244-247` `open_for_device`, `:291` `open_indexed`, and `open` — the source's three constructors (the re-walk) | `Result<_, FfError>` | the type stays, the variants grow (D1): every line that prints such an error changes with its `Display`; the tests' `.unwrap()` on them do not |
 | `kt-media/src/lib.rs:8-13` | two variants | seven: the four causes, `Unknown`, and the two old ones (D1) |
 | `kt-media/src/ffmpeg.rs:211-217` | folds three into `Decode` | one-to-one (D1) |
 | `kt-media/src/factory.rs:40` `open_pseudo` | `Option<Result<_, String>>` | its error is folded into `MediaError::Unknown` at `open_source`'s door; the generator's own door keeps its text |
 | `kt-media/src/factory.rs:115-130` `open_source` | `Result<_, String>` | `Result<_, MediaError>` (D1) |
+| `kt-media/src/factory.rs:134-139` `open_indexed` — a PUBLIC door over `open_source` (A1: `factory.rs:134-139`; not to be confused with `FfmpegSource::open_indexed`, the kt-ffmpeg door of the same name) | `Result<_, String>`; its callers are `apps/kt-cli/src/main.rs:949` and `:1715` | `Result<_, MediaError>` — a door follows the door under it (D1); nothing is folded here (task 3.2) |
 | `kt-app/src/util.rs:16-47` `open_source`, `open_source_indexed`, `open_source_for` | carry the String | carry the variant |
 | `kt-app/src/util.rs:57-67` `open_source_or_placeholder` | a placeholder without a cause, the String beside | a placeholder WITH the cause (D7), the variant beside |
 | `kt-app/src/app.rs:8117-8123` the gesture of adding | an Info notice, the raw string; nothing added | by cause: refused in red, or a placeholder with the file's facts and a warning (D4) |
@@ -72,7 +88,8 @@ A defect is a class: the list is by reading the tree, every caller of the three 
 | `:8172-8181` `MediaThen::Sync` (a media's measured length) | `note(e)` | a warning with the phrase when the file is away now; the cause is kept with the media |
 | `:1090-1096` and `:5995` the project's opening: `open_source_or_placeholder` | a placeholder, the String in the tuple | a placeholder with its cause; the tuple carries the variant |
 | `:8192-8211` `MediaThen::Load` | `warn(MEDIA_MISSING, label, e)` — the raw string in the brackets; a counter | `warn(MEDIA_MISSING, label, <the cause's phrase>)`; the counter; the cause kept per media (D6) |
-| `:6160-6194` `poll_returned_sources` | asks every placeholder at every focus and Play | by cause: not the ones whose cause is the loaded FFmpeg (D6) |
+| `:6160-6194` `poll_returned_sources` | asks every placeholder at every focus and Play; its `if let Ok(src)` at `:6190` — "did not open again — the placeholder stays" — drops the error | by cause: not the ones whose cause is the loaded FFmpeg (D6) |
+| `kt-app/src/app.rs:6203-6234` `decode_choice_changed` (A1: `:6227`) | `if let Ok(src) = open_source_for(…)` — "one that does not open now goes on as it is": the old source serves, nothing is said | unchanged in what it does: the re-open after a setting is not a door the person opens for a file — the class of `:11119`; a file that is away meets the person at the next open of it (the render's check, D5) |
 | `:6737` the loudness analysis; `:8381` `MediaThen::Info` | `?` into a String; `Result<MediaInfo, String>` | the variant's phrase in the analysis's error; the clip's placement refuses by cause |
 | `kt-app/src/render_dialog.rs:712-746` `open_all` | `missing: Vec<String>` ("label: string") | `Vec<(MediaId, label, MediaError)>`; the window and the summary make the phrases (D5) |
 | `:757-768` `missing_sources`; `:861-863` the window's check | exists() | the same `open_all` on the disk lane (D5) |
@@ -80,9 +97,24 @@ A defect is a class: the list is by reading the tree, every caller of the three 
 | `kt-app/src/program_ui.rs:73`, `save_frame.rs:754` — other callers of `open_all` | take `.0` or the joined strings | take the list; each line names the cause where a person reads it |
 | `kt-app/src/fx_thumbs.rs:858`, `reel_preview.rs:583`, `:819`, `copies_ui.rs:128` | `open_source_or_placeholder(…).0`, `.ok()` — the error is dropped | unchanged in what they do: a placeholder or nothing; their error now carries a cause they do not need |
 | `kt-app/src/util.rs:214` the index service's errors; `:279` `build_peaks` | `format!("{path}: {e}")` | `format!("{path}: {}", phrase(e))` — the phrase, never the raw string |
+| `kt-app/src/util.rs:316` in `build_peaks` (A1) | `FfmpegSource::open_indexed(…).map_err(\|e\| e.to_string())?` — the `FfError` folded at the source | `MediaError::from(e)`; the words are made one row above, at the index service's line — the phrase, never the raw string (task 4.7) |
 | `kt-app/src/app.rs:11119` `max_source_resolution_of` | `if let Ok` — dropped | unchanged: a fact-finder, not a door |
-| `kt-engine/src/worker.rs:703` | `Err(_) => {}` — an audio burst's error is swallowed | unchanged here (found-defects 1305 says it); it never meets an open error: the sources it reads are opened |
+| `kt-app/src/app.rs:6121-6128` `create_generator_at` (A1) | `open_source(&path)` of a PSEUDO path (`gen_kind_path`); `Err(e) => { self.note(e); return; }` — an Info notice with the door's text, nothing created | `refuse()` with the phrase of the cause (`Unknown` — `open_pseudo`'s text folded at the factory's door; `media.not_added` with the generator's name), nothing created, no history step: the class of row 1301 at another gesture (task 4.3) |
+| `kt-app/src/thumbs.rs:585-587`, `:662-664`, `:866-868` — the thumbnail service's three openers: durations, thumbnails, the poster (A1) | `open_source(&path).ok()` for a pseudo path or without a DB, else `FfmpegSource::open_indexed(…).ok()`; `None` is an honest failure of the cell (`fail`, `:749`) | unchanged in what they do: a file that does not open gives no thumbnail; a placeholder media's thumbnail is its plate (D7) and never comes through these openers |
+| `kt-app/src/listen.rs:62` — the analysis's opener (A1) | `crate::util::open_source(&file).ok()`; a file that does not open makes no series, nothing is said | unchanged: a background analysis, not a door — no series for a file that does not open; its error carries a cause it does not read |
+| `kt-app/src/render_dialog.rs:1010` — the render's ear (`listen::ensure`'s opener; the re-walk) | `crate::util::open_source(f).ok()` — dropped | unchanged (the class of `listen.rs:62`: a render never depends on a background job) |
+| `kt-app/src/render_dialog.rs:1049` — `normalize_step`'s sources (the re-walk) | `open_all(…, Facts).0` — the missing are dropped | unchanged in what it does: its placeholders are the render's own list's (`:1017-1018`), one definition (D5) |
+| `kt-engine/src/worker.rs:707` | `Err(_) => {}` — an audio burst's error is swallowed | unchanged here (found-defects 1305 says it); it never meets an open error: the sources it reads are opened |
+| `kt-media/src/copy.rs:320-323` `open`; `:422-424` `original`; `:429-432` `copy` — the trait `CopyMaker` (A1: `:429-431`; `open` and `original` — the re-walk) | `Result<_, String>`: `format!("{e:?}")` — the DEBUG text of an `FfError` — at `open`; the factory's String at `copy` | the three answer `MediaError`: a door follows the door under it; the Debug text is printed nowhere (task 3.4) |
+| `kt-media/src/copy.rs:434-440` `check_camera` (A1: `:435`) | `Mismatch::Unreadable(e.to_string())` — of the kt-ffmpeg door's `FfError` at `:435`, of the copy's probe at `:439` | `Mismatch::Unreadable(MediaError)`: the open's by `From`, the probe's (not an open) inside the same variant as `Unreadable(text)` (task 3.4) |
+| `kt-engine/src/copies.rs:345-378` `swap`; `kt-app/src/copies_ui.rs:167` (the state's word with the warn icon), `:329` (`pcache::UNREADABLE`), `:300` (`facts()` answered `None` — the path) (the re-walk) | the trait's String is kept as the job's `failed` and shown raw — `Decode("no video decoder")` in a person's window | an open failure crosses kt-engine as the variant and the window says `phrase()` — with `pcache::UNREADABLE` at `:329`, as the state's word at `:167`; a MAKING failure keeps its text; `:300` says the path as today (task 3.4) |
 | `apps/kt-cli/src/main.rs:1480-1505` `open_sources` | `Err(format!("{resolved}: {e}"))`, or "skipped (not on this machine)" | `Err(format!("{label}: {}", phrase(e)))`; the skipped line the same (D5) |
+| `apps/kt-cli/src/main.rs:2246-2256` — the `frame` command's opens (the re-walk) | `Err(_) if allow_missing` — a `PlaceholderSource::new(name)` without a cause; `Err(e)` — `eprintln!("{}: {e}; --allow-missing draws its placeholder")`, exit 1: the raw string | the line says the phrase; with `--allow-missing` the placeholder is built `with_cause` — its plate says why (D7); the rule and the exit code are as they were (t389) (task 5.2) |
+| `apps/kt-cli/src/main.rs:2340-2348` — the render's `open_all` closure of kt-cli's own (A1: `:2342-2346`) | `.map_err(\|e\| format!("{}: {e}", m.path))?` — the fold; `:2360` prints it | the closure's error carries the path and the variant; the one `eprintln!` of the command makes the line by `phrase()` — a refusal of one line per source with its cause, as `open_sources`'s (D5) (task 5.2) |
+| `apps/kt-cli/src/main.rs:1119-1121` `pause_scan`; `:1244-1246` `preview_run` (A1) | `eprintln!("  skipped: {}: {e}", m.path)` — the raw string | `eprintln!("  skipped: {}: {}", m.path, phrase(&e))` — the cause's phrase, as `open_sources`'s skipped line (D5) (task 5.2) |
+| `apps/kt-cli/src/main.rs:166-175` `decode_check` (A1: `:173`); `:969` `decode_all` (the re-walk) | `println!("{}: {e}", m.path)` — the `FfError`'s Display; `.map_err(\|e\| e.to_string())?` into an export-log fact | unchanged in form: a developer's proof without a catalogue — its line changes with `FfError`'s `Display` (D1: "no video decoder for hevc") |
+| `apps/kt-cli/src/main.rs:949` (the facts of a project's sources); `:1680` `wand_config`'s opener; `:1715` `listen::ensure`'s opener (A1) | `if let Ok(src) = factory::open_indexed(…)`, `.ok()`, `.ok()` — dropped | unchanged: a fact-finder and two analysis openers, not doors (the classes of `:11119` and `listen.rs:62`) |
+| `apps/kt-cli/src/showcase.rs:55`; `apps/kt-cli/src/gpushare.rs:44` (the re-walk) | `let Ok(src) = FfmpegSource::open(&path) else { continue }` — a finder of media in a folder; a bench's `open_pseudo(…).ok()` / `FfmpegSource::open(…).ok()` | unchanged: what does not open is not media for the showcase and is not benched |
 | tests that build the error by hand: `kt-engine/tests/render_cache.rs:1350`, `wand_follow.rs:997`, `kt-app/src/mask_tests.rs:783` | `Decode("cut")` | unchanged: `Decode` stays for a decode that failed in the middle of a file |
 
 ## Goals / Non-Goals
@@ -439,7 +471,8 @@ repeated, numbered", that this change meets and how:
   the status line, `REFUSE` in the journal (D4); the test reads the severity and the style (t3698).
 - **A state is shown where the person looks, for as long as it stands (C33)**: the plate, the bell's
   warning, the hover — none flashes; the live scenario waits a minute and reads the bell again.
-- **R.67 — every UI scenario carries a PATH line**: three scenarios in two capabilities, and the live
+- **R.67 — every UI scenario carries a PATH line**: four scenarios in three capabilities (`ui-reach`, `export`,
+  `media-index`), and the live
   scenario is named in their TEST lines as `scripts/live/why_not_open.py` until the file exists —
   then as `src/scripts/live/why_not_open.py`, the form `live-coverage.py` reads (it is red on a spec
   that names a scenario not on disk).

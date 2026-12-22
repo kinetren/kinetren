@@ -326,6 +326,14 @@ capabilities `video-fx` and `plugins`; depends on F-FX-005, F-CMP-003):
   (core edit, like W1's drops).
 - `relief` (B): normals from luminance and one light — bump mapping.
 
+**W8 — Primary colour: lift / gamma / gain wheels** (`src/plugins/fx-video-color`;
+capabilities `video-fx`, `plugins` and `ui-controls`; depends on F-CLR-007, F-CLR-001; opened as
+the change color-wheels):
+- `color_wheels` (B): Lift, Gamma, Gain and Offset — twelve balance rows and four level rows over
+  passport numbers, computed in scene-linear light and applied as ONE pass through a 1D table the
+  kernel builds in f64 (the table slot this wave adds to the plugin API, designed in its change);
+  the face is a puck and a ring over the same rows.
+
 ### D3. The rank
 W1 first: it is the owner's own FX item 1, and four kernels plus presets cover the lens group that
 we lack entirely. W2 next: the most CapCut tabs (Retro, Glitch, Cinematic, Blur) for six kernels. W5:
@@ -333,6 +341,9 @@ transitions are half of the complaint, and the gap is short because R.51 already
 W3 is ranked after them only because it starts with an investigation; it is the owner's complaint F2
 ("the text generator is poor") and may be pulled forward on his word. W7 is cheap but audio was not
 the complaint. W4 waits for the analysis subsystem; W6 for an API extension.
+W8 stands after them by number only: it was appended on 2026-12-22 because a new kind arrives
+through a wave, and its order comes from the owner's decision of 2026-12-21 — the cards of priority
+A open as changes (F-CLR-001).
 
 ## The VHS tape simulation (vhs-tape-simulation, archived 2026-11-01)
 

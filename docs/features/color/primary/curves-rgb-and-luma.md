@@ -1,20 +1,20 @@
 ---
 id: F-CLR-002
 title: RGB/Luma curves and curves "by attribute"
-status: candidate
+status: in-progress
 priority: A
 cost: L
 category: color/primary
 editors: [resolve-20, premiere-26, fcp-12, vegas-pro-2026, after-effects-26]
 we_have: no
-crates: [kt-model, kt-fx, kt-gpu, kt-engine, kt-otio, kt-app]
+crates: [kt-plugin-api, kt-model, kt-fx, kt-gpu, kt-engine, kt-app]
 invariants: [7, 11, 12]
 ui_rules: [1, 8, 9, 13, 17]
-round: null
-point: null
+round: mosh-sharp
+point: change color-curves
 tests: []
-depends_on: []
-checked: 2026-09-07
+depends_on: [F-CLR-009]
+checked: 2026-12-22
 ---
 
 # F-CLR-002 — RGB/Luma curves and curves "by attribute"
@@ -163,6 +163,21 @@ And what those who actually use the curve ask for:
 - A "curve" type in the parameter passport. `ParamSpec { name, min, max, default, step, unit, kind }` (`src/libs/kt-model/src/project.rs:2203`) describes a SCALAR, and the whole UI generation, reading and writing from `params_for!` rests on it. A curve is not a scalar and does not fit this declaration.
 - A post-composite stage. `FramePlan` consists of `layers` (`src/libs/kt-engine/src/video_plan.rs:76`); there is no place in it for "do something with the finished frame" at all.
 - Dithering, and any notion of bit depth at all.
+
+**Since 2026-12-22 — opened as the change `color-curves`** (the owner's decision of 2026-12-21, kkt-26.12.20
+M10 «в.2. открывай»: the cards of priority A open as changes; F-CLR-002 is wave W9 of F-FX-007). What the
+tree answers to the three lines above, read on 2026-12-22: a passport row is `ParamType` of the plugin API
+(`src/libs/kt-plugin-api/src/lib.rs:324`) — the design adds `Curve { cyclic }` to it, with the points kept by
+the slot under the row's name and no version of the file moving; a track has its own chain, which is the
+"everything" place until F-MPH-007; the dither is not an effect's business — it belongs to the path's 8-bit
+encode after `hdr-sources-to-sdr`'s section 5. The design (`openspec/changes/color-curves/design.md`): one
+plugin of `src/plugins/fx-video-color`, nine curve rows, ONE table of 768 rows and ONE pass (the tone stage
+as lookups and integers, the attribute stage in `f32` and off at rest); the curve editor takes its point
+gestures from one module with the keyframe graph; the eyedropper places a triple. The two decisions the
+Verdict asks for before the code are made by reading: the rule is the KEYFRAME editor's (the spec says "a
+value over time"), and there is no dither in a curve. By the owner's condition the apply is ordered after
+the 16-bit path of `hdr-sources-to-sdr` (F-CLR-009) — its section 5 for the deep form, and before it the
+whole of the 8-bit path (color-wheels's design D1).
 
 ### What gets in the way
 

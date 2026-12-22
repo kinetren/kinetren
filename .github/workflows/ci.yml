@@ -518,12 +518,14 @@ jobs:
         # The step of the `windows-test` job, copied: this job's filter takes `package(kt-media)`, whose
         # tests need FFmpeg, and its first run fetched none — 32 tests said `FFmpeg not found` (found-defects
         # 855, the second cause). The pin is read here too (dist-check.py, t860 and t4645 keep the copies
-        # equal). The last line lists the DLLs, so that a missing one names itself before the tests do.
+        # equal). The last line lists what was unpacked — flat, without `bin`: `7z e` drops the archive's
+        # paths, so the DLLs lie in 9.0.2 itself, where the tests look for them (found-defects 1350: the
+        # copy's last line once named a `bin` that is never there, and `ls` ended the step with exit code 2).
         run: |
           curl -fsSL --retry 3 -o ffmpeg.7z https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.0.2-full_build-shared.7z
           echo "4d2060a8b34a940aa47d785142055bb92a63053781e55f2ace4546edd519a8f5  ffmpeg.7z" | sha256sum -c
           7z e -y -bd -osrc/target/ffmpeg-win/9.0.2 ffmpeg.7z '*/bin/*.dll' '*/LICENSE' > /dev/null
-          ls src/target/ffmpeg-win/9.0.2/bin
+          ls src/target/ffmpeg-win/9.0.2
 
       - name: Mesa lavapipe and the Vulkan loader (pinned)
         # The tests find the loader through PATH (ash loads `vulkan-1.dll` by its bare name). The driver
