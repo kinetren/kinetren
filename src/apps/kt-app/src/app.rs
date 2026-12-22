@@ -12811,8 +12811,11 @@ impl KtApp {
             Work::CompositeReplay => tr(k::perf::work::COMPOSITE_REPLAYS),
             Work::SchedJob => tr(k::perf::work::SCHED_JOBS),
             Work::EventFingerprint => tr(k::perf::work::EVENT_FINGERPRINTS),
-            // the wand's pass counts by its own name, as the threads beside it do: no new word for a person (wand-follow D9.10)
-            Work::WandFile | Work::WandReel | Work::WandBuild => w.name(),
+            // the wand's pass counts in words, as the kinds beside them (wand-follow D9.10; the orchestrator's W1 of s5: a person read
+            // `wand_reel_frames 19` beside translated words)
+            Work::WandFile => tr(k::perf::work::WAND_FILE_FRAMES),
+            Work::WandReel => tr(k::perf::work::WAND_REEL_FRAMES),
+            Work::WandBuild => tr(k::perf::work::WAND_BUILDS),
         };
         if let Some(s) = crate::load_watch::last() {
             let cpu = format!("{:.0}", s.cpu);

@@ -1308,6 +1308,9 @@ mix_replays = "كتل صوت من المزج المحفوظ"
 composite_replays = "تراكيب محفوظة معروضة"
 sched_jobs = "مهام في الخلفية"
 event_fingerprints = "بصمات الأحداث"
+wand_file_frames = "إطارات العصا في الملفات"
+wand_reel_frames = "إطارات العصا في التراكيب"
+wand_builds = "بناءات محرك العصا"
 
 # Transitions (R.33 C4): kind, its parameters and audio curve.
 [trn]

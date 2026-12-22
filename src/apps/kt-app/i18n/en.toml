@@ -1308,6 +1308,9 @@ mix_replays = "audio blocks from the kept mix"
 composite_replays = "kept composites shown"
 sched_jobs = "background jobs"
 event_fingerprints = "event fingerprints"
+wand_file_frames = "wand frames in files"
+wand_reel_frames = "wand frames in compositions"
+wand_builds = "wand engine builds"
 
 # Transitions (R.33 C4): kind, its parameters and audio curve.
 [trn]

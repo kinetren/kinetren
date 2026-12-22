@@ -1308,6 +1308,9 @@ mix_replays = "bloques de audio de la mezcla guardada"
 composite_replays = "composiciones guardadas mostradas"
 sched_jobs = "trabajos en segundo plano"
 event_fingerprints = "huellas de eventos"
+wand_file_frames = "fotogramas de varita en archivos"
+wand_reel_frames = "fotogramas de varita en composiciones"
+wand_builds = "construcciones del motor de varita"
 
 # Transitions (R.33 C4): kind, its parameters and audio curve.
 [trn]
