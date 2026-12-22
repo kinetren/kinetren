@@ -83,6 +83,10 @@ pub struct Hand(Weak<Slot>);
 
 impl Actor {
     pub fn new(name: &str) -> Actor {
+        // the fault record's catcher, when the job asked for it with `KT_FAULT_RECORD` (found-defects 860): the
+        // variable is read once per process; on a system that is not Windows nothing is compiled here
+        #[cfg(all(windows, target_pointer_width = "64"))]
+        crate::fault::ensure();
         let t = now();
         let slot = Arc::new(Slot {
             name: name.to_string(),
@@ -107,6 +111,15 @@ impl Actor {
         self.0.wake(why);
     }
 
+    /// It parks: said as the last act of its pass — by the thread itself, never by a hand-over. On Windows, with
+    /// the fault record's catcher on, that thread gives itself this actor's name for the record, once
+    /// (`fault::name_thread`); one atomic load otherwise.
+    fn rest(&self, state: u64) {
+        #[cfg(all(windows, target_pointer_width = "64"))]
+        crate::fault::name_thread(&self.0.name);
+        self.0.rest(state);
+    }
+
     /// Park on `cv` under its lock: the stretch waits with the lock released, and a notify inside it ends the pass
     /// unparked (the caller looks again); then it says parked and waits.
     pub fn park_wait<'a, T>(&self, cv: &Condvar, g: MutexGuard<'a, T>) -> MutexGuard<'a, T> {
@@ -120,7 +133,7 @@ impl Actor {
             }
             None => g,
         };
-        self.0.rest(PARKED);
+        self.rest(PARKED);
         cv.wait(g).unwrap_or_else(|e| e.into_inner())
     }
 
@@ -131,7 +144,7 @@ impl Actor {
         if let Some(d) = stretch() {
             std::thread::sleep(d);
         }
-        self.0.rest(PARKED);
+        self.rest(PARKED);
         if pending.load(Ordering::SeqCst) > 0 {
             self.0.wake("pending");
         }
@@ -154,7 +167,7 @@ impl Actor {
             }
             None => (g, d),
         };
-        self.0.rest((Instant::now() + d).saturating_duration_since(origin()).as_nanos() as u64 + 2);
+        self.rest((Instant::now() + d).saturating_duration_since(origin()).as_nanos() as u64 + 2);
         cv.wait_timeout(g, d).unwrap_or_else(|e| e.into_inner()).0
     }
 }
