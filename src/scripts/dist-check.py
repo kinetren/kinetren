@@ -38,6 +38,11 @@ import re
 import sys
 
 DOCKERFILE = "src/packaging/Dockerfile"
+# An instrument of one task stands beside the build container and is not a second one: nothing is shipped from
+# it, no release path names it, one script builds it, and it takes the base and the toolchain as the build
+# container does (arm-build's measuring instrument, 2026-12-21). Any other Dockerfile beside the build container
+# is refused by name (change github-ci-docker-build: exactly one)
+INSTRUMENTS = {"src/packaging/Dockerfile.aarch64": "src/scripts/aarch64-test.sh"}
 RELEASE_BUILD = "src/scripts/release-build.sh"
 MAKEFILE = "Makefile"
 CI = ".github/workflows/ci.yml"
@@ -126,8 +131,10 @@ def dockerfiles(root):
 
 def check_container(r):
     found = dockerfiles(r.root)
-    if found != [DOCKERFILE]:
+    if [f for f in found if f not in INSTRUMENTS] != [DOCKERFILE]:
         r.err(DOCKERFILE, f"exactly one build container is allowed, found: {found or 'none'}")
+    for instrument, script in INSTRUMENTS.items():
+        check_instrument(r, instrument, script)
     df = r.read(DOCKERFILE)
     pinned = None
     if df is not None:
@@ -172,6 +179,30 @@ def check_container(r):
             r.err(RELEASE_BUILD, "the build container must mount the repository root "
                   "(`-v \"$PWD/..:/work\" -w /work/src`): kt-app compiles in docs/guide/*.md")
     return pinned
+
+
+def check_instrument(r, path, script):
+    """The rules of an instrument (INSTRUMENTS): the base and the toolchain of the build container, built by its one
+    script, named by no release path."""
+    name = path.rsplit("/", 1)[-1]
+    df = r.read(DOCKERFILE) or ""
+    digest = re.search(r"^ARG UBUNTU_DIGEST=(sha256:[0-9a-f]{64})\s*$", df, re.M)
+    toolchain = re.search(r"^ARG RUST_TOOLCHAIN=(\d+\.\d+\.\d+)\s*$", df, re.M)
+    text = r.read(path)
+    if text is not None:
+        if digest is None or not re.search(rf"^ARG UBUNTU_DIGEST={re.escape(digest.group(1))}\s*$", text, re.M):
+            r.err(path, "must take the base by the build container's digest (`ARG UBUNTU_DIGEST=…` equal to src/packaging/Dockerfile's)")
+        if not re.search(r"^FROM ubuntu:22.04@\$\{UBUNTU_DIGEST\}\s*$", text, re.M):
+            r.err(path, "no `FROM ubuntu:22.04@${UBUNTU_DIGEST}`: a base is taken by digest, not by the tag")
+        if toolchain is None or not re.search(rf"^ARG RUST_TOOLCHAIN={re.escape(toolchain.group(1))}\s*$", text, re.M):
+            r.err(path, "must pin the build container's toolchain (`ARG RUST_TOOLCHAIN=x.y.z` equal to src/packaging/Dockerfile's)")
+    s = r.read(script)
+    if s is not None and f"-f packaging/{name}" not in s:
+        r.err(script, f"does not build the instrument through `-f packaging/{name}`")
+    for release_path in (RELEASE_BUILD, MAKEFILE, CI, RELEASE):
+        t = r.read(release_path)
+        if t is not None and name in t:
+            r.err(release_path, f"names the instrument `{path}`: nothing is shipped from an instrument")
 
 
 def check_make(r):

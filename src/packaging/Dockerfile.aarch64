@@ -1,0 +1,40 @@
+# The measuring instrument of arm-build (change arm-build, design D2): one task's tool — not a stage of the build
+# container and not a second build container. Nothing is shipped from it and no release path names it; it is built by
+# one script, `scripts/aarch64-test.sh`. src/scripts/dist-check.py holds all that, and that this file takes the base
+# by the build container's digest and pins its toolchain. Why a file of its own: the four caches of the CI are keyed by
+# the whole of packaging/Dockerfile (ci.yml, lines 208, 234, 289 and 316), so a line there costs the next run two
+# images and two cold cross-builds — and by its place this file says what it is.
+#
+# What it is for: the tests that hold the stored references are cross-built here for aarch64-unknown-linux-gnu and
+# run under qemu-aarch64 with KT_PRINT_DIFF=only — what aarch64 moves against the references, for the thresholds
+# (determinism-relaxed D2; the numbers are arm-build's design, D2's table). qemu is the measurement before an ARM
+# runner exists, not the verdict (design D3).
+#
+# The base and the toolchain are packaging/Dockerfile's: the same digest, the same pin. They are written here and not
+# inherited — a Dockerfile cannot include another — and the guard refuses a difference between the two files.
+ARG UBUNTU_DIGEST=sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+FROM ubuntu:22.04@${UBUNTU_DIGEST}
+ARG RUST_TOOLCHAIN=1.97.1
+ENV DEBIAN_FRONTEND=noninteractive
+# the cross toolchain: the C cross compiler and the arm64 libc are the linker and bindgen's sysroot; qemu-user runs
+# the cross-built tests; clang and libclang are bindgen's. No arm64 FFmpeg: the program loads it at run time
+# (invariant 10), and under qemu there is none to load — the cases that need one skip there.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl ca-certificates build-essential pkg-config clang libclang-dev binutils \
+    gcc-aarch64-linux-gnu libc6-dev-arm64-cross qemu-user \
+    && rm -rf /var/lib/apt/lists/*
+ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo \
+    PATH=/usr/local/cargo/bin:$PATH
+RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal \
+    --default-toolchain "$RUST_TOOLCHAIN" --no-modify-path \
+    && chmod -R a+w /usr/local/rustup /usr/local/cargo
+RUN rustup target add aarch64-unknown-linux-gnu \
+    && chmod -R a+w /usr/local/rustup /usr/local/cargo
+# the same nextest as the build container's stages and the host's finish.sh
+RUN curl -fsSL https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.146/cargo-nextest-0.9.146-x86_64-unknown-linux-gnu.tar.gz \
+    | tar xzf - -C /usr/local/cargo/bin && cargo nextest --version
+ENV CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
+    CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc \
+    AR_aarch64_unknown_linux_gnu=aarch64-linux-gnu-ar \
+    CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUNNER="qemu-aarch64 -L /usr/aarch64-linux-gnu" \
+    BINDGEN_EXTRA_CLANG_ARGS_aarch64_unknown_linux_gnu="--sysroot=/usr/aarch64-linux-gnu"

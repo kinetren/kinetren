@@ -1,0 +1,13 @@
+The owner's messages of 2026-12-22, after stage 29 (master `ddbc7f7f`, pushed; the CI red by found-defects 857-860, the job
+`windows-test` on the real runner) and after the app's restart of about 01:35, with the three chats restarted by my orders - verbatim.
+
+At about 02:05, to my report of 01:00 (the disk after my first clean; three chats working) - verbatim.
+
+Давай продолжать.
+Надо бы еще скоро диск подчистить, как-то много занято.
+
+At about 02:25, to my report of 02:18 (the disk by places: the trees of the stage, Docker, his projects, the root disk; three decisions of his) - verbatim.
+
+в.1. удалить
+в.2. удалить
+в.3. подчистил

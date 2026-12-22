@@ -38,6 +38,9 @@ fn t834_the_committed_tree_is_consistent() {
 /// The files the guard reads, copied from the repository as they are.
 const FILES: &[&str] = &[
     "src/packaging/Dockerfile",
+    // the instrument of arm-build and the script that builds it (t835: a second container, a release path naming it)
+    "src/packaging/Dockerfile.aarch64",
+    "src/scripts/aarch64-test.sh",
     "src/scripts/release-build.sh",
     // the scripts that mount the cargo registry, and the one body they take it from (t1064)
     "src/scripts/cargo-registry.sh",
@@ -130,7 +133,7 @@ fn t835_guard_catches_each_class_of_drift() {
     let _ = std::fs::remove_dir_all(&dir);
 
     type Break = fn(&Path);
-    let cases: [(&str, Break, &str); 10] = [
+    let cases: [(&str, Break, &str); 13] = [
         (
             "toolchain",
             |d| edit(d, ".github/workflows/ci.yml", "RUST_TOOLCHAIN: \"", "RUST_TOOLCHAIN: \"9"),
@@ -175,6 +178,21 @@ fn t835_guard_catches_each_class_of_drift() {
             "second-dockerfile",
             |d| std::fs::write(d.join("Dockerfile"), "FROM ubuntu:24.04\n").unwrap(),
             "src/packaging/Dockerfile: exactly one build container",
+        ),
+        (
+            "instrument-other-digest",
+            |d| edit(d, "src/packaging/Dockerfile.aarch64", "ARG UBUNTU_DIGEST=sha256:b000e69a", "ARG UBUNTU_DIGEST=sha256:00000000"),
+            "src/packaging/Dockerfile.aarch64: must take the base by the build container's digest",
+        ),
+        (
+            "instrument-other-toolchain",
+            |d| edit(d, "src/packaging/Dockerfile.aarch64", "ARG RUST_TOOLCHAIN=1.97.1", "ARG RUST_TOOLCHAIN=1.97.0"),
+            "src/packaging/Dockerfile.aarch64: must pin the build container's toolchain",
+        ),
+        (
+            "instrument-by-a-release-path",
+            |d| edit(d, "src/scripts/release-build.sh", "set -euo pipefail\n", "set -euo pipefail\n# packaging/Dockerfile.aarch64\n"),
+            "src/scripts/release-build.sh: names the instrument",
         ),
         (
             // the GUI compiles in docs/guide/*.md: a container that sees src/ alone fails every
@@ -1847,7 +1865,7 @@ fn t3685_heavy_scripts_run_inside_the_memory_bound() {
     assert!(heavy.contains("now=$(slice_work_kb)"), "the container gate's loop no longer asks the slice's work");
     // the system's Docker runs a container outside the user slice (the review's F1): each docker run is bounded by its
     // own --memory and --memory-swap, and the heavy slice gives that much up while it runs
-    for name in ["ffmpeg-test.sh", "windows-test.sh"] {
+    for name in ["ffmpeg-test.sh", "windows-test.sh", "aarch64-test.sh"] {
         let text = std::fs::read_to_string(scripts.join(name)).unwrap();
         for (n, l) in text.lines().enumerate().filter(|(_, l)| l.contains("docker run")) {
             assert!(
@@ -1878,6 +1896,7 @@ fn t3686_the_cis_configuration_differs_from_the_stage_only_by_named_reasons() {
         ("KT_EXPECT_FFMPEG_MAJOR", "the FFmpeg 9 job checks that 9 is what loaded (t865); the stage loads the system's"),
         ("KT_FFMPEG_TEST_IMAGE_READY", "the CI loaded the image from its cache; the stage builds or reuses it"),
         ("KT_FFMPEG_WIN_DIR", "the Windows job's FFmpeg folder inside the container"),
+        ("KT_PRINT_DIFF", "only: arm-build's instrument measures — every comparison prints its distance to the reference and judges nothing (determinism-relaxed D2); the stage judges"),
         ("KINETREN_FFMPEG_DIR", "the Windows job's FFmpeg folder as the program looks for it"),
         ("WINEPREFIX", "the Windows tests' wine prefix inside the container"),
         ("WGPU_BACKEND", "the Windows job under wine: the backend wine's software device takes"),
@@ -1905,7 +1924,7 @@ fn t3686_the_cis_configuration_differs_from_the_stage_only_by_named_reasons() {
             }
         }
     }
-    for script in ["src/scripts/ffmpeg-test.sh", "src/scripts/windows-test.sh"] {
+    for script in ["src/scripts/ffmpeg-test.sh", "src/scripts/windows-test.sh", "src/scripts/aarch64-test.sh"] {
         let text = std::fs::read_to_string(repo().join(script)).unwrap();
         for part in text.split(" -e ").skip(1) {
             let k: String = part.chars().take_while(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || *c == '_').collect();
