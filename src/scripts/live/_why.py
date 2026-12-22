@@ -29,10 +29,19 @@ def _children(pid):
     return out
 
 
+def _dead(state):
+    """Whether a process read in `state` — the letter `/proc/<pid>/stat` starts its fields with — will not run
+    again. Three letters are dead: `Z`, a zombie waiting to be reaped; `X`, reaped and not yet taken out of its
+    parent's children; `x`, in its exit, before its `Z`. A child dies through them in order — `x` or `R`, `Z`, `X`
+    — and each must read dead: only `Z` did (found-defects 1212). A wait that ended on the `Z` asked once more and
+    read the `X`: "alive" — so the wait that had just ended failed its own check, one direct launch in seventy."""
+    return state in ("Z", "X", "x")
+
+
 def _alive(pid):
     try:
         with open(f"/proc/{pid}/stat") as f:
-            return f.read().split(")")[-1].split()[0] != "Z"
+            return not _dead(f.read().split(")")[-1].split()[0])
     except OSError:
         return False
 
@@ -95,7 +104,8 @@ def state(display, proc, log_path, seen_child, offset=0):
 
 
 def dead(proc, seen_child):
-    """The program can bring no window any more."""
+    """The program can bring no window any more: the supervisor ended, or the editor child once seen is dead — in
+    any of the dead states (`_dead`). It never goes back to False once it has said True: a caller may ask again."""
     if proc.poll() is not None:
         return True
     kids = [c for c in _children(proc.pid) if _alive(c)]

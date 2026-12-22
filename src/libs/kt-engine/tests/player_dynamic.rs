@@ -989,3 +989,54 @@ fn t4537_a_play_with_pending_background_finishes_it_with_no_underrun() {
     feeder.join().unwrap();
     assert_eq!(underruns.load(Ordering::Relaxed), 0, "the device was short of sound while the background worked");
 }
+
+/// t4816 (found-defects 1260): a slow render does not starve the ring. On the bench's device, clocked by the wall, a burst
+/// that takes 17 ms of a burst's 21 is a play the ring keeps up with: the sound is whole. A running pass is cut by its
+/// span (t4815) and is NOT followed by the sleep — with the 8 ms behind every cut pass a burst came 25 ms apart, the ring
+/// drained in about two seconds and the device was short on every callback (measured on that variant: 7170 underruns in
+/// 2.6 s). The bound leaves room for a loaded machine; the variant is three times past it. The pass's span itself is t4815's:
+/// without it the old pass never ended and the ring stayed full (nought underruns on that variant's bench).
+#[test]
+fn t4816_a_slow_render_does_not_starve_the_ring() {
+    use kt_engine::preview_bench::{BenchOptions, play_range};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let mut project = base_project();
+    project.clips[0].duration = Tick(90_000 * 50);
+    let (player, ring) = Player::new(project, vec![(MediaId(1), synth())]);
+    let stop: &'static AtomicBool = Box::leak(Box::new(AtomicBool::new(false)));
+    // the hold never outlivives this test, on a panic too
+    struct LetGo;
+    impl Drop for LetGo {
+        fn drop(&mut self) {
+            kt_engine::player::hold_pass_bursts_for_tests(0);
+        }
+    }
+    let _let_go = LetGo;
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            play_range(
+                &player,
+                ring,
+                BenchOptions {
+                    from: Tick(0),
+                    to: Tick(90_000 * 50),
+                    quantum: 1024,
+                    loop_for: Some(std::time::Duration::from_secs(60)),
+                    stop_when: Some(stop),
+                    ..Default::default()
+                },
+            );
+        });
+        s.spawn(|| {
+            // the bench's settle and the start's sound, then the slow render
+            std::thread::sleep(std::time::Duration::from_millis(2800));
+            kt_engine::player::hold_pass_bursts_for_tests(17);
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            let before = player.shared.callback_underruns.load(Ordering::Relaxed);
+            std::thread::sleep(std::time::Duration::from_millis(2600));
+            let short = player.shared.callback_underruns.load(Ordering::Relaxed) - before;
+            stop.store(true, Ordering::Release);
+            assert!(short <= 2000, "a play at 17 ms a burst was short of sound {short} times in 2.6 s: a pass cut by its span was followed by the sleep");
+        });
+    });
+}

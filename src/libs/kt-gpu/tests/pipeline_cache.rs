@@ -56,10 +56,10 @@ fn compose(engine: &GpuFxEngine, frame: &Arc<VideoFrame>, cases: &[Vec<FxInstanc
 #[test]
 fn t2125_the_disk_tier_changes_no_byte() {
     kt_plugins_builtin::install();
-    let Some(plain) = GpuContext::new_headless().ok().and_then(|c| GpuFxEngine::new(c).ok()) else {
-        eprintln!("skipped: no wgpu adapter");
-        return;
-    };
+    // the crate's door (found-defects 858, the review's A1): no adapter or a refused one skips by its words and
+    // honours `KT_REQUIRE_GPU`; an adapter the engine takes owes an engine (R.31)
+    let Some(ctx) = kt_gpu::headless_or_skip() else { return };
+    let plain = GpuFxEngine::new(ctx).expect("an engine on an adapter the engine takes");
     let reg = kt_plugin_api::installed().unwrap();
     let cases: Vec<Vec<FxInstance>> = reg
         .plugins()

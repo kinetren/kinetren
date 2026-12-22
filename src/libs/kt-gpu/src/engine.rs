@@ -5136,10 +5136,15 @@ mod refusal_tests {
     /// t4656 (found-defects 858): the engine's refusal of an adapter, on assembled facts — the real runner's
     /// WARP is refused, by its name whatever its case; llvmpipe, a card and a GL adapter are not; the compile
     /// check runs on WARP too. The machine's own adapter is not asked: no device is opened here, and no flag
-    /// of a job is read: a job that requires its GPU runs this test as it is.
+    /// of a job is read: a job that requires its GPU runs this test as it is. Under `KT_GPU_ALLOW_WARP=1`
+    /// the refusal is not the predicate's to give — the flag lets WARP through — and the test says so and
+    /// ends, as a door does (the review of 501c04ad, A8).
     #[test]
     fn t4656_the_engine_refuses_warp_alone() {
-        assert_ne!(std::env::var("KT_GPU_ALLOW_WARP").as_deref(), Ok("1"), "KT_GPU_ALLOW_WARP=1 stands: the refusal cannot be read");
+        if std::env::var("KT_GPU_ALLOW_WARP").as_deref() == Ok("1") {
+            eprintln!("skipped: KT_GPU_ALLOW_WARP=1 stands, and the predicate reads it: WARP is let through, so the refusal cannot be read here");
+            return;
+        }
         let refused = GpuFxEngine::engine_refusal(&WARP(), false).expect_err("WARP is refused");
         assert!(matches!(&refused, GpuInitError::Unsupported(t) if t == "Microsoft Basic Render Driver (software D3D12): no picture"), "{refused:?}");
         assert!(GpuFxEngine::engine_refusal(&WARP(), true).is_ok(), "the compile check runs on WARP (t1650)");

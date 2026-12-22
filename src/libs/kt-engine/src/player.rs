@@ -111,6 +111,20 @@ pub struct AudioShared {
 /// The burst of a pass from which its slowness is judged (background-during-play D1, the review's S1).
 const SLOW_FROM_BURSTS: usize = 4;
 
+/// The render thread's sleep after a pass of a play (item 1 of round 5: 2 ms were 500 wake-ups a second and heated the
+/// CPU on weak machines).
+const PASS_SLEEP: std::time::Duration = std::time::Duration::from_millis(8);
+
+/// How long a running pass may render before the loop's head runs again (found-defects 1260): the sleep's own length.
+/// A pass ended only when the ring had no room for a burst, and one the device kept up with never ended. What the head
+/// alone does waited for that end: the fold of the frames the device handed out (the playhead's step, with the picture
+/// and the cursor), the meter's publish behind the fill, a change of the sign, a loop region set while it plays, the
+/// prefetch asks. A pass is cut behind a burst once it has rendered this long, and is not followed by the sleep — the
+/// ring has room. So the head runs at least once every `PASS_SLEEP` and once a burst: at a render of 19 ms a burst about
+/// 52 times a second (12 before), never less often than the bursts come. The start's whole pass is handed over as it is
+/// (found-defects 158).
+const PASS_SPAN: std::time::Duration = PASS_SLEEP;
+
 /// How long the pressure holds after its last sign: the background stops for a while instead of flapping.
 pub const PRESS_HOLD: std::time::Duration = std::time::Duration::from_secs(1);
 
@@ -120,7 +134,7 @@ pub mod press_sign {
     pub const RING: usize = 0;
     /// The display skipped a preview frame (what V-skipped counts).
     pub const SKIP: usize = 1;
-    /// An audio pass took more than 75 % of the time its bursts cover.
+    /// The last `SLOW_FROM_BURSTS` bursts that running passes rendered took more than 75 % of the time they cover.
     pub const SLOW: usize = 2;
 }
 
@@ -2775,6 +2789,13 @@ fn seek_where_it_stands(shared: &AudioShared, transport: &Transport, workers: &W
 /// reset of the first store may have passed before that push.
 fn seek_all(shared: &AudioShared, transport: &Transport, workers: &Workers, wake: &Wake, t: Tick) -> u64 {
     shared.flush.store(true, Ordering::Release);
+    if SEEK_SPLIT_HELD.load(Ordering::Relaxed) {
+        SEEK_SPLIT_STANDING.store(true, Ordering::Relaxed);
+        while SEEK_SPLIT_HELD.load(Ordering::Relaxed) {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        SEEK_SPLIT_STANDING.store(false, Ordering::Relaxed);
+    }
     let made = transport.seek(t);
     let generation = transport.generation();
     shared.flush.store(true, Ordering::Release);
@@ -2872,20 +2893,25 @@ pub fn hold_pass_bursts_for_tests(ms: u64) {
 }
 
 /// Where a test holds the render thread (tests only, found-defects 857): before it pushes a burst of a running play's
-/// pass, or before it commits a start's pass. A seek made while it stands lands inside that pass on any machine.
+/// pass or before it commits a start's pass — before the seek's check, or behind it with the burst still unwritten.
+/// A seek made while it stands lands inside that pass on any machine.
 #[doc(hidden)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum RenderHold {
-    /// Before the push of a running pass's burst.
+    /// Before the seek's check of a running pass's burst.
     Push,
-    /// Before a start's pass is committed to the ring.
+    /// Behind that check: the burst is of the pass's generation and not yet pushed.
+    Pushing,
+    /// Before the seek's check of a start's pass.
     Commit,
+    /// Behind that check: the start's pass is of its generation and not yet written.
+    Committing,
 }
 
-static RENDER_HELD: [std::sync::atomic::AtomicBool; 2] =
-    [std::sync::atomic::AtomicBool::new(false), std::sync::atomic::AtomicBool::new(false)];
-static RENDER_STANDING: [std::sync::atomic::AtomicBool; 2] =
-    [std::sync::atomic::AtomicBool::new(false), std::sync::atomic::AtomicBool::new(false)];
+static RENDER_HELD: [std::sync::atomic::AtomicBool; 4] =
+    [const { std::sync::atomic::AtomicBool::new(false) }; 4];
+static RENDER_STANDING: [std::sync::atomic::AtomicBool; 4] =
+    [const { std::sync::atomic::AtomicBool::new(false) }; 4];
 
 /// Hold the render thread at `at` until this is called again with `hold` false (tests only).
 #[doc(hidden)]
@@ -2897,6 +2923,23 @@ pub fn hold_render_thread_for_tests(at: RenderHold, hold: bool) {
 #[doc(hidden)]
 pub fn render_thread_stands_for_tests(at: RenderHold) -> bool {
     RENDER_STANDING[at as usize].load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Tests only (found-defects 857): a seek stands between its two stores — the flush before the generation and the one
+/// behind it — until the test lets go, so a burst is pushed between them on any machine. Never set in the product.
+static SEEK_SPLIT_HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static SEEK_SPLIT_STANDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Hold every seek between its two stores until this is called again with `hold` false (tests only).
+#[doc(hidden)]
+pub fn hold_a_seek_for_tests(hold: bool) {
+    SEEK_SPLIT_HELD.store(hold, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// A seek stands between its two stores (tests only).
+#[doc(hidden)]
+pub fn a_seek_stands_for_tests() -> bool {
+    SEEK_SPLIT_STANDING.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// The stand itself, on the render thread: until the test lets go, or the player stops.
@@ -3383,6 +3426,11 @@ fn audio_render_loop(ctx: RenderCtx) {
     let mut tail_passes = 0u32;
     let mut seen = wake.seen();
     let mut stall = crate::flight::StallWatch::new(render_head);
+    // SLOW's window (background-during-play D1): how long the last `SLOW_FROM_BURSTS` bursts of running passes took to
+    // render, across the passes of one play — a pass is one burst when the render is slow (`PASS_SPAN`, found-defects
+    // 1260), and a window of one pass would never hold four. Emptied at a start.
+    let mut slow_ns = [0u64; SLOW_FROM_BURSTS];
+    let (mut slow_at, mut slow_n) = (0usize, 0usize);
 
     while !stop.load(Ordering::Acquire) {
         // a grant the ledger took back (an export's claim): two atomic reads when nothing moved
@@ -3612,6 +3660,8 @@ fn audio_render_loop(ctx: RenderCtx) {
             }
         }
 
+        // the pass ended by its span, not for want of room: no sleep behind it (found-defects 1260)
+        let mut by_span = false;
         if transport.is_playing() {
             let gain = f32::from_bits(master_gain.load(Ordering::Acquire));
             // what the final-mix store holds needs no source (cached-range-plays): neither the
@@ -3792,8 +3842,6 @@ fn audio_render_loop(ctx: RenderCtx) {
             // render_looped_with (the wrap does NOT bump the generation — FX live)
             let mut room = producer.slots();
             let mut pass_bursts = 0;
-            // a seek landed inside this pass: it is left behind (found-defects 857 — see the push below)
-            let mut cut = false;
             // the play's pressure (background-during-play D1): the ring below a third of its room once the sound runs,
             // read here where the pass sees it; never in the callback (invariant 6)
             let sounding = transport.is_playing() && !hold && shared.first_sound_us.load(Ordering::Acquire) != 0;
@@ -3802,8 +3850,13 @@ fn audio_render_loop(ctx: RenderCtx) {
                 shared.pressure.raise(press_sign::RING);
             }
             shared.pressure.relax();
+            // a start empties SLOW's window: the bursts before it belong to another play
+            if whole_pass {
+                slow_n = 0;
+            }
             let pass_began = std::time::Instant::now();
             while !hold && room >= chunk.len() {
+                let burst_began = std::time::Instant::now();
                 let stats = if dir < 0 {
                     kt_time::work::bump(kt_time::work::Work::AudioRender);
                     // reverse (J4 v1.4): the block BEFORE render_head, the material is
@@ -3889,14 +3942,16 @@ fn audio_render_loop(ctx: RenderCtx) {
                 if held_ms > 0 {
                     std::thread::sleep(std::time::Duration::from_millis(held_ms));
                 }
-                // an audio pass taking more than 75 % of the time its bursts cover, judged at each burst: a render slower
-                // than the device never ends its pass (the device frees room as fast as it is filled), so a check at the
-                // pass's end would never come (the start's whole pass aside: it fills the ring before the first sound)
+                // an audio pass taking more than 75 % of the time its bursts cover, judged at each burst over the last
+                // SLOW_FROM_BURSTS of them (the start's whole pass aside: it fills the ring before the first sound)
                 if sounding && !whole_pass {
-                    let covered = pass_bursts as f64 * AUDIO_BURST_FRAMES as f64 / AUDIO_SAMPLE_RATE as f64;
+                    slow_ns[slow_at] = burst_began.elapsed().as_nanos() as u64;
+                    slow_at = (slow_at + 1) % SLOW_FROM_BURSTS;
+                    slow_n = (slow_n + 1).min(SLOW_FROM_BURSTS);
+                    let covered = SLOW_FROM_BURSTS as f64 * AUDIO_BURST_FRAMES as f64 / AUDIO_SAMPLE_RATE as f64;
                     // judged from the fourth burst (~85 ms covered): one slow burst for its own reason (a reverb's first
                     // block after a seek, a chain rebuilt) is no play short of time (the review's S1 on 63926330)
-                    if pass_bursts >= SLOW_FROM_BURSTS && pass_began.elapsed().as_secs_f64() > 0.75 * covered {
+                    if slow_n == SLOW_FROM_BURSTS && slow_ns.iter().sum::<u64>() as f64 > 0.75 * covered * 1e9 {
                         shared.pressure.raise(press_sign::SLOW);
                     }
                     // and the ring, at each burst too: a pass that never ends drains it without another pass's start
@@ -3912,23 +3967,35 @@ fn audio_render_loop(ctx: RenderCtx) {
                 // pushing it and what followed — the old place sounded after the seek, and a pass the device kept up
                 // with never ended, so the new place never came. Not pushed; the pass ends here, and the next one
                 // renders the new place from its first frame. Read again behind every push and the commit below: the
-                // seek's flush may have been drained while they were written.
+                // seek's flush may have been drained while they were written. At each cut the flush is asked for at
+                // once, before anything else this thread does: the consumer's one reset of the seek's own flush may
+                // have passed before the pass's last push, and the next start waits for the reset behind it (D3) —
+                // in between a callback can hand out one fill of the old place, no more.
                 if transport.generation() != generation {
-                    cut = true;
+                    shared.flush.store(true, Ordering::Release);
                     break;
                 }
                 if whole_pass {
                     start_pass.extend_from_slice(&chunk);
                     room -= chunk.len();
                 } else {
+                    stand_held(RenderHold::Pushing, &stop);
                     for &s in chunk.iter() {
                         let _ = producer.push(s);
                     }
                     if transport.generation() != generation {
-                        cut = true;
+                        shared.flush.store(true, Ordering::Release);
                         break;
                     }
                     room = producer.slots();
+                    // A RUNNING PASS ENDS BY ITS TIME TOO (found-defects 1260). With a render the device keeps up with,
+                    // the ring always had room and the pass never ended; what the head alone does waited for it. The pass
+                    // is cut behind this burst — the loop's head runs, and the next pass goes on from the next burst at
+                    // once, so the ring's level is what the same bursts gave before, less the head's own microseconds.
+                    if !whole_pass && pass_began.elapsed() >= PASS_SPAN {
+                        by_span = true;
+                        break;
+                    }
                 }
             }
             live_m.maybe_publish(&live);
@@ -3936,17 +4003,15 @@ fn audio_render_loop(ctx: RenderCtx) {
                 stand_held(RenderHold::Commit, &stop);
                 // one commit: the callback sees nothing of the pass, then all of it. Of a place a seek has left: never
                 if transport.generation() == generation {
+                    stand_held(RenderHold::Committing, &stop);
                     if let Ok(c) = producer.write_chunk_uninit(start_pass.len()) {
                         c.fill_from_iter(start_pass.drain(..));
                     }
-                    cut |= transport.generation() != generation;
+                    if transport.generation() != generation {
+                        shared.flush.store(true, Ordering::Release);
+                    }
                 }
                 start_pass.clear();
-            }
-            if cut {
-                // the seek's own flush may have been drained before this pass's last push: asked for once more, the
-                // consumer resets behind that push too, and the next start waits for that reset (D3)
-                shared.flush.store(true, Ordering::Release);
             }
             if live_frames + kept_frames == 0 {
                 fill.cancel();
@@ -3963,10 +4028,13 @@ fn audio_render_loop(ctx: RenderCtx) {
         // ring keeps the already rendered tail, resume continues from it.
         loop_stats.render_passes.fetch_add(1, Ordering::Relaxed);
         if transport.is_playing() {
-            // 8 ms: the ring holds ~341 ms (16 bursts), the callback eats ~21 ms at a
+            // PASS_SLEEP (8 ms): the ring holds ~341 ms (16 bursts), the callback eats ~21 ms at a
             // time — a wide margin; 2 ms were 500 wake-ups/s and
-            // heated the CPU on weak machines (item 1 of round 5)
-            std::thread::sleep(std::time::Duration::from_millis(8));
+            // heated the CPU on weak machines (item 1 of round 5). Not after a pass cut by its span:
+            // that pass rendered its PASS_SPAN already, and the ring has room (found-defects 1260).
+            if !by_span {
+                std::thread::sleep(PASS_SLEEP);
+            }
             tail_passes = 0;
         } else if consumed > 0 || tail_passes < PAUSE_TAIL_PASSES {
             // pause: the callback that was running when the pause came may still hand out a
