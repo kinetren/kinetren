@@ -17,3 +17,10 @@ branches stood unmerged) - verbatim.
 
 я уже могу пушить мастер?
 и почему опять работа встала? чаты опять ничего не делают.
+
+At about 22:15, to my report of 22:13 (his push seen; the CI read by me; four things asked of him - two clicks, the decoder question, the two rows) - verbatim.
+
+1. ну кликнул я в поле ввода - и что?
+2. у рецензента нет отложенных сообщений. я нажал
+3. принять
+4. лечить
