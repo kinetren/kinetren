@@ -143,7 +143,7 @@ pub(crate) struct WandDrawKey {
 }
 
 /// One wand's seed paths as the overlay draws them at a model revision, store generation, frame and view: built once,
-/// never per repaint (spec-features' A1 on 3.1).
+/// never per repaint (spec-features' A1 on 3.1). One memo per wand, a few kept (found-defects 1259).
 pub(crate) struct WandDrawMemo {
     key: WandDrawKey,
     drawn: Arc<WandDrawn>,
@@ -480,8 +480,9 @@ impl KtApp {
     }
 
     /// The seed paths of `owner`'s wand `id` as the overlay draws them (wand-follow D5): built once per model revision,
-    /// store generation, frame and view — never per repaint (spec-features' A1 on 3.1; D5 promises no allocation in the
-    /// draw paths). The harness tags are noted again at every draw.
+    /// store generation, frame and view — never per repaint (spec-features' A1 on 3.1). At each draw egui takes the shapes
+    /// by value, so they are cloned then: D5's "no allocation in the draw paths" holds for the building alone
+    /// (found-defects 1259). The harness tags are noted again at every draw.
     pub(crate) fn wand_path_drawn(
         &mut self,
         owner: MaskOwner,
@@ -500,12 +501,16 @@ impl KtApp {
             view: v.draw_key(),
             col,
         };
-        if let Some(m) = self.wand_draw_memo.as_ref().filter(|m| m.key == key) {
+        if let Some(m) = self.wand_draw_memos.iter().find(|m| m.key == key) {
             return m.drawn.clone();
+        }
+        // a memo per wand, a few kept: two followed wands on one event do not build each other's back every frame
+        if self.wand_draw_memos.len() >= 8 {
+            self.wand_draw_memos.clear();
         }
         let mut notes = Vec::new();
         let drawn = Arc::new(WandDrawn { shapes: path_shapes(v, paths, now, col, &mut notes), notes });
-        self.wand_draw_memo = Some(WandDrawMemo { key, drawn: drawn.clone() });
+        self.wand_draw_memos.push(WandDrawMemo { key, drawn: drawn.clone() });
         drawn
     }
 
