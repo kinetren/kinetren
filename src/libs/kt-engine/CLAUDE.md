@@ -566,7 +566,11 @@ opening. This is not a regression — the key is a function of the model, not of
   found-defects 1252) is published `MaskState::given_up`: not laid, asked no more until the build moves — the row shows no
   percentage for it and rests (found-defects 1255, t4626b). t4622–t4624b, t4629, t4626. **The pass counts its work** (design D9.10):
   a file's frame followed is one `wand_file_frames`, an instance's one `wand_reel_frames`, both with their time (`work::timed`), and
-  each renderer the pass builds one `wand_builds`; the player's `engine_builds` does not count the pass's. t4812.
+  each renderer the pass builds one `wand_builds`; the player's `engine_builds` does not count the pass's. t4812. **One tick names a
+  span** (found-defects 1266, D9.11): a key is mapped by the tick the owner's plan shows at its tick of the ruler — an event's frame
+  (`video::frame_tick`), a composition's instance the continuous moment of the reel (`video::inner_tick`, `clip_inner_tick`'s rule; on the
+  reel's own grid when it has one). `path_key` carries the span's reference: with the key floored as an event's is, a key off the frame grid
+  made two keys, the plan found no path, and the frame stayed incomplete for good — "Loading…" at rest. t4825.
 - **A composition is a source** (wand-follow 2.4, D9; `design.md` D9.1–D9.3 and D9.9 "As built"): every event with a following
   wand is laid — the root's, and the clips of the compositions the root's instances show (`owners`, recursively; a composition
   placed nowhere is not walked). An event under a time-stretch effect follows its SOURCE's frames: the reader asks the path with

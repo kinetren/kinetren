@@ -1062,3 +1062,48 @@ fn t4812_the_pass_counts_its_frames_and_builds() {
     assert!(times()[Work::WandFile as usize] > t0[Work::WandFile as usize], "the frames' time was not kept");
 }
 
+/// Test t4825 (found-defects 1266): a wand's key that stands OFF the frame grid, on a composition's instance. The first live run
+/// of the idle check on the heavy showcase (2026-12-22) met it — the showcase's key is the arithmetic middle of the instance,
+/// 63.6 frames in: the pass named the span by the key's FRAME (`video::frame_tick`, floored to the grid), the preview's plan by
+/// the moment the instance shows at the key's tick (its CONTINUOUS inner time, R.56) — two names for one path, and the plan found
+/// none: the frame under the playhead was incomplete for good, "Loading…" over a black preview at rest, while the row said the
+/// wand laid. Now the two name it by one tick: at the timeline's frames 0, 30 and 59 the plan puts the seed on the disc, and the
+/// pass composed the reel's moments the plan shows — half a frame off the grid, the key's own.
+#[test]
+fn t4825_an_instances_key_off_the_frame_grid_names_one_span() {
+    alone::own_process!();
+    // the pass composes on a video device: without one the test skips, as every test that composes
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        eprintln!("t4825 skipped: no video device");
+        return;
+    }
+    let mut keyed = wand(across, &[30], same);
+    for c in &mut keyed.auto {
+        for k in &mut c.keys {
+            k.t = Tick(k.t.0 + STEP / 2);
+        }
+    }
+    let p = reel_project(instance(Some(keyed), false), vec![reel(None)]);
+    let pl = followed(&p, across, true, None);
+    laid(&pl, "the instance's pass");
+    // the preview's plan, at its own frames: the seed on the disc — it reads the path by the moment the instance shows there
+    for k in [0i64, 30, 59] {
+        let seeds = planned(&pl.wand_follow().paths, &p, ClipId(1), k, false);
+        assert_eq!(seeds.len(), 1, "frame {k}: the instance's wand");
+        let s = kt_fx::wand_follow::Sample { x: seeds[0].x, y: seeds[0].y, conf: 0.0, lost: false };
+        on_disc(&s, k, R, "the instance");
+    }
+    // the pass laid the path under the key's own tick, 30.5 frames in — not under the frame it floored to: its samples stand half a
+    // frame off the grid, at the moments the plan shows
+    let m = &p.clips[0].masks.picture[0];
+    let r: Vec<(i64, f64, f64)> = refs(m, &one_seed(m)).expect("the seed follows");
+    let spans = half_spans(0, &r, 0, 60 * STEP, STEP);
+    assert_eq!((spans[0].at, spans[1].at), (30 * STEP + STEP / 2, 30 * STEP + STEP / 2), "the spans are keyed at the frame, not at the key's tick");
+    let (ident, analysis) = named(&pl, &p);
+    let facts = WandFacts::of(&m.shape).unwrap();
+    let paths = pl.wand_follow().paths.clone();
+    for (span, moment) in [(&spans[0], 0), (&spans[0], 30), (&spans[1], 58)] {
+        let at = seed_at(&spans, moment * STEP + STEP / 2, STEP, &paths, |s| path_key(ident, analysis, s, facts, STEP));
+        assert!(at.flatten().is_some(), "the moment {moment}.5: no path under the key's own tick ({at:?}; the span {span:?})");
+    }
+}

@@ -531,6 +531,9 @@ fn open(cfg: &Config, path: &str) -> Option<Opened> {
 /// One event the pass follows wands on.
 struct Owner {
     c: ClipEvent,
+    /// A composition's instance: its plan shows a continuous moment of the reel, not a decoded frame (R.56) — its keys are mapped by
+    /// `video::inner_tick`, as the plan names their spans (found-defects 1266).
+    instance: bool,
     /// The grid its path is keyed on: the project's, or — for a composition's instance — the reel's own (D9.2).
     step: i64,
     /// The reel's own fps for an instance; `None` — the project's grid.
@@ -566,7 +569,7 @@ fn owners(project: &Project, range: Option<(Tick, Tick)>, step: i64) -> Vec<Owne
 
 fn owner(project: &Project, c: &ClipEvent, step: i64, chain: Vec<Shown>) -> Owner {
     let instance = project.sequence(c.media).is_some();
-    Owner { c: c.clone(), step: if instance { own_step(project, c, step) } else { step }, fps: if instance { own_fps(project, c) } else { None }, chain }
+    Owner { c: c.clone(), instance, step: if instance { own_step(project, c, step) } else { step }, fps: if instance { own_fps(project, c) } else { None }, chain }
 }
 
 /// The events with a wand of the composition the instance `inst` shows, and of the compositions ITS instances show.
@@ -633,13 +636,16 @@ fn spans_of(o: &Owner, m: &kt_model::Mask, lo: i64, hi: i64, step: i64) -> Vec<(
 }
 
 /// A seed's reference frames in the owner's OWN time: its keys stand on the animation ruler (R.33, as every automation key, and the
-/// curve editor shows them there); each key's frame is the frame the plan shows at that tick of the ruler (D9.3, `video::frame_tick`).
+/// curve editor shows them there); each key's frame is the frame the plan shows at that tick of the ruler (D9.3) — an event's decoded
+/// frame (`video::frame_tick`), a composition's instance the moment its plan shows there, continuous (`video::inner_tick`): the tick the
+/// preview's own `own_tick` names the span by. Two ticks for one span made the plan find no path (found-defects 1266).
 fn refs_of(o: &Owner, m: &kt_model::Mask, s: &kt_model::Seed, step: i64) -> Option<Vec<(i64, f64, f64)>> {
     let mut r: Vec<(i64, f64, f64)> = refs(m, s)?
         .into_iter()
         .map(|(t, x, y)| {
             let tl = kt_model::clip_timeline_at(o.c.source_in, o.c.start, o.c.duration, o.c.reversed, step, Tick(t));
-            (crate::video::frame_tick(&o.c, tl, step, o.fps).0, x, y)
+            let tick = if o.instance { crate::video::inner_tick(&o.c, tl, step, o.fps) } else { crate::video::frame_tick(&o.c, tl, step, o.fps) };
+            (tick.0, x, y)
         })
         .collect();
     // a speed curve that runs back turns the ruler's order around: the spans walk the frames' order
