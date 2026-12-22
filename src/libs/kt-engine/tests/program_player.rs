@@ -620,3 +620,102 @@ fn t4814_the_seek_is_seen_behind_a_push_behind_a_commit_and_between_the_seekers_
     assert!(wrong.is_empty(), "a seek behind a check was not seen, or its reset not asked for: {}", wrong.join("; "));
     assert_eq!(marks.len(), 3);
 }
+
+/// t4815 (found-defects 1260): the head of the audio render loop runs between the bursts of a slow pass. A running pass
+/// ended only when the ring had no room for a burst, and with a device that keeps up it never ended (before the fix of
+/// 857: on 15 of 16 instrumented runs of t4813 the pass did not end — 42 000 frames and more in one pass). What only a
+/// pass's head does waited for that end: the fold of the frames the device handed out (the playhead's step), the meter's
+/// publish behind it, a change of the sign and a loop region set while it plays. A running pass ends by its time too now
+/// (`PASS_SPAN`, the sleep's own length) and is not followed by the sleep. The test's hold makes a burst slow on any
+/// machine (30 ms); the device keeps up — it has no clock — so before the cure the pass did not end at all.
+#[test]
+fn t4815_a_slow_pass_hands_its_head_over_between_its_bursts() {
+    use kt_engine::player::{
+        hold_pass_bursts_for_tests as slow_bursts, hold_render_thread_for_tests as hold,
+        render_thread_stands_for_tests as stands,
+    };
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    // the hold and the gates never outlive this test, on a panic too
+    struct LetGo;
+    impl Drop for LetGo {
+        fn drop(&mut self) {
+            slow_bursts(0);
+            for at in [RenderHold::Push, RenderHold::Pushing, RenderHold::Commit, RenderHold::Committing] {
+                hold(at, false);
+            }
+        }
+    }
+    let _let_go = LetGo;
+    const RAMP: f32 = 1e6;
+    // a long event: a play must not reach the project's end
+    let end = 60 * SEC;
+    let mut p = project(None);
+    if let Some(c) = p.clips.edit_where(|c| c.id == ClipId(1)) {
+        c.fx.clear();
+        c.duration = Tick::from_audio_frames(end);
+    }
+    let ramp = || Box::new(SyntheticSource::new(Tick(90_000 * 600), AudioPattern::Ramp)) as Box<dyn kt_media::MediaSource>;
+    let (player, ring) = Player::new(p, vec![(MediaId(1), ramp())]);
+    // no decode gate: the source is synthetic, and a reverse play reads a place the gate reads forward
+    let (listen, stop) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicBool::new(false)));
+    let (dev, log) = device_with_log(&player, ring, listen, stop.clone(), None);
+    player.pause();
+    player.seek(Tick::from_audio_frames(10 * SEC));
+    wait("the seek reached the device", || !player.shared.flush.load(Ordering::Acquire));
+    slow_bursts(30);
+    player.play();
+    wait("the start's ring was heard", || log.heard.load(Ordering::Acquire) >= RING_SAMPLES / CH + 4 * QUANTUM);
+    // 1. a slow play: between its bursts the head folds what the device heard, and the meter publishes
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    let (passes, seq, head) = (
+        player.loop_stats.render_passes.load(Ordering::Acquire),
+        player.live.read().seq,
+        player.transport.playhead_frames(),
+    );
+    std::thread::sleep(std::time::Duration::from_millis(900));
+    let passes = player.loop_stats.render_passes.load(Ordering::Acquire) - passes;
+    let seq = player.live.read().seq - seq;
+    let head = player.transport.playhead_frames() - head;
+    assert!(passes >= 8, "a slow pass never handed its head over: {passes} passes in 900 ms");
+    assert!(head >= 2 * QUANTUM as i64, "the playhead stepped by {head} frames in 900 ms of a slow play");
+    assert!(seq >= 2, "the meter published {seq} times in 900 ms of a slow play");
+    // 2. reverse pressed inside the pass, behind the check of its push: that burst of the old direction goes out, the
+    //    pass ends behind it, and the head follows the press
+    hold(RenderHold::Pushing, true);
+    wait("the render thread stands behind a push's check", || stands(RenderHold::Pushing));
+    let resets = log.resets.load(Ordering::Acquire);
+    player.set_playback_rate(-1.0);
+    hold(RenderHold::Pushing, false);
+    let pressed = std::time::Instant::now();
+    wait("the reverse pressed inside a slow pass was followed: the ring of the old direction was dropped", || {
+        log.resets.load(Ordering::Acquire) > resets
+    });
+    let followed = pressed.elapsed();
+    wait("the reverse was heard", || log.heard.load(Ordering::Acquire) >= log.from.load(Ordering::Acquire) + 8 * QUANTUM);
+    let reverse_from = log.from.load(Ordering::Acquire);
+    assert!(followed < std::time::Duration::from_millis(500), "the reverse pressed inside a slow pass was followed after {followed:?}");
+    // 3. forward again; a loop region set inside the pass the same way is read by the head: the play wraps in it
+    let resets = log.resets.load(Ordering::Acquire);
+    player.set_playback_rate(1.0);
+    wait("the ring of the reverse was dropped", || log.resets.load(Ordering::Acquire) > resets);
+    let wraps = player.transport.wraps();
+    hold(RenderHold::Pushing, true);
+    wait("the render thread stands behind a push's check again", || stands(RenderHold::Pushing));
+    let at = player.transport.playhead_frames();
+    player.set_loop_region(Some(kt_time::TickRange {
+        start: Tick::from_audio_frames(at - 4 * QUANTUM as i64),
+        end: Tick::from_audio_frames(at + SEC / 2),
+    }));
+    hold(RenderHold::Pushing, false);
+    let set = std::time::Instant::now();
+    wait("a loop region set inside a slow pass was followed: the play wrapped in it", || player.transport.wraps() > wraps);
+    let followed = set.elapsed();
+    player.pause();
+    stop.store(true, Ordering::Release);
+    let heard = dev.join().unwrap();
+    assert!(followed < std::time::Duration::from_secs(5), "a loop set inside a slow play wrapped after {followed:?}");
+    // what followed the reverse is the place before it, frame after frame
+    let at = |i: usize| (heard[i * CH] * RAMP).round() as i64;
+    let wrong = (0..4 * QUANTUM).find(|&k| at(reverse_from + k) != at(reverse_from) - k as i64);
+    assert_eq!(wrong, None, "after the reverse inside a slow pass: frame {wrong:?} of what followed is not the place before it");
+}

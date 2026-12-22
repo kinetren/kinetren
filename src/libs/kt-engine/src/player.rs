@@ -111,6 +111,20 @@ pub struct AudioShared {
 /// The burst of a pass from which its slowness is judged (background-during-play D1, the review's S1).
 const SLOW_FROM_BURSTS: usize = 4;
 
+/// The render thread's sleep after a pass of a play (item 1 of round 5: 2 ms were 500 wake-ups a second and heated the
+/// CPU on weak machines).
+const PASS_SLEEP: std::time::Duration = std::time::Duration::from_millis(8);
+
+/// How long a running pass may render before the loop's head runs again (found-defects 1260): the sleep's own length.
+/// A pass ended only when the ring had no room for a burst, and one the device kept up with never ended. What the head
+/// alone does waited for that end: the fold of the frames the device handed out (the playhead's step, with the picture
+/// and the cursor), the meter's publish behind the fill, a change of the sign, a loop region set while it plays, the
+/// prefetch asks. A pass is cut behind a burst once it has rendered this long, and is not followed by the sleep — the
+/// ring has room. So the head runs at least once every `PASS_SLEEP` and once a burst: at a render of 19 ms a burst about
+/// 52 times a second (12 before), never less often than the bursts come. The start's whole pass is handed over as it is
+/// (found-defects 158).
+const PASS_SPAN: std::time::Duration = PASS_SLEEP;
+
 /// How long the pressure holds after its last sign: the background stops for a while instead of flapping.
 pub const PRESS_HOLD: std::time::Duration = std::time::Duration::from_secs(1);
 
@@ -120,7 +134,7 @@ pub mod press_sign {
     pub const RING: usize = 0;
     /// The display skipped a preview frame (what V-skipped counts).
     pub const SKIP: usize = 1;
-    /// An audio pass took more than 75 % of the time its bursts cover.
+    /// The last `SLOW_FROM_BURSTS` bursts that running passes rendered took more than 75 % of the time they cover.
     pub const SLOW: usize = 2;
 }
 
@@ -3412,6 +3426,11 @@ fn audio_render_loop(ctx: RenderCtx) {
     let mut tail_passes = 0u32;
     let mut seen = wake.seen();
     let mut stall = crate::flight::StallWatch::new(render_head);
+    // SLOW's window (background-during-play D1): how long the last `SLOW_FROM_BURSTS` bursts of running passes took to
+    // render, across the passes of one play — a pass is one burst when the render is slow (`PASS_SPAN`, found-defects
+    // 1260), and a window of one pass would never hold four. Emptied at a start.
+    let mut slow_ns = [0u64; SLOW_FROM_BURSTS];
+    let (mut slow_at, mut slow_n) = (0usize, 0usize);
 
     while !stop.load(Ordering::Acquire) {
         // a grant the ledger took back (an export's claim): two atomic reads when nothing moved
@@ -3641,6 +3660,8 @@ fn audio_render_loop(ctx: RenderCtx) {
             }
         }
 
+        // the pass ended by its span, not for want of room: no sleep behind it (found-defects 1260)
+        let mut by_span = false;
         if transport.is_playing() {
             let gain = f32::from_bits(master_gain.load(Ordering::Acquire));
             // what the final-mix store holds needs no source (cached-range-plays): neither the
@@ -3829,8 +3850,13 @@ fn audio_render_loop(ctx: RenderCtx) {
                 shared.pressure.raise(press_sign::RING);
             }
             shared.pressure.relax();
+            // a start empties SLOW's window: the bursts before it belong to another play
+            if whole_pass {
+                slow_n = 0;
+            }
             let pass_began = std::time::Instant::now();
             while !hold && room >= chunk.len() {
+                let burst_began = std::time::Instant::now();
                 let stats = if dir < 0 {
                     kt_time::work::bump(kt_time::work::Work::AudioRender);
                     // reverse (J4 v1.4): the block BEFORE render_head, the material is
@@ -3916,14 +3942,16 @@ fn audio_render_loop(ctx: RenderCtx) {
                 if held_ms > 0 {
                     std::thread::sleep(std::time::Duration::from_millis(held_ms));
                 }
-                // an audio pass taking more than 75 % of the time its bursts cover, judged at each burst: a render slower
-                // than the device never ends its pass (the device frees room as fast as it is filled), so a check at the
-                // pass's end would never come (the start's whole pass aside: it fills the ring before the first sound)
+                // an audio pass taking more than 75 % of the time its bursts cover, judged at each burst over the last
+                // SLOW_FROM_BURSTS of them (the start's whole pass aside: it fills the ring before the first sound)
                 if sounding && !whole_pass {
-                    let covered = pass_bursts as f64 * AUDIO_BURST_FRAMES as f64 / AUDIO_SAMPLE_RATE as f64;
+                    slow_ns[slow_at] = burst_began.elapsed().as_nanos() as u64;
+                    slow_at = (slow_at + 1) % SLOW_FROM_BURSTS;
+                    slow_n = (slow_n + 1).min(SLOW_FROM_BURSTS);
+                    let covered = SLOW_FROM_BURSTS as f64 * AUDIO_BURST_FRAMES as f64 / AUDIO_SAMPLE_RATE as f64;
                     // judged from the fourth burst (~85 ms covered): one slow burst for its own reason (a reverb's first
                     // block after a seek, a chain rebuilt) is no play short of time (the review's S1 on 63926330)
-                    if pass_bursts >= SLOW_FROM_BURSTS && pass_began.elapsed().as_secs_f64() > 0.75 * covered {
+                    if slow_n == SLOW_FROM_BURSTS && slow_ns.iter().sum::<u64>() as f64 > 0.75 * covered * 1e9 {
                         shared.pressure.raise(press_sign::SLOW);
                     }
                     // and the ring, at each burst too: a pass that never ends drains it without another pass's start
@@ -3960,6 +3988,14 @@ fn audio_render_loop(ctx: RenderCtx) {
                         break;
                     }
                     room = producer.slots();
+                    // A RUNNING PASS ENDS BY ITS TIME TOO (found-defects 1260). With a render the device keeps up with,
+                    // the ring always had room and the pass never ended; what the head alone does waited for it. The pass
+                    // is cut behind this burst — the loop's head runs, and the next pass goes on from the next burst at
+                    // once, so the ring's level is what the same bursts gave before, less the head's own microseconds.
+                    if !whole_pass && pass_began.elapsed() >= PASS_SPAN {
+                        by_span = true;
+                        break;
+                    }
                 }
             }
             live_m.maybe_publish(&live);
@@ -3992,10 +4028,13 @@ fn audio_render_loop(ctx: RenderCtx) {
         // ring keeps the already rendered tail, resume continues from it.
         loop_stats.render_passes.fetch_add(1, Ordering::Relaxed);
         if transport.is_playing() {
-            // 8 ms: the ring holds ~341 ms (16 bursts), the callback eats ~21 ms at a
+            // PASS_SLEEP (8 ms): the ring holds ~341 ms (16 bursts), the callback eats ~21 ms at a
             // time — a wide margin; 2 ms were 500 wake-ups/s and
-            // heated the CPU on weak machines (item 1 of round 5)
-            std::thread::sleep(std::time::Duration::from_millis(8));
+            // heated the CPU on weak machines (item 1 of round 5). Not after a pass cut by its span:
+            // that pass rendered its PASS_SPAN already, and the ring has room (found-defects 1260).
+            if !by_span {
+                std::thread::sleep(PASS_SLEEP);
+            }
             tail_passes = 0;
         } else if consumed > 0 || tail_passes < PAUSE_TAIL_PASSES {
             // pause: the callback that was running when the pause came may still hand out a
