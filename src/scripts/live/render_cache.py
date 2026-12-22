@@ -76,11 +76,12 @@ def main(out):
         app.key("Escape")
         # the switch beside the preview quality says it too, and its hover names the folder and the encoder (cache-graphs D3)
         app.expect(app.has_probe("pcache.state"), "the Persistent cache switch says the tier's state")
-        before = app.geom().get("status", "")
+        # the EXPECTED words, not the first change of the line: under load the hint of the control beside the
+        # switch comes a frame earlier (found-defects 1349), and a wait for any change reads the neighbour's
         app.hover_probe("pcache.state", "the switch's state while it writes")
-        app.until(lambda: app.geom().get("status", "") != before, timeout=10)
+        named = app.until(lambda: "264" in app.geom().get("status", ""), timeout=10)
         said = app.geom().get("status", "")
-        app.expect("libx264" in said or "264" in said, f"the hover names the encoder: {said!r}")
+        app.expect(named, f"the hover of the switch did not name the encoder in 10 s — the status line says: {said!r}")
         app.step("switch-state", "beside the quality the switch reads what the disk keeps (“writing — processor encoder” while a segment is open); its hover names the folder and the encoder")
         # most of the loop's moments: the display keeps what it shows, a slow lap skips some, the next laps keep them
         want = fps * 3 // 4
