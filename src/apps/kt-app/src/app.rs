@@ -3624,8 +3624,8 @@ impl KtApp {
         }
     }
 
-    /// Hint: a popup + a line in the bottom right of the status bar (item 16 round 7 —
-    /// hover_hint is read by draw_statusbar). All on_hover_text calls go here.
+    /// Hint: a line in the bottom right of the status bar (item 16 round 7 — `hover_hint` is read by
+    /// the status line; item 14 round 8: no popup). The hints go here.
     pub(crate) fn hint(&mut self, r: egui::Response, text: &str) -> egui::Response {
         if r.hovered() {
             self.hover_hint = Some(text.to_string());
@@ -11333,8 +11333,13 @@ pub fn hint_into(out: &mut Option<String>, r: egui::Response, text: &str) -> egu
 }
 
 /// [`hint_into`] for a text that is made: `text` runs only on a frame that shows the hint, and
-/// what it returns is written to the accumulator without a second copy (t4613 reads every
-/// `hint_into` call: none of them makes its own words).
+/// what it returns is written to the accumulator without a second copy. t4613 reads every
+/// `hint_into` call of the interface's sources, and the reader sees none of them make its own words.
+/// It asks for the door, not for the property, and it is blind to three things: a `String` that a
+/// function returns, a text that comes through a parameter, and another door. The last is held by a
+/// count of the bare `on_hover_text` calls (seven today; the change `dot-memo-popups` takes them —
+/// found-defects 1200). The first two are read by hand, and one place passes the reader and makes
+/// its words on every frame of a drag: the picker's `axis_hint` (found-defects 1201).
 pub fn hint_when(out: &mut Option<String>, r: egui::Response, text: impl FnOnce() -> String) -> egui::Response {
     // a disabled control is never `hovered()` in egui, and its hint is the one that says why it is greyed (rule 33,
     // wand-follow D8.4): under the pointer it gives its hint too

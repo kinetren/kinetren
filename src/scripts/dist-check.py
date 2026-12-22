@@ -38,6 +38,11 @@ import re
 import sys
 
 DOCKERFILE = "src/packaging/Dockerfile"
+# An instrument of one task stands beside the build container and is not a second one: nothing is shipped from
+# it, no release path names it, one script builds it, and it takes the base and the toolchain as the build
+# container does (arm-build's measuring instrument, 2026-12-21). Any other Dockerfile beside the build container
+# is refused by name (change github-ci-docker-build: exactly one)
+INSTRUMENTS = {"src/packaging/Dockerfile.aarch64": "src/scripts/aarch64-test.sh"}
 RELEASE_BUILD = "src/scripts/release-build.sh"
 MAKEFILE = "Makefile"
 CI = ".github/workflows/ci.yml"
@@ -126,8 +131,10 @@ def dockerfiles(root):
 
 def check_container(r):
     found = dockerfiles(r.root)
-    if found != [DOCKERFILE]:
+    if [f for f in found if f not in INSTRUMENTS] != [DOCKERFILE]:
         r.err(DOCKERFILE, f"exactly one build container is allowed, found: {found or 'none'}")
+    for instrument, script in INSTRUMENTS.items():
+        check_instrument(r, instrument, script)
     df = r.read(DOCKERFILE)
     pinned = None
     if df is not None:
@@ -172,6 +179,30 @@ def check_container(r):
             r.err(RELEASE_BUILD, "the build container must mount the repository root "
                   "(`-v \"$PWD/..:/work\" -w /work/src`): kt-app compiles in docs/guide/*.md")
     return pinned
+
+
+def check_instrument(r, path, script):
+    """The rules of an instrument (INSTRUMENTS): the base and the toolchain of the build container, built by its one
+    script, named by no release path."""
+    name = path.rsplit("/", 1)[-1]
+    df = r.read(DOCKERFILE) or ""
+    digest = re.search(r"^ARG UBUNTU_DIGEST=(sha256:[0-9a-f]{64})\s*$", df, re.M)
+    toolchain = re.search(r"^ARG RUST_TOOLCHAIN=(\d+\.\d+\.\d+)\s*$", df, re.M)
+    text = r.read(path)
+    if text is not None:
+        if digest is None or not re.search(rf"^ARG UBUNTU_DIGEST={re.escape(digest.group(1))}\s*$", text, re.M):
+            r.err(path, "must take the base by the build container's digest (`ARG UBUNTU_DIGEST=…` equal to src/packaging/Dockerfile's)")
+        if not re.search(r"^FROM ubuntu:22.04@\$\{UBUNTU_DIGEST\}\s*$", text, re.M):
+            r.err(path, "no `FROM ubuntu:22.04@${UBUNTU_DIGEST}`: a base is taken by digest, not by the tag")
+        if toolchain is None or not re.search(rf"^ARG RUST_TOOLCHAIN={re.escape(toolchain.group(1))}\s*$", text, re.M):
+            r.err(path, "must pin the build container's toolchain (`ARG RUST_TOOLCHAIN=x.y.z` equal to src/packaging/Dockerfile's)")
+    s = r.read(script)
+    if s is not None and f"-f packaging/{name}" not in s:
+        r.err(script, f"does not build the instrument through `-f packaging/{name}`")
+    for release_path in (RELEASE_BUILD, MAKEFILE, CI, RELEASE):
+        t = r.read(release_path)
+        if t is not None and name in t:
+            r.err(release_path, f"names the instrument `{path}`: nothing is shipped from an instrument")
 
 
 def check_make(r):
@@ -567,6 +598,76 @@ def check_windows_picture(r):
     probe = next((s for s in before if "vulkaninfo.exe --summary" in s), "")
     if probe and not written_logs(probe):
         r.err(CI, "the windows-picture job's vulkaninfo step writes its log by `tee`, for the upload step")
+
+
+def check_windows_test_wer(r):
+    """The `windows-test` job keeps WER's evidence of a test that dies natively (found-defects 860: t4455 died with
+    0xc0000005 on the real runner and the log holds no stack; t4658). Before the tests, a `shell: powershell` step
+    turns WER on and sets LocalDumps — a mini dump (`DumpType` 1) of every process that dies, into `wer-dumps` of
+    the workspace, counted (`DumpCount`) — and writes the moment to `WER_SINCE`. After the tests, at a failure, a
+    step reads the Application log's errors since that moment — Id 1000 and 1001: the faulting module and its
+    offset, the report and its dump — into the job's log and into `wer-application.log` in the workflow's root;
+    and an upload step at a failure takes the dumps and that log, kept as the test log is. Comments are not read."""
+    ci = r.read(CI)
+    if ci is None:
+        return
+    job = ci_jobs(ci).get("windows-test")
+    if job is None:
+        return  # check_windows has said it
+    # a step's lines without its name and its comments: a key or a call in the name is not a check met either
+    code = [uncommented(re.sub(r"^name:[^\n]*\n", "", s, count=1)) for s in ci_steps(job)]
+    tests = [i for i, s in enumerate(code) if "cargo nextest run" in s]
+    if not tests:
+        return  # and here
+    first = tests[0]
+    dumps = [i for i, s in enumerate(code) if "DumpFolder" in s]
+    if not dumps:
+        r.err(CI, "the windows-test job sets WER's LocalDumps before its tests: a test that dies natively leaves a "
+                  "dump (found-defects 860)")
+    else:
+        i, s = dumps[0], code[dumps[0]]
+        if not re.search(r"\bLocalDumps\b", s):
+            r.err(CI, "the windows-test job sets WER's LocalDumps before its tests: a test that dies natively "
+                      "leaves a dump (found-defects 860)")
+        if i > first:
+            r.err(CI, "the windows-test job sets WER's LocalDumps before its tests")
+        if not re.search(r"^\s*shell:\s*powershell\s*$", s, re.M):
+            r.err(CI, "the windows-test job sets WER's LocalDumps in a `shell: powershell` step (in bash Git's MSYS "
+                      "rewrites the arguments)")
+        if not re.search(r"DumpType\s+-Value\s+1\b", s):
+            r.err(CI, "the windows-test job's LocalDumps are mini dumps (`DumpType` 1)")
+        if not (re.search(r"Join-Path\s+\$env:GITHUB_WORKSPACE\s+'wer-dumps'", s)
+                and re.search(r"DumpFolder\s+-Value\s+\$dumps\b", s)):
+            r.err(CI, "the windows-test job's LocalDumps go to `wer-dumps` of the workspace")
+        if not re.search(r"DumpCount\s+-Value\s+\d+\b", s):
+            r.err(CI, "the windows-test job's LocalDumps are counted (`DumpCount`)")
+        if not re.search(r"WER_SINCE=.*GITHUB_ENV", s):
+            r.err(CI, "the windows-test job's LocalDumps step writes the moment to `WER_SINCE`")
+    seen = [i for i, s in enumerate(code) if "Get-WinEvent" in s]
+    if not seen:
+        r.err(CI, "the windows-test job prints the Application log's errors after its tests, at a failure")
+    else:
+        i, s = seen[0], code[seen[0]]
+        if i < first:
+            r.err(CI, "the windows-test job prints the Application log's errors after its tests")
+        if not re.search(r"^\s*if:\s*failure\(\)\s*$", s, re.M):
+            r.err(CI, "the windows-test job prints the Application log's errors at a failure")
+        if not (re.search(r"LogName\s*=\s*'Application'", s) and re.search(r"Id\s*=\s*1000\s*,\s*1001\b", s)):
+            r.err(CI, "the windows-test job reads the Application log's errors of Id 1000 and 1001: the faulting "
+                      "module and the dump")
+        if not (re.search(r"\$env:WER_SINCE\b", s) and re.search(r"StartTime\s*=\s*\$since\b", s)):
+            r.err(CI, "the windows-test job reads the Application log since the LocalDumps step (`WER_SINCE`)")
+        if not re.search(r"Tee-Object\s+-FilePath\s+wer-application\.log\b", s):
+            r.err(CI, "the windows-test job's WER step writes the Application log's errors to `wer-application.log`")
+        if re.search(r"^\s*working-directory:", s, re.M):
+            r.err(CI, "the windows-test job's WER step writes `wer-application.log` in the workflow's root "
+                      "(`upload-artifact` reads no other folder)")
+    uploads = [s for i, s in enumerate(code)
+               if i > first and re.search(r"uses:\s*actions/upload-artifact@", s) and re.search(r"^\s*if:\s*failure\(\)\s*$", s, re.M)]
+    if not any(re.search(r"^\s*wer-dumps/\s*$", s, re.M) and re.search(r"^\s*wer-application\.log\s*$", s, re.M) for s in uploads):
+        r.err(CI, "the windows-test job uploads WER's dumps (`wer-dumps/`) and `wer-application.log` at a failure")
+    if not any(re.search(r"^\s*wer-dumps/\s*$", s, re.M) and re.search(r"retention-days:\s*3\b", s) for s in uploads):
+        r.err(CI, "the windows-test job's upload of the dumps is kept as the test log is (`retention-days: 3`)")
 
 
 def check_readme(r):
@@ -1010,6 +1111,7 @@ def main():
     check_windows(r)
     check_ffmpeg_test(r)
     check_windows_picture(r)
+    check_windows_test_wer(r)
     check_readme(r)
     check_binary_name(r)
     check_mime(r)

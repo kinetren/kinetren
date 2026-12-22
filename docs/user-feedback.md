@@ -3333,3 +3333,22 @@ With the report of stage 29 in his hands (master `ddbc7f7f`, the release `kt26.1
 - **The Linux jobs of the CI are the orchestrator's to run and to explain.** "тестовую джобу то ты и сам можешь прогнать и выяснить проблемы": before a push of master is asked for, the CI's Linux jobs have run here the way the CI runs them, and a red after a push is reproduced here and its cause named — not waited for on the runner.
 - **"It was green" is said of what ran.** "раньше он у нас зеленый был": what had been green was the wine stand's Windows job. The real runner's `windows-test` ran its tests for the first time with that push. A report says which stand proved what.
 - **Windows he excuses.** "windows так уж и быть - нет": what only the real runner shows waits for the next push of master; the job is made to keep its evidence (found-defects 860).
+
+## 2026-12-21, about 12:20 — his answers to the four questions
+
+"в.4. А. / чтобы скинуть лог джобы нужно чтобы я мог что-то запушить... а мне нечего.. / в.1. архивируй / в.2. открывай / в.3. перепредолжить" (kkt-26.12.20 M10, verbatim there) - to the report of 12:15, which showed four questions. What it teaches:
+
+- **A loss the change cannot cure is said to need the program's restart, not hidden.** "в.4. А.": `video-device-recovery` is applied as proposed. For the one case it does not cure - the device of the window itself, where the preview shares it (Vulkan, DX12, Metal) - "What's new" and his check C32 say that the program's restart is still needed there. The window recreated in the same process is a change of its own, to be opened when a trace of a real loss exists (none was ever recorded with a trace to read).
+- **No push is asked for the sake of a log.** "чтобы скинуть лог джобы нужно чтобы я мог что-то запушить... а мне нечего..": the ask for the `test` job's log is withdrawn. What only the runner shows waits for the push of master that closes a stage (his rule of M2); the job's Linux command ran here under the CI's flags twice (2857 of 2857) and its one known red is cured (found-defects 857).
+- **A change built long ago is archived; his probe moves to his checks.** "в.1. архивируй": `loop-play-latency-hold` (in every release since kt26.10.28) is archived on 2026-12-21; its wine probe on a machine with a sound device is owner-check C17's now; found-defects 16 stays open until his answer.
+- **Cards of priority A become changes; what a person meets first is opened first.** "в.2. открывай": F-RES-009 ("it does not open my file") is proposed first, F-CLR-001 and F-CLR-002 (the Lift/Gamma/Gain wheels, the RGB/luma curves) after it - each proposed, reviewed and applied like any other change, in stages 30-31.
+- **A design that fell behind the tree is rewritten on what is built, not closed.** "в.3. перепредолжить": `point-tracker` is proposed anew on top of the wand (its design's revision 4); A20 is his word.
+
+## 2026-12-22, about 02:05 — "давай продолжать"; the disk, by places
+
+"Давай продолжать.\nНадо бы еще скоро диск подчистить, как-то много занято." and, to the three places I named, "в.1. удалить / в.2. удалить / в.3. подчистил" (kkt-26.12.22 M1 and M2, verbatim there). What it teaches:
+
+- **"Много занято" is said of two disks, and the answer goes by places, not by one number.** The root disk (79 GB: `/tmp` of the agents 11 GB, the Python caches 9.6 GB, snap, the journal) and the data disk (325 GB: the stage's trees 160 GB, Docker about 69 GB, his projects 8 GB). A report names each place with its size and what it is for, then what is his to decide - one line each, with a recommendation.
+- **What is ours is cleaned before he asks twice.** The agents' temp folders (a review's exports of the tree, runs of tests, probes) are the orchestrator's to delete: nothing younger than the work in flight, the small files a review cites stay, logs are kept in the notes first (`/tmp/kt-handover/tmp-clean.py`: a dry run first, `go` deletes).
+- **Caches shared with his other projects go by his word, given to a number.** Docker's store holds his `valler`, `lrk-test-*`, `ikadesk-*` beside our `kinetren-build:*`: "в.1. удалить" was for the UNUSED build cache (26 GB) and "в.2. удалить" for the Python caches (uv and pip, 9.6 GB); no image, volume or container was touched. My reading (the orchestrator's): the same two places may be pruned again without a new question; an image, a volume or a container of his never is.
+- **What needs sudo is his hands.** "в.3. подчистил": snap's old revisions and the journal - the report gives him the commands, nothing more.

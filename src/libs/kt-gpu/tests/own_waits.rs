@@ -15,15 +15,9 @@ use kt_plugin_api::compute::{Buf, ComputeHost, Init, Job, Step};
 use kt_time::sched::Class;
 use kt_time::Tick;
 
+/// One headless device; `None` — no adapter, or the only one is one the engine refuses (WARP): skip (found-defects 858).
 fn context() -> Option<GpuContext> {
-    match GpuContext::new_headless() {
-        Ok(c) => Some(c),
-        Err(e) if std::env::var("KT_REQUIRE_GPU").as_deref() != Ok("1") => {
-            eprintln!("skipped: wgpu adapter unavailable ({e})");
-            None
-        }
-        Err(e) => panic!("KT_REQUIRE_GPU=1, but no wgpu adapter: {e}"),
-    }
+    kt_gpu::headless_or_skip()
 }
 
 const DOUBLE: &str = "@group(0) @binding(0) var<uniform> u: vec4<u32>;\n\
