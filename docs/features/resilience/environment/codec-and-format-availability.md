@@ -1,7 +1,7 @@
 ---
 id: F-RES-009
 title: Codec and format: "it does not open my file"
-status: candidate
+status: in-progress
 priority: A
 cost: M
 category: resilience/environment
@@ -10,12 +10,12 @@ we_have: partial
 crates: [kt-ffmpeg, kt-media, kt-app, kt-cli]
 invariants: [6, 9, 10]
 ui_rules: [16]
-round: null
-point: null
+round: mosh-sharp
+point: change why-it-does-not-open
 tests: []
 depends_on: [F-RES-008]
 trackers: [kde-bugzilla, kde-invent, pitivi, shotcut]
-checked: 2026-09-08
+checked: 2026-12-22
 ---
 
 # F-RES-009 — Codec and format: "it does not open my file"
@@ -255,6 +255,15 @@ ADDRESS: src/apps/kt-app/src/app.rs — the class "the release has no needed cod
   has none of them, and the FIFO anchor is not checked by anything.
 - Fractional project frame rates (23.976/29.97) — today the project fps is a `u32` from
   four values and is not derived from the material.
+
+Opened as the change `why-it-does-not-open` (the owner's «в.2. открывай», kkt-26.12.20 M10; the propose
+of 2026-12-22 by mosh-sharp on orch `685861ac`, the apply after a review): the first four bullets above
+are the change's, the fifth is not ordered. Read on that tree, the ADDRESS above is behind it in three
+of its four claims — since one-scheduler (found-defects 148) the gesture opens the file on the media
+lane first and adds nothing when it fails: no clip lands and "added" is not said; what stands is the
+notice of severity Info with the raw error string, and the render window's check that asks only whether
+the path exists. The decisions are in `openspec/changes/why-it-does-not-open/design.md`; the design
+says what the change takes from F-RES-008's startup self-check and what it leaves it.
 
 ### What gets in the way
 
