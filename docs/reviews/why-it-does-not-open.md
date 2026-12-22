@@ -119,3 +119,48 @@ itself; no work is lost. A reload under a running process means a quiesce of eve
 - Everything of the product: the classifier, the name, the poll, the anchor, the stand-in, the gesture by cause, the window's list, the watch — the apply's.
 - t3694's red on the old code, t3698's red; the two fixtures read back in the FFmpeg 9 container (tasks 1.2); the live scenario.
 - The Windows side: the stand-in and the classifier under `windows-test.sh --check` (task 9.4).
+
+---
+
+# Re-check: the design's revision by the review — `wdo-design-a1a3a4` at `4117197f` (mosh-sharp's: one commit on orch `c678da1c`) — 2026-12-22, 22:33
+
+Scope: the order of 22:21, item 3 — are A1, A3, A4 taken. Three files, +73/−10: `design.md` (+38/−5), `tasks.md` (+33/−4), `docs/found-defects.md` (+2/−1: row 1305's cite, the
+new row 1307). A review by reading; the cites checked at `c678da1c`; validate and the six guards on an export of the trial merge.
+
+**Verdict: merge-ok 4117197f — A1, A3 and A4 are taken.** A2 was not this commit's: the owner answered «принять» at about 22:15 (`kkt-26.12.22`, line 25 — M6),
+twenty minutes after it; the revision says it waits for his answer (0.6), and what his answer makes is the apply's first commit's (A5 below).
+
+- **A1 — taken.** The walk's table was read again at orch `c678da1c`: 43 rows (the design says forty-four — B1). The thirteen callers of my A1 are rows, each with its
+  Today and After: `create_generator_at` (`app.rs:6121-6128` → `refuse()` with the phrase, the class of row 1301); `decode_choice_changed` (`:6203-6234`,
+  unchanged — and a new row for what it leaves, 1307); the thumbnail service's three openers (`thumbs.rs`, unchanged); `listen.rs:62` (unchanged); the public
+  `factory::open_indexed` (`factory.rs:134-139` → `MediaError`); `copy.rs` — `copy`, with `open` and `original` beside it, and `check_camera`
+  (`Mismatch::Unreadable` carries the variant); kt-cli `:1119-1121` and `:1244-1246` (the phrase), `:1680` (unchanged), the render's `open_all` closure
+  `:2342-2346` (the phrase, one `eprintln!`), `:173` (unchanged in form — its line changes with `FfError`'s `Display`). The re-walk found eight more: the
+  source's three constructors (`kt-media/src/ffmpeg.rs:221`, `:246`, `:291`), `util.rs:316` (a fold of an `FfError` at the source), the render dialog's `:1010`
+  and `:1049`, kt-cli's `frame` command (`:2246-2256`), `decode_all`, `showcase.rs:55`, `gpushare.rs:44`, kt-engine's `swap` and the copies window's three sites.
+  Every cite of the new rows checked here holds; two are a few lines wide (B2). The tasks carry them: 3.2 (`open_indexed`), 3.4 (the copies' trait,
+  `create_generator_at`, the openers that drop by design), 4.7 (`util.rs:316`), 5.2 (the rest of kt-cli).
+- **The cite corrected, and mine with it.** The swallowed burst is `kt-engine/src/worker.rs:707` (`Err(_) => {}`) at the base too; `:703` is the
+  `OutOfRange` arm. Row 1305 says 707 now; my review's cite followed the row's.
+- **Row 1307** — "a media whose file goes away after the project's opening is watched by nobody": five cells, OPEN — not ordered; from mosh-sharp's block; its
+  cites hold (`app.rs:6176`, the watch's filter; `:6227`).
+- **A3 — taken.** `design.md`: "four scenarios in three capabilities (`ui-reach`, `export`, `media-index`)"; tasks 7.2: "The four TEST lines".
+- **A4 — taken.** Task 9.5: the shared title with `dot-memo-popups` — whichever change archives second re-syncs its delta with main and runs the guards on the
+  re-synced tree before the archive's own.
+- **The merge.** Into orch's tip `f87e59f5`: clean, tree `1aa9dfdb`. On a full export: validate 77 of 77 (55 active and 22 specs); six guards rc 0.
+
+## Owed at the apply's first commit — by the owner's word
+
+- **A5.** «Принять» (M6) makes three things the apply's first commit's, as the orchestrator wrote it into the registry: tasks 8.1 and 8.2 carry the sentence —
+  a decoder that came with a new FFmpeg is seen after the program starts again, and the reopening of the project swaps the placeholders by itself; a row of
+  found-defects opens for the reload of the libraries under a running process ("a change of its own, not ordered"); and the design's head and task 0.6 say
+  the answer where they now say "waits for his answer".
+
+## Words
+
+- **B1.** "Forty-four rows" → forty-three (the design's intro to the walk; task 0.6).
+- **B2.** `copy.rs:422-424` `original` — the function stands at `:425`; `kt-engine/src/copies.rs:345-378` `swap` — it begins at `:334`.
+
+## Not verified — what a run would tell
+
+- Everything of the product: the apply's, after its first commit takes A5.
