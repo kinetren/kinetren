@@ -834,9 +834,10 @@ fn t3671_a_device_still_opening_is_no_freeze() {
 
 /// t4534 (background-during-play D1): the player raises the play's pressure on each of its signs — the output ring
 /// starved, an audio pass slower than 75 % of the time it covers (the display's skipped frame is the app's, t3756) — and
-/// on none of them in a play that keeps up; the pressure holds `PRESS_HOLD` after its last sign and drops at a pause.
-/// A render slower than its device never ends its pass (the device frees room as fast as it is filled): both signs are
-/// read at each burst, not only at a pass's start or end.
+/// on none of them in a play that keeps up; the pressure holds `PRESS_HOLD` after its last sign and drops at a pause,
+/// and a pass in flight at the pause does not raise it again (found-defects 1263). A render slower than its device never
+/// ends its pass (the device frees room as fast as it is filled): both signs are read at each burst, not only at a
+/// pass's start or end.
 #[test]
 fn t4534_the_play_raises_its_pressure_on_its_signs_and_only_then() {
     use kt_engine::player::press_sign;
@@ -898,14 +899,27 @@ fn t4534_the_play_raises_its_pressure_on_its_signs_and_only_then() {
     until("a slow pass raised the pressure", &|| p.signs(press_sign::SLOW) > 0);
     kt_engine::player::hold_pass_bursts_for_tests(0);
     assert!(p.is_up() && player.holds_background(), "the pressure did not go up");
-    assert!(kt_time::sched::class_paused(kt_time::sched::Class::Background), "the pressure did not hold the background");
+    // the class's pause is read BEHIND the sign, not the instant the sign is counted: `raise` counts its sign first and
+    // sets the vote after it (found-defects 1263 — the stand's second red read it in between)
+    until(
+        "the pressure did not hold the background: the class stands unpaused behind its sign (found-defects 1263)",
+        &|| kt_time::sched::class_paused(kt_time::sched::Class::Background),
+    );
     // a render slower than the device drains the ring: the ring's sign too
     kt_engine::player::hold_pass_bursts_for_tests(30);
     until("a starved ring raised the pressure", &|| p.signs(press_sign::RING) > 0);
-    kt_engine::player::hold_pass_bursts_for_tests(0);
-    // a pause drops it at once
+    // A PAUSE BEHIND A PASS IN FLIGHT (found-defects 1263). With the bursts held a pass is one burst: its head reads the
+    // play, its burst stands in the hold, its checks come behind it. The pause is made behind a pass's end — the next
+    // pass's head has read the play by then, and its burst is in the hold — and the pass in flight is waited for: its
+    // checks are made behind the pause and must not raise the pressure the pause released
+    let passes = || player.loop_stats.render_passes.load(Ordering::Acquire);
+    let ended = passes();
+    until("no pass ended behind the ring's sign", &|| passes() > ended);
     player.pause();
-    assert!(!p.is_up(), "the pause left the pressure up");
+    let at_pause = passes();
+    until("the pass in flight at the pause never ended", &|| passes() > at_pause);
+    kt_engine::player::hold_pass_bursts_for_tests(0);
+    assert!(!p.is_up(), "the pause left the pressure up: a pass in flight at it raised it again (found-defects 1263)");
     stop.store(true, Ordering::Release);
     feeder.join().unwrap();
     // the hold: a sign keeps it up for PRESS_HOLD, then a relax takes it down
@@ -988,4 +1002,55 @@ fn t4537_a_play_with_pending_background_finishes_it_with_no_underrun() {
     stop.store(true, Ordering::Release);
     feeder.join().unwrap();
     assert_eq!(underruns.load(Ordering::Relaxed), 0, "the device was short of sound while the background worked");
+}
+
+/// t4816 (found-defects 1260): a slow render does not starve the ring. On the bench's device, clocked by the wall, a burst
+/// that takes 17 ms of a burst's 21 is a play the ring keeps up with: the sound is whole. A running pass is cut by its
+/// span (t4815) and is NOT followed by the sleep — with the 8 ms behind every cut pass a burst came 25 ms apart, the ring
+/// drained in about two seconds and the device was short on every callback (measured on that variant: 7170 underruns in
+/// 2.6 s). The bound leaves room for a loaded machine; the variant is three times past it. The pass's span itself is t4815's:
+/// without it the old pass never ended and the ring stayed full (nought underruns on that variant's bench).
+#[test]
+fn t4816_a_slow_render_does_not_starve_the_ring() {
+    use kt_engine::preview_bench::{BenchOptions, play_range};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let mut project = base_project();
+    project.clips[0].duration = Tick(90_000 * 50);
+    let (player, ring) = Player::new(project, vec![(MediaId(1), synth())]);
+    let stop: &'static AtomicBool = Box::leak(Box::new(AtomicBool::new(false)));
+    // the hold never outlivives this test, on a panic too
+    struct LetGo;
+    impl Drop for LetGo {
+        fn drop(&mut self) {
+            kt_engine::player::hold_pass_bursts_for_tests(0);
+        }
+    }
+    let _let_go = LetGo;
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            play_range(
+                &player,
+                ring,
+                BenchOptions {
+                    from: Tick(0),
+                    to: Tick(90_000 * 50),
+                    quantum: 1024,
+                    loop_for: Some(std::time::Duration::from_secs(60)),
+                    stop_when: Some(stop),
+                    ..Default::default()
+                },
+            );
+        });
+        s.spawn(|| {
+            // the bench's settle and the start's sound, then the slow render
+            std::thread::sleep(std::time::Duration::from_millis(2800));
+            kt_engine::player::hold_pass_bursts_for_tests(17);
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            let before = player.shared.callback_underruns.load(Ordering::Relaxed);
+            std::thread::sleep(std::time::Duration::from_millis(2600));
+            let short = player.shared.callback_underruns.load(Ordering::Relaxed) - before;
+            stop.store(true, Ordering::Release);
+            assert!(short <= 2000, "a play at 17 ms a burst was short of sound {short} times in 2.6 s: a pass cut by its span was followed by the sleep");
+        });
+    });
 }

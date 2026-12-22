@@ -337,37 +337,73 @@ pub fn export_engines(w: u32, h: u32) -> Result<Vec<std::sync::Arc<GpuFxEngine>>
     Ok(engines)
 }
 
-/// Adapter for tests: skip with a printout if there is NO wgpu adapter; the caller installs the
+/// Adapter for tests: skip with a printout if there is NO wgpu adapter, or if the engine refuses the one that
+/// stands (WARP — `GpuFxEngine::engine_refusal`, found-defects 858); the caller installs the
 /// built-in plugin set FIRST (`kt_plugins_builtin::install()`): point-wise plugins are assembled
 /// into the passes when the engine is created (plugin-api-stage1, D5);
 /// `KT_REQUIRE_GPU=1` turns this skip into a failure too (a copy of
 /// KT_REQUIRE_CROSS_RENDER). lavapipe/llvmpipe is a full-fledged adapter.
 ///
-/// An adapter IS there, but the engine did not build (shader/pipeline): this is ALWAYS
+/// An adapter IS there that the engine takes, but the engine did not build (shader/pipeline): this is ALWAYS
 /// a failure, not a skip. A lesson of R.31: a broken Pan3d layout dropped the
 /// creation of the engine as a whole, and the tests turned vacuously green via “skip without adapter”
 /// and the defect reached the user’s machine.
 pub fn test_engine() -> Option<std::sync::Arc<GpuFxEngine>> {
-    let ctx = match GpuContext::new_headless() {
-        Ok(c) => c,
-        Err(err) => {
-            if std::env::var("KT_REQUIRE_GPU").as_deref() == Ok("1") {
-                panic!("KT_REQUIRE_GPU=1, but no wgpu adapter: {err}");
-            }
-            eprintln!("skipped: wgpu adapter unavailable ({err}); apt install mesa-vulkan-drivers");
-            return None;
-        }
-    };
+    let opened = GpuContext::new_headless();
+    // the crate's door first, for its words: no adapter, or one the engine refuses (WARP) — the same said
+    // with `KT_REQUIRE_GPU=1` and without it (the review of 501c04ad, A7)
+    if let Err(why) = test_door(opened.as_ref().map(|c| &c.adapter_info)) {
+        eprintln!("skipped: {why}; apt install mesa-vulkan-drivers");
+        return None;
+    }
+    let ctx = opened.expect("the door stood open: the adapter is there");
     let name = ctx.adapter_info.name.clone();
     match GpuFxEngine::new(ctx) {
         Ok(e) => Some(e),
-        // the engine refuses this adapter on purpose (WARP): no GPU to test, as without one
+        // not the predicate's refusal — the door asked it above: the engine took the adapter and then
+        // stood down (the process is leaving); no GPU to test, as without one
         Err(err @ GpuInitError::Unsupported(_)) if std::env::var("KT_REQUIRE_GPU").as_deref() != Ok("1") => {
             eprintln!("skipped: {err}");
             None
         }
         Err(err) => {
             panic!("adapter '{name}' is present, but the GPU engine failed to build: {err}")
+        }
+    }
+}
+
+/// What the door of a test says of the device it opened: `Ok` — the test runs on it; `Err(why)` — the test
+/// skips, and the door prints the reason. Two reasons: no adapter stands, or the engine refuses the one that
+/// does (`GpuFxEngine::engine_refusal`: WARP on a runner without a card — found-defects 858, where ten
+/// tests built an engine on it with `expect` and panicked). Under `KT_REQUIRE_GPU=1` neither is a skip: a
+/// panic, as with no adapter.
+#[doc(hidden)]
+pub fn test_door(opened: Result<&wgpu::AdapterInfo, &GpuInitError>) -> Result<(), String> {
+    let why = match opened {
+        Err(e) => format!("wgpu adapter unavailable ({e})"),
+        Ok(ai) => match GpuFxEngine::engine_refusal(ai, false) {
+            Ok(()) => return Ok(()),
+            Err(e) => format!("the only adapter is {}, which the engine refuses: {e}", ai.name),
+        },
+    };
+    if std::env::var("KT_REQUIRE_GPU").as_deref() == Ok("1") {
+        panic!("KT_REQUIRE_GPU=1, but {why}");
+    }
+    Err(why)
+}
+
+/// A headless device for a test that builds an engine on it (found-defects 858): `None` — no adapter stands,
+/// or the engine refuses the only one — and the reason is printed as a `skipped:` line; under
+/// `KT_REQUIRE_GPU=1` a panic. A test that needs a device and builds no engine on it asks
+/// `GpuContext::new_headless` as before.
+#[doc(hidden)]
+pub fn headless_or_skip() -> Option<GpuContext> {
+    let opened = GpuContext::new_headless();
+    match test_door(opened.as_ref().map(|c| &c.adapter_info)) {
+        Ok(()) => opened.ok(),
+        Err(why) => {
+            eprintln!("skipped: {why}");
+            None
         }
     }
 }

@@ -1,7 +1,8 @@
 //! t4551, t4552 (found-defects 1187; capability `video-plan`): on a CPU adapter the process's LLVM has one user at a
 //! time, and the warm worker's shadow device opens once for the life of its pipelines. Lavapipe on Mesa 23.2 with
 //! LLVM 15 faulted inside its code generation while the warm worker compiled beside other users of the same screen.
-//! Its own binary: the gate's seam and its counters are process-wide. Without a wgpu adapter: skip with a printout.
+//! Its own binary: the gate's seam and its counters are process-wide. Without a wgpu adapter, or with the only one
+//! the engine refuses (WARP — found-defects 858): skip with a printout.
 
 use std::time::{Duration, Instant};
 
@@ -18,12 +19,8 @@ static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 fn t4551_a_cpu_adapters_llvm_has_one_user_at_a_time() {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     kt_plugins_builtin::install();
-    let Ok(ctx) = GpuContext::new_headless() else {
-        // the flag's teeth (the class of found-defects 949): a machine that must have the device does not skip
-        assert_ne!(std::env::var("KT_REQUIRE_GPU").as_deref(), Ok("1"), "KT_REQUIRE_GPU=1, but no wgpu adapter");
-        eprintln!("t4551 skipped: no wgpu adapter");
-        return;
-    };
+    // the door skips on no adapter and on one the engine refuses, and has the flag's teeth itself (found-defects 949, 858)
+    let Some(ctx) = kt_gpu::headless_or_skip() else { return };
     llvm_gate::set_every_adapter_for_tests(true);
     let first = GpuFxEngine::new(ctx).expect("the first engine");
     first.settle();
@@ -58,12 +55,7 @@ fn t4552_the_shadow_opens_once_for_its_pipelines() {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     kt_plugins_builtin::install();
     let before = kt_gpu::shadow_opens();
-    let Ok(ctx) = GpuContext::new_headless() else {
-        // the flag's teeth (the class of found-defects 949): a machine that must have the device does not skip
-        assert_ne!(std::env::var("KT_REQUIRE_GPU").as_deref(), Ok("1"), "KT_REQUIRE_GPU=1, but no wgpu adapter");
-        eprintln!("t4552 skipped: no wgpu adapter");
-        return;
-    };
+    let Some(ctx) = kt_gpu::headless_or_skip() else { return };
     let engine = GpuFxEngine::new(ctx).expect("the engine");
     if std::env::var("KT_GPU_SHADOW").as_deref() == Ok("0") {
         eprintln!("t4552 skipped: the shadow is switched off (KT_GPU_SHADOW=0)");

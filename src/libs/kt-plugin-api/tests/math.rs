@@ -7,8 +7,10 @@
 //! The classes (found-defects 1191, the Windows job under wine): two ulps of the result everywhere; the
 //! periodic `sin`, `cos` and `sincos` in the lesser of the result's ulps and the ulps of 1.0, the size of
 //! their range — near a zero of the function a last bit of the argument reduction is thousands of ulps of a
-//! result that is almost zero, and away from the zeros the result's own ulps stay the measure; `pow` of the
-//! wine stand's CRT at 700, twice what it measured (its `pow` is its own C: 350 ulps at the worst).
+//! result that is almost zero, and away from the zeros the result's own ulps stay the measure; `pow(10, x)` on
+//! Windows at 700, twice what it measured — the wine stand's CRT (found-defects 1191) and the real runner's
+//! UCRT alike (859): its `pow` is its own C, 350 ulps at the worst there. `pow(2, x)` keeps two everywhere:
+//! 1 ulp at its worst on both of them (found-defects 859).
 
 use kt_plugin_api::math;
 
@@ -51,11 +53,14 @@ fn periodic(a: f64, b: f64) -> u64 {
     ulps64(a, b).min(ulps_of_one(a, b))
 }
 
-/// A forward's bound in the units its tally keeps: two, the former math's rounding; `pow` of the CRT under wine —
-/// its own C, 350 ulps from the former math at the worst of a 20 000-point sweep (98.95 % differ) — at twice that.
-/// A real Windows' UCRT and every other libm keep two.
-fn bound(name: &str, under_wine: bool) -> u64 {
-    if under_wine && name.starts_with("pow(") { 700 } else { 2 }
+/// A forward's bound in the units its tally keeps: two, the former math's rounding — and `pow(10, x)` on
+/// Windows at 700, twice the 350 ulps the CRT's own `pow` stood from the former math at the worst of a 20
+/// 000-point sweep (98.95 % of the points differ: found-defects 1191 on the wine stand, 859 on the real
+/// runner, to the digit). The forward that measures it, alone: the first cure widened every name on `pow(`
+/// and the line of the classes went red on the stand (`pow(2, x)` measures 1 ulp there, 1917 of 20000
+/// points), so `pow(2, x)` and every other libm keep two.
+fn bound(name: &str) -> u64 {
+    if cfg!(windows) && name == "pow(10, x)" { 700 } else { 2 }
 }
 
 /// A deterministic sweep of `n` points over `[lo, hi]`, jittered so it does not sit on a grid.
@@ -167,8 +172,8 @@ fn t4181_the_forwards_stay_within_their_class_of_the_former_math() {
         ));
     }
     println!("{report}");
-    let under_wine = kt_time::testing::under_wine();
-    assert_eq!((bound("sin", true), bound("pow(2, x)", false), bound("pow(10, x)", true)), (2, 2, 700), "the classes");
-    let bad: Vec<_> = all.iter().filter(|t| t.worst > bound(t.name, under_wine)).map(|t| t.name).collect();
+    let pow = if cfg!(windows) { 700 } else { 2 };
+    assert_eq!((bound("sin"), bound("pow(2, x)"), bound("pow(10, x)")), (2, 2, pow), "the classes");
+    let bad: Vec<_> = all.iter().filter(|t| t.worst > bound(t.name)).map(|t| t.name).collect();
     assert!(bad.is_empty(), "past its class's bound from the former math: {bad:?}\n{report}");
 }

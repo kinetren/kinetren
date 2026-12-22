@@ -258,3 +258,72 @@ export `openspec validate --all --strict` 76 of 76 and the four guards rc 0. Not
   clause.
 
 Read on the way, no verdict: the branch moved to `0d28b6b0` (17:54) — row 1209 names the fix's commit; one row of documents and nothing else.
+
+## Re-check: 4e28ef4aed0fda451c84ca2548ec3407daebb3ef — A6–A8 taken, found-defects 1210 fixed, row 1211 written (fx-graph's `lost-device-words-advisories-2`, from orch `967d1ff9`) — 2026-12-21 07:20
+
+**Verdict: merge-ok 4e28ef4aed0fda451c84ca2548ec3407daebb3ef.** No finding. Five advisories, words and numbers: a place cell the commit itself moved,
+a line number, one sentence of the walk that is not true of t290, two figures of row 1211, and the width of the walk.
+
+One commit over orch `967d1ff9`; three files, +16/−5 (`docs/found-defects.md`, `layout_tests.rs`, `cli.rs`). The trial merge into orch `1a024cbd` is
+clean (tree `b99fd2d2`) and its net change is these three files. In a full export of that tree: `openspec validate --all --strict` 76 of 76; the four
+index guards rc 0. Rows 1209–1211 stand in order at `docs/found-defects.md:567-569`. A review by reading: no build, no test; the author's logs under
+`fx-graph-24a283/src/target/fx-notes/ldwa2-*` and the orchestrator's stand's log were read.
+
+**A6 — taken.** `src/apps/kt-app/src/layout_tests.rs:21681`, in t4648's row of assertions after the loss:
+`assert!(app.preview_img_rect == egui::Rect::NOTHING, "the rect of the picture is kept after the loss")`. The reset it holds is `app.rs:8800`. By
+the author's logs: without the line (the patch of `71ad3c16` taken out, `ldwa2-app-reset.p`) one run, 0 passed, that message at `:21681:5`
+(`ldwa2-t4648-red.log`); with it t4648, t4649 and t4652 3 of 3 (`ldwa2-t4648-green.log`).
+
+**A7 — taken.** `layout_tests.rs:31-33`: "as the product laid it out in the last frame the place was drawn".
+
+**A8 — taken.** Row 1209's class cell opens "the TESTS' measure — not the stand, not the product: the wine container and a host without a device are
+one machine". Its Verdict cell says the reset was tested by nothing until A6, and what the stand gave — 5 of 5 on `a824547f`
+(`ldw-probe-a824547f.log`: `5 tests run: 5 passed`), the whole job on the final tree 2840 of 2840 (`s29-win2-28d1f320.log`); both read again
+here — and names what stays unverified under wine: t4648, t4650's halves, t4615's third scene.
+
+**Row 1210 — fixed, and the fix holds by reading.** t727 (`src/apps/kt-cli/tests/cli.rs:488-505`) clears its folder before its scene (`:493`), asks
+`demo` with `--force` (`:496`; the flag is read at `src/apps/kt-cli/src/main.rs:1731`) and takes the folder away at its end (`:504`). t151, t290,
+t3722 and t3374 took the clearing line (`:69`, `:167`, `:1925`, `:1982`) and keep the removals they had (`:151`, `:1974`, `:1997`; t290's stands on
+its no-device door alone, `:279-283` — A11). My own walk of `cli.rs` agrees with the row's class cell as to its count: 14 tests call `demo` on a
+folder named by the number of the process — six clear before the scene (t387, t388, t389, t829, t831, t4355), three force and remove at the end
+(t740b, t746, t748b), four cleared nothing and were the row's "remove at the end" (t151, t290, t3722, t3374), and t727. The three families that
+stand in the stand's Temp after each green job return by a door ahead of their removal: t947 (`:1211-1213`, `:1225`; removal `:1234`), t3821
+(`:1896-1897`, `:1901`, `:1910`, `:1912`; removal `:1915`), t4355 (`:2101-2102`; removal `:2139`) — and since 12-17 the stand's Temp holds only
+their folders, one set a job (the one set of 12-09 holds four families more, from before their doors); no `kt-cli-t727-*` is newer than 12-20 18:06.
+
+The author's numbers, read in the logs: the whole of kt-cli 122 of 122, 1 skipped, 340.5 s (`ldwa2-ktcli-whole.log`); the five touched tests 5 of 5
+(`ldwa2-ktcli-5.log`); clippy's lines none in the touched ones (kt-app 8 and 20, kt-cli 5, 4 and 4, as on orch); `windows-test.sh --check` rc 0
+with no rustc warning (its four lines are the build script's i18n notes); `cargo check --workspace --all-targets` rc 0; the whole of kt-app 967 of
+967, 3 skipped, 218.8 s (`ldwa2-ktapp-whole3.log`) — with `DISPLAY` empty, as row 1211 says. Nine `kt-cli-t727-*` stand in this host's `/tmp`, as the
+row says.
+
+**The orchestrator's stand on this sha** (`ldwa2-t727b-4e28ef4a.log`, 07:10–07:13): `kt-cli::cli t727_probe_reports_conform_geometry` PASS in
+5.951 s, 1 of 1 (leaky), exit 0; no new `kt-cli-t727-*` in the stand's Temp. The first run of the morning (`ldwa2-t727-4e28ef4a.log`, 06:43–07:07)
+selected nothing — `Starting 0 tests across 330 binaries`, exit 4: the row's filter reached the tool without `-E`. Only t727 of the row's five ran
+under wine; the other four clear first and remove at the end, and need no stand for it by reading.
+
+**Row 1211 — read.** A row of what was found and fixed by nobody; its two places in the code are as cited (`app.rs:1042-1045` — the harness gives
+the player `kt_gpu::offline_engine()`; `kt-gpu/src/lib.rs:197-199` — `GpuContext::new_headless()`); its A/B is in the logs (`fx-x-A.log`: SIGTERM at
+39.466 s with `DISPLAY=:0`; `fx-x-B.log`: PASS in 1.453 s with `DISPLAY` empty). Its figures of the stood run are not (A12). The cure it names is a
+decision of the orchestrator's: `DISPLAY` cleared for the tests by `heavy.sh`, or a headless instance that opens no display.
+
+## Advisories
+
+- **A9. Row 1210's place cell still says `cli.rs:486-498`** (`docs/found-defects.md:568`): the commit moved the test by its own four lines above it.
+  **Fix:** `cli.rs:488-505`.
+- **A10. Row 1210's class cell: "t3821 through `showcase_sources`, `:697`".** The helper begins at `:685`; its folder and its clearing are at
+  `:701-702`. **Fix:** the number.
+- **A11. Row 1210's class cell counts t290 among "four remove at the end but do not clear first".** t290 removes its folder only where no video
+  device stands (`cli.rs:279-283`); on a machine with a device it ends at `:296` and leaves `kt-cli-t290-<pid>` in `/tmp` — four of 12-20 stand there
+  now. The clearing line it took cures the red of a repeated number; the litter stays. **Fix, in the row's words:** "three remove
+  at the end, t290 by its door alone — it leaves its folder where a device stands"; and one removal at t290's end at the next touch of the file.
+- **A12. Row 1211's figures of the stood run — "44 of 967 in 6.5 minutes, 54 tests past 360 s" — are not what the logs say.**
+  `ldwa2-ktapp-whole.log` (20:02:57, `DISPLAY` set): 782 passed, 18 standing at the signal after 133–146 s, 167 not run, rc 124 at 20:12:27.
+  `ldwa2-ktapp-whole2.log` (20:13:18): 44 passed of 967; nextest's own lines name 9 tests past 360 s and 18 at the signal after 640 s; 914 not
+  run; the run ended 20:24:06. **Fix:** "44 of 967 passed in 640 s, 9 tests past 360 s, 18 standing at the signal" — and it is the second of two
+  runs that stood.
+- **A13. The width of the walk.** The class cell accounts for the 14 tests that call `demo` and names the three families that stood in the stand.
+  Eight more tests of `cli.rs` make a folder named by the number of the process and call no `demo` — t307, t849, t964, t3810, t1603, t2086, t2808,
+  t4368: t4368 clears first (`:2009`); the other seven remove at the end and do not clear (t727's shape after a killed run, if ever their command
+  refuses what stands). And the row's first text said "to walk over kt-cli's tests"; the walk is over `cli.rs`. **Fix, one clause:** the eight
+  looked at and said, or "not walked: kt-cli's other test files".

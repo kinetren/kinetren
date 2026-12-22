@@ -2,13 +2,14 @@
 //! process-wide work counters.
 
 use kt_engine::export::render_raw_audio_range;
+use kt_engine::player::RenderHold;
 use kt_engine::{Player, program};
 use kt_media::synthetic::{AudioPattern, SyntheticSource};
 use kt_model::*;
 use kt_time::work::{Work, count};
 use kt_time::{AUDIO_CHANNELS, Tick};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 /// t4202 counts audio renders process-wide (`kt_time::work`): every test here builds a player and renders, so each holds
 /// this, or a sibling's bursts land in its count (red beside them, green alone: found-defects 1035).
@@ -67,47 +68,104 @@ fn project(program: Option<ProgramStage>) -> Project {
     p
 }
 
-/// An output device with no clock of its own: while `listen` is set it hands out whole quanta as
-/// the ring holds them and keeps what it played; it drops the ring on a flush.
+/// What the device saw, for a test that asks what was heard after a seek (t4813).
+#[derive(Default)]
+struct DeviceLog {
+    /// Frames heard so far.
+    heard: AtomicUsize,
+    /// The frame in what was heard that follows the ring's last drop or the transport's last jump.
+    from: AtomicUsize,
+    /// Drops and jumps so far.
+    resets: AtomicU64,
+    /// Samples in the ring as the device last looked (sixteen bursts fill it).
+    slots: AtomicUsize,
+    /// Quanta the device hands out although it does not listen: counted down by the device, one a pop (a test's hand).
+    by_hand: AtomicUsize,
+}
+
+/// An output device with no clock of its own: while `listen` is set it hands out whole quanta as the ring holds them
+/// and keeps what it played; it drops the ring on a flush. `decoded_to` — the project's end in frames: nothing past it
+/// is decoded, so its gate stops there (None — no gate).
 fn device(
+    player: &Player,
+    ring: rtrb::Consumer<f32>,
+    listen: Arc<AtomicBool>,
+    stop: Arc<AtomicBool>,
+    decoded_to: Option<i64>,
+) -> std::thread::JoinHandle<Vec<f32>> {
+    device_with_log(player, ring, listen, stop, decoded_to).0
+}
+
+/// The device of [`device`] with what it saw.
+fn device_with_log(
     player: &Player,
     mut ring: rtrb::Consumer<f32>,
     listen: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
-    paced: Option<(i64, i64)>,
-) -> std::thread::JoinHandle<Vec<f32>> {
+    decoded_to: Option<i64>,
+) -> (std::thread::JoinHandle<Vec<f32>>, Arc<DeviceLog>) {
     let shared = player.shared.clone();
     let transport = player.transport.clone();
     let cache = player.cache.clone();
-    // it has no clock of its own: it waits for the decode of what the render thread reads next
-    // (by what it heard, not by the playhead: that moves once a pass, however long the pass)
-    let decoded = move |head: i64| {
-        let Some((from, end)) = paced else { return true };
+    // it has no clock of its own: it waits for the decode of what the render thread reads next (by what was heard,
+    // not by the playhead: that moves once a pass, however long the pass)
+    let decoded = move |frames: i64| {
+        let Some(end) = decoded_to else { return true };
         // nothing past the project's end is decoded: the window stops there (i64::MAX: no end)
-        let at = (from + head) / 1024;
+        let at = frames / 1024;
         let to = (at + 64).min((end + 1023) / 1024).max(at);
         let have = cache.coverage(kt_cache::SourceId(1), kt_cache::BurstKind::Audio, at..to);
         have.iter().map(|r| r.end - r.start).sum::<i64>() == to - at
     };
     // it drains flushes itself: a start writes nothing while one is pending (found-defects 946)
     shared.drains_flush.store(true, Ordering::Release);
-    std::thread::spawn(move || {
+    let log = Arc::new(DeviceLog::default());
+    let seen = log.clone();
+    let dev = std::thread::spawn(move || {
         let mut heard = Vec::new();
+        // The timeline place of the next frame to be heard, and how much was heard since the place was taken. It is
+        // taken again at a drop of the ring and at a jump of the transport: a seek moves the place, and counted from
+        // what was heard before it alone, a seek back asked the decode of the place the decoder had left, for ever
+        // (found-defects 857). Between them the count is by what was heard, not by the playhead (a forward play).
+        let mut generation = transport.generation();
+        let mut base = transport.playhead_frames();
+        let mut since = 0i64;
         while !stop.load(Ordering::Acquire) {
-            if shared.flush.swap(false, Ordering::AcqRel) {
+            let dropped = shared.flush.swap(false, Ordering::AcqRel);
+            if dropped {
                 while ring.pop().is_ok() {}
             }
-            if !listen.load(Ordering::Acquire) || !transport.is_playing() || ring.slots() < QUANTUM * CH || !decoded((heard.len() / CH) as i64) {
+            let now = transport.generation();
+            if dropped || now != generation {
+                generation = now;
+                base = transport.playhead_frames();
+                since = 0;
+                seen.from.store(heard.len() / CH, Ordering::Release);
+                seen.resets.fetch_add(1, Ordering::Relaxed);
+            }
+            seen.slots.store(ring.slots(), Ordering::Release);
+            let listening = listen.load(Ordering::Acquire);
+            if !(listening || seen.by_hand.load(Ordering::Acquire) > 0)
+                || !transport.is_playing()
+                || ring.slots() < QUANTUM * CH
+                || !decoded(base + since)
+            {
                 std::thread::sleep(std::time::Duration::from_millis(1));
                 continue;
+            }
+            if !listening {
+                seen.by_hand.fetch_sub(1, Ordering::AcqRel);
             }
             for _ in 0..QUANTUM * CH {
                 heard.push(ring.pop().unwrap());
             }
+            since += QUANTUM as i64;
+            seen.heard.store(heard.len() / CH, Ordering::Release);
             shared.consumed_frames.fetch_add(QUANTUM as i64, Ordering::AcqRel);
         }
         heard
-    })
+    });
+    (dev, log)
 }
 
 fn wait(what: &str, mut ok: impl FnMut() -> bool) {
@@ -126,7 +184,7 @@ fn hear(player: &Player, ring: rtrb::Consumer<f32>, from: i64, n: usize) -> Vec<
 /// The same, with nothing decoded past `end` (the project's end, in frames).
 fn hear_to(player: &Player, ring: rtrb::Consumer<f32>, from: i64, n: usize, end: i64) -> Vec<f32> {
     let (listen, stop) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
-    let dev = device(player, ring, listen.clone(), stop.clone(), Some((from, end)));
+    let dev = device(player, ring, listen.clone(), stop.clone(), Some(end));
     player.pause();
     player.seek(Tick::from_audio_frames(from));
     wait("the seek reached the device", || !player.shared.flush.load(Ordering::Acquire));
@@ -310,7 +368,7 @@ fn t4501_a_clean_play_is_a_measurement() {
     // sought while playing
     let (player, ring) = Player::new(p.clone(), vec![(MediaId(1), source())]);
     let (listen, stop) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicBool::new(false)));
-    let dev = device(&player, ring, listen, stop.clone(), Some((0, end)));
+    let dev = device(&player, ring, listen, stop.clone(), Some(end));
     player.play();
     wait("it plays", || player.transport.playhead_frames() > SEC / 2);
     player.seek(Tick::from_audio_frames(2 * SEC));
@@ -324,4 +382,344 @@ fn t4501_a_clean_play_is_a_measurement() {
     let mut starved = live.record;
     starved.starved_at = Some(3 * SEC);
     assert_eq!(play_measurement(&starved, &live.pre, (0, end), false, true), Err(PlayRefusal::Starved(3 * SEC)));
+}
+
+/// t4813 (found-defects 857): a seek lands INSIDE a pass of the render thread — before a running pass pushes its
+/// rendered burst, and before a start's pass is committed; a test's gate makes it happen on any machine. Nothing of the
+/// place before the seek is heard after it: the burst is not pushed, the pass is not committed, the consumer's reset is
+/// asked for once more, and the new place is fed from its first frame. The source's samples are their own positions
+/// (`AudioPattern::Ramp`), so what was heard says where it is from.
+#[test]
+fn t4813_a_seek_inside_a_pass_leaves_nothing_of_the_old_place_in_the_ring() {
+    use kt_engine::player::{hold_render_thread_for_tests as hold, render_thread_stands_for_tests as stands};
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    // the gates never outlive this test, on a panic too
+    struct LetGo;
+    impl Drop for LetGo {
+        fn drop(&mut self) {
+            for at in [RenderHold::Push, RenderHold::Pushing, RenderHold::Commit, RenderHold::Committing] {
+                hold(at, false);
+            }
+        }
+    }
+    let _let_go = LetGo;
+    // the engine's ring, sixteen bursts (`RING_CAPACITY_FRAMES`, private to it)
+    const RING: usize = 16 * 1024;
+    const RAMP: f32 = 1e6;
+    let end = 6 * SEC;
+    let mut p = project(None);
+    if let Some(c) = p.clips.edit_where(|c| c.id == ClipId(1)) {
+        c.fx.clear();
+    }
+    let ramp = || Box::new(SyntheticSource::new(Tick(90_000 * 600), AudioPattern::Ramp)) as Box<dyn kt_media::MediaSource>;
+    let (player, ring) = Player::new(p, vec![(MediaId(1), ramp())]);
+    let (listen, stop) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicBool::new(false)));
+    let (dev, log) = device_with_log(&player, ring, listen, stop.clone(), Some(end));
+    let mut marks: Vec<(usize, i64)> = Vec::new();
+    // a seek made while the render thread stands at `at`; the place it went to is then heard a ring and a quantum deep
+    let mut seek_inside = |at: RenderHold, target: i64| {
+        let resets = log.resets.load(Ordering::Acquire);
+        player.seek(Tick::from_audio_frames(target));
+        wait("the seek's flush was drained while the render thread stands", || {
+            log.resets.load(Ordering::Acquire) > resets && !player.shared.flush.load(Ordering::Acquire)
+        });
+        let from = log.from.load(Ordering::Acquire);
+        // nothing of the new place is heard while the thread stands: the count starts at the mark
+        let heard = log.heard.load(Ordering::Acquire);
+        hold(at, false);
+        wait("the place of the seek was heard a ring deep", || log.heard.load(Ordering::Acquire) >= heard + RING + 2 * QUANTUM);
+        marks.push((from, target));
+    };
+    // 1. inside the start's pass: its whole ring is rendered and not yet committed
+    hold(RenderHold::Commit, true);
+    player.play();
+    wait("the render thread stands before a commit", || stands(RenderHold::Commit));
+    seek_inside(RenderHold::Commit, 2 * SEC);
+    // 2. inside a running pass: its burst is rendered and not yet pushed
+    hold(RenderHold::Push, true);
+    wait("the render thread stands before a push", || stands(RenderHold::Push));
+    seek_inside(RenderHold::Push, 4 * SEC);
+    player.pause();
+    stop.store(true, Ordering::Release);
+    let heard = dev.join().unwrap();
+    // what followed each seek is its place, frame after frame
+    let at = |i: usize| (heard[i * CH] * RAMP).round() as i64;
+    let mut wrong = Vec::new();
+    for (k, &(from, target)) in marks.iter().enumerate() {
+        let to = marks.get(k + 1).map_or(heard.len() / CH, |m| m.0);
+        if let Some(i) = (from..to).find(|&i| at(i) != target + (i - from) as i64) {
+            wrong.push(format!("after the seek to frame {target}: frame {} of what followed is from frame {}", i - from, at(i)));
+        }
+    }
+    assert!(wrong.is_empty(), "the place before a seek was heard after it: {}", wrong.join("; "));
+}
+
+/// The engine's ring in samples: sixteen bursts (`RING_CAPACITY_FRAMES`, private to the engine); a quantum is a burst (t4814).
+const RING_SAMPLES: usize = 16 * 1024 * CH;
+
+/// The device hands out nothing by itself: the ring fills; the gate is set while the ring is full (the thread stands
+/// nowhere then), and one quantum by hand leaves room for exactly one burst, which the render thread renders and —
+/// standing at `at` — does not push: before the seek's check at `Push`, behind it at `Pushing` (t4814).
+fn stand_behind_the_check(listen: &AtomicBool, log: &DeviceLog, at: RenderHold) {
+    listen.store(false, Ordering::Release);
+    wait("the ring is full", || log.slots.load(Ordering::Acquire) == RING_SAMPLES);
+    kt_engine::player::hold_render_thread_for_tests(at, true);
+    log.by_hand.store(1, Ordering::Release);
+    wait("the render thread stands with a burst not pushed", || {
+        kt_engine::player::render_thread_stands_for_tests(at)
+    });
+    assert_eq!(log.slots.load(Ordering::Acquire), RING_SAMPLES - QUANTUM * CH, "room for exactly one burst");
+}
+
+/// A seek to `target` while the render thread stands: the device drains its flush. The mark of what is heard after it,
+/// and the drops so far.
+fn seek_while_it_stands(log: &DeviceLog, player: &Player, target: i64) -> (usize, u64) {
+    let resets = log.resets.load(Ordering::Acquire);
+    player.seek(Tick::from_audio_frames(target));
+    wait("the seek's flush was drained while the render thread stands", || {
+        log.resets.load(Ordering::Acquire) > resets && !player.shared.flush.load(Ordering::Acquire)
+    });
+    (log.from.load(Ordering::Acquire), log.resets.load(Ordering::Acquire))
+}
+
+/// The thread let go: the reset the cut asks for comes, or two passes go by without it.
+fn after_the_release(log: &DeviceLog, player: &Player, resets: u64) {
+    let passes = player.loop_stats.render_passes.load(Ordering::Acquire);
+    wait("the reset the cut asked for came, or two passes went by without it", || {
+        log.resets.load(Ordering::Acquire) > resets || player.loop_stats.render_passes.load(Ordering::Acquire) >= passes + 2
+    });
+}
+
+/// The device takes a ring and a quantum BY HAND — eighteen quanta, counted — and the mark is kept with the place of
+/// its seek. Not by listening: the stand has no clock, so a listening device takes as fast as the render thread
+/// renders for as long as the test thread takes to wake, and under a load the play ran into the project's end inside
+/// a scene's range (2026-12-22: 4 of 400 launches, "frame 96000 … is from frame 0" — the silence past the end).
+fn hear_a_ring(log: &DeviceLog, marks: &mut Vec<(usize, i64)>, from: usize, target: i64) {
+    let heard = log.heard.load(Ordering::Acquire);
+    log.by_hand.store(RING_SAMPLES / (QUANTUM * CH) + 2, Ordering::Release);
+    wait("the place of the seek was taken by hand a ring deep", || {
+        log.heard.load(Ordering::Acquire) >= heard + RING_SAMPLES / CH + 2 * QUANTUM
+    });
+    marks.push((from, target));
+}
+
+/// t4814 (found-defects 857, the review's A2): the lines of the fix that t4813 cannot reach, each in a scene of its
+/// own — the seek's check BEHIND a push, the reset the cut asks for, the check behind a commit's write, and the second
+/// store of `seek_all` behind its generation. The seek lands behind the first check, and both its stores are drained
+/// while the thread stands: the burst pushed then, and a start's pass written then, are of the place before the seek
+/// and behind the device's reset of it. The pass's next burst is stopped before ITS check, so that check cannot drop
+/// the burst one render later: only the check behind the push, with the store at its cut, asks for the reset that
+/// drops it — without the check the pass goes on, without the store the burst stays, and the device's hand takes the
+/// old place either way; a start's pass written behind its check stays the same way. A burst pushed between a seek's
+/// two stores still reads the old generation, and the second store alone drops it. Remove any one of the lines and a
+/// scene is red; t4813 stays green. The source's samples are their own positions (`AudioPattern::Ramp`), as in t4813;
+/// after the first ring the device takes by hand only, counted.
+#[test]
+fn t4814_the_seek_is_seen_behind_a_push_behind_a_commit_and_between_the_seekers_two_stores() {
+    use kt_engine::player::{
+        RenderHold, a_seek_stands_for_tests as a_seek_stands, hold_a_seek_for_tests as hold_a_seek,
+        hold_render_thread_for_tests as hold, render_thread_stands_for_tests as stands,
+    };
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    // the gates never outlive this test, on a panic too
+    struct LetGo;
+    impl Drop for LetGo {
+        fn drop(&mut self) {
+            for at in [RenderHold::Push, RenderHold::Pushing, RenderHold::Commit, RenderHold::Committing] {
+                hold(at, false);
+            }
+            hold_a_seek(false);
+        }
+    }
+    let _let_go = LetGo;
+    const RAMP: f32 = 1e6;
+    let end = 6 * SEC;
+    let mut p = project(None);
+    if let Some(c) = p.clips.edit_where(|c| c.id == ClipId(1)) {
+        c.fx.clear();
+    }
+    let ramp = || Box::new(SyntheticSource::new(Tick(90_000 * 600), AudioPattern::Ramp)) as Box<dyn kt_media::MediaSource>;
+    let (player, ring) = Player::new(p, vec![(MediaId(1), ramp())]);
+    let (listen, stop) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicBool::new(false)));
+    let (dev, log) = device_with_log(&player, ring, listen.clone(), stop.clone(), Some(end));
+    player.play();
+    wait("the start's ring was heard", || log.heard.load(Ordering::Acquire) >= RING_SAMPLES / CH + 2 * QUANTUM);
+    let mut marks: Vec<(usize, i64)> = Vec::new();
+    // 1. behind the check of a running pass's burst: the seek lands after it, and both its stores are drained while
+    //    the thread stands — the ring is empty, and the burst is pushed behind that drain. The pass's next burst is
+    //    stopped before its own check (the gate of a push): without the check behind the push the pass goes on, and
+    //    the device, taking one quantum by hand, hears the old place after the seek; with the check and without the
+    //    store at the cut the pass ends and the same hand takes the same burst; with both the cut asks for the reset
+    //    at once, and the quantum is the new place's first.
+    stand_behind_the_check(&listen, &log, RenderHold::Pushing);
+    let (from, resets) = seek_while_it_stands(&log, &player, 4 * SEC);
+    let passes = player.loop_stats.render_passes.load(Ordering::Acquire);
+    hold(RenderHold::Push, true);
+    hold(RenderHold::Pushing, false);
+    wait("the cut's reset came, or the pass ended, or the thread stands before its next push", || {
+        log.resets.load(Ordering::Acquire) > resets
+            || player.loop_stats.render_passes.load(Ordering::Acquire) > passes
+            || stands(RenderHold::Push)
+    });
+    let heard = log.heard.load(Ordering::Acquire);
+    log.by_hand.store(1, Ordering::Release);
+    wait("the device took one quantum", || log.heard.load(Ordering::Acquire) >= heard + QUANTUM);
+    hold(RenderHold::Push, false);
+    hear_a_ring(&log, &mut marks, from, 4 * SEC);
+    // 2. behind the check of a start's pass: a first seek's start's pass is rendered and stands; a second seek lands,
+    //    and the pass is written behind the device's reset of it
+    hold(RenderHold::Committing, true);
+    player.seek(Tick::from_audio_frames(2 * SEC));
+    wait("the render thread stands with a start's pass behind its check", || stands(RenderHold::Committing));
+    let (from, resets) = seek_while_it_stands(&log, &player, 4 * SEC);
+    hold(RenderHold::Committing, false);
+    after_the_release(&log, &player, resets);
+    hear_a_ring(&log, &mut marks, from, 4 * SEC);
+    // 3. between the seeker's two stores: the first is drained while the render thread stands, and the ring is empty
+    //    behind it; the pass's bursts are pushed behind that reset under the generation the pass still sees as its
+    //    own, until the ring is full and the pass ends — and only then does the seeker store the generation and its
+    //    second flush. The seek is this thread's; a thread of the test sets the stage while it stands.
+    stand_behind_the_check(&listen, &log, RenderHold::Push);
+    hold_a_seek(true);
+    let (seen, shared, passes) = (log.clone(), player.shared.clone(), player.loop_stats.clone());
+    let stage = std::thread::spawn(move || {
+        // the gates are let go on any end of this thread, a panic too
+        struct LetGoToo;
+        impl Drop for LetGoToo {
+            fn drop(&mut self) {
+                hold(RenderHold::Push, false);
+                hold_a_seek(false);
+            }
+        }
+        let _let_go_too = LetGoToo;
+        wait("the seek stands between its two stores", || a_seek_stands());
+        wait("the first store was drained", || !shared.flush.load(Ordering::Acquire));
+        let before = passes.render_passes.load(Ordering::Acquire);
+        let resets = seen.resets.load(Ordering::Acquire);
+        hold(RenderHold::Push, false);
+        wait("the pass that pushed behind the reset ended", || passes.render_passes.load(Ordering::Acquire) > before);
+        resets
+    });
+    player.seek(Tick::from_audio_frames(SEC));
+    let resets = stage.join().unwrap();
+    let from = log.from.load(Ordering::Acquire);
+    after_the_release(&log, &player, resets);
+    hear_a_ring(&log, &mut marks, from, SEC);
+    player.pause();
+    stop.store(true, Ordering::Release);
+    let heard = dev.join().unwrap();
+    // what followed each seek is its place, frame after frame
+    let at = |i: usize| (heard[i * CH] * RAMP).round() as i64;
+    let mut wrong = Vec::new();
+    for (k, &(from, target)) in marks.iter().enumerate() {
+        let to = marks.get(k + 1).map_or(heard.len() / CH, |m| m.0);
+        if let Some(i) = (from..to).find(|&i| at(i) != target + (i - from) as i64) {
+            wrong.push(format!("scene {}: frame {} of what followed the seek to frame {target} is from frame {}", k + 1, i - from, at(i)));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "a seek behind a check was not seen, or its reset not asked for: {} (a wrong frame five and more quanta after the seek is the stand's own race, found-defects 1264)",
+        wrong.join("; ")
+    );
+    assert_eq!(marks.len(), 3);
+}
+
+/// t4815 (found-defects 1260): the head of the audio render loop runs between the bursts of a slow pass. A running pass
+/// ended only when the ring had no room for a burst, and with a device that keeps up it never ended (before the fix of
+/// 857: on 15 of 16 instrumented runs of t4813 the pass did not end — 42 000 frames and more in one pass). What only a
+/// pass's head does waited for that end: the fold of the frames the device handed out (the playhead's step), the meter's
+/// publish behind it, a change of the sign and a loop region set while it plays. A running pass ends by its time too now
+/// (`PASS_SPAN`, the sleep's own length) and is not followed by the sleep. The test's hold makes a burst slow on any
+/// machine (30 ms); the device keeps up — it has no clock — so before the cure the pass did not end at all.
+#[test]
+fn t4815_a_slow_pass_hands_its_head_over_between_its_bursts() {
+    use kt_engine::player::{
+        hold_pass_bursts_for_tests as slow_bursts, hold_render_thread_for_tests as hold,
+        render_thread_stands_for_tests as stands,
+    };
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    // the hold and the gates never outlive this test, on a panic too
+    struct LetGo;
+    impl Drop for LetGo {
+        fn drop(&mut self) {
+            slow_bursts(0);
+            for at in [RenderHold::Push, RenderHold::Pushing, RenderHold::Commit, RenderHold::Committing] {
+                hold(at, false);
+            }
+        }
+    }
+    let _let_go = LetGo;
+    const RAMP: f32 = 1e6;
+    // a long event: a play must not reach the project's end
+    let end = 60 * SEC;
+    let mut p = project(None);
+    if let Some(c) = p.clips.edit_where(|c| c.id == ClipId(1)) {
+        c.fx.clear();
+        c.duration = Tick::from_audio_frames(end);
+    }
+    let ramp = || Box::new(SyntheticSource::new(Tick(90_000 * 600), AudioPattern::Ramp)) as Box<dyn kt_media::MediaSource>;
+    let (player, ring) = Player::new(p, vec![(MediaId(1), ramp())]);
+    // no decode gate: the source is synthetic, and a reverse play reads a place the gate reads forward
+    let (listen, stop) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicBool::new(false)));
+    let (dev, log) = device_with_log(&player, ring, listen, stop.clone(), None);
+    player.pause();
+    player.seek(Tick::from_audio_frames(10 * SEC));
+    wait("the seek reached the device", || !player.shared.flush.load(Ordering::Acquire));
+    slow_bursts(30);
+    player.play();
+    wait("the start's ring was heard", || log.heard.load(Ordering::Acquire) >= RING_SAMPLES / CH + 4 * QUANTUM);
+    // 1. a slow play: between its bursts the head folds what the device heard, and the meter publishes
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    let (passes, seq, head) = (
+        player.loop_stats.render_passes.load(Ordering::Acquire),
+        player.live.read().seq,
+        player.transport.playhead_frames(),
+    );
+    std::thread::sleep(std::time::Duration::from_millis(900));
+    let passes = player.loop_stats.render_passes.load(Ordering::Acquire) - passes;
+    let seq = player.live.read().seq - seq;
+    let head = player.transport.playhead_frames() - head;
+    assert!(passes >= 8, "a slow pass never handed its head over: {passes} passes in 900 ms");
+    assert!(head >= 2 * QUANTUM as i64, "the playhead stepped by {head} frames in 900 ms of a slow play");
+    assert!(seq >= 2, "the meter published {seq} times in 900 ms of a slow play");
+    // 2. reverse pressed inside the pass, behind the check of its push: that burst of the old direction goes out, the
+    //    pass ends behind it, and the head follows the press
+    hold(RenderHold::Pushing, true);
+    wait("the render thread stands behind a push's check", || stands(RenderHold::Pushing));
+    let resets = log.resets.load(Ordering::Acquire);
+    player.set_playback_rate(-1.0);
+    hold(RenderHold::Pushing, false);
+    let pressed = std::time::Instant::now();
+    wait("the reverse pressed inside a slow pass was followed: the ring of the old direction was dropped", || {
+        log.resets.load(Ordering::Acquire) > resets
+    });
+    let followed = pressed.elapsed();
+    wait("the reverse was heard", || log.heard.load(Ordering::Acquire) >= log.from.load(Ordering::Acquire) + 8 * QUANTUM);
+    let reverse_from = log.from.load(Ordering::Acquire);
+    assert!(followed < std::time::Duration::from_millis(500), "the reverse pressed inside a slow pass was followed after {followed:?}");
+    // 3. forward again; a loop region set inside the pass the same way is read by the head: the play wraps in it
+    let resets = log.resets.load(Ordering::Acquire);
+    player.set_playback_rate(1.0);
+    wait("the ring of the reverse was dropped", || log.resets.load(Ordering::Acquire) > resets);
+    let wraps = player.transport.wraps();
+    hold(RenderHold::Pushing, true);
+    wait("the render thread stands behind a push's check again", || stands(RenderHold::Pushing));
+    let at = player.transport.playhead_frames();
+    player.set_loop_region(Some(kt_time::TickRange {
+        start: Tick::from_audio_frames(at - 4 * QUANTUM as i64),
+        end: Tick::from_audio_frames(at + SEC / 2),
+    }));
+    hold(RenderHold::Pushing, false);
+    let set = std::time::Instant::now();
+    wait("a loop region set inside a slow pass was followed: the play wrapped in it", || player.transport.wraps() > wraps);
+    let followed = set.elapsed();
+    player.pause();
+    stop.store(true, Ordering::Release);
+    let heard = dev.join().unwrap();
+    assert!(followed < std::time::Duration::from_secs(5), "a loop set inside a slow play wrapped after {followed:?}");
+    // what followed the reverse is the place before it, frame after frame
+    let at = |i: usize| (heard[i * CH] * RAMP).round() as i64;
+    let wrong = (0..4 * QUANTUM).find(|&k| at(reverse_from + k) != at(reverse_from) - k as i64);
+    assert_eq!(wrong, None, "after the reverse inside a slow pass: frame {wrong:?} of what followed is not the place before it");
 }
