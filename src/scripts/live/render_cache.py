@@ -81,7 +81,7 @@ def main(out):
         app.hover_probe("pcache.state", "the switch's state while it writes")
         named = app.until(lambda: "264" in app.geom().get("status", ""), timeout=10)
         said = app.geom().get("status", "")
-        app.expect(named, f"the hover of the switch did not name the encoder in 10 s — the status line says: {said!r}")
+        app.expect(named, f"the hover of the switch names the encoder within 10 s — the status line says: {said!r}")
         app.step("switch-state", "beside the quality the switch reads what the disk keeps (“writing — processor encoder” while a segment is open); its hover names the folder and the encoder")
         # most of the loop's moments: the display keeps what it shows, a slow lap skips some, the next laps keep them
         want = fps * 3 // 4

@@ -25,7 +25,7 @@ At about 22:15, to my report of 22:13 (his push seen; the CI read by me; four th
 3. принять
 4. лечить
 
-At about 22:50, to my report of 22:38 (the CI of master `5a79c188`: `windows-test` red at its tests, exit 100 - which tests, unknown until his
-`nextest-windows-log`) - verbatim, with the job's log by a signed link (taken before the link's end, 22:56).
+At 22:56, to my report of 22:38 (the CI of master `5a79c188`: `windows-test` red at its tests, exit 100 - which tests, unknown until his
+`nextest-windows-log`) - verbatim, with the job's log by a signed link (taken at 22:56:17, before the link's end).
 
 там тесты опять поддохшие
