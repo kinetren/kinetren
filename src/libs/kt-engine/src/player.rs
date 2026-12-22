@@ -3844,13 +3844,24 @@ fn audio_render_loop(ctx: RenderCtx) {
             let mut pass_bursts = 0;
             // the play's pressure (background-during-play D1): the ring below a third of its room once the sound runs,
             // read here where the pass sees it; never in the callback (invariant 6)
-            let sounding = transport.is_playing() && !hold && shared.first_sound_us.load(Ordering::Acquire) != 0;
+            let mut sounding = transport.is_playing() && !hold && shared.first_sound_us.load(Ordering::Acquire) != 0;
             let cap = producer.buffer().capacity();
+            // A sign is raised of a play that runs, and of no other: a pause may come between the read of the play and the
+            // raise, so the play is read again BEHIND a raise, and a sign that landed behind a pause's release is taken
+            // back at once (found-defects 1263)
+            let press = |kind: usize| {
+                shared.pressure.raise(kind);
+                if !transport.is_playing() {
+                    shared.pressure.release();
+                }
+            };
             if sounding && cap.saturating_sub(room) < cap / 3 {
-                shared.pressure.raise(press_sign::RING);
+                press(press_sign::RING);
             }
             shared.pressure.relax();
-            // a start empties SLOW's window: the bursts before it belong to another play
+            // a start empties SLOW's window: the bursts before it belong to another play. A pause that keeps the ring does
+            // not empty it: the three bursts before the pause count on the resume, and SLOW can come three bursts early —
+            // harmless by reading (the play is slow if they were, and `relax` follows)
             if whole_pass {
                 slow_n = 0;
             }
@@ -3944,6 +3955,10 @@ fn audio_render_loop(ctx: RenderCtx) {
                 }
                 // an audio pass taking more than 75 % of the time its bursts cover, judged at each burst over the last
                 // SLOW_FROM_BURSTS of them (the start's whole pass aside: it fills the ring before the first sound)
+                // ONE READ OF THE PLAY AT A BURST (found-defects 1263): the pass's head read it once, and a burst that
+                // stood through a pause raised the pressure behind the pause's release — the vote stood a hold after the
+                // pause, the background held at rest
+                sounding &= transport.is_playing();
                 if sounding && !whole_pass {
                     slow_ns[slow_at] = burst_began.elapsed().as_nanos() as u64;
                     slow_at = (slow_at + 1) % SLOW_FROM_BURSTS;
@@ -3952,11 +3967,11 @@ fn audio_render_loop(ctx: RenderCtx) {
                     // judged from the fourth burst (~85 ms covered): one slow burst for its own reason (a reverb's first
                     // block after a seek, a chain rebuilt) is no play short of time (the review's S1 on 63926330)
                     if slow_n == SLOW_FROM_BURSTS && slow_ns.iter().sum::<u64>() as f64 > 0.75 * covered * 1e9 {
-                        shared.pressure.raise(press_sign::SLOW);
+                        press(press_sign::SLOW);
                     }
                     // and the ring, at each burst too: a pass that never ends drains it without another pass's start
                     if cap.saturating_sub(producer.slots()) < cap / 3 {
-                        shared.pressure.raise(press_sign::RING);
+                        press(press_sign::RING);
                     }
                 }
                 if !whole_pass {

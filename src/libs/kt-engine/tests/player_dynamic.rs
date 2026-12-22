@@ -834,9 +834,10 @@ fn t3671_a_device_still_opening_is_no_freeze() {
 
 /// t4534 (background-during-play D1): the player raises the play's pressure on each of its signs — the output ring
 /// starved, an audio pass slower than 75 % of the time it covers (the display's skipped frame is the app's, t3756) — and
-/// on none of them in a play that keeps up; the pressure holds `PRESS_HOLD` after its last sign and drops at a pause.
-/// A render slower than its device never ends its pass (the device frees room as fast as it is filled): both signs are
-/// read at each burst, not only at a pass's start or end.
+/// on none of them in a play that keeps up; the pressure holds `PRESS_HOLD` after its last sign and drops at a pause,
+/// and a pass in flight at the pause does not raise it again (found-defects 1263). A render slower than its device never
+/// ends its pass (the device frees room as fast as it is filled): both signs are read at each burst, not only at a
+/// pass's start or end.
 #[test]
 fn t4534_the_play_raises_its_pressure_on_its_signs_and_only_then() {
     use kt_engine::player::press_sign;
@@ -898,14 +899,27 @@ fn t4534_the_play_raises_its_pressure_on_its_signs_and_only_then() {
     until("a slow pass raised the pressure", &|| p.signs(press_sign::SLOW) > 0);
     kt_engine::player::hold_pass_bursts_for_tests(0);
     assert!(p.is_up() && player.holds_background(), "the pressure did not go up");
-    assert!(kt_time::sched::class_paused(kt_time::sched::Class::Background), "the pressure did not hold the background");
+    // the class's pause is read BEHIND the sign, not the instant the sign is counted: `raise` counts its sign first and
+    // sets the vote after it (found-defects 1263 — the stand's second red read it in between)
+    until(
+        "the pressure did not hold the background: the class stands unpaused behind its sign (found-defects 1263)",
+        &|| kt_time::sched::class_paused(kt_time::sched::Class::Background),
+    );
     // a render slower than the device drains the ring: the ring's sign too
     kt_engine::player::hold_pass_bursts_for_tests(30);
     until("a starved ring raised the pressure", &|| p.signs(press_sign::RING) > 0);
-    kt_engine::player::hold_pass_bursts_for_tests(0);
-    // a pause drops it at once
+    // A PAUSE BEHIND A PASS IN FLIGHT (found-defects 1263). With the bursts held a pass is one burst: its head reads the
+    // play, its burst stands in the hold, its checks come behind it. The pause is made behind a pass's end — the next
+    // pass's head has read the play by then, and its burst is in the hold — and the pass in flight is waited for: its
+    // checks are made behind the pause and must not raise the pressure the pause released
+    let passes = || player.loop_stats.render_passes.load(Ordering::Acquire);
+    let ended = passes();
+    until("no pass ended behind the ring's sign", &|| passes() > ended);
     player.pause();
-    assert!(!p.is_up(), "the pause left the pressure up");
+    let at_pause = passes();
+    until("the pass in flight at the pause never ended", &|| passes() > at_pause);
+    kt_engine::player::hold_pass_bursts_for_tests(0);
+    assert!(!p.is_up(), "the pause left the pressure up: a pass in flight at it raised it again (found-defects 1263)");
     stop.store(true, Ordering::Release);
     feeder.join().unwrap();
     // the hold: a sign keeps it up for PRESS_HOLD, then a relax takes it down

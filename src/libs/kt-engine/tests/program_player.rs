@@ -617,7 +617,11 @@ fn t4814_the_seek_is_seen_behind_a_push_behind_a_commit_and_between_the_seekers_
             wrong.push(format!("scene {}: frame {} of what followed the seek to frame {target} is from frame {}", k + 1, i - from, at(i)));
         }
     }
-    assert!(wrong.is_empty(), "a seek behind a check was not seen, or its reset not asked for: {}", wrong.join("; "));
+    assert!(
+        wrong.is_empty(),
+        "a seek behind a check was not seen, or its reset not asked for: {} (a wrong frame five and more quanta after the seek is the stand's own race, found-defects 1264)",
+        wrong.join("; ")
+    );
     assert_eq!(marks.len(), 3);
 }
 
