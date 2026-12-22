@@ -389,6 +389,21 @@ fn t4501_a_clean_play_is_a_measurement() {
 /// place before the seek is heard after it: the burst is not pushed, the pass is not committed, the consumer's reset is
 /// asked for once more, and the new place is fed from its first frame. The source's samples are their own positions
 /// (`AudioPattern::Ramp`), so what was heard says where it is from.
+///
+/// **The stand has no clock (found-defects 1352).** The device takes a quantum as soon as the ring holds one, for as long
+/// as the test thread takes to wake and pause: how many frames follow a mark is no count of the scene's but whatever the
+/// machine's slowness left — on the CI's Windows runner 96 000 followed the last seek, the scene's last two seconds,
+/// before the pause took, and the silence past the scene's end read as frame 0 (the red of run 51145633501). What a mark
+/// proves is the ring's depth after it: a seek lands inside a pass, and the old place can be heard only from what the ring
+/// held — a ring and two quanta, `RING + 2 * QUANTUM` frames, which `seek_inside` waits for. So no frame past the
+/// SCENE'S END is judged: the check runs from each mark to the next, the last one to the scene's end, and up to there
+/// every frame heard is the new place's, frame after frame — on a slow machine more of the proof, never less; past it
+/// stands silence, which says nothing of a seek. The device stays listening, not as t4814's (`hear_a_ring`): this scene's
+/// is the consumer that keeps up with the render thread, the condition of the half of 857 where a running pass never
+/// ended and the new place never came; a device that stops taking fills the ring, and a full ring ends a pass by itself.
+/// Caught by a stand of 2026-12-23, the whole crate in the neighbouring threads: on two CPUs the unfixed test was red in
+/// 3 of 400 launches of the load's first minute (0 of 2 209 after it); on one CPU, red and green by turns — the numbers
+/// are in found-defects 1352.
 #[test]
 fn t4813_a_seek_inside_a_pass_leaves_nothing_of_the_old_place_in_the_ring() {
     use kt_engine::player::{hold_render_thread_for_tests as hold, render_thread_stands_for_tests as stands};
@@ -442,11 +457,12 @@ fn t4813_a_seek_inside_a_pass_leaves_nothing_of_the_old_place_in_the_ring() {
     player.pause();
     stop.store(true, Ordering::Release);
     let heard = dev.join().unwrap();
-    // what followed each seek is its place, frame after frame
+    // what followed each seek is its place, frame after frame — to the next seek, the last one to the scene's end: past it
+    // the device hears silence, which is no evidence of a seek (found-defects 1352)
     let at = |i: usize| (heard[i * CH] * RAMP).round() as i64;
     let mut wrong = Vec::new();
     for (k, &(from, target)) in marks.iter().enumerate() {
-        let to = marks.get(k + 1).map_or(heard.len() / CH, |m| m.0);
+        let to = marks.get(k + 1).map_or(heard.len() / CH, |m| m.0).min(from + (end - target) as usize);
         if let Some(i) = (from..to).find(|&i| at(i) != target + (i - from) as i64) {
             wrong.push(format!("after the seek to frame {target}: frame {} of what followed is from frame {}", i - from, at(i)));
         }
@@ -494,6 +510,7 @@ fn after_the_release(log: &DeviceLog, player: &Player, resets: u64) {
 /// its seek. Not by listening: the stand has no clock, so a listening device takes as fast as the render thread
 /// renders for as long as the test thread takes to wake, and under a load the play ran into the project's end inside
 /// a scene's range (2026-12-22: 4 of 400 launches, "frame 96000 … is from frame 0" — the silence past the end).
+/// t4813 keeps its listening device and judges no frame past the scene's end instead (found-defects 1352).
 fn hear_a_ring(log: &DeviceLog, marks: &mut Vec<(usize, i64)>, from: usize, target: i64) {
     let heard = log.heard.load(Ordering::Acquire);
     log.by_hand.store(RING_SAMPLES / (QUANTUM * CH) + 2, Ordering::Release);
