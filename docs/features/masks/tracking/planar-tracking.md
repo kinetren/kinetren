@@ -1,20 +1,20 @@
 ---
 id: F-MSK-005
 title: Tracking: point, planar and "AI object tracking"
-status: candidate
+status: in-progress
 priority: B
 cost: XL
 category: masks/tracking
 editors: [after-effects-26, premiere-26, resolve-21, resolve-20, fcp-12, vegas-pro-2026]
-we_have: no
-crates: [kt-model, kt-otio, kt-media, kt-engine, kt-app]
+we_have: partial
+crates: [kt-model, kt-otio, kt-media, kt-engine, kt-app, kt-fx, kt-cli]
 invariants: [4, 5, 8, 11, 12]
 ui_rules: [2, 6, 12, 13, 16, 19, 20]
-round: null
-point: null
+round: mosh-sharp
+point: change point-tracker
 tests: []
 depends_on: [F-MSK-001]
-checked: 2026-11-20
+checked: 2026-12-22
 ---
 
 # F-MSK-005 — Tracking: point, planar and "AI object tracking"
@@ -204,6 +204,23 @@ queries from this environment with HTTP 403, and reddit is unavailable —
 details in "Sources". A paraphrase instead of a quote is not put into the base.
 
 ## How it fits Kinotrain
+
+### Since 2026-12-22 — revision 4 of the change, on top of the wand
+
+- The owner: «в.3. перепредложить» (kkt-26.12.20 M10) — the design is rewritten on what is built, not closed;
+  A20 ("первые два, по умолчанию - самые удобные и точные. позже сеть - нейросеть") stands.
+- **The matcher is built** — by the magic wand (`wand-follow` S1, 2026-12-08): the luma pyramid and the ZNCC
+  step in `src/libs/kt-fx/src/track.rs` (t4620, t4620b); its head names the point tracker as its second caller.
+  The follow pass and its store are built too (`src/libs/kt-engine/src/wand_follow.rs`, `wand_paths.rs`).
+  The change is not built again: a tracker's run rides the pass's reader and writes project content.
+- **The Geometry node is a link owner** — `geometry-curves` (archived 2026-12-21): `<event>/geometry/<parameter>`;
+  the row 838 the design waited for is fixed. `Mask.follow` of the old design is renamed `Mask.attached` — the name
+  `Seed.follow` is the wand's own.
+- So "there is no tracking" below is no longer true as written: a following wand seed is a track of a region kept as
+  a cache; what this change adds is the point and the plane as data a person corrects, saves and applies.
+- The design: `openspec/changes/point-tracker/design.md`, revision 4 (mosh-sharp, 2026-12-22). The apply waits for
+  `wand-follow`'s s5 and a review.
+- CAPABILITY: openspec/specs/automation/ (a `tracking` capability is this change's)
 
 ### Since 2026-11-20
 

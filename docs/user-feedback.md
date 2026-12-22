@@ -3352,3 +3352,11 @@ With the report of stage 29 in his hands (master `ddbc7f7f`, the release `kt26.1
 - **What is ours is cleaned before he asks twice.** The agents' temp folders (a review's exports of the tree, runs of tests, probes) are the orchestrator's to delete: nothing younger than the work in flight, the small files a review cites stay, logs are kept in the notes first (`/tmp/kt-handover/tmp-clean.py`: a dry run first, `go` deletes).
 - **Caches shared with his other projects go by his word, given to a number.** Docker's store holds his `valler`, `lrk-test-*`, `ikadesk-*` beside our `kinetren-build:*`: "в.1. удалить" was for the UNUSED build cache (26 GB) and "в.2. удалить" for the Python caches (uv and pip, 9.6 GB); no image, volume or container was touched. My reading (the orchestrator's): the same two places may be pruned again without a new question; an image, a volume or a container of his never is.
 - **What needs sudo is his hands.** "в.3. подчистил": snap's old revisions and the journal - the report gives him the commands, nothing more.
+
+## 2026-12-22, about 16:52 — «я уже могу пушить мастер? и почему опять работа встала?»
+
+"я уже могу пушить мастер?\nи почему опять работа встала? чаты опять ничего не делают." (kkt-26.12.22 M3, verbatim there), after twelve hours without my word. What it teaches:
+
+- **He measures the orchestra by master.** "Можно пушить?" is the question of every stage: the answer says where the stage's fixes stand - in orch or in master - and the hour of his push; nothing else counts as done.
+- **Work that stands is the orchestrator's doing.** The chats had delivered by 04:55; my turn had ended at 03:08 with a question to him and nothing armed to wake me. "Чаты опять ничего не делают" names what he sees; the cause was that nobody read them. A question to him is shown in the report and stops nothing that does not depend on the answer; a turn of mine ends only with a waiter; every chat wakes me with its report (the rule sent at 16:58; `docs/orchestrator.md` › In ZCode).
+- **My reading (the orchestrator's):** a stage whose fixes are ready closes when they are ready - stage 30 early, the same day, as a bugfix stage - rather than waiting for its features. He did not say "close early" in words; he asked whether master could be pushed, and I took that as the order to make it possible the same day.
