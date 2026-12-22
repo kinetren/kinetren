@@ -81,6 +81,14 @@ The time model of the whole engine. Zero dependencies (except serde).
   `Actor::rest` gives the thread its name). Its FFI half is Windows alone, the text is portable; a prototype of its
   FFI block is taken from mingw's `winnt.h` of the build container, never from memory (`RtlVirtualUnwind` has eight
   parameters).
+- **`apartment` is the COM apartment of a thread of ours that calls cpal** (found-defects 1216, t4679; Windows
+  alone — on the other systems not a line of it compiles): `apartment::join()` on kt-app's `audio-output` thread,
+  before its first call to cpal, joins the multithreaded apartment and is paired with no `CoUninitialize`. cpal
+  0.16.0 asks a single-threaded apartment at its first call on a thread and tears it down at the thread's end,
+  while its device enumerator — a static of the process — stays; after our join cpal gets `RPC_E_CHANGED_MODE`,
+  an error it keeps, so nothing is torn down there, and each output thread has an apartment when it asks the
+  static. The FFI is by hand (`ole32`), no dependency. The proof of the death's end is the CI's alone: under
+  wine the same sequence is green with and without the join.
 - Negative ticks are valid (floor semantics via `div_euclid`) — indexing down to zero relies on them.
 - **Subtlety**: the 48 kHz frames ↔ ticks are mutually exact only for frames that are multiples of 8 (ticks that are multiples of 15): `from_audio_frames(f).to_audio_frames() == f` ⇔ `f % 8 == 0`. Clip boundaries live in ticks; the engine floors them into frames once (kt-engine::AudioRenderer). In tests that set clip boundaries in frames, use multiples of 8 — otherwise the seam would drift by 1 sample (see tests/audio_engine.rs).
 

@@ -398,6 +398,23 @@ pub fn start(ring: rtrb::Consumer<f32>, player: &kt_engine::Player) -> AudioOutp
     start_with(CpalDevice, ring, player.shared.clone(), player.transport.clone(), player.wake(), CLOSE_AFTER_REST)
 }
 
+/// Said once by the output thread at its start, before its first call to cpal: the thread joins COM's multithreaded
+/// apartment and never leaves it (found-defects 1216; `kt_time::apartment`). One record in the trace with the answer;
+/// an answer out of the three good ones is reported — and the device opens as it would have. The wall-clock device
+/// never calls cpal: there the apartment stands unused.
+#[cfg(windows)]
+fn apartment_joined(ctl: &OutputCtl) {
+    use kt_time::apartment::Joined;
+    let joined = kt_time::apartment::join();
+    kt_time::trace::ev(kt_time::trace::Ev::Play)
+        .b(joined.code() as u32 as u64)
+        .aux(kt_time::trace::play::DEVICE_APARTMENT)
+        .emit();
+    if let Joined::Other(hr) = joined {
+        ctl.report(format!("COM apartment: CoInitializeEx answered 0x{:08x}", hr as u32));
+    }
+}
+
 /// [`start`] on any device, with the rest it waits before pausing the stream.
 pub fn start_with<D: Device>(
     device: D,
@@ -416,7 +433,12 @@ pub fn start_with<D: Device>(
         *ctl.thread.lock().unwrap() = Some(me.hand());
         std::thread::Builder::new()
             .name("audio-output".into())
-            .spawn(move || output_loop(device, Feed { ring }, shared, transport, wake, ctl, close_after, me))
+            .spawn(move || {
+                // before cpal's first call on this thread (found-defects 1216)
+                #[cfg(windows)]
+                apartment_joined(&ctl);
+                output_loop(device, Feed { ring }, shared, transport, wake, ctl, close_after, me)
+            })
             .expect("the audio output thread starts")
     };
     AudioOutput { ctl, wake, thread: Some(thread) }

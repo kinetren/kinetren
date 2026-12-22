@@ -1832,6 +1832,7 @@ fn play_name(aux: u32) -> &'static str {
         p::DEVICE_RESUME => "device_resume",
         p::STAGE_PREROLL => "stage_preroll",
         p::PRESSED => "pressed",
+        p::DEVICE_APARTMENT => "device_apartment",
         _ => "?",
     }
 }
