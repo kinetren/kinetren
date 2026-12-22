@@ -1471,6 +1471,9 @@ fn t3238_the_live_rig_waits_for_the_window() {
 /// dead with its code; a supervisor whose child ended is dead (the crash window is not the
 /// program's); a live one with no askable X server is "still starting". The stand and `kt_live`
 /// ask `_why.dead` in every wait for the window and print the start line (display, pid, log).
+/// Found-defects 1212: a child in its death reads dead at every ask — the wait asks again the
+/// moment it ends, as a stand does when it reports, and the letters of `/proc` a process dies
+/// through are named here; a failed ask kills its supervisor, or the test waits its 30 s out.
 #[test]
 fn t3239_a_window_wait_names_why_and_ends_on_a_dead_program() {
     let dir = repo().join("src/scripts/live");
@@ -1501,20 +1504,28 @@ seen = []
 assert _why.dead(p, seen), "an ended program is not dead"
 s = _why.state(":9999", p, log, seen)
 assert "ended (code 3)" in s and "first line of the program" in s, s
+# the letters /proc/<pid>/stat reads a dead process in (found-defects 1212): named here, so the cure cannot be undone unnoticed
+assert all(_why._dead(c) for c in "ZXx") and not any(_why._dead(c) for c in "RSDtTIPW"), "a dead letter read alive, or a live one read dead"
 sup = subprocess.Popen(["sh", "-c", "sleep 30 & wait; exec sleep 30"])
-deadline = time.time() + 600
-seen = []
-while not seen and time.time() < deadline:
-    _why.dead(sup, seen); time.sleep(0.05)
-assert seen, "the child was never seen"
-s = _why.state(":9999", sup, log, seen)
-assert "still starting" in s, s
-subprocess.run(["kill", str(seen[0])])
-while not _why.dead(sup, seen) and time.time() < deadline:
-    time.sleep(0.05)
-assert _why.dead(sup, seen), "a supervisor whose child ended is not dead"
-assert "editor process ended" in _why.state(":9999", sup, log, seen)
-sup.kill(); sup.wait()
+try:
+    deadline = time.time() + 600
+    seen = []
+    while not seen and time.time() < deadline:
+        _why.dead(sup, seen); time.sleep(0.05)
+    assert seen, "the child was never seen"
+    s = _why.state(":9999", sup, log, seen)
+    assert "still starting" in s, s
+    subprocess.run(["kill", str(seen[0])])
+    # the wait asks, and asks once more the moment it ends - as a stand does when it reports; a child in its death
+    # must read dead at every ask (found-defects 1212: the second ask met `X` and the test failed)
+    while not _why.dead(sup, seen) and time.time() < deadline:
+        time.sleep(0.05)
+    assert _why.dead(sup, seen), "a supervisor whose child ended is not dead"
+    assert "editor process ended" in _why.state(":9999", sup, log, seen)
+finally:
+    # a failed ask must not leave the supervisor behind: after its exec it is `sleep 30`, and it holds this
+    # process's pipes, which the test waits on for its whole life (30 s a red, and a stand-in left on the machine)
+    sup.kill(); sup.wait()
 print("ok")
 "#;
     let log = std::env::temp_dir().join(format!("t3239-{}.log", std::process::id()));
