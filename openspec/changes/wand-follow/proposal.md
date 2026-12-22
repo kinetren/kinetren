@@ -31,6 +31,11 @@ The note: F-MSK-010.
   tolerance and the colour space. It is computed by a background pass in time order, and keyed and bounded by the
   persistent cache's rules. The project file gains only a seed's `follow: false`, for the person who wants a still
   seed.
+- **The wand's state is shown where the person looks, for as long as it stands** (the owner's C33 of kkt-26.12.20; D10,
+  revision 3): what to do about a loss, why a wand is not followed and where a span stopped stand ON THE PICTURE — a line at
+  the picture's lower corner — and the mask's row names the state; a frame that waits for a path says so where Loading is
+  written; the bell says a wand that stopped or cannot follow once, with a button that goes there. A span the source cuts
+  short is shown from the cut, the seed holding its last position (found-defects 1265).
 - **What is not followed yet is said.** The span shows cold on the coverage bars. The pass shows its progress in the
   mask row and the status line; it runs while playing, at background priority (D4). A seed lost at a frame (the confidence falls) holds
   its last good place, and its row names the time in the error style.
@@ -40,7 +45,8 @@ The note: F-MSK-010.
 
 ### Modified Capabilities
 
-- `video-fx`: a wand seed's position over time.
+- `video-fx`: a wand seed's position over time, and what the person sees of its state.
+- `ui-timeline`: the preview's corner line — where a state that stands on the frame on screen is said (D10).
 
 ## Impact
 
@@ -50,4 +56,4 @@ The note: F-MSK-010.
   a disk tier in the persistent cache); the order asks a path span as it asks frames (invariant 4).
 - kt-model: `Seed.follow` (default true, written only when false; format by content).
 - kt-app: the seed's path ±1 s on the paused preview, the row's progress and lost mark, "Follow the picture" in the
-  row.
+  row; the picture's corner line, Loading's word for a waiting frame and the bell's notice with a button (D10).
