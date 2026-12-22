@@ -96,6 +96,7 @@ that was opened live (`(src N)`) or carries `[NOT VERIFIED]`; the guard t980 che
 | Physics for letters, fisheye on rate change | ktprompts FX 2 and the two TODOs `[NOT VERIFIED]` | — | deferred (F-FX-005, F-SPD-002) |
 | Voice effects | CapCut: voice changer presets (robot, chipmunk, megaphone, telephone…) `[NOT VERIFIED]` | the nodes exist (`filter`, `eq`, `distortion`, `pitch_shift`, `chorus`), the presets do not; no ring modulator | wave W7 |
 | Transitions: trend set | CapCut 2026 trend pages: speed-ramp cuts, beat-synced cuts, glitch, cinematic fade and zoom, smooth wipes, slow motion with motion blur `[NOT VERIFIED]` | 33 kinds cover zoom, whip, glitch, flash, light leaks, film burn, volume kinds; missing: luma wipe with a user image, shape-mask reveals beyond circle/diamond/box, warp transitions (lens/ripple), motion-blurred slide/push | wave W5 |
+| Primary colour: lift / gamma / gain wheels | Resolve: the Primaries palettes — Lift, Gamma, Gain and Offset wheels, a balance puck and a level ring under each; Premiere: Lumetri Color Basic Correction wheels; FCP: Color Wheels `[NOT VERIFIED]` (the five editors' table is F-CLR-001's) | `color_grade` (brightness, contrast, saturation, hue — F-CLR-007, done), `duotone`, `posterize`; no wheels | wave W8 |
 | AI effects (portrait, sky replacement, style transfer) | CapCut desktop "AI Effects" tab (src 1) | — | rejected (determinism: invariant 11 requires byte-for-byte audio and a CPU reference for video; a model download per machine makes the frame a function of the model file) |
 
 **The owner's FX items (`ktprompts_v26.10`, sections FX and the link list), each with a verdict.**
@@ -251,6 +252,10 @@ The ranked list (the guard t979 checks that every id it names exists):
    F-AUT-008.
 7. **W6 — Temporal and relief**: echo/trails and "buffer + blend levels" over past pre-FX frames,
    Droste/homothety as a Warp mode, bump/relief lighting. Depends on F-FX-005, F-CMP-003.
+8. **W8 — Primary colour: lift / gamma / gain wheels** (appended 2026-12-22 by the owner's decision of
+   2026-12-21 that the cards of priority A open as changes; it does not wait for the waves above): Lift,
+   Gamma, Gain and Offset as one plugin whose kernel builds a 1D table in f64 and whose face is a puck
+   and a ring over passport rows — the plugin API's table slot. Depends on F-CLR-007, F-CLR-001.
 
 Not taken: AI effects (invariant 11). Deferred: masks (F-MSK-001), parallax and real 3D (the
 ktprompts CORE item), physics for letters (F-FX-005).
