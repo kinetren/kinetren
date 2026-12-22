@@ -493,9 +493,10 @@ composition that pass is slower than for a file — a composite and a readback a
   pass ends. **The builder-cost guard (tests 2062–2068) does not count the pass's renderer — by reading:** it measures the player's build,
   and the pass builds in `Compose::new` on its own thread, counted by `wand_builds` alone (D9.10); the guard's own count was not run against
   it. A reading apart, once: the first run's pass stood on the INTRO instance at the program's opening — 57 frames in 6005 ms, 105 ms a
-  frame; not understood, not measured again. **Not measured:** a card; a composition of many layers over 4K files. **Not explained:** the
-  pass counts 56–57 frames for an instance whose two spans hold 65 by a count of the code — nine fewer; the instance carries a time-stretch
-  effect in its chain (D9.3: the pass lays over the frames the effect shows), the likely reason, not verified.
+  frame; not understood, not measured again. **Not measured:** a card; a composition of many layers over 4K files. **Explained (2026-12-23, found-defects 1269):**
+  the pass counts 56–57 frames for an instance 63.6 frames long because the instance carries a time-stretch effect — the pass lays over the
+  warp's span, the frames the effect shows (D9.3): 56.00 frames by the code's window and 56 laid; without `slowed_reverb` the linear window is
+  65.00 frames and 65 are laid (the four variants' numbers: the row). The 15.6–19.4 ms a frame stand on that count and are right.
 - **What the person sees when the playhead outruns the pass** (D4's order: the spans the loop region shows go first,
   then the ones nearest the playhead): the outline stands still under Loading for the frames between the playhead and
   the laid span, then follows again; a loop's second lap is complete. The interface says it in the row — the
@@ -730,6 +731,10 @@ reel that stands under the playhead when the project opens (the first run found 
 one on the first video track. The scenario `idle_wands` waits for the counters as for any job, prints D9.4's line, holds that the frame under the
 playhead is SHOWN, and rests over the whole list. **The scenario was green twice over a black preview** before it held the picture: "Loading…"
 at rest, the row saying the wand laid — found-defects 1266, D9.11.
+
+**The instance's count, answered (2026-12-23, found-defects 1269).** D9.4's "56–57 against 65" was a count of the timeline's frames: the instance
+with the wand carries `slowed_reverb`, and the pass lays over the warp's span — the frames the effect shows (D9.3): 56.00 by the code's window, 56
+laid; without the effect 65.00 and 65. The four variants' numbers are in the row.
 
 ### D9.11 The reference of an instance's span is the moment its plan shows (2026-12-22, found-defects 1266)
 
