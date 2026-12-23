@@ -1618,6 +1618,7 @@ fn t4117_every_named_thread_is_an_actor_or_says_why_not() {
         ("map-watch", "waits on the system's notice of a mapping; asks no work of the program"),
         ("kt-update-check", "one fetch at the start; it ends"),
         ("exit-watch", "the close's bound"),
+        ("fault-watchdog", "the fault record's bound (found-defects 860): behind KT_FAULT_RECORD, it ends the process if the handler stands for 20 s; it takes no work"),
         ("close-", "the close's own writes"),
         ("offline-park", "the close's"),
         ("live-", "the live bench's"),
@@ -1731,6 +1732,7 @@ fn t4117_every_named_thread_is_an_actor_or_says_why_not() {
         ("pass-times", "unchanged: it times the display device's passes; a lowered one would time the wrong device"),
         ("compute-open", "unchanged: it opens the compute device, whose driver threads inherit its priority"),
         ("compute-warm", "unchanged: it opens and warms the compute device, whose driver threads inherit its priority"),
+        ("t4678", "a test's: kt-time's fault tests sit in the file's Windows half, ahead of its first test module at zero indentation"),
     ];
     let mut unclassed = Vec::new();
     for (name, text) in &actor_files {
@@ -1901,6 +1903,7 @@ fn t3686_the_cis_configuration_differs_from_the_stage_only_by_named_reasons() {
         ("WINEPREFIX", "the Windows tests' wine prefix inside the container"),
         ("WGPU_BACKEND", "the Windows job under wine: the backend wine's software device takes"),
         ("KT_FLATPAK_CCACHE", "the Flatpak job's compiler cache"),
+        ("KT_FAULT_RECORD", "1: the Windows job's tests record a native death in their own stderr before it goes on — WER kept nothing on the runner (found-defects 860); the stage sets it by hand when a death is hunted"),
     ];
     let named = |k: &str| NAMED.iter().any(|(n, _)| *n == k);
     let ci = std::fs::read_to_string(repo().join(".github/workflows/ci.yml")).unwrap();
