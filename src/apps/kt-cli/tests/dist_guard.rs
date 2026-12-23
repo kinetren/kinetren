@@ -1908,7 +1908,7 @@ fn t3686_the_cis_configuration_differs_from_the_stage_only_by_named_reasons() {
         ("WINEPREFIX", "the Windows tests' wine prefix inside the container"),
         ("WGPU_BACKEND", "the Windows job under wine: the backend wine's software device takes"),
         ("KT_FLATPAK_CCACHE", "the Flatpak job's compiler cache"),
-        ("KT_FAULT_RECORD", "1: the Windows job's tests record a native death in their own stderr before it goes on — WER kept nothing on the runner (found-defects 860); the stage sets it by hand when a death is hunted"),
+        ("KT_FAULT_RECORD", "1: the Windows job's tests record a native death in their own stderr before it goes on — WER kept nothing on the runner (found-defects 860); the finish stage sets it as the job does (found-defects 1363)"),
     ];
     let named = |k: &str| NAMED.iter().any(|(n, _)| *n == k);
     let ci = std::fs::read_to_string(repo().join(".github/workflows/ci.yml")).unwrap();
@@ -1946,6 +1946,13 @@ fn t3686_the_cis_configuration_differs_from_the_stage_only_by_named_reasons() {
         assert!(!k.starts_with("CARGO_PROFILE_"), "the CI or a container sets {k}: another profile than the stage's");
         assert!(named(k), "the CI or a container sets {k}, which differs from the stage for no named reason");
     }
+    // found-defects 1363: the stage «Windows tests under wine (the CI's windows job)» sets the job's catcher variable as
+    // the job does — the stage reproduces the job's environment, not its tests alone
+    let finish = std::fs::read_to_string(repo().join("src/scripts/finish.sh")).unwrap();
+    assert!(
+        finish.contains(r#"env "KT_FAULT_RECORD=${KT_FAULT_RECORD:-1}" "./scripts/$script""#),
+        "finish.sh's windows stage does not set KT_FAULT_RECORD=1 as the job does (found-defects 1363)"
+    );
 }
 
 // The steps of the picture job by name (t4645 takes them out and moves them by these).
