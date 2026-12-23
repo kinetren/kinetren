@@ -11,7 +11,7 @@ and the second renderer's builds beside the player's. The picture is the point o
 under the playhead is SHOWN, no "Loading…" over it — a frame whose path the plan cannot name is incomplete for good (found-defects 1266).
 Then the program is paused with the instance's mask row open and the pointer moving over a still place: no counter of the program's
 moves, no thread of ours wakes; the machine's signs (a late frame, the trace) sit under a budget that names itself — a window starved
-of CPU paints late without any counter of ours moving (row 1270, the reviewer's decision (а)).
+of CPU paints late without any counter of ours moving (row 1270, the reviewer's decision (a)).
 
 PATH (video-fx "Rest costs nothing"; on OUR fixture):
 
@@ -42,7 +42,7 @@ WANDS = ("wand_file_frames", "wand_reel_frames", "wand_builds")
 # the thread existed) — a pass that looks again on a clock stands here, whatever the counters say
 OURS = NO_WAKE_THREADS + ("wand-follow",)
 
-# The rest's window judges two things apart (the reviewer's word on row 1270, decision (а), `docs/reviews/wand-follow-s5-fixes.md`):
+# The rest's window judges two things apart (the reviewer's word on row 1270, decision (a), `docs/reviews/wand-follow-s5-fixes.md`):
 # the PROGRAM's own word — the work counters but the frame pipeline's, the threads', `uncounted` — strict zero always, none of it
 # moves under external load; and the MACHINE's signs — a window starved of CPU paints a frame late, replays its events and writes
 # the trace without any counter of ours moving (rows 1352, t1671's class) — judged by a budget that names itself, the load named
