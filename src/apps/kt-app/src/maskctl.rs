@@ -504,9 +504,10 @@ impl KtApp {
         if let Some(m) = self.wand_draw_memos.iter().find(|m| m.key == key) {
             return m.drawn.clone();
         }
-        // a memo per wand, a few kept: two followed wands on one event do not build each other's back every frame
+        // a memo per wand, a few kept: two followed wands on one event do not build each other's back every frame; the ninth
+        // evicts the oldest — a clear() here rebuilt all eight every frame from the ninth wand on (the reviewer's A4 of s5)
         if self.wand_draw_memos.len() >= 8 {
-            self.wand_draw_memos.clear();
+            self.wand_draw_memos.remove(0);
         }
         let mut notes = Vec::new();
         let drawn = Arc::new(WandDrawn { shapes: path_shapes(v, paths, now, col, &mut notes), notes });
