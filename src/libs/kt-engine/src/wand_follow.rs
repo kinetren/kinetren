@@ -1055,8 +1055,14 @@ fn lay(
         asc.sort_unstable();
         let began = std::time::Instant::now();
         let mut got: HashMap<i64, WandPicture> = frames.read(&asc).into_iter().collect();
+        // the frames stepped so far: counted even when the block fails — a pass the meter cannot see is rest to it, and D9.10's
+        // meter was written to tell a pass mid-flight from rest (the reviewer's A3 of s5)
+        let mut stepped = 0u64;
         for t in &block {
-            let Some(pic) = got.remove(t) else { return Laid::Failed };
+            let Some(pic) = got.remove(t) else {
+                kt_time::work::timed(work, stepped, began.elapsed());
+                return Laid::Failed;
+            };
             f.read.fetch_add(1, Ordering::AcqRel);
             if f.record.load(Ordering::Acquire) {
                 f.read_ticks.lock().unwrap().push(*t);
@@ -1077,6 +1083,7 @@ fn lay(
             out.push(Sample { x: s.x + off.0, y: s.y + off.1, ..s });
             *done += 1;
             mine += 1;
+            stepped += 1;
             if mine < whole {
                 on(*done, of);
             }
