@@ -2048,9 +2048,8 @@ fn t4645_guard_catches_the_windows_picture_drift() {
         `VK_LOADER_DEBUG=error,warn` before its tests";
     const BESIDE_THEIRS: &str = "the windows-picture job unpacks the archive BEFORE its loader guard \
         (`nextest list --archive-file … --extract-to bin/extracted --extract-overwrite`), copies its \
-        `vulkan-1.dll` beside the tests' executables there (`src\\bin\\extracted\\target\\
-        x86_64-pc-windows-gnu\\debug\\deps`), loads it by its FULL path before its tests, red unless \
-        the module loaded is that copy; the tests step reuses the folder with `--extract-to \
+        `vulkan-1.dll` beside the tests' executables there (`src\\bin\\extracted\\target\\x86_64-pc-windows-gnu\\debug\\deps`), \
+        loads it by its FULL path before its tests, red unless the module loaded is that copy; the tests step reuses the folder with `--extract-to \
         bin/extracted` and NO `--extract-overwrite`";
     const TAKES_FFMPEG: &str = "the windows-picture job takes FFmpeg for Windows as the `windows-test` job does, \
         before its tests";
@@ -2191,10 +2190,7 @@ fn t4645_guard_catches_the_windows_picture_drift() {
                     "$h = $k::LoadLibraryExW('vulkan-1.dll', [IntPtr]::Zero, 0)",
                 )
             },
-            "the windows-picture job copies its `vulkan-1.dll` beside the tests' executables in the \
-             extracted archive (`--extract-to bin/extracted`, `src\\bin\\extracted\\target\\
-             x86_64-pc-windows-gnu\\debug\\deps`) and loads it by its FULL path before its tests, \
-             red unless the module loaded is that copy",
+            BESIDE_THEIRS,
         ),
         ("loader-after-the-tests", |d| step_after(d, WP_LOADER, WP_TESTS), BESIDE_THEIRS),
         (
@@ -2203,8 +2199,8 @@ fn t4645_guard_catches_the_windows_picture_drift() {
                 edit(
                     d,
                     CI,
-                    "cargo nextest run --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --extract-overwrite --workspace-remap /d/kt/src \\\n            --no-fail-fast -E 'package(kt-gpu)",
-                    "cargo nextest list --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --extract-overwrite --workspace-remap /d/kt/src \\\n            --no-fail-fast -E 'package(kt-gpu)",
+                    "cargo nextest run --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --workspace-remap /d/kt/src \\\n            --no-fail-fast -E 'package(kt-gpu)",
+                    "cargo nextest list --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --workspace-remap /d/kt/src \\\n            --no-fail-fast -E 'package(kt-gpu)",
                 )
             },
             "the windows-picture job runs `cargo nextest run`",
