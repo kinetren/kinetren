@@ -75,3 +75,8 @@ with its time; row 1361 left as it stands. tasks 3.3 (`finish.sh`) unchecked —
 The wine stand (yours, after the finish run) — `set_times` on wine's filesystems, and t4830's join under wine's scheduling; the runner, where the clock's tick and
 the two writes of 1361 lived — the owner's next push; the 30 s cap never met once the error path is cured (a forced error under a joined lane on the stand would
 prove the cure).
+
+## Correction — the validate count in my tree (2026-12-24, 02:39)
+
+My scope paragraph says "validate 80 of 80 on `8e2295eb` in my tree" — wrong: my tree is orch `8e2295eb`, which does NOT hold the change folder yet, and validate
+there is **79 of 79**. 80 of 80 is the branch's own count (the change folder counted). The four document guards rc 0 stand as written.
