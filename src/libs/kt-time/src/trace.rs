@@ -587,7 +587,9 @@ pub mod play {
     /// pass). Its fall is not written: it follows a second after the last sign.
     pub const PRESSED: u32 = 20;
     /// The output thread joined COM's multithreaded apartment before its first call to cpal (found-defects
-    /// 1216): `b` the HRESULT of `CoInitializeEx`, its 32 bits.
+    /// 1216): `b` the HRESULT of `CoInitializeEx`, its 32 bits; `c` the process's anchor of that apartment — a
+    /// thread that joined it before and stands for the process's life: 0 none, 1 it joined, 2 it was in it
+    /// already, 3 its own apartment is kept, else the failing HRESULT's 32 bits.
     pub const DEVICE_APARTMENT: u32 = 21;
 }
 
