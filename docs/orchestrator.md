@@ -256,6 +256,7 @@ two proposes (04:08), features-slow's `pass-head-1260` (04:55) — stood twelve 
 `OpenSession` on it and send again at `sessionNotFound`) — that message is what wakes him. The report is still the one
 text at the end of the turn; the message carries it.
 - **A question to the owner is shown in the report and stops nothing that does not depend on its answer** — merges,
+- **A merge by reading runs the tests that READ the sources before the merge commit — and a red guard forbids the commit** (the reviewer's W3 of 2026-12-24; rows 1355 and 1364 are its class twice in one day): on orch, warm, through `heavy.sh`, without the whole-run lock — about 2.5 minutes — `cargo nextest run -p kt-cli` whole (t4117 — the names of threads, t3686 and t4658 — workflows and the guards' tables) and `cargo nextest run -p kt-app --bin kinetren -E 'test(/i18n_tests::/)'` (t125, t128, t933 — catalogs and sources as text: Cyrillic outside `ru.toml` and the declared data).
 stands, reviews and the next orders go on in the same turn (`docs/orchestrator.md` › Questions to the owner).
 - **Before a turn ends, something is armed to end the wait**: a background waiter on the chats' trees
 (`/tmp/kt-handover/wait-own-commit3.sh`), a stand, a finish run, a chat's promised message. A delivery that stands
