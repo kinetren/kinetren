@@ -2094,6 +2094,20 @@ mod win {
             module as u64
         }
 
+        /// The start of the function `probe` is in, as the module's own table says — the same question the
+        /// record asked it (found-defects 1360: an export of kernel32 on the runner's Server 2025 is a stub
+        /// outside the table; wine's is code with unwind data). `None` — no entry.
+        fn function_entry(probe: u64, module: Handle) -> Option<u64> {
+            let mut base = 0u64;
+            // SAFETY: the table's answer about an address of a live module; the history deep pointer is not given
+            let entry = unsafe { RtlLookupFunctionEntry(probe, &mut base, null_mut()) };
+            if entry.is_null() || base == 0 {
+                return None;
+            }
+            let table = unsafe { &*entry };
+            Some(base + table.begin as u64)
+        }
+
         /// What the record of the hand-built exception must say. `kernel32` is the module's base as its own handle
         /// says, `probe` an address inside it, `here` the start of the function the context was taken in.
         fn check(text: &str, kernel32: u64, probe: u64, here: u64) {
@@ -2113,12 +2127,19 @@ mod win {
             };
 
             // the exception: its code; the address in kernel32, at the offset its own base gives, and the start of
-            // its function from the module's table; the write and its address
+            // its function — asked of Windows, as the record asked: an entry in the module's table means the record
+            // says `+0x…` of the entry's start; none (the runner's Server 2025 answers `GetProcAddress` with a stub
+            // outside the table, found-defects 1360) means the record honestly says `+?`; the write and its address
             let offset = probe - kernel32;
             let what = line("fault-record[1]: 0xc0000005");
+            let has_entry = function_entry(probe, kernel32 as Handle);
+            let starts = match has_entry {
+                Some(begin) => format!("the function starts at +{:#010x}", begin - kernel32),
+                None => "the function starts at +?".to_string(),
+            };
             assert!(
                 what.contains(&format!(
-                    "= {file}+{offset:#010x} (base {kernel32:#018x}; the function starts at +0x"
+                    "= {file}+{offset:#010x} (base {kernel32:#018x}; {starts})"
                 )),
                 "{what}\n{text}"
             );
@@ -2154,7 +2175,7 @@ mod win {
                 .filter(|l| l.starts_with("fault-record[1]:   #0 ") && l.contains("capture_here"))
                 .count();
             assert_eq!(named, 1, "no name of capture_here among the names:\n{names}");
-            let in_a_dll = frames.lines().any(|l| l.contains(".dll+"));
+            let in_a_dll = frames.lines().any(|l| l.to_ascii_lowercase().contains(".dll+"));
             assert!(
                 !in_a_dll || names.contains('!'),
                 "a frame is in a DLL and no export is named:\n{names}"
