@@ -1951,7 +1951,7 @@ fn t3686_the_cis_configuration_differs_from_the_stage_only_by_named_reasons() {
 // The steps of the picture job by name (t4645 takes them out and moves them by these).
 const WP_REGISTRATION: &str = "Lavapipe's manifest where the loader looks for an administrator";
 const WP_VULKANINFO: &str = "The loader's own words (lavapipe is listed)";
-const WP_LOADER: &str = "The loader the tests will load, by its bare name";
+const WP_LOADER: &str = "The loader the tests will load, beside their executables";
 const WP_TESTS: &str = "The picture tests on Vulkan";
 const WP_FFMPEG: &str = "The pinned FFmpeg build for Windows (gyan.dev 9.0.2, hash checked, as windows-test takes it)";
 const WP_UPLOAD: &str = "Upload the logs";
@@ -2046,8 +2046,7 @@ fn t4645_guard_catches_the_windows_picture_drift() {
     const WORDS: &str = "the windows-picture job runs `vulkaninfo.exe --summary` with \
         `VK_LOADER_DEBUG=error,warn` before its tests";
     const BESIDE_THEIRS: &str = "the windows-picture job copies its `vulkan-1.dll` beside the tests' \
-        executables in the extracted archive (`--extract-to bin/extracted`) and loads it by its FULL path \
-        before its tests";
+        executables in the extracted archive (`--extract-to bin/extracted`, `src\\bin\\extracted\\target\\debug\\deps`) and loads it by its FULL path before its tests";
     const TAKES_FFMPEG: &str = "the windows-picture job takes FFmpeg for Windows as the `windows-test` job does, \
         before its tests";
     const NAMES_FFMPEG: &str = "the windows-picture job's tests name FFmpeg's folder by `KT_FFMPEG_WIN_DIR` and \
@@ -2162,8 +2161,22 @@ fn t4645_guard_catches_the_windows_picture_drift() {
             BESIDE_THEIRS,
         ),
         (
-            // the judge back by the bare name: the runner's System32 wins there (found-defects 1358)
-            "judged-by-bare-name",
+            // the destination of the copy renamed: the copy lands beside executables the step does not read
+            "copy-elsewhere",
+            |d| {
+                edit(
+                    d,
+                    CI,
+                    "Copy-Item $job $deps -Force",
+                    "Copy-Item $job (Join-Path $env:GITHUB_WORKSPACE 'elsewhere') -Force",
+                )
+            },
+            BESIDE_THEIRS,
+        ),
+        (
+            // the judgement back by the bare name, its comparison gone with it: the guard reads the call,
+            // not the step's logic (the runner's System32 wins by a bare name, found-defects 1358)
+            "any-loader-passes",
             |d| {
                 edit(
                     d,
@@ -2172,14 +2185,9 @@ fn t4645_guard_catches_the_windows_picture_drift() {
                     "$h = $k::LoadLibraryExW('vulkan-1.dll', [IntPtr]::Zero, 0)",
                 )
             },
-            BESIDE_THEIRS,
-        ),
-        (
-            "any-loader-passes",
-            |d| edit(d, CI, "if ($got -ne (Join-Path $deps 'vulkan-1.dll')) {", "if ($false) {"),
             "the windows-picture job copies its `vulkan-1.dll` beside the tests' executables in the \
-             extracted archive (`--extract-to bin/extracted`) and loads it by its FULL path before its tests \
-             and is red unless the module loaded is that copy",
+             extracted archive (`--extract-to bin/extracted`, `src\\bin\\extracted\\target\\debug\\deps`) \
+             and loads it by its FULL path before its tests, red unless the module loaded is that copy",
         ),
         ("loader-after-the-tests", |d| step_after(d, WP_LOADER, WP_TESTS), BESIDE_THEIRS),
         (
@@ -2188,8 +2196,8 @@ fn t4645_guard_catches_the_windows_picture_drift() {
                 edit(
                     d,
                     CI,
-                    "cargo nextest run --archive-file target/windows-tests.tar.zst --workspace-remap /d/kt/src \\\n            --no-fail-fast -E 'package(kt-gpu)",
-                    "cargo nextest list --archive-file target/windows-tests.tar.zst --workspace-remap /d/kt/src \\\n            --no-fail-fast -E 'package(kt-gpu)",
+                    "cargo nextest run --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --extract-overwrite --workspace-remap /d/kt/src \\\n            --no-fail-fast -E 'package(kt-gpu)",
+                    "cargo nextest list --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --extract-overwrite --workspace-remap /d/kt/src \\\n            --no-fail-fast -E 'package(kt-gpu)",
                 )
             },
             "the windows-picture job runs `cargo nextest run`",
