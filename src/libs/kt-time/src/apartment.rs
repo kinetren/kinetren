@@ -285,11 +285,7 @@ mod tests {
         let names = crate::rest::actors();
         assert_eq!(names.iter().filter(|n| n.as_str() == ANCHOR).count(), 1, "{names:?}");
         assert!(
-            crate::rest::reached_by(
-                std::time::Instant::now() + std::time::Duration::from_secs(10),
-                |n| n == ANCHOR
-            )
-            .is_ok(),
+            crate::rest::reached_by(crate::test_deadline(), |n| n == ANCHOR).is_ok(),
             "the anchor rests"
         );
         // While it stands, a thread of the process with no apartment of its own is in the implicit one — and the
