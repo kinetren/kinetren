@@ -11,6 +11,7 @@
 - [x] 2.2 t4829 (`src/libs/kt-media/tests/index_db.rs`): an old mtime with a known identity — the second opening reuses the id and `hashed_for_tests()` stands
 - [x] 2.3 t4830 (`src/libs/kt-media/tests/index_db.rs`): three barrier lanes ensure one just-written file — `hashed_for_tests()` grows by exactly one, all three answers equal
 - [x] 2.4 t4831 (`src/libs/kt-media/tests/sidecar_stall.rs`): the t1460 scene without hand-set mtimes — the map holds 200 lines on a machine of any tick
+- [x] 2.5 t4832 (`src/libs/kt-media/tests/sidecar_stall.rs`), the reviewer's word of 01:33: an old file with a known identity is Reused with no hash, beside t1460 — the natural case of the rule's old side; the two compaction messages say the exact case — "a write that kept the previous identity" (the reviewer's W-B)
 
 ## 3. The registry and the delivery
 

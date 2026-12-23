@@ -89,6 +89,10 @@ its proof.
   the writer's choice, not covered. The test kit's own fix of 1361 relies on it (t1460's hand-set
   mtimes at `UNIX_EPOCH + i` seconds are "old" and stay on the trusted path), and the change leaves
   that test as it stands.
+  The reviewer's word of 01:33 names t1460 itself the natural case of this OLD side: the youth
+  predicate is against NOW, and the 1970-side mtimes never collide with it — every write there makes
+  its own identity by its own hand. Its neighbour case stands as t4832: an old file with a known
+  identity is `Reused` with no hash.
 
 ## What's new
 

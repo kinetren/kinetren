@@ -68,7 +68,7 @@ fn t1460_a_held_lock_of_the_folder_stands_in_nobodys_way() {
     let lines = std::fs::read_to_string(root.join("media/paths.tsv")).unwrap().lines().count();
     assert_eq!(
         lines, 200,
-        "{lines} lines, not 200: a compaction under the held lock, or two writes of one identity"
+        "{lines} lines, not 200: a compaction under the held lock, or a write that kept the previous identity"
     );
     // the lock free again, the next note compacts
     drop(held);
@@ -136,11 +136,52 @@ fn t4831_the_map_holds_a_line_per_written_content_on_a_machine_of_any_tick() {
     let lines = std::fs::read_to_string(root.join("media/paths.tsv")).unwrap().lines().count();
     assert_eq!(
         lines, 200,
-        "{lines} lines, not 200: a compaction under the held lock, or two writes answered by one identity"
+        "{lines} lines, not 200: a compaction under the held lock, or a write that kept the previous identity"
     );
     drop(held);
     std::fs::write(&files[0], b"one more").unwrap();
     MediaStore::open(&root).unwrap().ensure_media(&files[0]).unwrap();
     let lines = std::fs::read_to_string(root.join("media/paths.tsv")).unwrap().lines().count();
     assert!(lines <= 2 + 1, "the map was not compacted: {lines} lines");
+}
+
+/// The file's modification time by hand, `secs` after the epoch: the 1970-side identity of t1460's
+/// writes, made by the test's own hand (found-defects 1361).
+fn set_mtime_epoch(file: &Path, secs: u64) {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(file)
+        .unwrap()
+        .set_times(
+            std::fs::FileTimes::new().set_modified(
+                std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs),
+            ),
+        )
+        .unwrap();
+}
+
+/// t4832 (media-identity-fresh, the reviewer's word of 01:33): an OLD file with a known identity is
+/// Reused with no hash — beside t1460, whose hand-set mtimes at `UNIX_EPOCH + i` make it the natural
+/// case of the freshness rule's OLD side: the youth predicate is against NOW, and these files are as
+/// old as the clock allows, so the rule never touches them; every write still makes its own identity by
+/// its own hand, and the second opening of the same identity is answered from the map without a hash.
+#[test]
+fn t4832_an_old_file_with_a_known_identity_is_reused_with_no_hash() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("kinetren-cache");
+    let f = dir.path().join("m.bin");
+    std::fs::write(&f, b"media of the old side").unwrap();
+    set_mtime_epoch(&f, 7);
+    let mut db = MediaStore::open(&root).unwrap();
+    let (id1, st1) = db.ensure_media(&f).unwrap();
+    assert_eq!(st1, MediaEntryStatus::Rebuilt, "the first opening hashes an unknown identity");
+    let before = kt_media::index::hashed_of(&db);
+    let (id2, st2) = db.ensure_media(&f).unwrap();
+    assert_eq!(id1, id2);
+    assert_eq!(st2, MediaEntryStatus::Reused);
+    assert_eq!(
+        kt_media::index::hashed_of(&db),
+        before,
+        "an old file with a known identity was hashed again"
+    );
 }
