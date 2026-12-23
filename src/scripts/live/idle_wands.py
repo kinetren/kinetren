@@ -9,15 +9,16 @@ D9.10: `wand_file_frames`, `wand_reel_frames`, `wand_builds`, each with its time
 any other job, and the counters at rest carry D9.4's numbers: the time a frame for an instance's wand beside a file's,
 and the second renderer's builds beside the player's. The picture is the point of the rest: once the pass has laid everything the frame
 under the playhead is SHOWN, no "Loading…" over it — a frame whose path the plan cannot name is incomplete for good (found-defects 1266).
-Then the program is paused with the instance's mask row open and the pointer moving over a still place: no counter moves, nothing
-repaints, no thread of ours wakes, the trace does not grow.
+Then the program is paused with the instance's mask row open and the pointer moving over a still place: no counter of the program's
+moves, no thread of ours wakes; the machine's signs (a late frame, the trace) sit under a budget that names itself — a window starved
+of CPU paints late without any counter of ours moving (row 1270, the reviewer's decision (а)).
 
 PATH (video-fx "Rest costs nothing"; on OUR fixture):
 
 1. the project opens: the pass lays the three wands' paths and parks — every counter stands still, and the frame under the
    playhead is SHOWN (no "Loading…" over it);
 2. the instance's mask row is open in its effects window: no "Tracking its region" in it;
-3. the pointer moves over a still place, then rests: nothing runs, nothing repaints.
+3. the pointer moves over a still place, then rests: the program runs nothing; the machine's signs — painted late ≤ 2, the trace ≤ 1 KB.
 """
 import os
 import subprocess
@@ -40,6 +41,15 @@ WANDS = ("wand_file_frames", "wand_reel_frames", "wand_builds")
 # the pass's thread is ours too: at rest it parks on its wake and must not wake at all (idle.py's list was written before
 # the thread existed) — a pass that looks again on a clock stands here, whatever the counters say
 OURS = NO_WAKE_THREADS + ("wand-follow",)
+
+# The rest's window judges two things apart (the reviewer's word on row 1270, decision (а), `docs/reviews/wand-follow-s5-fixes.md`):
+# the PROGRAM's own word — the work counters but the frame pipeline's, the threads', `uncounted` — strict zero always, none of it
+# moves under external load; and the MACHINE's signs — a window starved of CPU paints a frame late, replays its events and writes
+# the trace without any counter of ours moving (rows 1352, t1671's class) — judged by a budget that names itself, the load named
+# in the failure's message. The scenario stays in the parallel set of the finish run.
+MACHINE_SIGNS = ("ui_frames", "event_passes", "frames_compared", "compare_ns", "frames_unpainted", "painted_late", "painted_quad")
+PAINTED_LATE_BUDGET = 2
+TRACE_BUDGET = 1024  # bytes
 
 
 def numbers(meter):
@@ -131,8 +141,17 @@ def main(out):
         asked = woke(app, w0)
         print(f"   rest with three wands, {REST_S:.0f} s: {work}, {cpu:.0f} % of a core, {work.get('ui_frames', 0)} frames, "
               f"repaints asked by {asked}, trace +{grew} bytes, threads {meter.threads}")
-        app.expect(not work, f"a rest with three wands runs nothing, ran {work}; frames with no input were asked by: {asked}")
-        app.expect(grew == 0, f"a rest with three wands records nothing in the trace: +{grew} bytes")
+        progs = {k: v for k, v in work.items() if k not in MACHINE_SIGNS}
+        app.expect(not progs, f"a rest with three wands runs nothing, ran {progs}; frames with no input were asked by: {asked}")
+        late = work.get("painted_late", 0)
+        app.expect(
+            late <= PAINTED_LATE_BUDGET,
+            f"the rest painted {late} frames late, budget {PAINTED_LATE_BUDGET} — the machine's, under a build; the program's own word was quiet",
+        )
+        app.expect(
+            grew <= TRACE_BUDGET,
+            f"a rest with three wands records {grew} bytes in the trace, budget {TRACE_BUDGET} — the machine's, under a build; the program's own word was quiet",
+        )
         pid = editor_pid(app)
         tw0 = thread_wakes(pid)
         kt_live._poll(REST_S)
