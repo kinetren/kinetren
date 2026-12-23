@@ -154,7 +154,11 @@ mod tests {
             assert_eq!(Joined::Again.code(), 1);
             assert_eq!(Joined::Kept.code(), RPC_E_CHANGED_MODE);
         });
-        // The next thread after it has an apartment when it joins: the first one's end took nothing away.
+        // The next thread after it has an apartment when it joins: the first one's end took nothing away. What
+        // this scene proves, said exactly (A7): the assertion checks the join's answer alone. That the first
+        // thread's end took the apartment away Windows does not say — a thread that never initialized reads
+        // `CO_E_NOTINITIALIZED` only while NO multithreaded apartment stands (wine answers the implicit
+        // apartment always); on Windows alone a scene of the anchor's test asserts the implicit apartment.
         on_a_thread(|| {
             assert_eq!(join(), Joined::First);
             assert_eq!(apartment(), Ok((MTA, NONE)));
