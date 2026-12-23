@@ -576,11 +576,35 @@ def check_windows_picture(r):
                and re.search(r"grep\s+-q\s+llvmpipe\b", s) for s in before):
         r.err(CI, "the windows-picture job runs `vulkaninfo.exe --summary` with `VK_LOADER_DEBUG=error,warn` before "
                   "its tests and is red unless `llvmpipe` is listed")
-    if not any(re.search(r"::\s*LoadLibraryExW\s*\(\s*'vulkan-1\.dll'\s*,[^,\n]*,\s*0\s*\)", s)
-               and "Join-Path $env:GITHUB_WORKSPACE 'vk\\vulkan-1.dll'" in s and re.search(r"\$got\s+-ne\s+\$want\b", s)
-               for s in before):
-        r.err(CI, "the windows-picture job loads `vulkan-1.dll` by its bare name (`LoadLibraryExW(name, 0, 0)`) "
-                  "before its tests and is red unless it is the job's `vk\\vulkan-1.dll`")
+    loader = next((s for s in before if "LoadLibraryExW" in s), "")
+    tests_step = steps[tests[0]] if tests else ""
+    unpack_at = next((i for i, s in enumerate(steps) if "nextest list" in s and "--extract-to bin/extracted" in s), None)
+    unpack = steps[unpack_at] if unpack_at is not None else ""
+    deps = "src\\bin\\extracted\\target\\x86_64-pc-windows-gnu\\debug\\deps"
+    junction = next((i for i, s in enumerate(steps) if "mklink /J D:\\kt" in s), None)
+    loader_at = next((i for i, s in enumerate(steps) if "LoadLibraryExW" in s), None)
+    if not (unpack_at is not None
+            and junction is not None and junction < unpack_at
+            and loader_at is not None and unpack_at < loader_at
+            and re.search(r"mkdir -p bin/extracted", unpack)
+            and re.search(r"--extract-to bin/extracted --extract-overwrite", unpack)
+            and re.search(r"::\s*LoadLibraryExW\s*\(\s*\(Join-Path\s+\$first\.DirectoryName\s+'vulkan-1\.dll'\)", loader)
+            and "Copy-Item $job $deps -Force" in loader
+            and f"'{deps}'" in loader
+            and "--extract-to bin/extracted" in tests_step
+            and "--extract-overwrite" in tests_step):
+        r.err(CI, "the windows-picture job moves the junction up (`mklink /J D:\\kt`, what `--workspace-remap` "
+                  "names — its root manifest must exist), unpacks the archive BEFORE its loader guard "
+                  "(`mkdir -p bin/extracted` — nextest makes no destination folder — then `nextest list "
+                  "--archive-file … --extract-to bin/extracted --extract-overwrite --workspace-remap`), copies its "
+                  "`vulkan-1.dll` beside the tests' executables there (`" + deps + "`), loads it by its FULL path "
+                  "before its tests, red unless the module loaded is that copy; the tests step re-extracts with "
+                  "`--extract-to bin/extracted --extract-overwrite` (an existing destination without it is an "
+                  "error, and with it the archive's files are rewritten and the copy — which the archive does not "
+                  "hold — stays) (found-defects 1358: the runner's image ships its own loader in System32, and the "
+                  "application's folder comes first in the search order — the loader beside the tests is the one "
+                  "they load; the first cut put the guard before the extraction, the second had no mkdir, no "
+                  "junction first and no overwrite in the tests step — the orchestrator's proofs on an archive)")
     # the logs the steps write are the logs the upload takes: `upload-artifact` reads the workflow's root, and a
     # step of another working directory writes `../x.log` one above the workspace (the review's A1)
     uploads = [s for s in steps if re.search(r"uses:\s*actions/upload-artifact@", s)]
