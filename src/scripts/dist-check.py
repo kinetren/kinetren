@@ -578,16 +578,23 @@ def check_windows_picture(r):
                   "its tests and is red unless `llvmpipe` is listed")
     loader = next((s for s in before if "LoadLibraryExW" in s), "")
     tests_step = steps[tests[0]] if tests else ""
-    if not (re.search(r"::\s*LoadLibraryExW\s*\(\s*\(Join-Path\s+\$first\.DirectoryName\s+'vulkan-1\.dll'\)", loader)
+    unpack = next((s for s in before if "nextest list" in s and "--extract-to bin/extracted" in s), "")
+    deps = "src\\bin\\extracted\\target\\x86_64-pc-windows-gnu\\debug\\deps"
+    if not (unpack
+            and re.search(r"--extract-to bin/extracted --extract-overwrite", unpack)
+            and re.search(r"::\s*LoadLibraryExW\s*\(\s*\(Join-Path\s+\$first\.DirectoryName\s+'vulkan-1\.dll'\)", loader)
             and "Copy-Item $job $deps -Force" in loader
-            and "'src\\bin\\extracted\\target\\debug\\deps'" in loader
-            and re.search(r"--extract-to bin/extracted", tests_step)):
-        r.err(CI, "the windows-picture job copies its `vulkan-1.dll` beside the tests' executables in the "
-                  "extracted archive (`--extract-to bin/extracted`, `src\\bin\\extracted\\target\\debug\\deps`) "
-                  "and loads it by its FULL path before its tests, red unless the module loaded is that copy "
-                  "(found-defects 1358: the runner's image ships its own loader in System32, and the "
-                  "application's folder comes first in the search order — the loader beside the tests is the "
-                  "one they load)")
+            and f"'{deps}'" in loader
+            and "--extract-to bin/extracted" in tests_step
+            and "--extract-overwrite" not in tests_step):
+        r.err(CI, "the windows-picture job unpacks the archive BEFORE its loader guard (`nextest list "
+                  "--archive-file … --extract-to bin/extracted --extract-overwrite`), copies its `vulkan-1.dll` "
+                  f"beside the tests' executables there (`{deps}`), loads it by its FULL path before its tests, "
+                  "red unless the module loaded is that copy; the tests step reuses the folder with "
+                  "`--extract-to bin/extracted` and NO `--extract-overwrite` (found-defects 1358: the runner's "
+                  "image ships its own loader in System32, and the application's folder comes first in the "
+                  "search order — the loader beside the tests is the one they load; the first cut put the "
+                  "guard before the extraction — the orchestrator's reading)")
     # the logs the steps write are the logs the upload takes: `upload-artifact` reads the workflow's root, and a
     # step of another working directory writes `../x.log` one above the workspace (the review's A1)
     uploads = [s for s in steps if re.search(r"uses:\s*actions/upload-artifact@", s)]

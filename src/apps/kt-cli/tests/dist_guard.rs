@@ -1951,6 +1951,7 @@ fn t3686_the_cis_configuration_differs_from_the_stage_only_by_named_reasons() {
 // The steps of the picture job by name (t4645 takes them out and moves them by these).
 const WP_REGISTRATION: &str = "Lavapipe's manifest where the loader looks for an administrator";
 const WP_VULKANINFO: &str = "The loader's own words (lavapipe is listed)";
+const WP_UNPACK: &str = "Unpack the archive where the guard and the tests read it";
 const WP_LOADER: &str = "The loader the tests will load, beside their executables";
 const WP_TESTS: &str = "The picture tests on Vulkan";
 const WP_FFMPEG: &str = "The pinned FFmpeg build for Windows (gyan.dev 9.0.2, hash checked, as windows-test takes it)";
@@ -2045,8 +2046,12 @@ fn t4645_guard_catches_the_windows_picture_drift() {
         `HKLM\\SOFTWARE\\Khronos\\Vulkan\\Drivers` by a `reg add` before its tests";
     const WORDS: &str = "the windows-picture job runs `vulkaninfo.exe --summary` with \
         `VK_LOADER_DEBUG=error,warn` before its tests";
-    const BESIDE_THEIRS: &str = "the windows-picture job copies its `vulkan-1.dll` beside the tests' \
-        executables in the extracted archive (`--extract-to bin/extracted`, `src\\bin\\extracted\\target\\debug\\deps`) and loads it by its FULL path before its tests";
+    const BESIDE_THEIRS: &str = "the windows-picture job unpacks the archive BEFORE its loader guard \
+        (`nextest list --archive-file … --extract-to bin/extracted --extract-overwrite`), copies its \
+        `vulkan-1.dll` beside the tests' executables there (`src\\bin\\extracted\\target\\
+        x86_64-pc-windows-gnu\\debug\\deps`), loads it by its FULL path before its tests, red unless \
+        the module loaded is that copy; the tests step reuses the folder with `--extract-to \
+        bin/extracted` and NO `--extract-overwrite`";
     const TAKES_FFMPEG: &str = "the windows-picture job takes FFmpeg for Windows as the `windows-test` job does, \
         before its tests";
     const NAMES_FFMPEG: &str = "the windows-picture job's tests name FFmpeg's folder by `KT_FFMPEG_WIN_DIR` and \
@@ -2063,7 +2068,7 @@ fn t4645_guard_catches_the_windows_picture_drift() {
     const TEST_LOG_NOT_TAKEN: &str =
         "`nextest-picture.log` is written by a step and not taken by the upload step";
     const LOG_OF_ANOTHER_FOLDER: &str = "`vk/vulkaninfo.log` is written by a step and not taken by the upload step";
-    let cases: [Drift; 35] = [
+    let cases: [Drift; 36] = [
         (
             "job",
             |d| edit(d, CI, "\n  windows-picture:\n", "\n  win-picture:\n"),
@@ -2141,6 +2146,7 @@ fn t4645_guard_catches_the_windows_picture_drift() {
         ),
         ("vulkaninfo-after-the-tests", |d| step_after(d, WP_VULKANINFO, WP_TESTS), WORDS),
         ("no-beside-copy", |d| remove_step(d, WP_LOADER), BESIDE_THEIRS),
+        ("no-unpack", |d| remove_step(d, WP_UNPACK), BESIDE_THEIRS),
         (
             // the tests step without `--extract-to`: the copy lands nowhere the tests' processes see
             "no-extract-to",
@@ -2148,7 +2154,7 @@ fn t4645_guard_catches_the_windows_picture_drift() {
                 edit(
                     d,
                     CI,
-                    "cargo nextest run --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --extract-overwrite --workspace-remap /d/kt/src",
+                    "cargo nextest run --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --workspace-remap /d/kt/src",
                     "cargo nextest run --archive-file target/windows-tests.tar.zst --workspace-remap /d/kt/src",
                 )
             },
@@ -2186,8 +2192,9 @@ fn t4645_guard_catches_the_windows_picture_drift() {
                 )
             },
             "the windows-picture job copies its `vulkan-1.dll` beside the tests' executables in the \
-             extracted archive (`--extract-to bin/extracted`, `src\\bin\\extracted\\target\\debug\\deps`) \
-             and loads it by its FULL path before its tests, red unless the module loaded is that copy",
+             extracted archive (`--extract-to bin/extracted`, `src\\bin\\extracted\\target\\
+             x86_64-pc-windows-gnu\\debug\\deps`) and loads it by its FULL path before its tests, \
+             red unless the module loaded is that copy",
         ),
         ("loader-after-the-tests", |d| step_after(d, WP_LOADER, WP_TESTS), BESIDE_THEIRS),
         (
