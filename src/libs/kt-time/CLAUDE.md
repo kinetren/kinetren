@@ -70,6 +70,35 @@ The time model of the whole engine. Zero dependencies (except serde).
   `Ledger::sample` (frames-cache-growth, t2395) writes `mem_sample` (the process's resident memory by
   the host's `set_resident_probe`) and `mem_used` per tenant only for what moved by a MB; the caller
   samples once per BUSY second (the app's load watch, `kt-cli preview`), never at rest.
+- **`fault` is the process's own record of a native death** (found-defects 860, t4676–t4678, t4680): behind
+  `KT_FAULT_RECORD` — the CI job `windows-test` sets it — a vectored handler, first in the dispatcher's list, writes to
+  stderr what it sees of a fatal exception (the code; the address in its module with the function's start; the kind of
+  an access violation; the thread's name and its COM apartment; the job's limits; up to 64 frames from the faulting
+  one; the names — a DLL's exports, the executable's functions from its own file's symbol table) and returns
+  `EXCEPTION_CONTINUE_SEARCH`: nothing is swallowed. It allocates nothing and takes no lock of ours — a crashed thread
+  may hold either; a watchdog ends the process if the handler stands for 20 s (its thread stands in t4117's
+  `NOT_ACTORS`); at most 8 records a process. Without the variable: one read of it per process and one atomic load
+  per actor (`Actor::new` calls `fault::ensure`; `Actor::rest` gives the thread its name at its first park). A
+  thread's name does not wait for a park: **a thread that may end before its first park names itself at its start
+  with `Actor::name_here`** (kt-app's `audio-output`, whose first life under wine was 27 ms; t4680) — the first name
+  of a thread stands, and an actor made on a thread names nobody there (rest-is-said D1 makes most actors on the
+  thread that spawns them). Its FFI half is Windows alone, the text is portable; a prototype of its
+  FFI block is taken from mingw's `winnt.h` of the build container, never from memory (`RtlVirtualUnwind` has eight
+  parameters).
+- **`apartment` is the COM apartment of a thread of ours that calls cpal** (found-defects 1216, t4679, t4681;
+  Windows alone — on the other systems not a line of it compiles): `apartment::join()` on kt-app's `audio-output`
+  thread, before its first call to cpal, joins the multithreaded apartment and is paired with no `CoUninitialize`.
+  cpal 0.16.0 asks a single-threaded apartment at its first call on a thread and tears it down at the thread's end,
+  while its device enumerator — a static of the process — stays; after our join cpal gets `RPC_E_CHANGED_MODE`,
+  an error it keeps, so nothing is torn down there, and each output thread has an apartment when it asks the
+  static. **An anchor holds the apartment:** the first `join()` of the process starts one thread, `com-anchor` — an
+  actor that parks at once, for the process's life — which joins before the first thread of ours does (the first
+  `join()` waits for its answer, 2 s at most) and never leaves; `anchor()` says what its call answered, and the
+  trace's `DEVICE_APARTMENT` carries it in `c`. The documentation of COM promises nothing about an apartment whose
+  last thread ended without `CoUninitialize` (MS Learn, 2026-12-23: "Multithreaded Apartments", "Processes,
+  Threads, and Apartments", `CoInitializeEx`, `CoUninitialize`), and the enumerator's apartment is made to live as
+  long as the enumerator. The FFI is by hand (`ole32`), no dependency.
+  The proof of the death's end is the CI's alone: under wine the same sequence is green with and without the join.
 - Negative ticks are valid (floor semantics via `div_euclid`) — indexing down to zero relies on them.
 - **Subtlety**: the 48 kHz frames ↔ ticks are mutually exact only for frames that are multiples of 8 (ticks that are multiples of 15): `from_audio_frames(f).to_audio_frames() == f` ⇔ `f % 8 == 0`. Clip boundaries live in ticks; the engine floors them into frames once (kt-engine::AudioRenderer). In tests that set clip boundaries in frames, use multiples of 8 — otherwise the seam would drift by 1 sample (see tests/audio_engine.rs).
 

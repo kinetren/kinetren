@@ -609,7 +609,9 @@ def check_windows_test_wer(r):
     step reads the Application log's errors since that moment — Id 1000 and 1001 of WER's two providers: the
     faulting module and its offset, the report and its dump — into the job's log and into `wer-application.log` in
     the workflow's root, as UTF-8 with no BOM; and an upload step at a failure takes the dumps and that log, kept
-    as the test log is. One drift is one error: each line reads the step it is about. Comments are not read."""
+    as the test log is. The tests' step sets `KT_FAULT_RECORD` for them (kt-time's `fault`): WER kept nothing of
+    the second death, so the process records itself on its stderr before the death goes on. One drift is one
+    error: each line reads the step it is about. Comments are not read."""
     ci = r.read(CI)
     if ci is None:
         return
@@ -622,6 +624,9 @@ def check_windows_test_wer(r):
     if not tests:
         return  # and here
     first = tests[0]
+    if not re.search(r"^\s*KT_FAULT_RECORD:\s*[\"']?1[\"']?\s*$", code[first], re.M):
+        r.err(CI, "the windows-test job sets `KT_FAULT_RECORD` to 1 for its tests: a test that dies natively "
+                  "records itself on its stderr — the code, its module and offset, the frames (found-defects 860)")
     uploads = [i for i, s in enumerate(code)
                if i > first and re.search(r"uses:\s*actions/upload-artifact@", s)
                and re.search(r"^\s*wer-dumps/\s*$", s, re.M)]

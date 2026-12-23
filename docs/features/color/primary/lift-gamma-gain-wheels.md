@@ -1,20 +1,20 @@
 ---
 id: F-CLR-001
 title: Lift / Gamma / Gain (and Offset) wheels
-status: candidate
+status: in-progress
 priority: A
 cost: L
 category: color/primary
 editors: [resolve-20, premiere-26, vegas-pro-2026, fcp-12, after-effects-26]
 we_have: no
-crates: [kt-model, kt-fx, kt-gpu, kt-engine, kt-ffmpeg, kt-otio, kt-app]
+crates: [kt-plugin-api, kt-fx, kt-gpu, kt-engine, kt-app]
 invariants: [7, 11]
 ui_rules: [4, 8, 13, 17, 20]
-round: null
-point: null
+round: mosh-sharp
+point: change color-wheels
 tests: []
-depends_on: []
-checked: 2026-09-07
+depends_on: [F-CLR-009]
+checked: 2026-12-22
 ---
 
 # F-CLR-001 — Lift / Gamma / Gain (and Offset) wheels
@@ -196,6 +196,17 @@ And "switched it on once and no longer use it, because the reset wipes everythin
 ### What is missing
 
 The whole tool. There is no effect that changes the tone or colour of the frame as such; there are no scopes, no histogram, no vectorscope to see the result; there is no notion of "colour space" in the model or in the project file. There is also no 2D control: `widgets::param_row` draws exactly one `DragValue` per parameter, while a wheel is one gesture that writes three parameters at once.
+
+**Since 2026-12-22 — opened as the change `color-wheels`** (the owner's decision of 2026-12-21, kkt-26.12.20
+M10 «в.2. открывай»: the cards of priority A open as changes; F-CLR-001 is wave W8 of F-FX-007). What the
+tree answers to the three statements above, read on 2026-12-22: an effect is a plugin now, so the wheels are
+a plugin of `src/plugins/fx-video-color` with no format change; `color_grade`, `duotone` and `posterize`
+exist (F-CLR-007 is done) and none of them balances; the source's matrix and range are read at decode. The
+design (`openspec/changes/color-wheels/design.md`): the grade is computed in scene-linear light in f64 as
+ONE table of 256 codes and the GPU only reads it — the plugin API's table slot, the road the curves and the
+LUTs take; the wheels are declared by the plugin and drawn by one host control above the grid. By the
+owner's condition the apply is ordered after the 16-bit path of `hdr-sources-to-sdr` (F-CLR-009): its
+section 5 for the deep form, and before it the whole of the 8-bit path (the design's D1).
 
 ### What gets in the way
 

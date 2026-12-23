@@ -17,6 +17,11 @@
 - [x] 0.4 The card's front-matter and its row in `docs/features/README.md`, by the registry's
       convention; found-defects 1300–1305 as open rows.
 - [x] 0.5 Nothing built, no row closed, no test number used; t3690–t3699, t4902, t4903 reserved here.
+- [x] 0.6 The revision by the review (`docs/reviews/why-it-does-not-open.md`, 2026-12-22): A1 — the walk's
+      table read again at orch `c678da1c`, forty-four rows: the thirteen callers the review named and
+      eight more, each with its Today and After, one cite of mine corrected (`worker.rs:707`); A3 — two
+      words; A4 — task 9.5. The review's A2 (the owner's question) is not touched: its words come to
+      8.1 and 8.2 with his answer.
 
 ## 1. The fixtures (first: two tests wait for them)
 
@@ -52,11 +57,17 @@
 
 - [ ] 3.1 `MediaError::{NoFfmpeg, NoFile, NoDecoder, Unreadable, Unknown}` (`lib.rs`); the bridge
       one-to-one (`ffmpeg.rs:211-217`).
-- [ ] 3.2 `factory::open_source` answers `MediaError`; `open_pseudo`'s error is folded into `Unknown`
-      at that door alone.
+- [ ] 3.2 `factory::open_source` and the public `factory::open_indexed` (`factory.rs:134-139`) answer
+      `MediaError`; `open_pseudo`'s error is folded into `Unknown` at that door alone.
 - [ ] 3.3 `PlaceholderSource::with_cause(label, cause)` and the facts with it; the tag under the name in
       the pixel font — `NO FILE`, `NO DECODER: HEVC`, `NOT MEDIA`, `NO FFMPEG` — cut with "…" as the name
       is; the cache keyed by (quality, cause).
+- [ ] 3.4 The copies' trait (`copy.rs`, the walk's rows of it): `CopyMaker::{original, copy}` and its
+      private `open` answer `MediaError` — never the Debug text `{e:?}`; `Mismatch::Unreadable` carries
+      the variant (the copy's probe inside it as `Unreadable(text)`); kt-engine's `swap`
+      (`kt-engine/src/copies.rs:345-378`) keeps an open failure as the variant in the job's state beside
+      the making's text; the copies window (`copies_ui.rs:167`, `:329`) says `phrase()` for the one and
+      the text for the other; `:300` says the path as today.
 
 ## 4. kt-app: the phrase, the gesture, the window, the watch, the poll
 
@@ -68,17 +79,29 @@
       through one body (D4, D6): `refuse` for `NoFile`, `Unreadable`, `NoFfmpeg` (one refusal for N);
       `NoDecoder` lands with the file's length, in `placeholder_media`, its cause in
       `placeholder_causes`, a `warn` that stands; `ADDED` is not said for a placeholder.
+      `create_generator_at` (`app.rs:6121-6128`), the class of row 1301 at another gesture: `refuse()`
+      with the phrase of `Unknown`, nothing created, no history step. `decode_choice_changed`
+      (`:6203-6234` — found-defects 1307 says what it leaves) and the openers that drop by design (`thumbs.rs`, `listen.rs`, the render's ear at
+      `render_dialog.rs:1010`, `normalize_step`'s at `:1049`) are unchanged — the walk says why.
 - [ ] 4.4 The render window's list is `open_all`'s (D5): `missing_sources` keeps its name and
       takes `open_all`'s answer; the list and the summary make their lines by `phrase()`; `RenderMsg::Missing` carries the variants.
 - [ ] 4.5 The watch by cause (`app.rs:6160-6194`): `NoDecoder` and `NoFfmpeg` are not asked again.
 - [ ] 4.6 The poll's job: `IndexService::start` posts `IndexTask::Poll` once; the FFmpeg window shows the
       line; kt-cli's `ffmpeg` prints it.
 - [ ] 4.7 The hover of a placeholder clip names its cause; the index service's errors and
-      `build_peaks`'s say the phrase, never the raw string.
+      `build_peaks`'s say the phrase, never the raw string — `build_peaks`'s fold at the source
+      (`util.rs:316`) becomes `MediaError::from`.
 
 ## 5. kt-cli
 
 - [ ] 5.1 `open_sources`'s refusal and its skipped line say the cause per source (`main.rs:1480-1505`).
+- [ ] 5.2 The rest of kt-cli, by the walk: the `frame` command's refusal says the phrase and its
+      `--allow-missing` placeholder is built `with_cause` (`main.rs:2246-2256`); the render's `open_all`
+      closure carries the path and the variant, and the command's one `eprintln!` makes the line
+      (`:2340-2348`, `:2360`); `pause_scan` and `preview_run`'s skipped lines say the phrase
+      (`:1119-1121`, `:1244-1246`). Unchanged, by the walk: `decode_check` and `decode_all` (a
+      developer's proof — the line changes with `FfError`'s Display), the facts of a project's sources,
+      the wand's and the ear's openers, the showcase's finder, the bench's sources.
 
 ## 6. The tests, red on the old code first
 
@@ -99,7 +122,7 @@
       `KT_FFMPEG_NO_DECODER=hevc` landing as a plate that says `NO DECODER: HEVC`; the render window's
       list with its two causes; the warnings read again after a minute. `scripts/live-check.sh
       why_not_open`; the screenshots go into the report for the owner.
-- [ ] 7.2 The three TEST lines that name `scripts/live/why_not_open.py` take the form
+- [ ] 7.2 The four TEST lines that name `scripts/live/why_not_open.py` take the form
       `src/scripts/live/why_not_open.py` (`live-coverage.py` reads it); the coverage guard's number is
       moved in one line if the scenario touches a new place.
 
@@ -126,3 +149,9 @@
 - [ ] 9.4 The Windows side: the stand-in and the classifier under `windows-test.sh --check`; the
       fixtures pre-generated for the test archive (`gen.sh`'s two new lines run where the archive is
       made).
+- [ ] 9.5 The shared title (the review's A4): `ui-reach`'s "One hint; an impossible action…" is MODIFIED
+      by `dot-memo-popups` (an active change) as well. Before the archive: if that change archived
+      first, this delta is re-synced with main — a synced delta equals the main spec's text, which then
+      carries that change's scenario — and the seven guards and `openspec validate --all --strict` run
+      on the re-synced tree before the archive's own. If this change archives first, the other does the
+      same with its delta.

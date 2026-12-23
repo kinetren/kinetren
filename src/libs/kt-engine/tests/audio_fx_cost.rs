@@ -4,7 +4,8 @@
 //! kernel (`kt_fx::audio::cost`): a RATIO measured in the same run, block by block alternately, each block the minimum of nine rounds,
 //! never a wall-clock limit. The bounds are about twice what the test profile measured when they
 //! were set; a kind past its bound has grown a per-sample cost (a library call per sample, an
-//! allocation, a walk) and is a finding, not noise.
+//! allocation, a walk) and is a finding, not noise. On Windows the kinds with a call of the platform's
+//! libm in them have bounds of their own, judged on the runner and under wine alike (found-defects 1351).
 //!
 //! t1981 — the outputs the optimisations of audio-fx-cost had to keep: every kind at its defaults
 //! and at its heavy settings, and three VHS Tape output switches mid-stream, on the CPU's path AND
@@ -103,34 +104,65 @@ const BOUNDS: &[(&str, f64, f64)] = &[
 /// Rounds per kind: each block's time is the minimum over them (`cost::chain_cost`).
 const ROUNDS: usize = 9;
 
+/// Windows' own bounds for the kinds whose cost has the platform's libm in it (found-defects 1351): the wine stand's
+/// measurement of 2026-12-17 (orch `6071a6ad`) times one and a half, rounded up to the half — for the four kinds where
+/// that is above the common bound. The margin is NAMED: 1.5, not the common bounds' 2. The bound is there to tell one
+/// libm call a sample from two, and in these kinds the call is most of the cost (tremolo 0.80 on Linux, where the call
+/// is cheap, 2.97 under wine), so a second call adds most of the ratio again and stands over the bound. The real runner
+/// measures 3–15 % UNDER the stand (tremolo 2.60 against 2.92–2.98, auto_pan 2.54 against 2.94–2.98, chorus 11.50
+/// against 11.82–11.95 and 16.55 against 17.31–17.48 — the red of run 51145633501, and the stand's prints), so a bound
+/// here is about 1.6–1.8 times the runner's number. Every other kind keeps its common bound: one and a half its
+/// measurement under wine lies under it already (vibrato 3.61 against 6, flanger 3.95 against 7, phaser 6.71 and 7.22
+/// against 11 and 13, pitch_shift's heavy 12.31 against 28, vhs_tape_sound 44.30 against 71, camera_isp_sound 37.13
+/// against 71, datamosh_sound 20.20 against 39). A heavy bound of 0.0 — the kind has no heavy settings (`cost::heavy`
+/// gives none).
+#[rustfmt::skip]
+const BOUNDS_WINDOWS: &[(&str, f64, f64)] = &[
+    ("tremolo", 4.5, 0.0),
+    ("auto_pan", 4.5, 0.0),
+    ("chorus", 18.0, 26.5),
+    ("compressor", 9.0, 8.5),
+];
+
+/// A kind's bound at its defaults (`heavy` off) or its heavy settings: Windows' own where it has one, else the common
+/// one; `None` — the kind is in neither table. `cfg!(windows)` is true in a Windows binary — under wine it is the same
+/// binary — and false on Linux and every other system: the one line of the file that asks the platform.
+fn bound(tag: &str, heavy: bool) -> Option<f64> {
+    if cfg!(windows) && let Some(&(_, d, h)) = BOUNDS_WINDOWS.iter().find(|(t, _, _)| *t == tag) {
+        return Some(if heavy { h } else { d });
+    }
+    BOUNDS.iter().find(|(t, _, _)| *t == tag).map(|&(_, d, h)| if heavy { h } else { d })
+}
+
 #[test]
 fn t1980_every_audio_kind_costs_within_its_bound() {
     let input = cost::stimulus(48_000);
     let print = std::env::var("KT_PRINT_COST").is_ok();
-    // The ratio is to a kernel of plain arithmetic. The kinds with an oscillator call the platform's libm a sample, and
-    // under wine that call is into wine's own C: tremolo 2.92 and auto_pan 2.94 against a bound of 2, chorus 11.82 and
-    // 17.31 against 11 and 16 (found-defects 1192). Wine is the test stand, not a system the program runs on: there every
-    // kind is printed and none is judged, and the bound is judged where the kernels' own cost is what is measured.
+    // The ratio is to a kernel of plain arithmetic — the same unit on every platform, and so it stays: a reference
+    // that paid the same libm call would make the unit the platform's, and the Linux bounds with it. The kinds with a
+    // call of the platform's libm in them cost on Windows what Windows' libm costs — about what the wine stand's does
+    // (found-defects 1192 took the call for the stand's own; the real runner's UCRT costs as much — 1351) — so there
+    // they have bounds of their own (`BOUNDS_WINDOWS`), and the test judges on the runner and under wine alike. Until
+    // 2026-12-23 the stand printed every ratio and judged none; it prints them still, for the record.
     let wine = kt_time::testing::under_wine();
     let mut bad = Vec::new();
     for f in audio_kinds() {
-        let Some(&(_, bd, bh)) = BOUNDS.iter().find(|(t, _, _)| *t == f.tag()) else {
+        let Some(bd) = bound(f.tag(), false) else {
             bad.push(format!("{}: no bound (a new kind measures itself with KT_PRINT_COST=1)", f.tag()));
             continue;
         };
-        let cases = [(f.clone(), bd, "default")].into_iter().chain(cost::heavy(f).map(|h| (h, bh, "heavy")));
+        let cases = [(f.clone(), bd, "default")]
+            .into_iter()
+            .chain(cost::heavy(f).map(|h| (h, bound(f.tag(), true).expect("a kind with heavy settings has a heavy bound"), "heavy")));
         for (fx, b, what) in cases {
             let c = cost::chain_cost(&[fx], &input, ROUNDS);
             if print || wine {
                 println!("{:<18} {what:<8} {:>8.2} ref  ({:.3}% of real time)", f.tag(), c.ratio(), c.share * 100.0);
-            } else if c.ratio() > b {
+            }
+            if c.ratio() > b {
                 bad.push(format!("{} {what}: {:.2} reference kernels, bound {b}", f.tag(), c.ratio()));
             }
         }
-    }
-    if wine {
-        eprintln!("skipped under wine: the libm calls are the stand's and not a platform's; every kind's ratio is printed");
-        return;
     }
     assert!(bad.is_empty(), "an audio kind costs past its bound: {bad:#?}");
 }

@@ -83,6 +83,10 @@ pub struct Hand(Weak<Slot>);
 
 impl Actor {
     pub fn new(name: &str) -> Actor {
+        // the fault record's catcher, when the job asked for it with `KT_FAULT_RECORD` (found-defects 860): the
+        // variable is read once per process; on a system that is not Windows nothing is compiled here
+        #[cfg(all(windows, target_pointer_width = "64"))]
+        crate::fault::ensure();
         let t = now();
         let slot = Arc::new(Slot {
             name: name.to_string(),
@@ -102,9 +106,29 @@ impl Actor {
         Hand(Arc::downgrade(&self.0))
     }
 
+    /// The thread gives itself this actor's name for the fault record now: by the thread itself, as its first act,
+    /// when it may end before its first park (kt-app's `audio-output`: under wine its first life was 27 ms,
+    /// found-defects 860). A thread that parks names itself at its first park with no call of yours, and the first
+    /// name of a thread stands. On Windows, with the catcher on, it is `fault::name_thread`; one atomic load
+    /// otherwise, and nothing where that is not compiled.
+    #[inline]
+    pub fn name_here(&self) {
+        #[cfg(all(windows, target_pointer_width = "64"))]
+        crate::fault::name_thread(&self.0.name);
+    }
+
     /// It works from now on, because of `why`.
     pub fn working(&self, why: &'static str) {
         self.0.wake(why);
+    }
+
+    /// It parks: said as the last act of its pass — by the thread itself, never by a hand-over. On Windows, with
+    /// the fault record's catcher on, that thread gives itself this actor's name for the record, once
+    /// (`fault::name_thread`); one atomic load otherwise.
+    fn rest(&self, state: u64) {
+        #[cfg(all(windows, target_pointer_width = "64"))]
+        crate::fault::name_thread(&self.0.name);
+        self.0.rest(state);
     }
 
     /// Park on `cv` under its lock: the stretch waits with the lock released, and a notify inside it ends the pass
@@ -120,7 +144,7 @@ impl Actor {
             }
             None => g,
         };
-        self.0.rest(PARKED);
+        self.rest(PARKED);
         cv.wait(g).unwrap_or_else(|e| e.into_inner())
     }
 
@@ -131,7 +155,7 @@ impl Actor {
         if let Some(d) = stretch() {
             std::thread::sleep(d);
         }
-        self.0.rest(PARKED);
+        self.rest(PARKED);
         if pending.load(Ordering::SeqCst) > 0 {
             self.0.wake("pending");
         }
@@ -154,7 +178,7 @@ impl Actor {
             }
             None => (g, d),
         };
-        self.0.rest((Instant::now() + d).saturating_duration_since(origin()).as_nanos() as u64 + 2);
+        self.rest((Instant::now() + d).saturating_duration_since(origin()).as_nanos() as u64 + 2);
         cv.wait_timeout(g, d).unwrap_or_else(|e| e.into_inner()).0
     }
 }
