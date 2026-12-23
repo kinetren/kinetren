@@ -1107,3 +1107,71 @@ fn t4825_an_instances_key_off_the_frame_grid_names_one_span() {
         assert!(at.flatten().is_some(), "the moment {moment}.5: no path under the key's own tick ({at:?}; the span {span:?})");
     }
 }
+
+/// The reel with an fps of its own (R.62): 24 where the project is 30 — its frames stand 3 750 ticks apart where the project's stand 3 000.
+fn reel_at_24(inner_wand: Option<Mask>) -> Sequence {
+    let mut s = reel(inner_wand);
+    s.fps = Some(24);
+    s
+}
+
+/// Test t4826 (found-defects 1267 — read, and by this scene found NOT to be): a wand on an EVENT inside a composition that has an fps
+/// of its own — a reel at 24 fps in a project at 30 — keyed at the reel's frame 25: a tick of the reel's grid and off the project's. By
+/// reading, the pass gave the inner event the root's grid while the plan read it on the reel's own. The scene says otherwise: the reel's
+/// own fps holds the INSTANCE's moment to its grid (`video::clip_inner_tick`), and the sub-plan is built on the PROJECT's grid
+/// (`video::nest_plan`: `sub.grid` is the project's fps), so the event's frames are named on that grid by the pass and the plan alike —
+/// the reel's frame j shows, and asks, the disc's frame floor(5j/4). At the instance's frames 0, 30 and 59 the plan puts the seed on
+/// that frame's disc; the pass read the event's 60 frames on the project's grid, the key's frame twice. A cure that keyed the event on
+/// the reel's grid would make the two names the reading feared.
+#[test]
+fn t4826_an_events_wand_inside_a_reel_with_its_own_fps_is_named_on_the_projects_grid() {
+    alone::own_process!();
+    const ON: i64 = kt_time::TICK_HZ / 24;
+    const WHAT: &str = "an event's wand inside a reel at 24 fps (R.62: the reel's grid 3 750 ticks a frame, the project's 3 000)";
+    assert_eq!((ON, STEP), (3_750, 3_000), "the scene: a reel at 24 fps in a project at 30");
+    // the key at the reel's frame 25: on the reel's grid, a quarter frame off the project's
+    assert_eq!((25 * ON % ON, 25 * ON % STEP), (0, 750), "the key is not where the scene wants it");
+    // the key stands at the reel's frame 25 — 25 x 3 750 ticks; the helper keys on the project's grid, so it is moved — and says the
+    // seed where the disc is in the frame the reel shows there: the disc's frame 31
+    let mut keyed = wand(across, &[25], |_| 31);
+    for c in &mut keyed.auto {
+        for k in &mut c.keys {
+            k.t = Tick(25 * ON);
+        }
+    }
+    let p = reel_project(instance(None, false), vec![reel_at_24(Some(keyed.clone()))]);
+    let pl = followed(&p, across, false, None);
+    laid(&pl, "the event inside the reel's pass");
+    let f = pl.wand_follow();
+    let st = f
+        .mask_state((ClipId(2), None, 1))
+        .expect("the pass looked at the event's wand inside the reel");
+    assert!(st.laid && st.unfollowed.is_none(), "{st:?}");
+    // the preview's plan, at its own frames: the seed on the disc's frame the reel shows there (four frames of the reel take five of the disc's)
+    for k in [0i64, 30, 59] {
+        let seeds = planned(&f.paths, &p, ClipId(1), k, true);
+        assert_eq!(seeds.len(), 1, "frame {k}: {WHAT}");
+        let s = kt_fx::wand_follow::Sample { x: seeds[0].x, y: seeds[0].y, conf: 0.0, lost: false };
+        on_disc(&s, (k * STEP / ON) * ON / STEP, R, WHAT);
+    }
+    // the path is named on the PROJECT's grid, as the sub-plan is built on it: the key's tick floors to the disc's frame 31, and at the
+    // disc's frames 0, 31 and 58 — the ones the reel's frames 0, 25 and 47 ask — the path stands on the disc
+    let r: Vec<(i64, f64, f64)> = refs(&keyed, &one_seed(&keyed))
+        .expect("the seed follows")
+        .into_iter()
+        .map(|(t, x, y)| (t / STEP * STEP, x, y))
+        .collect();
+    assert_eq!(r[0].0, 31 * STEP, "the key's tick does not floor to the disc's frame 31");
+    let spans = half_spans(0, &r, 0, 60 * STEP, STEP);
+    let facts = WandFacts::of(&keyed.shape).unwrap();
+    let paths = f.paths.clone();
+    for (on_reel, disc) in [(0, 0), (25, 31), (47, 58)] {
+        let at = seed_at(&spans, disc * STEP, STEP, &paths, |s| {
+            path_key(0xd15c_0001, (W, H), s, facts, STEP)
+        });
+        let s = at.flatten().unwrap_or_else(|| panic!("the reel's frame {on_reel}, the disc's frame {disc}: no path on the project's grid — {WHAT}"));
+        on_disc(&s, disc, R, "the path on the project's grid");
+    }
+    // the event's 60 frames on the project's grid, the key's frame twice
+    assert_eq!(f.frames_read(), 61, "the pass read {WHAT} on another grid than the project's");
+}
