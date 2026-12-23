@@ -1624,6 +1624,7 @@ fn t4117_every_named_thread_is_an_actor_or_says_why_not() {
         ("live-", "the live bench's"),
         ("t2084-fault", "a test's"),
         ("t2740-holder", "a test's"),
+        ("t4682-never-parks", "a test's: the catcher's own (found-defects 1219), by hand with KT_FAULT_RECORD=1; it dies at once"),
         ("kt-cli-probe", "kt-cli's own measurement"),
     ];
     let root = repo().join("src");

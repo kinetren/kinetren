@@ -162,7 +162,7 @@ fn anchor_made() -> Option<Joined> {
                 .is_some_and(|h| h.is_finished())
         {
             anchor_answered(None);
-            answer = Some(None);
+            *answer = Some(None);
         }
     }
     (*answer).flatten()
