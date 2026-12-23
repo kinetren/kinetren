@@ -260,3 +260,61 @@ Both guards of F1 and F2 are green: on the trial merge into orch `b1efff94` (cle
   own error" quotes no word of D1: the person reads "a rule of the API was broken by the frame: …" — quote it.
 
 A1–A13 of the main review stand as written.
+
+## Re-check — the design's revision `71c0b4a1` (fx-graph's `video-device-recovery`, one commit on orch `be1eebf7`; seven documents, +768/−385) — 2026-12-23, 19:23
+
+**Verdict: merge-ok 71c0b4a1 — the revision takes A1–A13 and C1–C3; tasks 1–8 may be applied after the orchestrator's word.** Each of the sixteen was read in the
+document that claims it, not in the design's table alone. One question of the order is answered below (the kept title), and two advisories are words. On a full
+export of the trial merge into orch `c57a5a83` (clean, tree `9d1a12d3`): the six guards rc 0, validate 79 of 79.
+
+**Taken — by reading where each stands.**
+
+- **A1** — the class walked to its end: D4's table has the stream front's engine and kt-engine's holder (`design.md:289`), the compute host's device (`:290`), the warm
+  worker's shadow as a role of its own (`:291`), and `d3d12` said to have no row (`:294`); the video-plan delta's "The engines of a process are built again" names the
+  front's holder re-armed, the shadow, and the compute host's device "not rebuilt by this requirement: its doors answer the loss" (`specs/video-plan/spec.md:82-93`),
+  with t4673, t4674, t4675; telemetry's roles carry `compute` and `shadow`.
+- **A2** — "there are more than twenty. The flag is read in four places" (`design.md:167-169`): the fifteen doors through `Inner::guarded`, every other poll of
+  kt-gpu by its line, the doors without a `Result` by name, `with_device` → `try_with_device`, the thread `engine-build` before it builds (task 2.3); t4661 reads the
+  sources "as the scanning guards do" (task 1.3); the delta's "No door SHALL go into a device so declared" (`specs/video-plan/spec.md:51-56`).
+- **A3** — one text from the first sight to the end of the run, the number alone changing, no Loading, no blank, no scrim between the attempts; the button disabled
+  through the builds and the pauses alike (`specs/ui-timeline/spec.md:34-44`, `:111-113`); five attempts counted from the first sight, a second cause said once in its
+  own notice and starting no new count (`:99-101`); t4667 and t4670 hold it.
+- **A4** — the block built by the thread that meets the loss, never a UI frame: D5 (`design.md:309-311`), the hooks of kt-gpu and kt-engine (tasks 3.5, 4.4), and both
+  deltas say it as a SHALL (telemetry `:15`, durability `:11`); t4663, t4664.
+- **A5** — the counters are the process's; `lost-for=K` loses the first K executors; `lost-at-rest=N` is the third value and the third scene of `device_recovery.py`
+  (tasks 1.14, 6.1; D12); t4672.
+- **A6** — `DeviceLost { message }` (`design.md:134`; the delta `:44`); the six copies move in the same task (1.18).
+- **A7** — the thread `offline-engine` started by the machine at its first sight of a loss on `headless`, the front re-armed beside it (`design.md:366`; tasks 4.5, 4.7).
+- **A8** — "A deferred out-of-memory is a loss, not a poison that stays" (D11, `design.md:465`); row 332 stays open on a real card, its note made true (task 7.1).
+- **A9** — the nine sites with `what: "map"`, `"read"`, `"slot"`, the four after a poll that cannot fire, the bookkeeping's refusals with their site, the disk's error
+  `what: "copy"`, `Validation` born at the scopes' pop alone (task 2.1; the delta's Why, `:59-65`).
+- **A10** — the cites re-read: 153 cites of our tree resolve inside their files at `be1eebf7` (by my script, the short ones by their context; fourteen read by eye and
+  right — `surface.rs:158` is the disk's `Validation`, `compute.rs:513` a poll's door, `arbiter.rs:506` `on_submitted_work_done`); the two into wgpu 30.0.0 are exact
+  (`wgpu-core/src/resource.rs:1040` hands `MapAborted` to the mapping alone; `wgpu/src/backend/wgpu_core.rs:344-350` is `handle_error_fatal`, its callers at `:888`,
+  `:1924`, `:3933`, `:4036`). D11's "C1, C2, C3, C10, C11 and C17 … C31 is the wand's check"; the six copies' lines; "77 of 77, 76 of 76, 79 of 79"; "twenty-eight
+  rows" gone.
+- **A11** — (a) the bell keeps the record, its button goes with the picture; (b) `preview.find_device`, one look, as at the start — in the delta (`:114-117`) and the
+  scenario "No video device, and the button"; (c) `msg.video_fx_block_where` (task 4.2).
+- **A12** — the checklist named for the buttons: 2, 7, 10, 14, 26 (tasks 1.8, 1.10, 1.13, 7.2).
+- **A13** — "What still needs the program's restart is said" (the proposal `:109`; tasks 5.2, 5.3, by the owner's two rules).
+- **C1** — the TEST line of "The device is lost and returns by itself" names D12 (`specs/ui-timeline/spec.md:130`). **C2** — the press is one look (`:150-153`). **C3** —
+  the PATH of "The source is said" says where the driver's reset stands and quotes the words (`:147`).
+
+**The order's question — the kept title.** The author is right to keep it, and right why: by OpenSpec 1.13.1 a MODIFIED block must carry every scenario the main
+spec has — `openspec/dist/core/specs-apply.js:386-389`, "current spec contains scenario(s) not present in the modified block" — and this version has no rename of a
+scenario (only `## RENAMED Requirements`, FROM/TO, for a whole requirement: `.claude/skills/openspec-sync-specs/SKILL.md:82`). What does not stand is the plan
+"renamed at the archive" (the THEN's own last sentence, task 8.1): a hand rename in the main spec after the sync leaves the archived delta and the main spec unequal
+— the rule a synced delta equals the main spec's text — and carries a condition of its own ("if no other active change carries that requirement's block"). The
+conform shape needs neither: the old title is a KEY, and the old body is true under it before and after the change — the warning once, and no picture from THAT
+executor ever again. So: the old scenario keeps its title and says only that (and the giving-up after the fifth attempt); the restart stands in a NEW scenario of the
+same MODIFIED block, titled for it — "GPU loss — the program builds the executor again, and the picture returns". Then nothing false reaches the main spec, 8.1 loses
+its hand rename, and the THEN loses its note about its own title.
+
+**Advisories — words.**
+
+- **A14.** `specs/video-plan/spec.md:30-33` as above: split the kept scenario; its THEN ends today with "it says the opposite of this body … and is renamed at the
+  archive" — a note about the title inside the contract's THEN. Task 8.1's last sentence and D8's note go with it.
+- **A15.** `tasks.md:6`: "rows from the next free row at the apply (1216 on orch `be1eebf7`)" — 1216 is taken since the night (the catcher's row); on the merged tree
+  the rows stand to 1216 and the next free is 1217. The tests are right: t4659–t4675 are defined nowhere in `src` on the trial tree; t4676–t4679 are the catcher's.
+
+**Not verified — what the apply's runs would tell.** Everything of D2's clock and D12's three scenes; the cost of an attempt (task 7.4); a real loss on a real card.
