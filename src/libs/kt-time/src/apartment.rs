@@ -251,7 +251,9 @@ mod tests {
             assert_eq!(Joined::Again.code(), 1);
             assert_eq!(Joined::Kept.code(), RPC_E_CHANGED_MODE);
         });
-        // The next thread after it has an apartment when it joins: the first one's end took nothing away.
+        // The next thread after it has an apartment when it joins: the first one's end took nothing away — with the
+        // anchor standing this holds by construction; what this scene alone proves is the join's answer (the implicit
+        // apartment of a thread with none of its own is t4681's, on Windows alone).
         on_a_thread(|| {
             assert_eq!(join(), Joined::First);
             assert_eq!(apartment(), Ok((MTA, NONE)));
