@@ -576,11 +576,18 @@ def check_windows_picture(r):
                and re.search(r"grep\s+-q\s+llvmpipe\b", s) for s in before):
         r.err(CI, "the windows-picture job runs `vulkaninfo.exe --summary` with `VK_LOADER_DEBUG=error,warn` before "
                   "its tests and is red unless `llvmpipe` is listed")
-    if not any(re.search(r"::\s*LoadLibraryExW\s*\(\s*'vulkan-1\.dll'\s*,[^,\n]*,\s*0\s*\)", s)
-               and "Join-Path $env:GITHUB_WORKSPACE 'vk\\vulkan-1.dll'" in s and re.search(r"\$got\s+-ne\s+\$want\b", s)
-               for s in before):
-        r.err(CI, "the windows-picture job loads `vulkan-1.dll` by its bare name (`LoadLibraryExW(name, 0, 0)`) "
-                  "before its tests and is red unless it is the job's `vk\\vulkan-1.dll`")
+    loader = next((s for s in before if "LoadLibraryExW" in s), "")
+    tests_step = steps[tests[0]] if tests else ""
+    if not (re.search(r"::\s*LoadLibraryExW\s*\(\s*\(Join-Path\s+\$first\.DirectoryName\s+'vulkan-1\.dll'\)", loader)
+            and "Copy-Item $job $deps -Force" in loader
+            and "'src\\bin\\extracted\\target\\debug\\deps'" in loader
+            and re.search(r"--extract-to bin/extracted", tests_step)):
+        r.err(CI, "the windows-picture job copies its `vulkan-1.dll` beside the tests' executables in the "
+                  "extracted archive (`--extract-to bin/extracted`, `src\\bin\\extracted\\target\\debug\\deps`) "
+                  "and loads it by its FULL path before its tests, red unless the module loaded is that copy "
+                  "(found-defects 1358: the runner's image ships its own loader in System32, and the "
+                  "application's folder comes first in the search order — the loader beside the tests is the "
+                  "one they load)")
     # the logs the steps write are the logs the upload takes: `upload-artifact` reads the workflow's root, and a
     # step of another working directory writes `../x.log` one above the workspace (the review's A1)
     uploads = [s for s in steps if re.search(r"uses:\s*actions/upload-artifact@", s)]
