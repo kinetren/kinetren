@@ -80,20 +80,38 @@ impl ContentId {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct FileIdentity {
     pub size: u64,
     pub mtime_ns: i64,
 }
 
-fn file_identity(path: &Path) -> std::io::Result<FileIdentity> {
+/// The freshness margin of the media identity: a file whose modification time is younger than this is
+/// never answered from the path map — it is hashed. Within the margin a rewrite can keep the identity
+/// (path, size, mtime): the filesystem's own time granularity (FAT/exFAT keep 2 seconds, ext3 1 second,
+/// a write at `:00.9` is stored `:00.0`) plus the clock's tick (1–15.6 ms) hide it, and the map would
+/// serve the old content's peaks, thumbnails and loudness (found-defects 1362). The margin exceeds
+/// both: 2.0 s of granularity + 0.016 s of the tick, the rest is slack. An mtime in the future is fresh
+/// too: the file is hashed on every opening until the clock catches up — a cost, not an error; a
+/// writer's hand-set mtime in the past is the writer's choice and is trusted.
+const FRESH: std::time::Duration = std::time::Duration::from_millis(2100);
+
+/// Whether the modification time `mtime_ns` is younger than [`FRESH`] or lies in the future.
+fn identity_is_fresh(mtime_ns: i64) -> bool {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::SystemTime::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos() as i64);
+    now - mtime_ns < FRESH.as_nanos() as i64
+}
+
+pub(crate) fn file_identity(path: &Path) -> std::io::Result<FileIdentity> {
     let md = std::fs::metadata(path)?;
     let mtime = md.modified()?;
     let ns = mtime.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as i64).unwrap_or(0);
     Ok(FileIdentity { size: md.len(), mtime_ns: ns })
 }
 
-fn hash_file(path: &Path) -> std::io::Result<ContentId> {
+pub(crate) fn hash_file(path: &Path) -> std::io::Result<ContentId> {
     let mut hasher = xxhash_rust::xxh3::Xxh3::new();
     let mut f = std::fs::File::open(path)?;
     let mut buf = vec![0u8; 1 << 20];
@@ -278,11 +296,20 @@ impl MediaStore {
         &self.folder
     }
 
-    /// What `file` is: by its path, size and modification time, else by its bytes.
-    pub fn ensure_media(&mut self, file: &Path) -> Result<(ContentId, MediaEntryStatus), IndexError> {
+    /// What `file` is: by its path, size and modification time, else by its bytes — and a file whose
+    /// modification time is younger than [`FRESH`] (or in the future) is always taken by its bytes: within
+    /// the margin a rewrite can keep the identity (the filesystem's time granularity and the clock's tick
+    /// hide it), and the map's answer would be the old content's (found-defects 1362).
+    pub fn ensure_media(
+        &mut self,
+        file: &Path,
+    ) -> Result<(ContentId, MediaEntryStatus), IndexError> {
         let ident = file_identity(file)?;
         let key = path_key(&self.folder, file);
-        let known = {
+        let fresh = identity_is_fresh(ident.mtime_ns);
+        let known = if fresh {
+            None
+        } else {
             let mut m = self.folder.paths.lock().unwrap_or_else(|e| e.into_inner());
             m.refresh(&self.folder);
             // a line of the folder before it had a project beside it is absolute
@@ -293,10 +320,13 @@ impl MediaStore {
         {
             return Ok((id, MediaEntryStatus::Reused));
         }
-        let id = hash_file(file)?;
-        let held = known.is_some_and(|(_, k)| k == id) || self.folder.root().join(format!("media/{id}")).is_dir();
+        let (id, hashed_here) = self.folder.hash_shared(key.clone(), ident, file)?;
+        let held = known.is_some_and(|(_, k)| k == id)
+            || self.folder.root().join(format!("media/{id}")).is_dir();
         let mut m = self.folder.paths.lock().unwrap_or_else(|e| e.into_inner());
-        m.hashed += 1;
+        if hashed_here {
+            m.hashed += 1;
+        }
         m.note(&self.folder, key, ident, id)?;
         Ok((id, if held { MediaEntryStatus::Reused } else { MediaEntryStatus::Rebuilt }))
     }

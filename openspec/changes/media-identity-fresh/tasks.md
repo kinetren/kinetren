@@ -1,0 +1,19 @@
+# Tasks
+
+## 1. The margin and the rule
+
+- [x] 1.1 `FRESH` (2.1 s) and the freshness test by `mtime_ns` in `src/libs/kt-media/src/index.rs`; a fresh or future file skips the map lookup and goes to the hash; the `held` verdict falls to the folder's own content — verify: t4828 red before the rule, green after
+- [x] 1.2 The single-flight hash per (key, identity) on `Folder` (`src/libs/kt-media/src/cache_folder.rs`): the first lane hashes, the lanes that join take the running result, a joiner re-verifies the mtime afterwards — verify: t4830
+
+## 2. The tests
+
+- [x] 2.1 t4828 (`src/libs/kt-media/tests/index_db.rs`): two same-length writes with the mtime set by hand at one moment (now) — the second `ensure_media` answers a NEW content id
+- [x] 2.2 t4829 (`src/libs/kt-media/tests/index_db.rs`): an old mtime with a known identity — the second opening reuses the id and `hashed_for_tests()` stands
+- [x] 2.3 t4830 (`src/libs/kt-media/tests/index_db.rs`): three barrier lanes ensure one just-written file — `hashed_for_tests()` grows by exactly one, all three answers equal
+- [x] 2.4 t4831 (`src/libs/kt-media/tests/sidecar_stall.rs`): the t1460 scene without hand-set mtimes — the map holds 200 lines on a machine of any tick
+
+## 3. The registry and the delivery
+
+- [x] 3.1 Row 1362 → fixed in `docs/found-defects.md` (five cells, counted after strip); row 1361 stays as it stands
+- [x] 3.2 kt-media whole on Linux under `src/scripts/heavy.sh` + the heavy lock — the numbers into the report; the wine filter named for the orchestrator's run
+- [ ] 3.3 `src/scripts/finish.sh` (rebuilds kt-app/kt-cli, version in the report)

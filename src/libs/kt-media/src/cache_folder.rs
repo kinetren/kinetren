@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use kt_time::trace::{self, Ev, cache_folder as cf};
@@ -398,6 +398,16 @@ pub struct Folder {
     cap: AtomicU64,
     inner: Mutex<Inner>,
     pub(crate) paths: Mutex<crate::index::PathMap>,
+    /// Hashes in flight, by (path key, identity): the first lane hashes, the lanes that join take the
+    /// running result — N lanes that open one just-written file make one hash (found-defects 1362, the
+    /// freshness margin's design, decision 3). The entry is removed when the hash lands; a joiner
+    /// re-verifies the file's mtime afterwards and hashes itself if the file changed while it waited.
+    hashing: Mutex<
+        HashMap<
+            (String, crate::index::FileIdentity),
+            Arc<(Mutex<Option<crate::index::ContentId>>, Condvar)>,
+        >,
+    >,
     /// The untitled folder's owner lock, held from the open until the folder moves or goes ([`Folder::release_owner`]).
     owner: Mutex<Option<std::fs::File>>,
     /// Forgotten ([`Folder::forget`]): its place moved or goes, and a lane that still holds it makes nothing under the
@@ -526,6 +536,7 @@ impl Folder {
             cap: AtomicU64::new(cap),
             inner: Mutex::default(),
             paths: Mutex::default(),
+            hashing: Mutex::default(),
             owner: Mutex::new(owner),
             retired: AtomicBool::new(false),
             seams: Mutex::default(),
@@ -1192,6 +1203,61 @@ impl Folder {
     #[doc(hidden)]
     pub fn hashed_for_tests(&self) -> u64 {
         lock(&self.paths).hashed
+    }
+
+    /// Hash `file`, sharing the hash with the lanes that join the same (path key, identity) while it
+    /// runs: the first lane hashes, the joiners wait for its result — N lanes, one hash (found-defects
+    /// 1362). Returns the content id and whether THIS lane did the hashing (only it counts the
+    /// folder's `hashed`). A joiner whose file changed while it waited (its mtime moved) hashes
+    /// itself; a joiner whose wait outlasts the cap gives up and hashes itself too — a starved or
+    /// panicked leader must not hold a lane forever. What stays unsound and is said in the design: a
+    /// rewrite that lands during a joined hash AND inside the same clock tick as the registered
+    /// identity is invisible — the window is one hash's duration, not the margin.
+    pub(crate) fn hash_shared(
+        &self,
+        key: String,
+        ident: crate::index::FileIdentity,
+        file: &Path,
+    ) -> Result<(crate::index::ContentId, bool), crate::index::IndexError> {
+        const HASH_JOIN_CAP: Duration = Duration::from_secs(30);
+        let entry = {
+            let mut g = lock(&self.hashing);
+            g.entry((key.clone(), ident))
+                .or_insert_with(|| Arc::new((Mutex::new(None), Condvar::new())))
+                .clone()
+        };
+        let (slot, wake) = (&entry.0, &entry.1);
+        let mut got = lock(slot);
+        if got.is_none() {
+            let id = crate::index::hash_file(file)?;
+            *got = Some(id);
+            wake.notify_all();
+            lock(&self.hashing).remove(&(key, ident));
+            return Ok((id, true));
+        }
+        let deadline = Instant::now() + HASH_JOIN_CAP;
+        while got.is_none() && Instant::now() < deadline {
+            got = wake
+                .wait_timeout(got, Duration::from_millis(200))
+                .unwrap_or_else(|e| e.into_inner())
+                .0;
+        }
+        match *got {
+            Some(id) => {
+                // the file may have changed while this lane waited: its mtime moves — hash anew
+                let now = crate::index::file_identity(file)?;
+                if now == ident {
+                    Ok((id, false))
+                } else {
+                    let id = crate::index::hash_file(file)?;
+                    Ok((id, true))
+                }
+            }
+            None => {
+                let id = crate::index::hash_file(file)?;
+                Ok((id, true))
+            }
+        }
     }
 
     /// An entry's stamps as if it was last used `last_ms`, read `reads` times at `cost_us` a read, and
