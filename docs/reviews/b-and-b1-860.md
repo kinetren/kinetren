@@ -53,3 +53,11 @@ right** — the sentence is inverted (W1 below, a word). The Windows answer on `
 
 t4682's own run (by hand, with the variable) — the author ran it once; the record's last line under wine says the std name (the stand's trace 5/5). On the runner,
 if a death comes back, the last line now names a never-parking thread without a park.
+
+## Re-check — W1 and W3 taken by `baec3d40` (in orch `326ce55d`) — 2026-12-23, 23:26
+
+**merge-ok `baec3d40`.** The comment of t4681 says it straight (nextest: each test its own process, this process's anchor this test's own; libtest, `cargo test`: whichever
+test runs first makes the anchor). `anchor_made` waits in a loop — `while answer.is_none() && !timed_out`, `timed_out = waited.timed_out()` — so `None` comes only after
+the wait ran out, and B1's block sits after the loop, keyed on `timed_out` (a spurious wakeup restarts the wait, as my W3 sketch did; the doc line's "up to
+`ANCHOR_WAIT`" reads as per-wait now — true). His numbers: kt-time 38/38 Linux, kt-cli whole 123, his wine 5/5 twice; his stand on the commit: kt-time 5/5, t4455 20/20,
+the trace 5/5. My guards on `326ce55d`: rc 0, validate 79 of 79.
