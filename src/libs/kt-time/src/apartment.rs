@@ -303,7 +303,7 @@ mod tests {
         // threads of ours still join themselves.
         on_a_thread(|| assert_eq!(apartment(), Ok((MTA, IMPLICIT))));
         on_a_thread(|| assert_eq!(join(), Joined::First));
-        assert_eq!(anchor(), stood);
+        assert_eq!(anchor(), Some(stood));
         assert_eq!(Joined::First.said(), 1);
         assert_eq!(Joined::Again.said(), 2);
         assert_eq!(Joined::Kept.said(), 3);
