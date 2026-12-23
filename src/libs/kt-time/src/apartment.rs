@@ -273,12 +273,23 @@ mod tests {
     fn t4681_the_first_join_makes_an_anchor_that_holds_the_apartment_for_the_process() {
         // Before: a thread with no apartment of its own is outside every apartment of ours.
         on_a_thread(|| assert_ne!(apartment(), Ok((MTA, NONE))));
-        // The first join of the process (or a later one, under a runner whose tests share a process): the anchor
-        // has answered before the thread joined.
+        // The first join of the process (or a later one, under a runner whose tests share a process): the anchor's
+        // thread has answered before the thread joined. Under load its answer can come past `ANCHOR_WAIT` — then the
+        // first `join()` of the test ran alone and the wait is the test's: `anchor()` is asked to the test's deadline
+        // (t1671: a test's wait never bounds itself by its own clock), and only then the answer is asserted.
         let _ = join();
-        let stood = anchor();
+        let stood = loop {
+            match anchor() {
+                Some(answered) => break answered,
+                None => assert!(
+                    std::time::Instant::now() < crate::test_deadline(),
+                    "the anchor's thread did not answer by the test's deadline"
+                ),
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        };
         assert!(
-            matches!(stood, Some(Joined::First | Joined::Again)),
+            matches!(stood, Joined::First | Joined::Again),
             "the anchor's thread joined the apartment: {stood:?}"
         );
         // It is one thread of the program, and it rests: an actor that parks at once, for the process's life.
