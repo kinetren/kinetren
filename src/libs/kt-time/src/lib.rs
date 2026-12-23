@@ -8,8 +8,13 @@
 // mingw's round/roundf get the half boundary wrong (windows-build, t198)
 #[cfg(all(windows, target_env = "gnu"))]
 mod libm_fix;
+/// The COM apartment of a thread that calls a library's COM code (found-defects 1216).
+#[cfg(windows)]
+pub mod apartment;
 pub mod block;
 pub mod cost;
+/// The process's own record of a native death, behind `KT_FAULT_RECORD` (found-defects 860).
+pub mod fault;
 pub mod mem;
 pub mod prio;
 /// A kind's version in the durable stores' salts: its source and its stored references (determinism-relaxed D4).

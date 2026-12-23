@@ -1131,6 +1131,7 @@ fn t4104_the_summary_sums_the_stage_prerolls() {
     assert!(line.contains("max 30.0 ms"), "{line}");
     assert!(line.contains("3.0 s of sound"), "{line}");
     assert_eq!(play_name(play::STAGE_PREROLL), "stage_preroll");
+    assert_eq!(play_name(play::DEVICE_APARTMENT), "device_apartment");
 }
 
 /// t3336 (durable-history-and-mix D1): the summary says what a restart cost over the run's first minute —

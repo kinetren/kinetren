@@ -25,6 +25,9 @@
 # inside the machine's memory bound (found-defects 849): the script runs itself again through heavy.sh, in the user
 # slice whose ceiling the OOM killer keeps to, so a run beside other sessions cannot take the desktop down. Exit 75
 # is "not run": heavy.sh found no room for the container beside the other sessions' work
+# KT_FAULT_RECORD=1 in the environment is handed to the tests' processes as it stands (found-defects 860): with it
+# a test that dies natively records itself on its stderr — the code, the address in its module, the frames —
+# before the death goes on, as the CI job `windows-test` has it (ci.yml; kt-time's `fault`). Without it: nothing.
 [ -n "${KT_HEAVY_INSIDE:-}" ] || exec "$(dirname "$0")/heavy.sh" "$0" "$@"
 set -euo pipefail
 cd "$(dirname "$0")/.." # src/
@@ -71,7 +74,7 @@ fi
 if [ "${1:-}" = "--sh" ]; then
     shift
     "$(dirname "$0")/heavy.sh" --yield "$CMAX" docker run --rm --memory="$CMAX" --memory-swap="$CMAX" --network=host -u "$UID_GID" -v "$PWD/..:/kt" -w /kt/src \
-        -e CARGO_BUILD_JOBS -e NEXTEST_TEST_THREADS \
+        -e CARGO_BUILD_JOBS -e NEXTEST_TEST_THREADS -e KT_FAULT_RECORD \
         -v "$REGISTRY:/usr/local/cargo/registry" \
         -e CARGO_TARGET_DIR=/kt/src/target/win-container -e RUSTFLAGS= \
         -e WINEPREFIX=/kt/src/target/wineprefix -e HOME=/tmp \
@@ -83,7 +86,7 @@ $*"
     exit $?
 fi
 "$(dirname "$0")/heavy.sh" --yield "$CMAX" docker run --rm --memory="$CMAX" --memory-swap="$CMAX" --network=host -u "$UID_GID" -v "$PWD/..:/kt" -w /kt/src \
-    -e CARGO_BUILD_JOBS -e NEXTEST_TEST_THREADS \
+    -e CARGO_BUILD_JOBS -e NEXTEST_TEST_THREADS -e KT_FAULT_RECORD \
     -v "$REGISTRY:/usr/local/cargo/registry" \
     -e CARGO_TARGET_DIR=/kt/src/target/win-container -e RUSTFLAGS= \
     -e WINEPREFIX=/kt/src/target/wineprefix -e HOME=/tmp \

@@ -434,6 +434,10 @@ jobs:
         env:
           KT_FFMPEG_WIN_DIR: ${{ github.workspace }}\src\target\ffmpeg-win\9.0.2
           KINETREN_FFMPEG_DIR: ${{ github.workspace }}\src\target\ffmpeg-win\9.0.2
+          # found-defects 860: WER kept nothing of the second death, so a test that dies natively records itself
+          # on its stderr before the death goes on — the code, the address in its module, the frames (kt-time's
+          # `fault`; dist-check.py, t4658 keep the variable here)
+          KT_FAULT_RECORD: "1"
         run: |
           set -o pipefail
           cargo nextest run --archive-file target/windows-tests.tar.zst --workspace-remap /d/kt/src \
