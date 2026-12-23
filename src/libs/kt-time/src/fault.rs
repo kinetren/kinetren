@@ -6,7 +6,8 @@
 //! the death go on as it would have (`EXCEPTION_CONTINUE_SEARCH`: nothing is swallowed). nextest prints a dead
 //! test's stderr, so the next run names the place without a dump. The record holds:
 //!
-//! * who: the process (its executable, base, PE stamp), the thread and the name it gave itself at its first park;
+//! * who: the process (its executable, base, PE stamp), the thread and the name it gave itself — with the first
+//!   actor it parks with, or at its start (`rest::Actor::name_here`, for a thread that may end before a park);
 //! * what: the exception's code; the faulting address with its module, the offset in the module (the RVA) and the
 //!   start of the function it is in (the module's own table, `.pdata`); for an access violation — reading, writing
 //!   or executing, the address, and whether that memory is committed, reserved or free; the COM apartment of the
@@ -61,9 +62,9 @@ pub fn installed() -> bool {
     }
 }
 
-/// A thread gives itself the name of the actor it first parks with, for the record. Called by `rest` from the
-/// thread itself, at a park — never by a hand-over, which is another thread's word. Windows, and only with the
-/// catcher on: one atomic load otherwise.
+/// A thread gives itself the name of an actor of its own, for the record: called by `rest` from the thread
+/// itself, at a park or by `Actor::name_here` at its start — never by a hand-over or a making, which is another
+/// thread's word. Windows, and only with the catcher on: one atomic load otherwise.
 #[cfg(all(windows, target_pointer_width = "64"))]
 #[inline]
 pub(crate) fn name_thread(name: &str) {
@@ -216,10 +217,14 @@ pub enum Apartment {
     /// The thread never initialized COM.
     None,
     Sta,
-    Mta,
+    /// The multithreaded apartment; `implicit` — the thread initialized no apartment of its own and stands in the
+    /// one another thread of the process made (`APTTYPEQUALIFIER_IMPLICIT_MTA`).
+    Mta {
+        implicit: bool,
+    },
     Neutral,
-    /// The main thread's single-threaded apartment, entered from another thread.
-    Isolated,
+    /// The main single-threaded apartment (the first STA of the process) — `APTTYPE_MAINSTA`.
+    MainSta,
     Other(i32),
     /// The question was refused: the HRESULT.
     Failed(u32),
@@ -376,10 +381,19 @@ fn apartment_text<W: fmt::Write>(w: &mut W, a: Apartment) -> fmt::Result {
         Apartment::Unknown => write!(w, "not known: combase's CoGetApartmentType was not found"),
         Apartment::None => write!(w, "none — the thread never initialized COM"),
         Apartment::Sta => write!(w, "a single-threaded apartment (STA)"),
-        Apartment::Mta => write!(w, "a multithreaded apartment (MTA)"),
+        Apartment::Mta { implicit } => {
+            if implicit {
+                write!(
+                    w,
+                    "the MTA, implicit — the thread never initialized COM; it stands in the apartment another thread made"
+                )
+            } else {
+                write!(w, "a multithreaded apartment (MTA)")
+            }
+        }
         Apartment::Neutral => write!(w, "a neutral apartment"),
-        Apartment::Isolated => {
-            write!(w, "an isolated apartment (the main STA, from another thread)")
+        Apartment::MainSta => {
+            write!(w, "the main single-threaded apartment (the first STA of the process)")
         }
         Apartment::Other(n) => write!(w, "of a kind this module does not name ({n})"),
         Apartment::Failed(hr) => {
@@ -907,7 +921,8 @@ mod win {
         }
     }
 
-    /// A thread gives itself `name`, once: at its first park with an actor (`rest`). Nothing when the catcher is off.
+    /// A thread gives itself `name`, once: at its start (`Actor::name_here`) or at its first park with an actor
+    /// (`rest`). Nothing when the catcher is off.
     pub(super) fn name_thread(name: &str) {
         if STATE.load(Ordering::Relaxed) != ON {
             return;
@@ -933,7 +948,7 @@ mod win {
         }
     }
 
-    /// The name the thread gave itself; a thread that parked never (yet) has none.
+    /// The name the thread gave itself; a thread that named itself never (yet) has none.
     fn thread_name(tid: u32) -> Option<&'static str> {
         let slot = THREAD_NAMES.iter().find(|slot| slot.tid.load(Ordering::Acquire) == tid)?;
         let len = slot.len.load(Ordering::Acquire) as usize;
@@ -1529,9 +1544,10 @@ mod win {
             }
             match kind {
                 0 => Apartment::Sta,
-                1 => Apartment::Mta,
+                // APTTYPEQUALIFIER_IMPLICIT_MTA: this thread initialized no apartment; the process's MTA is another thread's
+                1 => Apartment::Mta { implicit: qualifier == 1 },
                 2 => Apartment::Neutral,
-                3 => Apartment::Isolated,
+                3 => Apartment::MainSta,
                 other => Apartment::Other(other),
             }
         }
@@ -2136,6 +2152,42 @@ mod win {
             );
         }
 
+        /// t4680 (found-defects 860): a thread's name for the record does not wait for a park. A thread that names
+        /// itself with `Actor::name_here` and ends before any park keeps its name — the first audio thread under
+        /// wine lived 27 ms; an actor made on a thread names nobody there. With the catcher off no name is kept:
+        /// the test says so and stands down.
+        #[test]
+        fn t4680_a_thread_is_named_for_the_record_before_its_first_park() {
+            ensure();
+            if !installed() {
+                eprintln!(
+                    "skipped: the catcher does not stand in this process, so no name is kept (KT_FAULT_RECORD=1 runs it)"
+                );
+                return;
+            }
+            // a thread of its own: names itself and ends before any park
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let me = crate::rest::Actor::new("t4680-early");
+                me.name_here();
+                // SAFETY: this thread's own id
+                let tid = unsafe { GetCurrentThreadId() };
+                drop(me);
+                let _ = tx.send(tid);
+            })
+            .join()
+            .unwrap();
+            let early = rx.recv().unwrap();
+            assert_eq!(thread_name(early), Some("t4680-early"));
+            // here: an actor made on this thread names nobody until it is asked; then the first name stands
+            let later = crate::rest::Actor::new("t4680-later");
+            // SAFETY: this thread's own id
+            let here = unsafe { GetCurrentThreadId() };
+            assert_ne!(thread_name(here), Some("t4680-later"), "a making names nobody");
+            later.name_here();
+            assert_eq!(thread_name(here), Some("t4680-later"));
+        }
+
         /// t4678: a test that kills its process by a read through a null pointer with the catcher on: its stderr
         /// carries the record before the death. Not in the set — ignored, run by hand with `KT_FAULT_RECORD=1`
         /// (found-defects 860): `cargo nextest run --run-ignored ignored-only -E 'test(/::t4678_/)'`.
@@ -2252,6 +2304,46 @@ mod tests {
             line(&text, 2),
             "fault-record[1]: the thread's COM apartment: a single-threaded apartment (STA)"
         );
+        // the words of the two apartments the reading of 2026-12-23 named: the main one (A1) and the implicit one (A2);
+        // `bare` is made below — its fields stand in for the ones this block does not name
+        let bare = Head {
+            number: 8,
+            pid: 1,
+            tid: 2,
+            thread: None,
+            at_ms: None,
+            image: None,
+            stamp: None,
+            size: None,
+            code: 0xC000_0005,
+            place: Place { address: 0x7, module: None, function: None },
+            access: None,
+            parameters: &[],
+            apartment: Apartment::None,
+            job: Job::None,
+        };
+        let mut said = String::new();
+        let mut h = bare;
+        h.apartment = Apartment::MainSta;
+        head(&mut said, &h).unwrap();
+        assert_eq!(
+            line(&said, 2),
+            "fault-record[8]: the thread's COM apartment: the main single-threaded apartment (the first STA of the process)"
+        );
+        let mut said = String::new();
+        h.apartment = Apartment::Mta { implicit: true };
+        head(&mut said, &h).unwrap();
+        assert_eq!(
+            line(&said, 2),
+            "fault-record[8]: the thread's COM apartment: the MTA, implicit — the thread never initialized COM; it stands in the apartment another thread made"
+        );
+        let mut said = String::new();
+        h.apartment = Apartment::Mta { implicit: false };
+        head(&mut said, &h).unwrap();
+        assert_eq!(
+            line(&said, 2),
+            "fault-record[8]: the thread's COM apartment: a multithreaded apartment (MTA)"
+        );
         assert_eq!(
             line(&text, 3),
             "fault-record[1]: in a job: yes, limits 0x00002400 = DIE_ON_UNHANDLED_EXCEPTION, KILL_ON_JOB_CLOSE"
@@ -2344,7 +2436,11 @@ mod tests {
             what.split_once(" in no module").expect("the place of the fault").1.to_string()
         };
         assert_eq!(
-            said(Some((Access::Execute, 0x22, Memory::Committed(0x04))), Apartment::Mta, Job::None),
+            said(
+                Some((Access::Execute, 0x22, Memory::Committed(0x04))),
+                Apartment::Mta { implicit: false },
+                Job::None
+            ),
             "; executing 0x0000000000000022, and that memory is committed (protection 0x04, read and write)"
         );
         assert_eq!(

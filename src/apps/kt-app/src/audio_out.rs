@@ -399,15 +399,16 @@ pub fn start(ring: rtrb::Consumer<f32>, player: &kt_engine::Player) -> AudioOutp
 }
 
 /// Said once by the output thread at its start, before its first call to cpal: the thread joins COM's multithreaded
-/// apartment and never leaves it (found-defects 1216; `kt_time::apartment`). One record in the trace with the answer;
-/// an answer out of the three good ones is reported — and the device opens as it would have. The wall-clock device
-/// never calls cpal: there the apartment stands unused.
+/// apartment and never leaves it (found-defects 1216; `kt_time::apartment`). One record in the trace with the answer —
+/// `b` the thread's, `c` the anchor's; an answer out of the three good ones is reported — and the device opens as it
+/// would have. The wall-clock device never calls cpal: there the apartment stands unused.
 #[cfg(windows)]
 fn apartment_joined(ctl: &OutputCtl) {
     use kt_time::apartment::Joined;
     let joined = kt_time::apartment::join();
     kt_time::trace::ev(kt_time::trace::Ev::Play)
         .b(joined.code() as u32 as u64)
+        .c(kt_time::apartment::anchor().map_or(0, |a| a.said()))
         .aux(kt_time::trace::play::DEVICE_APARTMENT)
         .emit();
     if let Joined::Other(hr) = joined {
@@ -434,6 +435,8 @@ pub fn start_with<D: Device>(
         std::thread::Builder::new()
             .name("audio-output".into())
             .spawn(move || {
+                // the thread's name for the fault record at once: its first life can be 27 ms, short of a park (found-defects 860)
+                me.name_here();
                 // before cpal's first call on this thread (found-defects 1216)
                 #[cfg(windows)]
                 apartment_joined(&ctl);

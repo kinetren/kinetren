@@ -106,6 +106,17 @@ impl Actor {
         Hand(Arc::downgrade(&self.0))
     }
 
+    /// The thread gives itself this actor's name for the fault record now: by the thread itself, as its first act,
+    /// when it may end before its first park (kt-app's `audio-output`: under wine its first life was 27 ms,
+    /// found-defects 860). A thread that parks names itself at its first park with no call of yours, and the first
+    /// name of a thread stands. On Windows, with the catcher on, it is `fault::name_thread`; one atomic load
+    /// otherwise, and nothing where that is not compiled.
+    #[inline]
+    pub fn name_here(&self) {
+        #[cfg(all(windows, target_pointer_width = "64"))]
+        crate::fault::name_thread(&self.0.name);
+    }
+
     /// It works from now on, because of `why`.
     pub fn working(&self, why: &'static str) {
         self.0.wake(why);
