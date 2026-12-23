@@ -1003,6 +1003,39 @@ impl MediaSource for Cut {
     }
 }
 
+/// The disc with one frame that cannot be read: a source with a hole mid-file, as a corrupt frame is. `Cut` errs on a
+/// prefix, and a backward span cut short fails on its first span-order tick — the topmost — having stepped nothing; a hole
+/// is what makes a block the pass steps and then fails (the reviewer's A3 of s5).
+struct Hole {
+    disc: Disc,
+    at: i64,
+}
+
+impl MediaSource for Hole {
+    fn info(&self) -> &MediaInfo {
+        self.disc.info()
+    }
+    fn identity(&self) -> Option<SourceIdent> {
+        self.disc.identity()
+    }
+    fn read_audio_burst(&mut self, idx: i64) -> Result<AudioBurst, MediaError> {
+        self.disc.read_audio_burst(idx)
+    }
+    fn read_video_frame(
+        &mut self,
+        pts: Tick,
+        quality: Option<Quality>,
+    ) -> Result<VideoFrame, MediaError> {
+        if pts.0 == self.at * STEP {
+            return Err(MediaError::Decode("hole".into()));
+        }
+        self.disc.read_video_frame(pts, quality)
+    }
+    fn keyframe_before(&self, pts: Tick) -> Option<Tick> {
+        self.disc.keyframe_before(pts)
+    }
+}
+
 /// Test t4807 (found-defects 1252, wand-follow D9.1): a span whose frame the source does not give is not asked again while the build
 /// stands. A wand keyed at frame 30 over a disc whose frames from 40 on cannot be read: the pass reads the backward span (31 frames)
 /// and the forward one up to frame 39, and stops — it does not ask the span again as fast as it can; the row says the wand is not laid.
@@ -1174,4 +1207,45 @@ fn t4826_an_events_wand_inside_a_reel_with_its_own_fps_is_named_on_the_projects_
     }
     // the event's 60 frames on the project's grid, the key's frame twice
     assert_eq!(f.frames_read(), 61, "the pass read {WHAT} on another grid than the project's");
+}
+
+/// Test t4827 (the reviewer's A3 of s5, wand-follow D9.10): the frames a FAILING block steps are counted too. The pass feeds the
+/// meter a block at a time — `timed` stood after the block's loop, and a block the source fails returned before it. With a source that
+/// errs at one frame (Hole at 15) and the wand keyed at 30, the backward span walks frames 30–16 and fails at the hole: 15 stepped, and
+/// on the code as it stands the meter sees only the forward span's 30 — 30 of the 45 frames the pass read. A meter that waits for
+/// "nothing moves" would call rest what is a pass mid-flight — the blindness D9.10 was written against. (Cut, t4807's scene, cannot show
+/// it: its backward span fails on its first span-order tick, the topmost, having stepped nothing, and a forward span's blocks are one
+/// tick each.) The equality is t4812's: every frame the pass stepped, the hole's fifteen included.
+#[test]
+fn t4827_the_frames_a_failing_block_steps_are_counted() {
+    use kt_time::work::{Work, count};
+    alone::own_process!();
+    let p = project(across, &[30]);
+    let source = || Box::new(Hole { disc: Disc::new(across), at: 15 }) as Box<dyn MediaSource>;
+    let (pl, _ring) = Player::new(p.clone(), vec![(MediaId(1), source())]);
+    let cfg = Config { open: Arc::new(move |_| Some(source())), root: None, executor: None };
+    pl.wand_follow().set_config(Some(cfg));
+    let f = pl.wand_follow();
+    let f0 = count(Work::WandFile);
+    let deadline = kt_time::test_deadline();
+    while f.frames_read() < 45 {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the pass read {} frames, not the 45 the scene gives",
+            f.frames_read()
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // 45 = the backward span's 15 walked before the hole (frames 30–16) and the forward span's 30, laid whole
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(
+        f.frames_read(),
+        45,
+        "the pass asked the span it could not lay again while the build stood"
+    );
+    let seen = count(Work::WandFile) - f0;
+    assert_eq!(
+        seen, 45,
+        "the meter saw {seen} of the 45 frames the pass read — a block that fails is not counted"
+    );
 }
