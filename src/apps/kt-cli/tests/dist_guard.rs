@@ -1618,6 +1618,7 @@ fn t4117_every_named_thread_is_an_actor_or_says_why_not() {
         ("map-watch", "waits on the system's notice of a mapping; asks no work of the program"),
         ("kt-update-check", "one fetch at the start; it ends"),
         ("exit-watch", "the close's bound"),
+        ("fault-watchdog", "the fault record's bound (found-defects 860): behind KT_FAULT_RECORD, it ends the process if the handler stands for 20 s; it takes no work"),
         ("close-", "the close's own writes"),
         ("offline-park", "the close's"),
         ("live-", "the live bench's"),
@@ -1731,6 +1732,10 @@ fn t4117_every_named_thread_is_an_actor_or_says_why_not() {
         ("pass-times", "unchanged: it times the display device's passes; a lowered one would time the wrong device"),
         ("compute-open", "unchanged: it opens the compute device, whose driver threads inherit its priority"),
         ("compute-warm", "unchanged: it opens and warms the compute device, whose driver threads inherit its priority"),
+        ("t4678", "a test's: kt-time's fault tests sit in the file's Windows half, ahead of its first test module at zero indentation"),
+        ("com-anchor", "unchanged (Windows alone): it holds COM's multithreaded apartment for the process's life and parks at once (found-defects 1216); nothing to lower"),
+        ("t4680-early", "a test's: the catcher's own"),
+        ("t4680-later", "a test's: the catcher's own"),
     ];
     let mut unclassed = Vec::new();
     for (name, text) in &actor_files {
@@ -1901,6 +1906,7 @@ fn t3686_the_cis_configuration_differs_from_the_stage_only_by_named_reasons() {
         ("WINEPREFIX", "the Windows tests' wine prefix inside the container"),
         ("WGPU_BACKEND", "the Windows job under wine: the backend wine's software device takes"),
         ("KT_FLATPAK_CCACHE", "the Flatpak job's compiler cache"),
+        ("KT_FAULT_RECORD", "1: the Windows job's tests record a native death in their own stderr before it goes on — WER kept nothing on the runner (found-defects 860); the stage sets it by hand when a death is hunted"),
     ];
     let named = |k: &str| NAMED.iter().any(|(n, _)| *n == k);
     let ci = std::fs::read_to_string(repo().join(".github/workflows/ci.yml")).unwrap();
@@ -2302,7 +2308,8 @@ const WT_UPLOAD: &str = "Upload the dumps of a failed run";
 /// written in UTF-8, a log of one Id or of any provider, of the whole day, written outside the root or by
 /// nobody or in UTF-16, read after the upload, an upload that takes neither, at any outcome, kept longer, and a
 /// key quoted in a comment alone — one drift, one error — and `dist-check.py` is green on the workflow as it
-/// stands (t834).
+/// stands (t834). The tests' step sets `KT_FAULT_RECORD` for them (found-defects 860, the second death: the
+/// process records itself) — gone or set to 0 is red too.
 #[test]
 fn t4658_guard_catches_the_windows_test_wer_drift() {
     if cfg!(windows) {
@@ -2319,7 +2326,10 @@ fn t4658_guard_catches_the_windows_test_wer_drift() {
     fn upload(d: &Path, from: &str, to: &str) {
         edit_after(d, CI, &step_head(WT_UPLOAD), from, to)
     }
-    let cases: [Drift; 27] = [
+    fn tests(d: &Path, from: &str, to: &str) {
+        edit_after(d, CI, &step_head(WT_TESTS), from, to)
+    }
+    let cases: [Drift; 29] = [
         ("no-dumps-step", |d| remove_step(d, WT_DUMPS), "the windows-test job sets WER's LocalDumps before its tests: a test that dies natively leaves a dump (found-defects 860)"),
         ("dumps-after-the-tests", |d| step_after(d, WT_DUMPS, WT_TESTS), "the windows-test job sets WER's LocalDumps before its tests"),
         ("dumps-in-bash", |d| dumps(d, "        shell: powershell\n", "        shell: bash\n"), "the windows-test job sets WER's LocalDumps in a `shell: powershell` step"),
@@ -2348,6 +2358,9 @@ fn t4658_guard_catches_the_windows_test_wer_drift() {
         ("wer-of-any-provider", |d| seen(d, "ProviderName = 'Application Error', 'Windows Error Reporting'; ", ""), "the windows-test job reads the Application log's errors of WER's two providers alone"),
         ("wer-after-the-upload", |d| step_after(d, WT_SEEN, WT_UPLOAD), "the windows-test job prints the Application log's errors before the upload that takes them"),
         ("wer-log-in-utf16", |d| seen(d, "[System.IO.File]::WriteAllText((Join-Path $env:GITHUB_WORKSPACE 'wer-application.log'), $text)", "$text | Tee-Object -FilePath (Join-Path $env:GITHUB_WORKSPACE 'wer-application.log')"), "the windows-test job's WER step writes `wer-application.log` as UTF-8 with no BOM"),
+        // the process records itself (found-defects 860, the second death): the variable the tests run with
+        ("catcher-not-asked", |d| tests(d, "          KT_FAULT_RECORD: \"1\"\n", ""), "the windows-test job sets `KT_FAULT_RECORD` to 1 for its tests: a test that dies natively records itself on its stderr — the code, its module and offset, the frames (found-defects 860)"),
+        ("catcher-off", |d| tests(d, "KT_FAULT_RECORD: \"1\"", "KT_FAULT_RECORD: \"0\""), "the windows-test job sets `KT_FAULT_RECORD` to 1 for its tests"),
     ];
     assert_each_is_caught("t4658", &cases);
 }
