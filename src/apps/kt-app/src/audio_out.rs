@@ -434,6 +434,8 @@ pub fn start_with<D: Device>(
         std::thread::Builder::new()
             .name("audio-output".into())
             .spawn(move || {
+                // the thread's name for the fault record at once: its first life can be 27 ms, short of a park (found-defects 860)
+                me.name_here();
                 // before cpal's first call on this thread (found-defects 1216)
                 #[cfg(windows)]
                 apartment_joined(&ctl);

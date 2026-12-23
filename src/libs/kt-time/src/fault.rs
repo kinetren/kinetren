@@ -6,7 +6,8 @@
 //! the death go on as it would have (`EXCEPTION_CONTINUE_SEARCH`: nothing is swallowed). nextest prints a dead
 //! test's stderr, so the next run names the place without a dump. The record holds:
 //!
-//! * who: the process (its executable, base, PE stamp), the thread and the name it gave itself at its first park;
+//! * who: the process (its executable, base, PE stamp), the thread and the name it gave itself — with the first
+//!   actor it parks with, or at its start (`rest::Actor::name_here`, for a thread that may end before a park);
 //! * what: the exception's code; the faulting address with its module, the offset in the module (the RVA) and the
 //!   start of the function it is in (the module's own table, `.pdata`); for an access violation — reading, writing
 //!   or executing, the address, and whether that memory is committed, reserved or free; the COM apartment of the
@@ -61,9 +62,9 @@ pub fn installed() -> bool {
     }
 }
 
-/// A thread gives itself the name of the actor it first parks with, for the record. Called by `rest` from the
-/// thread itself, at a park — never by a hand-over, which is another thread's word. Windows, and only with the
-/// catcher on: one atomic load otherwise.
+/// A thread gives itself the name of an actor of its own, for the record: called by `rest` from the thread
+/// itself, at a park or by `Actor::name_here` at its start — never by a hand-over or a making, which is another
+/// thread's word. Windows, and only with the catcher on: one atomic load otherwise.
 #[cfg(all(windows, target_pointer_width = "64"))]
 #[inline]
 pub(crate) fn name_thread(name: &str) {
@@ -907,7 +908,8 @@ mod win {
         }
     }
 
-    /// A thread gives itself `name`, once: at its first park with an actor (`rest`). Nothing when the catcher is off.
+    /// A thread gives itself `name`, once: at its start (`Actor::name_here`) or at its first park with an actor
+    /// (`rest`). Nothing when the catcher is off.
     pub(super) fn name_thread(name: &str) {
         if STATE.load(Ordering::Relaxed) != ON {
             return;
@@ -933,7 +935,7 @@ mod win {
         }
     }
 
-    /// The name the thread gave itself; a thread that parked never (yet) has none.
+    /// The name the thread gave itself; a thread that named itself never (yet) has none.
     fn thread_name(tid: u32) -> Option<&'static str> {
         let slot = THREAD_NAMES.iter().find(|slot| slot.tid.load(Ordering::Acquire) == tid)?;
         let len = slot.len.load(Ordering::Acquire) as usize;
@@ -2134,6 +2136,42 @@ mod win {
                 !in_a_dll || names.contains('!'),
                 "a frame is in a DLL and no export is named:\n{names}"
             );
+        }
+
+        /// t4680 (found-defects 860): a thread's name for the record does not wait for a park. A thread that names
+        /// itself with `Actor::name_here` and ends before any park keeps its name — the first audio thread under
+        /// wine lived 27 ms; an actor made on a thread names nobody there. With the catcher off no name is kept:
+        /// the test says so and stands down.
+        #[test]
+        fn t4680_a_thread_is_named_for_the_record_before_its_first_park() {
+            ensure();
+            if !installed() {
+                eprintln!(
+                    "skipped: the catcher does not stand in this process, so no name is kept (KT_FAULT_RECORD=1 runs it)"
+                );
+                return;
+            }
+            // a thread of its own: names itself and ends before any park
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let me = crate::rest::Actor::new("t4680-early");
+                me.name_here();
+                // SAFETY: this thread's own id
+                let tid = unsafe { GetCurrentThreadId() };
+                drop(me);
+                let _ = tx.send(tid);
+            })
+            .join()
+            .unwrap();
+            let early = rx.recv().unwrap();
+            assert_eq!(thread_name(early), Some("t4680-early"));
+            // here: an actor made on this thread names nobody until it is asked; then the first name stands
+            let later = crate::rest::Actor::new("t4680-later");
+            // SAFETY: this thread's own id
+            let here = unsafe { GetCurrentThreadId() };
+            assert_ne!(thread_name(here), Some("t4680-later"), "a making names nobody");
+            later.name_here();
+            assert_eq!(thread_name(here), Some("t4680-later"));
         }
 
         /// t4678: a test that kills its process by a read through a null pointer with the catcher on: its stderr

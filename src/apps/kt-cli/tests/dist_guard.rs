@@ -1733,6 +1733,9 @@ fn t4117_every_named_thread_is_an_actor_or_says_why_not() {
         ("compute-open", "unchanged: it opens the compute device, whose driver threads inherit its priority"),
         ("compute-warm", "unchanged: it opens and warms the compute device, whose driver threads inherit its priority"),
         ("t4678", "a test's: kt-time's fault tests sit in the file's Windows half, ahead of its first test module at zero indentation"),
+        ("com-anchor", "unchanged (Windows alone): it holds COM's multithreaded apartment for the process's life and parks at once (found-defects 1216); nothing to lower"),
+        ("t4680-early", "a test's: the catcher's own"),
+        ("t4680-later", "a test's: the catcher's own"),
     ];
     let mut unclassed = Vec::new();
     for (name, text) in &actor_files {
