@@ -399,20 +399,18 @@ pub fn start(ring: rtrb::Consumer<f32>, player: &kt_engine::Player) -> AudioOutp
 }
 
 /// Said once by the output thread at its start, before its first call to cpal: the thread joins COM's multithreaded
-/// apartment and never leaves it (found-defects 1216; `kt_time::apartment`). One record in the trace with the answer;
-/// an answer out of the three good ones is reported — and the device opens as it would have. The wall-clock device
-/// never calls cpal: there the apartment stands unused.
+/// apartment and never leaves it (found-defects 1216; `kt_time::apartment`). One record in the trace with the answer —
+/// `b` the thread's, `c` the anchor's; the person is told nothing: the HRESULT rides the trace, and the device opens
+/// as it would have. The wall-clock device never calls cpal: there the apartment stands unused.
 #[cfg(windows)]
 fn apartment_joined(ctl: &OutputCtl) {
     use kt_time::apartment::Joined;
     let joined = kt_time::apartment::join();
     kt_time::trace::ev(kt_time::trace::Ev::Play)
         .b(joined.code() as u32 as u64)
+        .c(kt_time::apartment::anchor().map_or(0, |a| a.said()))
         .aux(kt_time::trace::play::DEVICE_APARTMENT)
         .emit();
-    if let Joined::Other(hr) = joined {
-        ctl.report(format!("COM apartment: CoInitializeEx answered 0x{:08x}", hr as u32));
-    }
 }
 
 /// [`start`] on any device, with the rest it waits before pausing the stream.
