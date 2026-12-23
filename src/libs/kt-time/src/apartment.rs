@@ -148,12 +148,18 @@ fn anchor_made() -> Option<Joined> {
     });
     let mut answer = ANSWER.lock().unwrap_or_else(|p| p.into_inner());
     if answer.is_none() {
-        let (got, timeout) =
-            ANSWERED.wait_timeout(answer, ANCHOR_WAIT).unwrap_or_else(|p| p.into_inner());
-        answer = got;
+        // a single `wait_timeout` can wake without the answer and without the wait having run out (the review's W3):
+        // the loop waits again in that case, so `None` is returned only after the whole [`ANCHOR_WAIT`]
+        let mut timed_out = false;
+        while answer.is_none() && !timed_out {
+            let (got, waited) =
+                ANSWERED.wait_timeout(answer, ANCHOR_WAIT).unwrap_or_else(|p| p.into_inner());
+            answer = got;
+            timed_out = waited.timed_out();
+        }
         // the wait ran out and the thread ended without answering: no answer will ever come — say `None` once, so
         // no later `join()` waits its [`ANCHOR_WAIT`] again (the review's B1)
-        if timeout.timed_out()
+        if timed_out
             && answer.is_none()
             && ANCHOR_THREAD
                 .lock()
@@ -292,11 +298,12 @@ mod tests {
     fn t4681_the_first_join_makes_an_anchor_that_holds_the_apartment_for_the_process() {
         // Before: a thread with no apartment of its own is outside every apartment of ours.
         on_a_thread(|| assert_ne!(apartment(), Ok((MTA, NONE))));
-        // The first join of the process (nextest runs the tests of one binary in one process: this test, t4679 and
-        // t4676/77 share it, and whichever runs first makes the anchor): the anchor's thread has answered before the
-        // thread joined. Under load its answer can come past `ANCHOR_WAIT` — then the first `join()` of the test ran
-        // alone and the wait is the test's: `anchor()` is asked to the test's deadline (t1671: a test's wait never
-        // bounds itself by its own clock), and only then the answer is asserted.
+        // The first join of the process: nextest runs each test in its own process, so this process's anchor is this
+        // test's own; under a runner that shares one process (libtest, `cargo test`), whichever test runs first makes
+        // the anchor. The anchor's thread has answered before the thread joined. Under load its answer can come past
+        // `ANCHOR_WAIT` — then the first `join()` of the test ran alone and the wait is the test's: `anchor()` is
+        // asked to the test's deadline (t1671: a test's wait never bounds itself by its own clock), and only then the
+        // answer is asserted.
         let _ = join();
         let stood = loop {
             match anchor() {
