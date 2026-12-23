@@ -2046,11 +2046,7 @@ fn t4645_guard_catches_the_windows_picture_drift() {
         `HKLM\\SOFTWARE\\Khronos\\Vulkan\\Drivers` by a `reg add` before its tests";
     const WORDS: &str = "the windows-picture job runs `vulkaninfo.exe --summary` with \
         `VK_LOADER_DEBUG=error,warn` before its tests";
-    const BESIDE_THEIRS: &str = "the windows-picture job unpacks the archive BEFORE its loader guard \
-        (`nextest list --archive-file … --extract-to bin/extracted --extract-overwrite`), copies its \
-        `vulkan-1.dll` beside the tests' executables there (`src\\bin\\extracted\\target\\x86_64-pc-windows-gnu\\debug\\deps`), \
-        loads it by its FULL path before its tests, red unless the module loaded is that copy; the tests step reuses the folder with `--extract-to \
-        bin/extracted` and NO `--extract-overwrite`";
+    const BESIDE_THEIRS: &str = "the windows-picture job moves the junction up (`mklink /J D:\\kt`, what `--workspace-remap` names — its root manifest must exist), unpacks the archive BEFORE its loader guard (`mkdir -p bin/extracted` — nextest makes no destination folder — then `nextest list --archive-file … --extract-to bin/extracted --extract-overwrite --workspace-remap`), copies its `vulkan-1.dll` beside the tests' executables there (`src\\bin\\extracted\\target\\x86_64-pc-windows-gnu\\debug\\deps`), loads it by its FULL path before its tests, red unless the module loaded is that copy; the tests step re-extracts with `--extract-to bin/extracted --extract-overwrite` (an existing destination without it is an error, and with it the archive's files are rewritten and the copy — which the archive does not hold — stays)";
     const TAKES_FFMPEG: &str = "the windows-picture job takes FFmpeg for Windows as the `windows-test` job does, \
         before its tests";
     const NAMES_FFMPEG: &str = "the windows-picture job's tests name FFmpeg's folder by `KT_FFMPEG_WIN_DIR` and \
@@ -2067,7 +2063,7 @@ fn t4645_guard_catches_the_windows_picture_drift() {
     const TEST_LOG_NOT_TAKEN: &str =
         "`nextest-picture.log` is written by a step and not taken by the upload step";
     const LOG_OF_ANOTHER_FOLDER: &str = "`vk/vulkaninfo.log` is written by a step and not taken by the upload step";
-    let cases: [Drift; 36] = [
+    let cases: [Drift; 39] = [
         (
             "job",
             |d| edit(d, CI, "\n  windows-picture:\n", "\n  win-picture:\n"),
@@ -2145,6 +2141,31 @@ fn t4645_guard_catches_the_windows_picture_drift() {
         ),
         ("vulkaninfo-after-the-tests", |d| step_after(d, WP_VULKANINFO, WP_TESTS), WORDS),
         ("no-beside-copy", |d| remove_step(d, WP_LOADER), BESIDE_THEIRS),
+        (
+            // no mkdir: nextest makes no destination folder ("error canonicalizing destination directory")
+            "no-mkdir",
+            |d| edit(d, CI, "          mkdir -p bin/extracted\n", ""),
+            BESIDE_THEIRS,
+        ),
+        (
+            // the unpack after the loader guard: the guard's folder is not there when the guard reads it
+            "unpack-after-the-guard",
+            |d| step_after(d, WP_UNPACK, WP_LOADER),
+            BESIDE_THEIRS,
+        ),
+        (
+            // the tests step without `--extract-overwrite`: an existing destination is an error
+            "tests-without-overwrite",
+            |d| {
+                edit(
+                    d,
+                    CI,
+                    "cargo nextest run --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --extract-overwrite --workspace-remap /d/kt/src",
+                    "cargo nextest run --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --workspace-remap /d/kt/src",
+                )
+            },
+            BESIDE_THEIRS,
+        ),
         ("no-unpack", |d| remove_step(d, WP_UNPACK), BESIDE_THEIRS),
         (
             // the tests step without `--extract-to`: the copy lands nowhere the tests' processes see
@@ -2153,7 +2174,7 @@ fn t4645_guard_catches_the_windows_picture_drift() {
                 edit(
                     d,
                     CI,
-                    "cargo nextest run --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --workspace-remap /d/kt/src",
+                    "cargo nextest run --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --extract-overwrite --workspace-remap /d/kt/src",
                     "cargo nextest run --archive-file target/windows-tests.tar.zst --workspace-remap /d/kt/src",
                 )
             },
@@ -2199,7 +2220,7 @@ fn t4645_guard_catches_the_windows_picture_drift() {
                 edit(
                     d,
                     CI,
-                    "cargo nextest run --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --workspace-remap /d/kt/src \\\n            --no-fail-fast -E 'package(kt-gpu)",
+                    "cargo nextest run --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --extract-overwrite --workspace-remap /d/kt/src \\\n            --no-fail-fast -E 'package(kt-gpu)",
                     "cargo nextest list --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --workspace-remap /d/kt/src \\\n            --no-fail-fast -E 'package(kt-gpu)",
                 )
             },

@@ -566,15 +566,28 @@ jobs:
           VK_LOADER_DEBUG=error,warn vk/vulkaninfo.exe --summary 2>&1 | tr -d '\r' | tee vulkaninfo.log
           grep -q llvmpipe vulkaninfo.log || { echo "::error::vulkaninfo lists no llvmpipe (lavapipe) device: the loader found no driver (found-defects 855)"; exit 1; }
 
+      - name: The checkout where the tests' compile-time paths point
+        # before the unpack: `--workspace-remap` needs the root manifest to exist at the remapped path
+        # (found-defects 1358, the orchestrator's proof on an archive: "workspace root manifest at
+        # /d/kt/src/Cargo.toml does not exist")
+        shell: cmd
+        run: mklink /J D:\kt "%GITHUB_WORKSPACE%"
+
       - name: Unpack the archive where the guard and the tests read it
         # found-defects 1358: the archive is unpacked by nextest itself, into a KNOWN folder —
-        # `--extract-to bin/extracted` keeps the target directory's layout (`target\debug\deps` with the
-        # test executables; the runner's own record of 2026-12-23 shows exactly that path). `nextest list`
-        # unpacks and lists without running; the guard below then reads the folder, and the tests step
-        # reuses it WITHOUT `--extract-overwrite`, so the copy the guard made stays.
+        # `--extract-to bin/extracted` keeps the target directory's layout (`target\<triple>\debug\deps`
+        # with the test executables; the runner's own record of 2026-12-23 shows exactly that path).
+        # nextest does NOT make the destination folder (the orchestrator's proof, both 0.9.146 and
+        # 0.9.154: "error canonicalizing destination directory — No such file or directory") — `mkdir`
+        # first. `nextest list` unpacks and lists without running; `--workspace-remap /d/kt/src` is what
+        # the tests step names, so the paths nextest prints are the tests'. The guard below then reads the
+        # folder, and the tests step re-extracts WITH `--extract-overwrite`: without it an existing
+        # destination is an error ("destination …/target already exists"), with it the archive's files are
+        # rewritten and the loader's copy — which the archive does not hold — stays.
         working-directory: src
         run: |
           set -o pipefail
+          mkdir -p bin/extracted
           cargo nextest list --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --extract-overwrite \
             --workspace-remap /d/kt/src > /dev/null
           ls bin/extracted/target/x86_64-pc-windows-gnu/debug/deps | head
@@ -616,10 +629,6 @@ jobs:
             exit 1
           }
 
-      - name: The checkout where the tests' compile-time paths point
-        shell: cmd
-        run: mklink /J D:\kt "%GITHUB_WORKSPACE%"
-
       - name: The picture tests on Vulkan
         working-directory: src
         env:
@@ -630,7 +639,7 @@ jobs:
           KINETREN_FFMPEG_DIR: ${{ github.workspace }}\src\target\ffmpeg-win\9.0.2
         run: |
           set -o pipefail
-          cargo nextest run --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --workspace-remap /d/kt/src \
+          cargo nextest run --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --extract-overwrite --workspace-remap /d/kt/src \
             --no-fail-fast -E 'package(kt-gpu) | package(kt-fx) | package(kt-media) | package(fx-video-tape) | package(fx-video-camera)' \
             2>&1 | tee ../nextest-picture.log
 
