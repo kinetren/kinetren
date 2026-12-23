@@ -87,12 +87,12 @@ def main(out):
         # a rest under Loading is no rest of a picture: the frame under the playhead is shown before anything is measured over it
         app.expect(
             app.until(lambda: pictured(app), timeout=20.0),
-            "the preview shows no picture once the pass laid everything: the frame under the playhead is incomplete — “Loading…” over a black preview",
+            "the preview shows the frame under the playhead once the pass laid everything",
         )
         app.step("open", "three wands on the heavy showcase: the pass laid their paths, the frame under the playhead is shown")
         wait_quiet(meter, "after the screenshot")
         file_n, reel_n, builds = numbers(meter)
-        app.expect(file_n > 0 and reel_n > 0, f"the pass followed nothing: {file_n} frames of a file's event, {reel_n} of an instance")
+        app.expect(file_n > 0 and reel_n > 0, f"the pass followed both wands: {file_n} frames of a file's event, {reel_n} of an instance")
 
         # 2) the instance's mask row is open in its effects window: no percentage in it
         g = app.geom()
@@ -103,12 +103,12 @@ def main(out):
         app.step("fx-open", "the effects window of the instance is open")
         app.click_probe("fx.slot.0", "the Geometry node")
         app.scroll_probe_into_view("masks.row.0.follow", "grp.masks", "the wand's row in its Masks group", below="fx.done")
-        app.expect(app.has_probe("masks.row.0.follow"), "the instance's wand has no row with its switch")
+        app.expect(app.has_probe("masks.row.0.follow"), "the instance's wand has its row with the switch")
         # the percentage stands in a row only while the pass lays: a negative aim (live-coverage counts it)
-        app.expect(not app.has_probe("masks.row.0.follow_pct"), "the row shows a percentage under a pass that laid everything")
+        app.expect(not app.has_probe("masks.row.0.follow_pct"), "the row shows no percentage once the pass laid everything")
         app.step("row", "the instance's mask row: the switch on, no “Tracking its region”")
         wait_quiet(meter, "with the mask row open")
-        app.expect(pictured(app), "the preview lost its picture when the mask row opened")
+        app.expect(pictured(app), "the preview keeps its picture with the mask row open")
 
         # 3) the pointer over a still place — the paused preview — then the rest
         cx, cy = app.preview_center()
@@ -119,9 +119,9 @@ def main(out):
             work, _ = meter.over(3.0, sweep(app, (cx - 90, cy - 50), (cx + 90, cy + 50)))
             frames = work.get("ui_frames", 0)
         print(f"   the pointer over the still preview, three wands laid: {frames} frames, {work}")
-        app.expect(frames > 0, "no frame saw the pointer, so this proves nothing")
+        app.expect(frames > 0, f"the pointer's sweep drew {frames} frames over the still preview")
         bad = {k: v for k, v in work.items() if k in NOT_ON_HOVER or k in WANDS}
-        app.expect(not bad, f"a pointer over a still place with three wands caused {bad}")
+        app.expect(not bad, f"a pointer over a still place with three wands causes nothing, caused {bad}")
         wait_quiet(meter, "after the pointer")
 
         w0 = wakes(app)
@@ -131,8 +131,8 @@ def main(out):
         asked = woke(app, w0)
         print(f"   rest with three wands, {REST_S:.0f} s: {work}, {cpu:.0f} % of a core, {work.get('ui_frames', 0)} frames, "
               f"repaints asked by {asked}, trace +{grew} bytes, threads {meter.threads}")
-        app.expect(not work, f"a rest with three wands runs something, ran {work}; frames with no input were asked by: {asked}")
-        app.expect(grew == 0, f"a rest with three wands records something in the trace: +{grew} bytes")
+        app.expect(not work, f"a rest with three wands runs nothing, ran {work}; frames with no input were asked by: {asked}")
+        app.expect(grew == 0, f"a rest with three wands records nothing in the trace: +{grew} bytes")
         pid = editor_pid(app)
         tw0 = thread_wakes(pid)
         kt_live._poll(REST_S)
@@ -140,8 +140,8 @@ def main(out):
         woken = {k: v - tw0.get(k, 0) for k, v in tw1.items() if v - tw0.get(k, 0) > 0}
         ours = {k: v for k, v in woken.items() if k.split("#")[0].startswith(OURS)}
         print(f"   rest with three wands, {REST_S:.0f} s more: threads that woke {woken}; ours {ours}")
-        app.expect(not ours, f"a rest with three wands wakes our threads: {ours}")
-        app.expect(not meter.uncounted(work), f"a rest with three wands holds a thread no counter sees: {meter.uncounted(work)}")
+        app.expect(not ours, f"a rest with three wands wakes none of our threads, woke {ours}")
+        app.expect(not meter.uncounted(work), f"a rest with three wands leaves no thread the counters miss: {meter.uncounted(work)}")
         return app.done()
 
 
