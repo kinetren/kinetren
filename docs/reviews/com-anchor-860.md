@@ -89,3 +89,12 @@ whose only bound is `crate::test_deadline()` (`apartment.rs:283-293`), 2 ms betw
 `fbd7277a` is one line, `assert_eq!(anchor(), Some(stood))` — the type error the Linux run could not see (the test module is Windows alone), found by the wine stand.
 On the tip `fbd7277a` F1 stands unchanged: the report at `audio_out.rs:415` is there, and with it row 1216's cell and `kt-app/CLAUDE.md:9`. **The verdict holds:
 merge-ok `fbd7277a` after F1's hunk** (which can ride with the next small commit, as can the A7 sentence or its word).
+
+## F1 taken — `ba4a731e` (the orchestrator, way (а)), read at orch `cad7f100` — 2026-12-23, 20:25
+
+**merge-ok `ba4a731e`.** The hunk is exact: the report is out of `apartment_joined`, which no longer takes `ctl` (the call site `apartment_joined();`), the unused
+`use …Joined;` is out and the file names `Joined` nowhere; the doc line says the A6 words verbatim; row 1216's cell and `kt-app/CLAUDE.md:9` say «the person is told
+nothing: the HRESULT rides the trace» — «goes through `OutputCtl::report`» stands nowhere (by grep), and the row names "(the review's A6, finished by the
+orchestrator after F1)". **A7's third form is accepted**: the second scene's comment now claims no more than its scene checks, says why the claim holds (the anchor's
+construction) and names the exact proof (t4681, on Windows alone) — better than either of my two ways. His Linux numbers (cargo check rc 0; kt-time + kt-cli whole
+161 passed, t4117 among them) and my four guards rc 0, validate 79 of 79 on `cad7f100`.
