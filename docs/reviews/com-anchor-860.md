@@ -81,3 +81,11 @@ F1: `e655322c` возвращает в код то, что `9de71efd` (A6) уб�
 
 Стойка под wine (твоя, на `da44a52c`): трасса COM (чьё `CoInitializeEx` первое), t4676/t4677/t4679/t4680/t4681, t4455 ×40. **Раннер — доказательство всего пуша**;
 запись ловца при красном t4455 теперь говорит квартиру потока словами A1/A2 (главный STA / неявный MTA) — читать её первой.
+
+## Re-check — W1 and its compile fix, on orch after the fact (`aed30393`, `fbd7277a`; orch `fbd7277a`) — 19:57
+
+Both read after the fact (they landed while this file was written). `aed30393` is the shape checked above, exactly: after `join()`, `anchor()` is asked in a loop
+whose only bound is `crate::test_deadline()` (`apartment.rs:283-293`), 2 ms between asks, and the answer is asserted after the wait — the class of t1671 is taken.
+`fbd7277a` is one line, `assert_eq!(anchor(), Some(stood))` — the type error the Linux run could not see (the test module is Windows alone), found by the wine stand.
+On the tip `fbd7277a` F1 stands unchanged: the report at `audio_out.rs:415` is there, and with it row 1216's cell and `kt-app/CLAUDE.md:9`. **The verdict holds:
+merge-ok `fbd7277a` after F1's hunk** (which can ride with the next small commit, as can the A7 sentence or its word).
