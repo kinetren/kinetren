@@ -1624,6 +1624,7 @@ fn t4117_every_named_thread_is_an_actor_or_says_why_not() {
         ("live-", "the live bench's"),
         ("t2084-fault", "a test's"),
         ("t2740-holder", "a test's"),
+        ("t4682-never-parks", "a test's: the catcher's own (found-defects 1219), by hand with KT_FAULT_RECORD=1; it dies at once"),
         ("kt-cli-probe", "kt-cli's own measurement"),
     ];
     let root = repo().join("src");
@@ -1734,6 +1735,7 @@ fn t4117_every_named_thread_is_an_actor_or_says_why_not() {
         ("compute-warm", "unchanged: it opens and warms the compute device, whose driver threads inherit its priority"),
         ("t4678", "a test's: kt-time's fault tests sit in the file's Windows half, ahead of its first test module at zero indentation"),
         ("com-anchor", "unchanged (Windows alone): it holds COM's multithreaded apartment for the process's life and parks at once (found-defects 1216); nothing to lower"),
+        ("t4682-hand", "a test's: the catcher's own, it parks once for the record (found-defects 1219)"),
         ("t4680-early", "a test's: the catcher's own"),
         ("t4680-later", "a test's: the catcher's own"),
     ];

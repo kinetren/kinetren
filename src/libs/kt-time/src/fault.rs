@@ -33,6 +33,8 @@
 //! and the names are its Windows half (t4677, t4678).
 
 use core::fmt;
+#[cfg(all(windows, target_pointer_width = "64"))]
+use std::thread;
 
 /// The variable the CI job `windows-test` sets. On when it is set to anything but empty and `0`.
 pub const VARIABLE: &str = "KT_FAULT_RECORD";
@@ -1325,6 +1327,13 @@ mod win {
                     ms: GetTickCount64().saturating_sub(started),
                 },
             );
+            // the thread's own name from std, LAST: a std-spawned thread carries its `Builder` name in the thread's
+            // storage, and `current()` reads it with no lock and no allocation — but on a thread that is not std's
+            // (a driver's, a system one) the first read initializes the storage's key, one small allocation; a fault
+            // with the heap's lock held could stand here, so the head's name keeps its table (`thread_name`) and this
+            // line only ever loses itself (the tail, not the head or the frames)
+            let _ =
+                super::note(&mut w, n, thread::current().name().unwrap_or("(std names no thread)"));
         }
     }
 
@@ -2186,6 +2195,39 @@ mod win {
             assert_ne!(thread_name(here), Some("t4680-later"), "a making names nobody");
             later.name_here();
             assert_eq!(thread_name(here), Some("t4680-later"));
+        }
+
+        /// t4682 (found-defects 1219): the record's LAST line is the thread's own name from std — a thread that
+        /// never parks (`engine-build` of the program is one) is named still, its `Builder` name riding in the
+        /// thread's storage. Not in the set — ignored, run by hand with `KT_FAULT_RECORD=1`: it kills the process
+        /// (as t4678) and its stderr carries the name.
+        #[test]
+        #[ignore = "it kills the process on purpose: the catcher's own check, by hand, with KT_FAULT_RECORD=1"]
+        fn t4682_a_never_parking_thread_s_record_carries_its_std_name() {
+            ensure();
+            assert!(installed(), "KT_FAULT_RECORD is not set: the catcher does not stand");
+            // the hand is parked once, so the thread's name is in the catcher's table as "(not written yet)" — the
+            // std name on the LAST line is then the only name of the thread in the record
+            let me = crate::rest::Actor::new("t4682-hand");
+            let (lock, wake) = (std::sync::Mutex::new(()), std::sync::Condvar::new());
+            std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    std::thread::sleep(core::time::Duration::from_millis(50));
+                    wake.notify_one();
+                });
+                drop(me.park_wait(&wake, lock.lock().unwrap()));
+            });
+            // a thread that parks never again: std names it, the catcher's table does not
+            std::thread::Builder::new()
+                .name("t4682-never-parks".into())
+                .spawn(|| {
+                    // SAFETY: a read through a null pointer — the death the record is built for
+                    let null: *const u8 = core::ptr::null();
+                    unsafe { std::hint::black_box(core::ptr::read_volatile(null)) };
+                })
+                .unwrap()
+                .join()
+                .expect_err("the thread dies by the null read; its stderr carries the record");
         }
 
         /// t4678: a test that kills its process by a read through a null pointer with the catcher on: its stderr
