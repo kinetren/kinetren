@@ -38,7 +38,7 @@ pub mod testing {
     /// Running under wine? wine's `ntdll` exports `wine_get_version`, Windows' does not — the standard check; no
     /// process, no registry. A test whose measurement under wine is wine's and not the platform's asks it: the wine
     /// stand's math is its own C (found-defects 1191). Its libm calls cost more than glibc's (1192) — and Windows' own
-    /// UCRT costs as much (found-defects 1351: the CI runner measured 3–15 % under the stand): that cost is the
+    /// UCRT costs as much (found-defects 1351: the CI runner measured 3–17 % under the stand): that cost is the
     /// platform's, and a test judges it on Windows by bounds of its own, under wine and on the runner alike
     /// (kt-engine's t1980).
     #[cfg(windows)]

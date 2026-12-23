@@ -698,7 +698,7 @@ pub fn run(args: &[String], force: bool) -> i32 {
     let out = args.get(1).filter(|a| !a.starts_with("--"));
     let dir = args.iter().position(|a| a == "--sources").and_then(|i| args.get(i + 1));
     let (Some(out), Some(dir)) = (out, dir) else {
-        eprintln!("usage: kt-cli showcase <out.ktren> --sources <dir> [--heavy] [--mosh|--mosh-behind] [--mosh-lines N] [--program] [--track-wand] [--wands] [--force]");
+        eprintln!("usage: kt-cli showcase <out.ktren> --sources <dir> [--heavy] [--mosh|--mosh-behind] [--mosh-lines N] [--program] [--track-wand|--wands] [--force]");
         return 2;
     };
     let src = match scan(dir) {

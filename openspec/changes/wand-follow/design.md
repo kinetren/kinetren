@@ -716,8 +716,7 @@ and the step); **`wand_builds`** — the pass built its renderer of the project 
 three also keeps its TIME, the nanoseconds the pass's thread spent in what it counted since the process's start (`work::timed`, one
 function; the other counters keep none). They print where every counter prints: the journal's LOAD line (`wand_reel_frames 12, …` in a
 busy second, nothing at rest), the trace's WORK records, and the live bench's dump (`<geom>.load.json`: the count, and for these three
-`<name>_ns`). In the Diagnostics window they stand by their own name, as the threads do beside them — no new word for a person while
-C33 waits. The preview's work stays apart: `composites` counts the preview's asks and `engine_builds` the player's builds, so the
+`<name>_ns`). In the Diagnostics window they stand in three words of the catalogues (W1, 2026-12-23), as the threads do beside them. The preview's work stays apart: `composites` counts the preview's asks and `engine_builds` the player's builds, so the
 builder-cost guard does not count the pass's renderer — its own counter does, and D9.4's numbers are count ÷ time. The live scenario
 `idle_wands` reads them: it waits until they stand still, then holds its rest check over the whole list. A relaxed add a block in the
 pass; nothing else moves (invariant 11: a counter steers nothing).
@@ -725,7 +724,7 @@ pass; nothing else moves (invariant 11: a counter steers nothing).
 **As built (2026-12-22, branch `wand-follow-s5`).** Three kinds appended to `kt_time::work::Work` (its `ALL` is 21 long), each with its time by
 `work::timed` — the other kinds keep none (t4810). The pass counts a block when it is laid (`lay`: a file's frames `WandFile`, an instance's
 `WandReel`) and its renderer where it is built (`Compose::new`: `WandBuild`). They print where every counter prints — the journal's LOAD line, the
-trace's WORK records — and the live dump carries `<name>_ns` beside each; In the Diagnostics window they stood by their own
+trace's WORK records — and the live dump carries `<name>_ns` beside each; in the Diagnostics window they stood by their own
 name, as the threads do (t4812), until the orchestrator's W1 of s5 (2026-12-23): a person read `wand_reel_frames 19` beside translated
 words — since then three keys of the five catalogues say them, «кадры палочки в файлах», «кадры палочки в композициях», «сборки движка
 палочки» in Russian. `kt-cli showcase --wands` makes the scene: a following wand on the longest plain cut of a file, one on the instance of the
