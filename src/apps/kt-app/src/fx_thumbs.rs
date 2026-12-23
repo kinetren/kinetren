@@ -284,8 +284,10 @@ pub struct FxThumbService {
     /// playing or exporting by the scheduler's votes (it slept 25 ms between cells then); no thread
     /// of its own, no 1 s timer.
     lane: kt_time::sched::LaneRef,
-    /// The last question "does this project hold a following wand" and its answer: the project's address and revision.
-    follows: std::cell::Cell<(usize, u64, bool)>,
+    /// The last question "does this project hold a following wand" and its answer. The project itself is kept and compared by
+    /// identity: an address is reused by the next project, an `Arc` is not (found-defects 1258). The price is one project
+    /// kept until the next ask.
+    follows: std::cell::RefCell<Option<(std::sync::Arc<kt_model::Project>, bool)>>,
 }
 
 impl FxThumbService {
@@ -293,7 +295,7 @@ impl FxThumbService {
         let shared = Shared::new();
         let sh = shared.clone();
         let lane = kt_time::sched::Lane::service("fx-thumbs", kt_time::sched::Class::Visible, move |ctx| pump(&sh, ctx));
-        FxThumbService { shared, tex: std::cell::RefCell::new(TexCache::default()), lane, follows: std::cell::Cell::new((0, 0, false)) }
+        FxThumbService { shared, tex: std::cell::RefCell::new(TexCache::default()), lane, follows: std::cell::RefCell::new(None) }
     }
 
     /// Enqueue a request (dedup). Drawing is never blocked.
@@ -439,11 +441,17 @@ impl<'a> PickerCtx<'a> {
         // a path kept since moves the key (spec-engine's note on S4 3.0) — only in a project where a wand follows
         // (spec-features' A3 on 3.1): elsewhere no cell is asked again for a path
         let follows = {
-            let (at, rev, was) = svc.follows.get();
-            let now = (std::sync::Arc::as_ptr(&scene.project) as usize, scene.rev);
-            let yes = if (at, rev) == now { was } else { scene.project.follows_a_wand() };
-            svc.follows.set((now.0, now.1, yes));
-            yes
+            // the same project as last time keeps its answer; another one is asked and kept
+            let mut kept = svc.follows.borrow_mut();
+            if let Some((project, yes)) = kept.as_ref()
+                && std::sync::Arc::ptr_eq(project, &scene.project)
+            {
+                *yes
+            } else {
+                let yes = scene.project.follows_a_wand();
+                *kept = Some((scene.project.clone(), yes));
+                yes
+            }
         };
         let paths = if follows { scene.wand.as_ref().map_or(0, |w| w.generation()) } else { 0 };
         let rev = scene.rev ^ paths.wrapping_mul(0x9e37_79b9_7f4a_7c15);

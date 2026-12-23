@@ -1308,6 +1308,9 @@ mix_replays = "блоки звука из сохранённого микса"
 composite_replays = "показанные сохранённые композиты"
 sched_jobs = "фоновые задания"
 event_fingerprints = "отпечатки событий"
+wand_file_frames = "кадры палочки в файлах"
+wand_reel_frames = "кадры палочки в композициях"
+wand_builds = "сборки движка палочки"
 
 # Transitions (R.33 C4): kind, its parameters and audio curve.
 [trn]

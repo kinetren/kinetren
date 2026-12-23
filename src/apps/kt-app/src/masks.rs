@@ -287,7 +287,8 @@ pub fn mask_list(
                     // a wand the pass gave a span up is not laying any more: no percentage under a count that never
                     // moves, no repaint at rest (found-defects 1255)
                     if st.is_none_or(|s| !s.laid && !s.given_up) && p.of > 0 && p.done < p.of {
-                        ui.label(crate::tf!(k::masks::FOLLOW_PCT, p.done * 100 / p.of));
+                        let r = ui.label(crate::tf!(k::masks::FOLLOW_PCT, p.done * 100 / p.of));
+                        crate::widgets::field_probe::note(&format!("masks.row.{i}.follow_pct"), r.rect);
                         // the count moves while the pass lays: drawn again a few times a second, only then
                         crate::wake::after(ui.ctx(), std::time::Duration::from_millis(250));
                     }

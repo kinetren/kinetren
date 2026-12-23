@@ -402,8 +402,8 @@ fn t4501_a_clean_play_is_a_measurement() {
 /// is the consumer that keeps up with the render thread, the condition of the half of 857 where a running pass never
 /// ended and the new place never came; a device that stops taking fills the ring, and a full ring ends a pass by itself.
 /// Caught by a stand of 2026-12-23, the whole crate in the neighbouring threads: on two CPUs the unfixed test was red in
-/// 3 of 400 launches of the load's first minute (0 of 2 209 after it); on one CPU, red and green by turns — the numbers
-/// are in found-defects 1352.
+/// 3 of 400 launches of the load's first minute (0 of 2 209 after it); on one CPU neither binary was red —
+/// a stand that says nothing there. The numbers are in found-defects 1352.
 #[test]
 fn t4813_a_seek_inside_a_pass_leaves_nothing_of_the_old_place_in_the_ring() {
     use kt_engine::player::{hold_render_thread_for_tests as hold, render_thread_stands_for_tests as stands};

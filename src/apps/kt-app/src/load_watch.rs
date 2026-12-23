@@ -350,6 +350,10 @@ fn bench_dump(path: &str, totals: &[u64], ticks: &std::collections::BTreeMap<Str
     work.push(format!("\"frames_unpainted\":{}", eframe::still_frame::skipped()));
     // the wakes of the UI from the program's own threads (found-defects 1177): against `ui_frames`, who drives them
     work.push(format!("\"ui_wakes\":{}", crate::wake::news()));
+    // the wand's pass: the time of what its three counters count (wand-follow D9.10) — a frame's cost is count ÷ time
+    for (w, ns) in Work::ALL.iter().zip(kt_time::work::times()).filter(|(w, _)| matches!(w, Work::WandFile | Work::WandReel | Work::WandBuild)) {
+        work.push(format!("\"{}_ns\":{ns}", w.name()));
+    }
     // the cache folders' writes skipped for lack of room: a scenario that finds no entry says why (found-defects 1161)
     work.push(format!("\"cache_skipped\":{}", kt_media::cache_folder::skipped_total()));
     // the seconds of play whose UI drew above the cadence with no input, and the most frames one had (spec-engine's N1)

@@ -1308,6 +1308,9 @@ mix_replays = "来自已存混音的音频块"
 composite_replays = "已存合成的显示"
 sched_jobs = "后台任务"
 event_fingerprints = "事件指纹"
+wand_file_frames = "魔棒在文件中的帧"
+wand_reel_frames = "魔棒在合成中的帧"
+wand_builds = "魔棒引擎构建"
 
 # Transitions (R.33 C4): kind, its parameters and audio curve.
 [trn]

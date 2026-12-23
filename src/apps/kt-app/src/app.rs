@@ -809,7 +809,7 @@ pub struct KtApp {
     /// The followed seeds' paths of the owner being edited (wand-follow D5), once per model revision and path-store
     /// generation: the overlay puts the seeds where the picture has them and draws their path on a pause.
     pub(crate) wand_path_memo: Option<crate::maskctl::WandPathMemo>,
-    pub(crate) wand_draw_memo: Option<crate::maskctl::WandDrawMemo>,
+    pub(crate) wand_draw_memos: Vec<crate::maskctl::WandDrawMemo>,
     /// Version of the CONTENT of the sources at the last composite
     /// (R.53, item 412): the preview key must account for it, otherwise an edit of
     /// parameters with a still cursor does not reach the screen.
@@ -1377,7 +1377,7 @@ impl KtApp {
             mask_ctl: None,
             mask_ctl_drawn: false,
             wand_path_memo: None,
-            wand_draw_memo: None,
+            wand_draw_memos: Vec::new(),
             preview_content: 0,
             preview_project: 0,
             preview_device: 0,
@@ -1798,7 +1798,7 @@ impl KtApp {
             mask_ctl: None,
             mask_ctl_drawn: false,
             wand_path_memo: None,
-            wand_draw_memo: None,
+            wand_draw_memos: Vec::new(),
             preview_content: 0,
             preview_project: 0,
             preview_device: 0,
@@ -12811,6 +12811,11 @@ impl KtApp {
             Work::CompositeReplay => tr(k::perf::work::COMPOSITE_REPLAYS),
             Work::SchedJob => tr(k::perf::work::SCHED_JOBS),
             Work::EventFingerprint => tr(k::perf::work::EVENT_FINGERPRINTS),
+            // the wand's pass counts in words, as the kinds beside them (wand-follow D9.10; the orchestrator's W1 of s5: a person read
+            // `wand_reel_frames 19` beside translated words)
+            Work::WandFile => tr(k::perf::work::WAND_FILE_FRAMES),
+            Work::WandReel => tr(k::perf::work::WAND_REEL_FRAMES),
+            Work::WandBuild => tr(k::perf::work::WAND_BUILDS),
         };
         if let Some(s) = crate::load_watch::last() {
             let cpu = format!("{:.0}", s.cpu);
