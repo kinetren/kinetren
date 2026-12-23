@@ -217,10 +217,14 @@ pub enum Apartment {
     /// The thread never initialized COM.
     None,
     Sta,
-    Mta,
+    /// The multithreaded apartment; `implicit` — the thread initialized no apartment of its own and stands in the
+    /// one another thread of the process made (`APTTYPEQUALIFIER_IMPLICIT_MTA`).
+    Mta {
+        implicit: bool,
+    },
     Neutral,
-    /// The main thread's single-threaded apartment, entered from another thread.
-    Isolated,
+    /// The main single-threaded apartment (the first STA of the process) — `APTTYPE_MAINSTA`.
+    MainSta,
     Other(i32),
     /// The question was refused: the HRESULT.
     Failed(u32),
@@ -377,10 +381,19 @@ fn apartment_text<W: fmt::Write>(w: &mut W, a: Apartment) -> fmt::Result {
         Apartment::Unknown => write!(w, "not known: combase's CoGetApartmentType was not found"),
         Apartment::None => write!(w, "none — the thread never initialized COM"),
         Apartment::Sta => write!(w, "a single-threaded apartment (STA)"),
-        Apartment::Mta => write!(w, "a multithreaded apartment (MTA)"),
+        Apartment::Mta { implicit } => {
+            if implicit {
+                write!(
+                    w,
+                    "the MTA, implicit — the thread never initialized COM; it stands in the apartment another thread made"
+                )
+            } else {
+                write!(w, "a multithreaded apartment (MTA)")
+            }
+        }
         Apartment::Neutral => write!(w, "a neutral apartment"),
-        Apartment::Isolated => {
-            write!(w, "an isolated apartment (the main STA, from another thread)")
+        Apartment::MainSta => {
+            write!(w, "the main single-threaded apartment (the first STA of the process)")
         }
         Apartment::Other(n) => write!(w, "of a kind this module does not name ({n})"),
         Apartment::Failed(hr) => {
@@ -1531,9 +1544,10 @@ mod win {
             }
             match kind {
                 0 => Apartment::Sta,
-                1 => Apartment::Mta,
+                // APTTYPEQUALIFIER_IMPLICIT_MTA: this thread initialized no apartment; the process's MTA is another thread's
+                1 => Apartment::Mta { implicit: qualifier == 1 },
                 2 => Apartment::Neutral,
-                3 => Apartment::Isolated,
+                3 => Apartment::MainSta,
                 other => Apartment::Other(other),
             }
         }
@@ -2290,6 +2304,46 @@ mod tests {
             line(&text, 2),
             "fault-record[1]: the thread's COM apartment: a single-threaded apartment (STA)"
         );
+        // the words of the two apartments the reading of 2026-12-23 named: the main one (A1) and the implicit one (A2);
+        // `bare` is made below — its fields stand in for the ones this block does not name
+        let bare = Head {
+            number: 8,
+            pid: 1,
+            tid: 2,
+            thread: None,
+            at_ms: None,
+            image: None,
+            stamp: None,
+            size: None,
+            code: 0xC000_0005,
+            place: Place { address: 0x7, module: None, function: None },
+            access: None,
+            parameters: &[],
+            apartment: Apartment::None,
+            job: Job::None,
+        };
+        let mut said = String::new();
+        let mut h = bare;
+        h.apartment = Apartment::MainSta;
+        head(&mut said, &h).unwrap();
+        assert_eq!(
+            line(&said, 2),
+            "fault-record[8]: the thread's COM apartment: the main single-threaded apartment (the first STA of the process)"
+        );
+        let mut said = String::new();
+        h.apartment = Apartment::Mta { implicit: true };
+        head(&mut said, &h).unwrap();
+        assert_eq!(
+            line(&said, 2),
+            "fault-record[8]: the thread's COM apartment: the MTA, implicit — the thread never initialized COM; it stands in the apartment another thread made"
+        );
+        let mut said = String::new();
+        h.apartment = Apartment::Mta { implicit: false };
+        head(&mut said, &h).unwrap();
+        assert_eq!(
+            line(&said, 2),
+            "fault-record[8]: the thread's COM apartment: a multithreaded apartment (MTA)"
+        );
         assert_eq!(
             line(&text, 3),
             "fault-record[1]: in a job: yes, limits 0x00002400 = DIE_ON_UNHANDLED_EXCEPTION, KILL_ON_JOB_CLOSE"
@@ -2382,7 +2436,11 @@ mod tests {
             what.split_once(" in no module").expect("the place of the fault").1.to_string()
         };
         assert_eq!(
-            said(Some((Access::Execute, 0x22, Memory::Committed(0x04))), Apartment::Mta, Job::None),
+            said(
+                Some((Access::Execute, 0x22, Memory::Committed(0x04))),
+                Apartment::Mta { implicit: false },
+                Job::None
+            ),
             "; executing 0x0000000000000022, and that memory is committed (protection 0x04, read and write)"
         );
         assert_eq!(
