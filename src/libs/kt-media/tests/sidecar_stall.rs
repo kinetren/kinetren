@@ -34,8 +34,20 @@ fn t1460_a_held_lock_of_the_folder_stands_in_nobodys_way() {
                 b.wait();
                 for i in 0..100 {
                     let mut db = MediaStore::open(&p).map_err(|e| format!("open {i}: {e:?}"))?;
-                    // a new content each time: the map grows past what a compaction starts at
+                    // a new content each time: the map grows past what a compaction starts at. And each write's identity is the test's own,
+                    // not the clock's — the file's mtime is set by hand below, distinct per iteration: on the runner two same-length writes
+                    // inside one tick of the system's clock kept one identity, and the map came twelve rows short (found-defects 1361)
                     std::fs::write(&f, format!("media {k}, {i}")).map_err(|e| e.to_string())?;
+                    std::fs::OpenOptions::new()
+                        .write(true)
+                        .open(&f)
+                        .and_then(|file| {
+                            file.set_times(std::fs::FileTimes::new().set_modified(
+                                std::time::SystemTime::UNIX_EPOCH
+                                    + std::time::Duration::from_secs(1 + i as u64),
+                            ))
+                        })
+                        .map_err(|e| e.to_string())?;
                     let (id, _) = db.ensure_media(&f).map_err(|e| format!("ensure {i}: {e:?}"))?;
                     let lufs = -(k as f64) - i as f64;
                     db.set_loudness(id, lufs, -1.0, 2.0).map_err(|e| format!("write {i}: {e:?}"))?;
@@ -54,7 +66,10 @@ fn t1460_a_held_lock_of_the_folder_stands_in_nobodys_way() {
         assert_eq!(r, Ok(()));
     }
     let lines = std::fs::read_to_string(root.join("media/paths.tsv")).unwrap().lines().count();
-    assert_eq!(lines, 200, "the map was compacted under another's lock");
+    assert_eq!(
+        lines, 200,
+        "{lines} lines, not 200: a compaction under the held lock, or two writes of one identity"
+    );
     // the lock free again, the next note compacts
     drop(held);
     std::fs::write(&files[0], b"one more").unwrap();
