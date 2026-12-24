@@ -1376,6 +1376,9 @@ fn t1671_a_test_does_not_bound_its_wait_by_the_clock() {
         // measurement. A seek's drain while paused is given the same second, then the stream is
         // closed and the output thread drains it itself (play-start-and-prefetch D5)
         ("apps/kt-app/src/audio_out.rs", "let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);"),
+        // the ghost-join detector of the shared hash: a leftover registration hangs the ensure for the
+        // whole HASH_JOIN_CAP (30 s) — the bound IS the check (found-defects 1362, the reviewer's W-A)
+        ("libs/kt-media/tests/sidecar_stall.rs", "started.elapsed() < std::time::Duration::from_secs(5)"),
         // a close's wait IS bounded: the join must give up at its deadline, and a close that waits
         // for a whole span or a stuck thread is the defect (close-while-busy, t2950-t2952)
         ("libs/kt-time/src/shutdown.rs", "Instant::now() + Duration::from_millis(50)"),
