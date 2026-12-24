@@ -110,3 +110,23 @@ patch; wine 5 of 5, no `never used` warning); the chain r13 on this tip is runni
 use is t4941's seam with the REAL eframe, a path that is read and compared, no file touched; the old pair's comment kept, `UNTOUCHED_LIMIT` and everything else
 untouched (`app.rs`, `supervisor.rs`, `found-defects.md` byte-equal to `358db5c3` — checked). Her whole kt-app under Linux on this tip: 979 passed, 3 skipped,
 `--no-fail-fast`; the six of the filter green on both sides (Linux and wine). The stand r13 runs on this tip — the verdict enters the merge after their green.
+
+## Addendum — the r13 question answered by reading (the orchestrator's 18:06; the frames in r13v decide) — 2026-12-24, 18:12
+
+- **The place is named by the probe itself.** PROBE 1 (after `tele_journal::record(Run)`, before `send_refused`) was not written, and the log holds `decision:` and
+  `card:` — the main thread died between `journal::log(card:)` and the probe, i.e. **inside/at the `format!("gpu: refused: {why}; adapter: {card}")` that feeds
+  `tele_journal::record(Run, …)`** — the AV's `<&str as Display>::fmt` is that format!'s own work. Both values are alive there (`why` is &'static, `card` a live
+  String, built by `from_utf16_lossy` inside `dxgi_name`).
+- **The two threads' shared mutable state on this path does not give the race.** `journal::log` from the main thread and the send thread serializes on the
+  journal's queue Mutex (`Lines::st`), and `line_of` formats locals (the stamp is pure arithmetic, `text.replace`); the send thread's one line ("telemetry: not sent
+  (401)") is formatted by `format!` in its own frame and queued the same way. `tele_journal::record` on this path is a NO-OP — `current()` is None (install never
+  ran on a refused start) — so the tele_journal's Mutex state is not even touched by either thread here. The telemetry global is installed (`main.rs:177`) and
+  read-only in this window (`global().session_id()` → owned String). The i18n global is touched by the main thread alone (`set_lang`/`tf!` happen after the death's
+  place); the send thread never reads the catalogue.
+- **So: «не вижу» по гонке двух нитей.** The AV inside `Display::fmt` of live strings points at heap corruption EARLIER, and the only writers of non-Rust memory
+  before the death are the two WinAPI reads — `driver_version_from_registry` (buffers bounded: `RegEnumKeyW` with cch−1 of a 64-u16 array, `RegQueryValueExW` into
+  512 bytes by the returned len) and `dxgi_name`'s desc (bounded by the 128-u16 field) — both careful by reading; the Windows-vs-wine difference is the CONTENT of
+  exactly these. The r13v frames (which thread, which line of `app.rs`) decide; a re-read of the two WinAPI reads with sizes in hand is the follow-up if the frames
+  land inside them.
+- Note: the refusal's `tele_journal::record` being a no-op also means the refusal is invisible in the TELE journal (word W-2 of
+  `telemetry-launch-consent-gate.md`).
