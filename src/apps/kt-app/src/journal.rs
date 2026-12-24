@@ -64,27 +64,29 @@ pub const FORMER_DATA_DIR_NAME: &str = "kinotrain";
 /// folder from a past version and nothing of the person's can be there; anything else is left in
 /// place and named in the journal.
 pub fn remove_old_eframe_folder() {
-    // eframe's own base (the same call the crash window's old storage used)
-    let Some(data_dir) = eframe::storage_dir("com.kinetren.Kinetren") else { return };
-    let base = if cfg!(windows) {
-        // the storage dir sits INSIDE the app-id folder — that folder is the one
-        data_dir.parent().map(|p| p.to_path_buf())
+    // the old folder's PATH is eframe's own answer (the same call the crash window's old storage
+    // used) — the product never rebuilds the path a second time (the review's 11:32: the levels
+    // under the base differ per platform, and the second assembly was silent)
+    let Some(dir) = eframe::storage_dir("com.kinetren.Kinetren") else { return };
+    let Some(folder) = old_eframe_folder_of(&dir) else { return };
+    remove_old_eframe_folder_in(&folder);
+}
+
+/// The old crash-window storage FOLDER over a given eframe storage dir: on Windows the storage
+/// dir sits INSIDE the app-id folder (`%APPDATA%\com.kinetren.Kinetren\data`) — that folder is
+/// the one; on Linux the app-id folder IS the storage dir (`$XDG/com.kinetren.kinetren`).
+fn old_eframe_folder_of(storage_dir: &std::path::Path) -> Option<std::path::PathBuf> {
+    if cfg!(windows) {
+        storage_dir.parent().map(|p| p.to_path_buf())
     } else {
-        Some(data_dir.clone())
-    };
-    if let Some(base) = base {
-        remove_old_eframe_folder_in(&base);
+        Some(storage_dir.to_path_buf())
     }
 }
 
-/// The removal over a GIVEN data home (the tests'): the app-id folder's name follows eframe's
-/// formula — `com.kinetren.Kinetren` on Windows, `com.kinetren.kinetren` (lowercased) on Linux.
-pub(crate) fn remove_old_eframe_folder_in(data_home: &std::path::Path) {
-    let target = if cfg!(windows) {
-        data_home.join("com.kinetren.Kinetren")
-    } else {
-        data_home.join("com.kinetren.kinetren")
-    };
+/// The removal over a GIVEN folder (the tests'): empty inside, or holding nothing but an EMPTY
+/// `data` folder — ours from a past version; anything else stays and is named in the journal.
+pub(crate) fn remove_old_eframe_folder_in(folder: &std::path::Path) {
+    let target = folder;
     if !target.exists() {
         return;
     }
@@ -825,20 +827,51 @@ mod tests {
     fn t4938_the_old_eframe_folder_is_removed_when_empty() {
         let home = std::env::temp_dir().join(format!("kt-t4938-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
-        // the folder's name follows the formula of the platform UNDER THE GIVEN home (the test
-        // never touches the real environment: on Windows the formula is com.kinetren.Kinetren)
+        // the layout the test lays is the platform's OWN (Windows carries the `data` level under
+        // the app-id folder; Linux has none) — the test never touches the real environment
         let name = if cfg!(windows) { "com.kinetren.Kinetren" } else { "com.kinetren.kinetren" };
-        let old = home.join(name);
-        std::fs::create_dir_all(old.join("data")).unwrap();
-        crate::journal::remove_old_eframe_folder_in(&home);
+        let old = home.join(name).join("data");
+        std::fs::create_dir_all(&old).unwrap();
+        crate::journal::remove_old_eframe_folder_in(&old);
         assert!(!old.exists(), "the old empty folder was not removed");
         // a folder with anything inside stays
-        std::fs::create_dir_all(old.join("data")).unwrap();
-        std::fs::write(old.join("data").join("app.ron"), "whatever").unwrap();
-        crate::journal::remove_old_eframe_folder_in(&home);
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("app.ron"), "whatever").unwrap();
+        crate::journal::remove_old_eframe_folder_in(&old);
         assert!(old.exists(), "a folder with a file inside was removed");
         let _ = std::fs::remove_dir_all(&home);
         println!("t4938: the empty folder removed, the filled one left");
+    }
+
+
+    /// Test t4941 (bad-gpu-is-said, row 1368): the product's folder-of matches the REAL eframe on
+    /// this platform (the seam product × eframe), and the pure function is right on synthetic
+    /// paths of BOTH platforms at once — red on the review's 11:32 form, which assembled the path
+    /// a second time and got a doubly-named copy that exists nowhere.
+    #[test]
+    fn t4941_the_old_folder_path_matches_eframe_and_both_platforms() {
+        // the seam with the REAL eframe (no file is touched: the answer is read, then the pure fn)
+        if let Some(dir) = eframe::storage_dir("com.kinetren.Kinetren") {
+            let t = crate::journal::old_eframe_folder_of(&dir).expect("the folder-of said None on a real path");
+            if cfg!(windows) {
+                assert_eq!(t, dir.parent().unwrap(), "Windows: the folder is the storage dir's parent");
+            } else {
+                assert_eq!(t, dir, "Linux: the folder IS the storage dir");
+            }
+            let wanted = if cfg!(windows) { "com.kinetren.Kinetren" } else { "com.kinetren.kinetren" };
+            assert_eq!(t.file_name().and_then(|n| n.to_str()), Some(wanted), "the folder's name is not the platform's");
+        }
+        // the pure function on synthetic paths of both platforms
+        let win = std::path::Path::new("C:\\Users\\x\\AppData\\Roaming").join("com.kinetren.Kinetren").join("data");
+        let lin = std::path::Path::new("/home/x/.local/share").join("com.kinetren.kinetren");
+        if cfg!(windows) {
+            assert_eq!(crate::journal::old_eframe_folder_of(&win).unwrap(), win.parent().unwrap());
+            assert_eq!(crate::journal::old_eframe_folder_of(&lin).unwrap(), lin);
+        } else {
+            assert_eq!(crate::journal::old_eframe_folder_of(&win).unwrap(), win);
+            assert_eq!(crate::journal::old_eframe_folder_of(&lin).unwrap(), lin);
+        }
+        println!("t4941: the folder-of matches eframe here and is right on both synthetic platforms");
     }
 
     #[test]
