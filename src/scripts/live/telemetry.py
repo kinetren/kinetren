@@ -23,8 +23,9 @@ import time
 sys.path.insert(0, os.path.dirname(__file__))
 from kt_live import Live, poll_step, project_with_clips, require_tools  # noqa: E402
 
-# its own process: `app_started` is sent once per process, on the first frame of a fresh
-# start, with the target read at process start — the stand cannot be handed either
+# its own process: `app_started` is sent once per process, at the launch (before any
+# window; the change telemetry-start-at-launch), with the target read at process start —
+# the stand cannot be handed either
 OWN_PROCESS = True
 
 UUID7 = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -116,7 +117,10 @@ def main(out):
             )
             app.expect(all("NOT sent" not in n for n in notes), f"the lists are not in the line: {notes}")
             app.expect(int(g.get("windows", 0)) == 0, f"no window opened at start: {g.get('windows')}")
-            app.expect(events()[:2] == ["app_started", "project_opened"], f"start, then the project: {events()}")
+            app.expect(
+                events()[:3] == ["app_started", "project_opened", "app_first_frame"],
+                f"start, the project (the launch's pending), then the first frame: {events()}",
+            )
             app.step("start", "nothing pops up; the bell shows 1")
 
             # two seconds of playback: counted, not narrated
@@ -142,7 +146,8 @@ def main(out):
             ev = {e["event"]: e for e in Capture.accepted}
             app.expect(not Capture.rejected, f"the stand-in refused nothing: {Capture.rejected}")
             app.expect(
-                [e for e in events() if e != "app_heartbeat"] == ["app_started", "project_opened", "app_closed"],
+                [e for e in events() if e != "app_heartbeat"]
+                == ["app_started", "project_opened", "app_first_frame", "app_closed"],
                 f"the session's events: {events()}",
             )
             started = ev.get("app_started", {}).get("properties", {})

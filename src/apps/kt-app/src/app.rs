@@ -462,6 +462,7 @@ pub struct KtApp {
     preview_display: Option<crate::preview_display::PreviewDisplay>,
     /// The video engine being built on its thread (pipeline-prewarm D3): taken by the frame it arrives.
     gpu_building: Option<(EngineBuild, eframe::egui_wgpu::RenderState)>,
+    preview_refused_said: bool,
     /// The last frame shown lives in `preview_display`, not in `texture`.
     pub(crate) preview_on_display: bool,
     /// The window's device is the UI thread's alone (GL): the preview composes off it and takes the
@@ -965,6 +966,15 @@ impl KtApp {
         // takes one context lock, egui's paint panics after six seconds without it, and a thread of
         // ours stalled under it by the system ended the program. The preview composes on a device of
         // its own there and takes the bytes path
+        // the off-display device's ONE attempt per process (bad-gpu-is-said D7): the reason is
+        // remembered in kt-gpu, the journal said it once, no thread is started again
+        if let Some(why) = kt_gpu::refuse::preview_device_refused() {
+            if !self.preview_refused_said {
+                self.preview_refused_said = true;
+                self.warn(crate::tf!(k::msg::VIDEO_DEVICE_MISSING, why));
+            }
+            return;
+        }
         let spawned = if kt_gpu::display_is_ui_only(&rs.adapter.get_info()) {
             std::thread::Builder::new().name("engine-build".into()).spawn(move || {
                 let _me = kt_time::rest::Actor::new("engine-build");
@@ -1229,6 +1239,7 @@ impl KtApp {
             preview_buf: Vec::new(),
             preview_display: None,
             gpu_building: None,
+            preview_refused_said: false,
             preview_on_display: false,
             display_ui_only: false,
             preview_engine: None,
@@ -1650,6 +1661,7 @@ impl KtApp {
             preview_buf: Vec::new(),
             preview_display: None,
             gpu_building: None,
+            preview_refused_said: false,
             preview_on_display: false,
             display_ui_only: false,
             preview_engine: None,
@@ -13393,6 +13405,14 @@ impl eframe::App for KtApp {
         }
         if let Some(v) = self.telemetry.as_ref().and_then(|t| t.stored_value()) {
             storage.set_string(crate::telemetry::STORAGE_KEY, v.to_string());
+            // the choice's MIRROR in the data directory (found-defects 1369, the change
+            // telemetry-start-at-launch): the launch's start and the supervisor read it before
+            // eframe's storage exists
+            // the 4-byte write goes to the disk lane (t3730): the mirror is read at the next
+            // launch, so a lane's delay is fine
+            let mirror = crate::journal::data_dir().join("telemetry-choice");
+            let value = v.to_string();
+            self.disk_write(move || std::fs::write(mirror, value), |_, _| {});
         }
         if let Some(v) = self.update.as_ref().and_then(|u| u.stored_value()) {
             storage.set_string(crate::update_check::STORAGE_KEY, v.to_string());
@@ -13623,11 +13643,118 @@ pub(crate) fn export_video_gpu(w: u32, h: u32) -> Result<Vec<std::sync::Arc<dyn 
     kt_gpu::export_engines(w, h).map(|e| e.into_iter().map(|e| e as std::sync::Arc<dyn kt_engine::VideoGpuExec>).collect())
 }
 
+/// The start journal's GPU facts and the decision (bad-gpu-is-said, row 1371): the adapters of
+/// every backend, then the decision line. The worst hour the journal is read in is the reason.
+/// Said after `start_run`, under this run's header — the call site says why.
+pub(crate) fn journal_gpu_facts(decision: &str) {
+    let facts = kt_gpu::adapter_facts();
+    if facts.is_empty() {
+        // the worst hour the journal is read in: «none answered» must be SAID, not skipped
+        crate::journal::log("GPU", "adapters: none answered");
+    } else {
+        for f in facts {
+            crate::journal::log(
+                "GPU",
+                &format!("adapter: {} {:?} vendor {:#06x} device {:#06x}", f.name, f.backend, f.vendor, f.device),
+            );
+        }
+    }
+    crate::journal::log("GPU", &format!("decision: {decision}"));
+}
+
 pub fn run() -> eframe::Result {
+    // The previous session's raw native report is absorbed FIRST of all — even before the refusal
+    // block: the launch that itself refuses and exits must absorb it too, or a real death would sit
+    // in `kt-app-crash.raw` through a refused start and never reach a report. Our own later lines
+    // cannot be gathered by mistake: the record sign is textual (a `fault-record[` or a `signal: `
+    // line), and this process has written nothing yet. The bell and the telemetry signal stay below,
+    // where `app` exists (they read the report this gather wrote) — row 1373.
+    crate::journal::absorb_native_report();
+    // the telemetry journal: one file of what the program and the person did, stamped at the
+    // moment (telemetry-journal); its RUN line goes next to the previous run's last records.
+    // Installed BEFORE the refusal block (the reviewer's W-2, 2026-12-24): the refusal's RUN
+    // record stood before `install()`, and `record` is a documented no-op without the journal —
+    // the refusal's line never reached the tele journal. For the allowed start this changes only
+    // the moment: the same calls, stamped milliseconds earlier (the trace and the tele RUN line
+    // come before `start_run` now; `install` reads nothing `start_run` makes).
+    crate::tele_journal::install();
+    // bad-gpu-is-said (row 1366): on Windows a machine without DirectX 12 or Vulkan is refused
+    // HERE — before eframe and before any OpenGL driver loads (the GL path killed the owner's
+    // stand: the driver's own access violation, nothing of ours able to catch it). The dialog is
+    // the system's; the journal and the telemetry are told; the exit code is the refusal's own.
+    #[cfg(windows)]
+    {
+        let door = std::env::var("KT_GPU_ALLOW_GL").as_deref() == Ok("1");
+        let answers = kt_gpu::enumerate_answers();
+        if let Some(refusal) = kt_gpu::refuse::decision(true, &answers, door) {
+            let why = kt_gpu::refuse::reason(&refusal);
+            crate::journal::log("GPU", &format!("decision: refused: {why}"));
+            // NEVER index the answers (the review's point 2): on the refused machine they are
+            // EMPTY, and the person must read the refusal's dialog, not a crash window over an
+            // index-out-of-bounds. The card and the driver: DXGI first (the card it names is the
+            // real one), the driver's version from the answers when they exist, else the registry.
+            let dxgi = dxgi_name();
+            let card = dxgi.as_ref().map(|f| f.name.clone()).unwrap_or_default();
+            let driver = dxgi
+                .as_ref()
+                .and_then(|f| f.driver.clone())
+                .or_else(|| driver_version_from_registry(&card))
+                .or_else(|| answers.first().map(|a| a.driver.clone()));
+            // the LUID goes into the journal line: the field GetDesc writes whole is READ (the
+            // stand's r15 died over exactly these bytes), and the id is the one the system's own
+            // tools name for the adapter
+            let luid_said = match dxgi.as_ref().and_then(|f| f.luid) {
+                Some([lo, hi]) => format!("; luid: {lo:08x}:{hi:08x}"),
+                None => String::new(),
+            };
+            crate::journal::log(
+                "GPU",
+                &format!(
+                    "card: {card}; driver: {}{luid_said}",
+                    driver.clone().unwrap_or_else(|| "unknown".into())
+                ),
+            );
+            crate::tele_journal::record(
+                crate::tele_journal::Kind::Run,
+                &format!("gpu: refused: {why}; adapter: {card}"),
+            );
+            // the refusal is told to PostHog (bad-gpu-is-said, part 5): the same road the
+            // supervisor's app_crashed takes — the send is fire-and-forget (gone is gone)
+            crate::telemetry::send_refused(why, &card, driver.as_deref().unwrap_or("unknown"));
+            // The dialog's kind from what DXGI and the enumeration saw (the card's name falls back
+            // to the enumeration's first answer when DXGI said nothing).
+            let kind = match dxgi {
+                // the view is decided by what DXGI named (the review's point 3): a card named —
+                // the words say THIS card lacks DirectX 12 or Vulkan
+                Some(_) => crate::gpu_say::Kind::NoDirectX12 {
+                    card: card.clone(),
+                    driver: driver.clone(),
+                },
+                None => match answers.first() {
+                    Some(a) => crate::gpu_say::Kind::NoDirectX12 {
+                        card: a.name.clone(),
+                        driver: Some(a.driver.clone()),
+                    },
+                    None => crate::gpu_say::Kind::NoAdapter,
+                },
+            };
+            crate::gpu_say::show(kind);
+            // the journals are written by threads of their own: everything still queued is lost at
+            // exit (under wine, 18:42: a run that reached exit 3 left ONE line in the file). The
+            // panic path's same three flushes, bounded the same way, before the process goes.
+            crate::journal::flush(std::time::Duration::from_millis(300));
+            crate::tele_journal::flush(std::time::Duration::from_millis(300));
+            let _ = kt_time::trace::flush();
+            std::process::exit(crate::supervisor::EXIT_GPU_REFUSED);
+        }
+    }
     let arg = std::env::args().nth(1);
     // the former data directory (Kinotrain) moves into place BEFORE eframe
     // reads its storage: that storage lives in the same directory
     let _ = crate::journal::data_dir();
+    // the old empty eframe folder of the past crash windows goes away at start (bad-gpu-is-said,
+    // row 1368's second half)
+    crate::journal::remove_old_eframe_folder();
     // who holds the processor, from the first second and with nothing to switch on (idle-cpu)
     crate::load_watch::start();
     // the built-in plugin set, before any project is read (plugin-api-stage1, D6)
@@ -13638,9 +13765,6 @@ pub fn run() -> eframe::Result {
     crate::ffmpeg_setup::install_search_dirs();
     // this run's journal: the previous run moves aside, the header names the build (D5)
     crate::journal::start_run();
-    // the telemetry journal: one file of what the program and the person did, stamped at the moment
-    // (telemetry-journal); its RUN line goes next to the previous run's last records
-    crate::tele_journal::install();
     // GPU: the egui-wgpu default is HighPerformance, i.e. the discrete card; on
     // hybrid graphics this is PRIME copying of every frame and a stutter of the WHOLE
     // system (item 1, v1.4). The card that drives the monitor is the one with no copy:
@@ -13648,7 +13772,16 @@ pub fn run() -> eframe::Result {
     // the adapter list, once, BEFORE eframe opens its own instance (segv-crashes): no instance is
     // created beside eframe's at start. The trace takes it as the run's machine facts here, with
     // the monitors' cards and the power choice (load-report-into-trace): the trace is installed above
-    let _ = kt_gpu::adapter_facts();
+    // The journal's GPU facts and the decision are said HERE, under this run's header (row 1371):
+    // a line said before start_run is written into the previous run's file and travels with it into
+    // the fan (the orchestrator's probe of 2026-12-24: the crash window of a later crash reads the
+    // tail after the last header and would not see it). A refused start never reaches the header:
+    // its lines, said above, are the file's tail. The enumeration is the one the comment above names.
+    journal_gpu_facts(if cfg!(windows) {
+        "ok: the machine answers DirectX 12 or Vulkan"
+    } else {
+        "ok: Linux — the refusal is Windows-only"
+    });
     kt_gpu::trace_machine();
     // a GPU error on any device is a line in the log and the telemetry journal, never a panic
     // (gpu-errors-survive, kkt-26.11.15 N1)
@@ -13776,10 +13909,11 @@ pub fn run() -> eframe::Result {
             // time of each candidate. The former branch did not cover the main
             // scenario: open project A, press “New”, an hour of work, crash —
             // last_project pointed to A, and not a line was said about the hour.
-            // the previous session crashed — the report lies there and waits (item 355)
+            // the previous session crashed — the report lies there and waits (item 355); the raw was
+            // gathered at the start, before the first GPU question (row 1373), so what lies here is a
+            // previous session's death, never this process's own counter line
             // a report the supervisor's crash window showed is still taken (telemetry), but not
             // announced a second time (render-crash-and-recovery D4)
-            crate::journal::absorb_native_report();
             if let Some(r) = crate::journal::take_crash_report() {
                 crate::telemetry::signal(crate::telemetry::Signal::CrashReport(&r.path));
                 if !r.shown {
@@ -14929,5 +15063,205 @@ mod repaint_tests {
         assert_eq!(repaint_delay(true, false).map(|d| d.as_millis()), Some(16));
         assert_eq!(repaint_delay(true, true).map(|d| d.as_millis()), Some(33));
         assert_eq!(repaint_delay(false, false), None, "at rest nothing ticks");
+    }
+}
+
+#[cfg(windows)]
+fn driver_version_from_registry(card: &str) -> Option<String> {
+    // The driver's version by the card's NAME from the device class's registry key
+    // (HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\00NN:
+    // DriverDesc == the card → DriverVersion, a REG_SZ like "10.18.10.4252"). advapi32 is linked
+    // by name; the review's point 4: DXGI's desc has no DriverVersion, and zeros or garbage are
+    // not words a person reads.
+    #[allow(non_snake_case)]
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
+        fn RegOpenKeyExW(key: *mut core::ffi::c_void, sub: *const u16, options: u32, access: u32, out: *mut *mut core::ffi::c_void) -> i32;
+        fn RegEnumKeyW(key: *mut core::ffi::c_void, index: u32, name: *mut u16, len: u32) -> i32;
+        fn RegQueryValueExW(key: *mut core::ffi::c_void, name: *const u16, reserved: *mut core::ffi::c_void, kind: *mut u32, data: *mut u8, len: *mut u32) -> i32;
+        fn RegCloseKey(key: *mut core::ffi::c_void) -> i32;
+    }
+    let wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() };
+    unsafe {
+        // HKEY_LOCAL_MACHINE = (ULONG_PTR)(LONG)0x80000002 — the exact C cast: the u32 is
+        // REINTERPRETED as the negative i32 first, and only then widened to the pointer's width
+        let hklm = (0x80000002u32 as i32) as isize as *mut core::ffi::c_void;
+        let class_path = wide("SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}");
+        let mut class: *mut core::ffi::c_void = std::ptr::null_mut();
+        const KEY_READ: u32 = 0x20019;
+        if RegOpenKeyExW(hklm, class_path.as_ptr(), 0, KEY_READ, &mut class) != 0 {
+            return None;
+        }
+        let mut answer = None;
+        let mut index: u32 = 0;
+        while answer.is_none() {
+            let mut sub = [0u16; 64];
+            // cchName INCLUDES the room for the terminating null (the review's point В)
+            if RegEnumKeyW(class, index, sub.as_mut_ptr(), sub.len() as u32 - 1) != 0 {
+                break;
+            }
+            index += 1;
+            let mut key: *mut core::ffi::c_void = std::ptr::null_mut();
+            if RegOpenKeyExW(class, sub.as_ptr(), 0, KEY_READ, &mut key) != 0 {
+                continue;
+            }
+            let read_str = |name: &str| -> Option<String> {
+                let mut kind: u32 = 0;
+                let mut buf = [0u8; 512];
+                let mut len = buf.len() as u32;
+                if RegQueryValueExW(key, wide(name).as_ptr(), std::ptr::null_mut(), &mut kind, buf.as_mut_ptr(), &mut len) != 0 {
+                    return None;
+                }
+                let pairs: Vec<u16> = buf[..len as usize]
+                    .chunks_exact(2)
+                    .map(|p| u16::from_le_bytes([p[0], p[1]]))
+                    .collect();
+                let end = pairs.iter().position(|&c| c == 0).unwrap_or(pairs.len());
+                Some(String::from_utf16_lossy(&pairs[..end]))
+            };
+            if read_str("DriverDesc").as_deref() == Some(card) {
+                answer = read_str("DriverVersion");
+            }
+            RegCloseKey(key);
+        }
+        RegCloseKey(class);
+        answer
+    }
+}
+
+#[test]
+#[cfg(all(test, windows))]
+fn t4939_dxgi_name_is_run_on_the_real_path() {
+    // bad-gpu-is-said (the stand's r9, 2026-12-24): the vtable walk is proven on the REAL path —
+    // both functions must RETURN (the process alive means the slots are the right ones), the card
+    // is named without WARP, and the driver's version is None here (dxgi_name takes it from the
+    // registry/answers). No clock bounds the calls (t1671): they return in seconds — no device, no
+    // surface, no OpenGL driver is created, only the factory is asked and read; a hang is the
+    // harness's own timeout.
+    let named = dxgi_name();
+    let by_registry = driver_version_from_registry("Intel(R) HD Graphics 4000");
+    match &named {
+        Some(facts) => {
+            assert!(!facts.name.is_empty(), "the card's name is empty: {facts:?}");
+            assert!(
+                !facts.name.contains("Basic Render Driver"),
+                "WARP is not the card the dialog names: {facts:?}"
+            );
+            assert!(facts.driver.is_none(), "dxgi_name carries no driver version: {facts:?}");
+            assert!(facts.luid.is_some(), "the adapter's LUID is not read: {facts:?}");
+        }
+        // None is legal: on a machine without a card the first adapter is WARP, which dxgi_name
+        // filters out by its own rule
+        None => {}
+    }
+    println!("t4939: dxgi_name: {named:?}; the registry for the HD 4000: {by_registry:?}");
+}
+
+/// The memory layout of DXGI_ADAPTER_DESC (dxgi.h, x64) — the image `GetDesc` writes WHOLE, the
+/// size unseen: the stand's r15 taught that a tail field missing here lands over the frame's own
+/// saved words (the LUID wrote over a saved register and the run died reading those bytes as a
+/// &str). The struct and its asserts are NOT behind cfg(windows): a wrong size must break the
+/// Linux build too.
+#[repr(C)]
+#[allow(dead_code)] // the layout is DXGI's; every target compiles the asserts, only dxgi_name reads the fields
+struct DxgiDesc {
+    description: [u16; 128],
+    vendor_id: u32,
+    device_id: u32,
+    subsys_id: u32,
+    revision: u32,
+    dedicated_video_mem: usize,
+    dedicated_system_mem: usize,
+    shared_system_mem: usize,
+    // LUID { LowPart: u32, HighPart: i32 } — the DESC's last 8 bytes
+    adapter_luid: [u32; 2],
+}
+const _: () = assert!(std::mem::size_of::<DxgiDesc>() == 304);
+const _: () = assert!(std::mem::offset_of!(DxgiDesc, vendor_id) == 256);
+const _: () = assert!(std::mem::offset_of!(DxgiDesc, dedicated_video_mem) == 272);
+const _: () = assert!(std::mem::offset_of!(DxgiDesc, adapter_luid) == 296);
+
+/// What DXGI said about the machine's first adapter (bad-gpu-is-said D4): the card's name, the
+/// driver's version (`None` — the callers take it from the wgpu answers or the registry), and the
+/// adapter's LUID for the journal's `card:` line.
+#[cfg(windows)]
+#[derive(Debug)]
+struct DxgiFacts {
+    name: String,
+    driver: Option<String>,
+    luid: Option<[u32; 2]>,
+}
+
+/// The card's name and driver by DXGI (bad-gpu-is-said D4): the factory is asked without creating
+/// a device and without touching any OpenGL DLL — the words a person reads in the dialog must not
+/// come from the driver that kills the process. `None` — DXGI said nothing; the caller falls back
+/// to the enumeration's answer.
+#[cfg(windows)]
+fn dxgi_name() -> Option<DxgiFacts> {
+    // DXGI is asked BY NAME through LoadLibraryW: windows-sys 0.61 does not carry the Dxgi
+    // bindings, and the words a person reads must not come from any OpenGL driver (the one that
+    // kills the process — row 1366). One factory, the first adapter, its GetDesc — no device is
+    // created. The GUID is IID_IDXGIFactory1 from mingw-w64's dxgi.h:
+    // {770aae78-f26f-4dba-a829-253c83d1b387}.
+    //
+    // The vtable slots (dxgi.h's order of declarations): IUnknown 0-2; IDXGIObject 3-6
+    // (SetPrivateData, SetPrivateDataInterface, GetPrivateData, GetParent); IDXGIFactory
+    // 7 EnumAdapters, 8 MakeWindowAssociation, 9 GetWindowAssociation, 10 CreateSwapChain,
+    // 11 CreateSoftwareAdapter; IDXGIFactory1 12 EnumAdapters1, 13 IsCurrent. The adapter's:
+    // IUnknown 0-2, IDXGIObject 3-6, IDXGIAdapter 7 EnumOutputs, 8 GetDesc,
+    // 9 CheckInterfaceSupport; IDXGIAdapter1 10 GetDesc1. GetDesc (not GetDesc1: DESC1's Flags
+    // would sit over the halves of a DriverVersion field that DXGI_ADAPTER_DESC does not have)
+    // names the card. THE DRIVER'S VERSION IS NOT IN THE DESC (the review's point 4): the second
+    // element is None — the callers take the version from the wgpu answers or the registry, and
+    // the words say it is unknown; `Some((name, ""))` would silence that chain.
+    #[allow(non_snake_case)]
+    unsafe extern "system" {
+        fn LoadLibraryW(name: *const u16) -> *mut core::ffi::c_void;
+        fn GetProcAddress(module: *mut core::ffi::c_void, name: *const u8) -> *mut core::ffi::c_void;
+    }
+    let wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() };
+    // the Windows GUID layout: the u32 first, then the two u16, then the eight bytes
+    let iid: [u8; 16] = [
+        0x78, 0xae, 0x0a, 0x77, 0x6f, 0xf2, 0xba, 0x4d, 0xa8, 0x29, 0x25, 0x3c, 0x83, 0xd1, 0xb3, 0x87,
+    ];
+    unsafe {
+        let lib = LoadLibraryW(wide("dxgi.dll").as_ptr());
+        if lib.is_null() {
+            return None;
+        }
+        let create = GetProcAddress(lib, b"CreateDXGIFactory1\0".as_ptr());
+        if create.is_null() {
+            return None;
+        }
+        type Create = unsafe extern "system" fn(iid: *const u8, out: *mut *mut core::ffi::c_void) -> i32;
+        let create: Create = core::mem::transmute(create);
+        let mut factory: *mut core::ffi::c_void = std::ptr::null_mut();
+        if create(iid.as_ptr(), &mut factory) != 0 || factory.is_null() {
+            return None;
+        }
+        // the first word of a COM object is the address of its vtable: read that word, retype it
+        // as a TABLE OF SLOT POINTERS (so add(n) steps by pointer sizes — c_void's own size is
+        // one byte), then read the slot. The stand's r9: the cast without the read walked
+        // [factory + 0x60] — a field of the object — and the call went to 0x20007d0 in no module
+        let enum_adapters1: unsafe extern "system" fn(*mut core::ffi::c_void, u32, *mut *mut core::ffi::c_void) -> i32 =
+            core::mem::transmute(kt_gpu::com_slot(factory, 12));
+        let mut adapter: *mut core::ffi::c_void = std::ptr::null_mut();
+        if enum_adapters1(factory, 0, &mut adapter) != 0 || adapter.is_null() {
+            return None;
+        }
+        let get_desc: unsafe extern "system" fn(*mut core::ffi::c_void, *mut DxgiDesc) -> i32 =
+            core::mem::transmute(kt_gpu::com_slot(adapter, 8));
+        let mut desc: DxgiDesc = std::mem::zeroed();
+        if get_desc(adapter, &mut desc) != 0 {
+            return None;
+        }
+        let len = desc.description.iter().position(|&c| c == 0).unwrap_or(0);
+        let name = String::from_utf16_lossy(&desc.description[..len]);
+        // the card must not be WARP: the dialog's words are for a real card without DirectX 12 or
+        // Vulkan
+        if desc.vendor_id == 0x1414 || name.contains("Basic Render Driver") {
+            return None;
+        }
+        Some(DxgiFacts { name, driver: None, luid: Some(desc.adapter_luid) })
     }
 }

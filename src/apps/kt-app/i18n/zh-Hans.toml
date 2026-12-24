@@ -2849,3 +2849,11 @@ frozen = "定格帧没有可改变的速度：已修剪"
 limit = "速度上限为 {0}×：事件无法再拉伸"
 too_short = "事件不能更短"
 speed = "速度 {0}×（原为 {1}×）· {2} 秒"
+
+# What the machine's cards can run (bad-gpu-is-said): the refusal's dialog, in words.
+[gpu]
+title = "Kinetren — 此计算机无法运行本程序"
+no_dx12 = "Kinetren 需要支持 DirectX 12 或 Vulkan 的显卡。程序无法在此显卡上运行：{0}（驱动 {1}）。"
+no_adapter = "未找到支持 DirectX 12 或 Vulkan 的视频适配器。程序无法在此计算机上运行。"
+no_driver = "驱动：未知"
+journals = "日志位于文件夹：\n{0}"
