@@ -13663,6 +13663,14 @@ pub(crate) fn journal_gpu_facts(decision: &str) {
 }
 
 pub fn run() -> eframe::Result {
+    // the telemetry journal: one file of what the program and the person did, stamped at the
+    // moment (telemetry-journal); its RUN line goes next to the previous run's last records.
+    // Installed BEFORE the refusal block (the reviewer's W-2, 2026-12-24): the refusal's RUN
+    // record stood before `install()`, and `record` is a documented no-op without the journal —
+    // the refusal's line never reached the tele journal. For the allowed start this changes only
+    // the moment: the same calls, stamped milliseconds earlier (the trace and the tele RUN line
+    // come before `start_run` now; `install` reads nothing `start_run` makes).
+    crate::tele_journal::install();
     // bad-gpu-is-said (row 1366): on Windows a machine without DirectX 12 or Vulkan is refused
     // HERE — before eframe and before any OpenGL driver loads (the GL path killed the owner's
     // stand: the driver's own access violation, nothing of ours able to catch it). The dialog is
@@ -13679,16 +13687,23 @@ pub fn run() -> eframe::Result {
             // index-out-of-bounds. The card and the driver: DXGI first (the card it names is the
             // real one), the driver's version from the answers when they exist, else the registry.
             let dxgi = dxgi_name();
-            let card = dxgi.as_ref().map(|(c, _)| c.clone()).unwrap_or_default();
+            let card = dxgi.as_ref().map(|f| f.name.clone()).unwrap_or_default();
             let driver = dxgi
                 .as_ref()
-                .and_then(|(_, d)| d.clone())
+                .and_then(|f| f.driver.clone())
                 .or_else(|| driver_version_from_registry(&card))
                 .or_else(|| answers.first().map(|a| a.driver.clone()));
+            // the LUID goes into the journal line: the field GetDesc writes whole is READ (the
+            // stand's r15 died over exactly these bytes), and the id is the one the system's own
+            // tools name for the adapter
+            let luid_said = match dxgi.as_ref().and_then(|f| f.luid) {
+                Some([lo, hi]) => format!("; luid: {lo:08x}:{hi:08x}"),
+                None => String::new(),
+            };
             crate::journal::log(
                 "GPU",
                 &format!(
-                    "card: {card}; driver: {}",
+                    "card: {card}; driver: {}{luid_said}",
                     driver.clone().unwrap_or_else(|| "unknown".into())
                 ),
             );
@@ -13717,6 +13732,12 @@ pub fn run() -> eframe::Result {
                 },
             };
             crate::gpu_say::show(kind);
+            // the journals are written by threads of their own: everything still queued is lost at
+            // exit (under wine, 18:42: a run that reached exit 3 left ONE line in the file). The
+            // panic path's same three flushes, bounded the same way, before the process goes.
+            crate::journal::flush(std::time::Duration::from_millis(300));
+            crate::tele_journal::flush(std::time::Duration::from_millis(300));
+            let _ = kt_time::trace::flush();
             std::process::exit(crate::supervisor::EXIT_GPU_REFUSED);
         }
     }
@@ -13737,9 +13758,6 @@ pub fn run() -> eframe::Result {
     crate::ffmpeg_setup::install_search_dirs();
     // this run's journal: the previous run moves aside, the header names the build (D5)
     crate::journal::start_run();
-    // the telemetry journal: one file of what the program and the person did, stamped at the moment
-    // (telemetry-journal); its RUN line goes next to the previous run's last records
-    crate::tele_journal::install();
     // GPU: the egui-wgpu default is HighPerformance, i.e. the discrete card; on
     // hybrid graphics this is PRIME copying of every frame and a stutter of the WHOLE
     // system (item 1, v1.4). The card that drives the monitor is the one with no copy:
@@ -15115,10 +15133,14 @@ fn t4939_dxgi_name_is_run_on_the_real_path() {
     let named = dxgi_name();
     let by_registry = driver_version_from_registry("Intel(R) HD Graphics 4000");
     match &named {
-        Some((name, driver)) => {
-            assert!(!name.is_empty(), "the card's name is empty: {name:?}");
-            assert!(!name.contains("Basic Render Driver"), "WARP is not the card the dialog names: {name}");
-            assert!(driver.is_none(), "dxgi_name carries no driver version: {driver:?}");
+        Some(facts) => {
+            assert!(!facts.name.is_empty(), "the card's name is empty: {facts:?}");
+            assert!(
+                !facts.name.contains("Basic Render Driver"),
+                "WARP is not the card the dialog names: {facts:?}"
+            );
+            assert!(facts.driver.is_none(), "dxgi_name carries no driver version: {facts:?}");
+            assert!(facts.luid.is_some(), "the adapter's LUID is not read: {facts:?}");
         }
         // None is legal: on a machine without a card the first adapter is WARP, which dxgi_name
         // filters out by its own rule
@@ -15127,12 +15149,47 @@ fn t4939_dxgi_name_is_run_on_the_real_path() {
     println!("t4939: dxgi_name: {named:?}; the registry for the HD 4000: {by_registry:?}");
 }
 
+/// The memory layout of DXGI_ADAPTER_DESC (dxgi.h, x64) — the image `GetDesc` writes WHOLE, the
+/// size unseen: the stand's r15 taught that a tail field missing here lands over the frame's own
+/// saved words (the LUID wrote over a saved register and the run died reading those bytes as a
+/// &str). The struct and its asserts are NOT behind cfg(windows): a wrong size must break the
+/// Linux build too.
+#[repr(C)]
+#[allow(dead_code)] // the layout is DXGI's; every target compiles the asserts, only dxgi_name reads the fields
+struct DxgiDesc {
+    description: [u16; 128],
+    vendor_id: u32,
+    device_id: u32,
+    subsys_id: u32,
+    revision: u32,
+    dedicated_video_mem: usize,
+    dedicated_system_mem: usize,
+    shared_system_mem: usize,
+    // LUID { LowPart: u32, HighPart: i32 } — the DESC's last 8 bytes
+    adapter_luid: [u32; 2],
+}
+const _: () = assert!(std::mem::size_of::<DxgiDesc>() == 304);
+const _: () = assert!(std::mem::offset_of!(DxgiDesc, vendor_id) == 256);
+const _: () = assert!(std::mem::offset_of!(DxgiDesc, dedicated_video_mem) == 272);
+const _: () = assert!(std::mem::offset_of!(DxgiDesc, adapter_luid) == 296);
+
+/// What DXGI said about the machine's first adapter (bad-gpu-is-said D4): the card's name, the
+/// driver's version (`None` — the callers take it from the wgpu answers or the registry), and the
+/// adapter's LUID for the journal's `card:` line.
+#[cfg(windows)]
+#[derive(Debug)]
+struct DxgiFacts {
+    name: String,
+    driver: Option<String>,
+    luid: Option<[u32; 2]>,
+}
+
 /// The card's name and driver by DXGI (bad-gpu-is-said D4): the factory is asked without creating
 /// a device and without touching any OpenGL DLL — the words a person reads in the dialog must not
 /// come from the driver that kills the process. `None` — DXGI said nothing; the caller falls back
 /// to the enumeration's answer.
 #[cfg(windows)]
-fn dxgi_name() -> Option<(String, Option<String>)> {
+fn dxgi_name() -> Option<DxgiFacts> {
     // DXGI is asked BY NAME through LoadLibraryW: windows-sys 0.61 does not carry the Dxgi
     // bindings, and the words a person reads must not come from any OpenGL driver (the one that
     // kills the process — row 1366). One factory, the first adapter, its GetDesc — no device is
@@ -15149,17 +15206,6 @@ fn dxgi_name() -> Option<(String, Option<String>)> {
     // names the card. THE DRIVER'S VERSION IS NOT IN THE DESC (the review's point 4): the second
     // element is None — the callers take the version from the wgpu answers or the registry, and
     // the words say it is unknown; `Some((name, ""))` would silence that chain.
-    #[repr(C)]
-    struct DxgiDesc {
-        description: [u16; 128],
-        vendor_id: u32,
-        device_id: u32,
-        subsys_id: u32,
-        revision: u32,
-        dedicated_video_mem: usize,
-        dedicated_system_mem: usize,
-        shared_system_mem: usize,
-    }
     #[allow(non_snake_case)]
     unsafe extern "system" {
         fn LoadLibraryW(name: *const u16) -> *mut core::ffi::c_void;
@@ -15208,6 +15254,6 @@ fn dxgi_name() -> Option<(String, Option<String>)> {
         if desc.vendor_id == 0x1414 || name.contains("Basic Render Driver") {
             return None;
         }
-        Some((name, None))
+        Some(DxgiFacts { name, driver: None, luid: Some(desc.adapter_luid) })
     }
 }

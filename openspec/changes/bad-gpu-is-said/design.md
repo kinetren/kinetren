@@ -35,6 +35,19 @@ the device is not there.
 - **D9 — one data folder (row 1368).** The crash window's `persistence_path: Some(crate::journal::data_dir().join("crash-window.ron"))` with `persist_window: false` — eframe then makes no folder of its own (`FileStorage::from_app_id` only runs when `persistence_path` is `None`, `vendor/eframe/src/native/file_storage.rs:131`); the file itself never appears because nothing is persisted. The language keeps being read as text (`language()`), never through the store. The test: the crash window opens in a child process with a temporary data dir → no `com.kinetren.*` folder beside it — red on the old lines.
 - **D10 — the start is told (row 1371) and marked (telemetry).** At `run`'s head: the enumeration's facts go into the journal per backend (name, backend, driver — `kt_gpu::trace_device`'s shape), then the decision («refused: no DirectX 12 or Vulkan» / «ok: <the chosen adapter>»), and the stages afterwards — the window created, the window shown, the display device opened, the preview engine opened or «no: <the reason>». The refusal is told to PostHog by the dictionary event `app_refused` (the keys `gpu_reason`, `gpu_adapter`, `gpu_driver`) — telemetry-start-at-launch adds the event's row and the send function `send_refused(reason, adapter, driver)`; this change calls it at the refusal point — after the journal lines, before the dialog — once orch carries that change (before it, the refusal is visible in the telemetry journal); nothing leaves without consent, as today.
 
+- **D11 — the desc handed to DXGI is the full, asserted layout (the stand's r15, row 1400).**
+  `DxgiDesc` is the memory image of DXGI_ADAPTER_DESC (dxgi.h, x64): 304 bytes, with
+  `adapter_luid: [u32; 2]` LAST. The struct and its const asserts (`size_of == 304`; `vendor_id`
+  256; `dedicated_video_mem` 272; `adapter_luid` 296) stand at the MODULE level, not behind
+  cfg(windows) — a wrong size must break the Linux build too, whose eyes are the only ones a
+  Linux-tested change has. `GetDesc` writes the whole DESC without asking the size: a missing tail
+  field lands over the frame's own saved words (the stand's r15: the LUID over a saved register,
+  the death in `Display::fmt` after the `card:` line). The LUID is read into the journal's `card:`
+  line — the field GetDesc writes is a field the product reads. The refusal's exit flushes the
+  three journals the panic path flushes (bounded the same 300 ms) before `exit(EXIT_GPU_REFUSED)`,
+  and `tele_journal::install()` stands ABOVE the refusal block so the refusal's RUN record reaches
+  the tele journal (the reviewer's W-2).
+
 ## The UI checklist at apply
 
 - **16 — an impossibility is an error, not a faded hint:** the dialog is `MB_ICONERROR` with words, not a bare code.

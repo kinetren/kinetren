@@ -916,6 +916,36 @@ mod tests {
         println!("t4936: the adapters, the decision and the stages are in the journal");
     }
 
+    /// Test t4942 (bad-gpu-is-said, the stand's r15): the desc struct `dxgi_name` hands GetDesc is
+    /// the FULL DXGI_ADAPTER_DESC — `adapter_luid` is its LAST field — and the struct with its
+    /// size/offset asserts stands at the module level, where EVERY target compiles them. The
+    /// stand's r15: the struct was 8 bytes short (no AdapterLuid), GetDesc wrote the full 304
+    /// bytes regardless, the LUID landed over a saved register, and the refused run died in
+    /// Display::fmt reading that register as a &str — after the `card:` line, before the dialog,
+    /// on every Windows machine, at every GetDesc.
+    #[test]
+    fn t4942_dxgi_desc_carries_the_full_adapter_desc() {
+        let src = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join("app.rs")).unwrap();
+        let at = src.find("struct DxgiDesc {").expect("DxgiDesc is not in app.rs");
+        // module level: the closing brace at column 0 — a struct nested in a cfg(windows) fn is
+        // invisible to Linux, and the layout's asserts must be compiled by every target
+        let end = src[at..].find("\n}").map(|i| at + i).expect("DxgiDesc's closing brace is not at column 0 (the struct is not at the module level)");
+        let fields = &src[at..end];
+        let last = fields
+            .lines()
+            .filter(|l| l.contains(": ") && l.trim_end().ends_with(','))
+            .last()
+            .expect("DxgiDesc has no fields");
+        assert!(
+            last.trim_start().starts_with("adapter_luid"),
+            "DxgiDesc's last field is not adapter_luid (GetDesc writes 304 bytes regardless): {last:?}"
+        );
+        // the header's numbers are pinned next to the struct: the size and the LUID's offset
+        assert!(src.contains("size_of::<DxgiDesc>() == 304"), "the size assert (DXGI_ADAPTER_DESC = 304) is missing");
+        assert!(src.contains("offset_of!(DxgiDesc, adapter_luid) == 296"), "the LUID's offset assert (296) is missing");
+        println!("t4942: adapter_luid is DxgiDesc's last field; the struct and its 304/296 asserts are at the module level");
+    }
+
     /// t1079 (D5): the stamp is local wall-clock time followed by its offset.
     #[test]
     fn t1079_stamp_is_local_time_with_offset() {
