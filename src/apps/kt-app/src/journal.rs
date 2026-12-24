@@ -77,6 +77,10 @@ pub fn remove_old_eframe_folder() {
             Ok(d) => d.flatten().collect::<Vec<_>>(),
             Err(_) => return false,
         };
+        // quite an empty folder is ours too (the review's point Б)
+        if entries.is_empty() {
+            return true;
+        }
         if entries.len() != 1 || entries[0].file_name() != "data" {
             return false;
         }
@@ -821,7 +825,8 @@ mod tests {
         println!("t4938: the empty folder removed, the filled one left");
     }
 
-    #[test]    fn t4936_the_start_journal_names_the_cards_and_the_stages() {
+    #[test]
+    fn t4936_the_start_journal_names_the_cards_and_the_stages() {
         let dir = std::env::temp_dir().join(format!("kt-t4936-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();

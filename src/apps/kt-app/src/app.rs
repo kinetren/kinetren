@@ -958,7 +958,6 @@ impl KtApp {
             self.warn(crate::tf!(k::msg::VIDEO_DEVICE_MISSING, "no wgpu render state"));
             return;
         };
-        crate::telemetry::set_gpu_mark("ok", "", &rs.adapter.get_info().name);
         // built on a thread (pipeline-prewarm D3): compiling every pipeline took 0.95–1.9 s of a
         // frozen window on llvmpipe, at start and at every project open. The display device lives
         // as long as the process, so its pipelines are kept and the next project's engine takes them.
@@ -13690,7 +13689,6 @@ pub fn run() -> eframe::Result {
                 crate::tele_journal::Kind::Run,
                 &format!("gpu: refused: {why}; adapter: {card}"),
             );
-            crate::telemetry::set_gpu_mark("refused", why, &card);
             let kind = match dxgi {
                 // the view is decided by what DXGI named (the review's point 3): a card named —
                 // the words say THIS card lacks DirectX 12 or Vulkan
@@ -15052,7 +15050,8 @@ fn driver_version_from_registry(card: &str) -> Option<String> {
         let mut index: u32 = 0;
         while answer.is_none() {
             let mut sub = [0u16; 64];
-            if RegEnumKeyW(class, index, sub.as_mut_ptr(), sub.len() as u32) != 0 {
+            // cchName INCLUDES the room for the terminating null (the review's point В)
+            if RegEnumKeyW(class, index, sub.as_mut_ptr(), sub.len() as u32 - 1) != 0 {
                 break;
             }
             index += 1;
