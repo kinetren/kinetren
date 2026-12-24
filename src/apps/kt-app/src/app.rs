@@ -13675,7 +13675,7 @@ pub fn run() -> eframe::Result {
             let card = dxgi.as_ref().map(|(c, _)| c.clone()).unwrap_or_default();
             let driver = dxgi
                 .as_ref()
-                .map(|(_, d)| d.clone())
+                .and_then(|(_, d)| d.clone())
                 .or_else(|| driver_version_from_registry(&card))
                 .or_else(|| answers.first().map(|a| a.driver.clone()));
             crate::journal::log(
@@ -15088,7 +15088,7 @@ fn driver_version_from_registry(card: &str) -> Option<String> {
 }
 
 #[cfg(windows)]
-fn dxgi_name() -> Option<(String, String)> {
+fn dxgi_name() -> Option<(String, Option<String>)> {
     // DXGI is asked BY NAME through LoadLibraryW: windows-sys 0.61 does not carry the Dxgi
     // bindings, and the words a person reads must not come from any OpenGL driver (the one that
     // kills the process — row 1366). One factory, the first adapter, its GetDesc — no device is
@@ -15100,10 +15100,11 @@ fn dxgi_name() -> Option<(String, String)> {
     // 7 EnumAdapters, 8 MakeWindowAssociation, 9 GetWindowAssociation, 10 CreateSwapChain,
     // 11 CreateSoftwareAdapter; IDXGIFactory1 12 EnumAdapters1, 13 IsCurrent. The adapter's:
     // IUnknown 0-2, IDXGIObject 3-6, IDXGIAdapter 7 EnumOutputs, 8 GetDesc,
-    // 9 CheckInterfaceSupport; IDXGIAdapter1 10 GetDesc1. GetDesc (not GetDesc1: the review's
-    // point 4 — DESC1's Flags would sit over the halves of a DriverVersion field that DXGI
-    //_ADAPTER_DESC does not have) names the card; the driver's version comes from the answers of
-    // wgpu when they exist, else from the registry, else the words say it is unknown.
+    // 9 CheckInterfaceSupport; IDXGIAdapter1 10 GetDesc1. GetDesc (not GetDesc1: DESC1's Flags
+    // would sit over the halves of a DriverVersion field that DXGI_ADAPTER_DESC does not have)
+    // names the card. THE DRIVER'S VERSION IS NOT IN THE DESC (the review's point 4): the second
+    // element is None — the callers take the version from the wgpu answers or the registry, and
+    // the words say it is unknown; `Some((name, ""))` would silence that chain.
     #[repr(C)]
     struct DxgiDesc {
         description: [u16; 128],
@@ -15161,6 +15162,6 @@ fn dxgi_name() -> Option<(String, String)> {
         if desc.vendor_id == 0x1414 || name.contains("Basic Render Driver") {
             return None;
         }
-        Some((name, String::new()))
+        Some((name, None))
     }
 }
