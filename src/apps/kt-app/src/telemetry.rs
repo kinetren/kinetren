@@ -308,7 +308,20 @@ pub const COUNTER_KEYS: &[&str] = &[
 /// Each event and its own keys besides `COMMON_KEYS`. Nothing else can leave the machine:
 /// `event_json` drops (and in debug asserts on) any other key (t837).
 pub const SCHEMA: &[(&str, &[&str])] = &[
-    ("app_started", &["$set", "$set_once", "instance_seq", "instances_running"]),
+    ("app_started", &["$set", "$set_once", "instance_seq", "instances_running", "gpu_refused"]),
+    (
+        "app_first_frame",
+        &[
+            "screen_scale",
+            "screen_w",
+            "screen_h",
+            "gpu_vendor",
+            "gpu_name",
+            "gpu_type",
+            "gpu_backend",
+            "software_render",
+        ],
+    ),
     ("app_heartbeat", &["uptime_s", "#counters"]),
     ("app_closed", &["duration_s", "#counters"]),
     (
@@ -617,8 +630,15 @@ impl ExportFacts {
             fps: job.fps,
             total_s: job.progress.total_video_frames as f64 / fps,
             media_s: job.progress.video_frames as f64 / fps,
-            wall_s: job.finished_at.unwrap_or_else(job.clock).duration_since(job.started).as_secs_f64(),
-            gpu: job.backend.as_ref().map(|b| matches!(b, crate::render_dialog::BackendLine::Gpu(_))),
+            wall_s: job
+                .finished_at
+                .unwrap_or_else(job.clock)
+                .duration_since(job.started)
+                .as_secs_f64(),
+            gpu: job
+                .backend
+                .as_ref()
+                .map(|b| matches!(b, crate::render_dialog::BackendLine::Gpu(_))),
         }
     }
 
@@ -669,6 +689,64 @@ pub fn crash_from_report(report: &str) -> Props {
         }
     }
     p
+}
+
+/// THE SUPERVISOR'S SEND (found-defects 1369, the change telemetry-start-at-launch): one
+/// `app_crashed` from the report the gather produced, at the moment of the editor's death. The
+/// supervisor's process holds no `Telemetry`: the function checks the same build key (no key, no
+/// send, t842) and the same consent (the data directory's `telemetry-choice` mirror), builds
+/// `crash_from_report`'s properties, sets `$session_id` to the crashed session's id when the
+/// report holds one, and sends synchronously with the production sink's timeouts, bounded by
+/// `budget`. TRUE only when the event left — the caller renames the report to its seen name after
+/// a TRUE, so the next start hands over nothing.
+pub fn send_crash_from_report(
+    report: &std::path::Path,
+    data: &std::path::Path,
+    budget: std::time::Duration,
+) -> bool {
+    let Some(key) = key() else {
+        return false;
+    };
+    send_crash_from_report_with(report, data, budget, key, Box::new(HttpSink::production()))
+}
+
+/// The same, with the key and the sink given (the tests' form): the checks and the bounded
+/// send are the production's.
+pub(crate) fn send_crash_from_report_with(
+    report: &std::path::Path,
+    data: &std::path::Path,
+    budget: std::time::Duration,
+    key: &str,
+    mut sink: Box<dyn Sink>,
+) -> bool {
+    let stored =
+        std::fs::read_to_string(data.join("telemetry-choice")).map(|s| s.trim().to_string()).ok();
+    let consent = resolve_consent(Some(key), &EnvView::from_env(), stored.as_deref());
+    if consent.block.is_some() || !consent.on() {
+        return false;
+    }
+    let Ok(text) = std::fs::read_to_string(report) else {
+        return false;
+    };
+    let props = crash_from_report(&text);
+    let session = props
+        .get("crashed_session_id")
+        .and_then(|v| v.as_str())
+        .map(str::to_string)
+        .unwrap_or_else(new_uuid_v7);
+    let id = install_id_in(data);
+    let common = Common { session_id: session.clone(), os_version: None, lang: "" };
+    let body = event_json(key, "app_crashed", &id, &Build::THIS, &common, props);
+    let sink = std::sync::Mutex::new(sink);
+    let (ack, rx) = std::sync::mpsc::sync_channel(1);
+    let spawned = std::thread::Builder::new().name("kt-telemetry-sup".into()).spawn(move || {
+        let mut s = sink.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = ack.send(s.send(&body).is_ok());
+    });
+    if spawned.is_err() {
+        return false;
+    }
+    rx.recv_timeout(budget).unwrap_or(false)
 }
 
 /// `file:line:col` from the text after "panicked at ", the path cut to the part after `src/`
@@ -1288,6 +1366,9 @@ pub struct Telemetry {
     pending: Mutex<Vec<(&'static str, Props)>>,
     /// One `app_crashed` per process.
     crashed: AtomicBool,
+    /// The first frame's own event sent once (found-defects 1369): the launch's start left
+    /// without the screen and GPU facts, and `app_first_frame` carries them exactly once.
+    first_frame: AtomicBool,
     /// The sink waits here until the first event: a telemetry that never sends never spawns
     /// its thread (t839).
     sink: Mutex<Option<Box<dyn Sink>>>,
@@ -1323,6 +1404,7 @@ impl Telemetry {
             }),
             pending: Mutex::new(Vec::new()),
             crashed: AtomicBool::new(false),
+            first_frame: AtomicBool::new(false),
             sink: Mutex::new(Some(sink)),
             tx: Mutex::new(None),
             thread_spawned: AtomicBool::new(false),
@@ -1330,6 +1412,35 @@ impl Telemetry {
     }
 
     /// The process-wide telemetry of a real start: env + stored choice + this build's key.
+    /// The launch's own telemetry, before eframe: the consent from the data directory's
+    /// `telemetry-choice` mirror — the same value the editor's storage holds, readable where
+    /// eframe's storage is not (found-defects 1369, the design's decision 1).
+    pub fn at_launch(data: &std::path::Path) -> Self {
+        let stored = std::fs::read_to_string(data.join("telemetry-choice"))
+            .map(|s| s.trim().to_string())
+            .ok();
+        Self::for_process(stored.as_deref())
+    }
+
+    /// The launch's start, before eframe and the GPU: `app_started` leaves now (found-defects
+    /// 1369; the owner's word «2. а» of 04:11), `started` is set, and the language is the main
+    /// thread's own. The screen and GPU facts are absent at this point and ride
+    /// `app_first_frame` instead.
+    pub fn started_at_launch(&self) {
+        let s = &self.shared;
+        if !s.started.swap(true, Ordering::Relaxed) {
+            *s.lang.lock().unwrap_or_else(|p| p.into_inner()) = crate::i18n::current().code();
+            self.enqueue(Msg::Start);
+            // the milestones that queued before the launch's start follow it at once — the
+            // first frame no longer flushes them (the start left before any frame)
+            let pending =
+                std::mem::take(&mut *self.pending.lock().unwrap_or_else(|p| p.into_inner()));
+            for (name, props) in pending {
+                self.enqueue(Msg::Event(name, props));
+            }
+        }
+    }
+
     pub fn for_process(stored: Option<&str>) -> Self {
         let key = key().map(str::to_string).or_else(|| local_target().map(|t| t.1));
         let consent = resolve_consent(key.as_deref(), &EnvView::from_env(), stored);
@@ -1420,10 +1531,40 @@ impl Telemetry {
         };
         match s {
             Signal::Frame { ctx, playing } => {
-                if !self.shared.started.load(Ordering::Relaxed) {
-                    let monitor = ctx.input(|i| i.viewport().monitor_size).map(|m| (m.x, m.y));
-                    let screen = Some((ctx.pixels_per_point(), monitor));
-                    *self.shared.screen.lock().unwrap_or_else(|p| p.into_inner()) = screen;
+                let monitor = ctx.input(|i| i.viewport().monitor_size).map(|m| (m.x, m.y));
+                let screen = Some((ctx.pixels_per_point(), monitor));
+                *self.shared.screen.lock().unwrap_or_else(|p| p.into_inner()) = screen;
+                *self.shared.lang.lock().unwrap_or_else(|p| p.into_inner()) =
+                    crate::i18n::current().code();
+                // THE FIRST FRAME'S OWN EVENT (found-defects 1369, the change
+                // telemetry-start-at-launch): the screen and GPU facts are known only here —
+                // the launch's `app_started` carried none of them. Once per process: the
+                // started flag was set at the launch, so the event's own flag counts the
+                // laps.
+                if !self.first_frame.swap(true, Ordering::Relaxed) {
+                    let gpu = self.shared.gpu.lock().unwrap_or_else(|p| p.into_inner()).clone();
+                    let screen =
+                        self.shared.screen.lock().unwrap_or_else(|p| p.into_inner()).clone();
+                    let mut props = Props::new();
+                    if let Some(s) = screen {
+                        props.insert(
+                            "screen_scale".into(),
+                            ((s.0 as f64 * 100.0).round() / 100.0).into(),
+                        );
+                        if let Some((w, h)) = s.1 {
+                            let r = |v: f32| ((v / 10.0).round() * 10.0) as u64;
+                            props.insert("screen_w".into(), r(w).into());
+                            props.insert("screen_h".into(), r(h).into());
+                        }
+                    }
+                    if let Some(g) = gpu {
+                        props.insert("gpu_vendor".into(), g.vendor.into());
+                        props.insert("gpu_name".into(), g.name.clone().into());
+                        props.insert("gpu_type".into(), g.kind.into());
+                        props.insert("gpu_backend".into(), g.backend.clone().into());
+                        props.insert("software_render".into(), g.software.into());
+                    }
+                    self.enqueue(Msg::Event("app_first_frame", props));
                 }
                 let input = ctx.input(|i| i.events.iter().any(is_activity));
                 self.frame(playing, input);
@@ -1585,7 +1726,9 @@ fn run(shared: Arc<Shared>, mut sink: Box<dyn Sink>, rx: Receiver<Msg>) {
                 match shared.beat(now.as_millis() as u64) {
                     Some(p) => send(shared.body("app_heartbeat", p)),
                     // nothing changed since the last beat: sleep until something does
-                    None if shared.started.load(Ordering::Relaxed) => shared.dormant.store(true, Ordering::Release),
+                    None if shared.started.load(Ordering::Relaxed) => {
+                        shared.dormant.store(true, Ordering::Release)
+                    }
                     None => {}
                 }
                 while next <= now {
@@ -1870,29 +2013,38 @@ mod tests {
     #[test]
     fn t836_start_and_close_pair() {
         let (t, rec, clock) = recorded();
+        // the launch's start already left (started_at_launch); the first frame adds its own
+        // event — the pair of 2026-10-22 is a triple of 2026-12-24
+        t.started_at_launch();
         frame(&t, false);
         frame(&t, false);
         clock.set(Duration::from_millis(125_600));
         t.signal(Signal::Exit);
         t.signal(Signal::Exit);
-        wait_for(&rec, 2);
+        wait_for(&rec, 3);
         let ev = rec.events();
-        assert_eq!(ev.len(), 2, "{ev:?}");
+        assert_eq!(ev.len(), 3, "{ev:?}");
         assert_eq!(ev[0]["event"], "app_started");
-        assert_eq!(ev[1]["event"], "app_closed");
+        assert_eq!(ev[1]["event"], "app_first_frame");
+        assert_eq!(ev[2]["event"], "app_closed");
         assert_eq!(ev[0]["properties"]["$session_id"], ev[1]["properties"]["$session_id"]);
         assert!(is_uuid_v7(ev[0]["properties"]["$session_id"].as_str().unwrap()));
-        assert_eq!(ev[1]["properties"]["duration_s"], 125);
+        assert_eq!(ev[2]["properties"]["duration_s"], 125);
 
         let (t, rec, _) = recorded();
+        t.started_at_launch();
         frame(&t, false);
-        // the start is on the sender thread's clock: only what comes AFTER it can be absent
-        wait_for(&rec, 1);
+        // only what comes AFTER the launch's start can be absent on a kill
+        wait_for(&rec, 2);
         drop(t);
         std::thread::sleep(Duration::from_millis(50));
         let ev = rec.events();
-        assert_eq!(ev.len(), 1);
-        assert_eq!(ev[0]["event"], "app_started");
+        // a killed session holds the start's events — the launch's start and, when the frame
+        // was reported, its own event; `Drop` sends nothing
+        assert_eq!(
+            ev.iter().map(|e| e["event"].as_str().unwrap()).collect::<Vec<_>>(),
+            ["app_started", "app_first_frame"]
+        );
     }
 
     /// t879: the heartbeat speaks only after activity, carries cumulative counters, and the
@@ -2059,6 +2211,18 @@ mod tests {
             "project_opened" => project_props(OpenHow::Open, &secret_project()),
             "export_finished" => export_sample().props(),
             "app_crashed" => crash_from_report(&secret_report(&new_uuid_v7())),
+            "app_first_frame" => {
+                let mut p = Props::new();
+                p.insert("screen_scale".into(), 1.25.into());
+                p.insert("screen_w".into(), 2560.into());
+                p.insert("screen_h".into(), 1440.into());
+                p.insert("gpu_vendor".into(), "NVIDIA GeForce RTX 3060".into());
+                p.insert("gpu_name".into(), "NVIDIA GeForce RTX 3060".into());
+                p.insert("gpu_type".into(), "discrete".into());
+                p.insert("gpu_backend".into(), "vulkan".into());
+                p.insert("software_render".into(), false.into());
+                p
+            }
             e => panic!("no builder for {e}"),
         }
     }
@@ -2096,7 +2260,13 @@ mod tests {
             keys.sort();
             let mut want = schema_row(event).unwrap();
             want.sort();
-            assert_eq!(keys, want, "{event}");
+            // the row is the ALLOWED keys: an event may omit an optional one (gpu_refused is
+            // filled by the bad-GPU refusal, screen_* ride app_first_frame) — "no others" is
+            // the requirement's own word
+            assert!(
+                keys.iter().all(|k| want.contains(k)),
+                "{event}: {keys:?} outside {want:?}"
+            );
             let mut top: Vec<&str> = v.as_object().unwrap().keys().map(|k| k.as_str()).collect();
             top.sort();
             assert_eq!(top, ["api_key", "distinct_id", "event", "properties"]);
@@ -2140,14 +2310,18 @@ mod tests {
         let _ = std::fs::create_dir_all(&dir);
         let report = dir.join("kt-app-crash.seen.txt");
         std::fs::write(&report, secret_report(&session)).unwrap();
+        t.started_at_launch();
         t.signal(Signal::CrashReport(&report));
         t.signal(Signal::CrashReport(&report));
         frame(&t, false);
         t.signal(Signal::Exit);
-        wait_for(&rec, 3);
+        wait_for(&rec, 4);
         let ev = rec.events();
         let names: Vec<&str> = ev.iter().map(|e| e["event"].as_str().unwrap()).collect();
-        assert_eq!(names, ["app_started", "app_crashed", "app_closed"]);
+        assert_eq!(
+            names,
+            ["app_started", "app_crashed", "app_first_frame", "app_closed"]
+        );
         let body = rec.0.lock().unwrap().join("\n");
         assert!(!body.contains("someone") && !body.contains("cannot open"), "{body}");
         let _ = std::fs::remove_dir_all(&dir);
@@ -2459,13 +2633,14 @@ mod tests {
         let ph = super::testing::FakePostHog::start();
         let t = Telemetry::new(on(), new_uuid(), Box::new(HttpSink::new(ph.url.clone())))
             .with_key("phc_test");
+        t.started_at_launch();
         frame(&t, false);
         t.exit(Duration::from_secs(10));
-        ph.wait(2);
+        ph.wait(3);
         assert!(ph.rejected().is_empty(), "{:?}", ph.rejected());
         let got = ph.accepted();
-        assert_eq!(got.len(), 2, "{got:?}");
-        for (v, ev) in got.iter().zip(["app_started", "app_closed"]) {
+        assert_eq!(got.len(), 3, "{got:?}");
+        for (v, ev) in got.iter().zip(["app_started", "app_first_frame", "app_closed"]) {
             assert_eq!(v["api_key"], "phc_test");
             assert_eq!(v["event"], ev);
             assert!(v["distinct_id"].as_str().is_some_and(is_uuid));
@@ -2532,5 +2707,116 @@ mod tests {
             local_target_from(true, s("http://127.0.0.1:1/"), s("k")),
             Some(("http://127.0.0.1:1/".to_string(), "k".to_string()))
         );
+    }
+    /// t4835 (found-defects 1369, the change telemetry-start-at-launch): the launch's start leaves
+    /// BEFORE the first frame, and the first frame's own event follows it exactly once. (а) The start
+    /// is reported without any frame: the sink's first event is `app_started`, and its `$set` holds no
+    /// screen or GPU value (they are unknown at the launch). (б) The first frame adds exactly one
+    /// `app_first_frame` with the screen and GPU facts; the second frame adds nothing. (г) The event's
+    /// keys equal its SCHEMA row — nothing outside the allow-list.
+    #[test]
+    fn t4835_the_launchs_start_leaves_before_the_first_frame() {
+        let (t, rec, _) = recorded();
+        // the launch: the start leaves without any frame reported
+        t.started_at_launch();
+        wait_for(&rec, 1);
+        let ev = rec.events();
+        assert_eq!(ev.len(), 1, "the launch's start is the first event: {ev:?}");
+        assert_eq!(ev[0]["event"], "app_started");
+        let set = &ev[0]["properties"]["$set"];
+        assert!(set.get("screen_scale").is_none(), "the screen was known at the launch: {set:?}");
+        assert!(set.get("gpu_vendor").is_none(), "the GPU was known at the launch: {set:?}");
+        // the first frame: exactly one app_first_frame, after the start
+        frame(&t, false);
+        wait_for(&rec, 2);
+        let ev = rec.events();
+        assert_eq!(ev.len(), 2, "{ev:?}");
+        assert_eq!(ev[1]["event"], "app_first_frame");
+        assert_eq!(ev[1]["properties"]["$session_id"], ev[0]["properties"]["$session_id"]);
+        // (г) the keys equal the row: nothing outside the allow-list
+        let row = schema_row("app_first_frame").unwrap();
+        let mut keys: Vec<String> =
+            ev[1]["properties"].as_object().unwrap().keys().cloned().collect();
+        keys.retain(|k| COMMON_KEYS.contains(&k.as_str()));
+        for k in keys {
+            assert!(row.contains(&k.as_str()), "the key {k} is outside the app_first_frame row");
+        }
+        // the second frame adds nothing
+        frame(&t, false);
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(rec.events().len(), 2, "a second frame sent another event");
+    }
+
+    /// t4836 (found-defects 1369, the change telemetry-start-at-launch): a session that started and
+    /// died before the first frame is visible — the sink holds the launch's start, and the close
+    /// carries the same session id. The owner's stand of 2026-12-24: nine launches with nothing in
+    /// PostHog.
+    #[test]
+    fn t4836_a_launch_without_a_frame_is_visible() {
+        let (t, rec, clock) = recorded();
+        t.started_at_launch();
+        wait_for(&rec, 1);
+        clock.set(Duration::from_millis(4_600));
+        t.signal(Signal::Exit);
+        wait_for(&rec, 2);
+        let ev = rec.events();
+        assert_eq!(ev.len(), 2, "{ev:?}");
+        assert_eq!(ev[0]["event"], "app_started");
+        assert_eq!(ev[1]["event"], "app_closed");
+        assert_eq!(ev[1]["properties"]["$session_id"], ev[0]["properties"]["$session_id"]);
+    }
+
+    /// t4837 (found-defects 1369, the change telemetry-start-at-launch): the supervisor sends the
+    /// crash ONCE, at the death, and the report's rename leaves the next start nothing to hand over.
+    /// The report's properties are the place and the ids only — no panic text, no personal paths.
+    #[test]
+    fn t4837_the_supervisor_sends_the_crash_once() {
+        let dir = std::env::temp_dir().join(format!("kt-telemetry-t4837-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let data = &dir.join("data");
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(data.join("telemetry-choice"), "true").unwrap();
+        let report = &dir.join("kt-app-crash.txt");
+        std::fs::write(
+        &report,
+        "kinetren kt26.12.24 (full 2026-12-24)\nthread: main\nsession: 01234567-789a-7abc-8def-0123456789ab\npanicked at src/apps/kt-app/src/timeline.rs:812:9: cannot open /home/someone/cut.kt\n",
+    )
+    .unwrap();
+        let rec = Recording::default();
+        let seen = &dir.join("kt-app-crash.seen.txt");
+        let ok = super::send_crash_from_report_with(
+            &report,
+            &data,
+            Duration::from_secs(2),
+            "phc_test",
+            Box::new(rec.clone()),
+        );
+        assert!(ok, "the supervisor's send failed with the key and the consent on");
+        let ev = rec.events();
+        assert_eq!(ev.len(), 1);
+        assert_eq!(ev[0]["event"], "app_crashed");
+        assert_eq!(ev[0]["properties"]["location"], "apps/kt-app/src/timeline.rs:812:9");
+        assert_eq!(ev[0]["properties"]["thread"], "main");
+        assert_eq!(
+            ev[0]["properties"]["crashed_session_id"],
+            "01234567-789a-7abc-8def-0123456789ab"
+        );
+        let text = serde_json::to_string(&ev[0]).unwrap();
+        assert!(!text.contains("someone"), "a personal path left the machine: {text}");
+        assert!(!text.contains("cannot open"), "the panic text left the machine: {text}");
+        // the rename of the sent report: the next start hands over nothing and sends no second
+        std::fs::rename(&report, &seen).unwrap();
+        let second = super::send_crash_from_report_with(
+            &report,
+            &data,
+            Duration::from_secs(2),
+            "phc_test",
+            Box::new(rec.clone()),
+        );
+        assert!(!second, "the report was still at its place after the rename");
+        let taken = crate::journal::take_crash_report_at(&report, &seen);
+        assert!(taken.is_none(), "a fresh start found a report the supervisor had sent");
+        assert_eq!(rec.events().len(), 1, "a second app_crashed was sent");
     }
 }

@@ -253,6 +253,19 @@ pub fn run() -> Option<i32> {
         let Verdict::Crash(death) = v else { return Some(exit_code(v)) };
         let crash = gather(death, started, &crate::journal::data_dir(), Some(pid));
         eprintln!("kinetren: the editor {}; the report is in {}", death_plain(death), crash.report.display());
+        // THE SUPERVISOR SENDS THE CRASH AT THE DEATH (found-defects 1369, the change
+        // telemetry-start-at-launch): one `app_crashed` from the report, bounded by the exit
+        // budget, before the window — a launch that died before its first frame is visible at
+        // once. The report is renamed to its seen name after a sent event, and the editor's next
+        // start hands over nothing: one crash, one event.
+        if crate::telemetry::send_crash_from_report(
+            &crash.report,
+            &crate::journal::data_dir(),
+            crate::telemetry::EXIT_BUDGET,
+        ) {
+            let seen = crate::journal::data_dir().join("kt-app-crash.seen.txt");
+            let _ = std::fs::rename(&crash.report, &seen);
+        }
         match show(&crash) {
             Choice::Restart => after = true,
             Choice::Close => return Some(exit_code(v)),
