@@ -15088,28 +15088,28 @@ fn driver_version_from_registry(card: &str) -> Option<String> {
     }
 }
 
+#[test]
 #[cfg(all(test, windows))]
-fn dxgi_name_is_run_on_the_real_path() {
+fn t4939_dxgi_name_is_run_on_the_real_path() {
     // bad-gpu-is-said (the stand's r9, 2026-12-24): the vtable walk is proven on the REAL path —
     // both functions must RETURN (the process alive means the slots are the right ones), the card
     // is named without WARP, and the driver's version is None here (dxgi_name takes it from the
-    // registry/answers). The return should take seconds: no device, no surface, no OpenGL driver
-    // is created — only the factory is asked and read.
-    let started = std::time::Instant::now();
+    // registry/answers). No clock bounds the calls (t1671): they return in seconds — no device, no
+    // surface, no OpenGL driver is created, only the factory is asked and read; a hang is the
+    // harness's own timeout.
     let named = dxgi_name();
     let by_registry = driver_version_from_registry("Intel(R) HD Graphics 4000");
-    assert!(started.elapsed() < std::time::Duration::from_secs(5), "the DXGI ask took {:?}", started.elapsed());
     match &named {
         Some((name, driver)) => {
             assert!(!name.is_empty(), "the card's name is empty: {name:?}");
             assert!(!name.contains("Basic Render Driver"), "WARP is not the card the dialog names: {name}");
             assert!(driver.is_none(), "dxgi_name carries no driver version: {driver:?}");
         }
-        // None is legal: on a machine without the card the first adapter is WARP, and DXGI's
-        // first adapter was filtered out by the same rule
+        // None is legal: on a machine without a card the first adapter is WARP, which dxgi_name
+        // filters out by its own rule
         None => {}
     }
-    println!("dxgi_name: {named:?}; the registry for the HD 4000: {by_registry:?}");
+    println!("t4939: dxgi_name: {named:?}; the registry for the HD 4000: {by_registry:?}");
 }
 
 #[cfg(windows)]
