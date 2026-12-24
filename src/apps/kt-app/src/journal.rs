@@ -56,6 +56,43 @@ pub const FORMER_DATA_DIR_NAME: &str = "kinotrain";
 /// program's data hangs off this one function, and in a test build it answers with
 /// `test_data_dir`. The tests wrote into the owner's own journal, locks, recovery and workspace
 /// until 2026-11-01 — his real records rotated away under thousands of test lines.
+/// The old eframe storage folder of the crash window (bad-gpu-is-said, row 1368's second half):
+/// the crash window named no `persistence_path`, so eframe made its own folder beside ours —
+/// `com.kinetren.Kinetren` (with an empty `data` inside) on Windows, `com.kinetren.kinetren` on
+/// Linux. The path is eframe's own formula (`storage_dir("com.kinetren.Kinetren")`). The folder is
+/// removed only when it is EMPTY inside, or holds nothing but an EMPTY `data` folder — it is OUR
+/// folder from a past version and nothing of the person's can be there; anything else is left in
+/// place and named in the journal.
+pub fn remove_old_eframe_folder() {
+    let Some(data_dir) = eframe::storage_dir("com.kinetren.Kinetren") else { return };
+    // on Windows the storage data dir sits INSIDE the app-id folder — that folder is the one; on
+    // Linux the app-id folder is the storage dir itself
+    let target = if cfg!(windows) { data_dir.parent().map(|p| p.to_path_buf()) } else { Some(data_dir.clone()) };
+    let Some(target) = target else { return };
+    if !target.exists() {
+        return;
+    }
+    let only_empty_data = |root: &std::path::Path| -> bool {
+        let mut entries = match std::fs::read_dir(root) {
+            Ok(d) => d.flatten().collect::<Vec<_>>(),
+            Err(_) => return false,
+        };
+        if entries.len() != 1 || entries[0].file_name() != "data" {
+            return false;
+        }
+        entries.pop().map(|e| e.path()).map(|d| std::fs::read_dir(d).map(|mut d| d.next().is_none()).unwrap_or(false)) == Some(true)
+    };
+    if only_empty_data(&target) {
+        match std::fs::remove_dir_all(&target) {
+            Ok(()) => log("INFO", &format!("the old eframe storage folder {} was empty and is removed", target.display())),
+            Err(e) => log("WARN", &format!("the old eframe storage folder {} could not be removed: {e}", target.display())),
+        }
+    } else {
+        let count = std::fs::read_dir(&target).map(|d| d.flatten().count()).unwrap_or(0);
+        log("INFO", &format!("the old eframe storage folder {} holds {count} entries and is left in place", target.display()));
+    }
+}
+
 pub fn data_dir() -> PathBuf {
     if cfg!(test) {
         return test_data_dir();
@@ -761,7 +798,30 @@ mod tests {
     /// Test t4936 (bad-gpu-is-said, row 1371): the start's journal names the adapters of every
     /// backend, the GPU decision and the stages — a log is judged by the worst hour it is read in.
     #[test]
-    fn t4936_the_start_journal_names_the_cards_and_the_stages() {
+
+    /// Test t4938 (bad-gpu-is-said, row 1368's second half): the old empty eframe storage folder
+    /// of the crash window is removed at start; a folder with anything inside stays.
+    #[test]
+    fn t4938_the_old_eframe_folder_is_removed_when_empty() {
+        let xdg = std::env::temp_dir().join(format!("kt-t4938-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&xdg);
+        let old = xdg.join("com.kinetren.kinetren");
+        std::fs::create_dir_all(old.join("data")).unwrap();
+        unsafe { std::env::set_var("XDG_DATA_HOME", &xdg) };
+        unsafe { std::env::remove_var("KINETREN_DATA_DIR") };
+        crate::journal::remove_old_eframe_folder();
+        assert!(!old.exists(), "the old empty folder was not removed");
+        // a folder with anything inside stays
+        std::fs::create_dir_all(old.join("data")).unwrap();
+        std::fs::write(old.join("data").join("app.ron"), "whatever").unwrap();
+        crate::journal::remove_old_eframe_folder();
+        assert!(old.exists(), "a folder with a file inside was removed");
+        unsafe { std::env::remove_var("XDG_DATA_HOME") };
+        let _ = std::fs::remove_dir_all(&xdg);
+        println!("t4938: the empty folder removed, the filled one left");
+    }
+
+    #[test]    fn t4936_the_start_journal_names_the_cards_and_the_stages() {
         let dir = std::env::temp_dir().join(format!("kt-t4936-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -965,7 +1025,8 @@ mod tests {
         const ALLOWED: &[(&str, &str, usize)] = &[
             // `data_dir` itself, and the eframe test comparing the resolver with eframe
             ("journal.rs", "kt_dirs::data_dir(", 3),
-            ("journal.rs", "eframe::storage_dir(", 1),
+            ("journal.rs", "eframe::storage_dir(", 2), // the second is the OLD eframe folder's own
+// formula (bad-gpu-is-said, row 1368's cleanup: a removal, not a write of ours)
             // the download root outside a test build
             ("ffmpeg_setup.rs", "kt_dirs::ffmpeg_download_root(", 1),
         ];

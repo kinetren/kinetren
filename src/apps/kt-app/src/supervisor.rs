@@ -238,6 +238,9 @@ pub fn run() -> Option<i32> {
     if std::env::var_os(ENV_CHILD).is_some() || std::env::var_os(ENV_OFF).is_some() {
         return None;
     }
+    // the old empty eframe folder of past crash windows goes away before the child starts
+    // (bad-gpu-is-said, row 1368's second half); the data folder is known here
+    crate::journal::remove_old_eframe_folder();
     let exe = std::env::current_exe().ok()?;
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     let mut after = false;
@@ -495,16 +498,30 @@ fn show(crash: &Crash) -> Choice {
     match res {
         // the window opened and the person chose: the choice stands
         Ok(Ok(())) => choice.get(),
-        // the window could not open, or it panicked on the same GPU: the person still sees the
-        // words — the dialog without GPU (on Linux — stderr, as today); bad-gpu-is-said, part 4
+        // the window could not open, or it panicked on the same GPU: the person still reads WHAT
+        // happened to the editor and WHERE the report lies — the dialog without GPU (on Linux —
+        // stderr, as today); bad-gpu-is-said, part 4 (the review's point 6)
         Ok(Err(e)) => {
             eprintln!("kinetren: the crash window could not open: {e}");
-            crate::gpu_say::show(crate::gpu_say::Kind::NoAdapter);
+            let words = crash.panic.clone().unwrap_or_else(|| format!("the exit: {e}"));
+            crate::gpu_say::show(crate::gpu_say::Kind::CrashReport {
+                words,
+                report: crash.report.display().to_string(),
+            });
             choice.get()
         }
-        Err(_) => {
-            eprintln!("kinetren: the crash window itself panicked; the report stands");
-            crate::gpu_say::show(crate::gpu_say::Kind::NoAdapter);
+        Err(payload) => {
+            let words = payload
+                .downcast_ref::<String>()
+                .map(|s| s.as_str())
+                .or_else(|| payload.downcast_ref::<&str>().map(|s| *s))
+                .unwrap_or("the crash window panicked")
+                .to_string();
+            eprintln!("kinetren: the crash window itself panicked: {words}; the report stands");
+            crate::gpu_say::show(crate::gpu_say::Kind::CrashReport {
+                words,
+                report: crash.report.display().to_string(),
+            });
             choice.get()
         }
     }
@@ -710,7 +727,9 @@ mod tests {
     }
 
     /// Test 1074 (D3): the window says what happened, names the version, the report and the log,
-    /// and its buttons below the scrolling body give the choice.    /// Test t4931 (bad-gpu-is-said D6): a child that ends with the GPU refusal's code is not a
+    /// and its buttons below the scrolling body give the choice.
+
+    /// Test t4931 (bad-gpu-is-said D6): a child that ends with the GPU refusal's code is not a
     /// crash — the verdict is Refused, the crash window is not opened for it (the run loop returns
     /// at the classification), and the supervisor's own exit code is the same 3.
     #[test]

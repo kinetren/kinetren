@@ -86,7 +86,7 @@ SPEC_LIVE = re.compile(r"src/scripts/live/([a-z_0-9]+)\.py")
 # md: the guide pages compiled into the Guide window (`timeline.md`); tmp / broken: the user
 # store's side files (`json.tmp`, `recent.json.broken`) — names of files, not places
 FILE_EXT = {"otio", "kt", "ktren", "png", "json", "db", "rs", "py", "toml", "wav", "mp4", "jpg", "ktproj", "dll", "exe",
-            "md", "tmp", "broken"}
+            "md", "tmp", "broken", "ron"}  # ron: the crash window's storage file name (bad-gpu-is-said, row 1368)
 
 # REGISTRY OF THE MOVE (R.68, task 5.2). The criterion is in the spec `ui-reach`: live
 # what remains is a place never touched ONCE, a gesture hit, and a complex path from
@@ -153,7 +153,10 @@ MIGRATED = {
 # 81 → 80 (welcome-window-and-tour, 2026-10-30): `live/welcome.py` touches every place the
 # welcome window, the Guide, the lessons panel, Help, View and "Save as template…" publish;
 # `md`/`tmp`/`broken` joined FILE_EXT (file names, not places), which also took `json.broken`.
-UNTOUCHED_LIMIT = 80
+# 81 (bad-gpu-is-said, 2026-12-24): `com.kinetren.kinetren` in journal.rs is the app id of the OLD
+# eframe storage folder the start removes when it is empty (row 1368) — a folder name, not a place
+# a person clicks
+UNTOUCHED_LIMIT = 81
 
 
 def as_pattern(name):

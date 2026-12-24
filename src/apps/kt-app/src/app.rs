@@ -13668,14 +13668,45 @@ pub fn run() -> eframe::Result {
         if let Some(refusal) = kt_gpu::refuse::decision(true, &answers, door) {
             let why = kt_gpu::refuse::reason(&refusal);
             crate::journal::log("GPU", &format!("decision: refused: {why}"));
-            let (card, driver) = dxgi_name().unwrap_or_else(|| (answers[0].name.clone(), answers[0].driver.clone()));
-            crate::journal::log("GPU", &format!("card: {card} driver {driver}"));
+            // NEVER index the answers (the review's point 2): on the refused machine they are
+            // EMPTY, and the person must read the refusal's dialog, not a crash window over an
+            // index-out-of-bounds. The card and the driver: DXGI first (the card it names is the
+            // real one), the driver's version from the answers when they exist, else the registry.
+            let dxgi = dxgi_name();
+            let card = dxgi.as_ref().map(|(c, _)| c.clone()).unwrap_or_default();
+            let driver = dxgi
+                .as_ref()
+                .map(|(_, d)| d.clone())
+                .or_else(|| driver_version_from_registry(&card))
+                .or_else(|| answers.first().map(|a| a.driver.clone()));
+            crate::journal::log(
+                "GPU",
+                &format!(
+                    "card: {card}; driver: {}",
+                    driver.clone().unwrap_or_else(|| "unknown".into())
+                ),
+            );
             crate::tele_journal::record(
                 crate::tele_journal::Kind::Run,
-                &format!("gpu: refused: {why}; adapter: {card} {driver}"),
+                &format!("gpu: refused: {why}; adapter: {card}"),
             );
             crate::telemetry::set_gpu_mark("refused", why, &card);
-            crate::gpu_say::show(kind_for(&answers, &card, &driver));
+            let kind = match dxgi {
+                // the view is decided by what DXGI named (the review's point 3): a card named —
+                // the words say THIS card lacks DirectX 12 or Vulkan
+                Some(_) => crate::gpu_say::Kind::NoDirectX12 {
+                    card,
+                    driver: driver.or_else(|| answers.first().map(|a| a.driver.clone())),
+                },
+                None => match answers.first() {
+                    Some(a) => crate::gpu_say::Kind::NoDirectX12 {
+                        card: a.name.clone(),
+                        driver: Some(a.driver.clone()),
+                    },
+                    None => crate::gpu_say::Kind::NoAdapter,
+                },
+            };
+            crate::gpu_say::show(kind);
             std::process::exit(crate::supervisor::EXIT_GPU_REFUSED);
         }
         crate::journal::log("GPU", "decision: ok: the machine answers DirectX 12 or Vulkan");
@@ -13684,6 +13715,9 @@ pub fn run() -> eframe::Result {
     // the former data directory (Kinotrain) moves into place BEFORE eframe
     // reads its storage: that storage lives in the same directory
     let _ = crate::journal::data_dir();
+    // the old empty eframe folder of the past crash windows goes away at start (bad-gpu-is-said,
+    // row 1368's second half)
+    crate::journal::remove_old_eframe_folder();
     // who holds the processor, from the first second and with nothing to switch on (idle-cpu)
     crate::load_watch::start();
     // the built-in plugin set, before any project is read (plugin-api-stage1, D6)
@@ -14988,12 +15022,65 @@ mod repaint_tests {
     }
 }
 
+
 #[cfg(windows)]
-fn kind_for(answers: &[kt_gpu::refuse::AdapterAnswer], card: &str, driver: &str) -> crate::gpu_say::Kind {
-    if answers.is_empty() {
-        crate::gpu_say::Kind::NoAdapter
-    } else {
-        crate::gpu_say::Kind::NoDirectX12 { card: card.to_string(), driver: driver.to_string() }
+fn driver_version_from_registry(card: &str) -> Option<String> {
+    // The driver's version by the card's NAME from the device class's registry key
+    // (HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\00NN:
+    // DriverDesc == the card → DriverVersion, a REG_SZ like "10.18.10.4252"). advapi32 is linked
+    // by name; the review's point 4: DXGI's desc has no DriverVersion, and zeros or garbage are
+    // not words a person reads.
+    #[allow(non_snake_case)]
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
+        fn RegOpenKeyExW(key: *mut core::ffi::c_void, sub: *const u16, options: u32, access: u32, out: *mut *mut core::ffi::c_void) -> i32;
+        fn RegEnumKeyW(key: *mut core::ffi::c_void, index: u32, name: *mut u16, len: u32) -> i32;
+        fn RegQueryValueExW(key: *mut core::ffi::c_void, name: *const u16, reserved: *mut core::ffi::c_void, kind: *mut u32, data: *mut u8, len: *mut u32) -> i32;
+        fn RegCloseKey(key: *mut core::ffi::c_void) -> i32;
+    }
+    let wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() };
+    unsafe {
+        // HKEY_LOCAL_MACHINE = ((HKEY)0x80000000 | 2), sign-extended to the pointer's width
+        let hklm = 0x80000002u32 as i64 as isize as *mut core::ffi::c_void;
+        let class_path = wide("SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}");
+        let mut class: *mut core::ffi::c_void = std::ptr::null_mut();
+        const KEY_READ: u32 = 0x20019;
+        if RegOpenKeyExW(hklm, class_path.as_ptr(), 0, KEY_READ, &mut class) != 0 {
+            return None;
+        }
+        let mut answer = None;
+        let mut index: u32 = 0;
+        while answer.is_none() {
+            let mut sub = [0u16; 64];
+            if RegEnumKeyW(class, index, sub.as_mut_ptr(), sub.len() as u32) != 0 {
+                break;
+            }
+            index += 1;
+            let mut key: *mut core::ffi::c_void = std::ptr::null_mut();
+            if RegOpenKeyExW(class, sub.as_ptr(), 0, KEY_READ, &mut key) != 0 {
+                continue;
+            }
+            let read_str = |name: &str| -> Option<String> {
+                let mut kind: u32 = 0;
+                let mut buf = [0u8; 512];
+                let mut len = buf.len() as u32;
+                if RegQueryValueExW(key, wide(name).as_ptr(), std::ptr::null_mut(), &mut kind, buf.as_mut_ptr(), &mut len) != 0 {
+                    return None;
+                }
+                let pairs: Vec<u16> = buf[..len as usize]
+                    .chunks_exact(2)
+                    .map(|p| u16::from_le_bytes([p[0], p[1]]))
+                    .collect();
+                let end = pairs.iter().position(|&c| c == 0).unwrap_or(pairs.len());
+                Some(String::from_utf16_lossy(&pairs[..end]))
+            };
+            if read_str("DriverDesc").as_deref() == Some(card) {
+                answer = read_str("DriverVersion");
+            }
+            RegCloseKey(key);
+        }
+        RegCloseKey(class);
+        answer
     }
 }
 
@@ -15001,8 +15088,19 @@ fn kind_for(answers: &[kt_gpu::refuse::AdapterAnswer], card: &str, driver: &str)
 fn dxgi_name() -> Option<(String, String)> {
     // DXGI is asked BY NAME through LoadLibraryW: windows-sys 0.61 does not carry the Dxgi
     // bindings, and the words a person reads must not come from any OpenGL driver (the one that
-    // kills the process — row 1366). One factory, one adapter: no device is created. The GUID is
-    // IID_IDXGIFactory1 from mingw-w64's dxgi.h: {770aae78-f26f-4dba-a829-253c83d1b387}.
+    // kills the process — row 1366). One factory, the first adapter, its GetDesc — no device is
+    // created. The GUID is IID_IDXGIFactory1 from mingw-w64's dxgi.h:
+    // {770aae78-f26f-4dba-a829-253c83d1b387}.
+    //
+    // The vtable slots (dxgi.h's order of declarations): IUnknown 0-2; IDXGIObject 3-6
+    // (SetPrivateData, SetPrivateDataInterface, GetPrivateData, GetParent); IDXGIFactory
+    // 7 EnumAdapters, 8 MakeWindowAssociation, 9 GetWindowAssociation, 10 CreateSwapChain,
+    // 11 CreateSoftwareAdapter; IDXGIFactory1 12 EnumAdapters1, 13 IsCurrent. The adapter's:
+    // IUnknown 0-2, IDXGIObject 3-6, IDXGIAdapter 7 EnumOutputs, 8 GetDesc,
+    // 9 CheckInterfaceSupport; IDXGIAdapter1 10 GetDesc1. GetDesc (not GetDesc1: the review's
+    // point 4 — DESC1's Flags would sit over the halves of a DriverVersion field that DXGI
+    //_ADAPTER_DESC does not have) names the card; the driver's version comes from the answers of
+    // wgpu when they exist, else from the registry, else the words say it is unknown.
     #[repr(C)]
     struct DxgiDesc {
         description: [u16; 128],
@@ -15013,7 +15111,6 @@ fn dxgi_name() -> Option<(String, String)> {
         dedicated_video_mem: usize,
         dedicated_system_mem: usize,
         shared_system_mem: usize,
-        driver_version: u64,
     }
     #[allow(non_snake_case)]
     unsafe extern "system" {
@@ -15040,33 +15137,27 @@ fn dxgi_name() -> Option<(String, String)> {
         if create(iid.as_ptr(), &mut factory) != 0 || factory.is_null() {
             return None;
         }
-        // the object's first field is its vtable; the slots: QueryInterface, AddRef, Release,
-        // EnumAdapters, MakeWindowAssociation, GetWindowAssociation, CreateSwapChain,
-        // CreateSoftwareAdapter, EnumAdapters1, IsCurrent
         let vtable = factory as *mut *mut core::ffi::c_void;
         let enum_adapters1: unsafe extern "system" fn(*mut core::ffi::c_void, u32, *mut *mut core::ffi::c_void) -> i32 =
-            core::mem::transmute(*vtable.add(8));
+            core::mem::transmute(*vtable.add(12));
         let mut adapter: *mut core::ffi::c_void = std::ptr::null_mut();
         if enum_adapters1(factory, 0, &mut adapter) != 0 || adapter.is_null() {
             return None;
         }
-        // the adapter's vtable: QueryInterface, AddRef, Release, GetDesc, CheckInterfaceSupport, …
         let avt = adapter as *mut *mut core::ffi::c_void;
         let get_desc: unsafe extern "system" fn(*mut core::ffi::c_void, *mut DxgiDesc) -> i32 =
-            core::mem::transmute(*avt.add(3));
+            core::mem::transmute(*avt.add(8));
         let mut desc: DxgiDesc = std::mem::zeroed();
         if get_desc(adapter, &mut desc) != 0 {
             return None;
         }
         let len = desc.description.iter().position(|&c| c == 0).unwrap_or(0);
         let name = String::from_utf16_lossy(&desc.description[..len]);
-        let driver = format!(
-            "{}.{}.{}.{}",
-            (desc.driver_version >> 48) & 0xffff,
-            (desc.driver_version >> 32) & 0xffff,
-            (desc.driver_version >> 16) & 0xffff,
-            desc.driver_version & 0xffff
-        );
-        Some((name, driver))
+        // the card must not be WARP: the dialog's words are for a real card without DirectX 12 or
+        // Vulkan
+        if desc.vendor_id == 0x1414 || name.contains("Basic Render Driver") {
+            return None;
+        }
+        Some((name, String::new()))
     }
 }
