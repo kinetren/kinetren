@@ -1127,6 +1127,42 @@ fn t4822_a_cut_span_answers_lost_from_the_cut() {
     assert_eq!(f.frames_read(), 41, "the filled frames asked the source");
 }
 
+/// Test t4841 (wand-follow 4.3, the review of `a8b3fb0b`): an export's cut lands in the PASS's gave-up set, not in a
+/// map of its own — the export's next look says the span stopped (`given_up`, `lost_at` = the cut), and the stopgap
+/// answers its whole length while the build stands; with a set of its own the review found, `given_up` never came.
+#[test]
+fn t4841_an_export_s_cut_lands_in_the_pass_s_gave_up_set() {
+    alone::own_process!();
+    let (p, source) = wand_shown(across, &[30], 40);
+    let f = Arc::new(kt_engine::wand_follow::WandFollow::default());
+    f.set_config(Some(Config { open: Arc::new(move |_| Some(source())), root: None, executor: None }));
+    let laid = f.lay_for(&p, None, STEP, &|| true, &mut |_, _| {});
+    assert!(laid, "the export did not lay the spans it could");
+    assert_eq!(f.frames_read(), 41, "the export read the cut span to its cut");
+    let m = &p.clips[0].masks.picture[0];
+    let MaskShape::Wand { seeds, .. } = &m.shape else { unreachable!() };
+    let r = refs(m, &seeds[0]).expect("the seed follows");
+    let spans = half_spans(0, &r, 0, 60 * STEP, STEP);
+    let facts = WandFacts::of(&m.shape).unwrap();
+    let answer = |k: i64| {
+        seed_at(&spans, k * STEP, STEP, &f.paths, |s| path_key(0xd15c_0001, (W, H), s, facts, STEP)).flatten()
+    };
+    let s39 = answer(39).expect("the span covers frame 39");
+    assert!(!s39.lost);
+    for k in 40..=50 {
+        let s = answer(k).unwrap_or_else(|| panic!("frame {k} of the stopgap answers nothing"));
+        assert!(s.lost, "frame {k} is not marked lost: {s:?}");
+        assert_eq!((s.x, s.y), (s39.x, s39.y), "frame {k} does not hold the cut's position");
+    }
+    // the export's next look: the cut is in the PASS's gave-up set, so the row's word is Stopped at …
+    let laid2 = f.lay_for(&p, None, STEP, &|| true, &mut |_, _| {});
+    assert!(laid2, "the export's second pass failed");
+    assert_eq!(f.frames_read(), 41, "the stopgap asked the source again while the build stood");
+    let st = f.mask_state((kt_model::ClipId(1), None, 1)).expect("the export looked at the wand");
+    assert!(st.given_up && st.laid, "the export's look never said the span stopped: {st:?}");
+    assert_eq!(st.lost_at, Some(Tick(40 * STEP)), "lost_at is the cut: {st:?}");
+}
+
 /// Test t4812 (wand-follow D9.10): the pass counts its work — every frame of a file's event it follows is one
 /// `wand_file_frames` with its time; a pass over a file's event composes nothing and builds no renderer, so
 /// `wand_reel_frames` and `wand_builds` stand. The counters are the live meter's eyes on a pass in flight, and D9.4's

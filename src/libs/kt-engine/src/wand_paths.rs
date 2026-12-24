@@ -291,6 +291,8 @@ impl WandPaths {
             s.bytes -= bytes_of(&p);
             s.order.retain(|k| *k != key);
             self.generation.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+            let b = s.bytes;
+            s.account.get_or_insert_with(|| kt_time::mem::open(kt_time::mem::Tenant::WandPaths, 0)).set(b);
         }
     }
 

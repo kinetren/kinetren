@@ -458,7 +458,8 @@ impl WandFollow {
     /// Lay every span `project` lacks for the events `range` touches (all with `None`) on the caller's thread, the pass's
     /// own body (an export, before its first frame: the frames it writes equal a render after the pass). `on(done, of)`
     /// after each frame; with no opener nothing is laid (the seeds stand at their keys, as in the preview). `false` —
-    /// `keep_going` stopped it, or a span's frame was not to be had, with spans left.
+    /// `keep_going` stopped it, with spans left; a span the source cuts short is laid to its cut and goes into the pass's
+    /// gave-up set, so the next build lays it again.
     pub fn lay_for(
         &self,
         project: &kt_model::Project,
@@ -469,15 +470,19 @@ impl WandFollow {
     ) -> bool {
         let Some(cfg) = self.cfg.lock().unwrap().clone() else { return true };
         let lane = self.lane.lock().unwrap();
-        // a span this export could not lay is not asked again by it
-        let skip = Mutex::new(HashMap::new());
-        let found = self.look(project, range, step.max(1), &cfg, &skip.lock().unwrap());
+        // THE PASS'S SET OWNS A STOPGAP'S LIFE (the review of 4.3): an export's cut lands in the same gave-up set,
+        // not in a map of its own — the next build removes the stopgap and lays the span again, and the row's word
+        // is "Stopped at …" in the export's window too. Held for the look alone: `lay_found` locks the set itself.
+        let found = {
+            let skip = self.gave_up.lock().unwrap();
+            self.look(project, range, step.max(1), &cfg, &skip)
+        };
         let moved = self.publish(&found);
         let all = found.jobs.is_empty()
             || self.lay_found(found, &|_| keep_going(), &mut |done, of| {
                 self.say(Progress { done, of });
                 on(done, of);
-            }, &skip);
+            }, &self.gave_up);
         drop(lane);
         let _ = moved;
         // the player's pass parked on the lane: what is left (another build's spans) is its again
@@ -1020,10 +1025,9 @@ impl Compose {
 #[derive(PartialEq)]
 enum Laid {
     Yes,
-    /// The source cut the span short: laid to its cut — every tick past it holds the last good
-    /// position, marked lost — counted whole, kept in the gave-up set only (NOT in the store, NOT
-    /// in the folder): the look puts the copy back for the reader, and the next build lays the
-    /// span again (found-defects 1265, the change wand-follow's 4.3).
+    /// The source cut the span short: laid to its cut and counted whole; the stopgap is kept in
+    /// the store for THIS build and copied into the gave-up set; never in the folder — the next
+    /// build lays the span again (found-defects 1265, the change wand-follow's 4.3).
     Cut(Vec<Sample>),
     /// Stopped by `keep_going` (a stop, a cancel, a newer build that no longer wants its key): nothing is kept of it.
     Stopped,
