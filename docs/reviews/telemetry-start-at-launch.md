@@ -53,3 +53,16 @@ are in the apply commit's message. Taken.
 
 The seam's merge (the call + t887's three lines in one commit); the wine stand of the refusal's send on the owner's machine (the dialog at +0.34 s already proves
 the point's ordering — the send rides before it, bounded 2 s); PostHog's side of `app_first_frame` (a new event's ingestion).
+
+## Addendum — the orchestrator's 09:28 (the r11 false `app_crashed`) — 2026-12-24, 09:27
+
+(1) **Yes — worth a word, as a key.** The `Signal::CrashReport` handler (`telemetry.rs:1680`) reads the file and calls `self.crash(&text)` — the event's properties
+carry nothing of "the supervisor SHOWED this report" against "TAKEN at start" (the supervisor's own `shown`/rename flag does not reach the event; the SCHEMA row of
+`app_crashed` is `crashed_build/thread/location/crashed_session_id`). While a native-report bug can fabricate a report (r11's empty-raw absorb), the analysis
+cannot separate a real death from an absorbed one. When the crash path is next touched: a key — `shown` (bool, true on the supervisor's death send) or `source` =
+"supervisor"|"start" — into the row and the two call sites. Telemetry is NOT blocked by r11: its event says only what the report said.
+(2) **Agree — the cure is native-report-windows'**, not telemetry's: `absorb_native_report` reading the raw file its own process just wrote (before the first GPU
+question could ever have produced a record) and gathering a report from a file with no `fault-record[` line are the fault; the order's three lines (no
+`fault-record[` → not a death; absorb above the first GPU question; a test) close it at the source, and telemetry keeps saying what the report said.
+(3) **Agree — the order:** the FIXED native-report-windows merges BEFORE or in the same step as telemetry-start-at-launch; in the other order the master carries
+absorbs that fabricate `app_crashed`.
