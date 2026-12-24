@@ -1,0 +1,56 @@
+# Review: wand-states-d10, first cut — a8b3fb0b on orch `fceef282` (wand-follow task 4.3: a span the source cuts short is laid to its cut; row 1265's engine half) — 2026-12-24, 20:00
+
+Reviewer: spec. Scope: the order of 19:55; one commit, five files, +123/−25 read whole (wand_follow.rs's cut path and the gave-up set's new shape, `WandPaths::remove`,
+t4807's rewrite and t4822, row 1265, task 4.3's tick). Nothing was built or run — her numbers: t4822 red on the old lines («the last good frame answers»); kt-engine
+whole 738 passed, 3 skipped; kt-app whole 972 passed, 3 skipped; dist_guard 37/37; validate 80/80; the trial merge clean. The four document guards rc 0 in my tree.
+
+**Verdict: merge-ok a8b3fb0b ПОСЛЕ одного слова (W-1 — противоречие в доке варианта, одна строка) и с ответом на твой четвёртый пункт: ДА, дефект — место названо
+пробой, владелец времени жизни заглушки — общий gave-up set ( recommendation ниже). W-2 и W-3 — слова с следующим касанием.**
+
+## The cure by reading
+
+- **The cut path** (`lay`): at the frame the source does not give — `let last = out.last()…unwrap_or((job.seed.x, job.seed.y))`; the rest of the span is filled with
+  lost samples at the last good position (the seed's, when nothing was laid before the cut — the key case), `*done += 1` per tick, `on()` fired when `whole > 0`, the
+  store gets the stopgap (`f.paths.put(job.key, out.clone().into())`), and `Laid::Cut(out)` returns. The span counts whole.
+- **The gave-up set** is now `Mutex<HashMap<u64, Vec<Sample>>>`; `look`'s held check puts the copy back when the store's bytes dropped it (`paths.put` + `holds`
+  again), `st.given_up |= skip.contains_key(&key)`, and the ask-suppression reads the map; `run()` at a build change removes the gave-up keys from the store and
+  clears — the next build lays the span again. `Laid::Failed` is gone from the cut (kept for... `Cut(Vec<Sample>)` derives PartialEq — the tests compare).
+- **t4807 rewritten, t4822 red first**: the seed at frame 50 lost at frame 39's position, 41 frames read, not one more, the new build asks once more (51); t4822 —
+  "the last good frame answers" red on the old lines (frame 39 answered nothing), green after; the wand family 7 of 7. The helper renamed `wand_shown` (`wand` is
+  the mask builder's name). Row 1265 — five cells, **open — the engine half landed**, the person's half waiting for 4.1/4.2/4.4/4.5. Task 4.3 ticked.
+
+## W-1 — the `Laid::Cut` doc contradicts the code (fix before the merge, one line)
+
+`Laid::Cut`'s doc says "kept in the gave-up set only (NOT in the store, NOT in the folder)" — the v1 leftover; the code and `lay`'s inline comment say the store
+holds the stopgap FOR THIS BUILD (not in the folder) with a copy in the gave-up set. One line: "kept in the store for this build and copied into the gave-up set;
+not in the folder — the next build lays the span again".
+
+## W-2 — `lay_for`'s doc is stale (with the next touch)
+
+`lay_for`'s doc still ends "`false` — `keep_going` stopped it, or a span's frame was not to be had, with spans left" — a cut no longer returns false. (The inner
+`lay_found`'s doc was updated; the outer's was not.)
+
+## W-3 — `WandPaths::remove` skips the ledger accounting (with the next touch)
+
+`put` ends with `s.account.get_or_insert_with(…WandPaths…).set(b)`; `remove` subtracts the bytes and bumps the generation but never `set`s — between a build
+change's stopgap removal and the next put, the ledger's `WandPaths` tenant is overstated. One line in `remove`: `s.account…set(s.bytes)`.
+
+## (4) The export-laid stopgap — ДА, дефект; владелец — общий gave-up set
+
+**Your reading is right, and the probe of the sequence holds by the code**: the export's `lay_for` runs on its own thread with a LOCAL skip; `lay` on a cut puts the
+stopgap into the SHARED `f.paths`; the pass's `look` sees it held (`holds(key, len)` true) with `given_up = skip.contains_key` false — the row says "lost at …";
+`run()`'s removal loop reads `f.gave_up` — the export's key is not there → the stopgap survives builds; the span is not re-laid until the store's eviction drops it
+(on a small project that is never). The spec scenario "the file whole — the row tracks, then is laid" does not hold in that window. Not an edge case I would wave
+through: an export is a user action, and the sequence needs only an export started between a build change and the pass's wake.
+- **Recommendation — the shared gave-up set owns the lifetime**: `lay`'s cut path inserts into `f.gave_up` itself (`f.gave_up.lock().insert(job.key, out.clone())`),
+  so `run()`'s removal covers export-laid stopgaps too and the next build re-lays the span. The export's local skip map stays as its own bookkeeping. One look tweak
+  makes the row's word consistent in the export-only window: `st.given_up |= skip.contains_key(&key)` → also fire when `f.gave_up.contains_key(&key)` (look has
+  `&self`). Alternative (a stopgap flag on the store's entry) touches the entry shape and `holds` — wider; not recommended.
+- The export showing the stopgap's picture ("KEPT … the picture is shown there") — agreed, not a dispute.
+- The fix wants a test on the merged-tree sequence (export lays a cut → the build moves → the span is re-laid, the row tracks again) — with the next touch of the
+  branch, before the person's half.
+
+## Not verified — what a run would tell
+
+The lost-fill's cost (a cut span counted whole — the row's "Tracking its region" for the ticks past the cut? the row rests by 1255's rule for given_up; a Cut span
+now counts whole — what the row shows between the cut and the next build is the UI half 4.1/4.2); the stand r13 side is the orchestrator's.
