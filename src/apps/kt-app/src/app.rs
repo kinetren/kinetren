@@ -15170,18 +15170,14 @@ fn dxgi_name() -> Option<(String, Option<String>)> {
         // as a TABLE OF SLOT POINTERS (so add(n) steps by pointer sizes — c_void's own size is
         // one byte), then read the slot. The stand's r9: the cast without the read walked
         // [factory + 0x60] — a field of the object — and the call went to 0x20007d0 in no module
-        let vtable = *(factory as *const *const *mut core::ffi::c_void);
-        let slots = vtable as *const *mut core::ffi::c_void;
         let enum_adapters1: unsafe extern "system" fn(*mut core::ffi::c_void, u32, *mut *mut core::ffi::c_void) -> i32 =
-            core::mem::transmute(*slots.add(12));
+            core::mem::transmute(kt_gpu::com_slot(factory, 12));
         let mut adapter: *mut core::ffi::c_void = std::ptr::null_mut();
         if enum_adapters1(factory, 0, &mut adapter) != 0 || adapter.is_null() {
             return None;
         }
-        let avt = *(adapter as *const *const *mut core::ffi::c_void);
-        let aslots = avt as *const *mut core::ffi::c_void;
         let get_desc: unsafe extern "system" fn(*mut core::ffi::c_void, *mut DxgiDesc) -> i32 =
-            core::mem::transmute(*aslots.add(8));
+            core::mem::transmute(kt_gpu::com_slot(adapter, 8));
         let mut desc: DxgiDesc = std::mem::zeroed();
         if get_desc(adapter, &mut desc) != 0 {
             return None;

@@ -112,4 +112,46 @@ mod refuse_tests {
         let _ = second;
         println!("t4934: one attempt, the answer remembered (the device works: {})", first.is_some());
     }
+
+    // t4940 (bad-gpu-is-said; the stand's r9, 0x20007d0 in no module): the vtable's slot is read
+    // from the table the object's FIRST WORD points to — never from the object's own bytes. A fake
+    // object in memory: its first word — the address of a table of 16 slots (all — the address of
+    // one fn; slot 12 — another), the object's remaining 15 words — POISON whose address is in no
+    // table entry. The wrong forms (reading the object's field at [obj + slot*8]; stepping in bytes
+    // over a *const c_void) both read POISON here and redden on any Linux machine.
+    #[test]
+    fn t4940_com_slot_reads_the_vtable_not_the_object() {
+        use crate::com_slot as com_slot_for_tests;
+        let poison: *mut core::ffi::c_void = 0x2000_07d0usize as *mut core::ffi::c_void;
+        // the object: 16 words, the first — the table's address, the rest — poison
+        let mut object: [*mut core::ffi::c_void; 16] = [poison; 16];
+        // the table: 16 slots, all — one fn's address; slot 12 — another
+        let entry_a: unsafe extern "system" fn() -> i32 = poison_marker_a;
+        let entry_b: unsafe extern "system" fn() -> i32 = poison_marker_b;
+        let mut table: [*mut core::ffi::c_void; 16] = [entry_a as *mut _; 16];
+        table[12] = entry_b as *mut _;
+        object[0] = table.as_mut_ptr() as *mut core::ffi::c_void;
+        let obj = object.as_mut_ptr() as *mut core::ffi::c_void;
+        let table_ptr = table.as_ptr() as *mut core::ffi::c_void;
+        for slot in [0usize, 2, 12] {
+            let got = com_slot_for_tests(obj, slot);
+            let want = table[slot];
+            assert_eq!(got, want, "slot {slot}: the vtable's entry was not read (got the object's own bytes?)");
+        }
+        // the wrong form's answer: the object's own word at the slot's offset — POISON, not the table's entry
+        // SAFETY: the fake object is ours, live, and the read is the demonstration of the wrong form
+        let wrong = unsafe { *object.as_ptr().add(12) };
+        assert_ne!(wrong, com_slot_for_tests(obj, 12), "the object's field and the slot agree — the guard proves nothing");
+        assert_eq!(wrong, poison, "the poison word moved");
+        let _ = table_ptr;
+        println!("t4940: slots 0/2/12 read the table; the object's byte at slot 12 is poison");
+    }
+
+    // the markers: two distinct real functions whose addresses fill the fake table
+    unsafe extern "system" fn poison_marker_a() -> i32 {
+        0
+    }
+    unsafe extern "system" fn poison_marker_b() -> i32 {
+        1
+    }
 }

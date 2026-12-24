@@ -314,6 +314,21 @@ pub fn enumerate_answers() -> Vec<refuse::AdapterAnswer> {
         .collect()
 }
 
+/// One slot of a COM object's vtable (bad-gpu-is-said; the stand's r9): the object's FIRST WORD
+/// is the address of its vtable — a table of pointer-sized slots — and the slot is read from THAT
+/// table. The wrong forms walked the object's own bytes (`[factory + 0x60]`) or stepped in bytes
+/// over `*const c_void` — both landed at 0x20007d0 in no module on the owner's stand. Compiled
+/// everywhere the tests run, so Linux holds the proof (t4940 in `refuse`).
+#[cfg(any(windows, test))]
+pub fn com_slot(object: *mut core::ffi::c_void, slot: usize) -> *mut core::ffi::c_void {
+    // SAFETY: the caller hands a live COM object's address; the read is the object's first word
+    // (its vtable) and then the slot's entry in that table — the reads the protocol itself does
+    unsafe {
+        let table = *(object as *const *const *mut core::ffi::c_void);
+        *table.add(slot)
+    }
+}
+
 pub fn preview_engine_off_display() -> Option<std::sync::Arc<GpuFxEngine>> {
     let base = PREVIEW_BASE
         // the device is the preview's: its errors, its trace description and its frames say so
