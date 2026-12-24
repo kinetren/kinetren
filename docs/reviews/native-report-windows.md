@@ -51,3 +51,12 @@ raw mid-write; a torn real record reads as no-record and waits a start — self-
 
 r13+ on the owner's stand with bad-gpu-is-said merged (the refusal block as the first GPU question, the absorb above it, the counter line in the raw, the sign
 skipping it — the exact merged-tree sequence); the runner with the catcher on (t4677/t4683–t4685, t4686 now in the job's set).
+
+## Docs commit `544c8d14` read by one line — 2026-12-24, 10:20
+
+Row 1373's verdict leads "fixed by reading, proven by the CI, wine and the owner's stand" and carries r12: the false report GONE (the log's first second holds the
+header and two lines only, no "previous session ended abnormally", no seen file — both of which r7/r11 had), the old path replayed with a screen (97 MB → 1722 MB,
+the crash window at the 51st s, all exited at t=56, the supervisor's code 0x65), the real death through the new sink (raw.seen 2139 bytes, crash.txt 3639 bytes,
+"access violation (0xC0000005)"). Five cells. THE SEAM's comment stands at the absorb's call site (`app.rs:13649-13653`) naming the move at bad-gpu-is-said's orch
+merge — my (d) closed by his hand, the order change (her branch carries no catcher — no false reports there; his merge moves the absorb above her block) agreed.
+merge-ok `544c8d14`.
