@@ -2049,6 +2049,28 @@ fn t4645_guard_catches_the_windows_picture_drift() {
         eprintln!("t4645 skipped on Windows: a repository guard run by python3; it runs in the Linux job");
         return;
     }
+    // the anchors of the anchors (the review's W-4): `step_span` finds the FIRST match of a step's head line
+    // in the whole file, so a head line that occurs twice would silently bind the wrong job's step — every
+    // name these cases anchor on must occur in `ci.yml` exactly once.
+    let ci = std::fs::read_to_string(repo().join(".github/workflows/ci.yml")).unwrap();
+    const ANCHORS: [&str; 11] = [
+        WP_REGISTRATION,
+        WP_VULKANINFO,
+        WP_UNPACK,
+        WP_LOADER,
+        WP_TESTS,
+        WP_FFMPEG,
+        WP_UPLOAD,
+        WT_DUMPS,
+        WT_TESTS,
+        WT_SEEN,
+        WT_UPLOAD,
+    ];
+    for name in ANCHORS {
+        let head = step_head(name);
+        let count = ci.matches(&head).count();
+        assert_eq!(count, 1, "the anchor {name:?} occurs {count} times in ci.yml: step_span takes the first match — a second one would bind the wrong job's step");
+    }
     const REGISTERED: &str = "the windows-picture job registers lavapipe's manifest in \
         `HKLM\\SOFTWARE\\Khronos\\Vulkan\\Drivers` by a `reg add` before its tests";
     const WORDS: &str = "the windows-picture job runs `vulkaninfo.exe --summary` with \

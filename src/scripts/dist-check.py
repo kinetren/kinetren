@@ -601,10 +601,24 @@ def check_windows_picture(r):
                   "before its tests, red unless the module loaded is that copy; the tests step re-extracts with "
                   "`--extract-to bin/extracted --extract-overwrite` (an existing destination without it is an "
                   "error, and with it the archive's files are rewritten and the copy — which the archive does not "
-                  "hold — stays) (found-defects 1358: the runner's image ships its own loader in System32, and the "
-                  "application's folder comes first in the search order — the loader beside the tests is the one "
-                  "they load; the first cut put the guard before the extraction, the second had no mkdir, no "
-                  "junction first and no overwrite in the tests step — the orchestrator's proofs on an archive)")
+                  "hold — stays); a step AFTER the tests (`The copy outlived the tests' unpack`) is red unless the "
+                  "copy stands beside the executables still (found-defects 1358: the runner's image ships its own "
+                  "loader in System32, and the application's folder comes first in the search order — the loader "
+                  "beside the tests is the one they load; the first cut put the guard before the extraction, the "
+                  "second had no mkdir, no junction first and no overwrite in the tests step — the orchestrator's "
+                  "proofs on an archive)")
+    survived = next((s for s in steps if "The copy outlived the tests' unpack" in s), "")
+    survived_at = next((i for i, s in enumerate(steps) if "The copy outlived the tests' unpack" in s), None)
+    if tests and not (survived
+                      and survived_at is not None and survived_at > tests[0]
+                      and deps in survived
+                      and "vulkan-1.dll" in survived
+                      and "Test-Path" in survived
+                      and "::error::" in survived):
+        r.err(CI, "the windows-picture job checks after its tests that the loader's copy still stands beside "
+                  "the tests' executables (`Test-Path` of `" + deps + "\\vulkan-1.dll`), red by its own "
+                  "`::error::` — a second extraction that dropped the copy would otherwise go green on the "
+                  "System32 loader (found-defects 1358)")
     # the logs the steps write are the logs the upload takes: `upload-artifact` reads the workflow's root, and a
     # step of another working directory writes `../x.log` one above the workspace (the review's A1)
     uploads = [s for s in steps if re.search(r"uses:\s*actions/upload-artifact@", s)]
