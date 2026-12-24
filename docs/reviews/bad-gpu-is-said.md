@@ -160,3 +160,23 @@ defect too, and it CAME WITH THIS BRANCH (dxgi_name is this branch's code).
 `size_of::<DxgiDesc>() == 304` (a plain Linux test holds it). The r15n confirmation: the AV should sit in `Display::fmt` whose self = 0x315ff2, and the WRITE of the
 LUID should be inside `dxgi_name`'s frame, before its return. Row 1366/1373's story gains the line: "GetDesc wrote 8 bytes (AdapterLuid) past the local struct".
 The bad-gpu-is-said merge WAITS for this cure; the stand r13→r16 re-runs on the cured build (the refusal with the dialog and NO death).
+
+## The finding CONFIRMED by the stack (the orchestrator's 22:40, r15n ×2) — 2026-12-24, 22:42
+
+The stack of the saved exe names the whole chain: `app::run` **app.rs:13697** — the `format!("gpu: refused: {why}; adapter: {card}")` of `tele_journal::record` →
+`alloc::fmt::format` → `format_inner` → `core::fmt::write` → the shim. The order as read: the corruption is in `dxgi_name`'s frame BEFORE its return. The
+disassembly: `push rsi; push rdi; push rbx; sub rsp,0x1a0`; `lea 0x78(%rsp),%rdi; mov $0x128,%r8d; memset` (the 296-byte local zeroed); `call *%rbx` — **0x78 +
+0x130 = 0x1a0: the DESC's last 8 bytes (AdapterLuid) land on the SAVED RBX**, and the epilogue returns rbx = `0x0000000000315ff2`; in `app::run`,
+`lea 0x88(%rsp),%rbx` had taken the address of `why` right after `refuse::reason`, and `mov %rbx,0xb0(%rsp)` before the third `format!` handed it as the value of
+the first argument. `why` itself is whole in the stack (.rdata, 0x26 long). r14k (with the key) survived NOT by padding: in her codegen `&why` lives in r15, the
+formatter in r12, and rbx is re-set (`lea 0x40(%rsp),%rbx`) before the next use — the corruption was there too, read by nobody.
+- The state's own words, updated: bad-gpu-is-said was ALREADY MERGED — orch `e13d3cb4` (22:13, before my letter; kt-app whole on the merged tree 980 passed,
+  3 skipped; the shutter-spec seam taken in the merge: strict validate refused the MODIFIED block without the consent scenario — it was added). **The hold moved to
+  MASTER and waits for this cure.** The order went to mosh-sharp (22:40): a new branch from orch's tip inside the change `bad-gpu-is-said`; the field + size 304 and
+  the offsets (256/272/296) from the header; **the struct and the asserts carried so EVERY target compiles them** — my "one line + a Linux test" holds exactly by
+  that (inside a cfg(windows) function Linux does not see it); the list of every FFI struct of the cure; `journal::flush` before `exit(3)`; my W-2; the lesson of
+  the 1366 stub (cells as bare lines without pipes from `6eff4fcc` — rows-check silent). Then his stand r16n (her exe without the key): the refusal, the dialog,
+  exit 3 — and only then the question of master.
+- `3239dca0` is being read as merged by my merge-ok (`9c418f8d`): kt-cli 124, i18n 18, kt-app whole 980 green on the merged tree; kt-engine whole was interrupted at
+  22:30 — NOT its red: the orchestrator's own container window (KT_SESSION_MAX=6G in the same worktree) dropped the slice's ceiling under the running tests, the
+  cgroup OOM killed export_options. Re-run in the background, the commit on green.
