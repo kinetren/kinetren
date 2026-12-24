@@ -13643,14 +13643,9 @@ pub(crate) fn export_video_gpu(w: u32, h: u32) -> Result<Vec<std::sync::Arc<dyn 
     kt_gpu::export_engines(w, h).map(|e| e.into_iter().map(|e| e as std::sync::Arc<dyn kt_engine::VideoGpuExec>).collect())
 }
 
-/// The card's name and driver by DXGI (bad-gpu-is-said D4): the factory is asked without creating
-/// a device and without touching any OpenGL DLL — the words a person reads in the dialog must not
-/// come from the driver that kills the process. `None` — DXGI said nothing; the caller falls back
-/// to the enumeration's answer.
-/// The dialog's kind from what DXGI and the enumeration saw (the card's name falls back to the
-/// enumeration's first answer when DXGI said nothing).
 /// The start journal's GPU facts and the decision (bad-gpu-is-said, row 1371): the adapters of
 /// every backend, then the decision line. The worst hour the journal is read in is the reason.
+/// Said after `start_run`, under this run's header — the call site says why.
 pub(crate) fn journal_gpu_facts(decision: &str) {
     let facts = kt_gpu::adapter_facts();
     if facts.is_empty() {
@@ -13672,8 +13667,6 @@ pub fn run() -> eframe::Result {
     // HERE — before eframe and before any OpenGL driver loads (the GL path killed the owner's
     // stand: the driver's own access violation, nothing of ours able to catch it). The dialog is
     // the system's; the journal and the telemetry are told; the exit code is the refusal's own.
-    #[cfg(not(windows))]
-    journal_gpu_facts("ok: Linux — the refusal is Windows-only");
     #[cfg(windows)]
     {
         let door = std::env::var("KT_GPU_ALLOW_GL").as_deref() == Ok("1");
@@ -13706,6 +13699,8 @@ pub fn run() -> eframe::Result {
             // the refusal is told to PostHog (bad-gpu-is-said, part 5): the same road the
             // supervisor's app_crashed takes — the send is fire-and-forget (gone is gone)
             crate::telemetry::send_refused(why, &card, driver.as_deref().unwrap_or("unknown"));
+            // The dialog's kind from what DXGI and the enumeration saw (the card's name falls back
+            // to the enumeration's first answer when DXGI said nothing).
             let kind = match dxgi {
                 // the view is decided by what DXGI named (the review's point 3): a card named —
                 // the words say THIS card lacks DirectX 12 or Vulkan
@@ -13724,7 +13719,6 @@ pub fn run() -> eframe::Result {
             crate::gpu_say::show(kind);
             std::process::exit(crate::supervisor::EXIT_GPU_REFUSED);
         }
-        crate::journal::log("GPU", "decision: ok: the machine answers DirectX 12 or Vulkan");
     }
     let arg = std::env::args().nth(1);
     // the former data directory (Kinotrain) moves into place BEFORE eframe
@@ -13753,7 +13747,16 @@ pub fn run() -> eframe::Result {
     // the adapter list, once, BEFORE eframe opens its own instance (segv-crashes): no instance is
     // created beside eframe's at start. The trace takes it as the run's machine facts here, with
     // the monitors' cards and the power choice (load-report-into-trace): the trace is installed above
-    let _ = kt_gpu::adapter_facts();
+    // The journal's GPU facts and the decision are said HERE, under this run's header (row 1371):
+    // a line said before start_run is written into the previous run's file and travels with it into
+    // the fan (the orchestrator's probe of 2026-12-24: the crash window of a later crash reads the
+    // tail after the last header and would not see it). A refused start never reaches the header:
+    // its lines, said above, are the file's tail. The enumeration is the one the comment above names.
+    journal_gpu_facts(if cfg!(windows) {
+        "ok: the machine answers DirectX 12 or Vulkan"
+    } else {
+        "ok: Linux — the refusal is Windows-only"
+    });
     kt_gpu::trace_machine();
     // a GPU error on any device is a line in the log and the telemetry journal, never a panic
     // (gpu-errors-survive, kkt-26.11.15 N1)
@@ -15037,7 +15040,6 @@ mod repaint_tests {
     }
 }
 
-
 #[cfg(windows)]
 fn driver_version_from_registry(card: &str) -> Option<String> {
     // The driver's version by the card's NAME from the device class's registry key
@@ -15125,6 +15127,10 @@ fn t4939_dxgi_name_is_run_on_the_real_path() {
     println!("t4939: dxgi_name: {named:?}; the registry for the HD 4000: {by_registry:?}");
 }
 
+/// The card's name and driver by DXGI (bad-gpu-is-said D4): the factory is asked without creating
+/// a device and without touching any OpenGL DLL — the words a person reads in the dialog must not
+/// come from the driver that kills the process. `None` — DXGI said nothing; the caller falls back
+/// to the enumeration's answer.
 #[cfg(windows)]
 fn dxgi_name() -> Option<(String, Option<String>)> {
     // DXGI is asked BY NAME through LoadLibraryW: windows-sys 0.61 does not carry the Dxgi

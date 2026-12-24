@@ -739,9 +739,6 @@ mod tests {
         assert_eq!(death_plain(Death::Code(3)), "exited with code 3");
     }
 
-    /// Test 1074 (D3): the window says what happened, names the version, the report and the log,
-    /// and its buttons below the scrolling body give the choice.
-
     /// Test t4931 (bad-gpu-is-said D6): a child that ends with the GPU refusal's code is not a
     /// crash — the verdict is Refused, the crash window is not opened for it (the run loop returns
     /// at the classification), and the supervisor's own exit code is the same 3.
@@ -788,7 +785,8 @@ mod tests {
         unsafe { std::env::remove_var("KINETREN_DATA_DIR") };
     }
 
-    #[test]
+    /// Test 1074 (D3): the window says what happened, names the version, the report and the log,
+    /// and its buttons below the scrolling body give the choice.
     #[test]
     fn t1074_crash_window_shows_and_offers() {
         use egui_kittest::kittest::Queryable;

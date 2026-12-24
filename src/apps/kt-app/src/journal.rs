@@ -817,11 +817,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(p.parent().unwrap());
     }
 
-    /// t1079 (D5): the stamp is local wall-clock time followed by its offset.
-    /// Test t4936 (bad-gpu-is-said, row 1371): the start's journal names the adapters of every
-    /// backend, the GPU decision and the stages — a log is judged by the worst hour it is read in.
-    #[test]
-
     /// Test t4938 (bad-gpu-is-said, row 1368's second half): the old empty eframe storage folder
     /// of the crash window is removed at start; a folder with anything inside stays.
     #[test]
@@ -884,6 +879,8 @@ mod tests {
         println!("t4941: {real_said}; both layouts carried on the synthetic paths");
     }
 
+    /// Test t4936 (bad-gpu-is-said, row 1371): the start's journal names the adapters of every
+    /// backend, the GPU decision and the stages — a log is judged by the worst hour it is read in.
     #[test]
     fn t4936_the_start_journal_names_the_cards_and_the_stages() {
         let dir = std::env::temp_dir().join(format!("kt-t4936-{}", std::process::id()));
@@ -906,12 +903,20 @@ mod tests {
             "the journal does not name the decision: {lines:?}"
         );
         assert!(lines.iter().any(|l| l.contains("stage: the window created")), "the stages are not told: {lines:?}");
+        // …and the product says them UNDER this run's header: a line said before start_run is written
+        // into the previous run's file and travels with it into the fan (the orchestrator's probe of
+        // 2026-12-24) — the crash window of a later crash reads the tail after the last header
+        let src = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join("app.rs")).unwrap();
+        let after = &src[src.find("pub fn run() -> eframe::Result").expect("app::run is not found")..];
+        let header = after.find("crate::journal::start_run();").expect("start_run is not called in app::run");
+        let facts = after.find("journal_gpu_facts(").expect("journal_gpu_facts is not called in app::run");
+        assert!(header < facts, "the GPU facts are said before the run's header: they travel with the previous run");
         unsafe { std::env::remove_var("KINETREN_DATA_DIR") };
         let _ = std::fs::remove_dir_all(&dir);
         println!("t4936: the adapters, the decision and the stages are in the journal");
     }
 
-    #[test]
+    /// t1079 (D5): the stamp is local wall-clock time followed by its offset.
     #[test]
     fn t1079_stamp_is_local_time_with_offset() {
         // 2026-10-31 18:10:12 UTC
