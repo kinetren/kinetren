@@ -730,7 +730,7 @@ pub(crate) fn send_now(
     data: &std::path::Path,
     budget: std::time::Duration,
     key: &str,
-    mut sink: Box<dyn Sink>,
+    sink: Box<dyn Sink>,
 ) -> bool {
     if !consent_allows(key, data) {
         return false;
@@ -774,6 +774,9 @@ pub(crate) fn send_crash_from_report_with(
 /// One `app_refused` per process: the slot is claimed only past the consent, at the call —
 /// a refused or consent-off call consumes nothing, and a second refusal sends nothing (the
 /// owner's «один отказ — одно событие»; t4839).
+// the refusal's send waits for the change bad-gpu-is-said to wire the call (its name
+// stands in t887's list); until then only the tests reach it
+#[cfg_attr(not(test), allow(dead_code))]
 static REFUSED_SLOT: AtomicBool = AtomicBool::new(false);
 
 /// THE REFUSAL'S SEND (the owner's word of 07:45, the change `telemetry-gpu-refused-event`):
@@ -783,6 +786,9 @@ static REFUSED_SLOT: AtomicBool = AtomicBool::new(false);
 /// same bounded synchronous send as the crash's; `$session_id` is THIS launch's session when
 /// the telemetry is installed — so `app_started` and `app_refused` of one launch share a
 /// session — and a fresh id otherwise. TRUE only when the event left.
+// the refusal's send waits for the change bad-gpu-is-said to wire the call (its name
+// stands in t887's list); until then only the tests reach it
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn send_refused(reason: &str, adapter: &str, driver: &str) -> bool {
     let Some(key) = key() else {
         return false;
@@ -803,6 +809,9 @@ pub fn send_refused(reason: &str, adapter: &str, driver: &str) -> bool {
 
 /// The same, with the session, the budget, the key and the sink given (the tests' form): the
 /// once-slot, the consent and the bounded send are the production's.
+// the refusal's send waits for the change bad-gpu-is-said to wire the call (its name
+// stands in t887's list); until then only the tests reach it
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn send_refused_with(
     reason: &str,
     adapter: &str,
@@ -1501,7 +1510,9 @@ impl Telemetry {
     /// The launch's start, before eframe and the GPU: `app_started` leaves now (found-defects
     /// 1369; the owner's word «2. а» of 04:11), `started` is set, and the language is the main
     /// thread's own. The screen and GPU facts are absent at this point and ride
-    /// `app_first_frame` instead.
+    /// `app_first_frame` instead. A refused launch still installs the object — `install(t)` in
+    /// `main.rs` goes on: the object is still installed; without the consent it has no thread
+    /// and sends nothing.
     pub fn started_at_launch(&self) {
         let s = &self.shared;
         // the same consent door every `signal()` takes (row 1375): at the person's off, at the
@@ -1525,6 +1536,8 @@ impl Telemetry {
 
     /// This run's session id — the same value every event of this process carries as
     /// `$session_id` (t4839 reads it for the refusal's session).
+    // the tests' read of the session (the PERSON_KEYS shape)
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn session_id(&self) -> &str {
         &self.shared.session_id
     }
