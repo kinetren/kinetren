@@ -608,3 +608,106 @@ fn t2894_thumbs_of_an_older_pixel_version_are_not_read() {
     db.put_thumb_size(id, 320, 180).unwrap();
     assert_eq!(db.thumbnail(id, 0).unwrap().as_deref(), Some(&b"new0"[..]));
 }
+
+/// Set the file's modification time by hand: the scenes of the freshness margin need identities that do
+/// not depend on the machine's clock or its tick (found-defects 1361: twelve writes of one tick).
+fn set_mtime(file: &std::path::Path, t: std::time::SystemTime) {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(file)
+        .unwrap()
+        .set_times(std::fs::FileTimes::new().set_modified(t))
+        .unwrap();
+}
+
+/// t4828 (media-identity-fresh): a file rewritten inside the freshness margin is hashed anew. Two
+/// same-length writes put the file's modification time by hand at ONE moment (now) — the identities are
+/// equal, and the rule as it stood answered the first content's id without a hash (found-defects 1362 on
+/// the runner: twelve of two hundred writes fell into one tick). A fresh file is hashed: the second
+/// ensure answers a NEW content id.
+#[test]
+fn t4828_a_file_rewritten_inside_the_freshness_margin_is_hashed_anew() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("cache");
+    let f = dir.path().join("m.bin");
+    let now = std::time::SystemTime::now();
+    // the two contents are of ONE length: only the clock's tick could make the identities differ
+    std::fs::write(&f, b"aaaaaaaaaaaaaaaa").unwrap();
+    set_mtime(&f, now);
+    let mut db = MediaStore::open(&root).unwrap();
+    let (id1, st1) = db.ensure_media(&f).unwrap();
+    std::fs::write(&f, b"bbbbbbbbbbbbbbbb").unwrap();
+    set_mtime(&f, now);
+    let (id2, st2) = db.ensure_media(&f).unwrap();
+    assert_ne!(
+        id1, id2,
+        "the second ensure answered the old content's id for a fresh file: {st2:?}"
+    );
+    assert_eq!(st1, MediaEntryStatus::Rebuilt);
+    assert_eq!(st2, MediaEntryStatus::Rebuilt);
+    assert_eq!(db.folder().hashed_for_tests(), 2, "a fresh file's ensure must hash");
+}
+
+/// t4829 (media-identity-fresh): an old file with a known identity is reused with no hash. The mtime is
+/// set by hand a day back — the file is not fresh, and the map's answer is trusted (t3829's class): the
+/// second opening answers the same content id and the folder's hash count stands.
+#[test]
+fn t4829_an_old_file_with_a_known_identity_is_reused_with_no_hash() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("cache");
+    let f = dir.path().join("m.bin");
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(86_400);
+    std::fs::write(&f, b"old content, old size").unwrap();
+    set_mtime(&f, old);
+    let mut db = MediaStore::open(&root).unwrap();
+    let (id1, st1) = db.ensure_media(&f).unwrap();
+    assert_eq!(db.folder().hashed_for_tests(), 1);
+    let (id2, st2) = db.ensure_media(&f).unwrap();
+    assert_eq!(id1, id2);
+    assert_eq!(st1, MediaEntryStatus::Rebuilt);
+    assert_eq!(st2, MediaEntryStatus::Reused);
+    assert_eq!(
+        db.folder().hashed_for_tests(),
+        1,
+        "a file was hashed again for an old, known identity"
+    );
+}
+
+/// t4830 (media-identity-fresh): N lanes opening one just-written file hash it once. Three threads
+/// released by one barrier ensure the same just-written file on the shared folder: the first lane
+/// hashes, the two that join take the running result — the folder counts ONE hash and every lane
+/// answers the same content id. A lane whose file changed while it joined hashes again; the joins are
+/// bounded (the design's decision 3). The file is big enough for its hash to outlast the lanes'
+/// wake-up from the barrier, so the join is the outcome on any loaded machine.
+#[test]
+fn t4830_n_lanes_opening_one_just_written_file_hash_it_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("cache");
+    let f = dir.path().join("big.bin");
+    std::fs::write(&f, vec![7u8; 192 << 20]).unwrap();
+    let barrier = std::sync::Arc::new(std::sync::Barrier::new(3));
+    let (done, all) = std::sync::mpsc::channel();
+    for _ in 0..3 {
+        let (root, f, b, done) = (root.clone(), f.clone(), barrier.clone(), done.clone());
+        std::thread::spawn(move || {
+            b.wait();
+            let mut db = MediaStore::open(&root).unwrap();
+            let _ = done.send(db.ensure_media(&f));
+        });
+    }
+    let deadline = kt_time::test_deadline();
+    let mut ids = Vec::new();
+    for _ in 0..3 {
+        let r = all
+            .recv_timeout(deadline - std::time::Instant::now())
+            .expect("a lane joins the shared hash");
+        ids.push(r.unwrap());
+    }
+    assert_eq!(ids.len(), 3);
+    assert!(
+        ids.windows(2).all(|w| w[0].0 == w[1].0),
+        "the lanes disagreed on the content id: {ids:?}"
+    );
+    let db = MediaStore::open(&root).unwrap();
+    assert_eq!(db.folder().hashed_for_tests(), 1, "the lanes hashed more than once: {ids:?}");
+}

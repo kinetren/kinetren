@@ -13405,6 +13405,14 @@ impl eframe::App for KtApp {
         }
         if let Some(v) = self.telemetry.as_ref().and_then(|t| t.stored_value()) {
             storage.set_string(crate::telemetry::STORAGE_KEY, v.to_string());
+            // the choice's MIRROR in the data directory (found-defects 1369, the change
+            // telemetry-start-at-launch): the launch's start and the supervisor read it before
+            // eframe's storage exists
+            // the 4-byte write goes to the disk lane (t3730): the mirror is read at the next
+            // launch, so a lane's delay is fine
+            let mirror = crate::journal::data_dir().join("telemetry-choice");
+            let value = v.to_string();
+            self.disk_write(move || std::fs::write(mirror, value), |_, _| {});
         }
         if let Some(v) = self.update.as_ref().and_then(|u| u.stored_value()) {
             storage.set_string(crate::update_check::STORAGE_KEY, v.to_string());
@@ -13704,10 +13712,9 @@ pub fn run() -> eframe::Result {
                     None => crate::gpu_say::Kind::NoAdapter,
                 },
             };
-            // TODO(bad-gpu-is-said): crate::telemetry::send_refused(why, &card,
-            // driver.as_deref().unwrap_or("unknown")) — telemetry-start-at-launch's function, called
-            // here (after the journal lines, before the dialog) once orch carries that change
-            // (the orchestrator's 07:45)
+            // the refusal is told to PostHog (bad-gpu-is-said, part 5): the same road the
+            // supervisor's app_crashed takes — the send is fire-and-forget (gone is gone)
+            crate::telemetry::send_refused(why, &card, driver.as_deref().unwrap_or("unknown"));
             crate::gpu_say::show(kind);
             std::process::exit(crate::supervisor::EXIT_GPU_REFUSED);
         }

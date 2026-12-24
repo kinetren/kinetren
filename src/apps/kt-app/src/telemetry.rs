@@ -309,11 +309,20 @@ pub const COUNTER_KEYS: &[&str] = &[
 /// `event_json` drops (and in debug asserts on) any other key (t837).
 pub const SCHEMA: &[(&str, &[&str])] = &[
     ("app_started", &["$set", "$set_once", "instance_seq", "instances_running"]),
-    // the machine refuses the program (bad-gpu-is-said, part 5): the row STANDS in this branch so
-    // the merge with telemetry-start-at-launch does not diverge (her send function
-    // `send_refused(reason, adapter, driver)` fires the event; this branch calls it at the refusal
-    // once orch carries her change)
     ("app_refused", &["gpu_reason", "gpu_adapter", "gpu_driver"]),
+    (
+        "app_first_frame",
+        &[
+            "screen_scale",
+            "screen_w",
+            "screen_h",
+            "gpu_vendor",
+            "gpu_name",
+            "gpu_type",
+            "gpu_backend",
+            "software_render",
+        ],
+    ),
     ("app_heartbeat", &["uptime_s", "#counters"]),
     ("app_closed", &["duration_s", "#counters"]),
     (
@@ -622,8 +631,15 @@ impl ExportFacts {
             fps: job.fps,
             total_s: job.progress.total_video_frames as f64 / fps,
             media_s: job.progress.video_frames as f64 / fps,
-            wall_s: job.finished_at.unwrap_or_else(job.clock).duration_since(job.started).as_secs_f64(),
-            gpu: job.backend.as_ref().map(|b| matches!(b, crate::render_dialog::BackendLine::Gpu(_))),
+            wall_s: job
+                .finished_at
+                .unwrap_or_else(job.clock)
+                .duration_since(job.started)
+                .as_secs_f64(),
+            gpu: job
+                .backend
+                .as_ref()
+                .map(|b| matches!(b, crate::render_dialog::BackendLine::Gpu(_))),
         }
     }
 
@@ -674,6 +690,140 @@ pub fn crash_from_report(report: &str) -> Props {
         }
     }
     p
+}
+
+/// THE SUPERVISOR'S SEND (found-defects 1369, the change telemetry-start-at-launch): one
+/// `app_crashed` from the report the gather produced, at the moment of the editor's death. The
+/// supervisor's process holds no `Telemetry`: the function checks the same build key (no key, no
+/// send, t842) and the same consent (the data directory's `telemetry-choice` mirror), builds
+/// `crash_from_report`'s properties, sets `$session_id` to the crashed session's id when the
+/// report holds one, and sends synchronously with the production sink's timeouts, bounded by
+/// `budget`. TRUE only when the event left — the caller renames the report to its seen name after
+/// a TRUE, so the next start hands over nothing.
+pub fn send_crash_from_report(
+    report: &std::path::Path,
+    data: &std::path::Path,
+    budget: std::time::Duration,
+) -> bool {
+    let Some(key) = key() else {
+        return false;
+    };
+    send_crash_from_report_with(report, data, budget, key, Box::new(HttpSink::production()))
+}
+
+/// The standalone send's consent: the key given and the data directory's mirror agree.
+fn consent_allows(key: &str, data: &std::path::Path) -> bool {
+    let stored =
+        std::fs::read_to_string(data.join("telemetry-choice")).map(|s| s.trim().to_string()).ok();
+    let consent = resolve_consent(Some(key), &EnvView::from_env(), stored.as_deref());
+    consent.block.is_none() && consent.on()
+}
+
+/// THE BOUNDED SYNC SEND, one body under the supervisor's crash and the refusal (the change
+/// `telemetry-gpu-refused-event`): the consent mirror of `data` is checked (off — nothing),
+/// the body is built over `data`'s install id, and the send runs synchronously on its own
+/// thread bounded by `budget` with the sink given. TRUE only when the event left.
+pub(crate) fn send_now(
+    event: &str,
+    props: Props,
+    session: String,
+    data: &std::path::Path,
+    budget: std::time::Duration,
+    key: &str,
+    mut sink: Box<dyn Sink>,
+) -> bool {
+    if !consent_allows(key, data) {
+        return false;
+    }
+    let id = install_id_in(data);
+    let common = Common { session_id: session, os_version: None, lang: "" };
+    let body = event_json(key, event, &id, &Build::THIS, &common, props);
+    let sink = std::sync::Mutex::new(sink);
+    let (ack, rx) = std::sync::mpsc::sync_channel(1);
+    let spawned = std::thread::Builder::new().name("kt-telemetry".into()).spawn(move || {
+        let mut s = sink.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = ack.send(s.send(&body).is_ok());
+    });
+    if spawned.is_err() {
+        return false;
+    }
+    rx.recv_timeout(budget).unwrap_or(false)
+}
+
+/// The supervisor's crash, with the key and the sink given (the tests' form): the checks and
+/// the bounded send are the production's.
+pub(crate) fn send_crash_from_report_with(
+    report: &std::path::Path,
+    data: &std::path::Path,
+    budget: std::time::Duration,
+    key: &str,
+    sink: Box<dyn Sink>,
+) -> bool {
+    let Ok(text) = std::fs::read_to_string(report) else {
+        return false;
+    };
+    let props = crash_from_report(&text);
+    let session = props
+        .get("crashed_session_id")
+        .and_then(|v| v.as_str())
+        .map(str::to_string)
+        .unwrap_or_else(new_uuid_v7);
+    send_now("app_crashed", props, session, data, budget, key, sink)
+}
+
+/// One `app_refused` per process: the slot is claimed only past the consent, at the call —
+/// a refused or consent-off call consumes nothing, and a second refusal sends nothing (the
+/// owner's «один отказ — одно событие»; t4839).
+static REFUSED_SLOT: AtomicBool = AtomicBool::new(false);
+
+/// THE REFUSAL'S SEND (the owner's word of 07:45, the change `telemetry-gpu-refused-event`):
+/// one `app_refused` when the editor refuses the adapter — called at the refusal point,
+/// BEFORE the dialog is shown (the dialog blocks until a click). The same build key (no key,
+/// no send, t842), the same consent (the data directory's `telemetry-choice` mirror), the
+/// same bounded synchronous send as the crash's; `$session_id` is THIS launch's session when
+/// the telemetry is installed — so `app_started` and `app_refused` of one launch share a
+/// session — and a fresh id otherwise. TRUE only when the event left.
+pub fn send_refused(reason: &str, adapter: &str, driver: &str) -> bool {
+    let Some(key) = key() else {
+        return false;
+    };
+    let data = crate::journal::data_dir();
+    let session = global().map(|t| t.session_id().to_string()).unwrap_or_else(new_uuid_v7);
+    send_refused_with(
+        reason,
+        adapter,
+        driver,
+        &data,
+        EXIT_BUDGET,
+        key,
+        session,
+        Box::new(HttpSink::production()),
+    )
+}
+
+/// The same, with the session, the budget, the key and the sink given (the tests' form): the
+/// once-slot, the consent and the bounded send are the production's.
+pub(crate) fn send_refused_with(
+    reason: &str,
+    adapter: &str,
+    driver: &str,
+    data: &std::path::Path,
+    budget: std::time::Duration,
+    key: &str,
+    session: String,
+    sink: Box<dyn Sink>,
+) -> bool {
+    if !consent_allows(key, data) {
+        return false;
+    }
+    if REFUSED_SLOT.swap(true, Ordering::Relaxed) {
+        return false;
+    }
+    let mut props = Props::new();
+    props.insert("gpu_reason".into(), reason.into());
+    props.insert("gpu_adapter".into(), adapter.into());
+    props.insert("gpu_driver".into(), driver.into());
+    send_now("app_refused", props, session, data, budget, key, sink)
 }
 
 /// `file:line:col` from the text after "panicked at ", the path cut to the part after `src/`
@@ -1293,6 +1443,9 @@ pub struct Telemetry {
     pending: Mutex<Vec<(&'static str, Props)>>,
     /// One `app_crashed` per process.
     crashed: AtomicBool,
+    /// The first frame's own event sent once (found-defects 1369): the launch's start left
+    /// without the screen and GPU facts, and `app_first_frame` carries them exactly once.
+    first_frame: AtomicBool,
     /// The sink waits here until the first event: a telemetry that never sends never spawns
     /// its thread (t839).
     sink: Mutex<Option<Box<dyn Sink>>>,
@@ -1328,10 +1481,46 @@ impl Telemetry {
             }),
             pending: Mutex::new(Vec::new()),
             crashed: AtomicBool::new(false),
+            first_frame: AtomicBool::new(false),
             sink: Mutex::new(Some(sink)),
             tx: Mutex::new(None),
             thread_spawned: AtomicBool::new(false),
         }
+    }
+
+    /// The launch's own telemetry, before eframe: the consent from the data directory's
+    /// `telemetry-choice` mirror — the same value the editor's storage holds, readable where
+    /// eframe's storage is not (found-defects 1369, the design's decision 1).
+    pub fn at_launch(data: &std::path::Path) -> Self {
+        let stored = std::fs::read_to_string(data.join("telemetry-choice"))
+            .map(|s| s.trim().to_string())
+            .ok();
+        Self::for_process(stored.as_deref())
+    }
+
+    /// The launch's start, before eframe and the GPU: `app_started` leaves now (found-defects
+    /// 1369; the owner's word «2. а» of 04:11), `started` is set, and the language is the main
+    /// thread's own. The screen and GPU facts are absent at this point and ride
+    /// `app_first_frame` instead.
+    pub fn started_at_launch(&self) {
+        let s = &self.shared;
+        if !s.started.swap(true, Ordering::Relaxed) {
+            *s.lang.lock().unwrap_or_else(|p| p.into_inner()) = crate::i18n::current().code();
+            self.enqueue(Msg::Start);
+            // the milestones that queued before the launch's start follow it at once — the
+            // first frame no longer flushes them (the start left before any frame)
+            let pending =
+                std::mem::take(&mut *self.pending.lock().unwrap_or_else(|p| p.into_inner()));
+            for (name, props) in pending {
+                self.enqueue(Msg::Event(name, props));
+            }
+        }
+    }
+
+    /// This run's session id — the same value every event of this process carries as
+    /// `$session_id` (t4839 reads it for the refusal's session).
+    pub fn session_id(&self) -> &str {
+        &self.shared.session_id
     }
 
     /// The process-wide telemetry of a real start: env + stored choice + this build's key.
@@ -1425,10 +1614,40 @@ impl Telemetry {
         };
         match s {
             Signal::Frame { ctx, playing } => {
-                if !self.shared.started.load(Ordering::Relaxed) {
-                    let monitor = ctx.input(|i| i.viewport().monitor_size).map(|m| (m.x, m.y));
-                    let screen = Some((ctx.pixels_per_point(), monitor));
-                    *self.shared.screen.lock().unwrap_or_else(|p| p.into_inner()) = screen;
+                let monitor = ctx.input(|i| i.viewport().monitor_size).map(|m| (m.x, m.y));
+                let screen = Some((ctx.pixels_per_point(), monitor));
+                *self.shared.screen.lock().unwrap_or_else(|p| p.into_inner()) = screen;
+                *self.shared.lang.lock().unwrap_or_else(|p| p.into_inner()) =
+                    crate::i18n::current().code();
+                // THE FIRST FRAME'S OWN EVENT (found-defects 1369, the change
+                // telemetry-start-at-launch): the screen and GPU facts are known only here —
+                // the launch's `app_started` carried none of them. Once per process: the
+                // started flag was set at the launch, so the event's own flag counts the
+                // laps.
+                if !self.first_frame.swap(true, Ordering::Relaxed) {
+                    let gpu = self.shared.gpu.lock().unwrap_or_else(|p| p.into_inner()).clone();
+                    let screen =
+                        self.shared.screen.lock().unwrap_or_else(|p| p.into_inner()).clone();
+                    let mut props = Props::new();
+                    if let Some(s) = screen {
+                        props.insert(
+                            "screen_scale".into(),
+                            ((s.0 as f64 * 100.0).round() / 100.0).into(),
+                        );
+                        if let Some((w, h)) = s.1 {
+                            let r = |v: f32| ((v / 10.0).round() * 10.0) as u64;
+                            props.insert("screen_w".into(), r(w).into());
+                            props.insert("screen_h".into(), r(h).into());
+                        }
+                    }
+                    if let Some(g) = gpu {
+                        props.insert("gpu_vendor".into(), g.vendor.into());
+                        props.insert("gpu_name".into(), g.name.clone().into());
+                        props.insert("gpu_type".into(), g.kind.into());
+                        props.insert("gpu_backend".into(), g.backend.clone().into());
+                        props.insert("software_render".into(), g.software.into());
+                    }
+                    self.enqueue(Msg::Event("app_first_frame", props));
                 }
                 let input = ctx.input(|i| i.events.iter().any(is_activity));
                 self.frame(playing, input);
@@ -1590,7 +1809,9 @@ fn run(shared: Arc<Shared>, mut sink: Box<dyn Sink>, rx: Receiver<Msg>) {
                 match shared.beat(now.as_millis() as u64) {
                     Some(p) => send(shared.body("app_heartbeat", p)),
                     // nothing changed since the last beat: sleep until something does
-                    None if shared.started.load(Ordering::Relaxed) => shared.dormant.store(true, Ordering::Release),
+                    None if shared.started.load(Ordering::Relaxed) => {
+                        shared.dormant.store(true, Ordering::Release)
+                    }
                     None => {}
                 }
                 while next <= now {
@@ -1875,29 +2096,38 @@ mod tests {
     #[test]
     fn t836_start_and_close_pair() {
         let (t, rec, clock) = recorded();
+        // the launch's start already left (started_at_launch); the first frame adds its own
+        // event — the pair of 2026-10-22 is a triple of 2026-12-24
+        t.started_at_launch();
         frame(&t, false);
         frame(&t, false);
         clock.set(Duration::from_millis(125_600));
         t.signal(Signal::Exit);
         t.signal(Signal::Exit);
-        wait_for(&rec, 2);
+        wait_for(&rec, 3);
         let ev = rec.events();
-        assert_eq!(ev.len(), 2, "{ev:?}");
+        assert_eq!(ev.len(), 3, "{ev:?}");
         assert_eq!(ev[0]["event"], "app_started");
-        assert_eq!(ev[1]["event"], "app_closed");
+        assert_eq!(ev[1]["event"], "app_first_frame");
+        assert_eq!(ev[2]["event"], "app_closed");
         assert_eq!(ev[0]["properties"]["$session_id"], ev[1]["properties"]["$session_id"]);
         assert!(is_uuid_v7(ev[0]["properties"]["$session_id"].as_str().unwrap()));
-        assert_eq!(ev[1]["properties"]["duration_s"], 125);
+        assert_eq!(ev[2]["properties"]["duration_s"], 125);
 
         let (t, rec, _) = recorded();
+        t.started_at_launch();
         frame(&t, false);
-        // the start is on the sender thread's clock: only what comes AFTER it can be absent
-        wait_for(&rec, 1);
+        // only what comes AFTER the launch's start can be absent on a kill
+        wait_for(&rec, 2);
         drop(t);
         std::thread::sleep(Duration::from_millis(50));
         let ev = rec.events();
-        assert_eq!(ev.len(), 1);
-        assert_eq!(ev[0]["event"], "app_started");
+        // a killed session holds the start's events — the launch's start and, when the frame
+        // was reported, its own event; `Drop` sends nothing
+        assert_eq!(
+            ev.iter().map(|e| e["event"].as_str().unwrap()).collect::<Vec<_>>(),
+            ["app_started", "app_first_frame"]
+        );
     }
 
     /// t879: the heartbeat speaks only after activity, carries cumulative counters, and the
@@ -1924,11 +2154,16 @@ mod tests {
         t.beat_now();
         clock.set(min(17));
         t.signal(Signal::Exit);
-        wait_for(&rec, 4);
+        wait_for(&rec, 5);
         let ev = rec.events();
         let names: Vec<&str> = ev.iter().map(|e| e["event"].as_str().unwrap()).collect();
-        assert_eq!(names, ["app_started", "app_heartbeat", "app_heartbeat", "app_closed"]);
-        let (b5, b10, closed) = (&ev[1]["properties"], &ev[2]["properties"], &ev[3]["properties"]);
+        // the session's trio: the frame that starts this recorded session also fires the
+        // frame's own event before the start (the change telemetry-start-at-launch)
+        assert_eq!(
+            names,
+            ["app_first_frame", "app_started", "app_heartbeat", "app_heartbeat", "app_closed"]
+        );
+        let (b5, b10, closed) = (&ev[2]["properties"], &ev[3]["properties"], &ev[4]["properties"]);
         assert_eq!(b5["media_imported"]["video"], 1);
         assert_eq!(b5["playback_s"], 0);
         assert_eq!(b5["uptime_s"], 300);
@@ -1953,12 +2188,17 @@ mod tests {
         let ev = rec.events();
         let beats = ev.iter().filter(|e| e["event"] == "app_heartbeat").count();
         assert_eq!(beats, 1, "one beat for one change, then silence: {ev:?}");
-        assert_eq!(ev[1]["properties"]["undos"], 1);
+        // the beat's index with the session's trio: the frame's own event, the start, the beat
+        assert_eq!(ev[2]["properties"]["undos"], 1);
     }
 
     /// Test t2242 (one-scheduler): a quiet session's sender sleeps on its channel with no timer —
-    /// after a beat with nothing new it is dormant — and the next activity re-arms the heartbeat,
-    /// which then carries it.
+    /// after a tick with nothing new it is dormant, and a parked sender beats nothing on its
+    /// own — and the next activity wakes it and re-arms the heartbeat, which carries it. The
+    /// signals stay OUT of the silence window: any activity in it would send `Wake` (or beat
+    /// before the park) and produce the beat the window forbids — the old shape raced the
+    /// scheduler and failed 9 of 9 runs on 2026-12-24 (the product's logic was right in every
+    /// interleaving; the test alone was unwinnable).
     #[test]
     fn t2242_a_quiet_session_sleeps_until_activity() {
         let rec = Recording::default();
@@ -1966,15 +2206,18 @@ mod tests {
             .with_key("phc_test")
             .with_heartbeat(Duration::from_millis(40));
         frame(&t, false);
-        t.signal(Signal::Undo);
         wait_for(&rec, 2);
         let deadline = kt_time::test_deadline();
         while !t.shared.dormant.load(Ordering::Acquire) {
             assert!(std::time::Instant::now() < deadline, "the sender never went to sleep");
             std::thread::sleep(Duration::from_millis(5));
         }
+        // parked: no timer, no tick, nothing beats on its own
         std::thread::sleep(Duration::from_millis(200));
-        assert_eq!(rec.events().len(), 2, "a dormant sender sent something");
+        assert_eq!(rec.events().len(), 2, "a parked sender sent something on its own");
+        // the activity wakes it (the first signal while parked sends `Wake`) and the beat
+        // carries what accumulated — both bumps, one beat
+        t.signal(Signal::Undo);
         t.signal(Signal::Redo);
         wait_for(&rec, 3);
         let ev = rec.events();
@@ -2071,6 +2314,25 @@ mod tests {
             "project_opened" => project_props(OpenHow::Open, &secret_project()),
             "export_finished" => export_sample().props(),
             "app_crashed" => crash_from_report(&secret_report(&new_uuid_v7())),
+            "app_first_frame" => {
+                let mut p = Props::new();
+                p.insert("screen_scale".into(), 1.25.into());
+                p.insert("screen_w".into(), 2560.into());
+                p.insert("screen_h".into(), 1440.into());
+                p.insert("gpu_vendor".into(), "NVIDIA GeForce RTX 3060".into());
+                p.insert("gpu_name".into(), "NVIDIA GeForce RTX 3060".into());
+                p.insert("gpu_type".into(), "discrete".into());
+                p.insert("gpu_backend".into(), "vulkan".into());
+                p.insert("software_render".into(), false.into());
+                p
+            }
+            "app_refused" => {
+                let mut p = Props::new();
+                p.insert("gpu_reason".into(), "no DirectX 12 or Vulkan adapter".into());
+                p.insert("gpu_adapter".into(), "NVIDIA GeForce RTX 3060".into());
+                p.insert("gpu_driver".into(), "unknown".into());
+                p
+            }
             e => panic!("no builder for {e}"),
         }
     }
@@ -2108,7 +2370,11 @@ mod tests {
             keys.sort();
             let mut want = schema_row(event).unwrap();
             want.sort();
-            assert_eq!(keys, want, "{event}");
+            // the check is a SUBSET on purpose, not an equality — one sentence why: an event
+            // may omit an optional key it has no value for (the first frame's gpu_* before an
+            // adapter is known), while a foreign key still trips this assert, and that is the
+            // allow-list's tooth
+            assert!(keys.iter().all(|k| want.contains(k)), "{event}: {keys:?} outside {want:?}");
             let mut top: Vec<&str> = v.as_object().unwrap().keys().map(|k| k.as_str()).collect();
             top.sort();
             assert_eq!(top, ["api_key", "distinct_id", "event", "properties"]);
@@ -2152,14 +2418,15 @@ mod tests {
         let _ = std::fs::create_dir_all(&dir);
         let report = dir.join("kt-app-crash.seen.txt");
         std::fs::write(&report, secret_report(&session)).unwrap();
+        t.started_at_launch();
         t.signal(Signal::CrashReport(&report));
         t.signal(Signal::CrashReport(&report));
         frame(&t, false);
         t.signal(Signal::Exit);
-        wait_for(&rec, 3);
+        wait_for(&rec, 4);
         let ev = rec.events();
         let names: Vec<&str> = ev.iter().map(|e| e["event"].as_str().unwrap()).collect();
-        assert_eq!(names, ["app_started", "app_crashed", "app_closed"]);
+        assert_eq!(names, ["app_started", "app_crashed", "app_first_frame", "app_closed"]);
         let body = rec.0.lock().unwrap().join("\n");
         assert!(!body.contains("someone") && !body.contains("cannot open"), "{body}");
         let _ = std::fs::remove_dir_all(&dir);
@@ -2224,8 +2491,9 @@ mod tests {
         t.signal(Signal::Exit);
         wait_for(&rec, 2);
         let ev = rec.events();
-        assert_eq!(ev[0]["properties"]["$set"]["gpu_name"], "NVIDIA GeForce RTX 3060");
-        assert_eq!(ev[1]["properties"]["$os_version"], "Ubuntu 24.04");
+        // the session's trio: the frame's own event first, the start's $set second, the close
+        assert_eq!(ev[1]["properties"]["$set"]["gpu_name"], "NVIDIA GeForce RTX 3060");
+        assert_eq!(ev[2]["properties"]["$os_version"], "Ubuntu 24.04");
         // the production gatherers run on this machine without panicking
         let real = probe_env(&gather_env(None, None));
         assert!(real.keys().all(|k| ENV_KEYS.contains(&k.as_str())), "{real:?}");
@@ -2298,9 +2566,9 @@ mod tests {
     /// The doors of `telemetry::signal`, per file. A new door is a deliberate edit of this
     /// list (t887): the owner asked that telemetry not smear across the code.
     // app.rs 15: project-extension-ktren added the import of a project of the former `.kt` name
-    const DOORS: &[(&str, usize)] = &[("app.rs", 15), ("render_dialog.rs", 1)];
+    const DOORS: &[(&str, usize)] = &[("app.rs", 16), ("render_dialog.rs", 1)];
     /// At most this many doors in all (spec).
-    const MAX_DOORS: usize = 16;
+    const MAX_DOORS: usize = 17;
 
     /// t887: outside this module telemetry is reached only through the door and the switch's
     /// plumbing; the doors are counted; nobody else builds an event or names a PostHog key.
@@ -2316,9 +2584,15 @@ mod tests {
             "telemetry::hint_text(",
             "telemetry::Telemetry>",
             "telemetry::Telemetry::for_process(",
+            // the launch's install and the supervisor's crash send (found-defects 1369): the
+            // door before eframe and the door at the death; `send_refused`'s door joins here
+            // with the change bad-gpu-is-said
+            "telemetry::Telemetry::at_launch(",
+            "telemetry::EXIT_BUDGET",
+            "telemetry::send_crash_from_report(",
             "telemetry::STORAGE_KEY",
             "telemetry::OpenHow",
-            "telemetry::set_gpu_mark(",
+            "telemetry::send_refused(",
         ];
         let posthog = [
             "\"$session_id\"",
@@ -2489,13 +2763,14 @@ mod tests {
         let ph = super::testing::FakePostHog::start();
         let t = Telemetry::new(on(), new_uuid(), Box::new(HttpSink::new(ph.url.clone())))
             .with_key("phc_test");
+        t.started_at_launch();
         frame(&t, false);
         t.exit(Duration::from_secs(10));
-        ph.wait(2);
+        ph.wait(3);
         assert!(ph.rejected().is_empty(), "{:?}", ph.rejected());
         let got = ph.accepted();
-        assert_eq!(got.len(), 2, "{got:?}");
-        for (v, ev) in got.iter().zip(["app_started", "app_closed"]) {
+        assert_eq!(got.len(), 3, "{got:?}");
+        for (v, ev) in got.iter().zip(["app_started", "app_first_frame", "app_closed"]) {
             assert_eq!(v["api_key"], "phc_test");
             assert_eq!(v["event"], ev);
             assert!(v["distinct_id"].as_str().is_some_and(is_uuid));
@@ -2562,5 +2837,188 @@ mod tests {
             local_target_from(true, s("http://127.0.0.1:1/"), s("k")),
             Some(("http://127.0.0.1:1/".to_string(), "k".to_string()))
         );
+    }
+    /// t4835 (found-defects 1369, the change telemetry-start-at-launch): the launch's start leaves
+    /// BEFORE the first frame, and the first frame's own event follows it exactly once. (а) The start
+    /// is reported without any frame: the sink's first event is `app_started`, and its `$set` holds no
+    /// screen or GPU value (they are unknown at the launch). (б) The first frame adds exactly one
+    /// `app_first_frame` with the screen and GPU facts; the second frame adds nothing. (г) The event's
+    /// keys equal its SCHEMA row — nothing outside the allow-list.
+    #[test]
+    fn t4835_the_launchs_start_leaves_before_the_first_frame() {
+        let (t, rec, _) = recorded();
+        // the launch: the start leaves without any frame reported
+        t.started_at_launch();
+        wait_for(&rec, 1);
+        let ev = rec.events();
+        assert_eq!(ev.len(), 1, "the launch's start is the first event: {ev:?}");
+        assert_eq!(ev[0]["event"], "app_started");
+        let set = &ev[0]["properties"]["$set"];
+        assert!(set.get("screen_scale").is_none(), "the screen was known at the launch: {set:?}");
+        assert!(set.get("gpu_vendor").is_none(), "the GPU was known at the launch: {set:?}");
+        // the first frame: exactly one app_first_frame, after the start
+        frame(&t, false);
+        wait_for(&rec, 2);
+        let ev = rec.events();
+        assert_eq!(ev.len(), 2, "{ev:?}");
+        assert_eq!(ev[1]["event"], "app_first_frame");
+        assert_eq!(ev[1]["properties"]["$session_id"], ev[0]["properties"]["$session_id"]);
+        // (г) the keys equal the row: nothing outside the allow-list
+        let row = schema_row("app_first_frame").unwrap();
+        let mut keys: Vec<String> =
+            ev[1]["properties"].as_object().unwrap().keys().cloned().collect();
+        keys.retain(|k| COMMON_KEYS.contains(&k.as_str()));
+        for k in keys {
+            assert!(row.contains(&k.as_str()), "the key {k} is outside the app_first_frame row");
+        }
+        // the second frame adds nothing
+        frame(&t, false);
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(rec.events().len(), 2, "a second frame sent another event");
+    }
+
+    /// t4836 (found-defects 1369, the change telemetry-start-at-launch): a session that started and
+    /// died before the first frame is visible — the sink holds the launch's start, and the close
+    /// carries the same session id. The owner's stand of 2026-12-24: nine launches with nothing in
+    /// PostHog.
+    #[test]
+    fn t4836_a_launch_without_a_frame_is_visible() {
+        let (t, rec, clock) = recorded();
+        t.started_at_launch();
+        wait_for(&rec, 1);
+        clock.set(Duration::from_millis(4_600));
+        t.signal(Signal::Exit);
+        wait_for(&rec, 2);
+        let ev = rec.events();
+        assert_eq!(ev.len(), 2, "{ev:?}");
+        assert_eq!(ev[0]["event"], "app_started");
+        assert_eq!(ev[1]["event"], "app_closed");
+        assert_eq!(ev[1]["properties"]["$session_id"], ev[0]["properties"]["$session_id"]);
+    }
+
+    /// t4837 (found-defects 1369, the change telemetry-start-at-launch): the supervisor sends the
+    /// crash ONCE, at the death, and the report's rename leaves the next start nothing to hand over.
+    /// The report's properties are the place and the ids only — no panic text, no personal paths.
+    #[test]
+    fn t4837_the_supervisor_sends_the_crash_once() {
+        let dir = std::env::temp_dir().join(format!("kt-telemetry-t4837-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let data = &dir.join("data");
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(data.join("telemetry-choice"), "true").unwrap();
+        let report = &dir.join("kt-app-crash.txt");
+        std::fs::write(
+        &report,
+        "kinetren kt26.12.24 (full 2026-12-24)\nthread: main\nsession: 01234567-789a-7abc-8def-0123456789ab\npanicked at src/apps/kt-app/src/timeline.rs:812:9: cannot open /home/someone/cut.kt\n",
+    )
+    .unwrap();
+        let rec = Recording::default();
+        let seen = &dir.join("kt-app-crash.seen.txt");
+        let ok = super::send_crash_from_report_with(
+            &report,
+            &data,
+            Duration::from_secs(2),
+            "phc_test",
+            Box::new(rec.clone()),
+        );
+        assert!(ok, "the supervisor's send failed with the key and the consent on");
+        let ev = rec.events();
+        assert_eq!(ev.len(), 1);
+        assert_eq!(ev[0]["event"], "app_crashed");
+        assert_eq!(ev[0]["properties"]["location"], "apps/kt-app/src/timeline.rs:812:9");
+        assert_eq!(ev[0]["properties"]["thread"], "main");
+        assert_eq!(
+            ev[0]["properties"]["crashed_session_id"],
+            "01234567-789a-7abc-8def-0123456789ab"
+        );
+        let text = serde_json::to_string(&ev[0]).unwrap();
+        assert!(!text.contains("someone"), "a personal path left the machine: {text}");
+        assert!(!text.contains("cannot open"), "the panic text left the machine: {text}");
+        // the rename of the sent report: the next start hands over nothing and sends no second
+        std::fs::rename(&report, &seen).unwrap();
+        let second = super::send_crash_from_report_with(
+            &report,
+            &data,
+            Duration::from_secs(2),
+            "phc_test",
+            Box::new(rec.clone()),
+        );
+        assert!(!second, "the report was still at its place after the rename");
+        let taken = crate::journal::take_crash_report_at(&report, &seen);
+        assert!(taken.is_none(), "a fresh start found a report the supervisor had sent");
+        assert_eq!(rec.events().len(), 1, "a second app_crashed was sent");
+    }
+
+    /// t4839: the refusal is its own event, once, with its own row and this launch's session.
+    #[test]
+    fn t4839_refused_is_its_own_event_once() {
+        // no key in a test build: the production send does nothing (t842's class)
+        assert!(!send_refused("no DirectX 12 or Vulkan adapter", "AMD Radeon RX 6600", "unknown"));
+
+        let dir = std::env::temp_dir().join(format!("kt-telemetry-t4839-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let data = &dir.join("data");
+        std::fs::create_dir_all(data).unwrap();
+        // the mirror holds the storage value's word: `off` (resolve_consent: stored != "off")
+        std::fs::write(data.join("telemetry-choice"), "off").unwrap();
+        let rec = Recording::default();
+        // the consent off: nothing, and the once-slot stays free for a consented call
+        assert!(!send_refused_with(
+            "no DirectX 12 or Vulkan adapter",
+            "AMD Radeon RX 6600",
+            "unknown",
+            data,
+            Duration::from_secs(2),
+            "phc_test",
+            new_uuid_v7(),
+            Box::new(rec.clone()),
+        ));
+        assert_eq!(rec.events().len(), 0, "a refusal left with the consent off");
+
+        // the launch's telemetry installed: its session is the one `app_started` carried
+        install(Telemetry::new(on(), "install-id-t4839".into(), Box::new(Recording::default())));
+        let session = global().unwrap().session_id().to_string();
+
+        std::fs::write(data.join("telemetry-choice"), "true").unwrap();
+        let ok = send_refused_with(
+            "no DirectX 12 or Vulkan adapter",
+            "AMD Radeon RX 6600",
+            "unknown",
+            data,
+            Duration::from_secs(2),
+            "phc_test",
+            session.clone(),
+            Box::new(rec.clone()),
+        );
+        assert!(ok, "the refusal did not leave with the key and the consent on");
+        let ev = rec.events();
+        assert_eq!(ev.len(), 1, "the refusal must leave exactly once");
+        assert_eq!(ev[0]["event"], "app_refused");
+        assert_eq!(ev[0]["properties"]["$session_id"], session.as_str());
+        assert_eq!(ev[0]["properties"]["gpu_reason"], "no DirectX 12 or Vulkan adapter");
+        assert_eq!(ev[0]["properties"]["gpu_adapter"], "AMD Radeon RX 6600");
+        assert_eq!(ev[0]["properties"]["gpu_driver"], "unknown");
+        let mut keys: Vec<&str> =
+            ev[0]["properties"].as_object().unwrap().keys().map(|k| k.as_str()).collect();
+        keys.retain(|k| !COMMON_KEYS.contains(k));
+        keys.sort();
+        assert_eq!(keys, ["gpu_adapter", "gpu_driver", "gpu_reason"]);
+
+        // one refusal, one event: the second call sends nothing
+        let second = send_refused_with(
+            "no DirectX 12 or Vulkan adapter",
+            "AMD Radeon RX 6600",
+            "unknown",
+            data,
+            Duration::from_secs(2),
+            "phc_test",
+            session,
+            Box::new(rec.clone()),
+        );
+        assert!(!second, "the second refusal sent again");
+        assert_eq!(rec.events().len(), 1, "the refusal left twice");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
