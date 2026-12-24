@@ -131,11 +131,20 @@ fn device_with_log(
         let mut base = transport.playhead_frames();
         let mut since = 0i64;
         while !stop.load(Ordering::Acquire) {
+            // the stand's drain takes the product's shape (found-defects 1264): the announce before the
+            // take, the compare of generations behind the drain, the flush asked for once more when the
+            // generation moved behind it
+            shared.draining.store(true, Ordering::Release);
+            let before = transport.generation();
             let dropped = shared.flush.swap(false, Ordering::AcqRel);
             if dropped {
                 while ring.pop().is_ok() {}
             }
+            shared.draining.store(false, Ordering::Release);
             let now = transport.generation();
+            if now != before {
+                shared.flush.store(true, Ordering::Release);
+            }
             if dropped || now != generation {
                 generation = now;
                 base = transport.playhead_frames();

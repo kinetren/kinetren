@@ -93,6 +93,10 @@ pub struct AudioShared {
     /// then holds while a flush is pending, so the callback's drain never drops the start's pass
     /// (play-start-and-prefetch D3). A test that pops the ring by hand leaves it unset.
     pub drains_flush: AtomicBool,
+    /// The consumer's drain IS IN FLIGHT (found-defects 1264): set before the consumer takes the flush
+    /// and cleared behind its drain, so a start's pass holds through the whole swap-and-drain — the commit
+    /// cannot land inside a window whose ring the consumer is about to drop.
+    pub draining: AtomicBool,
     /// When Play was last pressed (`kt_time::trace::now_ns`), and how long its first sound took
     /// to leave: µs from Play to the first frames a callback handed out (0 — none yet). The render
     /// thread measures it and writes `play` aux `first_sound` (play-start-and-prefetch D5).
@@ -504,6 +508,7 @@ impl Player {
             output_latency_frames: AtomicI64::new(0),
             plays: AtomicU64::new(0),
             drains_flush: AtomicBool::new(false),
+            draining: AtomicBool::new(false),
             play_at_ns: AtomicU64::new(0),
             first_sound_us: AtomicU64::new(0),
             device_waiting: AtomicBool::new(false),
@@ -3798,8 +3803,14 @@ fn audio_render_loop(ctx: RenderCtx) {
             };
             // the consumer has not drained the seek's flush yet: a pass written now would be dropped
             // by that drain, and the start would lose its first ring (D3)
-            let flush_pending =
-                starting && shared.drains_flush.load(Ordering::Acquire) && shared.flush.load(Ordering::Acquire);
+            // a drain IN FLIGHT holds the start like a pending flush (found-defects 1264): the consumer
+            // announces the drain before it takes the flag, so the flag's absence during its drain is no
+            // invitation to commit into a ring it is about to drop
+            let flush_pending = starting
+                && shared.drains_flush.load(Ordering::Acquire)
+                && (shared.flush.load(Ordering::Acquire)
+                    || shared.draining.load(Ordering::Acquire));
+
             let hold = build_holds_start
                 || flush_pending
                 || (audio_missing

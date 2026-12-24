@@ -160,9 +160,21 @@ impl Sink {
         };
         let ring = &mut feed.ring;
         shared.callback_frames.store((data.len() / device_channels.max(1)) as i64, Ordering::Relaxed);
+        // THE CONSUMER'S COMPARE OF GENERATIONS (found-defects 1264): between the swap and the drain
+        // the render thread may commit a start's ring — the drain of it loses the new place's first
+        // bursts (up to a ring: 341 ms of silence after a seek). The drain announces itself (a start's
+        // hold defers to it, D3), the generation is read before it and behind it: a seek that landed
+        // inside the drain asks for the flush once more — the start's pass re-commits behind the
+        // consumer's next drain, whole.
+        shared.draining.store(true, Ordering::Release);
+        let before = self.transport.generation();
         if shared.flush.swap(false, Ordering::AcqRel) {
             while ring.pop().is_ok() {}
             edge.reset();
+        }
+        shared.draining.store(false, Ordering::Release);
+        if self.transport.generation() != before {
+            shared.flush.store(true, Ordering::Release);
         }
         if !self.transport.is_playing() {
             data.fill(0.0);
