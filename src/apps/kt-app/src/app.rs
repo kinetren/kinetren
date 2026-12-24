@@ -15042,8 +15042,9 @@ fn driver_version_from_registry(card: &str) -> Option<String> {
     }
     let wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() };
     unsafe {
-        // HKEY_LOCAL_MACHINE = ((HKEY)0x80000000 | 2), sign-extended to the pointer's width
-        let hklm = 0x80000002u32 as i64 as isize as *mut core::ffi::c_void;
+        // HKEY_LOCAL_MACHINE = (ULONG_PTR)(LONG)0x80000002 — the exact C cast: the u32 is
+        // REINTERPRETED as the negative i32 first, and only then widened to the pointer's width
+        let hklm = (0x80000002u32 as i32) as isize as *mut core::ffi::c_void;
         let class_path = wide("SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}");
         let mut class: *mut core::ffi::c_void = std::ptr::null_mut();
         const KEY_READ: u32 = 0x20019;
@@ -15085,6 +15086,30 @@ fn driver_version_from_registry(card: &str) -> Option<String> {
         RegCloseKey(class);
         answer
     }
+}
+
+#[cfg(all(test, windows))]
+fn dxgi_name_is_run_on_the_real_path() {
+    // bad-gpu-is-said (the stand's r9, 2026-12-24): the vtable walk is proven on the REAL path —
+    // both functions must RETURN (the process alive means the slots are the right ones), the card
+    // is named without WARP, and the driver's version is None here (dxgi_name takes it from the
+    // registry/answers). The return should take seconds: no device, no surface, no OpenGL driver
+    // is created — only the factory is asked and read.
+    let started = std::time::Instant::now();
+    let named = dxgi_name();
+    let by_registry = driver_version_from_registry("Intel(R) HD Graphics 4000");
+    assert!(started.elapsed() < std::time::Duration::from_secs(5), "the DXGI ask took {:?}", started.elapsed());
+    match &named {
+        Some((name, driver)) => {
+            assert!(!name.is_empty(), "the card's name is empty: {name:?}");
+            assert!(!name.contains("Basic Render Driver"), "WARP is not the card the dialog names: {name}");
+            assert!(driver.is_none(), "dxgi_name carries no driver version: {driver:?}");
+        }
+        // None is legal: on a machine without the card the first adapter is WARP, and DXGI's
+        // first adapter was filtered out by the same rule
+        None => {}
+    }
+    println!("dxgi_name: {named:?}; the registry for the HD 4000: {by_registry:?}");
 }
 
 #[cfg(windows)]
@@ -15141,16 +15166,22 @@ fn dxgi_name() -> Option<(String, Option<String>)> {
         if create(iid.as_ptr(), &mut factory) != 0 || factory.is_null() {
             return None;
         }
-        let vtable = factory as *mut *mut core::ffi::c_void;
+        // the first word of a COM object is the address of its vtable: read that word, retype it
+        // as a TABLE OF SLOT POINTERS (so add(n) steps by pointer sizes — c_void's own size is
+        // one byte), then read the slot. The stand's r9: the cast without the read walked
+        // [factory + 0x60] — a field of the object — and the call went to 0x20007d0 in no module
+        let vtable = *(factory as *const *const *mut core::ffi::c_void);
+        let slots = vtable as *const *mut core::ffi::c_void;
         let enum_adapters1: unsafe extern "system" fn(*mut core::ffi::c_void, u32, *mut *mut core::ffi::c_void) -> i32 =
-            core::mem::transmute(*vtable.add(12));
+            core::mem::transmute(*slots.add(12));
         let mut adapter: *mut core::ffi::c_void = std::ptr::null_mut();
         if enum_adapters1(factory, 0, &mut adapter) != 0 || adapter.is_null() {
             return None;
         }
-        let avt = adapter as *mut *mut core::ffi::c_void;
+        let avt = *(adapter as *const *const *mut core::ffi::c_void);
+        let aslots = avt as *const *mut core::ffi::c_void;
         let get_desc: unsafe extern "system" fn(*mut core::ffi::c_void, *mut DxgiDesc) -> i32 =
-            core::mem::transmute(*avt.add(8));
+            core::mem::transmute(*aslots.add(8));
         let mut desc: DxgiDesc = std::mem::zeroed();
         if get_desc(adapter, &mut desc) != 0 {
             return None;
