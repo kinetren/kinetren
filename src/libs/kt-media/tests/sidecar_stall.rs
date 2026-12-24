@@ -175,12 +175,12 @@ fn t4832_an_old_file_with_a_known_identity_is_reused_with_no_hash() {
     let mut db = MediaStore::open(&root).unwrap();
     let (id1, st1) = db.ensure_media(&f).unwrap();
     assert_eq!(st1, MediaEntryStatus::Rebuilt, "the first opening hashes an unknown identity");
-    let before = kt_media::index::hashed_of(&db);
+    let before = db.folder().hashed_for_tests();
     let (id2, st2) = db.ensure_media(&f).unwrap();
     assert_eq!(id1, id2);
     assert_eq!(st2, MediaEntryStatus::Reused);
     assert_eq!(
-        kt_media::index::hashed_of(&db),
+        db.folder().hashed_for_tests(),
         before,
         "an old file with a known identity was hashed again"
     );
