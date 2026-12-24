@@ -1095,8 +1095,10 @@ mod tests {
         const ALLOWED: &[(&str, &str, usize)] = &[
             // `data_dir` itself, and the eframe test comparing the resolver with eframe
             ("journal.rs", "kt_dirs::data_dir(", 3),
-            ("journal.rs", "eframe::storage_dir(", 2), // the second is the OLD eframe folder's own
-// formula (bad-gpu-is-said, row 1368's cleanup: a removal, not a write of ours)
+            // the second is the OLD eframe folder's own formula (bad-gpu-is-said, row 1368's cleanup: a
+            // removal, not a write of ours); the third is t4941's seam with the REAL eframe — a path that
+            // is read and compared, no file touched
+            ("journal.rs", "eframe::storage_dir(", 3),
             // the download root outside a test build
             ("ffmpeg_setup.rs", "kt_dirs::ffmpeg_download_root(", 1),
         ];
