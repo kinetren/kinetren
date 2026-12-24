@@ -103,7 +103,3 @@ line after her wine. The merge order stands: she merges first, the stand r13 on 
 
 The refusal block keeps its order at the tip: `send_refused` → `kind` by clones → `show` → `exit(EXIT_GPU_REFUSED)`. Her numbers stand (Linux 6 of 6 with the
 patch; wine 5 of 5, no `never used` warning); the chain r13 on this tip is running — the verdict enters the merge after their green.
-
-__zcode_status=$?
-if [ "$__zcode_status" -eq 0 ]; then pwd -P > '/tmp/zcode-8535b3fd-26fe-48ba-9cd9-b4428bd37464-cwd'; fi
-exit "$__zcode_status"
