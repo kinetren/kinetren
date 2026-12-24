@@ -154,7 +154,9 @@ def published():
             # the literal app ids are folder names, not places a person clicks (bad-gpu-is-said,
             # row 1368: the old eframe storage folder's own name in journal.rs) — the collector's
             # same call as the *_tests.rs skip and the file names by extension
-            if m.group(1) in ("com.kinetren.Kinetren", "com.kinetren.kinetren"):
+            # notes.txt: a test's own fixture (t4938 writes it into the temp folder and removes
+            # the folder) — a file name, not a place
+            if m.group(1) in ("com.kinetren.Kinetren", "com.kinetren.kinetren", "notes.txt"):
                 continue
             out.setdefault(m.group(1), p.name)
     return out
