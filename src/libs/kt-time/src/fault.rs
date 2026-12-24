@@ -2432,7 +2432,7 @@ mod win {
                 rec.code = CPP_EXCEPTION;
                 let ep = ExceptionPointers { record: &mut rec, context: &mut capture_here() };
                 // SAFETY: the record points at a C++ exception code and a context of this thread
-                unsafe { handler_body(&ep, 0, &mut out) };
+                unsafe { handler_for_test(&ep, &mut out) };
             }
             assert!(
                 out.0.is_empty(),
@@ -2448,7 +2448,7 @@ mod win {
             rec.information[1] = 0x0000_dead_beef_0000;
             let mut ep = ExceptionPointers { record: &mut rec, context: &mut capture_here() };
             // SAFETY: the record points at an access violation and a context of this thread
-            unsafe { handler_body(&ep, 0, &mut out) };
+            unsafe { handler_for_test(&ep, &mut out) };
             let text = String::from_utf8_lossy(&out.0).to_string();
             assert!(text.contains("fault-record[1]"), "the budget untouched by C++: {text}");
             assert!(text.contains("access violation"), "{text}");
