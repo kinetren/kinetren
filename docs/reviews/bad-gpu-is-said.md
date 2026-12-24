@@ -82,4 +82,3 @@ line after her wine. The merge order stands: she merges first, the stand r13 on 
 
 __zcode_status=$?
 if [ "$__zcode_status" -eq 0 ]; then pwd -P > '/tmp/zcode-6673678d-9d47-47e8-abcc-47c38a4ece4e-cwd'; fi
-exit "$__zcode_status"
