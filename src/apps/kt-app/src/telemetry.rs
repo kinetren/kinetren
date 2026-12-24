@@ -774,8 +774,9 @@ pub(crate) fn send_crash_from_report_with(
 /// One `app_refused` per process: the slot is claimed only past the consent, at the call —
 /// a refused or consent-off call consumes nothing, and a second refusal sends nothing (the
 /// owner's «один отказ — одно событие»; t4839).
-// the refusal's send waits for the change bad-gpu-is-said to wire the call (its name
-// stands in t887's list); until then only the tests reach it
+// the refusal's call stands in app.rs's refusal block under cfg(windows) (the change
+// bad-gpu-is-said); on the other targets nothing in the bin reaches it and the tests do —
+// lifted when a caller stands on every target
 #[cfg_attr(not(test), allow(dead_code))]
 static REFUSED_SLOT: AtomicBool = AtomicBool::new(false);
 
@@ -786,8 +787,9 @@ static REFUSED_SLOT: AtomicBool = AtomicBool::new(false);
 /// same bounded synchronous send as the crash's; `$session_id` is THIS launch's session when
 /// the telemetry is installed — so `app_started` and `app_refused` of one launch share a
 /// session — and a fresh id otherwise. TRUE only when the event left.
-// the refusal's send waits for the change bad-gpu-is-said to wire the call (its name
-// stands in t887's list); until then only the tests reach it
+// the refusal's call stands in app.rs's refusal block under cfg(windows) (the change
+// bad-gpu-is-said); on the other targets nothing in the bin reaches it and the tests do —
+// lifted when a caller stands on every target
 #[cfg_attr(not(test), allow(dead_code))]
 pub fn send_refused(reason: &str, adapter: &str, driver: &str) -> bool {
     let Some(key) = key() else {
@@ -809,8 +811,9 @@ pub fn send_refused(reason: &str, adapter: &str, driver: &str) -> bool {
 
 /// The same, with the session, the budget, the key and the sink given (the tests' form): the
 /// once-slot, the consent and the bounded send are the production's.
-// the refusal's send waits for the change bad-gpu-is-said to wire the call (its name
-// stands in t887's list); until then only the tests reach it
+// the refusal's call stands in app.rs's refusal block under cfg(windows) (the change
+// bad-gpu-is-said); on the other targets nothing in the bin reaches it and the tests do —
+// lifted when a caller stands on every target
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn send_refused_with(
     reason: &str,
