@@ -740,3 +740,72 @@ fn t4815_a_slow_pass_hands_its_head_over_between_its_bursts() {
     let wrong = (0..4 * QUANTUM).find(|&k| at(reverse_from + k) != at(reverse_from) - k as i64);
     assert_eq!(wrong, None, "after the reverse inside a slow pass: frame {wrong:?} of what followed is not the place before it");
 }
+
+/// t4834 (found-defects 1262): a press of reverse made behind the start's commit is caught BETWEEN the
+/// halves of that commit. The start's whole pass rendered its ring while the test held the thread at
+/// the commit's gate; the reverse was pressed while it stood. The commit lands the ring in two halves
+/// with the head's checks between: the first half is dropped (a reset), the second never lands, and
+/// what is heard afterwards is the reverse's own place — NOT one fill of the former direction. Before
+/// the cure the whole ring landed and the forward-from-zero ramp sounded after the press.
+#[test]
+fn t4834_a_reverse_pressed_behind_the_start_s_commit_is_caught_between_its_halves() {
+    use kt_engine::player::{hold_render_thread_for_tests as hold, render_thread_stands_for_tests as stands};
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    struct LetGo;
+    impl Drop for LetGo {
+        fn drop(&mut self) {
+            for at in [RenderHold::Push, RenderHold::Pushing, RenderHold::Commit, RenderHold::Committing] {
+                hold(at, false);
+            }
+        }
+    }
+    let _let_go = LetGo;
+    const RAMP: f32 = 1e6;
+    let end = 60 * SEC;
+    let mut p = project(None);
+    if let Some(c) = p.clips.edit_where(|c| c.id == ClipId(1)) {
+        c.fx.clear();
+        c.duration = Tick::from_audio_frames(end);
+    }
+    let ramp = || Box::new(SyntheticSource::new(Tick(90_000 * 600), AudioPattern::Ramp)) as Box<dyn kt_media::MediaSource>;
+    let (player, ring) = Player::new(p, vec![(MediaId(1), ramp())]);
+    let (listen, stop) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicBool::new(false)));
+    let (dev, log) = device_with_log(&player, ring, listen, stop.clone(), None);
+    player.pause();
+    // the start's pass renders its whole ring while the commit's gate stands
+    hold(RenderHold::Commit, true);
+    player.play();
+    wait("the render thread stands before the start's commit", || stands(RenderHold::Commit));
+    // the reverse pressed while the commit stands
+    let resets = log.resets.load(Ordering::Acquire);
+    player.set_playback_rate(-1.0);
+    let pressed = std::time::Instant::now();
+    hold(RenderHold::Commit, false);
+    // the press is caught between the halves: the old ring is dropped (a reset) at once — not never;
+    // the wait is bounded by the test's clock (t1671), the caught assert says what a miss means
+    while log.resets.load(Ordering::Acquire) == resets
+        && std::time::Instant::now() < kt_time::test_deadline()
+    {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let caught = log.resets.load(Ordering::Acquire) > resets;
+    assert!(
+        caught,
+        "a reverse pressed behind the start's commit was not caught between the halves: no reset in 2 s"
+    );
+    // the reverse's own place is heard before the pause: the pass that follows the flush renders it
+    wait("the reverse's own place is heard after the flush", || {
+        log.heard.load(Ordering::Acquire) >= 2 * QUANTUM
+    });
+    player.pause();
+    stop.store(true, Ordering::Release);
+    let heard = dev.join().unwrap();
+    let at = |i: usize| (heard[i * CH] * RAMP).round() as i64;
+    // what is heard after the press is the reverse's own place (descending), never one fill of the
+    // former direction: the forward ramp ascending from frame 0, past the first quantum
+    let forward_fill = (QUANTUM..2 * QUANTUM).filter(|&k| at(k) == k as i64).count();
+    assert_eq!(
+        forward_fill, 0,
+        "one fill of the former direction sounded after the press: {forward_fill} frames of the forward ramp from frame 0"
+    );
+}

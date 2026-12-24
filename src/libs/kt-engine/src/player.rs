@@ -4016,8 +4016,33 @@ fn audio_render_loop(ctx: RenderCtx) {
             live_m.maybe_publish(&live);
             if !start_pass.is_empty() {
                 stand_held(RenderHold::Commit, &stop);
-                // one commit: the callback sees nothing of the pass, then all of it. Of a place a seek has left: never
-                if transport.generation() == generation {
+                // THE RING IS COMMITTED IN TWO HALVES (found-defects 1262): the head's checks run between
+                // them — a press of reverse or a loop set during the whole pass's renders is caught before
+                // the second half lands, and one fill of the former direction does not sound behind the
+                // commit. The whole pass is RENDERED before the first half (found-defects 158: the callback
+                // eats nothing of a ring still rendering), the halves are the head's checks apart — a few
+                // microseconds — and the callback's first eat leaves half the ring with the second half
+                // microseconds behind it. The generation (D3) is checked before each half and behind the
+                // second, as before.
+                let burst = AUDIO_BURST_FRAMES * AUDIO_CHANNELS;
+                let half = start_pass.len() / 2 / burst * burst;
+                if transport.generation() == generation && half > 0 {
+                    stand_held(RenderHold::Committing, &stop);
+                    if let Ok(c) = producer.write_chunk_uninit(half) {
+                        c.fill_from_iter(start_pass.drain(..half));
+                    }
+                }
+                // the head between the halves: the generation (D3), the rate's sign, the loop region — a
+                // press made during the renders is caught here
+                let rate2 = f32::from_bits(shared.playback_rate.load(Ordering::Acquire));
+                let region2 = *loop_region.lock().unwrap();
+                let press_caught = transport.generation() != generation
+                    || rate2.signum() != rate_now.signum()
+                    || region2 != region;
+                if press_caught {
+                    shared.flush.store(true, Ordering::Release);
+                    start_pass.clear();
+                } else if transport.generation() == generation {
                     stand_held(RenderHold::Committing, &stop);
                     if let Ok(c) = producer.write_chunk_uninit(start_pass.len()) {
                         c.fill_from_iter(start_pass.drain(..));
