@@ -19,7 +19,12 @@ The GUI SHALL send `app_started` once per process, AT THE PROCESS LAUNCH — rig
 is installed, before eframe, the GPU and any window — with only the properties known there: the
 build, the OS, the arch, the language, `instance_seq`, `instances_running`, `$set` and `$set_once`.
 The person's telemetry choice SHALL be read from the data directory's `telemetry-choice` mirror (the
-same value the editor's storage holds): the launch's start honours "off" exactly as the editor does.
+same value the editor's storage holds), and the launch's start SHALL stand BEHIND THE SAME CONSENT
+DOOR every `signal()` takes: when the consent is off — the person's stored "off", the environment's
+`KINETREN_TELEMETRY=0` or `DO_NOT_TRACK=1`, or a build without a project key — the launch's start
+SHALL set nothing and spawn no sender thread; the session stays unstarted, so its `app_closed` never
+leaves (owner, 2026-10-22: consent «on by default, can be switched off»; found-defects 1373: the
+start left past the door and a key-less build knocked on PostHog at every start).
 
 The GUI SHALL send `app_first_frame` ONCE per process, when the window is shown (the first frame):
 it SHALL carry the properties that are known only then — the screen (`screen_scale`, `screen_w`,
@@ -41,7 +46,9 @@ Why: the owner asked for launches, time in the program and clean closes (2026-10
 a session was spent on (2026-10-28), and on 2026-12-24 (word «2. а», 04:11) — for the launch to be
 VISIBLE even when the program died before the first frame: his Windows stand lost three old-build
 and six current-build launches with nothing in PostHog (row 1369). The 2026-10-22 decision —
-`app_started` after the first frame, "no crash marker on disk" — is replaced by this word.
+`app_started` after the first frame, "no crash marker on disk" — is replaced by this word. The
+visibility never outranked the consent: a launch that the person switched off is not invisible to
+PostHog, it is NOT SENT (row 1373, the same day).
 
 #### Scenario: The start leaves before the first frame
 - **WHEN** a `Telemetry` built with a recording sink is started at the launch (the launch call,
@@ -49,6 +56,15 @@ and six current-build launches with nothing in PostHog (row 1369). The 2026-10-2
 - **THEN** the sink holds exactly `app_started` as the first event, with the launch's own keys and
   no screen or GPU values inside `$set`
 - **TEST** t4835 (`src/apps/kt-app/src/telemetry.rs`)
+
+#### Scenario: The start stands behind the consent, all four shapes
+- **WHEN** `started_at_launch()` is called on four telemetries built by the resolver's own table —
+  a key and nothing stored (on); the key and the mirror's stored "off"; the key and
+  `KINETREN_TELEMETRY=0`; no key at all — and then a frame is reported and `exit()` runs on each of
+  the refused ones
+- **THEN** only the consented one spawns the sender thread and sends `app_started`; the three
+  refused ones hold no thread, no events, and the frame and the exit add nothing
+- **TEST** t4840 (`src/apps/kt-app/src/telemetry.rs`)
 
 #### Scenario: The first frame adds exactly one event after the start
 - **WHEN** the launch's start is reported and then the first frame with the screen and the GPU facts
