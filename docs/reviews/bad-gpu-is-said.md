@@ -79,6 +79,3 @@ Her wine numbers on `a057a529` (2880: 2878 passed, 2 failed) name HER tests: t49
 t4938 (substitutes `XDG_DATA_HOME` while on Windows `eframe::storage_dir` goes through the known-folder API — red on any Windows, in `windows-test` too). The
 return is ordered (`remove_old_eframe_folder_in(&Path)` over a given base, the explicit "adapters: none answered" line t4936 allows) — its commit I read by one
 line after her wine. The merge order stands: she merges first, the stand r13 on her final tip, then fx-graph merges orch and lifts the absorb above her block.
-
-__zcode_status=$?
-if [ "$__zcode_status" -eq 0 ]; then pwd -P > '/tmp/zcode-6673678d-9d47-47e8-abcc-47c38a4ece4e-cwd'; fi
