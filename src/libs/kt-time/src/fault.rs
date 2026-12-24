@@ -49,6 +49,7 @@ const FILE_APPEND_DATA: u32 = 0x0000_0004;
 const FILE_SHARE_READ: u32 = 0x0000_0001;
 const FILE_ATTRIBUTE_NORMAL: u32 = 0x0000_0080;
 const FILE_END: u32 = 2;
+const OPEN_ALWAYS: u32 = 4;
 /// Frames of the crashed thread at most.
 pub const MAX_FRAMES: usize = 64;
 
@@ -890,7 +891,9 @@ mod win {
     static DEADLINE: AtomicU64 = AtomicU64::new(0);
 
     /// The records' file, as wide chars with a NUL — set once by `set_raw_path` before any work; empty —
-    /// no file (the records go to stderr alone).
+    /// no file (the records go to stderr alone). The `Mutex`es here (`RAW_PATH`, `RAW_FILE`) are taken in
+    /// the handler for a COPY alone — a pointer or a 260-word array, never across a write and never with
+    /// an allocation — so the module's rule "no allocations, no locks of ours" holds where it matters.
     static RAW_PATH: Mutex<[u16; 260]> = Mutex::new([0; 260]);
     static RAW_PATH_SET: Once = Once::new();
 
@@ -1030,14 +1033,29 @@ mod win {
 
     unsafe extern "system" fn handler(ep: *mut ExceptionPointers) -> i32 {
         // SAFETY: the dispatcher hands the record and the context of the exception it is dispatching; a null
-        // pointer or a null record is refused before anything is read
-        unsafe { handler_body(ep, SEEN.fetch_add(0, Ordering::SeqCst), &mut sink_of()) }
+        // pointer or a null record is refused before anything is read. The body counts its own dispatch
+        // (`n == 0`): a number read here would stand still — every record but the first would repeat it.
+        unsafe { handler_body(ep, 0, &mut sink_of()) }
+    }
+
+    /// The test's door to the handler's own counting path (t4684): `n == 0` as the real handler passes,
+    /// the sink collected — the same numbers the dispatcher's dispatch would carry.
+    #[cfg(test)]
+    unsafe fn handler_for_test(ep: *const ExceptionPointers, sink: &mut Collect) -> i32 {
+        // SAFETY: the record and the context are of a live exception, as the dispatcher's own
+        unsafe { handler_body(ep, 0, sink) }
     }
 
     /// The handler's policy, driven by a test (t4683): the C++ exceptions' budget line, the records to the
     /// sink, the giving-up line past the budget. `n` is the number this dispatch carries when the caller
     /// drives it; the real handler lets the body count its own.
     unsafe fn handler_body(ep: *const ExceptionPointers, n: u32, sink: &mut impl Sink) -> i32 {
+        // SAFETY: the record and the context are of a live exception, as the dispatcher's own
+        unsafe { handler_body_impl(ep, n, sink) }
+    }
+
+    /// The policy itself (the test's target: `handler_for_test` passes `n == 0`, so the body counts).
+    unsafe fn handler_body_impl(ep: *const ExceptionPointers, n: u32, sink: &mut impl Sink) -> i32 {
         // SAFETY: the record and the context are of a live exception, as the dispatcher's own
         unsafe {
             let Some(rec) = (*ep).record.as_ref() else {
@@ -2167,6 +2185,20 @@ mod win {
     mod tests {
         use super::*;
 
+        /// A hand-built access violation's address: an export of this process's own module, as the
+        /// record's exception address (t4683, t4684).
+        fn hand_built_av() -> u64 {
+            // SAFETY: the module's own name and one of its exports
+            let probe = unsafe {
+                GetProcAddress(
+                    GetModuleHandleW(wide("kernel32.dll").as_ptr()),
+                    c"GetProcAddress".as_ptr().cast(),
+                )
+            };
+            assert!(!probe.is_null());
+            probe as u64
+        }
+
         /// The context of the thread that calls it: the walk of a record built by hand starts in this function.
         #[inline(never)]
         fn capture_here() -> Context {
@@ -2400,7 +2432,7 @@ mod win {
                 rec.code = CPP_EXCEPTION;
                 let ep = ExceptionPointers { record: &mut rec, context: &mut capture_here() };
                 // SAFETY: the record points at a C++ exception code and a context of this thread
-                unsafe { handler_for_test(&ep, &mut out) };
+                unsafe { handler_body(&ep, 0, &mut out) };
             }
             assert!(
                 out.0.is_empty(),
@@ -2410,16 +2442,54 @@ mod win {
             // the real crash after them takes the FIRST record of the budget:
             let mut rec: ExceptionRecord = unsafe { core::mem::zeroed() };
             rec.code = 0xC000_0005;
-            rec.address = hand.0;
+            rec.address = hand as *mut c_void;
             rec.parameters = 2;
             rec.information[0] = 1;
             rec.information[1] = 0x0000_dead_beef_0000;
             let mut ep = ExceptionPointers { record: &mut rec, context: &mut capture_here() };
             // SAFETY: the record points at an access violation and a context of this thread
-            unsafe { handler_for_test(&ep, &mut out) };
+            unsafe { handler_body(&ep, 0, &mut out) };
             let text = String::from_utf8_lossy(&out.0).to_string();
             assert!(text.contains("fault-record[1]"), "the budget untouched by C++: {text}");
             assert!(text.contains("access violation"), "{text}");
+        }
+
+        /// t4684 (native-report-windows, the reviewer's read of c6f3147d): through the handler's own
+        /// counting path — `n == 0` on every dispatch, as the real handler passes — `MAX_RECORDS + 2`
+        /// hardware exceptions are numbered `[1]`..`[8]`, and exactly one line says the rest are not
+        /// recorded. The first cut stood still: every record after the first repeated `fault-record[1]`,
+        /// the budget never ended, a storm of exceptions (the stand's driver thread catching its own
+        /// access violations and going on) wrote records without a limit, each with seconds of name
+        /// search.
+        #[test]
+        fn t4684_the_budget_ends_and_says_so_once() {
+            let hand = hand_built_av();
+            let mut rec: ExceptionRecord = unsafe { core::mem::zeroed() };
+            rec.code = 0xC000_0005;
+            rec.address = hand as *mut c_void;
+            rec.parameters = 2;
+            rec.information[0] = 1;
+            rec.information[1] = 0x0000_dead_beef_0000;
+            let mut out = Collect(Vec::new());
+            for _ in 0..MAX_RECORDS + 2 {
+                let mut ep = ExceptionPointers { record: &mut rec, context: &mut capture_here() };
+                // SAFETY: the record points at an access violation and a context of this thread
+                unsafe { handler_for_test(&ep, &mut out) };
+            }
+            let text = String::from_utf8_lossy(&out.0).to_string();
+            for n in 1..=MAX_RECORDS {
+                assert!(text.contains(&format!("fault-record[{n}]:")), "no record [{n}]: {text}");
+            }
+            assert!(
+                !text.contains(&format!("fault-record[{}]:", MAX_RECORDS + 1)),
+                "past the budget: {text}"
+            );
+            assert_eq!(
+                text.matches("more exceptions followed").count(),
+                1,
+                "the giving-up line once: {text}"
+            );
+            assert_eq!(text.matches("access violation").count(), MAX_RECORDS as usize, "{text}");
         }
 
         /// t4678: a test that kills its process by a read through a null pointer with the catcher on: its stderr
