@@ -1205,6 +1205,12 @@ impl Folder {
         lock(&self.paths).hashed
     }
 
+    /// How many hashes are registered as in flight (for the tests of the shared hash: after a
+    /// leader's error the registration must be gone — t4833).
+    pub fn in_flight_for_tests(&self) -> usize {
+        lock(&self.hashing).len()
+    }
+
     /// Hash `file`, sharing the hash with the lanes that join the same (path key, identity) while it
     /// runs: the first lane hashes, the joiners wait for its result — N lanes, one hash (found-defects
     /// 1362). Returns the content id and whether THIS lane did the hashing (only it counts the

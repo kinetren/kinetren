@@ -147,7 +147,7 @@ fn t4831_the_map_holds_a_line_per_written_content_on_a_machine_of_any_tick() {
 
 /// The file's modification time by hand, `secs` after the epoch: the 1970-side identity of t1460's
 /// writes, made by the test's own hand (found-defects 1361).
-fn set_mtime_epoch(file: &Path, secs: u64) {
+fn set_mtime_epoch(file: &std::path::Path, secs: u64) {
     std::fs::OpenOptions::new()
         .write(true)
         .open(file)
@@ -174,11 +174,15 @@ fn t4832_an_old_file_with_a_known_identity_is_reused_with_no_hash() {
     set_mtime_epoch(&f, 7);
     let mut db = MediaStore::open(&root).unwrap();
     let (id1, st1) = db.ensure_media(&f).unwrap();
-    assert_eq!(st1, MediaEntryStatus::Rebuilt, "the first opening hashes an unknown identity");
+    assert_eq!(
+        st1,
+        kt_media::index::MediaEntryStatus::Rebuilt,
+        "the first opening hashes an unknown identity"
+    );
     let before = db.folder().hashed_for_tests();
     let (id2, st2) = db.ensure_media(&f).unwrap();
     assert_eq!(id1, id2);
-    assert_eq!(st2, MediaEntryStatus::Reused);
+    assert_eq!(st2, kt_media::index::MediaEntryStatus::Reused);
     assert_eq!(
         db.folder().hashed_for_tests(),
         before,
@@ -189,9 +193,10 @@ fn t4832_an_old_file_with_a_known_identity_is_reused_with_no_hash() {
 /// t4833 (media-identity-fresh, the reviewer's W-2 on e100edee): the leader's error frees the joined
 /// lanes at once. A DIRECTORY stands at the media path: the identity is read (metadata answers), and
 /// the hash errs — the leader's error path. Two barrier lanes ensure it: the leader errs, the lane that
-/// joined must return within `test_deadline()` — NOT after the whole `HASH_JOIN_CAP` — and the third
-/// ensure afterwards must not join a ghost registration and hang for the cap either. Before the cure
-/// the joined lane polled the condvar for the whole 30 s and the registration stayed behind.
+/// joined returns at once (it leads itself and errs the same way), and the REGISTRATION the errored
+/// leader left behind is gone — the first cut of the cure kept it with an empty slot and never woke
+/// its waiters (the reviewer's W-2); the third ensure afterwards must not join such a ghost and hang
+/// for the cap either.
 #[test]
 fn t4833_the_leaders_error_frees_the_joined_lanes_at_once() {
     let dir = tempfile::tempdir().unwrap();
@@ -215,8 +220,15 @@ fn t4833_the_leaders_error_frees_the_joined_lanes_at_once() {
             .expect("a lane returns within the test's deadline, not the join cap");
         assert!(r.is_err(), "a directory is not media: {r:?}");
     }
-    // the registration is gone: the next ensure runs its own leader path and errs at once — it does
-    // not join a ghost and hang for HASH_JOIN_CAP
+    // the registration is gone — the direct answer of the folder's in-flight count
+    let db = MediaStore::open(&root).unwrap();
+    assert_eq!(
+        db.folder().in_flight_for_tests(),
+        0,
+        "the errored leader's registration stayed in the folder"
+    );
+    // and the next ensure runs its own leader path and errs at once — it does not join a ghost and
+    // hang for HASH_JOIN_CAP
     let mut db = MediaStore::open(&root).unwrap();
     let started = std::time::Instant::now();
     let r = db.ensure_media(&f);

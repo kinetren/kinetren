@@ -64,9 +64,12 @@ waited. What remains unsound and is said here: a rewrite that lands during a joi
 the same clock tick as the registered identity is still invisible — the window is ONE HASH'S DURATION
 under concurrency, not the margin; the filesystem offers no finer change marker (the same class of
 limits as the margin itself). The leader's ERROR frees the joined lanes at once: the registration is
-removed before the wake and each joiner hashes on its own — the bare `?` of the first cut kept the
-registration with an empty slot and kept the joiners polling to the whole cap (the reviewer's W-2 on
-`e100edee`; t4833). The panic of the hash itself is not guarded: there is nothing there to panic
+removed before the wake and each joiner hashes on its own. The first cut's bare `?` kept the
+registration with an empty slot — a LEAK: every erroring identity left an entry in the map forever —
+and its waiters were never woken (they led themselves, so the condvar loop of the first cut was dead
+code; the trap stood for any future leader path that filled the slot late — the reviewer's W-2 on
+`e100edee`). The observable is the folder's in-flight count (t4833 asserts it zero after the error).
+The panic of the hash itself is not guarded: there is nothing there to panic
 with, and a guard would duplicate the release path (said, per the reviewer's word). No threads of the
 store's own are spawned — the map is a plain
 `Mutex<HashMap<(String, FileIdentity), Arc<(Mutex<Option<ContentId>>, Condvar)>>>` on `Folder`
