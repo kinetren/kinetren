@@ -50,3 +50,11 @@
 - [ ] 6.3 The UI checklist of `src/apps/kt-app/CLAUDE.md`, items 1–43, read against the change and named in the report.
 - [ ] 6.4 The touched live scenarios re-run (the crash window's words are untouched; `live-coverage`'s untouched count — the new places get live steps or the count is moved in one line with the reason).
 - [ ] 6.5 The orchestrator's wine stand after the report: the refusal with `KT_GPU_ENUM_EMPTY=1` — the journal names the refusal, the exit code is 3, the crash window is not opened, the dialog is shown through its seam.
+
+## 7. The stand's death cured (2026-12-24, the DxgiDesc defect — rows 1400–1402)
+
+- [x] 7.1 `DxgiDesc` is the full DXGI_ADAPTER_DESC: `adapter_luid: [u32; 2]` LAST; the struct with its const asserts (size 304; vendor_id 256; dedicated_video_mem 272; adapter_luid 296) at the module level, compiled by EVERY target; the LUID read into the journal's `card:` line. Test: t4942 — red on the old lines (source-reading: the last field was `shared_system_mem`, the struct nested in the cfg(windows) fn), green after.
+- [x] 7.2 The refusal's exit flushes the queues first (`journal::flush`, `tele_journal::flush`, `kt_time::trace::flush` — the panic path's three, bounded the same 300 ms): lines queued before `exit` are not lost.
+- [x] 7.3 `tele_journal::install()` above the refusal block (the reviewer's W-2): the refusal's RUN record lands; the allowed start changes only its moment (the trace and the tele RUN line come before `start_run` now).
+- [x] 7.4 The FFI structures the change hands the system are listed in the report with their layout checks.
+- [ ] 7.5 The orchestrator's stand r16n on the cured build (no key): the dialog shows, the code is 3, no death — the verdict of row 1400.
