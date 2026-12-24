@@ -40,11 +40,31 @@ use std::thread;
 pub const VARIABLE: &str = "KT_FAULT_RECORD";
 /// Records a process writes at most.
 pub const MAX_RECORDS: u32 = 8;
+/// A C++ exception (`throw`): raised by the debug layer's probes by dozens and benign — counted, not
+/// recorded (native-report-windows).
+pub const CPP_EXCEPTION: u32 = 0xE06D_7363;
+/// `FILE_APPEND_DATA`, `FILE_SHARE_READ`, `FILE_ATTRIBUTE_NORMAL`, `FILE_END` — the records' file's
+/// `CreateFileW`/`SetFilePointerEx` arguments (native-report-windows).
+const FILE_APPEND_DATA: u32 = 0x0000_0004;
+const FILE_SHARE_READ: u32 = 0x0000_0001;
+const FILE_ATTRIBUTE_NORMAL: u32 = 0x0000_0080;
+const FILE_END: u32 = 2;
 /// Frames of the crashed thread at most.
 pub const MAX_FRAMES: usize = 64;
 
-/// Reads the variable once and installs the catcher when the job asked for it; one atomic load on every later
-/// call. Nothing on a system that is not Windows.
+/// Names the file the records are appended to (`<data>/kt-app-crash.raw`, `journal::NATIVE_RAW`): the
+/// editor's and the supervisor's starts call it before any work (native-report-windows). The handler
+/// opens it lazily — at the first record — with `CreateFileW`+`WriteFile`, no allocation. Without the
+/// call the records go to stderr alone, as the CI's test jobs read them.
+#[cfg(all(windows, target_pointer_width = "64"))]
+pub fn set_raw_path(path: &std::path::Path) {
+    win::set_raw_path(path);
+}
+
+/// Reads the variable once and installs the catcher; one atomic load on every later call. Nothing on a
+/// system that is not Windows. In the product the catcher stands ALWAYS (native-report-windows: a
+/// person's launch has no stderr anywhere, the record goes to the data folder) — the variable no longer
+/// gates it, and `KT_FAULT_RECORD=0` turns it OFF for a run that must not record.
 #[inline]
 pub fn ensure() {
     #[cfg(all(windows, target_pointer_width = "64"))]
@@ -635,6 +655,7 @@ mod win {
     use std::cell::UnsafeCell;
     use std::ptr::{self, null, null_mut};
     use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering};
+    use std::sync::{Mutex, Once};
 
     type Handle = *mut c_void;
 
@@ -859,11 +880,36 @@ mod win {
     /// One record at a time: 0 — none stands, 1 — one stands.
     static BUSY: AtomicU32 = AtomicU32::new(0);
     static SEEN: AtomicU32 = AtomicU32::new(0);
+    /// C++ exceptions caught and not recorded (the budget is for hardware exceptions).
+    static CPP_SEEN: AtomicU32 = AtomicU32::new(0);
     /// When the watchdog ends the process if the handler still stands (`GetTickCount64`); 0 — none stands.
     static DEADLINE: AtomicU64 = AtomicU64::new(0);
 
-    /// Reads the variable once per process; installs the catcher when the job asked for it. One atomic load on
-    /// every call after the first.
+    /// The records' file, as wide chars with a NUL — set once by `set_raw_path` before any work; empty —
+    /// no file (the records go to stderr alone).
+    static RAW_PATH: Mutex<[u16; 260]> = Mutex::new([0; 260]);
+    static RAW_PATH_SET: Once = Once::new();
+
+    /// Names the records' file (native-report-windows): the editor's and the supervisor's starts call it.
+    pub(super) fn set_raw_path(path: &std::path::Path) {
+        RAW_PATH_SET.call_once(|| {
+            let mut wide: [u16; 260] = [0; 260];
+            let text = path.to_string_lossy();
+            let mut i = 0;
+            for c in text.encode_utf16() {
+                if i + 1 >= wide.len() {
+                    break;
+                }
+                wide[i] = c;
+                i += 1;
+            }
+            *RAW_PATH.lock().unwrap_or_else(|p| p.into_inner()) = wide;
+        });
+    }
+
+    /// Reads the variable once per process and installs the catcher: in the product it stands ALWAYS
+    /// (native-report-windows — a person's launch has no stderr anywhere), and `KT_FAULT_RECORD=0` is
+    /// the only OFF (a run that must not record). One atomic load on every call after the first.
     pub(super) fn ensure() {
         if STATE.load(Ordering::Acquire) != NEW {
             return;
@@ -878,8 +924,8 @@ mod win {
             }
             return;
         }
-        let asked = std::env::var_os(super::VARIABLE).is_some_and(|v| !v.is_empty() && v != "0");
-        let on = asked && install();
+        let off = std::env::var_os(super::VARIABLE).is_some_and(|v| v == "0");
+        let on = !off && install();
         STATE.store(if on { ON } else { OFF }, Ordering::Release);
     }
 
@@ -981,6 +1027,14 @@ mod win {
     unsafe extern "system" fn handler(ep: *mut ExceptionPointers) -> i32 {
         // SAFETY: the dispatcher hands the record and the context of the exception it is dispatching; a null
         // pointer or a null record is refused before anything is read
+        unsafe { handler_body(ep, SEEN.fetch_add(0, Ordering::SeqCst), &mut sink_of()) }
+    }
+
+    /// The handler's policy, driven by a test (t4683): the C++ exceptions' budget line, the records to the
+    /// sink, the giving-up line past the budget. `n` is the number this dispatch carries when the caller
+    /// drives it; the real handler lets the body count its own.
+    unsafe fn handler_body(ep: *const ExceptionPointers, n: u32, sink: &mut impl Sink) -> i32 {
+        // SAFETY: the record and the context are of a live exception, as the dispatcher's own
         unsafe {
             let Some(rec) = (*ep).record.as_ref() else {
                 return CONTINUE_SEARCH;
@@ -993,11 +1047,23 @@ mod win {
                 return CONTINUE_SEARCH;
             }
             DEADLINE.store(GetTickCount64().saturating_add(WATCHDOG_MS), Ordering::SeqCst);
-            let n = SEEN.fetch_add(1, Ordering::SeqCst) + 1;
+            // the budget is for hardware exceptions (native-report-windows): the debug layer's C++
+            // probes (0xE06D7363) raised eight of them in 0.46 s on the owner's stand and left the real
+            // crash without a record — they are counted in one line and spend nothing
+            if rec.code == CPP_EXCEPTION {
+                let seen = CPP_SEEN.fetch_add(1, Ordering::SeqCst) + 1;
+                if seen == 1 {
+                    sink.line(b"fault-record: C++ exceptions are caught and are not recorded\n");
+                }
+                DEADLINE.store(0, Ordering::SeqCst);
+                BUSY.store(0, Ordering::SeqCst);
+                return CONTINUE_SEARCH;
+            }
+            let n = if n == 0 { SEEN.fetch_add(1, Ordering::SeqCst) + 1 } else { n };
             if n <= MAX_RECORDS {
-                record(ep, n, &mut Stderr);
+                record(ep, n, sink);
             } else if n == MAX_RECORDS + 1 {
-                write_stderr(b"fault-record: more exceptions followed; they are not recorded\n");
+                sink.line(b"fault-record: more exceptions followed; they are not recorded\n");
             }
             DEADLINE.store(0, Ordering::SeqCst);
             BUSY.store(0, Ordering::SeqCst);
@@ -1045,6 +1111,71 @@ mod win {
     impl Sink for Stderr {
         fn line(&mut self, bytes: &[u8]) {
             write_stderr(bytes);
+        }
+    }
+
+    /// The records' file, appended (`<data>/kt-app-crash.raw`, named by `set_raw_path`): opened lazily at
+    /// the first record and held to the process's end — no lock of the program's, the writes through
+    /// `WriteFile`. The CI's test jobs name no file: their records go to stderr as before.
+    struct RawFile(Handle);
+
+    static RAW_FILE: Mutex<usize> = Mutex::new(0); // 0 — not opened; INVALID_HANDLE_VALUE stays as is
+    static RAW_OPENED: Once = Once::new();
+
+    impl Sink for RawFile {
+        fn line(&mut self, bytes: &[u8]) {
+            write_file(self.0, bytes);
+            write_stderr(bytes);
+        }
+    }
+
+    /// The sink of this process's records: the file where `set_raw_path` named one, stderr where not.
+    fn sink_of() -> impl Sink {
+        RAW_OPENED.call_once(|| {
+            let wide = RAW_PATH.lock().unwrap_or_else(|p| p.into_inner()).clone();
+            if wide[0] != 0 {
+                // SAFETY: the wide path is NUL-ended; the file is created or appended, no sharing but
+                // the supervisor's read, written without a mapping
+                let file = unsafe {
+                    CreateFileW(
+                        wide.as_ptr(),
+                        FILE_APPEND_DATA,
+                        0x1, // FILE_SHARE_READ: the supervisor reads while the process lives
+                        null_mut(),
+                        OPEN_ALWAYS,
+                        0x80, // FILE_ATTRIBUTE_NORMAL
+                        null_mut(),
+                    )
+                };
+                *RAW_FILE.lock().unwrap_or_else(|p| p.into_inner()) = file as usize;
+            }
+        });
+        let handle = *RAW_FILE.lock().unwrap_or_else(|p| p.into_inner()) as Handle;
+        RawFile(handle)
+    }
+
+    /// Append the bytes to the records' file.
+    fn write_file(file: Handle, bytes: &[u8]) {
+        if file.is_null() || file == INVALID_HANDLE_VALUE {
+            return;
+        }
+        // to the end, whatever the supervisor's read left the pointer at
+        let mut at: i64 = 0;
+        // SAFETY: moves the file's pointer to the end before the write
+        unsafe {
+            SetFilePointerEx(file, 0, &mut at, FILE_END);
+        }
+        let mut at = 0usize;
+        while at < bytes.len() {
+            let mut written = 0u32;
+            let rest = (bytes.len() - at).min(u32::MAX as usize) as u32;
+            // SAFETY: writes to the opened file
+            let ok =
+                unsafe { WriteFile(file, bytes[at..].as_ptr(), rest, &mut written, null_mut()) };
+            if ok == 0 || written == 0 {
+                return;
+            }
+            at += written as usize;
         }
     }
 
@@ -2249,6 +2380,42 @@ mod win {
                 .unwrap()
                 .join()
                 .expect_err("the thread dies by the null read; its stderr carries the record");
+        }
+
+        /// t4683 (native-report-windows): the record budget is spent by hardware exceptions only. A C++
+        /// exception (`0xE06D7363`) is counted in one line and spends nothing — the debug layer's probes
+        /// raised eight of them in 0.46 s on the owner's stand and left the real crash without a record —
+        /// so an access violation AFTER them is still recorded with the number the budget gives it.
+        #[test]
+        fn t4683_cpp_exceptions_spend_no_budget_the_hardware_ones_do() {
+            let hand = hand_built_av();
+            // eight C++ exceptions — the stand's exact number — then the real crash:
+            let mut out = Collect(Vec::new());
+            for n in 1..=8 {
+                let mut rec: ExceptionRecord = unsafe { core::mem::zeroed() };
+                rec.code = CPP_EXCEPTION;
+                let ep = ExceptionPointers { record: &mut rec, context: &mut capture_here() };
+                // SAFETY: the record points at a C++ exception code and a context of this thread
+                unsafe { handler_for_test(&ep, &mut out) };
+            }
+            assert!(
+                out.0.is_empty(),
+                "a C++ exception writes no record: {:?}",
+                String::from_utf8_lossy(&out.0)
+            );
+            // the real crash after them takes the FIRST record of the budget:
+            let mut rec: ExceptionRecord = unsafe { core::mem::zeroed() };
+            rec.code = 0xC000_0005;
+            rec.address = hand.0;
+            rec.parameters = 2;
+            rec.information[0] = 1;
+            rec.information[1] = 0x0000_dead_beef_0000;
+            let mut ep = ExceptionPointers { record: &mut rec, context: &mut capture_here() };
+            // SAFETY: the record points at an access violation and a context of this thread
+            unsafe { handler_for_test(&ep, &mut out) };
+            let text = String::from_utf8_lossy(&out.0).to_string();
+            assert!(text.contains("fault-record[1]"), "the budget untouched by C++: {text}");
+            assert!(text.contains("access violation"), "{text}");
         }
 
         /// t4678: a test that kills its process by a read through a null pointer with the catcher on: its stderr
