@@ -309,8 +309,11 @@ pub const COUNTER_KEYS: &[&str] = &[
 /// `event_json` drops (and in debug asserts on) any other key (t837).
 pub const SCHEMA: &[(&str, &[&str])] = &[
     ("app_started", &["$set", "$set_once", "instance_seq", "instances_running"]),
-    // app_refused (bad-gpu-is-said, part 5) is ADDED by telemetry-start-at-launch together with its
-    // send function: the dictionary change is that change's
+    // the machine refuses the program (bad-gpu-is-said, part 5): the row STANDS in this branch so
+    // the merge with telemetry-start-at-launch does not diverge (her send function
+    // `send_refused(reason, adapter, driver)` fires the event; this branch calls it at the refusal
+    // once orch carries her change)
+    ("app_refused", &["gpu_reason", "gpu_adapter", "gpu_driver"]),
     ("app_heartbeat", &["uptime_s", "#counters"]),
     ("app_closed", &["duration_s", "#counters"]),
     (
@@ -2044,6 +2047,13 @@ mod tests {
             c.snapshot(10_000).props()
         };
         match event {
+            "app_refused" => {
+                let mut p = Props::new();
+                p.insert("gpu_reason".into(), "no DirectX 12 or Vulkan".into());
+                p.insert("gpu_adapter".into(), "Intel HD Graphics 4000".into());
+                p.insert("gpu_driver".into(), "10.18.10.4252".into());
+                p
+            }
             "app_started" => {
                 let common = Common { session_id: new_uuid_v7(), os_version: None, lang: "ru" };
                 start_props(&Build::THIS, &common, &probe_env(&sample_env()), (2, 1))
@@ -2387,9 +2397,9 @@ mod tests {
         assert!(total <= MAX_DOORS, "{total} doors, the spec allows {MAX_DOORS}");
     }
 
-    /// t838: the install id survives restarts and heals.
-    #[test]
-
+    /// The GPU's verdict the start refused with (bad-gpu-is-said part 5, the point 10's
+    /// dictionary): the refusal is its OWN event `app_refused`, and its payload carries the
+    /// reason, the card and the driver's version — nothing of the person's paths or machine.
     #[test]
     fn t4937_the_refusal_is_its_own_event() {
         let props = real_props("app_refused");
@@ -2399,11 +2409,14 @@ mod tests {
         let row = v["properties"].as_object().unwrap();
         assert_eq!(row.get("gpu_reason").and_then(|x| x.as_str()), Some("no DirectX 12 or Vulkan"), "{row:?}");
         assert_eq!(row.get("gpu_adapter").and_then(|x| x.as_str()), Some("Intel HD Graphics 4000"), "{row:?}");
+        assert_eq!(row.get("gpu_driver").and_then(|x| x.as_str()), Some("10.18.10.4252"), "{row:?}");
         assert!(row.get("$set").is_none() && row.get("gpu").is_none(), "{row:?}");
-        println!("t4937: the refusal's event names the reason and the card, and nothing else");
+        println!("t4937: the refusal's event names the reason, the card and the driver, and nothing else");
     }
 
-    #[test]    fn t838_install_id_persists_and_heals() {
+    /// t838: the install id survives restarts and heals.
+    #[test]
+    fn t838_install_id_persists_and_heals() {
         let dir = std::env::temp_dir().join(format!("kt-telemetry-id-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let a = install_id_in(&dir);
