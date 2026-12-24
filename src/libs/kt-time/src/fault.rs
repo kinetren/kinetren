@@ -43,11 +43,10 @@ pub const MAX_RECORDS: u32 = 8;
 /// A C++ exception (`throw`): raised by the debug layer's probes by dozens and benign — counted, not
 /// recorded (native-report-windows).
 pub const CPP_EXCEPTION: u32 = 0xE06D_7363;
-/// `FILE_APPEND_DATA`, `FILE_SHARE_READ`, `FILE_ATTRIBUTE_NORMAL`, `FILE_END` — the records' file's
-/// `CreateFileW`/`SetFilePointerEx` arguments (native-report-windows).
+/// `FILE_APPEND_DATA` (the `CreateFileW` disposition), `FILE_END` (the `SetFilePointerEx` origin) —
+/// the records' file's named arguments; the share (`FILE_SHARE_READ`) and the attributes
+/// (`FILE_ATTRIBUTE_NORMAL`) are written in place, so a reader sees the call whole (native-report-windows).
 const FILE_APPEND_DATA: u32 = 0x0000_0004;
-const FILE_SHARE_READ: u32 = 0x0000_0001;
-const FILE_ATTRIBUTE_NORMAL: u32 = 0x0000_0080;
 const FILE_END: u32 = 2;
 const OPEN_ALWAYS: u32 = 4;
 /// Frames of the crashed thread at most.
@@ -1038,24 +1037,18 @@ mod win {
         unsafe { handler_body(ep, 0, &mut sink_of()) }
     }
 
-    /// The test's door to the handler's own counting path (t4684): `n == 0` as the real handler passes,
-    /// the sink collected — the same numbers the dispatcher's dispatch would carry.
+    /// The test's door to the handler's own counting path (t4683, t4684): `n == 0` as the real handler
+    /// passes, the sink collected — the same numbers the dispatcher's dispatch would carry.
     #[cfg(test)]
     unsafe fn handler_for_test(ep: *const ExceptionPointers, sink: &mut Collect) -> i32 {
         // SAFETY: the record and the context are of a live exception, as the dispatcher's own
         unsafe { handler_body(ep, 0, sink) }
     }
 
-    /// The handler's policy, driven by a test (t4683): the C++ exceptions' budget line, the records to the
-    /// sink, the giving-up line past the budget. `n` is the number this dispatch carries when the caller
-    /// drives it; the real handler lets the body count its own.
+    /// The handler's policy (the real dispatch and the tests): the C++ exceptions' budget line, the
+    /// records to the sink, the giving-up line past the budget. `n == 0` — the body counts its own
+    /// dispatch; a number given stands (a test that drives a named dispatch).
     unsafe fn handler_body(ep: *const ExceptionPointers, n: u32, sink: &mut impl Sink) -> i32 {
-        // SAFETY: the record and the context are of a live exception, as the dispatcher's own
-        unsafe { handler_body_impl(ep, n, sink) }
-    }
-
-    /// The policy itself (the test's target: `handler_for_test` passes `n == 0`, so the body counts).
-    unsafe fn handler_body_impl(ep: *const ExceptionPointers, n: u32, sink: &mut impl Sink) -> i32 {
         // SAFETY: the record and the context are of a live exception, as the dispatcher's own
         unsafe {
             let Some(rec) = (*ep).record.as_ref() else {
@@ -1116,6 +1109,12 @@ mod win {
         fn line(&mut self, bytes: &[u8]);
     }
 
+    impl Sink for Box<dyn Sink> {
+        fn line(&mut self, bytes: &[u8]) {
+            (**self).line(bytes)
+        }
+    }
+
     /// The test's: everything the record wrote.
     #[cfg(test)]
     pub(super) struct Collect(pub Vec<u8>);
@@ -1152,7 +1151,7 @@ mod win {
     }
 
     /// The sink of this process's records: the file where `set_raw_path` named one, stderr where not.
-    fn sink_of() -> impl Sink {
+    fn sink_of() -> Box<dyn Sink> {
         RAW_OPENED.call_once(|| {
             let wide = RAW_PATH.lock().unwrap_or_else(|p| p.into_inner()).clone();
             if wide[0] != 0 {
@@ -1173,7 +1172,11 @@ mod win {
             }
         });
         let handle = *RAW_FILE.lock().unwrap_or_else(|p| p.into_inner()) as Handle;
-        RawFile(handle)
+        if handle.is_null() || handle == INVALID_HANDLE_VALUE {
+            // no file was named (the CI's test jobs): the records keep going to stderr
+            return Box::new(Stderr);
+        }
+        Box::new(RawFile(handle))
     }
 
     /// Append the bytes to the records' file.
@@ -2239,10 +2242,12 @@ mod win {
             unsafe { record(&ep, 1, &mut got) };
             let text = String::from_utf8(got.0).expect("the record is UTF-8");
             eprintln!("t4677: the record of an exception record built by hand:\n{text}");
-            // the gate: the catcher stands exactly when the variable is set (t4676's twin under wine, with and without)
+            // the gate (native-report-windows): the catcher stands ALWAYS — the variable no longer gates
+            // it, `KT_FAULT_RECORD=0` is the only OFF (a run that must not record)
             ensure();
-            let asked = std::env::var_os(VARIABLE).is_some_and(|v| !v.is_empty() && v != "0");
-            assert_eq!(installed(), asked, "KT_FAULT_RECORD is {asked:?}");
+            assert!(installed(), "the catcher stands in this process");
+            let off = std::env::var_os(VARIABLE).is_some_and(|v| v == "0");
+            assert!(!off, "KT_FAULT_RECORD=0 would keep it off; unset it for this test");
             check(&text, kernel32 as u64, probe as u64, capture_here as *const () as usize as u64);
         }
 
@@ -2264,7 +2269,7 @@ mod win {
         /// The start of the function `probe` is in, as the module's own table says — the same question the
         /// record asked it (found-defects 1360: an export of kernel32 on the runner's Server 2025 is a stub
         /// outside the table; wine's is code with unwind data). `None` — no entry.
-        fn function_entry(probe: u64, module: Handle) -> Option<u64> {
+        fn function_entry(probe: u64, _module: Handle) -> Option<u64> {
             let mut base = 0u64;
             // SAFETY: the table's answer about an address of a live module; the history deep pointer is not given
             let entry = unsafe { RtlLookupFunctionEntry(probe, &mut base, null_mut()) };
@@ -2427,18 +2432,19 @@ mod win {
             let hand = hand_built_av();
             // eight C++ exceptions — the stand's exact number — then the real crash:
             let mut out = Collect(Vec::new());
-            for n in 1..=8 {
+            for _ in 1..=8 {
                 let mut rec: ExceptionRecord = unsafe { core::mem::zeroed() };
                 rec.code = CPP_EXCEPTION;
                 let ep = ExceptionPointers { record: &mut rec, context: &mut capture_here() };
                 // SAFETY: the record points at a C++ exception code and a context of this thread
                 unsafe { handler_for_test(&ep, &mut out) };
             }
-            assert!(
-                out.0.is_empty(),
-                "a C++ exception writes no record: {:?}",
-                String::from_utf8_lossy(&out.0)
-            );
+            // the sink holds exactly ONE line — the counter the policy promises — and no record:
+            let text = String::from_utf8_lossy(&out.0).to_string();
+            let lines: Vec<&str> = text.lines().collect();
+            assert_eq!(lines.len(), 1, "one line for the C++ exceptions: {text}");
+            assert!(lines[0].contains("C++ exceptions are caught and are not recorded"), "{text}");
+            assert!(!text.contains("fault-record["), "{text}");
             // the real crash after them takes the FIRST record of the budget:
             let mut rec: ExceptionRecord = unsafe { core::mem::zeroed() };
             rec.code = 0xC000_0005;
@@ -2446,7 +2452,7 @@ mod win {
             rec.parameters = 2;
             rec.information[0] = 1;
             rec.information[1] = 0x0000_dead_beef_0000;
-            let mut ep = ExceptionPointers { record: &mut rec, context: &mut capture_here() };
+            let ep = ExceptionPointers { record: &mut rec, context: &mut capture_here() };
             // SAFETY: the record points at an access violation and a context of this thread
             unsafe { handler_for_test(&ep, &mut out) };
             let text = String::from_utf8_lossy(&out.0).to_string();
@@ -2472,7 +2478,7 @@ mod win {
             rec.information[1] = 0x0000_dead_beef_0000;
             let mut out = Collect(Vec::new());
             for _ in 0..MAX_RECORDS + 2 {
-                let mut ep = ExceptionPointers { record: &mut rec, context: &mut capture_here() };
+                let ep = ExceptionPointers { record: &mut rec, context: &mut capture_here() };
                 // SAFETY: the record points at an access violation and a context of this thread
                 unsafe { handler_for_test(&ep, &mut out) };
             }
