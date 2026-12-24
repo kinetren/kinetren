@@ -65,3 +65,33 @@ untouched otherwise; the export's local map is gone. The locks do not nest (lay_
 deadlock by reading. **t4841** — bare `WandFollow::default()` (no pass thread): the export lays, 41 frames, the stopgap answers frames 40–50 lost at the cut's
 position, the SECOND `lay_for` re-asks nothing and the mask state says `given_up && laid` with `lost_at` = the cut — red on `a8b3fb0b` with the exact message, green
 0.086 s. Her numbers: kt-engine whole 739/3sk, dist_guard 37/37, validate 80/80.
+
+## Re-check — task 4.1 `29b4d02d` (the row's state words; НЕ сливаю, четыре пункта) — 2026-12-24, 23:02
+
+**Verdict: НЕ merge-ok — W-1 подтверждён чтением, остальное проверено и добавлено.**
+
+- **W-1 подтверждён.** The engine sets `given_up` and `lost_at` = the cut TOGETHER (`wand_follow.rs:350-356`); the "Lost at" block (`masks.rs:341-347`) reads
+  `st.and_then(|s| s.lost_at)` with NO `given_up` guard, and the new "Stopped at" block is guarded by `given_up && lost_at` — a cut span shows **"Lost at T" AND
+  "Stopped at T", both in the error style, both clickable to T**. The width measures ONE of each template (PCT 100, Lost timecode, Stopped timecode) — two lines in
+  the narrow panel wrap (rule 3). My vote: **(б) now** — the "Lost at" line guarded by `!given_up` (after 4.3 `lost_at` implies `given_up`, and "Stopped at"
+  supersedes it; keep the block alive for a future genuine `lost_at` WITHOUT the cut); **(а)** — the engine splitting `lost_at` (a genuine loss of tracking) from
+  `stopped_at` (the cut) — is the right feature IF a row-level mid-span loss is ever wanted, its test first. Neither touches the 4.3 shared set's locks (MaskState's
+  fields are plain; the deadlock question was re-locking the set inside `lay_found` — both options add none).
+- **W-2 confirmed.** The memo key is `(font size, family, pixels-per-point)` — no language; the measured words are the catalogue's (translated lengths differ), and
+  the mid-session switch (`prefs_window.rs:117` → `set_lang_ctx`) keeps the OLD language's width: narrow → the line wraps under Stopped/Lost, wide → not wrapped
+  under the percentage (rule 3) until restart. The cure: the language in the key, or the memo cleared in `set_lang_ctx`; a test switching the language inside
+  itself. The fps omission is fine: `format_timecode(Tick(0), fps)` is "00:00:00.000 F00" at any fps.
+- **W-3 — my word: the line should sense.** The old hover was the whole row's width; the new is the greyed checkbox's rect, and the standing line "Stands still" in
+  the reserved place is NOT sensed — a person hovers the STATE WORDS, not the small grey box. The masks.rs comment says "the hover keeps the long sentence" — the
+  design's 4.1 words name the hover without fixing its area; this is a real shrink a person feels. My lean: the reserved-place line senses the hover too (the state
+  is what the person points at); the design's owner decides. Not a blocker; with the next touch.
+- **W-4 confirmed.** The static sits between `/// The label of a mask row …` and `pub fn row_label` (`masks.rs:17-23`) — row_label's doc glues to the static.
+  Move the static above its own doc (or below `row_label`).
+- **Check (1) — intended, as built.** The track branch's greyed switch carries the SAME probe name (`masks.row.{i}.follow`, `masks.rs:256-257`) as the live
+  switch — a live scenario clicking a track wand's switch now finds the greyed box, and the click is inert (add_enabled false). That is the design's word (a
+  track's wand has no switch to flip; the greyed switch is SHOWN), and the shared probe name lets a live scenario ASSERT the greyed state. Fine.
+- **Check (2) — no reverse lock order in the tree.** `STATE_LINE_WIDTH`'s Mutex is taken at exactly ONE site (the memo block); nothing in the tree takes egui's
+  lock and then ours — the reverse order does not occur. The harness deadlock of row 1268's cell was the measure under egui's `data_mut` directly (before the
+  memo); the memo makes the measure once per (size, family, scale) — the FIRST measure still runs inside the frame, and the cell is honest about where the
+  deadlock stood.
+- Her numbers (kt-app whole 973 passed on her tree from `fceef282`, dist_guard 37/37, validate 80/80) — taken as hers.
