@@ -308,7 +308,7 @@ pub const COUNTER_KEYS: &[&str] = &[
 /// Each event and its own keys besides `COMMON_KEYS`. Nothing else can leave the machine:
 /// `event_json` drops (and in debug asserts on) any other key (t837).
 pub const SCHEMA: &[(&str, &[&str])] = &[
-    ("app_started", &["$set", "$set_once", "instance_seq", "instances_running", "gpu_refused"]),
+    ("app_started", &["$set", "$set_once", "instance_seq", "instances_running", "gpu", "gpu_reason", "gpu_adapter"]),
     (
         "app_first_frame",
         &[
@@ -2260,7 +2260,7 @@ mod tests {
             keys.sort();
             let mut want = schema_row(event).unwrap();
             want.sort();
-            // the row is the ALLOWED keys: an event may omit an optional one (gpu_refused is
+            // the row is the ALLOWED keys: an event may omit an optional one (the gpu keys
             // filled by the bad-GPU refusal, screen_* ride app_first_frame) — "no others" is
             // the requirement's own word
             assert!(

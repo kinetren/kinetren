@@ -359,7 +359,8 @@ unreadable value is omitted, never guessed. The host name, user name, MAC or dis
 be read for telemetry.
 
 The launch's `app_started` SHALL carry the probe's machine facts that are known without a window
-(`$os_version`, `cpu_cores`, `ram_gb`, `ffmpeg_major`, `ffmpeg_source`) and the key `gpu_refused` —
+(`$os_version`, `cpu_cores`, `ram_gb`, `ffmpeg_major`, `ffmpeg_source`) and the keys `gpu` (`ok`/`refused`), `gpu_reason` (the refusal's words) and `gpu_adapter` (the
+card's name) —
 a place for the bad-GPU refusal's reason (the change `bad-gpu-is-said` fills it; absent until
 known). The first frame's `app_first_frame` SHALL carry the screen and GPU facts that are known only
 then (`screen_scale`, `screen_w`, `screen_h`, `gpu_vendor`, `gpu_name`, `gpu_type`, `gpu_backend`,
