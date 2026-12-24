@@ -1039,7 +1039,9 @@ mod win {
 
     /// Zeroes the policy's counters for a test: libtest runs one binary's tests in ONE process, and the
     /// numbers must not depend on the order (t4683, t4684, t4685). nextest runs a process per test and
-    /// starts at zero anyway. (The word of d1b640d4's message, the diff of which never carried it.)
+    /// starts at zero anyway; a local `cargo test` runs libtest's tests IN PARALLEL in one process —
+    /// there the three can race on the counters, so run them serially (`-- --test-threads=1`) or one by
+    /// one. (The word of d1b640d4's message, the diff of which never carried it.)
     #[cfg(test)]
     fn reset_for_tests() {
         SEEN.store(0, Ordering::SeqCst);
@@ -1177,9 +1179,9 @@ mod win {
         }
     }
 
-    /// The file's handle, `0` — not opened yet (opened at the first line: one `CreateFileW` in the
-    /// process, no `Mutex` — the handler takes no lock of ours, native-report-windows). Read without a
-    /// lock: written once, before the handler could ever run (`set_raw_path` goes before `ensure`).
+    /// The file's handle, `0` — not opened yet. Written once — at the first line a dispatch writes
+    /// (`sink_of`'s `compare_exchange` elects the one opener, the loser's handle is closed); read
+    /// without a lock: an `AtomicUsize` (the handler takes no lock of ours, native-report-windows).
     static RAW_FILE: AtomicUsize = AtomicUsize::new(0);
 
     /// The records' file, as wide chars with a NUL — written once by `set_raw_path` before any work
