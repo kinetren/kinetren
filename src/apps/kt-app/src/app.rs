@@ -13697,12 +13697,15 @@ pub fn run() -> eframe::Result {
                 crate::tele_journal::Kind::Run,
                 &format!("gpu: refused: {why}; adapter: {card}"),
             );
+            // the refusal is told to PostHog (bad-gpu-is-said, part 5): the same road the
+            // supervisor's app_crashed takes — the send is fire-and-forget (gone is gone)
+            crate::telemetry::send_refused(why, &card, driver.as_deref().unwrap_or("unknown"));
             let kind = match dxgi {
                 // the view is decided by what DXGI named (the review's point 3): a card named —
                 // the words say THIS card lacks DirectX 12 or Vulkan
                 Some(_) => crate::gpu_say::Kind::NoDirectX12 {
-                    card,
-                    driver: driver.or_else(|| answers.first().map(|a| a.driver.clone())),
+                    card: card.clone(),
+                    driver: driver.clone(),
                 },
                 None => match answers.first() {
                     Some(a) => crate::gpu_say::Kind::NoDirectX12 {
