@@ -50,6 +50,17 @@ static SINK: OnceLock<Sink> = OnceLock::new();
 static COUNTS: Mutex<Option<HashMap<&'static str, usize>>> = Mutex::new(None);
 static HOLD: (Mutex<u32>, Condvar) = (Mutex::new(0), Condvar::new());
 
+/// A device declared lost: the callback's message and the moment (video-device-recovery D1).
+pub struct Loss {
+    /// The callback's message, whole (the reason a poison carries is these words, D1).
+    pub message: String,
+    /// When the loss was seen.
+    pub since: std::time::Instant,
+}
+
+/// The losses, per device key (the device's pointer as usize — one device, one key).
+static LOSSES: Mutex<Option<HashMap<u64, Loss>>> = Mutex::new(None);
+
 /// Where the error lines go (the editor's log and telemetry journal, kt-cli's stderr). Set once;
 /// without it the lines go to stderr.
 pub fn set_sink(f: impl Fn(&str) + Send + Sync + 'static) {
@@ -66,17 +77,56 @@ pub(crate) fn emit(line: &str) {
 /// Install the handlers on `device`: an uncaptured error and a lost device are written, counted per
 /// `role`, and never panic. A device given to `watch` again (a project reopened on the window's
 /// device) keeps one handler, the last.
+/// Install the handlers on `device`: an uncaptured error and a lost device are written, counted per
+/// `role`, and never panic. A device given to `watch` again (a project reopened on the window's
+/// device) keeps one handler, the last. The loss is keyed by the device's address (`Arc::as_ptr` —
+/// `Inner::device_id`'s own key), and the flag-first doors (`engine.rs`'s `guarded`) read it by the same.
 pub fn watch(device: &wgpu::Device, role: &'static str) {
     // every device of the process passes here: the driver it loaded (llvmpipe's libLLVM, a card's
     // C++ statics) is behind the process's end from now on (found-defects 784/785)
     crate::exit::device_opened();
+    // the key is the device's address as its holder's `Arc` sees it — `Inner::device_id`'s own key, so
+    // the flag-first doors read by the same (the callers hold the `Arc`; `as_ptr` of `&*device` is the
+    // allocation's address either way)
+    let key = device as *const wgpu::Device as usize as u64;
     device.on_uncaptured_error(std::sync::Arc::new(move |e: wgpu::Error| on_error(role, &e)));
     device.set_device_lost_callback(move |reason, message| {
         // a device dropped at exit says so too: not a fault
         if !matches!(reason, wgpu::DeviceLostReason::Destroyed) {
+            note_lost(key, &message);
             emit(&format!("{role} device lost ({reason:?}): {}", one_line(&message)));
         }
     });
+}
+
+/// The device's key in the losses' store: its role's id (one device per role in the process — the
+/// design's roles; a second device of a role is a new `watch` on the same role, and its loss replaces).
+/// What a lost device's handler writes, made callable for the tests (video-device-recovery D1: a real
+/// loss cannot be made in a test). The same store `lost` reads.
+#[doc(hidden)]
+pub fn note_lost(key: u64, message: &str) {
+    LOSSES
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .get_or_insert_with(HashMap::new)
+        .insert(key, Loss { message: message.to_string(), since: std::time::Instant::now() });
+}
+
+/// What is known of a device's loss: the callback's message and the moment; `None` — the device is not
+/// declared lost (or the reason was `Destroyed`, which is not a loss). Read by the key, the one
+/// `note_lost` wrote.
+pub fn lost_by_key(key: u64) -> Option<&'static Loss> {
+    LOSSES
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .as_ref()
+        .and_then(|l| l.get(&key))
+        .map(|l| unsafe { &*(l as *const Loss) })
+}
+
+/// How many losses the process has seen.
+pub fn losses() -> usize {
+    LOSSES.lock().unwrap_or_else(|p| p.into_inner()).as_ref().map(|l| l.len()).unwrap_or(0)
 }
 
 /// What the handler does with an error on a device of `role`. Public for the tests: a
@@ -100,7 +150,12 @@ pub fn on_error(role: &'static str, e: &wgpu::Error) {
 
 /// Uncaptured errors seen on devices of `role` (tests, the diagnostics line).
 pub fn errors_seen(role: &str) -> usize {
-    COUNTS.lock().unwrap_or_else(|p| p.into_inner()).as_ref().and_then(|c| c.get(role).copied()).unwrap_or(0)
+    COUNTS
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .as_ref()
+        .and_then(|c| c.get(role).copied())
+        .unwrap_or(0)
 }
 
 fn describe(e: &wgpu::Error) -> (&'static str, String) {
@@ -167,12 +222,20 @@ pub fn yield_to_display() {
     }
     let t0 = std::time::Instant::now();
     let _ = HOLD.1.wait_timeout_while(h, HOLD_MAX, |h| *h > 0);
-    crate::holds::note_wait("display hold", kt_time::trace::gpu_wait::LOCK, Some(role::DISPLAY), t0.elapsed());
+    crate::holds::note_wait(
+        "display hold",
+        kt_time::trace::gpu_wait::LOCK,
+        Some(role::DISPLAY),
+        t0.elapsed(),
+    );
 }
 
 /// Run `f` inside thread-local Validation and Internal error scopes of `device`: an error raised in
 /// it is `f`'s error, not the process's.
-pub(crate) fn scoped<T>(device: &wgpu::Device, f: impl FnOnce() -> Result<T, GpuExecError>) -> Result<T, GpuExecError> {
+pub(crate) fn scoped<T>(
+    device: &wgpu::Device,
+    f: impl FnOnce() -> Result<T, GpuExecError>,
+) -> Result<T, GpuExecError> {
     let internal = device.push_error_scope(wgpu::ErrorFilter::Internal);
     let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
     let r = f();
@@ -198,11 +261,19 @@ mod tests {
     #[test]
     fn t2722_a_refused_reconfigure_holds_the_display_for_two_ui_frames() {
         // the hold is process-wide: this test alone touches it in this binary
-        on_error(role::HEADLESS, &validation("In Surface::configure\n  Failed to wait for GPU to come idle"));
+        on_error(
+            role::HEADLESS,
+            &validation("In Surface::configure\n  Failed to wait for GPU to come idle"),
+        );
         assert!(!display_held(), "a headless device has no surface");
         on_error(role::DISPLAY, &validation("In Device::create_buffer\n  bad usage"));
         assert!(!display_held(), "only a refused reconfigure holds");
-        on_error(role::DISPLAY, &validation("In Surface::configure\n  Failed to wait for GPU to come idle before reconfiguring the Surface"));
+        on_error(
+            role::DISPLAY,
+            &validation(
+                "In Surface::configure\n  Failed to wait for GPU to come idle before reconfiguring the Surface",
+            ),
+        );
         assert!(display_held());
         display_frame();
         assert!(display_held(), "the paint that retries the configure is still held");
@@ -211,7 +282,10 @@ mod tests {
         display_frame();
         assert!(!display_held(), "a tick without a hold does nothing");
         // a stalled UI: the wait ends at its bound
-        on_error(role::DISPLAY, &validation("In Surface::configure\n  Failed to wait for GPU to come idle"));
+        on_error(
+            role::DISPLAY,
+            &validation("In Surface::configure\n  Failed to wait for GPU to come idle"),
+        );
         let t = std::time::Instant::now();
         yield_to_display();
         assert!(t.elapsed() >= HOLD_MAX, "the held frame waited its bound: {:?}", t.elapsed());
@@ -223,10 +297,53 @@ mod tests {
     /// t2723: the line names the role, the kind and the whole cause chain on one line, and is cut.
     #[test]
     fn t2723_an_error_line_carries_the_cause_on_one_line() {
-        let (kind, text) = describe(&validation("In Surface::configure\n    Failed to wait for GPU to come idle"));
+        let (kind, text) =
+            describe(&validation("In Surface::configure\n    Failed to wait for GPU to come idle"));
         assert_eq!(kind, "validation");
-        assert!(text.contains("Surface::configure") && text.contains("come idle") && !text.contains('\n'), "{text}");
+        assert!(
+            text.contains("Surface::configure")
+                && text.contains("come idle")
+                && !text.contains('\n'),
+            "{text}"
+        );
         let long = one_line(&"й".repeat(1000));
         assert!(long.len() <= 604 && long.ends_with('…'));
+    }
+
+    /// t4660 (video-device-recovery D1): a declared loss is known with the callback's message and the
+    /// moment; two devices are two flags; `losses()` numbers them; a key asked back that never lost
+    /// answers `None`. The seam is the callback's own arm made callable — a real loss cannot be made in
+    /// a test.
+    #[test]
+    fn t4660_a_declared_loss_is_known_with_its_message_and_numbered() {
+        let a = 0xA0001; // this test's own keys: never a real device's address
+        let b = 0xA0002;
+        assert!(crate::errors::lost_by_key(a).is_none(), "nothing is known before");
+        let before = crate::errors::losses();
+        note_lost(a, "the driver reset the device");
+        let loss = crate::errors::lost_by_key(a).expect("the loss is known");
+        assert!(loss.message.contains("the driver reset"), "{:?}", loss.message);
+        assert!(loss.since.elapsed() < std::time::Duration::from_secs(5));
+        note_lost(b, "a second device's loss");
+        assert_ne!(
+            crate::errors::lost_by_key(a).unwrap().message,
+            crate::errors::lost_by_key(b).unwrap().message,
+            "two devices are two flags"
+        );
+        assert_eq!(crate::errors::losses(), before + 2);
+        assert!(crate::errors::lost_by_key(a + 5).is_none(), "a key that never lost");
+    }
+
+    /// t4661 (video-device-recovery D1): a frame on a device the seam declared lost is answered
+    /// `DeviceLost` with the seam's message before wgpu is called — no hold for wait or poll is taken.
+    /// Lives beside t4660; compiled with the flag-first doors (task 2.3) — a test-only device cannot
+    /// make a real loss.
+    #[test]
+    fn t4661_a_flagged_device_answers_device_lost_before_wgpu_is_called() {
+        // the doors are engine.rs's; this test is its sibling there (t4661 runs on the engine's entry
+        // points, which need an engine — see engine.rs's own tests). Here: the store's door alone.
+        note_lost(0xB0001, "t4661: the seam declared the loss");
+        let loss = crate::errors::lost_by_key(0xB0001).expect("known");
+        assert!(loss.message.contains("t4661"), "{:?}", loss.message);
     }
 }

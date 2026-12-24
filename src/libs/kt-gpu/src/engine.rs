@@ -8,8 +8,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use kt_engine::{
-    Cam3d, FramePlan, GpuBackendInfo, GpuExecError, GpuStages, HeldOut, LayerSrc, PlanLayer, PresentOptions,
-    TransMix, VideoGpuExec, video_plan::{Ahead, SoloFade},
+    Cam3d, FramePlan, GpuBackendInfo, GpuExecError, GpuStages, HeldOut, LayerSrc, PlanLayer,
+    PresentOptions, TransMix, VideoGpuExec,
+    video_plan::{Ahead, SoloFade},
 };
 use kt_model::FxInstance;
 use kt_time::Tick;
@@ -19,7 +20,8 @@ use crate::compiled::Slot;
 use crate::context::{GpuContext, GpuInitError};
 use crate::pass_time::{FrameMeta, PassLabel, Role, Timer};
 use crate::pool::{
-    FORMAT, PresentMemo, ReadbackCache, WORD_FORMAT, Tex, TexturePool, UploadCache, create_display_tex, create_tex,
+    FORMAT, PresentMemo, ReadbackCache, Tex, TexturePool, UploadCache, WORD_FORMAT,
+    create_display_tex, create_tex,
 };
 
 const SLOT: u64 = 256; // dynamic offset alignment (the maximum per the spec)
@@ -71,8 +73,26 @@ fn yuv_target(l: &kt_engine::yuv::YuvLayout, w: u32, h: u32) -> (usize, u32, u32
 fn yuv_uniform(l: &kt_engine::yuv::YuvLayout, w: u32, h: u32) -> UniformData {
     let k = l.coeffs();
     UniformData {
-        u: [w, h, l.pix.code(), YUV_TW, k.y[0] as u32, k.y[1] as u32, k.y[2] as u32, k.off_y as u32],
-        f: [k.cb[0] as f32, k.cb[1] as f32, k.cb[2] as f32, k.off_c as f32, k.cr[0] as f32, k.cr[1] as f32, k.cr[2] as f32, k.max as f32],
+        u: [
+            w,
+            h,
+            l.pix.code(),
+            YUV_TW,
+            k.y[0] as u32,
+            k.y[1] as u32,
+            k.y[2] as u32,
+            k.off_y as u32,
+        ],
+        f: [
+            k.cb[0] as f32,
+            k.cb[1] as f32,
+            k.cb[2] as f32,
+            k.off_c as f32,
+            k.cr[0] as f32,
+            k.cr[1] as f32,
+            k.cr[2] as f32,
+            k.max as f32,
+        ],
         ..Default::default()
     }
 }
@@ -142,7 +162,10 @@ enum Out<'a> {
 }
 
 /// An imported surface of ours that `layout` can be drawn into.
-pub(crate) fn surface_of(layout: &kt_engine::yuv::YuvLayout, surface: &kt_engine::surface::Imported) -> Result<Arc<crate::surface::Surface>, GpuExecError> {
+pub(crate) fn surface_of(
+    layout: &kt_engine::yuv::YuvLayout,
+    surface: &kt_engine::surface::Imported,
+) -> Result<Arc<crate::surface::Surface>, GpuExecError> {
     if layout.pix != kt_engine::yuv::YuvPix::Nv12 {
         return Err(GpuExecError::Unsupported("a surface that is not NV12"));
     }
@@ -238,7 +261,8 @@ fn encode_geom(prog: &kt_fx::geom::GeomProgram) -> GeomUniform {
                 3
             }
             GeomPrim::Warp { warp, p } => {
-                u.p[cur] = [plugin_warp_mode(warp.id) as f32, p[0] as f32, p[1] as f32, p[2] as f32];
+                u.p[cur] =
+                    [plugin_warp_mode(warp.id) as f32, p[0] as f32, p[1] as f32, p[2] as f32];
                 u.p[cur + 1] = [p[3] as f32, p[4] as f32, p[5] as f32, p[6] as f32];
                 cur += 2;
                 4
@@ -386,7 +410,9 @@ enum FxOp {
     /// Snapshot of the state BEFORE a layer’s contribution (R.38 item 12): the dry side
     /// of the future mix. A marker only; it spawns no passes. `alpha` is the chain's alpha fold
     /// at this point (`None`: silent, the source's) — the dry side's alpha flag.
-    Snapshot { alpha: Option<bool> },
+    Snapshot {
+        alpha: Option<bool>,
+    },
     /// Mix the current result with the snapshot with weight `k` (0..4096).
     /// The sizes could have diverged (Pan/CamMotion resample), in which case the dry side is fitted
     /// by the `fit_into` bilinear. `alpha` is the fold here — the wet side's flag. Each
@@ -415,14 +441,23 @@ enum FxOp {
         has_alpha: bool,
     },
     /// Keep the current frame in a register (fx-graph-dag D3): a marker, like `Snapshot`.
-    Hold { reg: usize },
+    Hold {
+        reg: usize,
+    },
     /// Put a stream stage's extra output `out` in a register (fx-graph-outputs D14): the picture the layer brought
     /// beside its own (`ChainSpec::extras`), transparent black where it brought none.
-    HoldExtra { reg: usize, out: u8 },
+    HoldExtra {
+        reg: usize,
+        out: u8,
+    },
     /// Make a register's frame current.
-    Load { reg: usize },
+    Load {
+        reg: usize,
+    },
     /// Make read `k`'s finished frame current (fx-graph-dag D2): a time kind in an arm.
-    Input { k: usize },
+    Input {
+        k: usize,
+    },
     /// A Merge: the current frame is the Background, `fg` the Foreground's register. Two composite
     /// passes over a transparent accumulator — the Background at full level, the Foreground with
     /// the blend mode at `k` — then `Unpremul`: the layer composite's own kernels (the Merge law).
@@ -473,20 +508,39 @@ impl FxOp {
     fn passes(&self) -> u32 {
         match self {
             FxOp::TapRun { stages, pieces } if pieces.is_empty() => stages.len() as u32,
-            FxOp::TapRun { pieces, .. } => {
-                pieces.iter().map(|p| if p.fused.is_some() { 1 } else { (p.b - p.a) as u32 + p.shadow.is_some() as u32 }).sum()
-            }
+            FxOp::TapRun { pieces, .. } => pieces
+                .iter()
+                .map(|p| {
+                    if p.fused.is_some() {
+                        1
+                    } else {
+                        (p.b - p.a) as u32 + p.shadow.is_some() as u32
+                    }
+                })
+                .sum(),
             // every node is a pass but `Save` (the arena prediction stays exact)
             FxOp::PluginBarrier { nodes, .. } => {
-                nodes.iter().filter(|n| !matches!(n, kt_plugin_api::barrier::Node::Save(_))).count() as u32
+                nodes.iter().filter(|n| !matches!(n, kt_plugin_api::barrier::Node::Save(_))).count()
+                    as u32
             }
             // a snapshot spawns no passes; when the sizes have diverged, mixing is completed
             // by resampling the dry side
-            FxOp::Snapshot { .. } | FxOp::MaskSnapshot | FxOp::Hold { .. } | FxOp::HoldExtra { .. } | FxOp::Load { .. } | FxOp::Input { .. } => 0,
+            FxOp::Snapshot { .. }
+            | FxOp::MaskSnapshot
+            | FxOp::Hold { .. }
+            | FxOp::HoldExtra { .. }
+            | FxOp::Load { .. }
+            | FxOp::Input { .. } => 0,
             FxOp::Mix { .. } | FxOp::MaskMix { .. } => 2,
             // a Merge: the Foreground's fit, two composite passes, `Unpremul`; a matte adds its fit, its
             // coverage pass and the mix (an upper bound: the fits run only when the sizes differ)
-            FxOp::Merge { matte, .. } => if matte.is_some() { 7 } else { 4 },
+            FxOp::Merge { matte, .. } => {
+                if matte.is_some() {
+                    7
+                } else {
+                    4
+                }
+            }
             FxOp::GeomTile { .. } => 2,
             _ => 1,
         }
@@ -579,7 +633,19 @@ fn chain_ops(
     let graph = kt_fx::plan::lower_with(fx, fx_in, read_slots);
     let input_wh: Vec<(u32, u32)> = read_out.iter().map(|r| (r.0, r.1)).collect();
     let plan = kt_fx::plan::plan_graph_in(
-        fx, graph.as_ref(), &input_wh, src_w, src_h, src_scale, out_w, out_h, u, cam3d, t.0, &stops, lead,
+        fx,
+        graph.as_ref(),
+        &input_wh,
+        src_w,
+        src_h,
+        src_scale,
+        out_w,
+        out_h,
+        u,
+        cam3d,
+        t.0,
+        &stops,
+        lead,
     );
     // a register's frame: (size, the alpha fold there)
     // the plan's count: an output made beside its window holds the window's input in one more (fx-graph-outputs D12)
@@ -593,11 +659,21 @@ fn chain_ops(
     // the points at `at`: `close` the masks that complete slot `at - 1` (its mix, the alpha
     // points), `open` the dry snapshot of slot `at`. A graph's steps at `at` stand between the two:
     // a Hold keeps the masked output, a Load changes the frame the snapshot takes (fx-graph-dag)
-    let mask_points = |at: usize, close: bool, open: bool, ops: &mut Vec<FxOp>, w: u32, h: u32, cur_alpha: bool, snap_alpha: &mut bool| -> bool {
+    let mask_points = |at: usize,
+                       close: bool,
+                       open: bool,
+                       ops: &mut Vec<FxOp>,
+                       w: u32,
+                       h: u32,
+                       cur_alpha: bool,
+                       snap_alpha: &mut bool|
+     -> bool {
         use kt_fx::mask::MaskOpKind;
         let mut produced = false;
         if !close {
-            if open && masks.iter().any(|o| matches!(o.kind, MaskOpKind::Mix { from } if from == at)) {
+            if open
+                && masks.iter().any(|o| matches!(o.kind, MaskOpKind::Mix { from } if from == at))
+            {
                 ops.push(FxOp::MaskSnapshot);
                 *snap_alpha = cur_alpha;
             }
@@ -605,13 +681,25 @@ fn chain_ops(
         }
         for op in masks.iter().filter(|o| o.at == at && matches!(o.kind, MaskOpKind::Mix { .. })) {
             let sp = kt_fx::mask::mask_space(op, fx, in_logical, (out_w, out_h), (w, h), lead);
-            let (cov, key) = coverage_frame(&kt_fx::mask::rasterize_cached_with(&op.masks, &sp, w, h, op.pixels.as_ref().or(wand)));
+            let (cov, key) = coverage_frame(&kt_fx::mask::rasterize_cached_with(
+                &op.masks,
+                &sp,
+                w,
+                h,
+                op.pixels.as_ref().or(wand),
+            ));
             ops.push(FxOp::MaskMix { cov, key, dry_alpha: *snap_alpha, wet_alpha: cur_alpha });
             produced |= *snap_alpha;
         }
         for op in masks.iter().filter(|o| o.at == at && o.kind == MaskOpKind::Alpha) {
             let sp = kt_fx::mask::mask_space(op, fx, in_logical, (out_w, out_h), (w, h), lead);
-            let (cov, key) = coverage_frame(&kt_fx::mask::rasterize_cached_with(&op.masks, &sp, w, h, op.pixels.as_ref().or(wand)));
+            let (cov, key) = coverage_frame(&kt_fx::mask::rasterize_cached_with(
+                &op.masks,
+                &sp,
+                w,
+                h,
+                op.pixels.as_ref().or(wand),
+            ));
             ops.push(FxOp::MaskAlpha { cov, key, has_alpha: cur_alpha || produced });
             produced = true;
         }
@@ -640,7 +728,9 @@ fn chain_ops(
                         *wanted.entry(i).or_default() |= 1 << (*out - 1);
                     }
                 }
-                kt_fx::plan::PlanOp::Hold { .. } | kt_fx::plan::PlanOp::Load { .. } | kt_fx::plan::PlanOp::Snapshot => {}
+                kt_fx::plan::PlanOp::Hold { .. }
+                | kt_fx::plan::PlanOp::Load { .. }
+                | kt_fx::plan::PlanOp::Snapshot => {}
                 _ => slot = None,
             }
         }
@@ -650,30 +740,43 @@ fn chain_ops(
     // each slot's further picture inputs (D11)
     let pins = plan.ins.clone();
     for (op_at, op) in plan.ops.into_iter().enumerate() {
-        if !matches!(op, kt_fx::plan::PlanOp::Hold { .. } | kt_fx::plan::PlanOp::Load { .. } | kt_fx::plan::PlanOp::Snapshot) {
+        if !matches!(
+            op,
+            kt_fx::plan::PlanOp::Hold { .. }
+                | kt_fx::plan::PlanOp::Load { .. }
+                | kt_fx::plan::PlanOp::Snapshot
+        ) {
             last_barrier = None;
         }
         // where this op starts in the chain; the mask points standing there come first
         let span = match &op {
-            kt_fx::plan::PlanOp::Run { i, j, .. } | kt_fx::plan::PlanOp::PointRun { i, j, .. } => Some((*i, *j)),
+            kt_fx::plan::PlanOp::Run { i, j, .. } | kt_fx::plan::PlanOp::PointRun { i, j, .. } => {
+                Some((*i, *j))
+            }
             kt_fx::plan::PlanOp::Barrier { idx, .. }
             | kt_fx::plan::PlanOp::Mix { idx }
             | kt_fx::plan::PlanOp::Merge { idx, .. } => Some((*idx, *idx + 1)),
             kt_fx::plan::PlanOp::Input { at, .. } => Some((*at, *at + 1)),
-            kt_fx::plan::PlanOp::Snapshot | kt_fx::plan::PlanOp::Hold { .. } | kt_fx::plan::PlanOp::Load { .. } => None,
+            kt_fx::plan::PlanOp::Snapshot
+            | kt_fx::plan::PlanOp::Hold { .. }
+            | kt_fx::plan::PlanOp::Load { .. } => None,
         };
         let start = span.map(|(i, _)| i);
         // a graph step stands at the position of the next slot op: the masks completing the slot
         // before it close first, the next slot's snapshot opens after it
         let graph_at = match &op {
-            kt_fx::plan::PlanOp::Hold { at, .. } | kt_fx::plan::PlanOp::Load { at, .. } => Some(*at),
+            kt_fx::plan::PlanOp::Hold { at, .. } | kt_fx::plan::PlanOp::Load { at, .. } => {
+                Some(*at)
+            }
             _ => None,
         };
         if let Some(st) = start.or(graph_at) {
             while pos <= st {
                 let cur = if has_alpha_known { has_alpha } else { src_has_alpha };
                 let open = start.is_some() || pos < st;
-                if !masks.is_empty() && mask_points(pos, !half_open, open, &mut ops, w, h, cur, &mut snap_alpha) {
+                if !masks.is_empty()
+                    && mask_points(pos, !half_open, open, &mut ops, w, h, cur, &mut snap_alpha)
+                {
                     // the alpha rule (R.53): a mask PRODUCES transparency
                     has_alpha_known = true;
                     has_alpha = true;
@@ -725,7 +828,8 @@ fn chain_ops(
                     kt_model::MergeMode::Blend(b) => *b,
                     _ => kt_model::BlendMode::Normal,
                 };
-                let blend_id = kt_model::BlendMode::ALL.iter().position(|m| *m == blend).unwrap_or(0) as u32;
+                let blend_id =
+                    kt_model::BlendMode::ALL.iter().position(|m| *m == blend).unwrap_or(0) as u32;
                 let k = (mix.clamp(0.0, 1.0) * 4096.0).round() as u32;
                 let fold = |known: bool, a: bool| if known { a } else { src_has_alpha };
                 let bg_alpha = fold(has_alpha_known, has_alpha);
@@ -789,7 +893,8 @@ fn chain_ops(
                         h = moh;
                     }
                     f @ FxInstance::Plugin(_) => {
-                        if let Some(kt_plugin_api::Lone::Mirror { h, v }) = kt_fx::geom::plugin_lone(f)
+                        if let Some(kt_plugin_api::Lone::Mirror { h, v }) =
+                            kt_fx::geom::plugin_lone(f)
                             && (h || v)
                         {
                             ops.push(FxOp::Mirror { h, v });
@@ -820,8 +925,15 @@ fn chain_ops(
                     .map(|f| {
                         let t = kt_fx::geom::PluginTap::of(f).expect("a fusable stage is a tap");
                         let g = t.gpu();
-                        let idx = plugin_taps().iter().position(|(id, _)| *id == t.id).unwrap_or_else(|| panic!("{} is not in the assembled taps", t.id));
-                        crate::runs::Stage { idx, f: [0.0, g[0], g[1], g[2], g[3], g[4], g[5], g[6]], positioned: t.positioned }
+                        let idx = plugin_taps()
+                            .iter()
+                            .position(|(id, _)| *id == t.id)
+                            .unwrap_or_else(|| panic!("{} is not in the assembled taps", t.id));
+                        crate::runs::Stage {
+                            idx,
+                            f: [0.0, g[0], g[1], g[2], g[3], g[4], g[5], g[6]],
+                            positioned: t.positioned,
+                        }
                     })
                     .collect();
                 ops.push(FxOp::TapRun { stages, pieces: Vec::new() });
@@ -830,7 +942,8 @@ fn chain_ops(
                 // a barrier for outputs only (fx-graph-outputs D12) runs while a wire reads an output; else its tap
                 f @ FxInstance::Plugin(slot)
                     if kt_fx::video::plugin_barrier(f).is_some()
-                        && (!slot.manifest().decl.barrier_for_outputs || wanted.get(&op_at).copied().unwrap_or(0) != 0) =>
+                        && (!slot.manifest().decl.barrier_for_outputs
+                            || wanted.get(&op_at).copied().unwrap_or(0) != 0) =>
                 {
                     // a barrier plugin (plugin-api-barriers): its graph against the frame here; an empty
                     // graph is a passthrough (drop_shadow on an opaque frame)
@@ -844,12 +957,21 @@ fn chain_ops(
                         src_has_alpha,
                         burst_index: t.0,
                         outputs: wanted.get(&op_at).copied().unwrap_or(0),
-                        inputs: ins.iter().enumerate().filter(|(_, r)| r.is_some()).fold(0u8, |m, (k, _)| m | 1 << k),
+                        inputs: ins
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, r)| r.is_some())
+                            .fold(0u8, |m, (k, _)| m | 1 << k),
                     };
                     let mut nodes = Vec::new();
                     b.gpu_values(values, &g, &mut nodes);
                     debug_assert_eq!(
-                        kt_plugin_api::barrier::check_graph(&nodes, b.shaders().len(), &g, kt_fx::plan::MAX_INTER_DIM),
+                        kt_plugin_api::barrier::check_graph(
+                            &nodes,
+                            b.shaders().len(),
+                            &g,
+                            kt_fx::plan::MAX_INTER_DIM
+                        ),
                         Ok(()),
                         "{}: a barrier graph the registry would refuse",
                         slot.manifest().id
@@ -864,9 +986,18 @@ fn chain_ops(
                     }
                     if !nodes.is_empty() {
                         let id = &slot.manifest().id;
-                        let owner = plugin_barriers().iter().position(|(p, ..)| *p == &**id).expect("assembled at engine creation");
+                        let owner = plugin_barriers()
+                            .iter()
+                            .position(|(p, ..)| *p == &**id)
+                            .expect("assembled at engine creation");
                         last_barrier = Some(ops.len());
-                        ops.push(FxOp::PluginBarrier { base: barrier_pipe_base(id), owner, nodes, keep: Vec::new(), ins });
+                        ops.push(FxOp::PluginBarrier {
+                            base: barrier_pipe_base(id),
+                            owner,
+                            nodes,
+                            keep: Vec::new(),
+                            ins,
+                        });
                     }
                     // the alpha rule (R.53, item 417): declared by the step, not matched by kind
                     match slot.manifest().decl.alpha {
@@ -884,7 +1015,10 @@ fn chain_ops(
                 f @ FxInstance::Plugin(_) if kt_fx::geom::PluginTap::of(f).is_some() => {
                     let t = kt_fx::geom::PluginTap::of(f).expect("checked");
                     let g = t.gpu();
-                    let idx = plugin_taps().iter().position(|(id, _)| *id == t.id).unwrap_or_else(|| panic!("{} is not in the assembled taps", t.id));
+                    let idx = plugin_taps()
+                        .iter()
+                        .position(|(id, _)| *id == t.id)
+                        .unwrap_or_else(|| panic!("{} is not in the assembled taps", t.id));
                     ops.push(FxOp::PluginTap {
                         idx,
                         f: [0.0, g[0], g[1], g[2], g[3], g[4], g[5], g[6]],
@@ -1172,7 +1306,8 @@ pub fn present_waits(expect_ns: u64) -> impl Iterator<Item = std::time::Duration
     let expect = if expect_ns == 0 { 2 * ms } else { std::time::Duration::from_nanos(expect_ns) };
     let cap = expect.max(4 * ms);
     let first = expect.max(ms);
-    std::iter::once(first).chain(std::iter::successors(Some((expect / 4).max(ms)), move |w| Some((*w * 2).min(cap))))
+    std::iter::once(first)
+        .chain(std::iter::successors(Some((expect / 4).max(ms)), move |w| Some((*w * 2).min(cap))))
 }
 
 /// See [`PRESENT_CHECKS`].
@@ -1276,7 +1411,11 @@ pub fn plugin_taps() -> Vec<(&'static str, &'static str)> {
         .filter_map(|p| {
             let m = p.manifest();
             match (m.media, m.decl.video_class, m.decl.gpu) {
-                (kt_plugin_api::Media::VideoFx, Some(kt_plugin_api::VideoClass::PointWise), kt_plugin_api::Gpu::Wgsl(w)) => {
+                (
+                    kt_plugin_api::Media::VideoFx,
+                    Some(kt_plugin_api::VideoClass::PointWise),
+                    kt_plugin_api::Gpu::Wgsl(w),
+                ) => {
                     let id: &'static str = &m.id;
                     Some((id, w))
                 }
@@ -1315,7 +1454,11 @@ fn plugin_pipe_names() -> (Vec<String>, Vec<String>) {
     let barriers = plugin_barriers();
     let Some(reg) = kt_plugin_api::installed() else { return (names, Vec::new()) };
     for (id, shaders, _) in &barriers {
-        let own = reg.plugins().find(|p| &*p.manifest().id == *id).and_then(|p| p.barrier()).map_or(&[][..], |b| b.pass_names());
+        let own = reg
+            .plugins()
+            .find(|p| &*p.manifest().id == *id)
+            .and_then(|p| p.barrier())
+            .map_or(&[][..], |b| b.pass_names());
         for i in 0..shaders.len() {
             names.push(crate::pass_time::barrier_pass_name(id, own, i));
         }
@@ -1356,14 +1499,16 @@ pub fn plugin_warps() -> Vec<(&'static str, &'static str)> {
 /// The warp dispatch number of a geometry plugin (the `mode` in the primitive's first slot): its
 /// index in `plugin_warps`. A function of the registry only, never hashed into a key.
 fn plugin_warp_mode(id: &str) -> u32 {
-    plugin_warps().iter().position(|(p, _)| *p == id).expect("a warp of an unassembled plugin") as u32
+    plugin_warps().iter().position(|(p, _)| *p == id).expect("a warp of an unassembled plugin")
+        as u32
 }
 
 /// The tap dispatch number of a point-wise plugin in the fused pass: after the built-in kinds
 /// 0..5 (4 was Posterize). It is a function of the registry only, and NEVER hashed into a key —
 /// the keys carry the plugin id (the chain's Debug form).
 fn plugin_tap_kind(id: &str) -> u32 {
-    let i = plugin_taps().iter().position(|(p, _)| *p == id).expect("a tap of an unassembled plugin");
+    let i =
+        plugin_taps().iter().position(|(p, _)| *p == id).expect("a tap of an unassembled plugin");
     let kind = 6 + i as u32;
     assert!(kind < 16, "the tap kind field is 4 bits: at most 10 point-wise plugins");
     kind
@@ -1378,7 +1523,10 @@ pub fn assembled_shaders() -> (String, Vec<String>) {
     let mut fns = String::new();
     let mut own = Vec::new();
     for (i, (id, wgsl)) in taps.iter().enumerate() {
-        arms.push_str(&format!("        }} else if (tap_kind == {}u) {{ v = tap_{id}(v, a, b, rec[t]);\n", 6 + i));
+        arms.push_str(&format!(
+            "        }} else if (tap_kind == {}u) {{ v = tap_{id}(v, a, b, rec[t]);\n",
+            6 + i
+        ));
         fns.push_str(wgsl);
         fns.push('\n');
         own.push(format!(
@@ -1401,7 +1549,11 @@ pub fn assembled_shaders() -> (String, Vec<String>) {
     let warp_marker = "                // @PLUGIN_WARP_ARMS";
     let base = include_str!("shaders/geom_fused.wgsl");
     assert!(base.contains(marker), "geom_fused.wgsl lost its plugin arm marker");
-    assert_eq!(base.matches(warp_marker).count(), 2, "geom_fused.wgsl lost a warp arm marker (both loops)");
+    assert_eq!(
+        base.matches(warp_marker).count(),
+        2,
+        "geom_fused.wgsl lost a warp arm marker (both loops)"
+    );
     let fused = base
         .replacen(marker, &format!("{arms}{marker}"), 1)
         .replace(warp_marker, &format!("{warp_arms}{warp_marker}"))
@@ -1430,11 +1582,15 @@ pub(crate) fn geom_specialized(h: [u32; 4]) -> Option<String> {
     let mut warp_fns = String::new();
     let mut warp_arms = String::new();
     for (i, (id, wgsl)) in plugin_warps().iter().enumerate() {
-        warp_arms.push_str(&format!("if (mode == {i}u) {{ let q = warp_{id}(vec2<f32>(x, y), a, b); x = q.x; y = q.y; }}\n"));
+        warp_arms.push_str(&format!(
+            "if (mode == {i}u) {{ let q = warp_{id}(vec2<f32>(x, y), a, b); x = q.x; y = q.y; }}\n"
+        ));
         warp_fns.push_str(wgsl);
         warp_fns.push('\n');
     }
-    let mut map = String::from("fn geo_map(px: f32, py: f32) -> vec3<f32> {\n    var x = px;\n    var y = py;\n    var dead = 0.0;\n");
+    let mut map = String::from(
+        "fn geo_map(px: f32, py: f32) -> vec3<f32> {\n    var x = px;\n    var y = py;\n    var dead = 0.0;\n",
+    );
     let mut slot = 0;
     for i in 0..n {
         let kind = (if i < 8 { kinds_lo } else { kinds_hi } >> ((i % 8) * 4)) & 0xf;
@@ -1474,7 +1630,9 @@ pub(crate) fn geom_specialized(h: [u32; 4]) -> Option<String> {
     if mode == 0 {
         for j in 0..ny {
             for i in 0..nx {
-                fs += &format!("    acc = acc + geo_tap(geo_map(o.x - 0.5 + {i}.5 / {nx}.0, o.y - 0.5 + {j}.5 / {ny}.0));\n");
+                fs += &format!(
+                    "    acc = acc + geo_tap(geo_map(o.x - 0.5 + {i}.5 / {nx}.0, o.y - 0.5 + {j}.5 / {ny}.0));\n"
+                );
             }
         }
         fs += &format!("    acc = acc / {}.0;\n", nx * ny);
@@ -1602,12 +1760,20 @@ impl GpuFxEngine {
             && !compile_only
             && std::env::var("KT_GPU_ALLOW_WARP").as_deref() != Ok("1")
         {
-            return Err(GpuInitError::Unsupported(format!("{} (software D3D12): no picture", ai.name)));
+            return Err(GpuInitError::Unsupported(format!(
+                "{} (software D3D12): no picture",
+                ai.name
+            )));
         }
         Ok(())
     }
 
-    fn build(ctx: GpuContext, compile_only: bool, keep: bool, export: bool) -> Result<Option<Arc<GpuFxEngine>>, GpuInitError> {
+    fn build(
+        ctx: GpuContext,
+        compile_only: bool,
+        keep: bool,
+        export: bool,
+    ) -> Result<Option<Arc<GpuFxEngine>>, GpuInitError> {
         let device = ctx.device;
         let queue = ctx.queue;
         let ai = &ctx.adapter_info;
@@ -1628,7 +1794,10 @@ impl GpuFxEngine {
         // (the driver's disk cache carrying the code over) was measured there; on GL each device needs
         // an EGL instance of its own (segv-crashes), and the shadow's would buy nothing measured
         // `KT_GPU_SHADOW=0`: none, a measurement switch for the container's stands (found-defects 1187)
-        let shadow = info.software && !export && ai.backend == wgpu::Backend::Vulkan && std::env::var("KT_GPU_SHADOW").as_deref() != Ok("0");
+        let shadow = info.software
+            && !export
+            && ai.backend == wgpu::Backend::Vulkan
+            && std::env::var("KT_GPU_SHADOW").as_deref() != Ok("0");
         let role = if keep {
             crate::errors::role::DISPLAY
         } else if export {
@@ -1636,13 +1805,24 @@ impl GpuFxEngine {
         } else {
             crate::errors::role::HEADLESS
         };
-        let c = crate::compiled::for_device(&device, &queue, ai, keep && !compile_only, shadow, role)?;
+        let c =
+            crate::compiled::for_device(&device, &queue, ai, keep && !compile_only, shadow, role)?;
         if compile_only {
             return Ok(None);
         }
         let arb = crate::arbiter::ring_for(crate::arbiter::RingKey::of(ai, &device));
         let memo_guard = ai.device_type != wgpu::DeviceType::Cpu;
-        Ok(Some(Self::assemble(device, queue, info, c, arb, memo_guard, keep, export, Some(crate::seeds::device_key(ai)))))
+        Ok(Some(Self::assemble(
+            device,
+            queue,
+            info,
+            c,
+            arb,
+            memo_guard,
+            keep,
+            export,
+            Some(crate::seeds::device_key(ai)),
+        )))
     }
 
     /// An engine on this one's device and queue with its compiled pipelines, and its own frame
@@ -1655,9 +1835,26 @@ impl GpuFxEngine {
         let _gate = self.compiled.gl_gate();
         let (device, queue, arb, memo_guard, seed, surface) = {
             let g = self.locked();
-            (g.device.clone(), g.queue.clone(), g.arb.clone(), g.memo_guard, g.timer.seed_key(), g.surface)
+            (
+                g.device.clone(),
+                g.queue.clone(),
+                g.arb.clone(),
+                g.memo_guard,
+                g.timer.seed_key(),
+                g.surface,
+            )
         };
-        let e = Self::assemble(device, queue, self.info.clone(), self.compiled.clone(), arb, memo_guard, false, false, seed);
+        let e = Self::assemble(
+            device,
+            queue,
+            self.info.clone(),
+            self.compiled.clone(),
+            arb,
+            memo_guard,
+            false,
+            false,
+            seed,
+        );
         // a sibling of the window's engine: nobody block-waits on its device either, and its frames
         // yield to the window's refused reconfigure
         if surface {
@@ -1772,7 +1969,13 @@ impl GpuFxEngine {
                 // the upload a card saves is a memcpy there
                 upload: UploadCache::new(
                     UPLOAD_BUDGET,
-                    if export { Some(KEEP_UPLOAD_FRAMES) } else if !memo_guard { Some(1) } else { None },
+                    if export {
+                        Some(KEEP_UPLOAD_FRAMES)
+                    } else if !memo_guard {
+                        Some(1)
+                    } else {
+                        None
+                    },
                 ),
                 readback: ReadbackCache::new(READBACK_BUDGET),
                 present_memo: PresentMemo::new(PRESENT_MEMO_BUDGET),
@@ -1808,13 +2011,15 @@ impl GpuFxEngine {
         // a grant the ledger takes back (an export claimed the room) drops the kept composites past
         // it at once, under the engine's lock, from the claiming thread (memory-ledger D6)
         let weak = Arc::downgrade(&engine);
-        engine.inner.lock().unwrap_or_else(|e| e.into_inner()).present_memo.set_on_shrink(Arc::new(move |_| {
-            if let Some(e) = weak.upgrade() {
-                let mut g = e.inner.lock().unwrap_or_else(|p| p.into_inner());
-                let Inner { present_memo, pool, .. } = &mut *g;
-                present_memo.evict_to_cap(pool);
-            }
-        }));
+        engine.inner.lock().unwrap_or_else(|e| e.into_inner()).present_memo.set_on_shrink(
+            Arc::new(move |_| {
+                if let Some(e) = weak.upgrade() {
+                    let mut g = e.inner.lock().unwrap_or_else(|p| p.into_inner());
+                    let Inner { present_memo, pool, .. } = &mut *g;
+                    present_memo.evict_to_cap(pool);
+                }
+            }),
+        );
         engine
     }
 }
@@ -2014,8 +2219,14 @@ impl GpuFxEngine {
         let taps = plugin_taps();
         let keys: Vec<Vec<u16>> = runs
             .iter()
-            .filter_map(|r| r.iter().map(|id| taps.iter().position(|(t, _)| t == id).map(|i| i as u16)).collect::<Option<Vec<u16>>>())
-            .flat_map(|k| k.chunks(crate::runs::MAX_RUN_STAGES).map(<[u16]>::to_vec).collect::<Vec<_>>())
+            .filter_map(|r| {
+                r.iter()
+                    .map(|id| taps.iter().position(|(t, _)| t == id).map(|i| i as u16))
+                    .collect::<Option<Vec<u16>>>()
+            })
+            .flat_map(|k| {
+                k.chunks(crate::runs::MAX_RUN_STAGES).map(<[u16]>::to_vec).collect::<Vec<_>>()
+            })
             .collect();
         self.compiled.prewarm_runs(keys);
     }
@@ -2054,7 +2265,12 @@ impl VideoGpuExec for GpuFxEngine {
 
     /// On the keeper's own device the composite goes into its memo on the device and nobody waits
     /// (render-ahead D3); otherwise by bytes.
-    fn ahead(&self, plan: &FramePlan<'_>, keeper: &Arc<dyn VideoGpuExec>, buf: &mut Vec<u8>) -> Result<Ahead, GpuExecError> {
+    fn ahead(
+        &self,
+        plan: &FramePlan<'_>,
+        keeper: &Arc<dyn VideoGpuExec>,
+        buf: &mut Vec<u8>,
+    ) -> Result<Ahead, GpuExecError> {
         let same = keeper
             .as_any()
             .and_then(|a| a.downcast_ref::<GpuFxEngine>())
@@ -2076,7 +2292,9 @@ impl VideoGpuExec for GpuFxEngine {
         let done = Arc::new(std::sync::atomic::AtomicBool::new(sub.is_none()));
         if sub.is_some() {
             let flag = done.clone();
-            queue.on_submitted_work_done(move || flag.store(true, std::sync::atomic::Ordering::Release));
+            queue.on_submitted_work_done(move || {
+                flag.store(true, std::sync::atomic::Ordering::Release)
+            });
         }
         // the keeper's lock is taken with this engine's released: its present never waits for ours
         let kept = kept.and_then(|(key, tex)| k.keep_tex(key, tex).then_some(key));
@@ -2110,7 +2328,11 @@ impl VideoGpuExec for GpuFxEngine {
 
     /// The follow pass's door (wand-follow D9.1): `resolve_plan` and the same `wand_read` the live plan's nest goes
     /// through — nothing of a frame's memo, timer piece or readback ring: one submission and its wait.
-    fn wand_picture(&self, plan: &FramePlan<'_>, id: u64) -> Result<Option<kt_fx::wand::WandPicture>, GpuExecError> {
+    fn wand_picture(
+        &self,
+        plan: &FramePlan<'_>,
+        id: u64,
+    ) -> Result<Option<kt_fx::wand::WandPicture>, GpuExecError> {
         self.yield_to_display();
         let _hold = crate::holds::within(self.role(), "wand_picture");
         let _gate = self.compiled.gl_gate();
@@ -2205,7 +2427,8 @@ impl VideoGpuExec for GpuFxEngine {
         loop {
             {
                 let g = done.0.lock().unwrap_or_else(|e| e.into_inner());
-                let (g, _) = done.1.wait_timeout_while(g, wait, |d| !*d).unwrap_or_else(|e| e.into_inner());
+                let (g, _) =
+                    done.1.wait_timeout_while(g, wait, |d| !*d).unwrap_or_else(|e| e.into_inner());
                 if *g {
                     return;
                 }
@@ -2295,10 +2518,18 @@ impl VideoGpuExec for GpuFxEngine {
 
     fn readback_depth_yuv(&self, w: u32, h: u32, layout: &kt_engine::yuv::YuvLayout) -> usize {
         let (_, _, th) = yuv_target(layout, w, h);
-        if th > self.locked().max_dim { 0 } else { ring_depth_bytes(layout.frame_bytes(w, h) as u64) }
+        if th > self.locked().max_dim {
+            0
+        } else {
+            ring_depth_bytes(layout.frame_bytes(w, h) as u64)
+        }
     }
 
-    fn submit_yuv(&self, plan: &FramePlan<'_>, layout: &kt_engine::yuv::YuvLayout) -> Result<u64, GpuExecError> {
+    fn submit_yuv(
+        &self,
+        plan: &FramePlan<'_>,
+        layout: &kt_engine::yuv::YuvLayout,
+    ) -> Result<u64, GpuExecError> {
         self.yield_to_display();
         let _hold = crate::holds::within(self.role(), "submit");
         let _gate = self.compiled.gl_gate();
@@ -2309,11 +2540,21 @@ impl VideoGpuExec for GpuFxEngine {
         SURFACE_RING
     }
 
-    fn submit_surface(&self, plan: &FramePlan<'_>, layout: &kt_engine::yuv::YuvLayout, surface: &kt_engine::surface::Imported) -> Result<u64, GpuExecError> {
+    fn submit_surface(
+        &self,
+        plan: &FramePlan<'_>,
+        layout: &kt_engine::yuv::YuvLayout,
+        surface: &kt_engine::surface::Imported,
+    ) -> Result<u64, GpuExecError> {
         self.surface_frame(plan, layout, surface, false)
     }
 
-    fn submit_surface_measured(&self, plan: &FramePlan<'_>, layout: &kt_engine::yuv::YuvLayout, surface: &kt_engine::surface::Imported) -> Result<u64, GpuExecError> {
+    fn submit_surface_measured(
+        &self,
+        plan: &FramePlan<'_>,
+        layout: &kt_engine::yuv::YuvLayout,
+        surface: &kt_engine::surface::Imported,
+    ) -> Result<u64, GpuExecError> {
         self.surface_frame(plan, layout, surface, true)
     }
     fn takes_surfaces(&self) -> Result<(), String> {
@@ -2328,10 +2569,16 @@ impl VideoGpuExec for GpuFxEngine {
         if crate::surface::copies() {
             return Ok("a copy".into());
         }
-        crate::surface::same_card(&self.with_device(|d, _| d.adapter_info()), crate::surface::pci_of(node).as_deref())
+        crate::surface::same_card(
+            &self.with_device(|d, _| d.adapter_info()),
+            crate::surface::pci_of(node).as_deref(),
+        )
     }
 
-    fn import_surface(&self, surface: &kt_engine::surface::DmaBuf) -> Result<kt_engine::surface::Imported, String> {
+    fn import_surface(
+        &self,
+        surface: &kt_engine::surface::DmaBuf,
+    ) -> Result<kt_engine::surface::Imported, String> {
         let _hold = crate::holds::within(self.role(), "import surface");
         let _gate = self.compiled.gl_gate();
         let mut why = Ok(());
@@ -2346,7 +2593,12 @@ impl VideoGpuExec for GpuFxEngine {
         Ok(Arc::new(got.map_err(|e| format!("the surface is not imported: {e:?}"))?))
     }
 
-    fn draw_surface(&self, rgba: &[u8], layout: &kt_engine::yuv::YuvLayout, surface: &kt_engine::surface::Imported) -> Result<(), GpuExecError> {
+    fn draw_surface(
+        &self,
+        rgba: &[u8],
+        layout: &kt_engine::yuv::YuvLayout,
+        surface: &kt_engine::surface::Imported,
+    ) -> Result<(), GpuExecError> {
         let s = surface_of(layout, surface)?;
         let _hold = crate::holds::within(self.role(), "draw surface");
         let _gate = self.compiled.gl_gate();
@@ -2362,7 +2614,10 @@ impl VideoGpuExec for GpuFxEngine {
         layout: &kt_engine::yuv::YuvLayout,
         out: &mut Vec<u8>,
     ) -> Result<bool, GpuExecError> {
-        let (idle, max_dim) = { let g = self.locked(); (g.in_flight.is_empty(), g.max_dim) };
+        let (idle, max_dim) = {
+            let g = self.locked();
+            (g.in_flight.is_empty(), g.max_dim)
+        };
         let (_, _, th) = yuv_target(layout, plan.out_w, plan.out_h);
         if !idle || th > max_dim {
             let mut rgba = Vec::new();
@@ -2400,7 +2655,13 @@ impl VideoGpuExec for GpuFxEngine {
 
 impl GpuFxEngine {
     /// A frame drawn into an encoder's surface, reduced for the picture checks with `measure`.
-    fn surface_frame(&self, plan: &FramePlan<'_>, layout: &kt_engine::yuv::YuvLayout, surface: &kt_engine::surface::Imported, measure: bool) -> Result<u64, GpuExecError> {
+    fn surface_frame(
+        &self,
+        plan: &FramePlan<'_>,
+        layout: &kt_engine::yuv::YuvLayout,
+        surface: &kt_engine::surface::Imported,
+        measure: bool,
+    ) -> Result<u64, GpuExecError> {
         let s = surface_of(layout, surface)?;
         self.yield_to_display();
         let _hold = crate::holds::within(self.role(), "submit");
@@ -2418,7 +2679,10 @@ impl GpuFxEngine {
     /// Run `f` on this engine's device, past its gate (tests, the proof of a surface).
     pub(crate) fn with_device<R>(&self, f: impl FnOnce(&wgpu::Device, &wgpu::Queue) -> R) -> R {
         let _gate = self.compiled.gl_gate();
-        let (d, q) = { let g = self.locked(); (g.device.clone(), g.queue.clone()) };
+        let (d, q) = {
+            let g = self.locked();
+            (g.device.clone(), g.queue.clone())
+        };
         f(&d, &q)
     }
 }
@@ -2454,13 +2718,27 @@ impl Inner {
     /// one off the window's on GL, or the window's under `KT_PREVIEW_READBACK`), else offline
     /// (gl-record-preview).
     fn readback_role(&self) -> Role {
-        if self.keeps_bytes || self.surface || self.makes_preview { Role::Preview } else { Role::Offline }
+        if self.keeps_bytes || self.surface || self.makes_preview {
+            Role::Preview
+        } else {
+            Role::Offline
+        }
     }
 
     /// Run a frame's work inside error scopes of this device: a wgpu error it raises is its
     /// `GpuExecError::Validation` (the poisoning contract), never the process's panic
     /// (gpu-errors-survive).
-    fn guarded<T>(&mut self, f: impl FnOnce(&mut Inner) -> Result<T, GpuExecError>) -> Result<T, GpuExecError> {
+    fn guarded<T>(
+        &mut self,
+        f: impl FnOnce(&mut Inner) -> Result<T, GpuExecError>,
+    ) -> Result<T, GpuExecError> {
+        // the flag first (video-device-recovery D1): a device the callback declared lost is answered
+        // before wgpu is called — on a really lost device wgpu's poll panics, and one panic per frame
+        // is not a state of the program. The key is the device's own address (`Arc::as_ptr`).
+        let key = std::sync::Arc::as_ptr(&self.device) as usize as u64;
+        if let Some(_loss) = crate::errors::lost_by_key(key) {
+            return Err(GpuExecError::DeviceLost);
+        }
         let device = self.device.clone();
         crate::errors::scoped(&device, || f(self))
     }
@@ -2488,13 +2766,18 @@ impl Inner {
         let depth = match to {
             Out::Planes(l) => ring_depth_bytes(l.frame_bytes(ow, oh) as u64),
             Out::Surface(_, s, _) if (s.w, s.h) != (ow, oh) => {
-                return Err(GpuExecError::Validation(format!("a surface of {}×{} for a frame of {ow}×{oh}", s.w, s.h)));
+                return Err(GpuExecError::Validation(format!(
+                    "a surface of {}×{} for a frame of {ow}×{oh}",
+                    s.w, s.h
+                )));
             }
             Out::Surface(..) => SURFACE_RING,
             Out::Rgba => ring_depth(ow, oh),
         };
         if self.in_flight.len() >= depth {
-            return Err(GpuExecError::Validation("readback ring full: collect before submitting".into()));
+            return Err(GpuExecError::Validation(
+                "readback ring full: collect before submitting".into(),
+            ));
         }
         let ticket = self.next_ticket;
         self.next_ticket += 1;
@@ -2530,7 +2813,9 @@ impl Inner {
             return Ok(ticket);
         }
         // the conversion pass takes one uniform slot, the picture checks' reduction another
-        let total: u32 = jobs.iter().map(|j| j.slot_units()).sum::<u32>() + !matches!(to, Out::Rgba) as u32 + match to {
+        let total: u32 = jobs.iter().map(|j| j.slot_units()).sum::<u32>()
+            + !matches!(to, Out::Rgba) as u32
+            + match to {
                 Out::Surface(_, _, true) => check_steps(ow, oh).len() as u32,
                 _ => 0,
             };
@@ -2550,12 +2835,29 @@ impl Inner {
         let meta = frame_meta(&jobs, (ow, oh));
         self.harvest();
         self.timer.begin();
-        self.piece = Some(crate::arbiter::Piece::begin(&self.arb, self.timer.last_frame(Role::Export)));
-        let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu") });
+        self.piece =
+            Some(crate::arbiter::Piece::begin(&self.arb, self.timer.last_frame(Role::Export)));
+        let mut enc = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu") });
         let result = self.encode_jobs(&mut enc, &jobs, ow, oh);
         if let Out::Surface(l, s, measure) = to {
-            let check = if measure { self.reduce_for_checks(&mut enc, &result, ow, oh) } else { usize::MAX };
-            return self.submit_surface_frame(enc, result, l, s, ticket, complete, check, meta, (mark, upload_before));
+            let check = if measure {
+                self.reduce_for_checks(&mut enc, &result, ow, oh)
+            } else {
+                usize::MAX
+            };
+            return self.submit_surface_frame(
+                enc,
+                result,
+                l,
+                s,
+                ticket,
+                complete,
+                check,
+                meta,
+                (mark, upload_before),
+            );
         }
         // the encoder's planes made here, after the composite (export-host-copy D3): a word texture
         // of the packed bytes, copied into the slot instead of the composite
@@ -2563,7 +2865,15 @@ impl Inner {
             let (_, tw, th) = yuv_target(l, ow, oh);
             let t = self.pool.acquire(&self.device, tw, th);
             let dummy = self.dummy.view.clone();
-            self.pass(&mut enc, Pipe::Yuv, &t.view, &result.view, &dummy, &dummy, yuv_uniform(l, ow, oh));
+            self.pass(
+                &mut enc,
+                Pipe::Yuv,
+                &t.view,
+                &result.view,
+                &dummy,
+                &dummy,
+                yuv_uniform(l, ow, oh),
+            );
             t
         });
         self.timer.end(&mut enc, Role::Export, meta);
@@ -2616,7 +2926,10 @@ impl Inner {
         kt_time::work::bump(kt_time::work::Work::DeviceSubmit);
         self.staged.flush(&self.queue, &self.arena);
         let submit = Instant::now();
-        let sub = { let _h = crate::holds::hold(self.role(), "submit"); self.queue.submit([enc.finish()]) };
+        let sub = {
+            let _h = crate::holds::hold(self.role(), "submit");
+            self.queue.submit([enc.finish()])
+        };
         self.last_stages.submit_ns = submit.elapsed().as_nanos() as u64;
         if let Some(p) = self.piece.take() {
             p.end(&self.device, &self.queue, sub.clone(), self.surface);
@@ -2624,7 +2937,8 @@ impl Inner {
         self.timer.submitted(&self.queue, Role::Export, meta);
         self.last_stages.upload_ns = self.upload.spent_ns - upload_before.0;
         self.last_stages.upload_bytes = self.upload.spent_bytes - upload_before.1;
-        self.last_stages.encode_ns = (mark.elapsed().as_nanos() as u64).saturating_sub(self.last_stages.upload_ns);
+        self.last_stages.encode_ns =
+            (mark.elapsed().as_nanos() as u64).saturating_sub(self.last_stages.upload_ns);
         *slot.mapped.lock().unwrap() = None;
         let mapped = slot.mapped.clone();
         slot.buf.slice(..).map_async(wgpu::MapMode::Read, move |r| {
@@ -2636,7 +2950,16 @@ impl Inner {
         if let Some(t) = words {
             self.pool.release(t);
         }
-        self.in_flight.push_back(InFlight { ticket, slot: i, complete, gpu: Some(sub), out_w: ow, out_h: oh, planes: planes.copied(), drawn: None });
+        self.in_flight.push_back(InFlight {
+            ticket,
+            slot: i,
+            complete,
+            gpu: Some(sub),
+            out_w: ow,
+            out_h: oh,
+            planes: planes.copied(),
+            drawn: None,
+        });
         Ok(ticket)
     }
 
@@ -2654,7 +2977,8 @@ impl Inner {
         meta: crate::pass_time::FrameMeta,
         (mark, upload_before): (Instant, (u64, u64)),
     ) -> Result<u64, GpuExecError> {
-        let around = crate::surface::barriers(&self.device, s).map_err(|_| GpuExecError::Unsupported("the surface's barriers are not recorded"))?;
+        let around = crate::surface::barriers(&self.device, s)
+            .map_err(|_| GpuExecError::Unsupported("the surface's barriers are not recorded"))?;
         self.plane_passes(&mut enc, &result.view, l, s);
         self.timer.end(&mut enc, Role::Export, meta);
         kt_time::work::bump(kt_time::work::Work::DeviceSubmit);
@@ -2675,32 +2999,56 @@ impl Inner {
         self.timer.submitted(&self.queue, Role::Export, meta);
         self.last_stages.upload_ns = self.upload.spent_ns - upload_before.0;
         self.last_stages.upload_bytes = self.upload.spent_bytes - upload_before.1;
-        self.last_stages.encode_ns = (mark.elapsed().as_nanos() as u64).saturating_sub(self.last_stages.upload_ns);
+        self.last_stages.encode_ns =
+            (mark.elapsed().as_nanos() as u64).saturating_sub(self.last_stages.upload_ns);
         let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let tell = done.clone();
-        self.queue.on_submitted_work_done(move || tell.store(true, std::sync::atomic::Ordering::Release));
+        self.queue
+            .on_submitted_work_done(move || tell.store(true, std::sync::atomic::Ordering::Release));
         self.pool.release(result);
         if let Some(c) = self.checks.get(check).and_then(|c| c.as_ref()) {
             *c.mapped.lock().unwrap() = None;
             let mapped = c.mapped.clone();
-            c.buf.slice(..).map_async(wgpu::MapMode::Read, move |r| *mapped.lock().unwrap() = Some(r.is_ok()));
+            c.buf
+                .slice(..)
+                .map_async(wgpu::MapMode::Read, move |r| *mapped.lock().unwrap() = Some(r.is_ok()));
         }
         let (out_w, out_h) = (s.w, s.h);
-        self.in_flight.push_back(InFlight { ticket, slot: check, complete, gpu: Some(sub), out_w, out_h, planes: None, drawn: Some((done, s.clone())) });
+        self.in_flight.push_back(InFlight {
+            ticket,
+            slot: check,
+            complete,
+            gpu: Some(sub),
+            out_w,
+            out_h,
+            planes: None,
+            drawn: Some((done, s.clone())),
+        });
         Ok(ticket)
     }
 
     /// A picture of the caller's through the very end a composed frame takes, waited for: the proof's
     /// (export-into-surface D6), and a frame composed again.
-    fn draw_surface(&mut self, rgba: &[u8], l: &kt_engine::yuv::YuvLayout, s: &Arc<crate::surface::Surface>) -> Result<(), GpuExecError> {
+    fn draw_surface(
+        &mut self,
+        rgba: &[u8],
+        l: &kt_engine::yuv::YuvLayout,
+        s: &Arc<crate::surface::Surface>,
+    ) -> Result<(), GpuExecError> {
         if rgba.len() != (s.w * s.h * 4) as usize {
-            return Err(GpuExecError::Validation("a picture of another size than the surface".into()));
+            return Err(GpuExecError::Validation(
+                "a picture of another size than the surface".into(),
+            ));
         }
         let src = self.pool.acquire(&self.device, s.w, s.h);
         self.queue.write_texture(
             src.texture.as_image_copy(),
             rgba,
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(s.w * 4), rows_per_image: Some(s.h) },
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(s.w * 4),
+                rows_per_image: Some(s.h),
+            },
             wgpu::Extent3d { width: s.w, height: s.h, depth_or_array_layers: 1 },
         );
         let ticket = self.next_ticket;
@@ -2710,20 +3058,42 @@ impl Inner {
         self.slot = 0;
         let meta = crate::pass_time::FrameMeta { out: (s.w, s.h), ..Default::default() };
         self.timer.begin();
-        self.piece = Some(crate::arbiter::Piece::begin(&self.arb, self.timer.last_frame(Role::Export)));
-        let enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu proof") });
+        self.piece =
+            Some(crate::arbiter::Piece::begin(&self.arb, self.timer.last_frame(Role::Export)));
+        let enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("kt-gpu proof"),
+        });
         let spent = (self.upload.spent_ns, self.upload.spent_bytes);
-        self.submit_surface_frame(enc, src, l, s, ticket, true, usize::MAX, meta, (Instant::now(), spent))?;
+        self.submit_surface_frame(
+            enc,
+            src,
+            l,
+            s,
+            ticket,
+            true,
+            usize::MAX,
+            meta,
+            (Instant::now(), spent),
+        )?;
         // not one of the ring's: waited for here, whatever is in flight before it
         let sub = self.in_flight.pop_back().and_then(|f| f.gpu);
-        self.device.poll(wgpu::PollType::Wait { submission_index: sub, timeout: None }).map_err(|_| GpuExecError::DeviceLost)?;
-        s.copy_out(&self.device, &self.queue).map_err(|e| GpuExecError::Validation(format!("the surface's copy: {e}")))
+        self.device
+            .poll(wgpu::PollType::Wait { submission_index: sub, timeout: None })
+            .map_err(|_| GpuExecError::DeviceLost)?;
+        s.copy_out(&self.device, &self.queue)
+            .map_err(|e| GpuExecError::Validation(format!("the surface's copy: {e}")))
     }
 
     /// The composite reduced to `picture::reduced_size` by the resample pass and copied into a free slot of
     /// `checks` (picture-check D6): the picture checks of a frame drawn into a surface read 36 KB, never the
     /// frame. Its slot; the slots are made at first use and kept, one per surface in flight.
-    fn reduce_for_checks(&mut self, enc: &mut wgpu::CommandEncoder, result: &Tex, ow: u32, oh: u32) -> usize {
+    fn reduce_for_checks(
+        &mut self,
+        enc: &mut wgpu::CommandEncoder,
+        result: &Tex,
+        ow: u32,
+        oh: u32,
+    ) -> usize {
         let (rw, rh) = kt_engine::picture::reduced_size(ow, oh);
         let i = (0..self.checks.len())
             .find(|i| !self.in_flight.iter().any(|f| f.drawn.is_some() && f.slot == *i))
@@ -2767,10 +3137,19 @@ impl Inner {
         let t = held.expect("at least one step");
         let c = self.checks[i].as_ref().unwrap();
         enc.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo { texture: &t.texture, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+            wgpu::TexelCopyTextureInfo {
+                texture: &t.texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
             wgpu::TexelCopyBufferInfo {
                 buffer: &c.buf,
-                layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bpr), rows_per_image: Some(rh) },
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(bpr),
+                    rows_per_image: Some(rh),
+                },
             },
             wgpu::Extent3d { width: rw, height: rh, depth_or_array_layers: 1 },
         );
@@ -2780,7 +3159,13 @@ impl Inner {
 
     /// The composite `src` as luma and chroma of `s`. No cut point inside: the two draws and what stands
     /// around them are one submission.
-    fn plane_passes(&mut self, enc: &mut wgpu::CommandEncoder, src: &wgpu::TextureView, l: &kt_engine::yuv::YuvLayout, s: &crate::surface::Surface) {
+    fn plane_passes(
+        &mut self,
+        enc: &mut wgpu::CommandEncoder,
+        src: &wgpu::TextureView,
+        l: &kt_engine::yuv::YuvLayout,
+        s: &crate::surface::Surface,
+    ) {
         let offset = self.slot as u64 * SLOT;
         debug_assert!(self.slot < self.arena_slots, "uniform arena overflow");
         self.slot += 1;
@@ -2789,7 +3174,14 @@ impl Inner {
         let bg = self.bind_main(src, &dummy, &dummy);
         let pipes = self.c.plane_pipes();
         for (pipe, target) in pipes.iter().zip([&s.y, &s.uv]) {
-            crate::surface::draw(enc, pipe, &bg, offset as u32, target, self.timer.pass(PassLabel::Fixed("yuv")));
+            crate::surface::draw(
+                enc,
+                pipe,
+                &bg,
+                offset as u32,
+                target,
+                self.timer.pass(PassLabel::Fixed("yuv")),
+            );
         }
     }
 
@@ -2826,7 +3218,10 @@ impl Inner {
             return Err(GpuExecError::Validation("nothing submitted".into()));
         };
         if f.ticket != ticket {
-            return Err(GpuExecError::Validation(format!("collect {ticket}, the oldest is {}", f.ticket)));
+            return Err(GpuExecError::Validation(format!(
+                "collect {ticket}, the oldest is {}",
+                f.ticket
+            )));
         }
         let n = (f.out_w as usize) * (f.out_h as usize) * 4;
         self.last_stages = Default::default();
@@ -2849,14 +3244,16 @@ impl Inner {
         self.last_stages.wait_ns = mark.elapsed().as_nanos() as u64;
         // drawn into an encoder's surface: only the picture checks' reduction comes back, when asked
         if let Some((_, s)) = &f.drawn {
-            s.copy_out(&self.device, &self.queue).map_err(|e| GpuExecError::Validation(format!("the surface's copy: {e}")))?;
+            s.copy_out(&self.device, &self.queue)
+                .map_err(|e| GpuExecError::Validation(format!("the surface's copy: {e}")))?;
             out.clear();
             if let Some(c) = self.checks.get(f.slot).and_then(|c| c.as_ref()) {
                 if *c.mapped.lock().unwrap() != Some(true) {
                     return Err(GpuExecError::DeviceLost);
                 }
                 {
-                    let data = c.buf.slice(..).get_mapped_range().map_err(|_| GpuExecError::DeviceLost)?;
+                    let data =
+                        c.buf.slice(..).get_mapped_range().map_err(|_| GpuExecError::DeviceLost)?;
                     for row in 0..c.h as usize {
                         let at = row * c.bpr as usize;
                         out.extend_from_slice(&data[at..at + c.w as usize * 4]);
@@ -2900,7 +3297,10 @@ impl Inner {
     /// texture to keep, the submission)`; nothing to keep for an incomplete or empty plan, or when a
     /// run's form moved while it resolved (the key names the form).
     #[allow(clippy::type_complexity)]
-    fn ahead_tex(&mut self, plan: &FramePlan<'_>) -> Result<(bool, Option<(u64, Tex)>, Option<wgpu::SubmissionIndex>), GpuExecError> {
+    fn ahead_tex(
+        &mut self,
+        plan: &FramePlan<'_>,
+    ) -> Result<(bool, Option<(u64, Tex)>, Option<wgpu::SubmissionIndex>), GpuExecError> {
         let (ow, oh) = (plan.out_w, plan.out_h);
         if ow > self.max_dim || oh > self.max_dim {
             return Err(GpuExecError::TooLarge { w: ow, h: oh });
@@ -2943,14 +3343,20 @@ impl Inner {
         let meta = frame_meta(&jobs, (ow, oh));
         self.harvest();
         self.timer.begin();
-        self.piece = Some(crate::arbiter::Piece::begin(&self.arb, self.timer.last_frame(Role::Preview)));
-        let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu ahead") });
+        self.piece =
+            Some(crate::arbiter::Piece::begin(&self.arb, self.timer.last_frame(Role::Preview)));
+        let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("kt-gpu ahead"),
+        });
         let result = self.encode_jobs(&mut enc, &jobs, ow, oh);
         self.timer.end(&mut enc, Role::Preview, meta);
         kt_time::work::bump(kt_time::work::Work::DeviceSubmit);
         self.staged.flush(&self.queue, &self.arena);
         let submit = Instant::now();
-        let sub = { let _h = crate::holds::hold(self.role(), "submit"); self.queue.submit([enc.finish()]) };
+        let sub = {
+            let _h = crate::holds::hold(self.role(), "submit");
+            self.queue.submit([enc.finish()])
+        };
         self.last_stages.submit_ns = submit.elapsed().as_nanos() as u64;
         if let Some(p) = self.piece.take() {
             p.end(&self.device, &self.queue, sub.clone(), self.surface);
@@ -2958,7 +3364,8 @@ impl Inner {
         self.timer.submitted(&self.queue, Role::Preview, meta);
         self.last_stages.upload_ns = self.upload.spent_ns - upload_before.0;
         self.last_stages.upload_bytes = self.upload.spent_bytes - upload_before.1;
-        self.last_stages.encode_ns = (mark.elapsed().as_nanos() as u64).saturating_sub(self.last_stages.upload_ns);
+        self.last_stages.encode_ns =
+            (mark.elapsed().as_nanos() as u64).saturating_sub(self.last_stages.upload_ns);
         if crate::compiled::forms_revision() != forms {
             // a later frame writing the texture is ordered after this one on the queue
             self.pool.release(result);
@@ -3005,14 +3412,14 @@ impl Inner {
             if total > self.arena_slots {
                 let slots = total.next_power_of_two();
                 crate::created();
-            self.arena = self.device.create_buffer(&wgpu::BufferDescriptor {
+                self.arena = self.device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some("kt-gpu uniforms"),
                     size: SLOT * slots as u64,
                     usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                     mapped_at_creation: false,
                 });
                 self.arena_slots = slots;
-            self.binds.clear();
+                self.binds.clear();
             }
             self.slot = 0;
             self.ensure_present_targets(ow, oh, o.glow);
@@ -3064,7 +3471,10 @@ impl Inner {
             // counted on the ring, never admitted (gpu-throughput D1)
             let ns = self.timer.last_frame(Role::Preview);
             let ticket = self.arb.note_display(ns);
-            let sub = { let _h = crate::holds::hold(self.role(), "submit"); self.queue.submit([enc.finish()]) };
+            let sub = {
+                let _h = crate::holds::hold(self.role(), "submit");
+                self.queue.submit([enc.finish()])
+            };
             drop(ticket.submitted(&self.device, &self.queue, sub, ns, self.surface));
             self.last_stages.submit_ns = submit.elapsed().as_nanos() as u64;
             self.timer.submitted(&self.queue, Role::Preview, meta);
@@ -3087,8 +3497,9 @@ impl Inner {
         let meta = FrameMeta { out: (ow, oh), ..Default::default() };
         self.harvest();
         self.timer.begin();
-        let mut enc =
-            self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu") });
+        let mut enc = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu") });
         self.pass_display(&mut enc, &kept, &display, (ow, oh), (ow, oh));
         if o.glow {
             let glow = self.glow.as_ref().unwrap().view.clone();
@@ -3097,9 +3508,13 @@ impl Inner {
         self.timer.end(&mut enc, Role::Preview, meta);
         kt_time::work::bump(kt_time::work::Work::DeviceSubmit);
         self.staged.flush(&self.queue, &self.arena);
-        let ns = self.timer.predict(PassLabel::Fixed("display")).unwrap_or(0) * if o.glow { 2 } else { 1 };
+        let ns = self.timer.predict(PassLabel::Fixed("display")).unwrap_or(0)
+            * if o.glow { 2 } else { 1 };
         let ticket = self.arb.note_display(ns);
-        let sub = { let _h = crate::holds::hold(self.role(), "submit"); self.queue.submit([enc.finish()]) };
+        let sub = {
+            let _h = crate::holds::hold(self.role(), "submit");
+            self.queue.submit([enc.finish()])
+        };
         drop(ticket.submitted(&self.device, &self.queue, sub, ns, self.surface));
         self.timer.submitted(&self.queue, Role::Preview, meta);
         self.last_stages.replayed = true;
@@ -3120,7 +3535,11 @@ impl Inner {
                 aspect: wgpu::TextureAspect::All,
             },
             rgba,
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: Some(h) },
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(w * 4),
+                rows_per_image: Some(h),
+            },
             wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
         );
         self.memo_keep(key, tex);
@@ -3130,7 +3549,13 @@ impl Inner {
     /// whose memory is its own, the texture the next frame will need instead is created first under
     /// an out-of-memory check: a refusal keeps nothing and bounds the memo (memory-ledger D8).
     /// Read a kept composite back into `out` (tightly packed RGBA), waiting for it.
-    fn read_kept(&mut self, tex: &wgpu::Texture, ow: u32, oh: u32, out: &mut Vec<u8>) -> Result<(), GpuExecError> {
+    fn read_kept(
+        &mut self,
+        tex: &wgpu::Texture,
+        ow: u32,
+        oh: u32,
+        out: &mut Vec<u8>,
+    ) -> Result<(), GpuExecError> {
         let padded_bpr = (ow * 4).next_multiple_of(256);
         let recreate = match &self.staging {
             Some((_, bpr, w, h)) => *bpr != padded_bpr || *w != ow || *h != oh,
@@ -3151,12 +3576,23 @@ impl Inner {
             ));
         }
         let (staging, _, _, _) = self.staging.as_ref().unwrap();
-        let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu kept") });
+        let mut enc = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu kept") });
         enc.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo { texture: tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+            wgpu::TexelCopyTextureInfo {
+                texture: tex,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
             wgpu::TexelCopyBufferInfo {
                 buffer: staging,
-                layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(padded_bpr), rows_per_image: Some(oh) },
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded_bpr),
+                    rows_per_image: Some(oh),
+                },
             },
             wgpu::Extent3d { width: ow, height: oh, depth_or_array_layers: 1 },
         );
@@ -3249,7 +3685,11 @@ impl Inner {
                 },
             })],
             depth_stencil_attachment: None,
-            timestamp_writes: self.timer.pass(PassLabel::Fixed(if (tw, th) == GLOW_SIZE { "glow" } else { "display" })),
+            timestamp_writes: self.timer.pass(PassLabel::Fixed(if (tw, th) == GLOW_SIZE {
+                "glow"
+            } else {
+                "display"
+            })),
             occlusion_query_set: None,
             multiview_mask: None,
         });
@@ -3264,7 +3704,13 @@ impl Inner {
     /// export's last resort); otherwise an incomplete frame leaves `out` empty and stops where it is
     /// known — a starved plan before its first upload, any other after the resolve
     /// (no-partial-picture).
-    fn execute(&mut self, plan: &FramePlan<'_>, out: &mut Vec<u8>, memo: bool, partial: bool) -> Result<bool, GpuExecError> {
+    fn execute(
+        &mut self,
+        plan: &FramePlan<'_>,
+        out: &mut Vec<u8>,
+        memo: bool,
+        partial: bool,
+    ) -> Result<bool, GpuExecError> {
         let (ow, oh) = (plan.out_w, plan.out_h);
         if ow > self.max_dim || oh > self.max_dim {
             return Err(GpuExecError::TooLarge { w: ow, h: oh });
@@ -3337,7 +3783,10 @@ impl Inner {
         let meta = frame_meta(&jobs, (ow, oh));
         self.harvest();
         self.timer.begin();
-        self.piece = Some(crate::arbiter::Piece::begin(&self.arb, self.timer.last_frame(self.readback_role())));
+        self.piece = Some(crate::arbiter::Piece::begin(
+            &self.arb,
+            self.timer.last_frame(self.readback_role()),
+        ));
         let mut enc = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu") });
@@ -3385,7 +3834,10 @@ impl Inner {
         );
         kt_time::work::bump(kt_time::work::Work::DeviceSubmit);
         self.staged.flush(&self.queue, &self.arena);
-        let sub = { let _h = crate::holds::hold(self.role(), "submit"); self.queue.submit([enc.finish()]) };
+        let sub = {
+            let _h = crate::holds::hold(self.role(), "submit");
+            self.queue.submit([enc.finish()])
+        };
         if let Some(p) = self.piece.take() {
             p.end(&self.device, &self.queue, sub.clone(), self.surface);
         }
@@ -3428,7 +3880,9 @@ impl Inner {
         let same_forms = crate::compiled::forms_revision() == forms;
         match key.filter(|_| same_forms) {
             // kept whole on the device for the next lap, as `present` keeps it
-            Some(k) if self.keeps_bytes && complete => self.last_stages.stored = self.memo_keep(k, result),
+            Some(k) if self.keeps_bytes && complete => {
+                self.last_stages.stored = self.memo_keep(k, result)
+            }
             Some(k) if fills_readback(self.keeps_bytes, self.surface, !self.memo_guard) => {
                 self.pool.release(result);
                 self.readback.insert(k, out.clone(), complete);
@@ -3487,8 +3941,11 @@ impl Inner {
         let meta = frame_meta(&jobs, (ow, oh));
         self.harvest();
         self.timer.begin();
-        self.piece = Some(crate::arbiter::Piece::begin(&self.arb, self.timer.last_frame(Role::Offline)));
-        let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu held") });
+        self.piece =
+            Some(crate::arbiter::Piece::begin(&self.arb, self.timer.last_frame(Role::Offline)));
+        let mut enc = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu held") });
         let result = self.encode_jobs(&mut enc, &jobs, ow, oh);
         self.timer.end(&mut enc, Role::Offline, meta);
         // the texture's rows are copied at the copy's alignment; a width that is not one is packed
@@ -3507,7 +3964,11 @@ impl Inner {
                 },
                 wgpu::TexelCopyBufferInfo {
                     buffer,
-                    layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bpr), rows_per_image: Some(oh) },
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(bpr),
+                        rows_per_image: Some(oh),
+                    },
                 },
                 wgpu::Extent3d { width: ow, height: oh, depth_or_array_layers: 1 },
             );
@@ -3518,20 +3979,30 @@ impl Inner {
             Some(w) => {
                 copy(&mut enc, w, padded);
                 for row in 0..oh as u64 {
-                    enc.copy_buffer_to_buffer(w, row * padded as u64, &out, row * tight as u64, tight as u64);
+                    enc.copy_buffer_to_buffer(
+                        w,
+                        row * padded as u64,
+                        &out,
+                        row * tight as u64,
+                        tight as u64,
+                    );
                 }
             }
         }
         kt_time::work::bump(kt_time::work::Work::DeviceSubmit);
         self.staged.flush(&self.queue, &self.arena);
-        let sub = { let _h = crate::holds::hold(self.role(), "submit"); self.queue.submit([enc.finish()]) };
+        let sub = {
+            let _h = crate::holds::hold(self.role(), "submit");
+            self.queue.submit([enc.finish()])
+        };
         if let Some(p) = self.piece.take() {
             p.end(&self.device, &self.queue, sub, self.surface);
         }
         self.timer.submitted(&self.queue, Role::Offline, meta);
         self.last_stages.upload_ns = self.upload.spent_ns - upload_before.0;
         self.last_stages.upload_bytes = self.upload.spent_bytes - upload_before.1;
-        self.last_stages.encode_ns = (mark.elapsed().as_nanos() as u64).saturating_sub(self.last_stages.upload_ns);
+        self.last_stages.encode_ns =
+            (mark.elapsed().as_nanos() as u64).saturating_sub(self.last_stages.upload_ns);
         self.pool.release(result);
         if let Some(w) = wide {
             // its copy is ordered before any later write to it on the one queue
@@ -3545,7 +4016,12 @@ impl Inner {
     /// reduced to the analysis size by area means, read back and waited for. Called while a frame is resolved, before
     /// its own arena, timer and piece begin; only when the contour memo misses the sub-plan's key, so a held or looped
     /// range reads nothing back after its first lap (the orchestrator's condition, 2026-12-01).
-    fn wand_read(&mut self, jobs: &[Job], (sw, sh): (u32, u32), id: u64) -> Result<kt_fx::wand::WandPicture, GpuExecError> {
+    fn wand_read(
+        &mut self,
+        jobs: &[Job],
+        (sw, sh): (u32, u32),
+        id: u64,
+    ) -> Result<kt_fx::wand::WandPicture, GpuExecError> {
         WAND_READS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let (aw, ah) = kt_fx::wand::analysis_size(sw, sh);
         let steps = reduce_steps(sw, sh, (aw, ah));
@@ -3565,13 +4041,19 @@ impl Inner {
         self.slot = 0;
         let meta = crate::pass_time::FrameMeta { out: (sw, sh), ..Default::default() };
         self.timer.begin();
-        let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu wand") });
+        let mut enc = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu wand") });
         let mut cur = self.encode_jobs(&mut enc, jobs, sw, sh);
         let dummy = self.dummy.view.clone();
         let (mut w, mut h) = (sw, sh);
         for (tw, th) in steps {
             let t = self.pool.acquire(&self.device, tw, th);
-            let u = UniformData { u: [tw, th, w, h, 0, 0, 0, 0], f: [0.0, 0.0, w as f32, h as f32, 0.0, 0.0, 0.0, 0.0], ..Default::default() };
+            let u = UniformData {
+                u: [tw, th, w, h, 0, 0, 0, 0],
+                f: [0.0, 0.0, w as f32, h as f32, 0.0, 0.0, 0.0, 0.0],
+                ..Default::default()
+            };
             self.pass(&mut enc, Pipe::Resample, &t.view, &cur.view, &dummy, &dummy, u);
             self.pool.release(std::mem::replace(&mut cur, t));
             (w, h) = (tw, th);
@@ -3591,14 +4073,29 @@ impl Inner {
         }
         let buf = self.wand_buf.as_ref().map(|(_, _, b)| b.clone()).expect("made above");
         enc.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo { texture: &cur.texture, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
-            wgpu::TexelCopyBufferInfo { buffer: &buf, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bpr), rows_per_image: Some(ah) } },
+            wgpu::TexelCopyTextureInfo {
+                texture: &cur.texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buf,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(bpr),
+                    rows_per_image: Some(ah),
+                },
+            },
             wgpu::Extent3d { width: aw, height: ah, depth_or_array_layers: 1 },
         );
         self.timer.end(&mut enc, Role::Offline, meta);
         kt_time::work::bump(kt_time::work::Work::DeviceSubmit);
         self.staged.flush(&self.queue, &self.arena);
-        let sub = { let _h = crate::holds::hold(self.role(), "submit"); self.queue.submit([enc.finish()]) };
+        let sub = {
+            let _h = crate::holds::hold(self.role(), "submit");
+            self.queue.submit([enc.finish()])
+        };
         self.timer.submitted(&self.queue, Role::Offline, meta);
         self.pool.release(cur);
         let (tx, rx) = std::sync::mpsc::channel();
@@ -3751,7 +4248,12 @@ impl Inner {
     }
 
     /// An ordinary pass's bind group over three textures, kept across frames (row 138).
-    fn bind_main(&mut self, t0: &wgpu::TextureView, t1: &wgpu::TextureView, t2: &wgpu::TextureView) -> wgpu::BindGroup {
+    fn bind_main(
+        &mut self,
+        t0: &wgpu::TextureView,
+        t1: &wgpu::TextureView,
+        t2: &wgpu::TextureView,
+    ) -> wgpu::BindGroup {
         let (device, layout, arena) = (&self.device, &self.c.layout, &self.arena);
         if self.per_pass {
             self.binds.clear();
@@ -3769,9 +4271,18 @@ impl Inner {
                             size: wgpu::BufferSize::new(128),
                         }),
                     },
-                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(t0) },
-                    wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(t1) },
-                    wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(t2) },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(t0),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::TextureView(t1),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::TextureView(t2),
+                    },
                 ],
             })
         })
@@ -3796,7 +4307,10 @@ impl Inner {
                             size: wgpu::BufferSize::new(GEOM_UNIFORM_BYTES as u64),
                         }),
                     },
-                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(t0) },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(t0),
+                    },
                 ],
             })
         })
@@ -3815,11 +4329,16 @@ impl Inner {
         if p.due(next) {
             let full = std::mem::replace(
                 enc,
-                self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu") }),
+                self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("kt-gpu"),
+                }),
             );
             kt_time::work::bump(kt_time::work::Work::DeviceSubmit);
             self.staged.flush(&self.queue, &self.arena);
-            let sub = { let _h = crate::holds::hold(role, "submit"); self.queue.submit([full.finish()]) };
+            let sub = {
+                let _h = crate::holds::hold(role, "submit");
+                self.queue.submit([full.finish()])
+            };
             p.cut(&self.device, &self.queue, sub, self.surface, next);
         }
         p.add(next);
@@ -3943,10 +4462,18 @@ impl Inner {
         }
     }
 
-    fn run_pieces(&self, stages: &[crate::runs::Stage], a: usize, b: usize, out: &mut Vec<RunPiece>) {
+    fn run_pieces(
+        &self,
+        stages: &[crate::runs::Stage],
+        a: usize,
+        b: usize,
+        out: &mut Vec<RunPiece>,
+    ) {
         use crate::compiled::RunUse;
         use crate::runs::FuseRuns;
-        let own = |out: &mut Vec<RunPiece>| out.push(RunPiece { a, b, fused: None, shadow: None, probe: None });
+        let own = |out: &mut Vec<RunPiece>| {
+            out.push(RunPiece { a, b, fused: None, shadow: None, probe: None })
+        };
         if b - a < 2 || self.fuse == FuseRuns::Never {
             own(out);
             return;
@@ -3965,15 +4492,21 @@ impl Inner {
         };
         if self.settled {
             match self.c.run_settled(key) {
-                Some(pipe) => out.push(RunPiece { a, b, fused: Some(pipe), shadow: None, probe: None }),
+                Some(pipe) => {
+                    out.push(RunPiece { a, b, fused: Some(pipe), shadow: None, probe: None })
+                }
                 None => own(out),
             }
             return;
         }
         match self.c.run_use(key, self.fuse == FuseRuns::Measured) {
             RunUse::Own => own(out),
-            RunUse::Fused(pipe) => out.push(RunPiece { a, b, fused: Some(pipe), shadow: None, probe: None }),
-            RunUse::Trial { pipe, id } => out.push(RunPiece { a, b, fused: None, shadow: Some(pipe), probe: Some(id) }),
+            RunUse::Fused(pipe) => {
+                out.push(RunPiece { a, b, fused: Some(pipe), shadow: None, probe: None })
+            }
+            RunUse::Trial { pipe, id } => {
+                out.push(RunPiece { a, b, fused: None, shadow: Some(pipe), probe: Some(id) })
+            }
             RunUse::Split => {
                 let m = a + (b - a) / 2;
                 self.run_pieces(stages, a, m, out);
@@ -4005,7 +4538,9 @@ impl Inner {
             let (sw, sh) = (n.plan.out_w, n.plan.out_h);
             // a wand reads this sub-composite (a composition instance, a track — magic-wand-mask D3): from the contour
             // memo by the sub-plan's key, read back from the device only when that key misses
-            let wand = match sub_ok && src.masks.iter().any(|o| o.masks.iter().any(|m| m.shape.is_wand())) {
+            let wand = match sub_ok
+                && src.masks.iter().any(|o| o.masks.iter().any(|m| m.shape.is_wand()))
+            {
                 false => None,
                 true => {
                     let id = plan_key(&n.plan);
@@ -4016,7 +4551,10 @@ impl Inner {
                         .iter()
                         .flat_map(|o| o.masks.iter())
                         .filter(|m| m.shape.is_wand())
-                        .map(|m| kt_fx::wand::contours_known(id, aw, ah, &m.shape).map(|c| (kt_fx::wand::shape_key(&m.shape), c)))
+                        .map(|m| {
+                            kt_fx::wand::contours_known(id, aw, ah, &m.shape)
+                                .map(|c| (kt_fx::wand::shape_key(&m.shape), c))
+                        })
                         .collect();
                     Some(match known {
                         Some(k) => kt_fx::wand::WandPicture::known(id, aw, ah, k),
@@ -4121,7 +4659,9 @@ impl Inner {
                 Some(c) => c,
                 None => return Ok(None),
             },
-            (None, Some(frame)) => ChainSrc::Tex(self.upload.get_or_upload(&self.device, &self.queue, content, frame)),
+            (None, Some(frame)) => {
+                ChainSrc::Tex(self.upload.get_or_upload(&self.device, &self.queue, content, frame))
+            }
             (None, None) => return Ok(None),
         };
         let fits = (fw, fh) == (ow, oh);
@@ -4146,7 +4686,13 @@ impl Inner {
     /// The extra outputs the chain's ops put in registers (fx-graph-outputs D14), each where it lies: held on this
     /// device as its buffer, else uploaded (bytes, or read back through the compute host as the held picture is when
     /// it lies elsewhere); one the layer did not bring is transparent black, at the layer's size.
-    fn extra_srcs(&mut self, given: &[kt_plugin_api::stream::StreamExtra], ops: &[FxOp], w: u32, h: u32) -> Vec<(u8, ExtraSrc)> {
+    fn extra_srcs(
+        &mut self,
+        given: &[kt_plugin_api::stream::StreamExtra],
+        ops: &[FxOp],
+        w: u32,
+        h: u32,
+    ) -> Vec<(u8, ExtraSrc)> {
         use kt_plugin_api::stream::ExtraPic;
         let mut out = Vec::new();
         for op in ops {
@@ -4159,12 +4705,19 @@ impl Inner {
                 Some((ExtraPic::Held(hb), e)) => match crate::held::on(hb, &self.device) {
                     Some(buf) => ExtraSrc::Buf { buf: buf.clone(), w: e.w, h: e.h },
                     None => {
-                        let bytes = held_extra_bytes(hb, e.w, e.h).unwrap_or_else(|| vec![0; (e.w * e.h * 4) as usize]);
+                        let bytes = held_extra_bytes(hb, e.w, e.h)
+                            .unwrap_or_else(|| vec![0; (e.w * e.h * 4) as usize]);
                         ExtraSrc::Tex(self.upload_extra(e.key, e.w, e.h, bytes), e.w, e.h)
                     }
                 },
-                Some((ExtraPic::Bytes(b), e)) => ExtraSrc::Tex(self.upload_extra(e.key, e.w, e.h, b.to_vec()), e.w, e.h),
-                None => ExtraSrc::Tex(self.upload_extra(0x0E47_0000 ^ *k as u64, w, h, vec![0; (w * h * 4) as usize]), w, h),
+                Some((ExtraPic::Bytes(b), e)) => {
+                    ExtraSrc::Tex(self.upload_extra(e.key, e.w, e.h, b.to_vec()), e.w, e.h)
+                }
+                None => ExtraSrc::Tex(
+                    self.upload_extra(0x0E47_0000 ^ *k as u64, w, h, vec![0; (w * h * 4) as usize]),
+                    w,
+                    h,
+                ),
             };
             out.push((*k, src));
         }
@@ -4173,8 +4726,19 @@ impl Inner {
 
     /// An extra output's bytes as a texture, under its key (the upload cache's: an equal key is the same picture).
     fn upload_extra(&mut self, key: u64, w: u32, h: u32, rgba: Vec<u8>) -> wgpu::TextureView {
-        let frame = kt_media::VideoFrame { pts: kt_time::Tick(0), width: w, height: h, rgba: rgba.into_boxed_slice(), has_alpha: true };
-        self.upload.get_or_upload(&self.device, &self.queue, kt_plugin_api::stream::mix(key, 0xE7_7A), &std::sync::Arc::new(frame))
+        let frame = kt_media::VideoFrame {
+            pts: kt_time::Tick(0),
+            width: w,
+            height: h,
+            rgba: rgba.into_boxed_slice(),
+            has_alpha: true,
+        };
+        self.upload.get_or_upload(
+            &self.device,
+            &self.queue,
+            kt_plugin_api::stream::mix(key, 0xE7_7A),
+            &std::sync::Arc::new(frame),
+        )
     }
 
     /// The chain input of a held stream picture (stream-picture-stays D3): its planes where they lie when
@@ -4182,7 +4746,8 @@ impl Inner {
     /// converts them, and uploaded as a frame. `None` — the planes did not come back.
     fn held_src(&mut self, h: &kt_engine::video_plan::HeldLayer, content: u64) -> Option<ChainSrc> {
         let o = &h.out;
-        let on: Vec<wgpu::Buffer> = o.planes.iter().filter_map(|p| crate::held::on(p, &self.device).cloned()).collect();
+        let on: Vec<wgpu::Buffer> =
+            o.planes.iter().filter_map(|p| crate::held::on(p, &self.device).cloned()).collect();
         if let Ok(bufs) = <[wgpu::Buffer; 3]>::try_from(on) {
             HELD_ON_DEVICE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             return Some(ChainSrc::Held(HeldSrc { bufs, pw: o.pw }));
@@ -4193,7 +4758,14 @@ impl Inner {
     }
 
     /// One pass: the held planes into `target` (`w`×`h`, the engine's texture format).
-    fn convert_held(&mut self, enc: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, hs: &HeldSrc, w: u32, h: u32) {
+    fn convert_held(
+        &mut self,
+        enc: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        hs: &HeldSrc,
+        w: u32,
+        h: u32,
+    ) {
         let offset = self.slot as u64 * SLOT;
         debug_assert!(self.slot < self.arena_slots, "uniform arena overflow");
         self.slot += 1;
@@ -4214,7 +4786,11 @@ impl Inner {
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &self.arena, offset: 0, size: wgpu::BufferSize::new(128) }),
+                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                        buffer: &self.arena,
+                        offset: 0,
+                        size: wgpu::BufferSize::new(128),
+                    }),
                 },
                 wgpu::BindGroupEntry { binding: 1, resource: buf(&hs.bufs[0]) },
                 wgpu::BindGroupEntry { binding: 2, resource: buf(&hs.bufs[1]) },
@@ -4227,7 +4803,10 @@ impl Inner {
                 view: target,
                 depth_slice: None,
                 resolve_target: None,
-                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
             })],
             depth_stencil_attachment: None,
             timestamp_writes: None,
@@ -4295,7 +4874,8 @@ impl Inner {
         // a held frame stands in two registers (a slot that made no pass): no early release any more
         let mut shared = false;
         // the reads' results (D2), encoded first and kept to the end of the chain
-        let mut read_views: Vec<(wgpu::TextureView, u32, u32)> = Vec::with_capacity(chain.reads.len());
+        let mut read_views: Vec<(wgpu::TextureView, u32, u32)> =
+            Vec::with_capacity(chain.reads.len());
         for r in &chain.reads {
             let (v, transients) = self.encode_chain(enc, r);
             retired.extend(transients);
@@ -4350,12 +4930,23 @@ impl Inner {
                                     buffer: buf,
                                     layout: wgpu::TexelCopyBufferLayout {
                                         offset: 0,
-                                        bytes_per_row: Some(kt_plugin_api::stream::extra_row_bytes(*ew)),
+                                        bytes_per_row: Some(
+                                            kt_plugin_api::stream::extra_row_bytes(*ew),
+                                        ),
                                         rows_per_image: Some(*eh),
                                     },
                                 },
-                                wgpu::TexelCopyTextureInfo { texture: &t.texture, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
-                                wgpu::Extent3d { width: *ew, height: *eh, depth_or_array_layers: 1 },
+                                wgpu::TexelCopyTextureInfo {
+                                    texture: &t.texture,
+                                    mip_level: 0,
+                                    origin: wgpu::Origin3d::ZERO,
+                                    aspect: wgpu::TextureAspect::All,
+                                },
+                                wgpu::Extent3d {
+                                    width: *ew,
+                                    height: *eh,
+                                    depth_or_array_layers: 1,
+                                },
                             );
                             held[*reg] = Some((t.view.clone(), *ew, *eh));
                             held_tex[*reg] = Some(t);
@@ -4374,7 +4965,11 @@ impl Inner {
                 FxOp::Merge { fg, blend_id, k, bg_alpha, fg_alpha, matte } => {
                     let Some(Some((fv, fw, fh))) = held.get(*fg).cloned() else { continue };
                     // a frame fitted to the Background's size by the `fit_into` bilinear
-                    let mut fit = |this: &mut Self, retired: &mut Vec<Tex>, v: wgpu::TextureView, sw: u32, sh: u32| {
+                    let mut fit = |this: &mut Self,
+                                   retired: &mut Vec<Tex>,
+                                   v: wgpu::TextureView,
+                                   sw: u32,
+                                   sh: u32| {
                         if (sw, sh) == (w, h) {
                             return v;
                         }
@@ -4391,12 +4986,18 @@ impl Inner {
                     };
                     let fg_view = fit(self, &mut retired, fv, fw, fh);
                     let matte_view = matte.and_then(|(r, by, ma)| {
-                        held.get(r).cloned().flatten().map(|(mv, mw, mh)| (fit(self, &mut retired, mv, mw, mh), by, ma))
+                        held.get(r)
+                            .cloned()
+                            .flatten()
+                            .map(|(mv, mw, mh)| (fit(self, &mut retired, mv, mw, mh), by, ma))
                     });
                     // the Background at full level over a transparent accumulator, then the Foreground
                     // by its mode at its level: the composite's own passes (the Merge law)
                     let acc0 = self.pool.acquire(&self.device, w, h);
-                    let u = UniformData { u: [0, 4096, *bg_alpha as u32, 0, 1, 0, 0, 0], ..Default::default() };
+                    let u = UniformData {
+                        u: [0, 4096, *bg_alpha as u32, 0, 1, 0, 0, 0],
+                        ..Default::default()
+                    };
                     self.pass(enc, Pipe::Composite, &acc0.view, &dummy, &view, &dummy, u);
                     let level = if matte_view.is_some() { 4096 } else { *k };
                     let mode = if *blend_id != 0 {
@@ -4408,12 +5009,29 @@ impl Inner {
                     };
                     let acc1 = self.pool.acquire(&self.device, w, h);
                     let u = UniformData {
-                        u: [mode, level, *fg_alpha as u32, 0, 0, if mode == 4 { *blend_id } else { 0 }, 0, 0],
+                        u: [
+                            mode,
+                            level,
+                            *fg_alpha as u32,
+                            0,
+                            0,
+                            if mode == 4 { *blend_id } else { 0 },
+                            0,
+                            0,
+                        ],
                         ..Default::default()
                     };
                     self.pass(enc, Pipe::Composite, &acc1.view, &acc0.view, &fg_view, &dummy, u);
                     let merged = self.pool.acquire(&self.device, w, h);
-                    self.pass(enc, Pipe::Unpremul, &merged.view, &acc1.view, &dummy, &dummy, UniformData::default());
+                    self.pass(
+                        enc,
+                        Pipe::Unpremul,
+                        &merged.view,
+                        &acc1.view,
+                        &dummy,
+                        &dummy,
+                        UniformData::default(),
+                    );
                     self.pool.release(acc0);
                     self.pool.release(acc1);
                     let dst = match matte_view {
@@ -4426,11 +5044,25 @@ impl Inner {
                                 kt_model::MatteFrom::InvLuma => 3,
                             };
                             let cov = self.pool.acquire(&self.device, w, h);
-                            let u = UniformData { u: [by, ma as u32, *k, 0, 0, 0, 0, 0], ..Default::default() };
+                            let u = UniformData {
+                                u: [by, ma as u32, *k, 0, 0, 0, 0, 0],
+                                ..Default::default()
+                            };
                             self.pass(enc, Pipe::Matte, &cov.view, &mv, &dummy, &dummy, u);
                             let out = self.pool.acquire(&self.device, w, h);
-                            let u = UniformData { u: [0, *bg_alpha as u32, 1, 1, 0, 0, 0, 0], ..Default::default() };
-                            self.pass(enc, Pipe::LayerMix, &out.view, &view, &merged.view, &cov.view, u);
+                            let u = UniformData {
+                                u: [0, *bg_alpha as u32, 1, 1, 0, 0, 0, 0],
+                                ..Default::default()
+                            };
+                            self.pass(
+                                enc,
+                                Pipe::LayerMix,
+                                &out.view,
+                                &view,
+                                &merged.view,
+                                &cov.view,
+                                u,
+                            );
                             self.pool.release(cov);
                             self.pool.release(merged);
                             out
@@ -4464,7 +5096,10 @@ impl Inner {
                 FxOp::MaskAlpha { cov, key, has_alpha } => {
                     let cov_view = self.upload.get_or_upload(&self.device, &self.queue, *key, cov);
                     let dst = self.pool.acquire(&self.device, w, h);
-                    let u = UniformData { u: [*has_alpha as u32, 0, 0, 0, 0, 0, 0, 0], ..Default::default() };
+                    let u = UniformData {
+                        u: [*has_alpha as u32, 0, 0, 0, 0, 0, 0, 0],
+                        ..Default::default()
+                    };
                     self.pass(enc, Pipe::MaskAlpha, &dst.view, &view, &cov_view, &dummy, u);
                     if let Some(t) = owned.take() {
                         retired.push(t);
@@ -4576,7 +5211,9 @@ impl Inner {
                     // its further picture inputs (D11), fitted to the frame here as a Merge's Foreground is
                     let mut in_views: [Option<wgpu::TextureView>; 4] = Default::default();
                     for (k, r) in ins.iter().enumerate() {
-                        let Some(Some((v, iw, ih))) = r.and_then(|r| held.get(r).cloned()) else { continue };
+                        let Some(Some((v, iw, ih))) = r.and_then(|r| held.get(r).cloned()) else {
+                            continue;
+                        };
                         in_views[k] = Some(if (iw, ih) == (w, h) {
                             v
                         } else {
@@ -4606,8 +5243,17 @@ impl Inner {
                             match s {
                                 Slot::Src => src.clone(),
                                 Slot::Prev => prev.clone(),
-                                Slot::Saved(i) => saved.iter().find(|(k, ..)| k == i).expect("checked graph").1.clone(),
-                                Slot::In(k) => in_views.get(*k as usize).cloned().flatten().unwrap_or_else(|| dummy.clone()),
+                                Slot::Saved(i) => saved
+                                    .iter()
+                                    .find(|(k, ..)| k == i)
+                                    .expect("checked graph")
+                                    .1
+                                    .clone(),
+                                Slot::In(k) => in_views
+                                    .get(*k as usize)
+                                    .cloned()
+                                    .flatten()
+                                    .unwrap_or_else(|| dummy.clone()),
                                 Slot::None => dummy.clone(),
                             }
                         };
@@ -4618,14 +5264,47 @@ impl Inner {
                             }
                             Node::Out { out, shader, inputs, u, f } => {
                                 let i = *base + *shader as usize;
-                                let dst = self.pool.acquire_as(&self.device, w, h, if self.c.plugin_word[i] { WORD_FORMAT } else { FORMAT });
-                                let (a, b, c) = (pick(&inputs[0], &prev), pick(&inputs[1], &prev), pick(&inputs[2], &prev));
-                                self.pass_which(enc, Which::Plugin(i), &dst.view, &a, &b, &c, UniformData { u: *u, f: *f, ..Default::default() });
+                                let dst = self.pool.acquire_as(
+                                    &self.device,
+                                    w,
+                                    h,
+                                    if self.c.plugin_word[i] { WORD_FORMAT } else { FORMAT },
+                                );
+                                let (a, b, c) = (
+                                    pick(&inputs[0], &prev),
+                                    pick(&inputs[1], &prev),
+                                    pick(&inputs[2], &prev),
+                                );
+                                self.pass_which(
+                                    enc,
+                                    Which::Plugin(i),
+                                    &dst.view,
+                                    &a,
+                                    &b,
+                                    &c,
+                                    UniformData { u: *u, f: *f, ..Default::default() },
+                                );
                                 outs.push((*out, dst));
                                 continue;
                             }
-                            Node::Premul => (pw, ph, Which::Fixed(Pipe::Premul), prev.clone(), dummy.clone(), dummy.clone(), UniformData::default()),
-                            Node::Unpremul => (pw, ph, Which::Fixed(Pipe::Unpremul), prev.clone(), dummy.clone(), dummy.clone(), UniformData::default()),
+                            Node::Premul => (
+                                pw,
+                                ph,
+                                Which::Fixed(Pipe::Premul),
+                                prev.clone(),
+                                dummy.clone(),
+                                dummy.clone(),
+                                UniformData::default(),
+                            ),
+                            Node::Unpremul => (
+                                pw,
+                                ph,
+                                Which::Fixed(Pipe::Unpremul),
+                                prev.clone(),
+                                dummy.clone(),
+                                dummy.clone(),
+                                UniformData::default(),
+                            ),
                             Node::Resample { w: rw, h: rh } => (
                                 *rw,
                                 *rh,
@@ -4639,7 +5318,8 @@ impl Inner {
                                     ..Default::default()
                                 },
                             ),
-                            Node::Pass { shader, inputs, u, f } | Node::PassAt { shader, inputs, u, f, .. } => (
+                            Node::Pass { shader, inputs, u, f }
+                            | Node::PassAt { shader, inputs, u, f, .. } => (
                                 match n {
                                     Node::PassAt { w: tw, .. } => *tw,
                                     _ => w,
@@ -4656,7 +5336,12 @@ impl Inner {
                             ),
                         };
                         let word = matches!(which, Which::Plugin(i) if self.c.plugin_word[i]);
-                        let dst = self.pool.acquire_as(&self.device, tw, th, if word { WORD_FORMAT } else { FORMAT });
+                        let dst = self.pool.acquire_as(
+                            &self.device,
+                            tw,
+                            th,
+                            if word { WORD_FORMAT } else { FORMAT },
+                        );
                         self.pass_which(enc, which, &dst.view, &t0, &t1, &t2, u);
                         if let Some(t) = prev_tex.take() {
                             self.pool.release(t);
@@ -4722,7 +5407,14 @@ impl Inner {
                     for p in pieces {
                         let serial = self.run_serial;
                         self.run_serial = self.run_serial.wrapping_add(1);
-                        let probe = |fused: bool| p.probe.map(|shape| crate::runs::Probe { shape, fused, piece: serial, px: w as u64 * h as u64 });
+                        let probe = |fused: bool| {
+                            p.probe.map(|shape| crate::runs::Probe {
+                                shape,
+                                fused,
+                                piece: serial,
+                                px: w as u64 * h as u64,
+                            })
+                        };
                         // the trial's fused pass, beside the frame's own passes (gpu-leftovers D2)
                         if let Some(pipe) = &p.shadow {
                             let scratch = self.pool.acquire(&self.device, w, h);
@@ -4755,7 +5447,15 @@ impl Inner {
                                 self.timer.probe(pr);
                             }
                             let u = UniformData { f, ..Default::default() };
-                            self.pass_which(enc, Which::Plugin(st.idx), &dst.view, &view, &dummy, &dummy, u);
+                            self.pass_which(
+                                enc,
+                                Which::Plugin(st.idx),
+                                &dst.view,
+                                &view,
+                                &dummy,
+                                &dummy,
+                                u,
+                            );
                             if let Some(t) = owned.take() {
                                 self.pool.release(t);
                             }
@@ -4821,7 +5521,10 @@ impl Inner {
     ) {
         self.cut_point(enc, PassLabel::Run(n));
         let offset = self.slot as u64 * SLOT;
-        debug_assert!(self.slot + GEOM_SLOT_UNITS <= self.arena_slots, "uniform arena overflow (run)");
+        debug_assert!(
+            self.slot + GEOM_SLOT_UNITS <= self.arena_slots,
+            "uniform arena overflow (run)"
+        );
         self.slot += GEOM_SLOT_UNITS;
         self.stage(offset, u);
         let bg = self.bind_geom(t0);
@@ -4965,7 +5668,8 @@ impl Inner {
 /// The memo key of a plan: the moment's one key (kt-engine `moment_key`) and the run forms' revision (gpu-leftovers D2, found-defects 510):
 /// a composite kept while a run ran in one form is not served once it runs in the other.
 fn plan_key(plan: &FramePlan<'_>) -> u64 {
-    kt_engine::moment_key::moment_key(plan) ^ crate::compiled::forms_revision().wrapping_mul(0x9E37_79B9_7F4A_7C15)
+    kt_engine::moment_key::moment_key(plan)
+        ^ crate::compiled::forms_revision().wrapping_mul(0x9E37_79B9_7F4A_7C15)
 }
 
 /// Sub-composites read back for a wand (magic-wand-mask D3): counted, so a test holds them to the changes of the picture.
@@ -5001,7 +5705,11 @@ fn held_pipeline(device: &wgpu::Device) -> (wgpu::RenderPipeline, wgpu::BindGrou
     let storage = |binding: u32| wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None },
+        ty: wgpu::BindingType::Buffer {
+            ty: wgpu::BufferBindingType::Storage { read_only: true },
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        },
         count: None,
     };
     let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -5010,7 +5718,11 @@ fn held_pipeline(device: &wgpu::Device) -> (wgpu::RenderPipeline, wgpu::BindGrou
             wgpu::BindGroupLayoutEntry {
                 binding: 0,
                 visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: true, min_binding_size: wgpu::BufferSize::new(16) },
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: true,
+                    min_binding_size: wgpu::BufferSize::new(16),
+                },
                 count: None,
             },
             storage(1),
@@ -5018,16 +5730,32 @@ fn held_pipeline(device: &wgpu::Device) -> (wgpu::RenderPipeline, wgpu::BindGrou
             storage(3),
         ],
     });
-    let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("kt-gpu held planes"), bind_group_layouts: &[Some(&layout)], immediate_size: 0 });
-    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("held_planes.wgsl"), source: wgpu::ShaderSource::Wgsl(include_str!("shaders/held_planes.wgsl").into()) });
+    let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("kt-gpu held planes"),
+        bind_group_layouts: &[Some(&layout)],
+        immediate_size: 0,
+    });
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("held_planes.wgsl"),
+        source: wgpu::ShaderSource::Wgsl(include_str!("shaders/held_planes.wgsl").into()),
+    });
     let pipe = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("kt-gpu held planes"),
         layout: Some(&pl),
-        vertex: wgpu::VertexState { module: &module, entry_point: Some("vs"), buffers: &[], compilation_options: Default::default() },
+        vertex: wgpu::VertexState {
+            module: &module,
+            entry_point: Some("vs"),
+            buffers: &[],
+            compilation_options: Default::default(),
+        },
         fragment: Some(wgpu::FragmentState {
             module: &module,
             entry_point: Some("fs"),
-            targets: &[Some(wgpu::ColorTargetState { format: crate::pool::FORMAT, blend: None, write_mask: wgpu::ColorWrites::ALL })],
+            targets: &[Some(wgpu::ColorTargetState {
+                format: crate::pool::FORMAT,
+                blend: None,
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
             compilation_options: Default::default(),
         }),
         primitive: wgpu::PrimitiveState::default(),
@@ -5047,16 +5775,55 @@ fn held_frame(h: &kt_engine::video_plan::HeldLayer) -> Option<kt_media::VideoFra
     let host = kt_plugin_api::compute::host()?;
     let o = &h.out;
     let lens: Vec<u64> = o.planes.iter().map(|p| p.len).collect();
-    let uniform: Vec<u8> = lens.iter().flat_map(|n| ((n / 4) as u32).to_le_bytes()).chain(0u32.to_le_bytes()).collect();
+    let uniform: Vec<u8> = lens
+        .iter()
+        .flat_map(|n| ((n / 4) as u32).to_le_bytes())
+        .chain(0u32.to_le_bytes())
+        .collect();
     let max = *lens.iter().max()?;
-    let steps = [Step { name: "held:copy", shader: COPY3, uniform: &uniform, read: &[Buf(0), Buf(1), Buf(2)], write: &[Buf(3), Buf(4), Buf(5)], groups: [((max / 4) as u32).div_ceil(64), 1, 1] }];
-    let buffers = [Init::Held(&o.planes[0]), Init::Held(&o.planes[1]), Init::Held(&o.planes[2]), Init::Zero(lens[0]), Init::Zero(lens[1]), Init::Zero(lens[2])];
-    let mut got = host.run(&Job { buffers: &buffers, steps: &steps, reads: &[Buf(3), Buf(4), Buf(5)] }).ok()?.into_iter();
+    let steps = [Step {
+        name: "held:copy",
+        shader: COPY3,
+        uniform: &uniform,
+        read: &[Buf(0), Buf(1), Buf(2)],
+        write: &[Buf(3), Buf(4), Buf(5)],
+        groups: [((max / 4) as u32).div_ceil(64), 1, 1],
+    }];
+    let buffers = [
+        Init::Held(&o.planes[0]),
+        Init::Held(&o.planes[1]),
+        Init::Held(&o.planes[2]),
+        Init::Zero(lens[0]),
+        Init::Zero(lens[1]),
+        Init::Zero(lens[2]),
+    ];
+    let mut got = host
+        .run(&Job { buffers: &buffers, steps: &steps, reads: &[Buf(3), Buf(4), Buf(5)] })
+        .ok()?
+        .into_iter();
     let (y, cb, cr) = (got.next()?, got.next()?, got.next()?);
     let mut rgba = Vec::new();
-    let _cross = kt_plugin_api::stream::cross(lens.iter().sum(), o.w as u64 * o.h as u64 * 4, kt_time::trace::cross::EXECUTOR);
-    kt_plugin_api::stream::planes_to_rgba(&y, &cb, &cr, o.pw as usize, o.w as usize, o.h as usize, &mut rgba);
-    Some(kt_media::VideoFrame { pts: h.pts, width: o.w, height: o.h, rgba: rgba.into_boxed_slice(), has_alpha: false })
+    let _cross = kt_plugin_api::stream::cross(
+        lens.iter().sum(),
+        o.w as u64 * o.h as u64 * 4,
+        kt_time::trace::cross::EXECUTOR,
+    );
+    kt_plugin_api::stream::planes_to_rgba(
+        &y,
+        &cb,
+        &cr,
+        o.pw as usize,
+        o.w as usize,
+        o.h as usize,
+        &mut rgba,
+    );
+    Some(kt_media::VideoFrame {
+        pts: h.pts,
+        width: o.w,
+        height: o.h,
+        rgba: rgba.into_boxed_slice(),
+        has_alpha: false,
+    })
 }
 
 /// A held extra output read back through the compute host (fx-graph-outputs D14), its rows unpadded: the not-shared
@@ -5066,9 +5833,20 @@ fn held_extra_bytes(h: &kt_plugin_api::compute::Held, w: u32, hh: u32) -> Option
     let host = kt_plugin_api::compute::host()?;
     let words = (h.len / 4) as u32;
     let uniform: Vec<u8> = [words, 0, 0, 0].iter().flat_map(|n| n.to_le_bytes()).collect();
-    let steps = [Step { name: "held:copy", shader: COPY3, uniform: &uniform, read: &[Buf(0), Buf(0), Buf(0)], write: &[Buf(1), Buf(2), Buf(3)], groups: [words.div_ceil(64), 1, 1] }];
+    let steps = [Step {
+        name: "held:copy",
+        shader: COPY3,
+        uniform: &uniform,
+        read: &[Buf(0), Buf(0), Buf(0)],
+        write: &[Buf(1), Buf(2), Buf(3)],
+        groups: [words.div_ceil(64), 1, 1],
+    }];
     let buffers = [Init::Held(h), Init::Zero(h.len), Init::Zero(4), Init::Zero(4)];
-    let got = host.run(&Job { buffers: &buffers, steps: &steps, reads: &[Buf(1)] }).ok()?.into_iter().next()?;
+    let got = host
+        .run(&Job { buffers: &buffers, steps: &steps, reads: &[Buf(1)] })
+        .ok()?
+        .into_iter()
+        .next()?;
     let stride = kt_plugin_api::stream::extra_row_bytes(w) as usize;
     let row = (w * 4) as usize;
     let mut out = Vec::with_capacity(row * hh as usize);
@@ -5121,13 +5899,16 @@ mod refusal_tests {
     use crate::GpuInitError;
 
     /// An assembled adapter: a name on the given type and backend, the rest as wgpu's own default.
-    fn adapter(name: &str, device_type: wgpu::DeviceType, backend: wgpu::Backend) -> wgpu::AdapterInfo {
+    fn adapter(
+        name: &str,
+        device_type: wgpu::DeviceType,
+        backend: wgpu::Backend,
+    ) -> wgpu::AdapterInfo {
         wgpu::AdapterInfo { name: name.to_string(), ..wgpu::AdapterInfo::new(device_type, backend) }
     }
 
-    const WARP: fn() -> wgpu::AdapterInfo = || {
-        adapter("Microsoft Basic Render Driver", wgpu::DeviceType::Cpu, wgpu::Backend::Dx12)
-    };
+    const WARP: fn() -> wgpu::AdapterInfo =
+        || adapter("Microsoft Basic Render Driver", wgpu::DeviceType::Cpu, wgpu::Backend::Dx12);
 
     /// The words of the door for WARP: the adapter's name and the engine's.
     const REFUSED: &str = "the only adapter is Microsoft Basic Render Driver, which the engine refuses: \
@@ -5142,19 +5923,46 @@ mod refusal_tests {
     #[test]
     fn t4656_the_engine_refuses_warp_alone() {
         if std::env::var("KT_GPU_ALLOW_WARP").as_deref() == Ok("1") {
-            eprintln!("skipped: KT_GPU_ALLOW_WARP=1 stands, and the predicate reads it: WARP is let through, so the refusal cannot be read here");
+            eprintln!(
+                "skipped: KT_GPU_ALLOW_WARP=1 stands, and the predicate reads it: WARP is let through, so the refusal cannot be read here"
+            );
             return;
         }
         let refused = GpuFxEngine::engine_refusal(&WARP(), false).expect_err("WARP is refused");
-        assert!(matches!(&refused, GpuInitError::Unsupported(t) if t == "Microsoft Basic Render Driver (software D3D12): no picture"), "{refused:?}");
-        assert!(GpuFxEngine::engine_refusal(&WARP(), true).is_ok(), "the compile check runs on WARP (t1650)");
-        let lower = adapter("microsoft basic render driver", wgpu::DeviceType::Cpu, wgpu::Backend::Dx12);
-        assert!(GpuFxEngine::engine_refusal(&lower, false).is_err(), "the name is read without its case");
-        let lava = adapter("llvmpipe (LLVM 20.1.2, 256 bits)", wgpu::DeviceType::Cpu, wgpu::Backend::Vulkan);
-        assert!(GpuFxEngine::engine_refusal(&lava, false).is_ok(), "lavapipe is a full-fledged adapter");
-        let card = adapter("NVIDIA GeForce RTX 3060", wgpu::DeviceType::DiscreteGpu, wgpu::Backend::Vulkan);
+        assert!(
+            matches!(&refused, GpuInitError::Unsupported(t) if t == "Microsoft Basic Render Driver (software D3D12): no picture"),
+            "{refused:?}"
+        );
+        assert!(
+            GpuFxEngine::engine_refusal(&WARP(), true).is_ok(),
+            "the compile check runs on WARP (t1650)"
+        );
+        let lower =
+            adapter("microsoft basic render driver", wgpu::DeviceType::Cpu, wgpu::Backend::Dx12);
+        assert!(
+            GpuFxEngine::engine_refusal(&lower, false).is_err(),
+            "the name is read without its case"
+        );
+        let lava = adapter(
+            "llvmpipe (LLVM 20.1.2, 256 bits)",
+            wgpu::DeviceType::Cpu,
+            wgpu::Backend::Vulkan,
+        );
+        assert!(
+            GpuFxEngine::engine_refusal(&lava, false).is_ok(),
+            "lavapipe is a full-fledged adapter"
+        );
+        let card = adapter(
+            "NVIDIA GeForce RTX 3060",
+            wgpu::DeviceType::DiscreteGpu,
+            wgpu::Backend::Vulkan,
+        );
         assert!(GpuFxEngine::engine_refusal(&card, false).is_ok(), "a card");
-        let gl = adapter("ANGLE (Intel, Mesa Intel(R) Graphics, OpenGL 4.6)", wgpu::DeviceType::IntegratedGpu, wgpu::Backend::Gl);
+        let gl = adapter(
+            "ANGLE (Intel, Mesa Intel(R) Graphics, OpenGL 4.6)",
+            wgpu::DeviceType::IntegratedGpu,
+            wgpu::Backend::Gl,
+        );
         assert!(GpuFxEngine::engine_refusal(&gl, false).is_ok(), "a GL adapter");
     }
 
@@ -5168,26 +5976,42 @@ mod refusal_tests {
     fn t4657_the_door_and_the_flags_of_the_refusal() {
         const CHILD: &str = "KT_T4657_CHILD";
         use crate::test_door;
-        let lava = adapter("llvmpipe (LLVM 20.1.2, 256 bits)", wgpu::DeviceType::Cpu, wgpu::Backend::Vulkan);
+        let lava = adapter(
+            "llvmpipe (LLVM 20.1.2, 256 bits)",
+            wgpu::DeviceType::Cpu,
+            wgpu::Backend::Vulkan,
+        );
         if let Ok(mode) = std::env::var(CHILD) {
             match mode.as_str() {
                 "plain" => {
-                    assert!(GpuFxEngine::engine_refusal(&WARP(), false).is_err(), "without a flag WARP is refused");
+                    assert!(
+                        GpuFxEngine::engine_refusal(&WARP(), false).is_err(),
+                        "without a flag WARP is refused"
+                    );
                     assert_eq!(test_door(Ok(&WARP())).unwrap_err(), REFUSED);
                     assert!(test_door(Ok(&lava)).is_ok(), "lavapipe stands open");
-                    let none = GpuInitError::NoAdapter("vulkan drivers/libraries could not be loaded".into());
+                    let none = GpuInitError::NoAdapter(
+                        "vulkan drivers/libraries could not be loaded".into(),
+                    );
                     assert_eq!(
                         test_door(Err(&none)).unwrap_err(),
                         "wgpu adapter unavailable (no wgpu adapter: vulkan drivers/libraries could not be loaded)"
                     );
                 }
                 "allow" => {
-                    assert!(GpuFxEngine::engine_refusal(&WARP(), false).is_ok(), "KT_GPU_ALLOW_WARP=1 lets WARP through");
+                    assert!(
+                        GpuFxEngine::engine_refusal(&WARP(), false).is_ok(),
+                        "KT_GPU_ALLOW_WARP=1 lets WARP through"
+                    );
                     assert!(test_door(Ok(&WARP())).is_ok(), "and a door stands open on it");
                 }
                 _ => {
-                    let said = std::panic::catch_unwind(|| test_door(Ok(&WARP()))).expect_err("KT_REQUIRE_GPU=1: a door does not skip");
-                    let said = said.downcast_ref::<String>().cloned().or_else(|| said.downcast_ref::<&str>().map(|s| s.to_string()));
+                    let said = std::panic::catch_unwind(|| test_door(Ok(&WARP())))
+                        .expect_err("KT_REQUIRE_GPU=1: a door does not skip");
+                    let said = said
+                        .downcast_ref::<String>()
+                        .cloned()
+                        .or_else(|| said.downcast_ref::<&str>().map(|s| s.to_string()));
                     assert!(
                         said.as_deref().is_some_and(|s| s.starts_with("KT_REQUIRE_GPU=1, but the only adapter is Microsoft Basic Render Driver")),
                         "the panic names the adapter: {said:?}"
@@ -5203,14 +6027,22 @@ mod refusal_tests {
         ];
         for (mode, vars) in children {
             let out = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", "engine::refusal_tests::t4657_the_door_and_the_flags_of_the_refusal", "--nocapture"])
+                .args([
+                    "--exact",
+                    "engine::refusal_tests::t4657_the_door_and_the_flags_of_the_refusal",
+                    "--nocapture",
+                ])
                 .env(CHILD, mode)
                 .env_remove("KT_REQUIRE_GPU")
                 .env_remove("KT_GPU_ALLOW_WARP")
                 .envs(vars)
                 .output()
                 .expect("the child runs");
-            let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            let said = format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
             assert!(out.status.success(), "the child `{mode}` ended by {:?}\n{said}", out.status);
         }
     }
