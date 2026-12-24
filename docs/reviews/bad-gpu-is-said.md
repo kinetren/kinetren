@@ -130,3 +130,17 @@ untouched (`app.rs`, `supervisor.rs`, `found-defects.md` byte-equal to `358db5c3
   land inside them.
 - Note: the refusal's `tele_journal::record` being a no-op also means the refusal is invisible in the TELE journal (word W-2 of
   `telemetry-launch-consent-gate.md`).
+
+## Correction — the journal tail is lost (the orchestrator's 18:27 wine proof) — 2026-12-24, 19:00
+
+My 18:14 addendum said "the place is named by the probe itself" — **too strong, corrected.** The journal writes on a separate thread (`Lines`, the queue Mutex), and
+everything queued in the last milliseconds before an exit or a death is lost — his wine proof: the no-key stand build kept ONE line ("decision: refused") although
+the process passed `card:`, PROBE 1, 2, 6 and 7. So the unwritten PROBE 1 does NOT pin the place: "between `card:` and PROBE 1" stays the most likely, but the main
+thread may have passed it and died later — in `send_refused`'s interior (`consent_allows` → `install_id_in` → `event_json` → the bounded send) or in
+`gpu_say::show`'s text assembly. **The only step marker is the catcher's frames** (a synchronous write, no queue) — r13v decides.
+- The re-read he asked: `send_refused` → `send_now` → `event_json` and `gpu_say::show`, for a `&str` format over a dangling pointer — **not seen**: on that path
+  every formatted string is owned or 'static (`session` an owned String via `to_string`; `driver.as_deref()…` a temporary alive across the whole bounded call; the
+  body an owned String MOVED into the send thread, which formats nothing further; the catalogue strings static; MessageBoxW takes an owned wide buffer). An AV in
+  fmt of a live String still points at corruption earlier — the frames decide.
+- The product finding is registered: the refusal path does not flush the journal before `exit(3)`. The cure exists as the journal's own bounded call —
+  `journal::flush(Duration)` (`journal.rs:537` → `lines().flush(bound)`) before the exit — mosh-sharp's next return, together with my W-2.
