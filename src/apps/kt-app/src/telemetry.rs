@@ -1504,6 +1504,12 @@ impl Telemetry {
     /// `app_first_frame` instead.
     pub fn started_at_launch(&self) {
         let s = &self.shared;
+        // the same consent door every `signal()` takes (row 1373): at the person's off, at the
+        // environment's off or without a key nothing is set and no sender thread spawns — the
+        // session stays unstarted, so `exit()` keeps silent for it
+        if !s.on() {
+            return;
+        }
         if !s.started.swap(true, Ordering::Relaxed) {
             *s.lang.lock().unwrap_or_else(|p| p.into_inner()) = crate::i18n::current().code();
             self.enqueue(Msg::Start);
@@ -2923,6 +2929,58 @@ mod tests {
         let taken = crate::journal::take_crash_report_at(&report, &seen);
         assert!(taken.is_none(), "a fresh start found a report the supervisor had sent");
         assert_eq!(rec.events().len(), 1, "a second app_crashed was sent");
+    }
+
+    /// t4840: the launch's start stands behind the same consent door as every signal (row 1373):
+    /// only a consented telemetry with a key spawns the sender and sends `app_started`; at the
+    /// mirror's stored off, at the environment's off and without a key nothing is set — no thread,
+    /// no events — and a frame and `exit()` after that add nothing.
+    #[test]
+    fn t4840_the_launch_start_honours_the_consent() {
+        let on = resolve_consent(Some("phc_x"), &EnvView::default(), None);
+        assert!(on.choice && on.block.is_none());
+        let stored_off = resolve_consent(Some("phc_x"), &EnvView::default(), Some("off"));
+        assert!(!stored_off.choice && stored_off.block.is_none());
+        let env_off = resolve_consent(
+            Some("phc_x"),
+            &EnvView { telemetry: Some("0".into()), do_not_track: None },
+            None,
+        );
+        assert!(env_off.choice && env_off.block.is_some());
+        let no_key = resolve_consent(None, &EnvView::default(), None);
+        assert!(matches!(no_key.block, Some(Block::NoKey)));
+
+        let launch = |c: Consent, key: bool| {
+            let rec = Recording::default();
+            let mut t = Telemetry::new(c, "install-id-t4840".into(), Box::new(rec.clone()));
+            if key {
+                t = t.with_key("phc_x");
+            }
+            t.started_at_launch();
+            (t, rec)
+        };
+
+        // on: the start leaves, as designed
+        let (t, rec) = launch(on, true);
+        assert!(t.thread_spawned(), "the consented launch spawned no sender");
+        wait_for(&rec, 1);
+        assert_eq!(rec.events().len(), 1);
+        assert_eq!(rec.events()[0]["event"], "app_started");
+
+        // the refused shapes: nothing is set, no thread, no events, no frame, no close
+        for (what, c, key) in [
+            ("stored off", stored_off, true),
+            ("env off", env_off, true),
+            ("no key", no_key, false),
+        ] {
+            let (t, rec) = launch(c, key);
+            assert!(!t.thread_spawned(), "{what}: the launch spawned the sender");
+            assert_eq!(rec.events().len(), 0, "{what}: the start left past the consent");
+            frame(&t, false);
+            t.signal(Signal::Undo);
+            t.exit(EXIT_BUDGET);
+            assert_eq!(rec.events().len(), 0, "{what}: a frame or the exit sent past the consent");
+        }
     }
 
     /// t4839: the refusal is its own event, once, with its own row and this launch's session.
