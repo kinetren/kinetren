@@ -17,6 +17,7 @@ mod place_ui;
 mod ripple_ui;
 mod save_frame;
 mod frame_hold;
+mod gpu_say;
 mod source_ui;
 mod audio_out;
 mod listen;

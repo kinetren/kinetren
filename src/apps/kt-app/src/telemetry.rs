@@ -2309,6 +2309,13 @@ mod tests {
             c.snapshot(10_000).props()
         };
         match event {
+            "app_refused" => {
+                let mut p = Props::new();
+                p.insert("gpu_reason".into(), "no DirectX 12 or Vulkan".into());
+                p.insert("gpu_adapter".into(), "Intel HD Graphics 4000".into());
+                p.insert("gpu_driver".into(), "10.18.10.4252".into());
+                p
+            }
             "app_started" => {
                 let common = Common { session_id: new_uuid_v7(), os_version: None, lang: "ru" };
                 start_props(&Build::THIS, &common, &probe_env(&sample_env()), (2, 1))
@@ -2580,7 +2587,7 @@ mod tests {
     // app.rs 15: project-extension-ktren added the import of a project of the former `.kt` name
     const DOORS: &[(&str, usize)] = &[("app.rs", 15), ("render_dialog.rs", 1)];
     /// At most this many doors in all (spec).
-    const MAX_DOORS: usize = 16;
+    const MAX_DOORS: usize = 17;
 
     /// t887: outside this module telemetry is reached only through the door and the switch's
     /// plumbing; the doors are counted; nobody else builds an event or names a PostHog key.
@@ -2604,6 +2611,7 @@ mod tests {
             "telemetry::send_crash_from_report(",
             "telemetry::STORAGE_KEY",
             "telemetry::OpenHow",
+            "telemetry::send_refused(",
         ];
         let posthog = [
             "\"$session_id\"",
@@ -2680,6 +2688,23 @@ mod tests {
         assert_eq!(doors, want, "the doors moved: update DOORS deliberately");
         let total: usize = doors.iter().map(|(_, n)| n).sum();
         assert!(total <= MAX_DOORS, "{total} doors, the spec allows {MAX_DOORS}");
+    }
+
+    /// The GPU's verdict the start refused with (bad-gpu-is-said part 5, the point 10's
+    /// dictionary): the refusal is its OWN event `app_refused`, and its payload carries the
+    /// reason, the card and the driver's version — nothing of the person's paths or machine.
+    #[test]
+    fn t4937_the_refusal_is_its_own_event() {
+        let props = real_props("app_refused");
+        let s = event_json("phc_test", "app_refused", &new_uuid(), &Build::THIS,
+                           &Common { session_id: new_uuid_v7(), os_version: None, lang: "ru" }, props);
+        let v: serde_json::Value = serde_json::from_str(&s).unwrap();
+        let row = v["properties"].as_object().unwrap();
+        assert_eq!(row.get("gpu_reason").and_then(|x| x.as_str()), Some("no DirectX 12 or Vulkan"), "{row:?}");
+        assert_eq!(row.get("gpu_adapter").and_then(|x| x.as_str()), Some("Intel HD Graphics 4000"), "{row:?}");
+        assert_eq!(row.get("gpu_driver").and_then(|x| x.as_str()), Some("10.18.10.4252"), "{row:?}");
+        assert!(row.get("$set").is_none() && row.get("gpu").is_none(), "{row:?}");
+        println!("t4937: the refusal's event names the reason, the card and the driver, and nothing else");
     }
 
     /// t838: the install id survives restarts and heals.

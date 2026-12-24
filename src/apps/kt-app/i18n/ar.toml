@@ -2849,3 +2849,11 @@ frozen = "الإطار المجمّد لا سرعة له لتغييرها: تم 
 limit = "حد السرعة {0}×: لا يمكن تمديد الحدث أكثر"
 too_short = "لا يمكن أن يكون الحدث أقصر"
 speed = "السرعة {0}× (كانت {1}×) · {2} ث"
+
+# What the machine's cards can run (bad-gpu-is-said): the refusal's dialog, in words.
+[gpu]
+title = "Kinetren — هذا الجهاز لا يستطيع تشغيله"
+no_dx12 = "يحتاج Kinetren إلى بطاقة فيديو تدعم DirectX 12 أو Vulkan. لن يعمل البرنامج على هذه البطاقة: {0} (المشغل {1})."
+no_adapter = "لم يتم العثور على محول فيديو يدعم DirectX 12 أو Vulkan. لا يمكن تشغيل البرنامج على هذا الجهاز."
+no_driver = "المشغل: غير معروف"
+journals = "السجلات في المجلد:\n{0}"
