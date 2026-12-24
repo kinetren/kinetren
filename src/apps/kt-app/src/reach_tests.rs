@@ -5069,7 +5069,12 @@ fn t840_telemetry_notice_once_and_switch_in_preferences() {
     std::thread::sleep(std::time::Duration::from_millis(100));
     let events: Vec<String> =
         rec.events().iter().map(|e| e["event"].as_str().unwrap_or("").to_string()).collect();
-    assert_eq!(events, ["app_started"], "switched off mid-session: no app_closed");
+    // the launch's start and the first frame's own event race through the bounded queue: the
+    // set is what the switch's half checks — the close is what must be absent
+    let mut sorted = events.clone();
+    sorted.sort();
+    assert_eq!(sorted, ["app_first_frame", "app_started"], "switched off mid-session: no app_closed");
+
 
     // the restart with the stored choice: no second entry, nothing sent
     let consent = resolve_consent(Some("phc_test"), &EnvView::default(), t.stored_value());
@@ -5116,9 +5121,19 @@ fn t885_seen_list_is_not_told_again() {
     }
     let ev = rec.events();
     let names: Vec<&str> = ev.iter().map(|e| e["event"].as_str().unwrap_or("")).collect();
-    assert_eq!(names, ["app_started", "app_closed"]);
-    assert!(ev[0]["properties"]["$set"].is_object(), "the start identifies: {}", ev[0]);
-    assert!(ev[1]["properties"]["$app_build"].is_string());
+    let mut sorted = names.clone();
+    sorted.sort();
+    assert_eq!(sorted, ["app_closed", "app_first_frame", "app_started"]);
+    let started = ev
+        .iter()
+        .find(|e| e["event"] == "app_started")
+        .expect("the launch's start is among the events");
+    assert!(started["properties"]["$set"].is_object(), "the start identifies: {started}");
+    let first = ev
+        .iter()
+        .find(|e| e["event"] == "app_first_frame")
+        .expect("the first frame's own event");
+    assert!(first["properties"]["$app_build"].is_string());
 }
 
 /// t850 (windows-build, ui-reach): from the “FFmpeg not found” window to playing media,
@@ -7677,10 +7692,32 @@ fn t888_harness_app_speaks_valid_posthog() {
     assert!(ph.rejected().is_empty(), "the stand-in refused: {:?}", ph.rejected());
     let ev = ph.accepted();
     let names: Vec<&str> = ev.iter().map(|e| e["event"].as_str().unwrap_or("")).collect();
-    assert_eq!(names, ["app_started", "project_opened", "app_closed"]);
-    assert!(ev[0]["properties"]["$set"].is_object());
-    assert_eq!(ev[1]["properties"]["how"], "new");
-    let closed = &ev[2]["properties"];
+    let mut sorted = names.clone();
+    sorted.sort();
+    assert_eq!(
+        sorted,
+        ["app_closed", "app_first_frame", "app_started", "project_opened"]
+    );
+    let started = ev
+        .iter()
+        .find(|e| e["event"] == "app_started")
+        .expect("the launch's start is among the events");
+    assert!(started["properties"]["$set"].is_object());
+    let first = ev
+        .iter()
+        .find(|e| e["event"] == "app_first_frame")
+        .expect("the first frame's own event");
+    assert!(first["properties"]["screen_scale"].is_number(), "{first}");
+    assert_eq!(
+        ev.iter()
+            .find(|e| e["event"] == "project_opened")
+            .unwrap()["properties"]["how"],
+        "new"
+    );
+    let closed = &ev
+        .iter()
+        .find(|e| e["event"] == "app_closed")
+        .expect("the close")["properties"];
     assert_eq!(closed["media_imported"]["video"], 1, "{closed}");
     assert_eq!(closed["playback_starts"], 1, "{closed}");
     let one = |k: &str, f: &dyn Fn(&serde_json::Value) -> serde_json::Value| {

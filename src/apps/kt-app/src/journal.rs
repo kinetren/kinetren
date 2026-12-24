@@ -56,6 +56,66 @@ pub const FORMER_DATA_DIR_NAME: &str = "kinotrain";
 /// program's data hangs off this one function, and in a test build it answers with
 /// `test_data_dir`. The tests wrote into the owner's own journal, locks, recovery and workspace
 /// until 2026-11-01 — his real records rotated away under thousands of test lines.
+/// The old eframe storage folder of the crash window (bad-gpu-is-said, row 1368's second half):
+/// the crash window named no `persistence_path`, so eframe made its own folder beside ours —
+/// `com.kinetren.Kinetren` (with an empty `data` inside) on Windows, `com.kinetren.kinetren` on
+/// Linux. The path is eframe's own formula (`storage_dir("com.kinetren.Kinetren")`). The folder is
+/// removed only when it is EMPTY inside, or holds nothing but an EMPTY `data` folder — it is OUR
+/// folder from a past version and nothing of the person's can be there; anything else is left in
+/// place and named in the journal.
+pub fn remove_old_eframe_folder() {
+    // the old folder's PATH is eframe's own answer (the same call the crash window's old storage
+    // used) — the product never rebuilds the path a second time (the review's 11:32: the levels
+    // under the base differ per platform, and the second assembly was silent)
+    let Some(dir) = eframe::storage_dir("com.kinetren.Kinetren") else { return };
+    let Some(folder) = old_eframe_folder_of(&dir, cfg!(windows)) else { return };
+    remove_old_eframe_folder_in(&folder);
+}
+
+/// The old crash-window storage FOLDER over a given eframe storage dir: under the Windows layout
+/// the storage dir sits INSIDE the app-id folder (`%APPDATA%\com.kinetren.Kinetren\data`) — that
+/// folder is the one; under the Linux layout the app-id folder IS the storage dir
+/// (`$XDG/com.kinetren.kinetren`). The layout is an argument: a test carries both on any machine.
+fn old_eframe_folder_of(storage_dir: &std::path::Path, windows_layout: bool) -> Option<std::path::PathBuf> {
+    if windows_layout {
+        storage_dir.parent().map(|p| p.to_path_buf())
+    } else {
+        Some(storage_dir.to_path_buf())
+    }
+}
+
+/// The removal over a GIVEN folder (the tests'): empty inside, or holding nothing but an EMPTY
+/// `data` folder — ours from a past version; anything else stays and is named in the journal.
+pub(crate) fn remove_old_eframe_folder_in(folder: &std::path::Path) {
+    let target = folder;
+    if !target.exists() {
+        return;
+    }
+    let only_empty_data = |root: &std::path::Path| -> bool {
+        let mut entries = match std::fs::read_dir(root) {
+            Ok(d) => d.flatten().collect::<Vec<_>>(),
+            Err(_) => return false,
+        };
+        // quite an empty folder is ours too (the review's point Б)
+        if entries.is_empty() {
+            return true;
+        }
+        if entries.len() != 1 || entries[0].file_name() != "data" {
+            return false;
+        }
+        entries.pop().map(|e| e.path()).map(|d| std::fs::read_dir(d).map(|mut d| d.next().is_none()).unwrap_or(false)) == Some(true)
+    };
+    if only_empty_data(&target) {
+        match std::fs::remove_dir_all(&target) {
+            Ok(()) => log("INFO", &format!("the old eframe storage folder {} was empty and is removed", target.display())),
+            Err(e) => log("WARN", &format!("the old eframe storage folder {} could not be removed: {e}", target.display())),
+        }
+    } else {
+        let count = std::fs::read_dir(&target).map(|d| d.flatten().count()).unwrap_or(0);
+        log("INFO", &format!("the old eframe storage folder {} holds {count} entries and is left in place", target.display()));
+    }
+}
+
 pub fn data_dir() -> PathBuf {
     if cfg!(test) {
         return test_data_dir();
@@ -769,6 +829,105 @@ mod tests {
         let _ = std::fs::remove_dir_all(p.parent().unwrap());
     }
 
+    /// Test t4938 (bad-gpu-is-said, row 1368's second half): the old empty eframe storage folder
+    /// of the crash window is removed at start; a folder with anything inside stays.
+    #[test]
+    fn t4938_the_old_eframe_folder_is_removed_when_empty() {
+        let home = std::env::temp_dir().join(format!("kt-t4938-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        // what the PRODUCT hands over is the app-id folder of the old crash window: on every platform
+        // it holds nothing but an EMPTY `data` (the stand's r8: «com.kinetren.Kinetren [1 entries inside]»).
+        // The test lays that layout under a temp home and hands the FOLDER itself — the real
+        // environment is never touched
+        let old = home.join(if cfg!(windows) { "com.kinetren.Kinetren" } else { "com.kinetren.kinetren" });
+        std::fs::create_dir_all(old.join("data")).unwrap();
+        crate::journal::remove_old_eframe_folder_in(&old);
+        assert!(!old.exists(), "the old folder (an empty `data` inside) was not removed");
+        // a quite empty folder goes too
+        std::fs::create_dir_all(&old).unwrap();
+        crate::journal::remove_old_eframe_folder_in(&old);
+        assert!(!old.exists(), "the quite empty folder was not removed");
+        // a folder with anything inside stays: a file in `data`…
+        std::fs::create_dir_all(old.join("data")).unwrap();
+        std::fs::write(old.join("data").join("app.ron"), "whatever").unwrap();
+        crate::journal::remove_old_eframe_folder_in(&old);
+        assert!(old.exists(), "a folder with a file inside was removed");
+        // …and a foreign file beside the empty `data`
+        std::fs::remove_file(old.join("data").join("app.ron")).unwrap();
+        std::fs::write(old.join("notes.txt"), "the person's").unwrap();
+        crate::journal::remove_old_eframe_folder_in(&old);
+        assert!(old.exists(), "a folder with a foreign file inside was removed");
+        let _ = std::fs::remove_dir_all(&home);
+        println!("t4938: the folder with an empty `data` removed, the filled ones left");
+    }
+
+    /// Test t4941 (bad-gpu-is-said, row 1368): the product's folder-of matches the REAL eframe on
+    /// this platform (the seam product × eframe), and the pure function carries BOTH platforms'
+    /// layouts on synthetic paths — on any machine, without cfg: red on the review's 11:32 form,
+    /// which assembled the path a second time and got a doubly-named copy that exists nowhere.
+    #[test]
+    fn t4941_the_old_folder_path_matches_eframe_and_both_platforms() {
+        use crate::journal::old_eframe_folder_of;
+        // the seam with the REAL eframe: the answer is read, the pure fn applied — no file is touched
+        let mut real_said = "eframe answered None here: only the two layouts are checked";
+        if let Some(dir) = eframe::storage_dir("com.kinetren.Kinetren") {
+            let t = old_eframe_folder_of(&dir, cfg!(windows)).expect("the folder-of said None on a real path");
+            let wanted = if cfg!(windows) { "com.kinetren.Kinetren" } else { "com.kinetren.kinetren" };
+            assert_eq!(t.file_name().and_then(|n| n.to_str()), Some(wanted), "the folder's name is not the platform's");
+            if cfg!(windows) {
+                assert_eq!(t, dir.parent().unwrap(), "Windows: the folder is the storage dir's parent");
+            } else {
+                assert_eq!(t, dir, "Linux: the folder IS the storage dir");
+            }
+            real_said = "the folder-of matches the real eframe here";
+        }
+        // the pure function on the two layouts, both on every machine
+        let win = std::path::Path::new("C:\\Users\\x\\AppData\\Roaming").join("com.kinetren.Kinetren").join("data");
+        let lin = std::path::Path::new("/home/x/.local/share").join("com.kinetren.kinetren");
+        assert_eq!(old_eframe_folder_of(&win, true).as_deref(), win.parent(), "the Windows layout drops `data`");
+        assert_eq!(old_eframe_folder_of(&lin, false).as_deref(), Some(lin.as_path()), "the Linux layout keeps the app-id folder");
+        assert_eq!(old_eframe_folder_of(&win, false).as_deref(), Some(win.as_path()), "the Linux layout never drops a level");
+        assert_eq!(old_eframe_folder_of(&lin, true).as_deref(), lin.parent(), "the Windows layout always drops one level");
+        println!("t4941: {real_said}; both layouts carried on the synthetic paths");
+    }
+
+    /// Test t4936 (bad-gpu-is-said, row 1371): the start's journal names the adapters of every
+    /// backend, the GPU decision and the stages — a log is judged by the worst hour it is read in.
+    #[test]
+    fn t4936_the_start_journal_names_the_cards_and_the_stages() {
+        let dir = std::env::temp_dir().join(format!("kt-t4936-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        unsafe { std::env::set_var("KINETREN_DATA_DIR", &dir) };
+        crate::journal::start_run();
+        crate::app::journal_gpu_facts("ok: the machine answers DirectX 12 or Vulkan");
+        crate::journal::log("GPU", "stage: the window created and shown");
+        crate::journal::log("GPU", "stage: the display device opened");
+        crate::journal::flush(std::time::Duration::from_secs(5));
+        let lines = crate::journal::last_run_tail(&crate::journal::path(), 30);
+        // the adapters' facts depend on the machine: a line per adapter, or the explicit
+        // «none answered» on a machine where no adapter answered (both are honest)
+        let adapters_said = lines.iter().any(|l| l.contains("adapter:") && l.contains("vendor"))
+            || lines.iter().any(|l| l.contains("adapters: none answered"));
+        assert!(adapters_said, "the journal neither names the adapters nor says none answered: {lines:?}");
+        assert!(
+            lines.iter().any(|l| l.contains("decision: ok: the machine answers DirectX 12 or Vulkan")),
+            "the journal does not name the decision: {lines:?}"
+        );
+        assert!(lines.iter().any(|l| l.contains("stage: the window created")), "the stages are not told: {lines:?}");
+        // …and the product says them UNDER this run's header: a line said before start_run is written
+        // into the previous run's file and travels with it into the fan (the orchestrator's probe of
+        // 2026-12-24) — the crash window of a later crash reads the tail after the last header
+        let src = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join("app.rs")).unwrap();
+        let after = &src[src.find("pub fn run() -> eframe::Result").expect("app::run is not found")..];
+        let header = after.find("crate::journal::start_run();").expect("start_run is not called in app::run");
+        let facts = after.find("journal_gpu_facts(").expect("journal_gpu_facts is not called in app::run");
+        assert!(header < facts, "the GPU facts are said before the run's header: they travel with the previous run");
+        unsafe { std::env::remove_var("KINETREN_DATA_DIR") };
+        let _ = std::fs::remove_dir_all(&dir);
+        println!("t4936: the adapters, the decision and the stages are in the journal");
+    }
+
     /// t1079 (D5): the stamp is local wall-clock time followed by its offset.
     #[test]
     fn t1079_stamp_is_local_time_with_offset() {
@@ -1002,7 +1161,10 @@ mod tests {
         const ALLOWED: &[(&str, &str, usize)] = &[
             // `data_dir` itself, and the eframe test comparing the resolver with eframe
             ("journal.rs", "kt_dirs::data_dir(", 3),
-            ("journal.rs", "eframe::storage_dir(", 1),
+            // the second is the OLD eframe folder's own formula (bad-gpu-is-said, row 1368's cleanup: a
+            // removal, not a write of ours); the third is t4941's seam with the REAL eframe — a path that
+            // is read and compared, no file touched
+            ("journal.rs", "eframe::storage_dir(", 3),
             // the download root outside a test build
             ("ffmpeg_setup.rs", "kt_dirs::ffmpeg_download_root(", 1),
         ];

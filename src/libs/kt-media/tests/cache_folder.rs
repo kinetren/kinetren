@@ -24,6 +24,19 @@ fn data() -> &'static Path {
 fn media_file(dir: &Path, name: &str, text: &str) -> PathBuf {
     let f = dir.join(name);
     std::fs::write(&f, text).unwrap();
+    // the scenes of this file are about OLD files — renames, adoptions and copies of an existing cache
+    // that must hit with nothing hashed — and a just-written file is hashed anew by the freshness margin
+    // of the media identity (found-defects 1362, the change media-identity-fresh): the mtime goes an hour
+    // back, beyond the margin, by hand
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(&f)
+        .unwrap()
+        .set_times(
+            std::fs::FileTimes::new()
+                .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3600)),
+        )
+        .unwrap();
     f
 }
 

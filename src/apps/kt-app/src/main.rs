@@ -17,6 +17,7 @@ mod place_ui;
 mod ripple_ui;
 mod save_frame;
 mod frame_hold;
+mod gpu_say;
 mod source_ui;
 mod audio_out;
 mod listen;
@@ -172,5 +173,12 @@ fn main() -> eframe::Result {
     // the threads that keep a deadline ask the system, the background gives up (deadline-thread-priority); before any
     // of them starts, the trace's writer included
     kt_prio::install();
+    // THE LAUNCH'S START (found-defects 1369, the change telemetry-start-at-launch): the telemetry is
+    // installed and `app_started` leaves HERE — before eframe, the GPU and any window — so a launch
+    // that dies before the first frame is visible. The consent comes from the data directory's mirror;
+    // the eframe-side install below returns this same value (`install` is per process).
+    let t = crate::telemetry::Telemetry::at_launch(&crate::journal::data_dir());
+    t.started_at_launch();
+    crate::telemetry::install(t);
     app::run()
 }
