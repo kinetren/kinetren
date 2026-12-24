@@ -36,3 +36,9 @@ lines traced through both consumers' windows. Nothing was built or run — the s
 
 The window in the program (a seek landing inside a consumer's drain — microseconds) — by reading and by the stand's shape; the wine stand is yours, the runner is
 the owner's push.
+
+## Re-check — the row's cure `4e883b62` — 2026-12-24, 07:38
+
+**merge-ok `4e883b62`.** Five cells counted on the fixed row; the State says "a drain in flight ((`flush` or `draining`))" — no pipes; the old Verdict text ("two
+ways by reading (the review of `pass-head-1260`, A4)…") is back in its own cell; the trial merge into orch `41f541f1` is clean (tree `efc82620`). One cosmetic word:
+the parentheses are doubled — "((`flush` or `draining`))" — with the next touch of the row, single.
