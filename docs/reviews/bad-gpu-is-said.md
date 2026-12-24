@@ -53,3 +53,33 @@ defects — they are the named next steps. Three small words.
 The runner (the CI's Windows job now exercises t4939 and the door on WARP-only runners — `windows-test` may pass where it was green before: WARP answers exist
 there, so `decision` refuses and the job's earlier stages… the job runs the tests, not the editor: no effect on the job's result); the dialog on a machine WITH a
 card — nothing to refuse; the owner's stand r10 is the proof this push stands on.
+
+## Re-check — the branch after the telemetry merge, tip `55baf1bf` (six commits on `f9fe7a7b`) — 2026-12-24, 11:28
+
+**merge-ok `55baf1bf`.** The five asks of the order of 11:25, checked at the tip:
+
+- **(1) The seam's schema.** `app_refused {gpu_reason, gpu_adapter, gpu_driver}` stands in SCHEMA (`telemetry.rs:312`) beside `app_first_frame`; the delta was
+  refreshed against the MERGED main spec (`e6d40e90`) — the spec carries the allow-list entry (`…app_crashed, app_refused: the keys of their requirements`) and the
+  whole requirement "The GPU refusal is its own event" (`specs/telemetry/spec.md:1235-1249`): once per process, from `send_refused(reason, adapter, driver) -> bool`,
+  at the refusal point BEFORE the dialog, nothing of the refusal riding `app_started` (b70070de's intermediate keys superseded, said), the same bounded `send_now` by
+  key, mirror, thread and budget, `$session_id` this launch's.
+- **(2) W-1 — taken exactly.** ONE call, `app.rs:13702`, before the `kind`'s construction (`:13706`) and `gpu_say::show` (`:13718`); the kind takes CLONES now
+  (`card.clone()`, `driver.clone()`) — the Windows target's E0382 cured in `a057a529`; the return is not checked, and the comment says so ("fire-and-forget — gone
+  is gone"). The old second call is removed (`55baf1bf`: "the code lied twice where the REFUSED_SLOT silences the second send").
+- **(3) The doors.** `DOORS [("app.rs", 15), ("render_dialog.rs", 1)]`, `MAX_DOORS = 17`, the allow-list carries `"telemetry::send_refused("` (`telemetry.rs:2595`);
+  the tally counts only `telemetry::signal(` matches (`12878902`'s word: send_refused is a door by the allow-list, not by the signal tally) — the total 16 ≤ 17,
+  every `telemetry::` touch outside the module starts with an allowed prefix. My W-1's numbers were by the signal tally — the author's correction is the right one.
+- **(4) `com_slot`** extracted (`kt-gpu/src/lib.rs:317-330`, `#[cfg(any(windows, test))]` — compiled everywhere the tests run, so Linux holds the proof);
+  `dxgi_name` calls `kt_gpu::com_slot(factory, 12)` and `com_slot(adapter, 8)`; **t4940** (`refuse.rs`) plants a 16-word object of POISON with a 16-slot table whose
+  slot 12 differs, asserts slots 0/2/12 read the TABLE's entries, and demonstrates the wrong form reading the object's own word — the r9 death as a red-on-Linux
+  test. My (в) taken in full.
+- **(5) Row 1369** = orch letter for letter (`5b767aa3`, md5-checked by the orchestrator).
+
+Her wine numbers on `a057a529` (2880: 2878 passed, 2 failed) name HER tests: t4936 (requires `adapter:` lines — wine's DXGI answers none: machine-dependent) and
+t4938 (substitutes `XDG_DATA_HOME` while on Windows `eframe::storage_dir` goes through the known-folder API — red on any Windows, in `windows-test` too). The
+return is ordered (`remove_old_eframe_folder_in(&Path)` over a given base, the explicit "adapters: none answered" line t4936 allows) — its commit I read by one
+line after her wine. The merge order stands: she merges first, the stand r13 on her final tip, then fx-graph merges orch and lifts the absorb above her block.
+
+__zcode_status=$?
+if [ "$__zcode_status" -eq 0 ]; then pwd -P > '/tmp/zcode-6673678d-9d47-47e8-abcc-47c38a4ece4e-cwd'; fi
+exit "$__zcode_status"
