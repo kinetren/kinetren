@@ -40,3 +40,12 @@ DOOR that my 13:24 ask wanted — thread_spawned false, no events, and a frame +
 
 The stand (a real opt-out launch on Windows — the journal shows no `app_started` body, no 401) — the owner's machine is the proof; the wine cascade on the tip is
 the orchestrator's.
+
+## Re-check — the renumbering `72c7b7df` (merged as orch `0d91cfd5`) — 2026-12-24, 18:30
+
+**merge-ok `72c7b7df`.** Verified by my own diff against its parent `f161a377`: six files, ten insertions/ten deletions, every changed line is 1373 → 1375 (the row,
+the archived proposal/spec/tasks, the main spec, the doc comments in telemetry.rs), zero other changed lines — the pure renumbering, as the orchestrator's script
+said. His correction of 18:27 taken into the stand plan: the stand build has NO key (stand-probe.sh passes `KT_VERSION_FULL` alone; the "401" line came from the
+ungated launch with an empty key — his wine run without the key shows the same), so the gated tree on the stand runs with NO telemetry thread at all. The
+discriminator when the stand returns: the gated build without a key — the refusal with no telemetry; and a build with a thrown-in key — the thread alive. If only
+the second dies, the thread/fmt is the culprit and it is a defect of the RELEASE build too (the key and the thread exist there). The r13v frames remain decisive.
