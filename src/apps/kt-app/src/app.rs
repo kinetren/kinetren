@@ -13652,11 +13652,17 @@ pub(crate) fn export_video_gpu(w: u32, h: u32) -> Result<Vec<std::sync::Arc<dyn 
 /// The start journal's GPU facts and the decision (bad-gpu-is-said, row 1371): the adapters of
 /// every backend, then the decision line. The worst hour the journal is read in is the reason.
 pub(crate) fn journal_gpu_facts(decision: &str) {
-    for f in kt_gpu::adapter_facts() {
-        crate::journal::log(
-            "GPU",
-            &format!("adapter: {} {:?} vendor {:#06x} device {:#06x}", f.name, f.backend, f.vendor, f.device),
-        );
+    let facts = kt_gpu::adapter_facts();
+    if facts.is_empty() {
+        // the worst hour the journal is read in: «none answered» must be SAID, not skipped
+        crate::journal::log("GPU", "adapters: none answered");
+    } else {
+        for f in facts {
+            crate::journal::log(
+                "GPU",
+                &format!("adapter: {} {:?} vendor {:#06x} device {:#06x}", f.name, f.backend, f.vendor, f.device),
+            );
+        }
     }
     crate::journal::log("GPU", &format!("decision: {decision}"));
 }

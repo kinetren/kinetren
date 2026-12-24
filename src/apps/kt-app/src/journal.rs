@@ -64,11 +64,27 @@ pub const FORMER_DATA_DIR_NAME: &str = "kinotrain";
 /// folder from a past version and nothing of the person's can be there; anything else is left in
 /// place and named in the journal.
 pub fn remove_old_eframe_folder() {
+    // eframe's own base (the same call the crash window's old storage used)
     let Some(data_dir) = eframe::storage_dir("com.kinetren.Kinetren") else { return };
-    // on Windows the storage data dir sits INSIDE the app-id folder — that folder is the one; on
-    // Linux the app-id folder is the storage dir itself
-    let target = if cfg!(windows) { data_dir.parent().map(|p| p.to_path_buf()) } else { Some(data_dir.clone()) };
-    let Some(target) = target else { return };
+    let base = if cfg!(windows) {
+        // the storage dir sits INSIDE the app-id folder — that folder is the one
+        data_dir.parent().map(|p| p.to_path_buf())
+    } else {
+        Some(data_dir.clone())
+    };
+    if let Some(base) = base {
+        remove_old_eframe_folder_in(&base);
+    }
+}
+
+/// The removal over a GIVEN data home (the tests'): the app-id folder's name follows eframe's
+/// formula — `com.kinetren.Kinetren` on Windows, `com.kinetren.kinetren` (lowercased) on Linux.
+pub(crate) fn remove_old_eframe_folder_in(data_home: &std::path::Path) {
+    let target = if cfg!(windows) {
+        data_home.join("com.kinetren.Kinetren")
+    } else {
+        data_home.join("com.kinetren.kinetren")
+    };
     if !target.exists() {
         return;
     }
@@ -807,21 +823,21 @@ mod tests {
     /// of the crash window is removed at start; a folder with anything inside stays.
     #[test]
     fn t4938_the_old_eframe_folder_is_removed_when_empty() {
-        let xdg = std::env::temp_dir().join(format!("kt-t4938-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&xdg);
-        let old = xdg.join("com.kinetren.kinetren");
+        let home = std::env::temp_dir().join(format!("kt-t4938-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        // the folder's name follows the formula of the platform UNDER THE GIVEN home (the test
+        // never touches the real environment: on Windows the formula is com.kinetren.Kinetren)
+        let name = if cfg!(windows) { "com.kinetren.Kinetren" } else { "com.kinetren.kinetren" };
+        let old = home.join(name);
         std::fs::create_dir_all(old.join("data")).unwrap();
-        unsafe { std::env::set_var("XDG_DATA_HOME", &xdg) };
-        unsafe { std::env::remove_var("KINETREN_DATA_DIR") };
-        crate::journal::remove_old_eframe_folder();
+        crate::journal::remove_old_eframe_folder_in(&home);
         assert!(!old.exists(), "the old empty folder was not removed");
         // a folder with anything inside stays
         std::fs::create_dir_all(old.join("data")).unwrap();
         std::fs::write(old.join("data").join("app.ron"), "whatever").unwrap();
-        crate::journal::remove_old_eframe_folder();
+        crate::journal::remove_old_eframe_folder_in(&home);
         assert!(old.exists(), "a folder with a file inside was removed");
-        unsafe { std::env::remove_var("XDG_DATA_HOME") };
-        let _ = std::fs::remove_dir_all(&xdg);
+        let _ = std::fs::remove_dir_all(&home);
         println!("t4938: the empty folder removed, the filled one left");
     }
 
@@ -837,10 +853,11 @@ mod tests {
         crate::journal::log("GPU", "stage: the display device opened");
         crate::journal::flush(std::time::Duration::from_secs(5));
         let lines = crate::journal::last_run_tail(&crate::journal::path(), 30);
-        assert!(
-            lines.iter().any(|l| l.contains("adapter:") && l.contains("vendor")),
-            "the journal does not name the adapters: {lines:?}"
-        );
+        // the adapters' facts depend on the machine: a line per adapter, or the explicit
+        // «none answered» on a machine where no adapter answered (both are honest)
+        let adapters_said = lines.iter().any(|l| l.contains("adapter:") && l.contains("vendor"))
+            || lines.iter().any(|l| l.contains("adapters: none answered"));
+        assert!(adapters_said, "the journal neither names the adapters nor says none answered: {lines:?}");
         assert!(
             lines.iter().any(|l| l.contains("decision: ok: the machine answers DirectX 12 or Vulkan")),
             "the journal does not name the decision: {lines:?}"
