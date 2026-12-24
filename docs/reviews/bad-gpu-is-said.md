@@ -144,3 +144,19 @@ thread may have passed it and died later — in `send_refused`'s interior (`cons
   fmt of a live String still points at corruption earlier — the frames decide.
 - The product finding is registered: the refusal path does not flush the journal before `exit(3)`. The cure exists as the journal's own bounded call —
   `journal::flush(Duration)` (`journal.rs:537` → `lines().flush(bound)`) before the exit — mosh-sharp's next return, together with my W-2.
+
+## THE FINDING (22:24, urgent — redirects the r15n probe) — `DxgiDesc` is 8 bytes short of `DXGI_ADAPTER_DESC`
+
+The local struct in `dxgi_name` (`app.rs`) has no `AdapterLuid` field: `description [u16;128] (256) + VendorId/DeviceId/SubSysId/Revision (16) + three SIZE_T (24)`
+= **296 bytes**, while `DXGI_ADAPTER_DESC` on x64 is **304** — `LUID AdapterLuid` closes the type. `IDXGIAdapter::GetDesc` takes NO size and writes the full DESC
+unconditionally — **every call writes 8 bytes (the AdapterLuid) past the local**: stack corruption of `dxgi_name`'s frame, on every Windows machine, at every refusal.
+**This explains the r13 crash's `self = rcx = 0x315ff2` exactly**: the overflowed 8 bytes ARE the AdapterLuid — LUIDs are allocated sequentially, LowPart a small
+number (0x315ff2 = 3,237,874, HighPart 0), read as a 64-bit pointer → unmapped → `mov (%rcx),%rax` → AV. The garbage fmt self IS the AdapterLuid. The mechanism
+across builds: the WRITE happens at every GetDesc; the VICTIM (which stack slot neighbours `desc`) is the compiler's frame layout — r10c was lucky (padding/inert),
+r13/r14 hit a live slot the later dialog assembly reads as its fmt self. Wine clean — another codegen/layout (or wine's GetDesc writes less). A RELEASE-build
+defect too, and it CAME WITH THIS BRANCH (dxgi_name is this branch's code).
+
+**The cure (one line + one test):** the last field `adapter_luid: [u32; 2]` (unused — the buffer becomes the real 304 bytes) + a const assertion
+`size_of::<DxgiDesc>() == 304` (a plain Linux test holds it). The r15n confirmation: the AV should sit in `Display::fmt` whose self = 0x315ff2, and the WRITE of the
+LUID should be inside `dxgi_name`'s frame, before its return. Row 1366/1373's story gains the line: "GetDesc wrote 8 bytes (AdapterLuid) past the local struct".
+The bad-gpu-is-said merge WAITS for this cure; the stand r13→r16 re-runs on the cured build (the refusal with the dialog and NO death).
