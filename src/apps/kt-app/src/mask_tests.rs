@@ -761,6 +761,116 @@ impl kt_media::MediaSource for GoneDisc {
     }
 }
 
+/// Test t4817 (wand-follow D10's 4.1, the owner's C33): the row's reserved place names the state —
+/// a stopped span's row says "Stopped at …" in the error style and the click goes to the cut's
+/// frame; a track's wand's switch is greyed and its line says "Stands still"; a wand the pass does
+/// not follow says "Not followed" beside its greyed switch; the reserved width is measured once.
+#[test]
+fn t4817_the_row_names_the_wand_s_state() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, scene) = crate::mask_tests::wands_scene(Some(5));
+    let step = h.state().player.video_grid().frame_step();
+    // a stopped span: the pass gives the forward spans up, and the row says where it stopped
+    let deadline = kt_time::test_deadline();
+    let st = loop {
+        h.step();
+        let st = h.state().player.wand_follow().mask_state((scene.clip, None, scene.mask));
+        if let Some(st) = st.filter(|s| s.given_up) {
+            break st;
+        }
+        assert!(std::time::Instant::now() < deadline, "the pass never said the span is stopped: {st:?}");
+    };
+    let lost = st.lost_at.expect("the stopped span says where it stopped");
+    h.state_mut().fx_editors.clear();
+    h.state_mut().open_fx_editor(scene.clip);
+    if let Some(ed) = h.state_mut().fx_editors.first_mut() {
+        ed.selected.insert(scene.clip, crate::widgets::ChainSel::Lead);
+    }
+    for _ in 0..4 {
+        h.step();
+    }
+    let r = h.get_by_label(crate::i18n::tr(crate::i18n::k::masks::MODE_SUBTRACT)).rect();
+    wheel_down(&mut h, r.center() - egui::vec2(0.0, 120.0));
+    let said = crate::tf!(
+        crate::i18n::k::masks::FOLLOW_STOPPED,
+        crate::util::format_timecode(lost, h.state().model.project().settings.fps)
+    );
+    h.get_by_label(&said).click();
+    h.step();
+    h.step();
+    let now = h.state().player.transport.playhead();
+    assert!((now.0 - lost.0).abs() < step / 2, "the stopped mark's click did not go to the cut's frame: {now:?}, stopped at {lost:?}");
+
+    // a track's wand: the switch greyed and the line "Stands still" standing in the row
+    h.state_mut().fx_editors.clear();
+    h.step();
+    let tid = h
+        .state()
+        .model
+        .project()
+        .track_at(kt_model::LaneKind::Video, h.state().model.clip(scene.clip).unwrap().lane)
+        .unwrap()
+        .id;
+    h.state_mut().open_track_window(tid);
+    for _ in 0..6 {
+        h.step();
+    }
+    let r = h.get_by_label(crate::i18n::tr(crate::i18n::k::masks::RECT)).rect();
+    wheel_down(&mut h, r.center() - egui::vec2(0.0, 120.0));
+    let sw = crate::widgets::field_probe::rect_of("masks.row.0.follow").expect("the track's wand row has its switch");
+    let follow = crate::i18n::tr(crate::i18n::k::masks::FOLLOW);
+    assert!(egui_kittest::kittest::NodeT::accesskit_node(&h.get_by_label(follow)).is_disabled(), "the track's switch is not greyed");
+    assert!(
+        h.query_by_label(crate::i18n::tr(crate::i18n::k::masks::FOLLOW_TRACK_LINE)).is_some(),
+        "the track's row does not say it stands still"
+    );
+    h.state_mut().track_win = None;
+    h.step();
+
+    // a wand the pass does not follow: "Not followed" beside the greyed switch
+    let opener: kt_engine::wand_follow::Open = std::sync::Arc::new(|p| {
+        let named = kt_media::factory::open_pseudo(p)?.ok()?;
+        Some(named)
+    });
+    h.state().player.wand_follow().set_config(Some(kt_engine::wand_follow::Config {
+        open: opener,
+        root: None,
+        executor: None,
+    }));
+    let key_at = h.state().mask_curve_at(MaskOwner::Picture(scene.clip));
+    let mut masks = h.state().model.clip(scene.inst).unwrap().masks.clone();
+    let mut keyed = masks.picture[0].clone();
+    let (x, y) = {
+        let MaskShape::Wand { seeds, .. } = &keyed.shape else { unreachable!() };
+        (seeds[0].x, seeds[0].y)
+    };
+    for (row, v) in [("s0.x", x), ("s0.y", y)] {
+        kt_model::set_key(&mut keyed.auto, row, kt_time::Tick(key_at.0 + 2 * step), v, kt_model::SegShape::default());
+    }
+    masks.picture = vec![keyed];
+    assert!(h.state_mut().apply(Command::SetMasks { id: scene.inst, masks }), "the instance took the second key");
+    let deadline = kt_time::test_deadline();
+    while h.state().player.wand_follow().mask_state((scene.inst, None, scene.mask)).and_then(|s| s.unfollowed).is_none() {
+        h.step();
+        assert!(std::time::Instant::now() < deadline, "the pass never said the instance's wand is not followed");
+    }
+    h.state_mut().open_fx_editor(scene.inst);
+    if let Some(ed) = h.state_mut().fx_editors.first_mut() {
+        ed.selected.insert(scene.inst, crate::widgets::ChainSel::Lead);
+    }
+    for _ in 0..4 {
+        h.step();
+    }
+    let r = h.get_by_label(crate::i18n::tr(crate::i18n::k::masks::MODE_SUBTRACT)).rect();
+    wheel_down(&mut h, r.center() - egui::vec2(0.0, 120.0));
+    let not_followed = crate::i18n::tr(crate::i18n::k::masks::FOLLOW_NOT_FOLLOWED);
+    assert!(h.query_by_label(&not_followed).is_some(), "the row does not say \"{not_followed}\"");
+    let sw = crate::widgets::field_probe::rect_of("masks.row.0.follow").expect("the instance's row has its switch");
+    assert!(egui_kittest::kittest::NodeT::accesskit_node(&h.get_by_label(follow)).is_disabled(), "the switch is not greyed without an executor");
+}
+
 /// A source whose frames from the material tick `from` on cannot be read: the pass gives a span it reaches that cut
 /// up (found-defects 1252; the row's rest, 1255 — t4626b).
 struct CutSource {
@@ -901,9 +1011,12 @@ fn t4625_the_wand_row_tracks_and_says_where_it_is_lost() {
     }
     let r = h.get_by_label(crate::i18n::tr(crate::i18n::k::masks::RECT)).rect();
     wheel_down(&mut h, r.center() - egui::vec2(0.0, 120.0));
-    assert!(h.query_by_label(follow).is_none(), "a track's wand offers \"{follow}\"");
-    let fill = crate::widgets::field_probe::rect_of("masks.row.0.fill").expect("the track's wand row");
-    h.hover_at(egui::pos2(fill.right() + 12.0, fill.center().y));
+    // D10's 4.1: the switch is on a track's row too, greyed, and the row's reserved place carries
+    // the standing line "Stands still"; the hover keeps the long sentence
+    let sw = crate::widgets::field_probe::rect_of("masks.row.0.follow").expect("the track's wand row has its switch");
+    assert!(egui_kittest::kittest::NodeT::accesskit_node(&h.get_by_label(follow)).is_disabled(), "a track's switch is not greyed");
+    assert!(h.query_by_label(crate::i18n::tr(crate::i18n::k::masks::FOLLOW_TRACK_LINE)).is_some(), "the track's wand row does not say it stands still");
+    h.hover_at(sw.center());
     h.step();
     h.step();
     let said = &h.state().status_line_shown.0;
