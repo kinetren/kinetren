@@ -79,3 +79,31 @@ Her wine numbers on `a057a529` (2880: 2878 passed, 2 failed) name HER tests: t49
 t4938 (substitutes `XDG_DATA_HOME` while on Windows `eframe::storage_dir` goes through the known-folder API — red on any Windows, in `windows-test` too). The
 return is ordered (`remove_old_eframe_folder_in(&Path)` over a given base, the explicit "adapters: none answered" line t4936 allows) — its commit I read by one
 line after her wine. The merge order stands: she merges first, the stand r13 on her final tip, then fx-graph merges orch and lifts the absorb above her block.
+
+## Re-check — the five commits to the final tip `358db5c3` — 2026-12-24, 12:20
+
+**merge-ok `358db5c3`.** Each read at the tip:
+
+- **`bf98a672`** — t4936 accepts the explicit line "adapters: none answered" beside the per-adapter lines (both honest: `journal.rs:897-899`); t4938 runs the removal
+  over a GIVEN data home — the 10:22 word taken.
+- **`29ea2acd`** — the product never rebuilds the old folder's path: `remove_old_eframe_folder` takes eframe's own answer, `old_eframe_folder_of` picks the FOLDER
+  (Windows: the storage dir's parent; Linux: the storage dir itself), `remove_old_eframe_folder_in` removes over a given base — t4938's form.
+- **`82f3e00e`** — the 11:44 patch verbatim: the layout is an argument (`old_eframe_folder_of(storage_dir, windows_layout)`); t4938 hands the app-id FOLDER the
+  product hands over (an empty `data` inside → removed; a quite empty folder → removed; a file inside `data` or beside it → left); **t4941** without `cfg!` — four
+  assertions over the two layouts on synthetic paths (Windows drops `data`, Linux keeps the app-id folder, both cross cases) plus the seam with the REAL eframe
+  read where it answers. The old test's `cfg!(windows)` form was wine-red at `journal.rs:869` — proven.
+- **`67e8bead`** — `notes.txt` joins the collector's exemption with the comment (a file the test writes into the temp folder and removes — a file name, not a
+  place); `UNTOUCHED_LIMIT` = 80 untouched. The lesson's shape respected.
+- **`358db5c3`** — the 12:12 patch verbatim + row 1371's half-line: `journal_gpu_facts` is called AFTER `start_run` (under this run's header, the call site's
+  comment names the probe: a line said before it rides with the previous run's file into `.1`), one call `journal_gpu_facts(if cfg!(windows) {…} else {…})` at the
+  place of `let _ = kt_gpu::adapter_facts()` — `journal_gpu_facts` now says "adapters: none answered" when the enumeration answers empty (the worst hour's word
+  said, not skipped); the refusal path's lines stay ABOVE the header — a refused start never reaches the header, its lines are the file's tail, said in the
+  comment. The docs stacked over `journal_gpu_facts` returned to their functions (D4 → `dxgi_name`, the dialog's view → the comment at its own `match`); the
+  doubled `#[test]` pairs (journal.rs ×3, supervisor.rs ×1) are gone — checked by script at the tip, zero. Row 1371: five cells, the half-line named.
+
+The refusal block keeps its order at the tip: `send_refused` → `kind` by clones → `show` → `exit(EXIT_GPU_REFUSED)`. Her numbers stand (Linux 6 of 6 with the
+patch; wine 5 of 5, no `never used` warning); the chain r13 on this tip is running — the verdict enters the merge after their green.
+
+__zcode_status=$?
+if [ "$__zcode_status" -eq 0 ]; then pwd -P > '/tmp/zcode-8535b3fd-26fe-48ba-9cd9-b4428bd37464-cwd'; fi
+exit "$__zcode_status"
