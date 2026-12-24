@@ -14,3 +14,11 @@ rc 0 in my tree.
 - **`16a75319`** — my W-A taken by the third way, the conforming one: the 5 s bound is not dropped, it is REGISTERED in `LIMIT_IS_THE_CHECK` as what it is — a
   ghost-join detector whose bound IS the check (a leftover registration hangs the ensure for the whole `HASH_JOIN_CAP`; the class is close-while-busy's bounded
   close). t1671's guard accepts a named limit-check; the pair's comment carries the class and the row. W-A answered.
+
+## Re-check — `48b466b9` (media-identity-fresh's new tip) — 2026-12-24, 05:44
+
+**merge-ok `48b466b9`.** The author took both halves of my W-A's "drop or print": the 5 s assert is gone from t4833, the third ensure's time is printed with the
+comment that says which number is which (a leftover registration holds the ensure the whole `HASH_JOIN_CAP`, correct code returns in milliseconds), and the
+`LIMIT_IS_THE_CHECK` pair went with the line. The two lanes' waits stay bounded by `test_deadline()` as they were; the direct third call hangs only if the product
+hangs — the class of any direct call, and the ghost scenario cannot hang it (a fresh ensure leads itself and errors at once). Her numbers: `test(/t1671/)` green,
+the filter 8 of 8, kt-media whole 146/146, guards rc 0, validate 80/80; her wine stand of the eight on this tip is running, as she promised.
