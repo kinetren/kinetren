@@ -217,6 +217,10 @@ pub fn gather(death: Death, started: SystemTime, data_dir: &Path, pid: Option<u3
         let _ = std::fs::write(&report, text);
     }
     if native.is_some() {
+        // while the editor's process is alive it may hold the raw's handle (the catcher opens it
+        // without FILE_SHARE_DELETE) — the rename then silently fails and the .raw stays beside the
+        // report (row 1373's r11: a counter-only raw beside a false report). From the supervisor
+        // after a death, or at the next start's absorb, the handle is released and it works.
         let _ = kt_otio::replace_file(&raw, &data_dir.join(crate::journal::NATIVE_RAW_SEEN));
     }
     // the window shows what the person did and what the program saw; the log when there is no journal

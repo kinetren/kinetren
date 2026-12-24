@@ -13641,6 +13641,12 @@ pub fn run() -> eframe::Result {
     // the telemetry journal: one file of what the program and the person did, stamped at the moment
     // (telemetry-journal); its RUN line goes next to the previous run's last records
     crate::tele_journal::install();
+    // the previous session's raw native report is gathered BEFORE the first GPU question: on a machine
+    // where that question throws C++ exceptions the catcher writes its counter line into the raw file —
+    // a launch that LIVES — and an absorb that ran later would gather its own process's line as a death
+    // (row 1373: «the previous session crashed» and a false `app_crashed` on every start). The bell and
+    // the telemetry signal stay below, where `app` exists (they read the report this gather wrote).
+    crate::journal::absorb_native_report();
     // GPU: the egui-wgpu default is HighPerformance, i.e. the discrete card; on
     // hybrid graphics this is PRIME copying of every frame and a stutter of the WHOLE
     // system (item 1, v1.4). The card that drives the monitor is the one with no copy:
@@ -13776,10 +13782,11 @@ pub fn run() -> eframe::Result {
             // time of each candidate. The former branch did not cover the main
             // scenario: open project A, press “New”, an hour of work, crash —
             // last_project pointed to A, and not a line was said about the hour.
-            // the previous session crashed — the report lies there and waits (item 355)
+            // the previous session crashed — the report lies there and waits (item 355); the raw was
+            // gathered at the start, before the first GPU question (row 1373), so what lies here is a
+            // previous session's death, never this process's own counter line
             // a report the supervisor's crash window showed is still taken (telemetry), but not
             // announced a second time (render-crash-and-recovery D4)
-            crate::journal::absorb_native_report();
             if let Some(r) = crate::journal::take_crash_report() {
                 crate::telemetry::signal(crate::telemetry::Signal::CrashReport(&r.path));
                 if !r.shown {

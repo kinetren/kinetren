@@ -241,6 +241,18 @@ pub fn absorb_native_report() {
 pub(crate) fn absorb_native_report_in(dir: &Path) {
     let raw = dir.join(NATIVE_RAW);
     let Ok(text) = std::fs::read_to_string(&raw) else { return };
+    // A raw file without a RECORD is not a death (row 1373): the catcher's counter line alone
+    // («C++ exceptions are caught and are not recorded») is the work of a launch that LIVED —
+    // gathering it wrote a false «the previous session crashed» report and sent a false
+    // `app_crashed` on every start of a machine whose first GPU question throws (the owner's stand
+    // r7 and r11). The sign is textual, on every platform: a `fault-record[` line (the Windows
+    // catcher's record) or a `signal: ` line (kt_crash's own raw, Linux). NOT through
+    // `kt_crash::summary`: it answers `None` on Windows even for a real record (kt-crash/src/lib.rs).
+    let recorded =
+        text.lines().any(|l| l.starts_with("fault-record[") || l.starts_with("signal: "));
+    if !recorded {
+        return;
+    }
     let sig = text.lines().find_map(|l| l.strip_prefix("signal: ")).and_then(|v| v.trim().parse().ok()).unwrap_or(11);
     // a panic report written just before the abort that followed it still counts as the crash's
     let since = std::fs::metadata(&raw)
@@ -774,6 +786,60 @@ mod tests {
         let stamp = &line[..25];
         assert!(matches!(stamp.as_bytes()[19], b'+' | b'-') && &stamp[22..23] == ":", "{line}");
         let _ = std::fs::remove_dir_all(p.parent().unwrap());
+    }
+
+
+    /// t4686 (native-report-windows, row 1373): a raw file WITHOUT a record is not a death — the
+    /// catcher's one counter line is the work of a launch that LIVED, and gathering it wrote a false
+    /// «the previous session crashed» report with «SIGSEGV, 11» (the owner's stand r7 and r11: the
+    /// process ran all 150 s, no Windows events, no WER). A file WITH a record — a `fault-record[`
+    /// line, the Windows catcher's shape — is gathered as before. No OS cfg: the sign is textual.
+    #[test]
+    fn t4686_a_raw_file_without_a_record_is_not_a_death() {
+        let base = std::env::temp_dir().join(format!("kt-t4686-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let data = base.join("kinetren");
+        std::fs::create_dir_all(&data).unwrap();
+        // the r11 file whole: the counter line of the first GPU question, nothing else
+        std::fs::write(
+            data.join(NATIVE_RAW),
+            "fault-record: C++ exceptions are caught and are not recorded\n",
+        )
+        .unwrap();
+        absorb_native_report_in(&data);
+        assert!(
+            !data.join("kt-app-crash.txt").exists(),
+            "a counter-only raw was gathered into a false crash report:\n{}",
+            std::fs::read_to_string(data.join("kt-app-crash.txt")).unwrap_or_default()
+        );
+        assert!(
+            !data.join(NATIVE_RAW_SEEN).exists(),
+            "the counter-only raw was taken aside"
+        );
+        assert!(
+            data.join(NATIVE_RAW).exists(),
+            "the raw vanished without a gather"
+        );
+
+        // a raw with a RECORD is gathered, as before (the report carries it, the raw moves aside):
+        std::fs::write(
+            data.join(NATIVE_RAW),
+            "fault-record[1]: process 2496, thread 9932, 53767 ms after its start\n",
+        )
+        .unwrap();
+        absorb_native_report_in(&data);
+        let report = data.join("kt-app-crash.txt");
+        assert!(report.exists(), "a record was not gathered");
+        let text = std::fs::read_to_string(&report).unwrap();
+        assert!(
+            text.contains("--- native crash ---") && text.contains("fault-record[1]"),
+            "the record is not in the report:\n{text}"
+        );
+        assert!(
+            !data.join(NATIVE_RAW).exists() && data.join(NATIVE_RAW_SEEN).exists(),
+            "the gathered raw was not taken aside"
+        );
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// t1078 (D4): a report the crash window showed is taken without a second announcement; an
