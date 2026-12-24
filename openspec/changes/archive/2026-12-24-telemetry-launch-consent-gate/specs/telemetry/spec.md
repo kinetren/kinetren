@@ -12,7 +12,7 @@ same value the editor's storage holds), and the launch's start SHALL stand BEHIN
 DOOR every `signal()` takes: when the consent is off — the person's stored "off", the environment's
 `KINETREN_TELEMETRY=0` or `DO_NOT_TRACK=1`, or a build without a project key — the launch's start
 SHALL set nothing and spawn no sender thread; the session stays unstarted, so its `app_closed` never
-leaves (owner, 2026-10-22: consent «on by default, can be switched off»; found-defects 1373: the
+leaves (owner, 2026-10-22: consent «on by default, can be switched off»; found-defects 1375: the
 start left past the door and a key-less build knocked on PostHog at every start).
 
 The GUI SHALL send `app_first_frame` ONCE per process, when the window is shown (the first frame):
@@ -37,7 +37,7 @@ VISIBLE even when the program died before the first frame: his Windows stand los
 and six current-build launches with nothing in PostHog (row 1369). The 2026-10-22 decision —
 `app_started` after the first frame, "no crash marker on disk" — is replaced by this word. The
 visibility never outranked the consent: a launch that the person switched off is not invisible to
-PostHog, it is NOT SENT (row 1373, the same day).
+PostHog, it is NOT SENT (row 1375, the same day).
 
 #### Scenario: The start leaves before the first frame
 - **WHEN** a `Telemetry` built with a recording sink is started at the launch (the launch call,

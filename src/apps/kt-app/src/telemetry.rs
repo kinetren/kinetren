@@ -1504,7 +1504,7 @@ impl Telemetry {
     /// `app_first_frame` instead.
     pub fn started_at_launch(&self) {
         let s = &self.shared;
-        // the same consent door every `signal()` takes (row 1373): at the person's off, at the
+        // the same consent door every `signal()` takes (row 1375): at the person's off, at the
         // environment's off or without a key nothing is set and no sender thread spawns — the
         // session stays unstarted, so `exit()` keeps silent for it
         if !s.on() {
@@ -2931,7 +2931,7 @@ mod tests {
         assert_eq!(rec.events().len(), 1, "a second app_crashed was sent");
     }
 
-    /// t4840: the launch's start stands behind the same consent door as every signal (row 1373):
+    /// t4840: the launch's start stands behind the same consent door as every signal (row 1375):
     /// only a consented telemetry with a key spawns the sender and sends `app_started`; at the
     /// mirror's stored off, at the environment's off and without a key nothing is set — no thread,
     /// no events — and a frame and `exit()` after that add nothing.

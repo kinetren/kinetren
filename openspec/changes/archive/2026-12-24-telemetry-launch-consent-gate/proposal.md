@@ -21,7 +21,7 @@ editor does». No word of the owner or of the design demands the start at any co
 - A test, t4840: the four shapes of `resolve_consent` — on; the stored "off" of the mirror; the environment off
   (`KINETREN_TELEMETRY=0`); no key — only the consented one spawns the sender and sends `app_started`; the others hold
   no thread and no events, and a frame and `exit()` after them send nothing either.
-- Row 1373 in `docs/found-defects.md` carries the defect and the proof.
+- Row 1375 in `docs/found-defects.md` carries the defect and the proof.
 
 ## Capabilities
 
@@ -33,5 +33,5 @@ editor does». No word of the owner or of the design demands the start at any co
 ## Impact
 
 - `src/apps/kt-app/src/telemetry.rs` (the gate in `started_at_launch`, the test t4840), `docs/found-defects.md` (row
-  1373). What's new to a person: the switch off now holds from the first event a process would ever send — before, the
+  1375). What's new to a person: the switch off now holds from the first event a process would ever send — before, the
   launch's start leaked it.

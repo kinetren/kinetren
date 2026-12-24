@@ -3,7 +3,7 @@
 ## 1. The gate
 
 - [x] 1.1 `started_at_launch()`: `if !self.shared.on() { return; }` before `started.swap(true)` — nothing is set, no sender thread spawns, the session stays unstarted and `exit()` keeps silent for it — verify: t4840 red before, green after
-- [x] 1.2 The row 1373 in `docs/found-defects.md` (five cells; the owner's word of 2026-10-22, the proof of 13:19 and the stand's 401)
+- [x] 1.2 The row 1375 in `docs/found-defects.md` (five cells; the owner's word of 2026-10-22, the proof of 13:19 and the stand's 401)
 
 ## 2. The proof
 
