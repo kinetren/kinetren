@@ -103,3 +103,10 @@ line after her wine. The merge order stands: she merges first, the stand r13 on 
 
 The refusal block keeps its order at the tip: `send_refused` → `kind` by clones → `show` → `exit(EXIT_GPU_REFUSED)`. Her numbers stand (Linux 6 of 6 with the
 patch; wine 5 of 5, no `never used` warning); the chain r13 on this tip is running — the verdict enters the merge after their green.
+
+## Re-check — the allowance `93099d8c` — 2026-12-24, 12:36
+
+**merge-ok `93099d8c`.** The t1311 allowance is exactly the order: ALLOWED `("journal.rs", "eframe::storage_dir(", 3)` with the reason named at the line — the third
+use is t4941's seam with the REAL eframe, a path that is read and compared, no file touched; the old pair's comment kept, `UNTOUCHED_LIMIT` and everything else
+untouched (`app.rs`, `supervisor.rs`, `found-defects.md` byte-equal to `358db5c3` — checked). Her whole kt-app under Linux on this tip: 979 passed, 3 skipped,
+`--no-fail-fast`; the six of the filter green on both sides (Linux and wine). The stand r13 runs on this tip — the verdict enters the merge after their green.
