@@ -3382,3 +3382,36 @@ Two links — the logs of the jobs `windows-test` and `windows-picture`, signed,
 - **A job's log comes as a link that expires: the orchestrator downloads at once** (these were valid for eight minutes; taken at 00:15) and says in his report that they are taken. Asked for as files at 23:05, given as links at 00:14: the next ask names both ways.
 - **A question with one sentence of cause, two variants and a recommendation is answered in one word** — as on 12-22 («лечить»): 1309 by «B.2», 1362 by «b.2». Both times he chose the way that CLOSES the limit (a separate small change for 1309; a file younger than two ticks is hashed for 1362), not the one that writes the limit down.
 - **1309 (mono files 3 dB quieter) is a separate small change after stage 31.**
+
+## 2026-12-24, 02:32–05:06 — his Windows 10 stand: six problems, three answers, then «давай забьем»
+
+"Я тут запустил на win10 kinetren, и он на протяжении минуты выжирал 1гб памяти, НЕ появился, потом попыталось
+показаться окно краша но оно тоже сразу схлопнулось… Там еще в appdata две папки kinetren, одна с логами, а вторая
+пустая с тупым путем com.kinetren. а еще в posthog не видно что я запускался, т.е. телеметрия поздно срабатывает и не
+покрывает нашу проблему. Тут как минимум пять проблем: - 1гб; - краш; - падающее окно краша; - две папки аппдата; -
+поздняя телеметрия. Впринципе версия старая, и может уже починилось." — in the orchestrator's chat at 02:32; he opened
+the stand to me and wanted to watch by RDP in parallel; the sixth problem he named in the same words: "если логи не
+помогут (я смотрю они не особо информативные) - то у нас шестая проблема - бесполезные логи". Twice in the night, while
+reports of the other chats waited unread behind my own work: "ДЕЛАЙ РАБОТУ ПАРАЛЛЕЛЬНО ТЫ ЗАБЫВАЕШЬ О СООБЩЕНИЯХ ДРУГИХ"
+(02:34, 02:54). My three questions of 03:36 he answered at 04:11: "1. б - сложно ли opengl support сделать? 2. а 3. б";
+to my answer on OpenGL (the fault is on the driver's own thread and nothing of ours can wrap it; the card's OpenGL 4.0
+has no compute shaders, the engines do not run on it) — at 05:06: "Да. Давай забъем на это … короче, сделай чтобы оно
+хоть внятно падало и сигнализировало юзеру что у него …. И ты это - не забывай там убивать свои старые прогоны на той
+машине." What it teaches:
+
+- **On a card without DirectX 12 or Vulkan the program does not try — it says so.** His "1. б" asked what OpenGL would
+  cost; his word of 05:06 closes the question: OpenGL on such a card is NOT supported. The change `bad-gpu-is-said`
+  (found-defects 1366): before eframe and before any OpenGL driver is loaded the program asks for a DirectX 12 or
+  Vulkan adapter, and where there is none it refuses from a dialog made without a GPU, naming the card, and exits by its
+  own code. My reading (the orchestrator's): "внятно падает и сигнализирует" — a person learns from the program itself,
+  in words of his language, that the machine is the cause; not from a white window, not from `what(): …`, not from a log.
+- **Telemetry sees a launch that died before its first frame — "2. а".** `app_started` goes at the start of the process,
+  a new event at the first frame, the crash is sent by the supervisor at the moment of the death (the change
+  `telemetry-start-at-launch`, found-defects 1369). His word of 2026-10-22 — `app_started` after the first frame, no
+  crash marker on disk — is changed by this one.
+- **The crash window stays an eframe window and is made unbreakable — "3. б".** A GPU error of its device is a journal
+  line, a panic is caught, and behind it stands a dialog made by Windows (found-defects 1367, 1368).
+- **Every experiment on his stand ends with a clean-up.** "Убивать свои старые прогоны на той машине" — my processes,
+  my tasks of the scheduler, my watchers; said when none was left, so it stays a rule for the next time.
+- **"Ты забываешь о сообщениях других" — a report sent to the orchestrator waits in its queue while its turn runs.**
+  Since 02:44 the queue is read at every step of a turn and each report is answered in the same turn.
