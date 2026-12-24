@@ -2766,18 +2766,19 @@ impl Inner {
         let depth = match to {
             Out::Planes(l) => ring_depth_bytes(l.frame_bytes(ow, oh) as u64),
             Out::Surface(_, s, _) if (s.w, s.h) != (ow, oh) => {
-                return Err(GpuExecError::Validation(format!(
-                    "a surface of {}×{} for a frame of {ow}×{oh}",
-                    s.w, s.h
-                )));
+                return Err(GpuExecError::Refused {
+                    what: "slot",
+                    text: format!("a surface of {}×{} for a frame of {ow}×{oh}", s.w, s.h),
+                });
             }
             Out::Surface(..) => SURFACE_RING,
             Out::Rgba => ring_depth(ow, oh),
         };
         if self.in_flight.len() >= depth {
-            return Err(GpuExecError::Validation(
-                "readback ring full: collect before submitting".into(),
-            ));
+            return Err(GpuExecError::Refused {
+                what: "slot",
+                text: "readback ring full: collect before submitting".into(),
+            });
         }
         let ticket = self.next_ticket;
         self.next_ticket += 1;
@@ -3036,9 +3037,10 @@ impl Inner {
         s: &Arc<crate::surface::Surface>,
     ) -> Result<(), GpuExecError> {
         if rgba.len() != (s.w * s.h * 4) as usize {
-            return Err(GpuExecError::Validation(
-                "a picture of another size than the surface".into(),
-            ));
+            return Err(GpuExecError::Refused {
+                what: "copy",
+                text: "a picture of another size than the surface".into(),
+            });
         }
         let src = self.pool.acquire(&self.device, s.w, s.h);
         self.queue.write_texture(
@@ -3077,11 +3079,16 @@ impl Inner {
         )?;
         // not one of the ring's: waited for here, whatever is in flight before it
         let sub = self.in_flight.pop_back().and_then(|f| f.gpu);
-        self.device
-            .poll(wgpu::PollType::Wait { submission_index: sub, timeout: None })
-            .map_err(|_| GpuExecError::DeviceLost)?;
-        s.copy_out(&self.device, &self.queue)
-            .map_err(|e| GpuExecError::Validation(format!("the surface's copy: {e}")))
+        self.device.poll(wgpu::PollType::Wait { submission_index: sub, timeout: None }).map_err(
+            |_| GpuExecError::Refused {
+                what: "wait",
+                text: "the wait after the submission was refused".into(),
+            },
+        )?;
+        s.copy_out(&self.device, &self.queue).map_err(|e| GpuExecError::Refused {
+            what: "copy",
+            text: format!("the surface's copy: {e}"),
+        })
     }
 
     /// The composite reduced to `picture::reduced_size` by the resample pass and copied into a free slot of
@@ -3215,13 +3222,13 @@ impl Inner {
     /// Wait for the OLDEST submitted frame and copy it out — the bytes `execute` returns.
     fn collect(&mut self, ticket: u64, out: &mut Vec<u8>) -> Result<bool, GpuExecError> {
         let Some(f) = self.in_flight.pop_front() else {
-            return Err(GpuExecError::Validation("nothing submitted".into()));
+            return Err(GpuExecError::Refused { what: "wait", text: "nothing submitted".into() });
         };
         if f.ticket != ticket {
-            return Err(GpuExecError::Validation(format!(
-                "collect {ticket}, the oldest is {}",
-                f.ticket
-            )));
+            return Err(GpuExecError::Refused {
+                what: "wait",
+                text: format!("collect {ticket}, the oldest is {}", f.ticket),
+            });
         }
         let n = (f.out_w as usize) * (f.out_h as usize) * 4;
         self.last_stages = Default::default();
@@ -3240,20 +3247,31 @@ impl Inner {
             let _h = crate::holds::hold(self.role(), "wait");
             self.device.poll(wgpu::PollType::Wait { submission_index: Some(sub), timeout: None })
         };
-        waited.map_err(|_| GpuExecError::DeviceLost)?;
+        waited.map_err(|_| GpuExecError::Refused {
+            what: "wait",
+            text: "the wait after the submission was refused".into(),
+        })?;
         self.last_stages.wait_ns = mark.elapsed().as_nanos() as u64;
         // drawn into an encoder's surface: only the picture checks' reduction comes back, when asked
         if let Some((_, s)) = &f.drawn {
-            s.copy_out(&self.device, &self.queue)
-                .map_err(|e| GpuExecError::Validation(format!("the surface's copy: {e}")))?;
+            s.copy_out(&self.device, &self.queue).map_err(|e| GpuExecError::Refused {
+                what: "copy",
+                text: format!("the surface's copy: {e}"),
+            })?;
             out.clear();
             if let Some(c) = self.checks.get(f.slot).and_then(|c| c.as_ref()) {
                 if *c.mapped.lock().unwrap() != Some(true) {
-                    return Err(GpuExecError::DeviceLost);
+                    return Err(GpuExecError::Refused {
+                        what: "read",
+                        text: "the check slot's map did not stand".into(),
+                    });
                 }
                 {
                     let data =
-                        c.buf.slice(..).get_mapped_range().map_err(|_| GpuExecError::DeviceLost)?;
+                        c.buf.slice(..).get_mapped_range().map_err(|_| GpuExecError::Refused {
+                            what: "wait",
+                            text: "the wait after the submission was refused".into(),
+                        })?;
                     for row in 0..c.h as usize {
                         let at = row * c.bpr as usize;
                         out.extend_from_slice(&data[at..at + c.w as usize * 4]);
@@ -3265,14 +3283,23 @@ impl Inner {
             return Ok(f.complete);
         }
         let mark = Instant::now();
-        let slot = self.ring[f.slot].as_ref().ok_or(GpuExecError::DeviceLost)?;
+        let slot = self.ring[f.slot].as_ref().ok_or(GpuExecError::Refused {
+            what: "read",
+            text: "the frame's slot is gone from the ring".into(),
+        })?;
         if *slot.mapped.lock().unwrap() != Some(true) {
-            return Err(GpuExecError::DeviceLost);
+            return Err(GpuExecError::Refused {
+                what: "read",
+                text: "the slot's map did not stand".into(),
+            });
         }
         out.clear();
         {
             let slice = slot.buf.slice(..);
-            let data = slice.get_mapped_range().map_err(|_| GpuExecError::DeviceLost)?;
+            let data = slice.get_mapped_range().map_err(|_| GpuExecError::Refused {
+                what: "wait",
+                text: "the wait after the submission was refused".into(),
+            })?;
             match &f.planes {
                 // the planes are packed rows of the word texture with no gap: their bytes, in one copy
                 Some(l) => out.extend_from_slice(&data[..l.frame_bytes(f.out_w, f.out_h)]),
@@ -3610,14 +3637,23 @@ impl Inner {
             let _h = crate::holds::hold(self.role(), "wait");
             self.device.poll(wgpu::PollType::Wait { submission_index: Some(sub), timeout: None })
         };
-        waited.map_err(|_| GpuExecError::DeviceLost)?;
+        waited.map_err(|_| GpuExecError::Refused {
+            what: "wait",
+            text: "the wait after the submission was refused".into(),
+        })?;
         if !matches!(rx.recv(), Ok(Ok(()))) {
-            return Err(GpuExecError::DeviceLost);
+            return Err(GpuExecError::Refused {
+                what: "read",
+                text: "the map's thread answered an error".into(),
+            });
         }
         out.clear();
         out.reserve((ow * oh * 4) as usize);
         {
-            let data = slice.get_mapped_range().map_err(|_| GpuExecError::DeviceLost)?;
+            let data = slice.get_mapped_range().map_err(|_| GpuExecError::Refused {
+                what: "wait",
+                text: "the wait after the submission was refused".into(),
+            })?;
             for row in 0..oh as usize {
                 let s = row * padded_bpr as usize;
                 out.extend_from_slice(&data[s..s + ow as usize * 4]);
@@ -3867,7 +3903,10 @@ impl Inner {
         out.clear();
         out.reserve(n);
         {
-            let data = slice.get_mapped_range().map_err(|_| GpuExecError::DeviceLost)?;
+            let data = slice.get_mapped_range().map_err(|_| GpuExecError::Refused {
+                what: "wait",
+                text: "the wait after the submission was refused".into(),
+            })?;
             for row in 0..oh as usize {
                 let s = row * padded_bpr as usize;
                 out.extend_from_slice(&data[s..s + ow as usize * 4]);
@@ -4104,14 +4143,23 @@ impl Inner {
         });
         {
             let _h = crate::holds::hold(self.role(), "wand wait");
-            crate::wait_for(&self.device, sub).map_err(|_| GpuExecError::DeviceLost)?;
+            crate::wait_for(&self.device, sub).map_err(|_| GpuExecError::Refused {
+                what: "wait",
+                text: "the wait after the submission was refused".into(),
+            })?;
         }
         if !matches!(rx.recv(), Ok(Ok(()))) {
-            return Err(GpuExecError::DeviceLost);
+            return Err(GpuExecError::Refused {
+                what: "read",
+                text: "the map's thread answered an error".into(),
+            });
         }
         let mut rgba = Vec::with_capacity(aw as usize * ah as usize * 4);
         {
-            let data = buf.slice(..).get_mapped_range().map_err(|_| GpuExecError::DeviceLost)?;
+            let data = buf.slice(..).get_mapped_range().map_err(|_| GpuExecError::Refused {
+                what: "wait",
+                text: "the wait after the submission was refused".into(),
+            })?;
             for row in 0..ah as usize {
                 let at = row * bpr as usize;
                 rgba.extend_from_slice(&data[at..at + aw as usize * 4]);
