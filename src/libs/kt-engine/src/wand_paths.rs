@@ -283,6 +283,17 @@ impl WandPaths {
         s.account.get_or_insert_with(|| kt_time::mem::open(kt_time::mem::Tenant::WandPaths, 0)).set(b);
     }
 
+    /// Drop `key` — a cut span's stopgap dies with its build, and the next build lays the span
+    /// again (the change wand-follow's 4.3). The generation moves: the plan's cells ask again.
+    pub fn remove(&self, key: u64) {
+        let mut s = self.inner.lock().unwrap();
+        if let Some(p) = s.map.remove(&key) {
+            s.bytes -= bytes_of(&p);
+            s.order.retain(|k| *k != key);
+            self.generation.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        }
+    }
+
     pub fn len(&self) -> usize {
         self.inner.lock().unwrap().map.len()
     }

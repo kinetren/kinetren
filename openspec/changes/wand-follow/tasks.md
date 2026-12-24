@@ -144,7 +144,7 @@ block); each red on the code before by construction — the words and the line d
 - [ ] 4.2 Loading's word (K2; `src/apps/kt-app/src/app.rs`, where Loading's one text is chosen): a frame that waits for a following
   wand's path says "Loading… — tracking the wand's region: N %", after the sound device's wait and the catch-up; the probe
   `preview.wand_tracking`; t4818 (`src/apps/kt-app/src/mask_tests.rs`)
-- [ ] 4.3 kt-engine: a span the pass gives up is laid to its cut and marked lost from it (`lay` fills the rest of the span with lost
+- [x] 4.3 kt-engine: a span the pass gives up is laid to its cut and marked lost from it (`lay` fills the rest of the span with lost
   samples at the last good position and keeps it, not in the folder; the look publishes `laid`, `given_up` and `lost_at` = the cut;
   the gave-up set keeps a copy of the samples against the memo's drop); t4807 rewritten to the new facts, t4822
   (`src/libs/kt-engine/tests/wand_follow.rs`) — red first: today every frame past the cut asks a path and holds Loading

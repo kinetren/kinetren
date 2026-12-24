@@ -116,6 +116,23 @@ fn player(p: &Project, centre: fn(i64) -> (f64, f64)) -> Player {
     player
 }
 
+/// A project like `project`'s with its source maker: `shown` — the first frame the source does not
+/// give, every frame when it is past the event; the keys and the cut sit on the frame grid
+/// (found-defects 1266's lesson). The cut-span tests (t4807, t4822) read it.
+fn wand_shown(centre: fn(i64) -> (f64, f64), keys: &[i64], shown: i64) -> (Project, impl Fn() -> Box<dyn MediaSource>) {
+    let p = project(centre, keys);
+    (
+        p,
+        move || -> Box<dyn MediaSource> {
+            if shown >= 60 {
+                Box::new(Disc::new(centre))
+            } else {
+                Box::new(Cut { disc: Disc::new(centre), from: shown })
+            }
+        },
+    )
+}
+
 /// Wait until the pass has laid everything it was missing and stands.
 fn laid(player: &Player, what: &str) -> Progress {
     let f = player.wand_follow();
@@ -1043,8 +1060,7 @@ impl MediaSource for Hole {
 #[test]
 fn t4807_a_span_the_source_cuts_short_is_not_asked_again_for_this_build() {
     alone::own_process!();
-    let p = project(across, &[30]);
-    let source = || Box::new(Cut { disc: Disc::new(across), from: 40 }) as Box<dyn MediaSource>;
+    let (p, source) = wand_shown(across, &[30], 40);
     let (pl, _ring) = Player::new(p.clone(), vec![(MediaId(1), source())]);
     pl.wand_follow().set_config(Some(Config { open: Arc::new(move |_| Some(source())), root: None, executor: None }));
     let f = pl.wand_follow();
@@ -1056,10 +1072,17 @@ fn t4807_a_span_the_source_cuts_short_is_not_asked_again_for_this_build() {
     // 41 = frames 0–30 of the backward span and 30–39 of the forward one
     std::thread::sleep(Duration::from_millis(400));
     assert_eq!(f.frames_read(), 41, "the pass asked the span it could not lay again while the build stood");
+    // the cut span is KNOWN AND STOPPED: held (laid), the row says given_up, lost_at is the cut
     let st = f.mask_state((ClipId(1), None, 1)).expect("the pass looked at the wand");
-    assert!(!st.laid && st.unfollowed.is_none(), "{st:?}");
-    assert_ne!(f.progress().done, f.progress().of, "the pass claims the cut span laid");
-    assert!(at(&pl, &p, 10).is_some() && at(&pl, &p, 50).is_none(), "the backward span is not kept, or the cut one is");
+    assert!(st.laid && st.given_up && st.unfollowed.is_none(), "{st:?}");
+    assert_eq!(st.lost_at, Some(Tick(40 * STEP)), "lost_at is the cut's timeline frame: {st:?}");
+    assert_eq!(f.progress().done, f.progress().of, "the pass counts the cut span whole");
+    assert!(at(&pl, &p, 10).is_some(), "the backward span is kept");
+    let s39 = at(&pl, &p, 39).expect("the last good frame answers");
+    assert!(!s39.lost);
+    let s50 = at(&pl, &p, 50).expect("the cut span is kept: the seed answers past the cut");
+    assert!(s50.lost, "frame 50 is lost: {s50:?}");
+    assert_eq!((s50.x, s50.y), (s39.x, s39.y), "the seed at frame 50 holds frame 39's position");
 
     // a new build asks again: the backward span is held, the cut one is read to the cut once more
     let mut next = p.clone();
@@ -1075,6 +1098,33 @@ fn t4807_a_span_the_source_cuts_short_is_not_asked_again_for_this_build() {
     }
     std::thread::sleep(Duration::from_millis(400));
     assert_eq!(f.frames_read(), 51, "the new build asked the span more than once");
+}
+
+/// Test t4822 (wand-follow D10's 4.3, found-defects 1265): every frame of a span the source cuts
+/// short answers — the seed holds the last good position and the sample is marked lost, so the
+/// plan gives the masked layer a picture and nothing past the cut holds Loading; the filled
+/// frames ask the source for nothing.
+#[test]
+fn t4822_a_cut_span_answers_lost_from_the_cut() {
+    alone::own_process!();
+    let (p, source) = wand_shown(across, &[30], 40);
+    let (pl, _ring) = Player::new(p.clone(), vec![(MediaId(1), source())]);
+    pl.wand_follow().set_config(Some(Config { open: Arc::new(move |_| Some(source())), root: None, executor: None }));
+    let f = pl.wand_follow();
+    let deadline = kt_time::test_deadline();
+    while f.frames_read() < 41 {
+        assert!(std::time::Instant::now() < deadline, "the pass read {} frames, not the 41 before the cut", f.frames_read());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    std::thread::sleep(Duration::from_millis(400));
+    let good = at(&pl, &p, 39).expect("the last good frame answers");
+    assert!(!good.lost);
+    for k in 40..=50 {
+        let s = at(&pl, &p, k).unwrap_or_else(|| panic!("frame {k} of the cut span answers nothing (Loading)"));
+        assert!(s.lost, "frame {k} is not marked lost: {s:?}");
+        assert_eq!((s.x, s.y), (good.x, good.y), "frame {k} does not hold the cut's position");
+    }
+    assert_eq!(f.frames_read(), 41, "the filled frames asked the source");
 }
 
 /// Test t4812 (wand-follow D9.10): the pass counts its work — every frame of a file's event it follows is one

@@ -82,7 +82,7 @@ pub struct WandFollow {
     states: Mutex<HashMap<MaskAt, MaskState>>,
     /// The spans the pass could not lay for the build it looks at: a frame the source did not give. Cleared when the
     /// build moves — until then the pass parks instead of asking again.
-    gave_up: Mutex<HashSet<u64>>,
+    gave_up: Mutex<HashMap<u64, Vec<Sample>>>,
 }
 
 /// A wand in the project: its event, the list (`None` the picture's, `Some(i)` the effect slot's) and its id.
@@ -107,8 +107,9 @@ pub struct MaskState {
     /// The first timeline frame where a seed is lost (the earliest of every span's first lost frame, walked from its
     /// reference): the row says it in the error style, a click goes there.
     pub lost_at: Option<Tick>,
-    /// A span of its seeds the pass gave up in this build — a frame the source does not give: not laid, and asked no
-    /// more until the build moves. The row shows no percentage for it and rests (found-defects 1255).
+    /// A span of its seeds the pass gave up in this build — the source cuts it short: the span is laid to its cut (lost
+    /// from there, `lost_at` says where) and asked no more until the build moves. The row's word is "Stopped at …"
+    /// (found-defects 1265).
     pub given_up: bool,
 }
 
@@ -275,7 +276,7 @@ impl WandFollow {
     /// One look at `project`: every event with a wand (`owners`), its sources opened, the spans the store and the folder
     /// do not hold and `skip` does not bar, what each row says and what names each composition — the same walk for the
     /// pass and for an export.
-    fn look<'a>(&self, project: &'a Project, range: Option<(Tick, Tick)>, step: i64, cfg: &Config, skip: &HashSet<u64>) -> Found<'a> {
+    fn look<'a>(&self, project: &'a Project, range: Option<(Tick, Tick)>, step: i64, cfg: &Config, skip: &HashMap<u64, Vec<Sample>>) -> Found<'a> {
         let step = step.max(1);
         kt_model::with_sequence_index(project, || {
             crate::video::revisions_scope(|| {
@@ -333,18 +334,28 @@ impl WandFollow {
                         for (facts, s, span) in spans_of(o, m, lo, hi, step) {
                             let key = path_key(ident, analysis, &span, facts, o.step);
                             let len = span.len(o.step);
-                            let held = self.paths.holds(key, len)
+                            let mut held = self.paths.holds(key, len)
                                 || durable && found.folder.as_deref().is_some_and(|f| restore(f, &self.paths, key, len));
+                            // the pass's gave-up copy: the source cut this span short, so the store
+                            // alone may not hold it (the memo's bytes drop it) — a look puts the
+                            // copy back, and the span is asked no more while the build stands
+                            if !held
+                                && let Some(samples) = skip.get(&key)
+                            {
+                                self.paths.put(key, samples.clone().into());
+                                held = self.paths.holds(key, len);
+                            }
                             let lost = held.then(|| self.paths.get(key).and_then(|p| p.iter().position(|smp| smp.lost))).flatten();
                             let st = found.states.entry((o.c.id, *slot, m.id)).or_insert(MaskState { laid: true, ..Default::default() });
+                            // a key of the gave-up set is "known and stopped": laid, given_up, and lost_at = the cut
+                            st.given_up |= skip.contains_key(&key);
                             if !held {
                                 st.laid = false;
-                                st.given_up |= skip.contains(&key);
                             } else if let Some(i) = lost {
                                 let t = Tick(to_root.root(span.at + span.dir as i64 * i as i64 * o.step));
                                 st.lost_at = Some(st.lost_at.map_or(t, |a| a.min(t)));
                             }
-                            if !held && !skip.contains(&key) {
+                            if !held && !skip.contains_key(&key) {
                                 let tl = (to_root.root(span.at), to_root.root(span.end));
                                 if reel {
                                     to_compose.insert(content.unwrap_or_default());
@@ -395,13 +406,14 @@ impl WandFollow {
         })
     }
 
-    /// Lay what was found, in order; `on(done, of)` after each frame. `false` — stopped or a span failed, with spans left.
+    /// Lay what was found, in order; `on(done, of)` after each frame. `false` — stopped by `keep_going`, with spans left;
+    /// a span the source cuts short is laid to its cut and its key with the samples goes into the gave-up set.
     fn lay_found(
         &self,
         found: Found<'_>,
         keep_going: &dyn Fn(u64) -> bool,
         on: &mut dyn FnMut(u64, u64),
-        skip: &Mutex<HashSet<u64>>,
+        skip: &Mutex<HashMap<u64, Vec<Sample>>>,
     ) -> bool {
         let Found { project, jobs, mut opened, folder, executor, .. } = found;
         let of: u64 = jobs.iter().map(|j| j.ticks.len() as u64).sum();
@@ -433,9 +445,9 @@ impl WandFollow {
             };
             match how {
                 Laid::Yes => {}
-                // not asked again while this build stands
-                Laid::Failed => {
-                    skip.lock().unwrap().insert(job.key);
+                // not asked again while this build stands; the samples come back from the look
+                Laid::Cut(samples) => {
+                    skip.lock().unwrap().insert(job.key, samples);
                 }
                 Laid::Stopped => return false,
             }
@@ -458,7 +470,7 @@ impl WandFollow {
         let Some(cfg) = self.cfg.lock().unwrap().clone() else { return true };
         let lane = self.lane.lock().unwrap();
         // a span this export could not lay is not asked again by it
-        let skip = Mutex::new(HashSet::new());
+        let skip = Mutex::new(HashMap::new());
         let found = self.look(project, range, step.max(1), &cfg, &skip.lock().unwrap());
         let moved = self.publish(&found);
         let all = found.jobs.is_empty()
@@ -1005,11 +1017,14 @@ impl Compose {
 }
 
 /// How a span ended.
-#[derive(PartialEq, Eq)]
+#[derive(PartialEq)]
 enum Laid {
     Yes,
-    /// A frame was not to be had: nothing is kept of the span.
-    Failed,
+    /// The source cut the span short: laid to its cut — every tick past it holds the last good
+    /// position, marked lost — counted whole, kept in the gave-up set only (NOT in the store, NOT
+    /// in the folder): the look puts the copy back for the reader, and the next build lays the
+    /// span again (found-defects 1265, the change wand-follow's 4.3).
+    Cut(Vec<Sample>),
     /// Stopped by `keep_going` (a stop, a cancel, a newer build that no longer wants its key): nothing is kept of it.
     Stopped,
 }
@@ -1061,7 +1076,24 @@ fn lay(
         for t in &block {
             let Some(pic) = got.remove(t) else {
                 kt_time::work::timed(work, stepped, began.elapsed());
-                return Laid::Failed;
+                // THE CUT IS NOT A FAILURE (found-defects 1265): the span is laid to its cut —
+                // every tick past it holds the last good position (the key's, when nothing was
+                // laid before the cut), marked lost — and is counted whole. Kept in the gave-up
+                // set only: the look puts the copy back for the reader, and the next build lays
+                // the span again.
+                let last = out.last().map(|s| (s.x, s.y)).unwrap_or((job.seed.x, job.seed.y));
+                while out.len() < job.ticks.len() {
+                    out.push(Sample { x: last.0, y: last.1, conf: 0.0, lost: true });
+                    *done += 1;
+                }
+                if whole > 0 {
+                    on(*done, of);
+                }
+                // the store holds the stopgap for THIS build (the folder does not: a span the
+                // source cut short is laid again by the next build); the set keeps a copy for the
+                // look to put back when the store's bytes drop the span
+                f.paths.put(job.key, out.clone().into());
+                return Laid::Cut(out);
             };
             f.read.fetch_add(1, Ordering::AcqRel);
             if f.record.load(Ordering::Acquire) {
@@ -1128,7 +1160,12 @@ pub(crate) fn run(f: Arc<WandFollow>, parts: PreviewParts, stop: Arc<AtomicBool>
             continue;
         };
         if gave_up_at != Some(built.seq) {
-            f.gave_up.lock().unwrap().clear();
+            // a cut span's stopgap dies with its build: the next build lays the span again (4.3)
+            let mut gave = f.gave_up.lock().unwrap();
+            for k in gave.keys() {
+                f.paths.remove(*k);
+            }
+            gave.clear();
             gave_up_at = Some(built.seq);
         }
         let step = built.video.grid.frame_step().max(1);
