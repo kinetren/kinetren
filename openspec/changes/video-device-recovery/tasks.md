@@ -26,11 +26,15 @@ against the old product lines.
       the first stands — wgpu refuses it; the engine answers `Refused { what: "map", .. }` with wgpu's words, never
       `DeviceLost`, and the device's flag is not set. Skips where no device stands; fails there under
       `KT_REQUIRE_GPU=1`
-- [ ] 1.2 t4660 (`src/libs/kt-gpu/src/errors.rs`): the flag by the seam `note_lost` — `lost(&device)` gives the
-      message and the time; `Destroyed` sets nothing; two devices are two flags; `losses()` numbers them
-- [ ] 1.3 t4661 (`src/libs/kt-gpu/src/errors.rs`): every composing entry point of an engine on a flagged device
+- [x] 1.2 t4660 (`src/libs/kt-gpu/src/errors.rs`): the flag by the seam `note_lost` — `lost(&device)` gives the
+      message and the time; `Destroyed` sets nothing; two devices are two flags; `losses()` numbers them —
+      commit `bba10cfd` (2026-12-24 04:37); as built the read is `lost_by_key(key)` (the device's address as
+      usize, the same key `Inner::device_id` holds) and `losses()` answers a COUNT — the per-loss numbers of
+      D6's queue are not built (said in the plan of 2026-12-25)
+- [x] 1.3 t4661 (`src/libs/kt-gpu/src/errors.rs`): every composing entry point of an engine on a flagged device
       answers `DeviceLost` with the message, and no hold of `holds` for "wait" or "poll" is taken — wgpu is not
-      called
+      called — commit `bba10cfd`; the doors live in `Inner::guarded` (engine.rs:2739 reads `lost_by_key`),
+      one door shared by the entry points
 - [ ] 1.4 t4662 (`src/libs/kt-gpu/src/lib.rs`): the offline engine's device flagged lost: the next ask opens a new
       device and a new engine; an `Arc` of the old one is left whole; with the device alive the ask answers the
       same engine. Skips where no device stands
@@ -65,14 +69,18 @@ against the old product lines.
 
 ## 2. kt-gpu: the source, the flag, the entry points, the bases
 
-- [ ] 2.1 `GpuExecError::Refused { what, text }` and `Display for GpuExecError` in words (`src/libs/kt-engine/
+- [x] 2.1 `GpuExecError::Refused { what, text }` and `Display for GpuExecError` in words (`src/libs/kt-engine/
       src/video_plan.rs`); the nine sites of kind 2 answer `Refused` (`src/libs/kt-gpu/src/engine.rs:2853`,
       `:2856`, `:2868-2875`, `:3176`, `:3181`, `:3408`, `:3415`, `:3610`, `:3614`); the five after a poll answer
-      `Refused { what: "wait", .. }` and their comment says why they cannot fire
-- [ ] 2.2 `errors`: the flag per device set by the callback (`errors.rs:74-79`), `lost(&device)`, `losses()` with
-      numbers, the test seam `note_lost`, the wake hook `on_wake`
-- [ ] 2.3 Every composing entry point reads the flag first and answers `DeviceLost` with the message
-      (`engine.rs`, `Inner::guarded`'s callers)
+      `Refused { what: "wait", .. }` and their comment says why they cannot fire — commit `e45ccb29` (2026-12-24
+      05:02, kt-gpu whole 163 passed 4 skipped)
+- [x] 2.2 `errors`: the flag per device set by the callback (`errors.rs:74-79`), `lost(&device)`, `losses()` with
+      numbers, the test seam `note_lost`, the wake hook `on_wake` — commit `bba10cfd` (2026-12-24 04:37, t4660
+      green): the store, the seam, `lost_by_key`, the callback's write stand. **Still open from this line: the
+      wake hook `on_wake` (D6's door — without it a loss at rest is seen only at the next frame, the cure of
+      found-defects 1207 hangs on it), and `losses()` is a count, not a numbered queue**
+- [x] 2.3 Every composing entry point reads the flag first and answers `DeviceLost` with the message
+      (`engine.rs`, `Inner::guarded`'s callers) — commit `bba10cfd` (t4661 green)
 - [ ] 2.4 The bases in one holder (`src/libs/kt-gpu/src/base.rs`, new): `share_display`'s context,
       `PREVIEW_BASE`, `OFFLINE`, `SIDE`, the wand's — built again when their device is flagged lost
 - [ ] 2.5 The rule book of kt-gpu: the contract of the errors (`src/libs/kt-gpu/CLAUDE.md:136-138`) and the
