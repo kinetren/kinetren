@@ -13663,6 +13663,13 @@ pub(crate) fn journal_gpu_facts(decision: &str) {
 }
 
 pub fn run() -> eframe::Result {
+    // The previous session's raw native report is absorbed FIRST of all — even before the refusal
+    // block: the launch that itself refuses and exits must absorb it too, or a real death would sit
+    // in `kt-app-crash.raw` through a refused start and never reach a report. Our own later lines
+    // cannot be gathered by mistake: the record sign is textual (a `fault-record[` or a `signal: `
+    // line), and this process has written nothing yet. The bell and the telemetry signal stay below,
+    // where `app` exists (they read the report this gather wrote) — row 1373.
+    crate::journal::absorb_native_report();
     // bad-gpu-is-said (row 1366): on Windows a machine without DirectX 12 or Vulkan is refused
     // HERE — before eframe and before any OpenGL driver loads (the GL path killed the owner's
     // stand: the driver's own access violation, nothing of ours able to catch it). The dialog is
@@ -13884,10 +13891,11 @@ pub fn run() -> eframe::Result {
             // time of each candidate. The former branch did not cover the main
             // scenario: open project A, press “New”, an hour of work, crash —
             // last_project pointed to A, and not a line was said about the hour.
-            // the previous session crashed — the report lies there and waits (item 355)
+            // the previous session crashed — the report lies there and waits (item 355); the raw was
+            // gathered at the start, before the first GPU question (row 1373), so what lies here is a
+            // previous session's death, never this process's own counter line
             // a report the supervisor's crash window showed is still taken (telemetry), but not
             // announced a second time (render-crash-and-recovery D4)
-            crate::journal::absorb_native_report();
             if let Some(r) = crate::journal::take_crash_report() {
                 crate::telemetry::signal(crate::telemetry::Signal::CrashReport(&r.path));
                 if !r.shown {

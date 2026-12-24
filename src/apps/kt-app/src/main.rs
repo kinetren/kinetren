@@ -166,6 +166,10 @@ fn main() -> eframe::Result {
     }
     // the editor's process: a fatal signal leaves a report naming its thread and stack (segv-crashes)
     journal::install_crash_handler();
+    // the native-death records go into the data folder (native-report-windows, found-defects 1370): a
+    // person's launch has no stderr anywhere, and the supervisor's report takes the records whole
+    kt_time::fault::set_raw_path(&journal::data_dir().join(journal::NATIVE_RAW));
+    kt_time::fault::ensure();
     // the threads that keep a deadline ask the system, the background gives up (deadline-thread-priority); before any
     // of them starts, the trace's writer included
     kt_prio::install();
