@@ -13646,6 +13646,11 @@ pub fn run() -> eframe::Result {
     // a launch that LIVES — and an absorb that ran later would gather its own process's line as a death
     // (row 1373: «the previous session crashed» and a false `app_crashed` on every start). The bell and
     // the telemetry signal stay below, where `app` exists (they read the report this gather wrote).
+    // THE SEAM (bad-gpu-is-said, the orchestrator's word of 10:09): when it enters orch, the first GPU
+    // question of `app::run` becomes its `kt_gpu::enumerate_answers()` — ABOVE this absorb. The textual
+    // record sign keeps the false report closed there too (its C++ exceptions write the counter line
+    // alone), but this call must then stand ABOVE her refusal block as well, so it never sees even a
+    // REAL record of this own process — moved at her orch merge.
     crate::journal::absorb_native_report();
     // GPU: the egui-wgpu default is HighPerformance, i.e. the discrete card; on
     // hybrid graphics this is PRIME copying of every frame and a stutter of the WHOLE
