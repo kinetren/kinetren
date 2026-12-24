@@ -13704,6 +13704,10 @@ pub fn run() -> eframe::Result {
                     None => crate::gpu_say::Kind::NoAdapter,
                 },
             };
+            // TODO(bad-gpu-is-said): crate::telemetry::send_refused(why, &card,
+            // driver.as_deref().unwrap_or("unknown")) — telemetry-start-at-launch's function, called
+            // here (after the journal lines, before the dialog) once orch carries that change
+            // (the orchestrator's 07:45)
             crate::gpu_say::show(kind);
             std::process::exit(crate::supervisor::EXIT_GPU_REFUSED);
         }

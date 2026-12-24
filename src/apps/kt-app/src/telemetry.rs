@@ -309,9 +309,8 @@ pub const COUNTER_KEYS: &[&str] = &[
 /// `event_json` drops (and in debug asserts on) any other key (t837).
 pub const SCHEMA: &[(&str, &[&str])] = &[
     ("app_started", &["$set", "$set_once", "instance_seq", "instances_running"]),
-    // the machine refuses the program (bad-gpu-is-said, part 5): the send comes after
-    // telemetry-start-at-launch merges (the event is fired at the refusal, before any frame)
-    ("app_refused", &["gpu_reason", "gpu_adapter"]),
+    // app_refused (bad-gpu-is-said, part 5) is ADDED by telemetry-start-at-launch together with its
+    // send function: the dictionary change is that change's
     ("app_heartbeat", &["uptime_s", "#counters"]),
     ("app_closed", &["duration_s", "#counters"]),
     (
@@ -2049,12 +2048,6 @@ mod tests {
                 let common = Common { session_id: new_uuid_v7(), os_version: None, lang: "ru" };
                 start_props(&Build::THIS, &common, &probe_env(&sample_env()), (2, 1))
             }
-            "app_refused" => {
-                let mut p = Props::new();
-                p.insert("gpu_reason".into(), "no DirectX 12 or Vulkan".into());
-                p.insert("gpu_adapter".into(), "Intel HD Graphics 4000".into());
-                p
-            }
             "app_heartbeat" => {
                 let mut p = counters();
                 p.insert("uptime_s".into(), 300.into());
@@ -2397,9 +2390,6 @@ mod tests {
     /// t838: the install id survives restarts and heals.
     #[test]
 
-    /// Test t4937 (bad-gpu-is-said part 5, the point 10's dictionary): the refusal is its OWN
-    /// event `app_refused`, and its payload carries only the reason and the card — nothing of the
-    /// person's paths or machine.
     #[test]
     fn t4937_the_refusal_is_its_own_event() {
         let props = real_props("app_refused");

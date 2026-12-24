@@ -13,11 +13,13 @@ program MUST NOT write an "alive" marker for telemetry: a session whose `app_clo
 arrived did not close cleanly (owner, 2026-10-22); its last heartbeat bounds how long it ran.
 `kt-cli` SHALL send nothing.
 A start the program refuses SHALL be its OWN dictionary event `app_refused` with the properties
-`gpu_reason` (e.g. `"no DirectX 12 or Vulkan"`) and `gpu_adapter` (the card's name) — a start
-that died before its first frame SHALL still be visible in PostHog (bad-gpu-is-said; the owner's
-stand words of 02:20: «в posthog не видно запусков, которые умерли до появления окна»). The
-event is fired at the refusal and sent once the telemetry's launch-time start merges
-(`telemetry-start-at-launch`); the consent gate does not change: without it nothing is sent.
+`gpu_reason`, `gpu_adapter` and `gpu_driver` (e.g. `"no DirectX 12 or Vulkan"`, the card's name,
+its driver's version or `"unknown"`) — the event's row and the send function `send_refused`
+belong to `telemetry-start-at-launch`; this change calls the function at the refusal point, after
+the journal lines and before the dialog. A start that died before its first frame SHALL still be
+visible in PostHog (bad-gpu-is-said; the owner's stand words of 02:20: «в posthog не видно
+запусков, которые умерли до появления окна»). The consent gate does not change: without it
+nothing is sent.
 Why: the owner asked for launches, time in the program and clean closes (2026-10-22), then
 for what a session was spent on (2026-10-28) and chose counters plus a heartbeat over an
 event per action: the heartbeat answers "how long and how busy" even for sessions that later
