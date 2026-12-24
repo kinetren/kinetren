@@ -63,7 +63,12 @@ re-reads the file's modification time after the wait and hashes itself if the fi
 waited. What remains unsound and is said here: a rewrite that lands during a joined hash AND inside
 the same clock tick as the registered identity is still invisible — the window is ONE HASH'S DURATION
 under concurrency, not the margin; the filesystem offers no finer change marker (the same class of
-limits as the margin itself). No threads of the store's own are spawned — the map is a plain
+limits as the margin itself). The leader's ERROR frees the joined lanes at once: the registration is
+removed before the wake and each joiner hashes on its own — the bare `?` of the first cut kept the
+registration with an empty slot and kept the joiners polling to the whole cap (the reviewer's W-2 on
+`e100edee`; t4833). The panic of the hash itself is not guarded: there is nothing there to panic
+with, and a guard would duplicate the release path (said, per the reviewer's word). No threads of the
+store's own are spawned — the map is a plain
 `Mutex<HashMap<(String, FileIdentity), Arc<(Mutex<Option<ContentId>>, Condvar)>>>` on `Folder`
 (`src/libs/kt-media/src/cache_folder.rs`), so t4117's subject (named threads and actors) is not
 touched.

@@ -405,7 +405,7 @@ pub struct Folder {
     hashing: Mutex<
         HashMap<
             (String, crate::index::FileIdentity),
-            Arc<(Mutex<Option<crate::index::ContentId>>, Condvar)>,
+            Arc<(Mutex<Option<crate::index::ContentId>>, Condvar, AtomicBool)>,
         >,
     >,
     /// The untitled folder's owner lock, held from the open until the folder moves or goes ([`Folder::release_owner`]).
@@ -1223,20 +1223,37 @@ impl Folder {
         let entry = {
             let mut g = lock(&self.hashing);
             g.entry((key.clone(), ident))
-                .or_insert_with(|| Arc::new((Mutex::new(None), Condvar::new())))
+                .or_insert_with(|| {
+                    Arc::new((Mutex::new(None), Condvar::new(), AtomicBool::new(false)))
+                })
                 .clone()
         };
-        let (slot, wake) = (&entry.0, &entry.1);
+        let (slot, wake, done) = (&entry.0, &entry.1, &entry.2);
         let mut got = lock(slot);
-        if got.is_none() {
-            let id = crate::index::hash_file(file)?;
-            *got = Some(id);
-            wake.notify_all();
+        if got.is_none() && !done.load(Ordering::Acquire) {
+            // this lane is the leader: the hash lands, or its error frees the joined lanes at once —
+            // the registration is removed BEFORE the wake, so no lane sees a ghost entry, and `done`
+            // takes the waiters out of their loop to hash on their own (the reviewer's W-2 on e100edee:
+            // the bare `?` of the error path kept the registration and kept the joiners polling to the
+            // whole cap)
+            let hashed = crate::index::hash_file(file);
+            done.store(true, Ordering::Release);
             lock(&self.hashing).remove(&(key, ident));
-            return Ok((id, true));
+            match hashed {
+                Ok(id) => {
+                    *got = Some(id);
+                    wake.notify_all();
+                    return Ok((id, true));
+                }
+                Err(e) => {
+                    drop(got);
+                    wake.notify_all();
+                    return Err(e.into());
+                }
+            }
         }
         let deadline = Instant::now() + HASH_JOIN_CAP;
-        while got.is_none() && Instant::now() < deadline {
+        while got.is_none() && !done.load(Ordering::Acquire) && Instant::now() < deadline {
             got = wake
                 .wait_timeout(got, Duration::from_millis(200))
                 .unwrap_or_else(|e| e.into_inner())

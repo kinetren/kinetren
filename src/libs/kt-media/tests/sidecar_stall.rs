@@ -185,3 +185,45 @@ fn t4832_an_old_file_with_a_known_identity_is_reused_with_no_hash() {
         "an old file with a known identity was hashed again"
     );
 }
+
+/// t4833 (media-identity-fresh, the reviewer's W-2 on e100edee): the leader's error frees the joined
+/// lanes at once. A DIRECTORY stands at the media path: the identity is read (metadata answers), and
+/// the hash errs — the leader's error path. Two barrier lanes ensure it: the leader errs, the lane that
+/// joined must return within `test_deadline()` — NOT after the whole `HASH_JOIN_CAP` — and the third
+/// ensure afterwards must not join a ghost registration and hang for the cap either. Before the cure
+/// the joined lane polled the condvar for the whole 30 s and the registration stayed behind.
+#[test]
+fn t4833_the_leaders_error_frees_the_joined_lanes_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("kinetren-cache");
+    let f = dir.path().join("m.dir");
+    std::fs::create_dir(&f).unwrap();
+    let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+    let (done, all) = std::sync::mpsc::channel();
+    for _ in 0..2 {
+        let (root, f, b, done) = (root.clone(), f.clone(), barrier.clone(), done.clone());
+        std::thread::spawn(move || {
+            b.wait();
+            let mut db = MediaStore::open(&root).unwrap();
+            let _ = done.send(db.ensure_media(&f));
+        });
+    }
+    let deadline = kt_time::test_deadline();
+    for _ in 0..2 {
+        let r = all
+            .recv_timeout(deadline - std::time::Instant::now())
+            .expect("a lane returns within the test's deadline, not the join cap");
+        assert!(r.is_err(), "a directory is not media: {r:?}");
+    }
+    // the registration is gone: the next ensure runs its own leader path and errs at once — it does
+    // not join a ghost and hang for HASH_JOIN_CAP
+    let mut db = MediaStore::open(&root).unwrap();
+    let started = std::time::Instant::now();
+    let r = db.ensure_media(&f);
+    assert!(r.is_err(), "a directory is not media: {r:?}");
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(5),
+        "the ensure hung {} s on the leader's leftover registration",
+        started.elapsed().as_secs()
+    );
+}
