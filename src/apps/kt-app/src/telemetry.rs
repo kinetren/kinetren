@@ -308,7 +308,7 @@ pub const COUNTER_KEYS: &[&str] = &[
 /// Each event and its own keys besides `COMMON_KEYS`. Nothing else can leave the machine:
 /// `event_json` drops (and in debug asserts on) any other key (t837).
 pub const SCHEMA: &[(&str, &[&str])] = &[
-    ("app_started", &["$set", "$set_once", "instance_seq", "instances_running"]),
+    ("app_started", &["$set", "$set_once", "instance_seq", "instances_running", "gpu", "gpu_reason", "gpu_adapter"]),
     ("app_heartbeat", &["uptime_s", "#counters"]),
     ("app_closed", &["duration_s", "#counters"]),
     (
@@ -425,6 +425,25 @@ pub fn event_json(
 
 /// `app_started`'s own keys (D2): `$set` with the person's current properties (the build,
 /// the system, the environment probe's `env`), `$set_once` with what it was first seen with.
+/// The GPU's verdict the start event carries (bad-gpu-is-said D10): set at the refusal or at the
+/// first frame's device. A start that died before its first frame is still told (the owner's stand
+/// words of 02:20: «в posthog не видно запусков, которые умерли до появления окна»).
+static GPU_MARK: std::sync::Mutex<Option<(&'static str, String, String)>> = std::sync::Mutex::new(None);
+
+pub fn set_gpu_mark(gpu: &'static str, reason: &str, adapter: &str) {
+    *GPU_MARK.lock().unwrap_or_else(|p| p.into_inner()) = Some((gpu, reason.to_string(), adapter.to_string()));
+}
+
+fn gpu_mark_props() -> Props {
+    let mut out = Props::new();
+    if let Some((gpu, reason, adapter)) = GPU_MARK.lock().unwrap_or_else(|p| p.into_inner()).clone() {
+        out.insert("gpu".into(), (*gpu).into());
+        out.insert("gpu_reason".into(), reason.clone().into());
+        out.insert("gpu_adapter".into(), adapter.clone().into());
+    }
+    out
+}
+
 pub fn start_props(build: &Build, common: &Common, env: &Props, inst: (u64, u64)) -> Props {
     let mut set = Props::new();
     set.insert("$app_version".into(), build.version.into());
@@ -444,6 +463,9 @@ pub fn start_props(build: &Build, common: &Common, env: &Props, inst: (u64, u64)
     p.insert("$set_once".into(), once.into());
     p.insert("instance_seq".into(), inst.0.into());
     p.insert("instances_running".into(), inst.1.into());
+    for (k, v) in gpu_mark_props() {
+        p.insert(k, v);
+    }
     p
 }
 
@@ -2043,6 +2065,7 @@ mod tests {
         };
         match event {
             "app_started" => {
+                set_gpu_mark("refused", "no DirectX 12 or Vulkan", "Intel HD Graphics 4000");
                 let common = Common { session_id: new_uuid_v7(), os_version: None, lang: "ru" };
                 start_props(&Build::THIS, &common, &probe_env(&sample_env()), (2, 1))
             }
@@ -2306,6 +2329,7 @@ mod tests {
             "telemetry::Telemetry::for_process(",
             "telemetry::STORAGE_KEY",
             "telemetry::OpenHow",
+            "telemetry::set_gpu_mark(",
         ];
         let posthog = [
             "\"$session_id\"",
@@ -2386,7 +2410,25 @@ mod tests {
 
     /// t838: the install id survives restarts and heals.
     #[test]
-    fn t838_install_id_persists_and_heals() {
+
+    /// Test t4937 (bad-gpu-is-said D10): the start names the GPU's verdict, the reason and the
+    /// card — a start that died before its first frame is still visible.
+    #[test]
+    fn t4937_the_start_names_the_gpu_verdict_and_the_card() {
+        let common = Common { session_id: "s".into(), os_version: None, lang: Default::default() };
+        crate::telemetry::set_gpu_mark("refused", "no DirectX 12 or Vulkan", "Intel HD Graphics 4000");
+        let props = start_props(&Build::THIS, &common, &Props::new(), (1, 0));
+        assert_eq!(props.get("gpu").and_then(|v| v.as_str()), Some("refused"), "{props:?}");
+        assert_eq!(props.get("gpu_reason").and_then(|v| v.as_str()), Some("no DirectX 12 or Vulkan"), "{props:?}");
+        assert_eq!(props.get("gpu_adapter").and_then(|v| v.as_str()), Some("Intel HD Graphics 4000"), "{props:?}");
+        crate::telemetry::set_gpu_mark("ok", "", "");
+        let props = start_props(&Build::THIS, &common, &Props::new(), (1, 0));
+        assert_eq!(props.get("gpu").and_then(|v| v.as_str()), Some("ok"), "{props:?}");
+        assert_eq!(props.get("gpu_reason").and_then(|v| v.as_str()), Some(""), "{props:?}");
+        println!("t4937: the verdict, the reason and the card are in the start");
+    }
+
+    #[test]    fn t838_install_id_persists_and_heals() {
         let dir = std::env::temp_dir().join(format!("kt-telemetry-id-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let a = install_id_in(&dir);

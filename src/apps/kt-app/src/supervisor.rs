@@ -52,7 +52,12 @@ pub enum Verdict {
     Requested(i32),
     /// Everything else: the crash window opens.
     Crash(Death),
+    /// The GPU refusal's own code (bad-gpu-is-said): not a crash — no window, the same code out.
+    Refused,
 }
+
+/// The editor's exit code for a machine whose cards cannot run it (bad-gpu-is-said D6).
+pub const EXIT_GPU_REFUSED: i32 = 3;
 
 const SIGHUP: i32 = 1;
 const SIGINT: i32 = 2;
@@ -65,6 +70,7 @@ pub fn classify(code: Option<i32>, signal: Option<i32>) -> Verdict {
         (_, Some(s)) if [SIGTERM, SIGINT, SIGHUP].contains(&s) => Verdict::Requested(s),
         (_, Some(s)) => Verdict::Crash(Death::Signal(s)),
         (Some(0), None) => Verdict::Clean,
+        (Some(c), None) if c == EXIT_GPU_REFUSED => Verdict::Refused,
         (Some(c), None) => Verdict::Crash(Death::Code(c)),
         (None, None) => Verdict::Crash(Death::Code(-1)),
     }
@@ -74,6 +80,7 @@ pub fn classify(code: Option<i32>, signal: Option<i32>) -> Verdict {
 pub fn exit_code(v: Verdict) -> i32 {
     match v {
         Verdict::Clean => 0,
+        Verdict::Refused => EXIT_GPU_REFUSED,
         Verdict::Requested(s) | Verdict::Crash(Death::Signal(s)) => 128 + s,
         Verdict::Crash(Death::Code(c)) => c,
     }
@@ -250,6 +257,9 @@ pub fn run() -> Option<i32> {
         };
         let (code, signal) = status_parts(&status);
         let v = classify(code, signal);
+        if let Verdict::Refused = v {
+            eprintln!("kinetren: the editor refused this machine's video cards; the journal names them");
+        }
         let Verdict::Crash(death) = v else { return Some(exit_code(v)) };
         let crash = gather(death, started, &crate::journal::data_dir(), Some(pid));
         eprintln!("kinetren: the editor {}; the report is in {}", death_plain(death), crash.report.display());
@@ -420,7 +430,7 @@ fn write_dump(path: &Path, c: &Crash, rects: &[(&'static str, egui::Rect)], fram
 /// The editor's language for the window: `KT_LANG`, else the `lang` entry the editor stored in
 /// `app.ron` (read as text: the window must not write eframe's storage — it would overwrite the
 /// editor's window geometry), else the system's.
-fn language() -> crate::i18n::Lang {
+pub(crate) fn language() -> crate::i18n::Lang {
     let stored = || {
         let ron = std::fs::read_to_string(crate::journal::data_dir().join(kt_dirs::EFRAME_SETTINGS_FILE)).ok()?;
         stored_lang(&ron)
@@ -438,11 +448,10 @@ pub(crate) fn stored_lang(ron: &str) -> Option<String> {
 
 /// Open the crash window and wait for the person's choice. A window that cannot open (no
 /// display) is a `Close`: the report path is already on stderr.
-fn show(crash: &Crash) -> Choice {
-    let lang = language();
-    crate::i18n::set_lang(lang);
-    let choice = std::rc::Rc::new(std::cell::Cell::new(Choice::Close));
-    let options = eframe::NativeOptions {
+/// The crash window's options (bad-gpu-is-said D9): the storage stays in OUR data folder — the
+/// path is named so eframe makes no folder of its own, and nothing is persisted anyway.
+pub(crate) fn crash_options() -> eframe::NativeOptions {
+    eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([680.0, 480.0])
             .with_min_inner_size([480.0, 320.0])
@@ -450,29 +459,55 @@ fn show(crash: &Crash) -> Choice {
             .with_app_id(crate::app::APP_ID)
             .with_title(tr(k::crash::TITLE)),
         persist_window: false,
-        persistence_path: None,
+        persistence_path: Some(crate::journal::data_dir().join("crash-window.ron")),
         ..Default::default()
-    };
+    }
+}
+
+fn show(crash: &Crash) -> Choice {
+    let lang = language();
+    crate::i18n::set_lang(lang);
+    let choice = std::rc::Rc::new(std::cell::Cell::new(Choice::Close));
+    let options = crash_options();
     let dump = std::env::var_os("KT_GEOM_DUMP").map(|p| {
         let mut p = p;
         p.push(".crash.json");
         PathBuf::from(p)
     });
     let app = CrashWindow { crash: crash.clone(), choice: choice.clone(), marked: false, dump, frames: 0 };
-    let res = eframe::run_native(
-        "kinetren-crash",
-        options,
-        Box::new(move |cc| {
-            crate::theme::apply(&cc.egui_ctx);
-            crate::i18n::set_lang_ctx(&cc.egui_ctx, lang);
-            crate::icons::install_fonts(&cc.egui_ctx);
-            Ok(Box::new(app))
-        }),
-    );
-    if let Err(e) = res {
-        eprintln!("kinetren: the crash window could not open: {e}");
+    let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        eframe::run_native(
+            "kinetren-crash",
+            options,
+            Box::new(move |cc| {
+                crate::theme::apply(&cc.egui_ctx);
+                crate::i18n::set_lang_ctx(&cc.egui_ctx, lang);
+                crate::icons::install_fonts(&cc.egui_ctx);
+                // the window that reports a GPU's death must not stand on that GPU's error path
+                // (bad-gpu-is-said, row 1367): its device's errors are journal lines, never the panic
+                if let Some(rs) = cc.wgpu_render_state.as_ref() {
+                    kt_gpu::errors::watch(&rs.device, "crash-window");
+                }
+                Ok(Box::new(app))
+            }),
+        )
+    }));
+    match res {
+        // the window opened and the person chose: the choice stands
+        Ok(Ok(())) => choice.get(),
+        // the window could not open, or it panicked on the same GPU: the person still sees the
+        // words — the dialog without GPU (on Linux — stderr, as today); bad-gpu-is-said, part 4
+        Ok(Err(e)) => {
+            eprintln!("kinetren: the crash window could not open: {e}");
+            crate::gpu_say::show(crate::gpu_say::Kind::NoAdapter);
+            choice.get()
+        }
+        Err(_) => {
+            eprintln!("kinetren: the crash window itself panicked; the report stands");
+            crate::gpu_say::show(crate::gpu_say::Kind::NoAdapter);
+            choice.get()
+        }
     }
-    choice.get()
 }
 
 #[cfg(test)]
@@ -542,6 +577,7 @@ mod tests {
             "term" => unsafe {
                 libc::raise(libc::SIGTERM);
             },
+            "refuse" => std::process::exit(EXIT_GPU_REFUSED),
             _ => std::process::exit(0),
         }
     }
@@ -674,7 +710,53 @@ mod tests {
     }
 
     /// Test 1074 (D3): the window says what happened, names the version, the report and the log,
-    /// and its buttons below the scrolling body give the choice.
+    /// and its buttons below the scrolling body give the choice.    /// Test t4931 (bad-gpu-is-said D6): a child that ends with the GPU refusal's code is not a
+    /// crash — the verdict is Refused, the crash window is not opened for it (the run loop returns
+    /// at the classification), and the supervisor's own exit code is the same 3.
+    #[test]
+    fn t4931_the_gpu_refusal_code_is_not_a_crash() {
+        assert_eq!(
+            classify(Some(EXIT_GPU_REFUSED), None),
+            Verdict::Refused,
+            "the refusal's code is classified as a crash"
+        );
+        assert_eq!(exit_code(Verdict::Refused), EXIT_GPU_REFUSED, "the supervisor's exit code is not the refusal's");
+        // the real child through the spawn: the verdict alone, no window
+        let dir = scratch("t4931");
+        let (v, _) = run_child("supervisor::tests::t1072_child_body", "refuse", &dir);
+        assert_eq!(v, Verdict::Refused, "the real child's refusal is not a refusal: {v:?}");
+    }
+
+    /// Test t4932 (bad-gpu-is-said D9): the crash window's storage stays in OUR data folder —
+    /// eframe's own `com.kinetren.*` folder is never made (the path is named; nothing persists).
+    #[test]
+    fn t4932_the_crash_window_keeps_one_data_folder() {
+        let dir = scratch("t4932");
+        unsafe { std::env::set_var("KINETREN_DATA_DIR", &dir) };
+        let options = crash_options();
+        let named = options
+            .persistence_path
+            .expect("the crash window names no persistence path: eframe makes its own folder");
+        assert!(named.starts_with(&dir), "the storage is not in our data folder: {named:?}");
+        assert!(!options.persist_window, "the crash window persists something");
+        unsafe { std::env::remove_var("KINETREN_DATA_DIR") };
+    }
+
+    /// Test t4933 (bad-gpu-is-said D8): the crash window's own death is caught — a panic inside its
+    /// app, or eframe's Err, is answered by the words (the dialog without GPU; Linux: stderr),
+    /// never by dying with 101. Without a display run_native answers Err at once: the same second
+    /// line, as a GPU-dead window's device would take.
+    #[test]
+    fn t4933_the_crash_window_dies_caught() {
+        let dir = scratch("t4933");
+        unsafe { std::env::set_var("KINETREN_DATA_DIR", &dir) };
+        let crash = gather(Death::Code(101), std::time::SystemTime::now(), &dir, None);
+        let choice = show(&crash);
+        assert_eq!(choice, Choice::Close, "the caught death is not a Close");
+        unsafe { std::env::remove_var("KINETREN_DATA_DIR") };
+    }
+
+    #[test]
     #[test]
     fn t1074_crash_window_shows_and_offers() {
         use egui_kittest::kittest::Queryable;

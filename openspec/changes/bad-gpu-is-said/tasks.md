@@ -10,38 +10,38 @@
 
 ## 1. The pure core (Linux-tested first)
 
-- [ ] 1.1 `kt_gpu::refuse`: `AdapterAnswer` (backend, name, driver), `Refusal` (`NoAdapter`, `NoDirectX12`), `decision(os_windows, answers, door)` — the pure function; unit tests on Linux: Windows without DX12/Vulkan → refused; a DX12 card → the path is open; the door on a bad card → the path is open; Linux → never refused; WARP is not an answer.
-- [ ] 1.2 `KT_GPU_ENUM_EMPTY` seam in the Windows enumeration (empty answer list) and `KT_GPU_ALLOW_GL=1` door — both read in one place, named in the design.
-- [ ] 1.3 `EXIT_GPU_REFUSED = 3` in kt-app; `supervisor::classify` gains `Verdict::Refused`; `exit_code` passes it; the crash window does not open for it. The test of the classification and of the supervisor's path — red on the old lines (a child that exits 3 today opens the crash window).
-- [ ] 1.4 `kt_gpu::preview_device_refused()` + `DEVICE_ATTEMPTS` in the headless attempt; `init_video_gpu` warns once and never spawns after it. The test counts the attempts — red on the old lines.
+- [x] 1.1 `kt_gpu::refuse`: `AdapterAnswer` (backend, name, driver), `Refusal` (`NoAdapter`, `NoDirectX12`), `decision(os_windows, answers, door)` — the pure function; unit tests on Linux: Windows without DX12/Vulkan → refused; a DX12 card → the path is open; the door on a bad card → the path is open; Linux → never refused; WARP is not an answer.
+- [x] 1.2 `KT_GPU_ENUM_EMPTY` seam in the Windows enumeration (empty answer list) and `KT_GPU_ALLOW_GL=1` door — both read in one place, named in the design.
+- [x] 1.3 `EXIT_GPU_REFUSED = 3` in kt-app; `supervisor::classify` gains `Verdict::Refused`; `exit_code` passes it; the crash window does not open for it. The test of the classification and of the supervisor's path — red on the old lines (a child that exits 3 today opens the crash window).
+- [x] 1.4 `kt_gpu::preview_device_refused()` + `DEVICE_ATTEMPTS` in the headless attempt; `init_video_gpu` warns once and never spawns after it. The test counts the attempts — red on the old lines.
 
 ## 2. The words (the dialog and the journal)
 
-- [ ] 2.1 The `[gpu]` catalogue table in five languages: `no_dx12` (the card, its driver, what is needed, where the journals are), `no_adapter`; no latin in the Russian catalogue (t933's rule); the width check like the neighbours'.
-- [ ] 2.2 The text's pure assembly (the card's name and driver into the sentence) — unit-tested on Linux; `MessageBoxW` FFI behind `#[cfg(windows)]` in `crate::app::no_gpu_dialog` with the `MB_OK | MB_ICONERROR | MB_SETFOREGROUND` flags; Linux: stderr.
-- [ ] 2.3 The start's journal: the enumeration's facts per backend, the decision, the stages (the window created, shown; the device opened; the preview engine opened or the reason) — into `kt-app.log` at `run`'s head and after each stage (row 1371).
+- [x] 2.1 The `[gpu]` catalogue table in five languages: `no_dx12` (the card, its driver, what is needed, where the journals are), `no_adapter`; no latin in the Russian catalogue (t933's rule); the width check like the neighbours'.
+- [x] 2.2 The text's pure assembly (the card's name and driver into the sentence) — unit-tested on Linux; `MessageBoxW` FFI behind `#[cfg(windows)]` in `crate::app::no_gpu_dialog` with the `MB_OK | MB_ICONERROR | MB_SETFOREGROUND` flags; Linux: stderr.
+- [x] 2.3 The start's journal: the enumeration's facts per backend, the decision, the stages (the window created, shown; the device opened; the preview engine opened or the reason) — into `kt-app.log` at `run`'s head and after each stage (row 1371).
 
 ## 3. The refusal in the product (Windows)
 
-- [ ] 3.1 The enumeration at `run`'s head (DX12 | VULKAN only, WARP excluded), `decision()`'s call, the refusal path: the dialog, the journal, the telemetry property, `exit(EXIT_GPU_REFUSED)` — no window, no GL. Linux: untouched.
-- [ ] 3.2 The DXGI name (CreateDXGIFactory1 → EnumAdapters1 → GetDesc1, `windows_sys` with `Win32_Graphics_Dxgi`) feeding the dialog and the journal; the wgpu answer's fallback when DXGI is silent.
-- [ ] 3.3 The telemetry properties `gpu`/`gpu_reason`/`gpu_adapter` on the start event, behind the consent gate as today; the names told to features-slow in the report.
+- [x] 3.1 The enumeration at `run`'s head (DX12 | VULKAN only, WARP excluded), `decision()`'s call, the refusal path: the dialog, the journal, the telemetry property, `exit(EXIT_GPU_REFUSED)` — no window, no GL. Linux: untouched.
+- [x] 3.2 The DXGI name (CreateDXGIFactory1 → EnumAdapters1 → GetDesc1, `windows_sys` with `Win32_Graphics_Dxgi`) feeding the dialog and the journal; the wgpu answer's fallback when DXGI is silent.
+- [x] 3.3 The telemetry properties `gpu`/`gpu_reason`/`gpu_adapter` on the start event, behind the consent gate as today; the names told to features-slow in the report.
 
 ## 4. The crash window (rows 1367, 1368)
 
-- [ ] 4.1 The crash window's device under `kt_gpu::errors::watch(&device, "crash-window")` in `show`'s creator; a surface error at resize becomes a journal line.
-- [ ] 4.2 `catch_unwind(AssertUnwindSafe(…))` around `eframe::run_native` in `show`; a caught panic or an `Err` leads to `no_gpu_dialog` with the death's words and the report's path.
-- [ ] 4.3 `persistence_path: Some(data_dir().join("crash-window.ron"))` with `persist_window: false`; no `com.kinetren.*` folder.
+- [x] 4.1 The crash window's device under `kt_gpu::errors::watch(&device, "crash-window")` in `show`'s creator; a surface error at resize becomes a journal line.
+- [x] 4.2 `catch_unwind(AssertUnwindSafe(…))` around `eframe::run_native` in `show`; a caught panic or an `Err` leads to `no_gpu_dialog` with the death's words and the report's path.
+- [x] 4.3 `persistence_path: Some(data_dir().join("crash-window.ron"))` with `persist_window: false`; no `com.kinetren.*` folder.
 
 ## 5. The tests, red on the old code first
 
-- [ ] 5.1 t4930 (kt-gpu, the pure decision): the four cases of 1.1 — red is not applicable (new function), the compile-red is said as such.
-- [ ] 5.2 t4931 (kt-app, the supervisor): a child that exits `EXIT_GPU_REFUSED` → `Verdict::Refused`, no crash window, the same code out — red on the old lines.
-- [ ] 5.3 t4932 (kt-app): the crash window opens in a child process with a temporary data dir → no `com.kinetren.*` folder — red on the old lines (the folder appears today).
-- [ ] 5.4 t4933 (kt-app): a panic inside the crash window's app (the child and the variable, like t1072) → `Choice::Close`, the report stands, the process does not die with 101 — red on the old lines.
-- [ ] 5.5 t4934 (kt-gpu): the second attempt at the off-display device does not happen (`DEVICE_ATTEMPTS` stays 1 after a second KtApp) — red on the old lines.
-- [ ] 5.6 t4935 (kt-app, the texts): the `[gpu]` keys exist in five languages, the placeholders match the English ones, no latin in the Russian, the width fits a MessageBox — red on the old catalogue.
-- [ ] 5.7 t4936 (kt-app, the journal): the start's journal names the adapters, the decision and the stages (the harness reads the log's lines) — red on the old lines.
+- [x] 5.1 t4930 (kt-gpu, the pure decision): the four cases of 1.1 — red is not applicable (new function), the compile-red is said as such.
+- [x] 5.2 t4931 (kt-app, the supervisor): a child that exits `EXIT_GPU_REFUSED` → `Verdict::Refused`, no crash window, the same code out — red on the old lines.
+- [x] 5.3 t4932 (kt-app): the crash window opens in a child process with a temporary data dir → no `com.kinetren.*` folder — red on the old lines (the folder appears today).
+- [x] 5.4 t4933 (kt-app): a panic inside the crash window's app (the child and the variable, like t1072) → `Choice::Close`, the report stands, the process does not die with 101 — red on the old lines.
+- [x] 5.5 t4934 (kt-gpu): the second attempt at the off-display device does not happen (`DEVICE_ATTEMPTS` stays 1 after a second KtApp) — red on the old lines.
+- [x] 5.6 t4935 (kt-app, the texts): the `[gpu]` keys exist in five languages, the placeholders match the English ones, no latin in the Russian, the width fits a MessageBox — red on the old catalogue.
+- [x] 5.7 t4936 (kt-app, the journal): the start's journal names the adapters, the decision and the stages (the harness reads the log's lines) — red on the old lines.
 
 ## 6. The whole proofs
 

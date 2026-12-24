@@ -758,6 +758,35 @@ mod tests {
     }
 
     /// t1079 (D5): the stamp is local wall-clock time followed by its offset.
+    /// Test t4936 (bad-gpu-is-said, row 1371): the start's journal names the adapters of every
+    /// backend, the GPU decision and the stages — a log is judged by the worst hour it is read in.
+    #[test]
+    fn t4936_the_start_journal_names_the_cards_and_the_stages() {
+        let dir = std::env::temp_dir().join(format!("kt-t4936-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        unsafe { std::env::set_var("KINETREN_DATA_DIR", &dir) };
+        crate::journal::start_run();
+        crate::app::journal_gpu_facts("ok: the machine answers DirectX 12 or Vulkan");
+        crate::journal::log("GPU", "stage: the window created and shown");
+        crate::journal::log("GPU", "stage: the display device opened");
+        crate::journal::flush(std::time::Duration::from_secs(5));
+        let lines = crate::journal::last_run_tail(&crate::journal::path(), 30);
+        assert!(
+            lines.iter().any(|l| l.contains("adapter:") && l.contains("vendor")),
+            "the journal does not name the adapters: {lines:?}"
+        );
+        assert!(
+            lines.iter().any(|l| l.contains("decision: ok: the machine answers DirectX 12 or Vulkan")),
+            "the journal does not name the decision: {lines:?}"
+        );
+        assert!(lines.iter().any(|l| l.contains("stage: the window created")), "the stages are not told: {lines:?}");
+        unsafe { std::env::remove_var("KINETREN_DATA_DIR") };
+        let _ = std::fs::remove_dir_all(&dir);
+        println!("t4936: the adapters, the decision and the stages are in the journal");
+    }
+
+    #[test]
     #[test]
     fn t1079_stamp_is_local_time_with_offset() {
         // 2026-10-31 18:10:12 UTC

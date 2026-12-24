@@ -2,6 +2,18 @@
 
 The owner's stand (Windows 10, Intel HD 4000 — OpenGL 4.0 of 2015, no DirectX 12, no Vulkan) and his word of 2026-12-24 05:06 set the shape: the program refuses such a card **before** eframe and before any OpenGL driver is loaded, says it in a dialog made by Windows, marks it in the journal and the telemetry, and leaves with its own code. The crash window stands on nothing GPU and keeps one data folder. The facts of the stand are the orchestrator's measurements of 2026-12-24 02:43–04:40 (found-defects 1366–1368, 1371).
 
+The orchestrator's clarifications of 05:42, exact from the stand's journals: the off-display
+loop made **21 attempts in 82 s** (the gaps 1.6–7.7 s, the median 2.8 s); the surface recreation
+**24 in 82 s**. The access violation does not kill at once: in one run the driver threw twice
+(between the 7th and 13th second, and at the 78th) and the process went on both times; in another
+it threw at the 102nd, the last record. So «surviving N throws» is not a cure — the only cure is
+to never reach that driver. And the verdict cannot come from DXGI's list alone: on the stand DXGI
+**enumerates an adapter for DirectX 12 too** — the frames of the trap name
+`wgpu_hal::dx12::instance::Instance::enumerate_adapters → Adapter::expose → DeviceFactory::create_device
+→ D3D12CreateDevice → D3D12Core!D3D12GetInterface` throwing a C++ exception (`0xE06D7363`), caught
+inside D3D12, eight times in 48–470 ms — all from the first `adapter_facts`. The card is listed;
+the device is not there.
+
 ## Decisions
 
 - **D1 — the refusal's place and order.** At the head of `app::run` (`app.rs:13626`), before eframe's options are built and before any GL driver loads: on Windows the program asks for adapters of **only** `Backends::DX12 | Backends::VULKAN` through a throwaway `wgpu::Instance` and never touches GL. One wgpu Instance beside eframe's is already proven safe at start (`adapter_facts()`, `context.rs:295` — "no instance is created beside eframe's at start" refers to GL devices; the enumeration here is adapter-level only, no device, no surface). Linux: the refusal never fires.

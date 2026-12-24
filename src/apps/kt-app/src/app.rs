@@ -462,6 +462,7 @@ pub struct KtApp {
     preview_display: Option<crate::preview_display::PreviewDisplay>,
     /// The video engine being built on its thread (pipeline-prewarm D3): taken by the frame it arrives.
     gpu_building: Option<(EngineBuild, eframe::egui_wgpu::RenderState)>,
+    preview_refused_said: bool,
     /// The last frame shown lives in `preview_display`, not in `texture`.
     pub(crate) preview_on_display: bool,
     /// The window's device is the UI thread's alone (GL): the preview composes off it and takes the
@@ -957,6 +958,7 @@ impl KtApp {
             self.warn(crate::tf!(k::msg::VIDEO_DEVICE_MISSING, "no wgpu render state"));
             return;
         };
+        crate::telemetry::set_gpu_mark("ok", "", &rs.adapter.get_info().name);
         // built on a thread (pipeline-prewarm D3): compiling every pipeline took 0.95–1.9 s of a
         // frozen window on llvmpipe, at start and at every project open. The display device lives
         // as long as the process, so its pipelines are kept and the next project's engine takes them.
@@ -965,6 +967,15 @@ impl KtApp {
         // takes one context lock, egui's paint panics after six seconds without it, and a thread of
         // ours stalled under it by the system ended the program. The preview composes on a device of
         // its own there and takes the bytes path
+        // the off-display device's ONE attempt per process (bad-gpu-is-said D7): the reason is
+        // remembered in kt-gpu, the journal said it once, no thread is started again
+        if let Some(why) = kt_gpu::refuse::preview_device_refused() {
+            if !self.preview_refused_said {
+                self.preview_refused_said = true;
+                self.warn(crate::tf!(k::msg::VIDEO_DEVICE_MISSING, why));
+            }
+            return;
+        }
         let spawned = if kt_gpu::display_is_ui_only(&rs.adapter.get_info()) {
             std::thread::Builder::new().name("engine-build".into()).spawn(move || {
                 let _me = kt_time::rest::Actor::new("engine-build");
@@ -1229,6 +1240,7 @@ impl KtApp {
             preview_buf: Vec::new(),
             preview_display: None,
             gpu_building: None,
+            preview_refused_said: false,
             preview_on_display: false,
             display_ui_only: false,
             preview_engine: None,
@@ -1650,6 +1662,7 @@ impl KtApp {
             preview_buf: Vec::new(),
             preview_display: None,
             gpu_building: None,
+            preview_refused_said: false,
             preview_on_display: false,
             display_ui_only: false,
             preview_engine: None,
@@ -13623,7 +13636,50 @@ pub(crate) fn export_video_gpu(w: u32, h: u32) -> Result<Vec<std::sync::Arc<dyn 
     kt_gpu::export_engines(w, h).map(|e| e.into_iter().map(|e| e as std::sync::Arc<dyn kt_engine::VideoGpuExec>).collect())
 }
 
+/// The card's name and driver by DXGI (bad-gpu-is-said D4): the factory is asked without creating
+/// a device and without touching any OpenGL DLL — the words a person reads in the dialog must not
+/// come from the driver that kills the process. `None` — DXGI said nothing; the caller falls back
+/// to the enumeration's answer.
+/// The dialog's kind from what DXGI and the enumeration saw (the card's name falls back to the
+/// enumeration's first answer when DXGI said nothing).
+/// The start journal's GPU facts and the decision (bad-gpu-is-said, row 1371): the adapters of
+/// every backend, then the decision line. The worst hour the journal is read in is the reason.
+pub(crate) fn journal_gpu_facts(decision: &str) {
+    for f in kt_gpu::adapter_facts() {
+        crate::journal::log(
+            "GPU",
+            &format!("adapter: {} {:?} vendor {:#06x} device {:#06x}", f.name, f.backend, f.vendor, f.device),
+        );
+    }
+    crate::journal::log("GPU", &format!("decision: {decision}"));
+}
+
 pub fn run() -> eframe::Result {
+    // bad-gpu-is-said (row 1366): on Windows a machine without DirectX 12 or Vulkan is refused
+    // HERE — before eframe and before any OpenGL driver loads (the GL path killed the owner's
+    // stand: the driver's own access violation, nothing of ours able to catch it). The dialog is
+    // the system's; the journal and the telemetry are told; the exit code is the refusal's own.
+    #[cfg(not(windows))]
+    journal_gpu_facts("ok: Linux — the refusal is Windows-only");
+    #[cfg(windows)]
+    {
+        let door = std::env::var("KT_GPU_ALLOW_GL").as_deref() == Ok("1");
+        let answers = kt_gpu::enumerate_answers();
+        if let Some(refusal) = kt_gpu::refuse::decision(true, &answers, door) {
+            let why = kt_gpu::refuse::reason(&refusal);
+            crate::journal::log("GPU", &format!("decision: refused: {why}"));
+            let (card, driver) = dxgi_name().unwrap_or_else(|| (answers[0].name.clone(), answers[0].driver.clone()));
+            crate::journal::log("GPU", &format!("card: {card} driver {driver}"));
+            crate::tele_journal::record(
+                crate::tele_journal::Kind::Run,
+                &format!("gpu: refused: {why}; adapter: {card} {driver}"),
+            );
+            crate::telemetry::set_gpu_mark("refused", why, &card);
+            crate::gpu_say::show(kind_for(&answers, &card, &driver));
+            std::process::exit(crate::supervisor::EXIT_GPU_REFUSED);
+        }
+        crate::journal::log("GPU", "decision: ok: the machine answers DirectX 12 or Vulkan");
+    }
     let arg = std::env::args().nth(1);
     // the former data directory (Kinotrain) moves into place BEFORE eframe
     // reads its storage: that storage lives in the same directory
@@ -14929,5 +14985,88 @@ mod repaint_tests {
         assert_eq!(repaint_delay(true, false).map(|d| d.as_millis()), Some(16));
         assert_eq!(repaint_delay(true, true).map(|d| d.as_millis()), Some(33));
         assert_eq!(repaint_delay(false, false), None, "at rest nothing ticks");
+    }
+}
+
+#[cfg(windows)]
+fn kind_for(answers: &[kt_gpu::refuse::AdapterAnswer], card: &str, driver: &str) -> crate::gpu_say::Kind {
+    if answers.is_empty() {
+        crate::gpu_say::Kind::NoAdapter
+    } else {
+        crate::gpu_say::Kind::NoDirectX12 { card: card.to_string(), driver: driver.to_string() }
+    }
+}
+
+#[cfg(windows)]
+fn dxgi_name() -> Option<(String, String)> {
+    // DXGI is asked BY NAME through LoadLibraryW: windows-sys 0.61 does not carry the Dxgi
+    // bindings, and the words a person reads must not come from any OpenGL driver (the one that
+    // kills the process — row 1366). One factory, one adapter: no device is created. The GUID is
+    // IID_IDXGIFactory1 from mingw-w64's dxgi.h: {770aae78-f26f-4dba-a829-253c83d1b387}.
+    #[repr(C)]
+    struct DxgiDesc {
+        description: [u16; 128],
+        vendor_id: u32,
+        device_id: u32,
+        subsys_id: u32,
+        revision: u32,
+        dedicated_video_mem: usize,
+        dedicated_system_mem: usize,
+        shared_system_mem: usize,
+        driver_version: u64,
+    }
+    #[allow(non_snake_case)]
+    unsafe extern "system" {
+        fn LoadLibraryW(name: *const u16) -> *mut core::ffi::c_void;
+        fn GetProcAddress(module: *mut core::ffi::c_void, name: *const u8) -> *mut core::ffi::c_void;
+    }
+    let wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() };
+    // the Windows GUID layout: the u32 first, then the two u16, then the eight bytes
+    let iid: [u8; 16] = [
+        0x78, 0xae, 0x0a, 0x77, 0x6f, 0xf2, 0xba, 0x4d, 0xa8, 0x29, 0x25, 0x3c, 0x83, 0xd1, 0xb3, 0x87,
+    ];
+    unsafe {
+        let lib = LoadLibraryW(wide("dxgi.dll").as_ptr());
+        if lib.is_null() {
+            return None;
+        }
+        let create = GetProcAddress(lib, b"CreateDXGIFactory1\0".as_ptr());
+        if create.is_null() {
+            return None;
+        }
+        type Create = unsafe extern "system" fn(iid: *const u8, out: *mut *mut core::ffi::c_void) -> i32;
+        let create: Create = core::mem::transmute(create);
+        let mut factory: *mut core::ffi::c_void = std::ptr::null_mut();
+        if create(iid.as_ptr(), &mut factory) != 0 || factory.is_null() {
+            return None;
+        }
+        // the object's first field is its vtable; the slots: QueryInterface, AddRef, Release,
+        // EnumAdapters, MakeWindowAssociation, GetWindowAssociation, CreateSwapChain,
+        // CreateSoftwareAdapter, EnumAdapters1, IsCurrent
+        let vtable = factory as *mut *mut core::ffi::c_void;
+        let enum_adapters1: unsafe extern "system" fn(*mut core::ffi::c_void, u32, *mut *mut core::ffi::c_void) -> i32 =
+            core::mem::transmute(*vtable.add(8));
+        let mut adapter: *mut core::ffi::c_void = std::ptr::null_mut();
+        if enum_adapters1(factory, 0, &mut adapter) != 0 || adapter.is_null() {
+            return None;
+        }
+        // the adapter's vtable: QueryInterface, AddRef, Release, GetDesc, CheckInterfaceSupport, …
+        let avt = adapter as *mut *mut core::ffi::c_void;
+        let get_desc: unsafe extern "system" fn(*mut core::ffi::c_void, *mut DxgiDesc) -> i32 =
+            core::mem::transmute(*avt.add(3));
+        let mut desc: DxgiDesc = std::mem::zeroed();
+        if get_desc(adapter, &mut desc) != 0 {
+            return None;
+        }
+        let len = desc.description.iter().position(|&c| c == 0).unwrap_or(0);
+        let name = String::from_utf16_lossy(&desc.description[..len]);
+        let driver = format!(
+            "{}.{}.{}.{}",
+            (desc.driver_version >> 48) & 0xffff,
+            (desc.driver_version >> 32) & 0xffff,
+            (desc.driver_version >> 16) & 0xffff,
+            desc.driver_version & 0xffff
+        );
+        Some((name, driver))
     }
 }
