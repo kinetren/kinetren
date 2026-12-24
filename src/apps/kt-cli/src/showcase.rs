@@ -684,8 +684,11 @@ fn mosh_lines(v: &str) -> f64 {
     keys.iter().position(|k| *k == v).unwrap_or_else(|| panic!("--mosh-lines takes one of {keys:?}")) as f64
 }
 
-/// `kt-cli showcase <out.ktren> --sources <dir> [--heavy] [--mosh|--mosh-behind] [--mosh-lines N] [--program] [--track-wand] [--force]`. `--heavy` lays Slowed, VHS
+/// `kt-cli showcase <out.ktren> --sources <dir> [--heavy] [--mosh|--mosh-behind] [--mosh-lines N] [--program] [--track-wand]
+/// [--wands] [--force]`. `--heavy` lays Slowed, VHS
 /// Tape and Camera ISP over both instances of the reel: the project of the idle-load guard (idle-cpu).
+/// `--wands` puts the three wands of the idle check of the wand's pass (wand-follow 3.2, the live scenario `idle_wands`):
+/// a following wand on an event, one on a composition's instance and a static wand on a track ([`wands`]).
 /// `--mosh` puts Datamosh at the head of every styled montage cut (gpu-arbiter), `--mosh-behind` after
 /// its first look (stream-input-order), `--mosh-lines` codes its stream at N lines (stream-round-trips:
 /// the 1080-line Datamosh of found-defects 145), `--program` puts a +6 dB program stage on the master
@@ -695,7 +698,7 @@ pub fn run(args: &[String], force: bool) -> i32 {
     let out = args.get(1).filter(|a| !a.starts_with("--"));
     let dir = args.iter().position(|a| a == "--sources").and_then(|i| args.get(i + 1));
     let (Some(out), Some(dir)) = (out, dir) else {
-        eprintln!("usage: kt-cli showcase <out.ktren> --sources <dir> [--heavy] [--mosh|--mosh-behind] [--mosh-lines N] [--program] [--track-wand] [--force]");
+        eprintln!("usage: kt-cli showcase <out.ktren> --sources <dir> [--heavy] [--mosh|--mosh-behind] [--mosh-lines N] [--program] [--track-wand|--wands] [--force]");
         return 2;
     };
     let src = match scan(dir) {
@@ -729,6 +732,9 @@ pub fn run(args: &[String], force: bool) -> i32 {
             },
         ));
     }
+    if args.iter().any(|a| a == "--wands") {
+        wands(&mut p);
+    }
     if let Err(e) = p.validate() {
         eprintln!("showcase project is invalid: {e:?}");
         return 1;
@@ -745,4 +751,99 @@ pub fn run(args: &[String], force: bool) -> i32 {
         p.clips.iter().map(|c| (c.start + c.duration).0).max().unwrap_or(0) as f64 / 90_000.0
     );
     0
+}
+
+/// The three wands of the idle check (wand-follow 3.2): a following wand on an event of a file, a following wand on a
+/// composition's instance — the case that can ask work at rest (D9.4) — and a static wand on the first video track
+/// (D8.2). Each seed sits at the picture's centre; the two that follow are keyed where the gesture that puts a seed keys
+/// it, in the middle of the owner's own time (`Mask::key_new_seed`).
+pub fn wands(p: &mut Project) {
+    let wand = |keyed: bool, at: Tick| {
+        let mut m = kt_model::Mask::new(
+            1,
+            "Wand 1",
+            kt_model::MaskShape::Wand {
+                seeds: vec![kt_model::Seed { id: 0, x: 0.5, y: 0.5, sub: false, follow: true }],
+                tol: 30.0,
+                range: false,
+                space: kt_model::WandSpace::Rgb,
+                fill: false,
+            },
+        );
+        if keyed {
+            m.key_new_seed(0, at, kt_model::SegShape::Linear);
+        }
+        m
+    };
+    let mid = |c: &ClipEvent| Tick(c.source_in.0 + c.duration.0 / 2);
+    // an event of a file: the longest plain cut on the root
+    let event = p
+        .clips
+        .iter()
+        .filter(|c| c.kind == ClipKind::Video && c.r#gen.is_none() && matches!(p.source(c.media), Some(kt_model::Source::File(_))))
+        .max_by_key(|c| c.duration.0)
+        .map(|c| (c.id, mid(c)));
+    // an instance of the reel: the one under the playhead when the project opens — the heavy showcase's cursor stands
+    // in the mid-edit instance, and the live check opens ITS row; where no instance stands under the cursor (the first
+    // live run of 2026-12-22 found the wand on the intro at 0 s and the cursor 20 s further), the first on the root
+    let is_instance = |c: &ClipEvent| matches!(p.source(c.media), Some(kt_model::Source::Seq(_)));
+    let cursor = p.ui.as_ref().map_or(0, |u| u.cursor);
+    let instance = p
+        .clips
+        .iter()
+        .find(|c| is_instance(c) && c.start.0 <= cursor && cursor < c.start.0 + c.duration.0)
+        .or_else(|| p.clips.iter().find(|c| is_instance(c)))
+        .map(|c| (c.id, mid(c)));
+    for (id, at) in [event, instance].into_iter().flatten() {
+        if let Some(c) = p.clips.edit_where(|c| c.id == id) {
+            c.masks.picture.push(wand(true, at));
+        }
+    }
+    // a track's wand: static — its masks have no time (D8.2), so its seed is keyed nowhere
+    if let Some(t) = p.tracks.iter_mut().find(|t| t.kind == kt_model::LaneKind::Video) {
+        t.masks.push(wand(false, Tick(0)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Test t4811 (wand-follow 3.2): the three wands of the idle check stand where `--wands` puts them — a following wand
+    /// on an event of a file, keyed in the middle of the event's own time; a following wand on the instance of the reel
+    /// that stands under the playhead when the project opens (the live check opens that instance's row), keyed too; a
+    /// wand on the first video track, unkeyed (a track's masks stand still, D8.2) — and the project stays valid.
+    /// Without the flag no wand is anywhere.
+    #[test]
+    fn t4811_the_showcase_takes_the_three_wands() {
+        kt_plugins_builtin::install();
+        let src: Vec<Source> = (0..8)
+            .map(|i| Source { path: format!("s{i}.mp4"), dur: 20.0, video: i < 6, audio: i >= 4, aspect: 16.0 / 9.0 })
+            .collect();
+        let plain = build(&src, true);
+        assert!(!plain.has_masks(), "the showcase has a wand without --wands");
+        let mut p = build(&src, true);
+        wands(&mut p);
+        p.validate().expect("the three wands keep the project valid");
+        let follows = |m: &kt_model::Mask| matches!(&m.shape, kt_model::MaskShape::Wand { seeds, .. } if seeds.len() == 1 && seeds[0].follow);
+        let with: Vec<_> = p.clips.iter().filter(|c| c.masks.picture.iter().any(follows)).collect();
+        assert_eq!(with.len(), 2, "a wand on an event and one on an instance: {:?}", with.iter().map(|c| c.id).collect::<Vec<_>>());
+        let (file, inst) = (
+            with.iter().find(|c| matches!(p.source(c.media), Some(kt_model::Source::File(_)))).expect("a wand on an event of a file"),
+            with.iter().find(|c| matches!(p.source(c.media), Some(kt_model::Source::Seq(_)))).expect("a wand on an instance"),
+        );
+        let mid = |c: &ClipEvent| kt_time::Tick(c.source_in.0 + c.duration.0 / 2);
+        assert_eq!(file.masks.picture[0].auto.len(), 2, "the event's seed is keyed where it was put");
+        assert!(file.masks.picture[0].auto.iter().all(|c| c.keys.len() == 1 && c.keys[0].t == mid(file)), "the event's key is not in the middle of its own time");
+        assert!(inst.masks.picture[0].auto.iter().all(|c| c.keys.len() == 1 && c.keys[0].t == mid(inst)), "the instance's key is not in the middle of its own time");
+        // under the playhead at open — where the first live run of the idle check found no row (the wand stood on the intro)
+        let cursor = p.ui.as_ref().map_or(0, |u| u.cursor);
+        assert!(
+            inst.start.0 <= cursor && cursor < inst.start.0 + inst.duration.0,
+            "the instance with the wand (clip {:?}) is not under the playhead at open ({cursor}); the live check opens the row of the instance there",
+            inst.id
+        );
+        let track = p.tracks.iter().find(|t| t.kind == kt_model::LaneKind::Video && !t.masks.is_empty()).expect("a wand on a track");
+        assert!(track.masks[0].auto.is_empty(), "a track's wand has no key: its masks stand still");
+    }
 }

@@ -1308,6 +1308,9 @@ mix_replays = "bloques de audio de la mezcla guardada"
 composite_replays = "composiciones guardadas mostradas"
 sched_jobs = "trabajos en segundo plano"
 event_fingerprints = "huellas de eventos"
+wand_file_frames = "fotogramas de varita en archivos"
+wand_reel_frames = "fotogramas de varita en composiciones"
+wand_builds = "construcciones del motor de varita"
 
 # Transitions (R.33 C4): kind, its parameters and audio curve.
 [trn]
@@ -2846,3 +2849,11 @@ frozen = "Un fotograma congelado no tiene velocidad que cambiar: recortado"
 limit = "El límite de velocidad es {0}×: el evento no puede estirarse más"
 too_short = "El evento no puede ser más corto"
 speed = "Velocidad {0}× (era {1}×) · {2} s"
+
+# What the machine's cards can run (bad-gpu-is-said): the refusal's dialog, in words.
+[gpu]
+title = "Kinetren — esta máquina no puede ejecutarlo"
+no_dx12 = "Kinetren necesita una tarjeta de video con soporte de DirectX 12 o Vulkan. Esta tarjeta no puede ejecutar el programa: {0} (controlador {1})."
+no_adapter = "No se encontró un adaptador de video con soporte de DirectX 12 o Vulkan. El programa no puede ejecutarse en esta máquina."
+no_driver = "el controlador: desconocido"
+journals = "Los registros están en la carpeta:\n{0}"

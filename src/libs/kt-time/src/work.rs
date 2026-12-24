@@ -54,10 +54,16 @@ pub enum Work {
     /// An event's fingerprint was computed (a new version of it): counted for the whole process — the cost
     /// meter's count is the computing thread's, and the first thread to ask computes it (found-defects 1108).
     EventFingerprint,
+    /// A frame of a file's event followed by the wand's pass (wand-follow D9.10): read and stepped.
+    WandFile,
+    /// A frame of a composition's instance followed by the wand's pass: one sub-composite, one readback and the step.
+    WandReel,
+    /// The wand's pass built its renderer of the project: once per laying that has a composition's span.
+    WandBuild,
 }
 
 impl Work {
-    pub const ALL: [Work; 18] = [
+    pub const ALL: [Work; 21] = [
         Work::UiFrame,
         Work::Composite,
         Work::DeviceSubmit,
@@ -76,6 +82,9 @@ impl Work {
         Work::CompositeReplay,
         Work::SchedJob,
         Work::EventFingerprint,
+        Work::WandFile,
+        Work::WandReel,
+        Work::WandBuild,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -98,11 +107,17 @@ impl Work {
             Work::CompositeReplay => "composite_replays",
             Work::SchedJob => "sched_jobs",
             Work::EventFingerprint => "event_fingerprints",
+            Work::WandFile => "wand_file_frames",
+            Work::WandReel => "wand_reel_frames",
+            Work::WandBuild => "wand_builds",
         }
     }
 }
 
 static COUNTS: [AtomicU64; Work::ALL.len()] = [const { AtomicU64::new(0) }; Work::ALL.len()];
+/// The nanoseconds the kinds that keep their time took (the wand's pass, wand-follow D9.10), the same order; `0` where
+/// none is kept.
+static TIMES: [AtomicU64; Work::ALL.len()] = [const { AtomicU64::new(0) }; Work::ALL.len()];
 
 #[inline]
 pub fn bump(w: Work) {
@@ -115,6 +130,13 @@ pub fn add(w: Work, n: u64) {
     if PARKED.load(Ordering::Relaxed) {
         wake_watcher();
     }
+}
+
+/// Count `n` of `w` and add the time they took: for the kinds whose cost is asked as a number (the wand's pass, D9.4).
+#[inline]
+pub fn timed(w: Work, n: u64, d: std::time::Duration) {
+    add(w, n);
+    TIMES[w as usize].fetch_add(d.as_nanos() as u64, Ordering::Relaxed);
 }
 
 /// A watcher parked until work moves (one-scheduler: the load watch at rest, row 122).
@@ -150,6 +172,11 @@ pub fn totals() -> [u64; Work::ALL.len()] {
     std::array::from_fn(|i| COUNTS[i].load(Ordering::Relaxed))
 }
 
+/// The nanoseconds each kind took, in the order of [`Work::ALL`]: kept by [`timed`] alone.
+pub fn times() -> [u64; Work::ALL.len()] {
+    std::array::from_fn(|i| TIMES[i].load(Ordering::Relaxed))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -176,5 +203,17 @@ mod tests {
         bump(Work::SchedJob);
         h.join().unwrap();
         assert!(woke.load(Ordering::Acquire));
+    }
+
+    /// Test t4810 (wand-follow D9.10): a kind that keeps its time counts its units and their nanoseconds together — the
+    /// idle check's meter and D9.4's numbers read both; a kind that keeps none shows no time.
+    #[test]
+    fn t4810_a_timed_kind_counts_its_units_and_their_time() {
+        let (c0, t0) = (count(Work::WandReel), times());
+        timed(Work::WandReel, 3, std::time::Duration::from_millis(2));
+        assert_eq!(count(Work::WandReel), c0 + 3, "the units were not counted");
+        assert!(times()[Work::WandReel as usize] >= t0[Work::WandReel as usize] + 2_000_000, "the time was not kept");
+        bump(Work::UiFrame);
+        assert_eq!(times()[Work::UiFrame as usize], 0, "a kind that keeps no time shows one");
     }
 }

@@ -7,14 +7,14 @@ cost: M
 category: masks/shapes
 editors: [vegas-pro-2026, premiere-26, resolve-21, fcp-12, after-effects-26]
 we_have: yes
-crates: [kt-model, kt-fx, kt-engine, kt-gpu, kt-app]
+crates: [kt-model, kt-fx, kt-engine, kt-gpu, kt-app, kt-time, kt-cli]
 invariants: [4, 5, 7, 11, 12]
 ui_rules: [4, 12, 16, 27]
 round: kkt-26.12.05
 point: H23
-tests: [t4620, t4620b, t4621, t4622, t4622b, t4623, t4624, t4624b, t4625, t4626, t4626b, t4627, t4628, t4629, t4631, t4635, t4636, t4807, t4808, t4809]
+tests: [t4620, t4620b, t4621, t4622, t4622b, t4623, t4624, t4624b, t4625, t4626, t4626b, t4627, t4628, t4629, t4631, t4635, t4636, t4807, t4808, t4809, t4810, t4811, t4812, t4825]
 depends_on: [F-MSK-008, F-MSK-005]
-checked: 2026-12-20
+checked: 2026-12-22
 ---
 
 # F-MSK-010 — A wand that follows the picture — the seeds carried over time, the region found again on every frame
@@ -102,9 +102,13 @@ a title; under a time-stretch effect, in its source's frames; on a composition's
 composite and one readback a frame of the pass — slower than a file's, and the first play shows it); an event inside a
 composition as on the root. A track's wand stands still by design (wand-follow D8.2) and its row says so. The mask's row
 has "Track its region", the pass's percentage, and "Lost at" with its time and a hint. Measured on software rendering
-alone (llvmpipe) with the tests' disc: 1.0–1.5 ms a composed frame at 320×180 and 6.3 ms at 1920×1080; **on a card not
-measured** — the owner's row C31 says so, and his run is the first. The idle check of task 3.2 is in the
-harness (t4626, t4626b); open: the live `idle` with the three wands on the heavy showcase.
+alone (llvmpipe) with the tests' disc: 1.0–1.5 ms a composed frame at 320×180 and 6.3 ms at 1920×1080; and on the heavy
+showcase (2026-12-22, the live `idle_wands`, the pass's work counted — t4810–t4812): 16–19 ms a frame of an instance's
+wand (a composite, a readback and the step) beside 0.7–1.1 ms a file's, the pass's renderer built once in 3–9 ms; three
+wands laid cost nothing at rest — no counter moves, no frame, no thread of ours wakes. The idle check found one thing on
+the way: a key off the frame grid on a composition's instance left the frame under the playhead incomplete for good,
+"Loading…" over a black preview at rest (found-defects 1266, cured — t4825). **On a card not
+measured** — the owner's row C31 says so, and his run is the first.
 
 ## Sources
 

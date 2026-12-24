@@ -182,7 +182,13 @@ if [ -z "${NO_CONTAINER_TESTS:-}" ] && command -v docker > /dev/null; then
         what=${job#* }
         what=${what% *}
         rc=0
-        stage "$what" "./scripts/$script" || rc=$?
+        # the job's environment too (found-defects 1363): `windows-test` sets KT_FAULT_RECORD=1 for its tests — the
+        # catcher of a native death (ci.yml) — and this stage sets it the same way; a value the caller brought stands
+        if [ "$key" = windows ]; then
+            stage "$what" env "KT_FAULT_RECORD=${KT_FAULT_RECORD:-1}" "./scripts/$script" || rc=$?
+        else
+            stage "$what" "./scripts/$script" || rc=$?
+        fi
         case "$rc" in
             0) echo "$what: ok" ;;
             75)

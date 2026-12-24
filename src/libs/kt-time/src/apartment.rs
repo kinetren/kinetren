@@ -95,7 +95,8 @@ impl Joined {
 /// the thread of the window and never undoes it (`platform_impl/windows/window.rs`, `OleInitialize`).
 ///
 /// The first call of the process makes the anchor first and waits, bounded, until its thread answered (the
-/// module): the apartment stands before the first thread of ours joins it. A later call reads one atomic.
+/// module): the apartment stands before the first thread of ours joins it. A later call reads one atomic — when
+/// the anchor answered; while it has not (up to [`ANCHOR_WAIT`]), it waits beside the first one.
 pub fn join() -> Joined {
     anchor_made();
     join_this_thread()
@@ -117,6 +118,9 @@ const NOT_MADE: i32 = i32::MIN + 1;
 static ANCHORED: AtomicI32 = AtomicI32::new(WAITING);
 /// The anchor's thread was started — once in a process.
 static MADE: Once = Once::new();
+/// The anchor's thread, for the expiry of the first wait: if it has ended without answering, no answer will ever
+/// come, and no later `join()` must wait its [`ANCHOR_WAIT`] again.
+static ANCHOR_THREAD: Mutex<Option<std::thread::JoinHandle<()>>> = Mutex::new(None);
 /// The anchor's answer as [`Joined`], and what wakes the first join for it.
 static ANSWER: Mutex<Option<Option<Joined>>> = Mutex::new(None);
 static ANSWERED: Condvar = Condvar::new();
@@ -129,7 +133,7 @@ static STILL: OnceLock<(Mutex<()>, Condvar)> = OnceLock::new();
 fn anchor_made() -> Option<Joined> {
     MADE.call_once(|| {
         // "com-anchor" is a literal on both lines — the thread's name and its actor's — because t4117 reads the sources
-        let started = std::thread::Builder::new().name("com-anchor".into()).spawn(|| {
+        match std::thread::Builder::new().name("com-anchor".into()).spawn(|| {
             let me = crate::rest::Actor::new("com-anchor");
             anchor_answered(Some(join_this_thread()));
             let still = STILL.get_or_init(|| (Mutex::new(()), Condvar::new()));
@@ -137,16 +141,35 @@ fn anchor_made() -> Option<Joined> {
                 let parked = still.0.lock().unwrap_or_else(|p| p.into_inner());
                 drop(me.park_wait(&still.1, parked));
             }
-        });
-        if started.is_err() {
-            anchor_answered(None);
+        }) {
+            Ok(handle) => *ANCHOR_THREAD.lock().unwrap_or_else(|p| p.into_inner()) = Some(handle),
+            Err(_) => anchor_answered(None),
         }
     });
     let mut answer = ANSWER.lock().unwrap_or_else(|p| p.into_inner());
     if answer.is_none() {
-        let (got, _) =
-            ANSWERED.wait_timeout(answer, ANCHOR_WAIT).unwrap_or_else(|p| p.into_inner());
-        answer = got;
+        // a single `wait_timeout` can wake without the answer and without the wait having run out (the review's W3):
+        // the loop waits again in that case, so `None` is returned only after the whole [`ANCHOR_WAIT`]
+        let mut timed_out = false;
+        while answer.is_none() && !timed_out {
+            let (got, waited) =
+                ANSWERED.wait_timeout(answer, ANCHOR_WAIT).unwrap_or_else(|p| p.into_inner());
+            answer = got;
+            timed_out = waited.timed_out();
+        }
+        // the wait ran out and the thread ended without answering: no answer will ever come — say `None` once, so
+        // no later `join()` waits its [`ANCHOR_WAIT`] again (the review's B1)
+        if timed_out
+            && answer.is_none()
+            && ANCHOR_THREAD
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .as_ref()
+                .is_some_and(|h| h.is_finished())
+        {
+            anchor_answered(None);
+            *answer = Some(None);
+        }
     }
     (*answer).flatten()
 }
@@ -275,10 +298,12 @@ mod tests {
     fn t4681_the_first_join_makes_an_anchor_that_holds_the_apartment_for_the_process() {
         // Before: a thread with no apartment of its own is outside every apartment of ours.
         on_a_thread(|| assert_ne!(apartment(), Ok((MTA, NONE))));
-        // The first join of the process (or a later one, under a runner whose tests share a process): the anchor's
-        // thread has answered before the thread joined. Under load its answer can come past `ANCHOR_WAIT` — then the
-        // first `join()` of the test ran alone and the wait is the test's: `anchor()` is asked to the test's deadline
-        // (t1671: a test's wait never bounds itself by its own clock), and only then the answer is asserted.
+        // The first join of the process: nextest runs each test in its own process, so this process's anchor is this
+        // test's own; under a runner that shares one process (libtest, `cargo test`), whichever test runs first makes
+        // the anchor. The anchor's thread has answered before the thread joined. Under load its answer can come past
+        // `ANCHOR_WAIT` — then the first `join()` of the test ran alone and the wait is the test's: `anchor()` is
+        // asked to the test's deadline (t1671: a test's wait never bounds itself by its own clock), and only then the
+        // answer is asserted.
         let _ = join();
         let stood = loop {
             match anchor() {

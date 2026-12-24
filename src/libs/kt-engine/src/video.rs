@@ -735,15 +735,31 @@ fn material_pos(source_in: Tick, start: Tick, span: i64, reversed: bool, warp: O
     }
 }
 
-/// The tick of its OWN time at which the event's frame at the timeline moment `t` stands — the tick the plan reads a wand's path with
+/// The tick of its OWN time at which the EVENT's frame at the timeline moment `t` stands — the tick the plan reads a wand's path with
 /// (`clip_frame_keys`'s first; wand-follow D9.3), on the timeline's grid of `step` ticks: a file's material tick, under a time-stretch effect
-/// the mapped one; a composition instance's inner tick, on its reel's own grid with `own_fps` (R.62). For a model event, without a
-/// renderer: the follow pass maps a seed's keys and a path's frames by it. The material's last frame is not held here (the plan's
-/// `material_end` needs the opened source).
+/// the mapped one. A composition's instance has no decoded frame there: its plan shows a moment, and asks [`inner_tick`]. For a model
+/// event, without a renderer: the follow pass maps a seed's keys and a path's frames by it. The material's last frame is not held here
+/// (the plan's `material_end` needs the opened source).
 pub(crate) fn frame_tick(c: &kt_model::ClipEvent, t: Tick, step: i64, own_fps: Option<u32>) -> Tick {
     let m = material_pos(c.source_in, c.start, c.duration.0.max(1), c.reversed, kt_model::clip_warp(c).as_ref(), step.max(1), t).0;
     let on = own_fps.filter(|f| *f > 0).map_or(step.max(1), |f| kt_time::TICK_HZ / f as i64);
     Tick(m - m.rem_euclid(on.max(1)))
+}
+
+/// The moment of its OWN time a composition's instance shows at the timeline moment `t` — the tick the plan reads an INSTANCE's wand path
+/// with (`clip_frame_keys`'s first for a nest, `clip_inner_tick`'s rule; wand-follow D9.2): its CONTINUOUS inner time — a reel has no decoded
+/// frames, there is nothing to round (R.56) — on the reel's own grid with `own_fps` when it has one (R.62). For a model event, without a
+/// renderer: the follow pass maps a seed's keys by it, and the pass and the plan name one span by one tick (found-defects 1266: with the
+/// key floored as an event's is, a key off the frame grid made two names, and the plan found no path — "Loading…" for good).
+pub(crate) fn inner_tick(c: &kt_model::ClipEvent, t: Tick, step: i64, own_fps: Option<u32>) -> Tick {
+    let m = material_pos(c.source_in, c.start, c.duration.0.max(1), c.reversed, kt_model::clip_warp(c).as_ref(), step.max(1), t).0;
+    match own_fps.filter(|f| *f > 0) {
+        Some(f) => {
+            let on = (kt_time::TICK_HZ / f as i64).max(1);
+            Tick(m.div_euclid(on) * on)
+        }
+        None => Tick(m),
+    }
 }
 
 pub struct VideoRenderer {

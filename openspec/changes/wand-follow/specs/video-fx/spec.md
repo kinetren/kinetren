@@ -57,9 +57,9 @@ Why: the owner, kkt-26.12.05 H23 — "нормальный magic wand котор
 
 #### Scenario: Rest costs nothing
 - **WHEN** the heavy showcase holds a following wand on an event, a following wand on a composition's instance and a static wand on a track (D8.2); their paths are laid; the program is paused, the mouse moves over a still place, and the mask row is open
-- **THEN** no job runs, no frame is composed for any of the three (the track's wand asks the pass for nothing at all; the instance's asks no composite at rest), and the processor stays at rest as in t3540's idle check
-- **PATH** pause with the instance's mask row open, its path laid → move the mouse over a still place → the row shows no "Tracking its region", the outline stands still, nothing repaints
-- **TEST** t4626 (`src/apps/kt-app/src/idle_tests.rs`), the heavy showcase: live `idle` (`src/scripts/live/idle.py`)
+- **THEN** no job runs, no frame is composed for any of the three (the track's wand asks the pass for nothing at all; the instance's asks no composite at rest), and the processor stays at rest as in t3540's idle check; and the rest is held over a SHOWN picture — once the paths are laid the preview shows the frame under the playhead with no Loading over it (a rest under Loading is no check of a picture: found-defects 1266)
+- **PATH** pause with the instance's mask row open, its path laid → the frame under the playhead is shown, no Loading over it → move the mouse over a still place → the row shows no "Tracking its region", the outline stands still, nothing repaints
+- **TEST** t4626 (`src/apps/kt-app/src/idle_tests.rs`), the heavy showcase: live `idle_wands` (`src/scripts/live/idle_wands.py`)
 
 ### Requirement: A wand follows on every event, and a track's wand stands still and says why
 A wand on any event SHALL follow: on an event of one file, generator or title in that source's frames; on an event
@@ -69,7 +69,9 @@ time (one sub-composite and one readback per frame of the pass; the path keyed b
 identities of the media it reads, not by the instance's place or length, so two instances of one composition read one
 path); an event inside a composition follows there as it does on the root; and an instance under a time-stretch effect
 has the composition for its source, so its path is sampled on the grid of its own time, as any instance's is, and the
-effect changes only which of its ticks a root frame reads. A wand on a track SHALL NOT follow, as
+effect changes only which of its ticks a root frame reads. A key SHALL name its spans by the moment the owner's plan
+shows at the key's tick — an event's frame, an instance's continuous moment of the reel — the one tick for the pass
+that lays the path and the plan that reads it. A wand on a track SHALL NOT follow, as
 no track mask holds a key; its row SHALL carry the switch greyed and one standing line that says it stands still, and its
 hover SHALL say why and where a moving region is tracked (on the event, or on a composition instance). Where the pass does
 not follow a wand — a pass with no executor for a composition's picture, or a source inside the composition it cannot open —
@@ -88,6 +90,11 @@ Why: the owner, kkt-26.12.05 H23; no option keyed to one event kind (2026-11-29)
 - **WHEN** a path of an instance's wand is laid; then a layer inside the composition is moved, a file inside it is relinked and a nested composition is edited; then another event is added on the root and the instance itself is moved; two instances of the composition carry wands; the project is saved and loaded again
 - **THEN** each edit inside re-lays the path; the edits beside it leave the path in the cache; both instances read one path; the key is equal after the load
 - **TEST** t4635 (`src/libs/kt-engine/tests/wand_follow.rs`)
+
+#### Scenario: A key off the frame grid on a composition's instance names one span
+- **WHEN** a following wand on a composition's instance is keyed at a tick that stands between two frames — the arithmetic middle of the instance, as the heavy showcase keys it, or any key a click makes on an instance whose own start stands between frames; the pass runs with an executor
+- **THEN** the pass and the plan name the seed's spans by one tick, the moment the instance's plan shows at the key's; the plan finds the path at every frame of the instance and the region covers the disc at frames 0, 30 and 59; the pass composed the reel's moments half a frame off the grid, the key's own — before the cure of found-defects 1266 the pass named the span by the frame it floored the key to, the plan by the moment, and the frame stayed incomplete for good: "Loading…" over a black preview at rest while the row said the wand laid
+- **TEST** t4825 (`src/libs/kt-engine/tests/wand_follow.rs`)
 
 #### Scenario: An event's wand follows inside a composition as on the root
 - **WHEN** the disc's file event lies inside a composition with a wand seeded on the disc at frame 30 of the event's own material time, and an instance of the composition stands on the root; the pass runs

@@ -109,9 +109,14 @@ const ROUNDS: usize = 9;
 /// that is above the common bound. The margin is NAMED: 1.5, not the common bounds' 2. The bound is there to tell one
 /// libm call a sample from two, and in these kinds the call is most of the cost (tremolo 0.80 on Linux, where the call
 /// is cheap, 2.97 under wine), so a second call adds most of the ratio again and stands over the bound. The real runner
-/// measures 3–15 % UNDER the stand (tremolo 2.60 against 2.92–2.98, auto_pan 2.54 against 2.94–2.98, chorus 11.50
+/// measures 3–17 % UNDER the stand (tremolo 2.60 against 2.92–2.98, auto_pan 2.54 against 2.94–2.98, chorus 11.50
 /// against 11.82–11.95 and 16.55 against 17.31–17.48 — the red of run 51145633501, and the stand's prints), so a bound
-/// here is about 1.6–1.8 times the runner's number. Every other kind keeps its common bound: one and a half its
+/// here is about 1.6–1.8 times the runner's number. The margin's arithmetic is the stand's: on the runner a second call
+/// is r + (r − l), and three of the four bounds stand UNDER it — tremolo 4.40 against 4.5, auto_pan 4.34 against 4.5,
+/// chorus heavy 26.01 against 26.5 (chorus 18.06 against 18.0, 0.3 % over) — the reviewer's A2 of
+/// `docs/reviews/ci-runner-1351-1352.md`. Bounds from the runner's numbers — tremolo 4.0, auto_pan 3.9, chorus 16,
+/// chorus heavy 23 — would keep the property and clear both platforms; they are that review's proposal, NOT taken: the
+/// runner's first measurement with these bounds judges them (the orchestrator's word of 2026-12-23 — the push is ahead). Every other kind keeps its common bound: one and a half its
 /// measurement under wine lies under it already (vibrato 3.61 against 6, flanger 3.95 against 7, phaser 6.71 and 7.22
 /// against 11 and 13, pitch_shift's heavy 12.31 against 28, vhs_tape_sound 44.30 against 71, camera_isp_sound 37.13
 /// against 71, datamosh_sound 20.20 against 39). A heavy bound of 0.0 — the kind has no heavy settings (`cost::heavy`

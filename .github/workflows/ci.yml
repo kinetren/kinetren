@@ -566,30 +566,70 @@ jobs:
           VK_LOADER_DEBUG=error,warn vk/vulkaninfo.exe --summary 2>&1 | tr -d '\r' | tee vulkaninfo.log
           grep -q llvmpipe vulkaninfo.log || { echo "::error::vulkaninfo lists no llvmpipe (lavapipe) device: the loader found no driver (found-defects 855)"; exit 1; }
 
-      - name: The loader the tests will load, by its bare name
-        # ash loads `vulkan-1.dll` as `LoadLibraryExW(name, 0, 0)` does: the application's folder, the
-        # system folders, then PATH. Red here, once, unless it is the job's own: wgpu's "vulkan
-        # drivers/libraries could not be loaded" says the same of a loader not found and of a driver not
-        # found (found-defects 855).
+      - name: The checkout where the tests' compile-time paths point
+        # before the unpack: `--workspace-remap` needs the root manifest to exist at the remapped path
+        # (found-defects 1358, the orchestrator's proof on an archive: "workspace root manifest at
+        # /d/kt/src/Cargo.toml does not exist")
+        shell: cmd
+        run: mklink /J D:\kt "%GITHUB_WORKSPACE%"
+
+      - name: Unpack the archive where the guard and the tests read it
+        # found-defects 1358: the archive is unpacked by nextest itself, into a KNOWN folder —
+        # `--extract-to bin/extracted` keeps the target directory's layout (`target\<triple>\debug\deps`
+        # with the test executables; the runner's own record of 2026-12-23 shows exactly that path).
+        # nextest does NOT make the destination folder (the orchestrator's proof, both 0.9.146 and
+        # 0.9.154: "error canonicalizing destination directory — No such file or directory") — `mkdir`
+        # first. `nextest list` unpacks and lists without running; `--workspace-remap /d/kt/src` is what
+        # the tests step names, so the paths nextest prints are the tests'. The guard below then reads the
+        # folder, and the tests step re-extracts WITH `--extract-overwrite`: without it an existing
+        # destination is an error ("destination …/target already exists"), with it the archive's files are
+        # rewritten and the loader's copy — which the archive does not hold — stays.
+        working-directory: src
+        run: |
+          set -o pipefail
+          mkdir -p bin/extracted
+          cargo nextest list --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --extract-overwrite \
+            --workspace-remap /d/kt/src > /dev/null
+          ls bin/extracted/target/x86_64-pc-windows-gnu/debug/deps | head
+
+      - name: The loader the tests will load, beside their executables
+        # found-defects 1358: the runner's image (windows-2025-vs2026 20261213.340.1, Windows Server 2025,
+        # 10.0.26100) ships its own `vulkan-1.dll` in System32, and the search order of
+        # `LoadLibraryExW(name, 0, 0)` — the application's folder, the system folders, then PATH — takes the
+        # system's first: the guard of the first run proved it ("the tests would load
+        # `C:\Windows\SYSTEM32\vulkan-1.dll`"). The tests' own loader call is this same
+        # `LoadLibraryExW(name, 0, 0)` of kt-gpu — whose order the first record proved. The cure is (A): the
+        # loader the tests load is the one beside THEIR executables, whatever PATH says. The archive is
+        # unpacked above, the job's loader is copied beside the executables there, and this step proves the
+        # copy — it loads `vulkan-1.dll` by its FULL path from a test executable's own directory and names
+        # the module's path in the log. The search order is trusted for the tests (the application's folder
+        # first), not for the judgement.
         shell: powershell
         run: |
+          $deps = Join-Path $env:GITHUB_WORKSPACE 'src\bin\extracted\target\x86_64-pc-windows-gnu\debug\deps'
+          $job = Join-Path $env:GITHUB_WORKSPACE 'vk\vulkan-1.dll'
+          if (-not (Test-Path $deps)) {
+            Write-Output "::error::$deps does not exist: the archive is extracted elsewhere (found-defects 1358)"
+            exit 1
+          }
+          Copy-Item $job $deps -Force
+          $first = Get-ChildItem $deps -Filter '*.exe' | Sort-Object Name | Select-Object -First 1
+          if (-not $first) {
+            Write-Output "::error::no test executable in $deps: the archive's layout is not what this step reads (found-defects 1358)"
+            exit 1
+          }
           $k = Add-Type -PassThru -Name Loader -Namespace Kt -MemberDefinition '[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern IntPtr LoadLibraryExW(string name, IntPtr file, uint flags);'
-          $h = $k::LoadLibraryExW('vulkan-1.dll', [IntPtr]::Zero, 0)
+          $h = $k::LoadLibraryExW((Join-Path $first.DirectoryName 'vulkan-1.dll'), [IntPtr]::Zero, 0)
           if ($h -eq [IntPtr]::Zero) {
-            Write-Output "::error::vulkan-1.dll is not found by its bare name (LoadLibraryExW(name, 0, 0)): the tests would find no loader (found-defects 855)"
+            Write-Output "::error::the job's vulkan-1.dll beside $($first.Name) does not load by its full path (found-defects 1358)"
             exit 1
           }
           $got = (Get-Process -Id $PID).Modules | Where-Object { $_.ModuleName -eq 'vulkan-1.dll' } | Select-Object -First 1 -ExpandProperty FileName
-          $want = Join-Path $env:GITHUB_WORKSPACE 'vk\vulkan-1.dll'
-          Write-Output "LoadLibraryExW(vulkan-1.dll, 0, 0) loaded: $got"
-          if ($got -ne $want) {
-            Write-Output "::error::the tests would load $got, not the job's $want (found-defects 855)"
+          Write-Output "the tests' folder $($first.DirectoryName) holds the job's loader; loaded: $got"
+          if ($got -ne (Join-Path $deps 'vulkan-1.dll')) {
+            Write-Output "::error::loaded $got, not the copy beside the tests (found-defects 1358)"
             exit 1
           }
-
-      - name: The checkout where the tests' compile-time paths point
-        shell: cmd
-        run: mklink /J D:\kt "%GITHUB_WORKSPACE%"
 
       - name: The picture tests on Vulkan
         working-directory: src
@@ -601,9 +641,25 @@ jobs:
           KINETREN_FFMPEG_DIR: ${{ github.workspace }}\src\target\ffmpeg-win\9.0.2
         run: |
           set -o pipefail
-          cargo nextest run --archive-file target/windows-tests.tar.zst --workspace-remap /d/kt/src \
+          cargo nextest run --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --extract-overwrite --workspace-remap /d/kt/src \
             --no-fail-fast -E 'package(kt-gpu) | package(kt-fx) | package(kt-media) | package(fx-video-tape) | package(fx-video-camera)' \
             2>&1 | tee ../nextest-picture.log
+
+      - name: The copy outlived the tests' unpack
+        # The guard before the tests proved the design; this proves it SURVIVED the tests step's
+        # re-extraction: `--extract-overwrite` rewrites the archive's files and keeps foreign ones (the
+        # orchestrator's proof, nextest 0.9.154 on an archive), but if a version of the tool ever dropped
+        # the copy, the tests would go on the System32 loader — and may well pass, the manifest being in
+        # the registry. `::error::` and exit 1 name it (found-defects 1358).
+        shell: powershell
+        run: |
+          $deps = Join-Path $env:GITHUB_WORKSPACE 'src\bin\extracted\target\x86_64-pc-windows-gnu\debug\deps'
+          $copy = Join-Path $deps 'vulkan-1.dll'
+          if (-not (Test-Path $copy)) {
+            Write-Output "::error::the job's vulkan-1.dll did not survive the tests' unpack: $copy is gone (found-defects 1358)"
+            exit 1
+          }
+          Write-Output "the copy stands beside the tests after their unpack: $copy"
 
       - name: Upload the logs
         if: always()

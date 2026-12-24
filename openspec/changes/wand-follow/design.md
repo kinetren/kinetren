@@ -204,11 +204,15 @@ it, as the wand promised.
   interface thread, and the generation is exact enough: a pass keeps a path per span, not a frame. As built (3.2): the
   generation is in a cell's key only when the project holds a following wand (`Project::follows_a_wand`) — a cell's frame
   is a composite of its track's stack, so which wands it reads is the plan's walk and the scope is the project, not the
-  event (spec-features' A3 on 3.1); in a project with no following wand no cell is asked again for a path.
+  event (spec-features' A3 on 3.1; the rest of it is found-defects 1257); in a project with no following wand no cell is
+  asked again for a path. The last answer is kept WITH the project it was asked of and compared by identity, never by an
+  address (found-defects 1258).
 - **The paused preview** draws each seed's path ±1 s as a thin line. Lost frames are red, and the reference frames are
   dots; this is one mesh per revision (rule 12 of the root: no allocation in draw paths). The paths' shapes are built
   once per model revision, store generation, frame and view (`wand_path_drawn`, 3.2) — before, on every repaint of the
-  overlay (spec-features' A1 on 3.1); a draw hands egui the shapes it kept.
+  overlay (spec-features' A1 on 3.1); a memo per wand, a few kept. At each draw egui takes the shapes by value, so they are
+  cloned then: "no allocation in the draw paths" holds for the building alone (found-defects 1259; the row also lays out its two
+  longest strings each time it is drawn — none of it at rest, t4626).
 - **Correcting** is the existing seed drag: at a frame it writes a key there (a reference frame), and the pass
   re-lays the neighbouring half-spans. Backspace on a seed key removes that key.
 - **Progress and loss** stand in the row: "Following… 40 %" ("paused" only under the play's pressure vote, D4), "lost at 00:12:05" in the error
@@ -479,7 +483,20 @@ composition that pass is slower than for a file — a composite and a readback a
   the player's start at 320×180 and 0.96 s at 1920×1080 (the first player of a process: 1.1 s, the device's start included). So at
   30 fps a one-layer 1080p composition is followed at about twice real time on llvmpipe. **Not measured:** the heavy showcase (a
   composition of many layers over real files), a card, and whether the builder-cost guard (the review's row 364) counts the second
-  renderer's build — 55–140 µs is a reading of the time, not the guard's count.
+  renderer's build — 55–140 µs is a reading of the time, not the guard's count. (The showcase and the guard: the next bullet, 2026-12-22.)
+- **Measured on the heavy showcase (2026-12-22 — the live `idle_wands`; llvmpipe, no card; the `debug` profile's live build).** The
+  mid-edit instance of the reel (a composition of a text generator and a short file, a heavy chain on the instance), one seed keyed at the
+  instance's middle: the pass followed **56–57 frames of it in 873–1105 ms — 15.6–19.4 ms a frame** (a composite, a readback and the
+  step; six runs), beside **102 frames of a file's event — a decoder's — in 70–109 ms, 0.7–1.1 ms a frame**. The second renderer built
+  **once a run, 3.1–8.8 ms a build**; beside it the player's `engine_builds` 14–24 a run at 1–2 ms a build on its own thread (a coarse
+  reading — thread ticks of ten ms). The pass's composites are its own (invariant 5): the preview's `composites` stand at 5–13 when the
+  pass ends. **The builder-cost guard (tests 2062–2068) does not count the pass's renderer — by reading:** it measures the player's build,
+  and the pass builds in `Compose::new` on its own thread, counted by `wand_builds` alone (D9.10); the guard's own count was not run against
+  it. A reading apart, once: the first run's pass stood on the INTRO instance at the program's opening — 57 frames in 6005 ms, 105 ms a
+  frame; not understood, not measured again. **Not measured:** a card; a composition of many layers over 4K files. **Explained (2026-12-23, found-defects 1269):**
+  the pass counts 56–57 frames for an instance 63.6 frames long because the instance carries a time-stretch effect — the pass lays over the
+  warp's span, the frames the effect shows (D9.3): 56.00 frames by the code's window and 56 laid; without `slowed_reverb` the linear window is
+  65.00 frames and 65 are laid (the four variants' numbers: the row). The 15.6–19.4 ms a frame stand on that count and are right.
 - **What the person sees when the playhead outruns the pass** (D4's order: the spans the loop region shows go first,
   then the ones nearest the playhead): the outline stands still under Loading for the frames between the playhead and
   the laid span, then follows again; a loop's second lap is complete. The interface says it in the row — the
@@ -491,7 +508,10 @@ composition that pass is slower than for a file — a composite and a readback a
   none. In the harness t4626 holds the three wands laid — a following one on an event, one on a composition's instance,
   a static one on a track — with the instance's mask row open and the pointer over the paused picture: the pass reads no
   frame, no picture is composed, the row shows no percentage and the program asks for no frame; t4626b the same for a wand
-  whose span the pass gave up. The live `idle` on the heavy showcase with the three wands is still owed (tasks 3.2).
+  whose span the pass gave up. The live `idle` on the heavy showcase with the three wands is the scenario `idle_wands` (2026-12-22; its
+  numbers stand above under "Measured on the heavy showcase"). **What a rest can hide:** the first two green runs rested under "Loading…" —
+  the frame under the playhead was incomplete for good, and a rest check cannot see it (D9.11, found-defects 1266). Since then the scenario
+  holds the picture before it rests.
 
 ### D9.5 The readers — eleven, and the plan named seven
 
@@ -684,6 +704,62 @@ sees. Its words, for the orchestrator to number:
   `VideoGpuExec::wand_picture` composed nothing there, and the instance's follow is unverified under wine. Its first run on Windows
   is the CI's `windows-picture` job at the push of master. Nothing of the fix of 1254 ran under wine either (`d885be5e` is before it):
   its 33 lines are unrun on the Windows loader until the merged tree's run.
+
+### D9.10 The pass's work counted (3.2, 2026-12-20) — written before the code
+
+The idle check on the heavy showcase needs the pass VISIBLE. A pass still laying was invisible to the live meter: its decodes, its
+composites and its renderer are its own (invariant 5), and no counter of `kt_time::work` moved — a meter that waits for "nothing moves"
+would have called rest what was a pass mid-flight, and the check would have passed over it. Three counters join that list, appended as
+every one there (the journal's LOAD records and the trace name them by index): **`wand_file_frames`** — a frame of a file's event the
+pass followed (read and stepped); **`wand_reel_frames`** — a frame of a composition's instance followed (one sub-composite, one readback
+and the step); **`wand_builds`** — the pass built its renderer of the project (once per laying that has a composition's span). Each of the
+three also keeps its TIME, the nanoseconds the pass's thread spent in what it counted since the process's start (`work::timed`, one
+function; the other counters keep none). They print where every counter prints: the journal's LOAD line (`wand_reel_frames 12, …` in a
+busy second, nothing at rest), the trace's WORK records, and the live bench's dump (`<geom>.load.json`: the count, and for these three
+`<name>_ns`). In the Diagnostics window they stand in three words of the catalogues (W1, 2026-12-23), as the threads do beside them. The preview's work stays apart: `composites` counts the preview's asks and `engine_builds` the player's builds, so the
+builder-cost guard does not count the pass's renderer — its own counter does, and D9.4's numbers are count ÷ time. The live scenario
+`idle_wands` reads them: it waits until they stand still, then holds its rest check over the whole list. A relaxed add a block in the
+pass; nothing else moves (invariant 11: a counter steers nothing).
+
+**As built (2026-12-22, branch `wand-follow-s5`).** Three kinds appended to `kt_time::work::Work` (its `ALL` is 21 long), each with its time by
+`work::timed` — the other kinds keep none (t4810). The pass counts a block when it is laid (`lay`: a file's frames `WandFile`, an instance's
+`WandReel`) and its renderer where it is built (`Compose::new`: `WandBuild`). They print where every counter prints — the journal's LOAD line, the
+trace's WORK records — and the live dump carries `<name>_ns` beside each; in the Diagnostics window they stood by their own
+name, as the threads do (t4812), until the orchestrator's W1 of s5 (2026-12-23): a person read `wand_reel_frames 19` beside translated
+words — since then three keys of the five catalogues say them, «кадры палочки в файлах», «кадры палочки в композициях», «сборки движка
+палочки» in Russian. `kt-cli showcase --wands` makes the scene: a following wand on the longest plain cut of a file, one on the instance of the
+reel that stands under the playhead when the project opens (the first run found it on the intro, 20 s away — t4811 holds the rule), and a static
+one on the first video track. The scenario `idle_wands` waits for the counters as for any job, prints D9.4's line, holds that the frame under the
+playhead is SHOWN, and rests over the whole list. **The scenario was green twice over a black preview** before it held the picture: "Loading…"
+at rest, the row saying the wand laid — found-defects 1266, D9.11.
+
+**The instance's count, answered (2026-12-23, found-defects 1269).** D9.4's "56–57 against 65" was a count of the timeline's frames: the instance
+with the wand carries `slowed_reverb`, and the pass lays over the warp's span — the frames the effect shows (D9.3): 56.00 by the code's window, 56
+laid; without the effect 65.00 and 65. The four variants' numbers are in the row.
+
+### D9.11 The reference of an instance's span is the moment its plan shows (2026-12-22, found-defects 1266)
+
+The first live `idle_wands` on the heavy showcase was green over a black preview: "Loading…" at rest while the row said the wand laid. The
+showcase keys the instance's seed at the arithmetic middle of its time — 63.6 frames in, between two frames. The pass mapped every key by
+`video::frame_tick`, an EVENT's rule: the decoded frame at the key's tick of the ruler, floored to the grid. A composition's instance has no
+decoded frame there: its plan shows a MOMENT of the reel — the continuous inner time (R.56: "there is no floor here by construction") — and the
+preview's `own_tick` named the span by it. Two references, two keys, one path laid and never found: `follow_seeds` answered Unknown for every
+frame, the frame was incomplete as a frame not decoded is, and nothing would wake it — the pass was done.
+
+- **The cure:** one rule for the pass and the plan. `video::inner_tick` is the instance's: the continuous moment at the tick, on the reel's own
+  grid when it has one (R.62) — `clip_inner_tick`'s rule, written for a model event. `refs_of` maps an instance's keys by it, an event's by
+  `frame_tick` as before. Nothing moves for a key on the grid: the moment IS the frame. t4825 — an instance's key half a frame off the grid:
+  before the cure the plan's seed stood at its key on every frame ("the instance: frame 0: the seed at (161.7, 90.0) is off the disc at (60.0,
+  90.0)"); after it, on the disc at the frames 0, 30 and 59, and the pass composed the reel's moments half a frame off the grid — the key's own.
+- **What a key off the grid costs:** its path is sampled at the key's offset from the grid; the plan, at a frame, reads the sample at or before
+  its moment (`seed_at` truncates) — within a frame of the picture. A time the row shows for a lost seed can stand between frames; the click
+  seeks, and the playhead lands on a frame.
+- **Who meets it:** any instance whose own start stands between frames (the showcase's do — `source_in` is 31.8 frames in): a click on it keys
+  the seed off the grid; a project whose fps changed after its keys were made; a project imported with times of its own. No test of the harness
+  met it: every scene keys on the grid.
+- **By reading, not reproduced (found-defects 1267):** an EVENT's wand inside a composition with an fps of its own. The pass maps its keys on
+  the project's grid (`owner` gives an inner event the root's step), the plan reads the path on the reel's. The cure is two lines in `owner` —
+  the grid of the timeline the event stands on, its instance's own — and wants a test first; not made here.
 
 ## D10. What the person sees of a wand — where it stands and for how long (2026-12-22; the owner's C33)
 

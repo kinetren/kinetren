@@ -1308,6 +1308,9 @@ mix_replays = "блоки звука из сохранённого микса"
 composite_replays = "показанные сохранённые композиты"
 sched_jobs = "фоновые задания"
 event_fingerprints = "отпечатки событий"
+wand_file_frames = "кадры палочки в файлах"
+wand_reel_frames = "кадры палочки в композициях"
+wand_builds = "сборки движка палочки"
 
 # Transitions (R.33 C4): kind, its parameters and audio curve.
 [trn]
@@ -2846,3 +2849,11 @@ frozen = "У стоп-кадра нет скорости, которую мож�
 limit = "Предел скорости {0}×: дальше событие не растянуть"
 too_short = "Короче событие быть не может"
 speed = "Скорость {0}× (была {1}×) · {2} с"
+
+# What the machine's cards can run (bad-gpu-is-said): the refusal's dialog, in words.
+[gpu]
+title = "Kinetren — на этой машине программа не работает"
+no_dx12 = "Kinetren нужна видеокарта с поддержкой DirectX 12 или Vulkan. На этой карте программа работать не будет: {0} (драйвер {1})."
+no_adapter = "Видеоадаптер с поддержкой DirectX 12 или Vulkan не найден. Программа не может работать на этой машине."
+no_driver = "драйвер: неизвестен"
+journals = "Журналы лежат в папке:\n{0}"

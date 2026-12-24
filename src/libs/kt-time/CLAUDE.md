@@ -48,7 +48,8 @@ The time model of the whole engine. Zero dependencies (except serde).
 - **`block` counts blocking calls on the threads that must not wait** (t2235): the UI and the audio
   render thread mark themselves; a call that can stand on the disk or a build opens `wait(kind)`.
 - **`work::park_until_work`** parks a watcher until any counter moves; `add` pays one relaxed load
-  while nobody is parked (t2241).
+  while nobody is parked (t2241). `timed(w, n, d)` counts `n` of a kind and keeps their time (`times()`), for the kinds whose
+  cost is asked as a number — the wand's pass's three (t4810); the other kinds keep none.
 - **`shutdown` is every wait of a close** (close-while-busy, t2950): `join`/`wait_until` give up at a
   deadline (`WAIT` 2 s for an owner's drop), leave the thread behind, and write a `Shutdown` record (who,
   how long, left). A new drop that joins a thread or waits for a lane goes through it; never an unbounded

@@ -13,6 +13,7 @@ pub mod holds;
 pub mod memory;
 pub mod pass_time;
 pub mod reference;
+pub mod refuse;
 pub mod testkit;
 mod compiled;
 mod context;
@@ -288,11 +289,59 @@ pub fn display_is_ui_only(info: &wgpu::AdapterInfo) -> bool {
 /// The preview's engine where the window's device is the UI thread's alone (`display_is_ui_only`):
 /// one headless device per process, its pipelines compiled once, and a `sibling` of it per project
 /// (its own frame state, nothing compiled). The preview then takes the bytes path. `None` — no device.
+/// The enumeration behind the refusal (bad-gpu-is-said D1, D2): DirectX 12 and Vulkan only, WARP
+/// marked, no device and no surface opened — adapter-level only. The wine seam
+/// `KT_GPU_ENUM_EMPTY=1` answers empty. Linux calls nothing of this.
+#[cfg(windows)]
+pub fn enumerate_answers() -> Vec<refuse::AdapterAnswer> {
+    use crate::context::{instance, opening};
+    if std::env::var_os("KT_GPU_ENUM_EMPTY").is_some_and(|v| v == "1") {
+        return Vec::new();
+    }
+    let g = opening();
+    let backends = wgpu::Backends::DX12 | wgpu::Backends::VULKAN;
+    pollster::block_on(instance(&g, backends).enumerate_adapters(backends))
+        .iter()
+        .map(|a| {
+            let i = a.get_info();
+            refuse::AdapterAnswer {
+                backend: format!("{:?}", i.backend),
+                name: i.name.clone(),
+                driver: i.driver.clone(),
+                warp: i.vendor == 0x1414 || i.name.contains("Basic Render Driver"),
+            }
+        })
+        .collect()
+}
+
+/// One slot of a COM object's vtable (bad-gpu-is-said; the stand's r9): the object's FIRST WORD
+/// is the address of its vtable — a table of pointer-sized slots — and the slot is read from THAT
+/// table. The wrong forms walked the object's own bytes (`[factory + 0x60]`) or stepped in bytes
+/// over `*const c_void` — both landed at 0x20007d0 in no module on the owner's stand. Compiled
+/// everywhere the tests run, so Linux holds the proof (t4940 in `refuse`).
+#[cfg(any(windows, test))]
+pub fn com_slot(object: *mut core::ffi::c_void, slot: usize) -> *mut core::ffi::c_void {
+    // SAFETY: the caller hands a live COM object's address; the read is the object's first word
+    // (its vtable) and then the slot's entry in that table — the reads the protocol itself does
+    unsafe {
+        let table = *(object as *const *const *mut core::ffi::c_void);
+        *table.add(slot)
+    }
+}
+
 pub fn preview_engine_off_display() -> Option<std::sync::Arc<GpuFxEngine>> {
     let base = PREVIEW_BASE
         // the device is the preview's: its errors, its trace description and its frames say so
-        // (gl-record-preview)
-        .get_or_init(|| GpuContext::new_headless_for_preview().and_then(GpuFxEngine::new).ok())
+        // (gl-record-preview). The attempt counts itself (bad-gpu-is-said D7): one per process, and
+        // a failure's reason is remembered for the app's one warning
+        .get_or_init(|| {
+            refuse::DEVICE_ATTEMPTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let built = GpuContext::new_headless_for_preview().and_then(GpuFxEngine::new);
+            if let Err(e) = &built {
+                refuse::remember_preview_refused(e.to_string());
+            }
+            built.ok()
+        })
         .clone()?;
     let e = base.sibling();
     e.keep_composites_for_bytes();

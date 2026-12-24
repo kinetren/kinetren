@@ -116,6 +116,23 @@ fn player(p: &Project, centre: fn(i64) -> (f64, f64)) -> Player {
     player
 }
 
+/// A project like `project`'s with its source maker: `shown` — the first frame the source does not
+/// give, every frame when it is past the event; the keys and the cut sit on the frame grid
+/// (found-defects 1266's lesson). The cut-span tests (t4807, t4822) read it.
+fn wand_shown(centre: fn(i64) -> (f64, f64), keys: &[i64], shown: i64) -> (Project, impl Fn() -> Box<dyn MediaSource>) {
+    let p = project(centre, keys);
+    (
+        p,
+        move || -> Box<dyn MediaSource> {
+            if shown >= 60 {
+                Box::new(Disc::new(centre))
+            } else {
+                Box::new(Cut { disc: Disc::new(centre), from: shown })
+            }
+        },
+    )
+}
+
 /// Wait until the pass has laid everything it was missing and stands.
 fn laid(player: &Player, what: &str) -> Progress {
     let f = player.wand_follow();
@@ -1003,6 +1020,39 @@ impl MediaSource for Cut {
     }
 }
 
+/// The disc with one frame that cannot be read: a source with a hole mid-file, as a corrupt frame is. `Cut` errs on a
+/// prefix, and a backward span cut short fails on its first span-order tick — the topmost — having stepped nothing; a hole
+/// is what makes a block the pass steps and then fails (the reviewer's A3 of s5).
+struct Hole {
+    disc: Disc,
+    at: i64,
+}
+
+impl MediaSource for Hole {
+    fn info(&self) -> &MediaInfo {
+        self.disc.info()
+    }
+    fn identity(&self) -> Option<SourceIdent> {
+        self.disc.identity()
+    }
+    fn read_audio_burst(&mut self, idx: i64) -> Result<AudioBurst, MediaError> {
+        self.disc.read_audio_burst(idx)
+    }
+    fn read_video_frame(
+        &mut self,
+        pts: Tick,
+        quality: Option<Quality>,
+    ) -> Result<VideoFrame, MediaError> {
+        if pts.0 == self.at * STEP {
+            return Err(MediaError::Decode("hole".into()));
+        }
+        self.disc.read_video_frame(pts, quality)
+    }
+    fn keyframe_before(&self, pts: Tick) -> Option<Tick> {
+        self.disc.keyframe_before(pts)
+    }
+}
+
 /// Test t4807 (found-defects 1252, wand-follow D9.1): a span whose frame the source does not give is not asked again while the build
 /// stands. A wand keyed at frame 30 over a disc whose frames from 40 on cannot be read: the pass reads the backward span (31 frames)
 /// and the forward one up to frame 39, and stops — it does not ask the span again as fast as it can; the row says the wand is not laid.
@@ -1010,8 +1060,7 @@ impl MediaSource for Cut {
 #[test]
 fn t4807_a_span_the_source_cuts_short_is_not_asked_again_for_this_build() {
     alone::own_process!();
-    let p = project(across, &[30]);
-    let source = || Box::new(Cut { disc: Disc::new(across), from: 40 }) as Box<dyn MediaSource>;
+    let (p, source) = wand_shown(across, &[30], 40);
     let (pl, _ring) = Player::new(p.clone(), vec![(MediaId(1), source())]);
     pl.wand_follow().set_config(Some(Config { open: Arc::new(move |_| Some(source())), root: None, executor: None }));
     let f = pl.wand_follow();
@@ -1023,10 +1072,17 @@ fn t4807_a_span_the_source_cuts_short_is_not_asked_again_for_this_build() {
     // 41 = frames 0–30 of the backward span and 30–39 of the forward one
     std::thread::sleep(Duration::from_millis(400));
     assert_eq!(f.frames_read(), 41, "the pass asked the span it could not lay again while the build stood");
+    // the cut span is KNOWN AND STOPPED: held (laid), the row says given_up, lost_at is the cut
     let st = f.mask_state((ClipId(1), None, 1)).expect("the pass looked at the wand");
-    assert!(!st.laid && st.unfollowed.is_none(), "{st:?}");
-    assert_ne!(f.progress().done, f.progress().of, "the pass claims the cut span laid");
-    assert!(at(&pl, &p, 10).is_some() && at(&pl, &p, 50).is_none(), "the backward span is not kept, or the cut one is");
+    assert!(st.laid && st.given_up && st.unfollowed.is_none(), "{st:?}");
+    assert_eq!(st.lost_at, Some(Tick(40 * STEP)), "lost_at is the cut's timeline frame: {st:?}");
+    assert_eq!(f.progress().done, f.progress().of, "the pass counts the cut span whole");
+    assert!(at(&pl, &p, 10).is_some(), "the backward span is kept");
+    let s39 = at(&pl, &p, 39).expect("the last good frame answers");
+    assert!(!s39.lost);
+    let s50 = at(&pl, &p, 50).expect("the cut span is kept: the seed answers past the cut");
+    assert!(s50.lost, "frame 50 is lost: {s50:?}");
+    assert_eq!((s50.x, s50.y), (s39.x, s39.y), "the seed at frame 50 holds frame 39's position");
 
     // a new build asks again: the backward span is held, the cut one is read to the cut once more
     let mut next = p.clone();
@@ -1042,4 +1098,240 @@ fn t4807_a_span_the_source_cuts_short_is_not_asked_again_for_this_build() {
     }
     std::thread::sleep(Duration::from_millis(400));
     assert_eq!(f.frames_read(), 51, "the new build asked the span more than once");
+}
+
+/// Test t4822 (wand-follow D10's 4.3, found-defects 1265): every frame of a span the source cuts
+/// short answers — the seed holds the last good position and the sample is marked lost, so the
+/// plan gives the masked layer a picture and nothing past the cut holds Loading; the filled
+/// frames ask the source for nothing.
+#[test]
+fn t4822_a_cut_span_answers_lost_from_the_cut() {
+    alone::own_process!();
+    let (p, source) = wand_shown(across, &[30], 40);
+    let (pl, _ring) = Player::new(p.clone(), vec![(MediaId(1), source())]);
+    pl.wand_follow().set_config(Some(Config { open: Arc::new(move |_| Some(source())), root: None, executor: None }));
+    let f = pl.wand_follow();
+    let deadline = kt_time::test_deadline();
+    while f.frames_read() < 41 {
+        assert!(std::time::Instant::now() < deadline, "the pass read {} frames, not the 41 before the cut", f.frames_read());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    std::thread::sleep(Duration::from_millis(400));
+    let good = at(&pl, &p, 39).expect("the last good frame answers");
+    assert!(!good.lost);
+    for k in 40..=50 {
+        let s = at(&pl, &p, k).unwrap_or_else(|| panic!("frame {k} of the cut span answers nothing (Loading)"));
+        assert!(s.lost, "frame {k} is not marked lost: {s:?}");
+        assert_eq!((s.x, s.y), (good.x, good.y), "frame {k} does not hold the cut's position");
+    }
+    assert_eq!(f.frames_read(), 41, "the filled frames asked the source");
+}
+
+/// Test t4841 (wand-follow 4.3, the review of `a8b3fb0b`): an export's cut lands in the PASS's gave-up set, not in a
+/// map of its own — the export's next look says the span stopped (`given_up`, `lost_at` = the cut), and the stopgap
+/// answers its whole length while the build stands; with a set of its own the review found, `given_up` never came.
+#[test]
+fn t4841_an_export_s_cut_lands_in_the_pass_s_gave_up_set() {
+    alone::own_process!();
+    let (p, source) = wand_shown(across, &[30], 40);
+    let f = Arc::new(kt_engine::wand_follow::WandFollow::default());
+    f.set_config(Some(Config { open: Arc::new(move |_| Some(source())), root: None, executor: None }));
+    let laid = f.lay_for(&p, None, STEP, &|| true, &mut |_, _| {});
+    assert!(laid, "the export did not lay the spans it could");
+    assert_eq!(f.frames_read(), 41, "the export read the cut span to its cut");
+    let m = &p.clips[0].masks.picture[0];
+    let MaskShape::Wand { seeds, .. } = &m.shape else { unreachable!() };
+    let r = refs(m, &seeds[0]).expect("the seed follows");
+    let spans = half_spans(0, &r, 0, 60 * STEP, STEP);
+    let facts = WandFacts::of(&m.shape).unwrap();
+    let answer = |k: i64| {
+        seed_at(&spans, k * STEP, STEP, &f.paths, |s| path_key(0xd15c_0001, (W, H), s, facts, STEP)).flatten()
+    };
+    let s39 = answer(39).expect("the span covers frame 39");
+    assert!(!s39.lost);
+    for k in 40..=50 {
+        let s = answer(k).unwrap_or_else(|| panic!("frame {k} of the stopgap answers nothing"));
+        assert!(s.lost, "frame {k} is not marked lost: {s:?}");
+        assert_eq!((s.x, s.y), (s39.x, s39.y), "frame {k} does not hold the cut's position");
+    }
+    // the export's next look: the cut is in the PASS's gave-up set, so the row's word is Stopped at …
+    let laid2 = f.lay_for(&p, None, STEP, &|| true, &mut |_, _| {});
+    assert!(laid2, "the export's second pass failed");
+    assert_eq!(f.frames_read(), 41, "the stopgap asked the source again while the build stood");
+    let st = f.mask_state((kt_model::ClipId(1), None, 1)).expect("the export looked at the wand");
+    assert!(st.given_up && st.laid, "the export's look never said the span stopped: {st:?}");
+    assert_eq!(st.lost_at, Some(Tick(40 * STEP)), "lost_at is the cut: {st:?}");
+}
+
+/// Test t4812 (wand-follow D9.10): the pass counts its work — every frame of a file's event it follows is one
+/// `wand_file_frames` with its time; a pass over a file's event composes nothing and builds no renderer, so
+/// `wand_reel_frames` and `wand_builds` stand. The counters are the live meter's eyes on a pass in flight, and D9.4's
+/// numbers are count ÷ time.
+#[test]
+fn t4812_the_pass_counts_its_frames_and_builds() {
+    use kt_time::work::{Work, count, times};
+    let p = project(across, &[30]);
+    let player = player(&p, across);
+    let (f0, r0, b0) = (count(Work::WandFile), count(Work::WandReel), count(Work::WandBuild));
+    let t0 = times();
+    let done = laid(&player, "the counted pass");
+    assert_eq!(count(Work::WandFile) - f0, done.of, "a file's frame followed and not counted");
+    assert_eq!(count(Work::WandReel), r0, "a pass over a file's event composed a picture");
+    assert_eq!(count(Work::WandBuild), b0, "a pass over a file's event built a renderer");
+    assert!(times()[Work::WandFile as usize] > t0[Work::WandFile as usize], "the frames' time was not kept");
+}
+
+/// Test t4825 (found-defects 1266): a wand's key that stands OFF the frame grid, on a composition's instance. The first live run
+/// of the idle check on the heavy showcase (2026-12-22) met it — the showcase's key is the arithmetic middle of the instance,
+/// 63.6 frames in: the pass named the span by the key's FRAME (`video::frame_tick`, floored to the grid), the preview's plan by
+/// the moment the instance shows at the key's tick (its CONTINUOUS inner time, R.56) — two names for one path, and the plan found
+/// none: the frame under the playhead was incomplete for good, "Loading…" over a black preview at rest, while the row said the
+/// wand laid. Now the two name it by one tick: at the timeline's frames 0, 30 and 59 the plan puts the seed on the disc, and the
+/// pass composed the reel's moments the plan shows — half a frame off the grid, the key's own.
+#[test]
+fn t4825_an_instances_key_off_the_frame_grid_names_one_span() {
+    alone::own_process!();
+    // the pass composes on a video device: without one the test skips, as every test that composes
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        eprintln!("t4825 skipped: no video device");
+        return;
+    }
+    let mut keyed = wand(across, &[30], same);
+    for c in &mut keyed.auto {
+        for k in &mut c.keys {
+            k.t = Tick(k.t.0 + STEP / 2);
+        }
+    }
+    let p = reel_project(instance(Some(keyed), false), vec![reel(None)]);
+    let pl = followed(&p, across, true, None);
+    laid(&pl, "the instance's pass");
+    // the preview's plan, at its own frames: the seed on the disc — it reads the path by the moment the instance shows there
+    for k in [0i64, 30, 59] {
+        let seeds = planned(&pl.wand_follow().paths, &p, ClipId(1), k, false);
+        assert_eq!(seeds.len(), 1, "frame {k}: the instance's wand");
+        let s = kt_fx::wand_follow::Sample { x: seeds[0].x, y: seeds[0].y, conf: 0.0, lost: false };
+        on_disc(&s, k, R, "the instance");
+    }
+    // the pass laid the path under the key's own tick, 30.5 frames in — not under the frame it floored to: its samples stand half a
+    // frame off the grid, at the moments the plan shows
+    let m = &p.clips[0].masks.picture[0];
+    let r: Vec<(i64, f64, f64)> = refs(m, &one_seed(m)).expect("the seed follows");
+    let spans = half_spans(0, &r, 0, 60 * STEP, STEP);
+    assert_eq!((spans[0].at, spans[1].at), (30 * STEP + STEP / 2, 30 * STEP + STEP / 2), "the spans are keyed at the frame, not at the key's tick");
+    let (ident, analysis) = named(&pl, &p);
+    let facts = WandFacts::of(&m.shape).unwrap();
+    let paths = pl.wand_follow().paths.clone();
+    for (span, moment) in [(&spans[0], 0), (&spans[0], 30), (&spans[1], 58)] {
+        let at = seed_at(&spans, moment * STEP + STEP / 2, STEP, &paths, |s| path_key(ident, analysis, s, facts, STEP));
+        assert!(at.flatten().is_some(), "the moment {moment}.5: no path under the key's own tick ({at:?}; the span {span:?})");
+    }
+}
+
+/// The reel with an fps of its own (R.62): 24 where the project is 30 — its frames stand 3 750 ticks apart where the project's stand 3 000.
+fn reel_at_24(inner_wand: Option<Mask>) -> Sequence {
+    let mut s = reel(inner_wand);
+    s.fps = Some(24);
+    s
+}
+
+/// Test t4826 (found-defects 1267 — read, and by this scene found NOT to be): a wand on an EVENT inside a composition that has an fps
+/// of its own — a reel at 24 fps in a project at 30 — keyed at the reel's frame 25: a tick of the reel's grid and off the project's. By
+/// reading, the pass gave the inner event the root's grid while the plan read it on the reel's own. The scene says otherwise: the reel's
+/// own fps holds the INSTANCE's moment to its grid (`video::clip_inner_tick`), and the sub-plan is built on the PROJECT's grid
+/// (`video::nest_plan`: `sub.grid` is the project's fps), so the event's frames are named on that grid by the pass and the plan alike —
+/// the reel's frame j shows, and asks, the disc's frame floor(5j/4). At the instance's frames 0, 30 and 59 the plan puts the seed on
+/// that frame's disc; the pass read the event's 60 frames on the project's grid, the key's frame twice. A cure that keyed the event on
+/// the reel's grid would make the two names the reading feared.
+#[test]
+fn t4826_an_events_wand_inside_a_reel_with_its_own_fps_is_named_on_the_projects_grid() {
+    alone::own_process!();
+    const ON: i64 = kt_time::TICK_HZ / 24;
+    const WHAT: &str = "an event's wand inside a reel at 24 fps (R.62: the reel's grid 3 750 ticks a frame, the project's 3 000)";
+    assert_eq!((ON, STEP), (3_750, 3_000), "the scene: a reel at 24 fps in a project at 30");
+    // the key at the reel's frame 25: on the reel's grid, a quarter frame off the project's
+    assert_eq!((25 * ON % ON, 25 * ON % STEP), (0, 750), "the key is not where the scene wants it");
+    // the key stands at the reel's frame 25 — 25 x 3 750 ticks; the helper keys on the project's grid, so it is moved — and says the
+    // seed where the disc is in the frame the reel shows there: the disc's frame 31
+    let mut keyed = wand(across, &[25], |_| 31);
+    for c in &mut keyed.auto {
+        for k in &mut c.keys {
+            k.t = Tick(25 * ON);
+        }
+    }
+    let p = reel_project(instance(None, false), vec![reel_at_24(Some(keyed.clone()))]);
+    let pl = followed(&p, across, false, None);
+    laid(&pl, "the event inside the reel's pass");
+    let f = pl.wand_follow();
+    let st = f
+        .mask_state((ClipId(2), None, 1))
+        .expect("the pass looked at the event's wand inside the reel");
+    assert!(st.laid && st.unfollowed.is_none(), "{st:?}");
+    // the preview's plan, at its own frames: the seed on the disc's frame the reel shows there (four frames of the reel take five of the disc's)
+    for k in [0i64, 30, 59] {
+        let seeds = planned(&f.paths, &p, ClipId(1), k, true);
+        assert_eq!(seeds.len(), 1, "frame {k}: {WHAT}");
+        let s = kt_fx::wand_follow::Sample { x: seeds[0].x, y: seeds[0].y, conf: 0.0, lost: false };
+        on_disc(&s, (k * STEP / ON) * ON / STEP, R, WHAT);
+    }
+    // the path is named on the PROJECT's grid, as the sub-plan is built on it: the key's tick floors to the disc's frame 31, and at the
+    // disc's frames 0, 31 and 58 — the ones the reel's frames 0, 25 and 47 ask — the path stands on the disc
+    let r: Vec<(i64, f64, f64)> = refs(&keyed, &one_seed(&keyed))
+        .expect("the seed follows")
+        .into_iter()
+        .map(|(t, x, y)| (t / STEP * STEP, x, y))
+        .collect();
+    assert_eq!(r[0].0, 31 * STEP, "the key's tick does not floor to the disc's frame 31");
+    let spans = half_spans(0, &r, 0, 60 * STEP, STEP);
+    let facts = WandFacts::of(&keyed.shape).unwrap();
+    let paths = f.paths.clone();
+    for (on_reel, disc) in [(0, 0), (25, 31), (47, 58)] {
+        let at = seed_at(&spans, disc * STEP, STEP, &paths, |s| {
+            path_key(0xd15c_0001, (W, H), s, facts, STEP)
+        });
+        let s = at.flatten().unwrap_or_else(|| panic!("the reel's frame {on_reel}, the disc's frame {disc}: no path on the project's grid — {WHAT}"));
+        on_disc(&s, disc, R, "the path on the project's grid");
+    }
+    // the event's 60 frames on the project's grid, the key's frame twice
+    assert_eq!(f.frames_read(), 61, "the pass read {WHAT} on another grid than the project's");
+}
+
+/// Test t4827 (the reviewer's A3 of s5, wand-follow D9.10): the frames a FAILING block steps are counted too. The pass feeds the
+/// meter a block at a time — `timed` stood after the block's loop, and a block the source fails returned before it. With a source that
+/// errs at one frame (Hole at 15) and the wand keyed at 30, the backward span walks frames 30–16 and fails at the hole: 15 stepped, and
+/// on the code as it stands the meter sees only the forward span's 30 — 30 of the 45 frames the pass read. A meter that waits for
+/// "nothing moves" would call rest what is a pass mid-flight — the blindness D9.10 was written against. (Cut, t4807's scene, cannot show
+/// it: its backward span fails on its first span-order tick, the topmost, having stepped nothing, and a forward span's blocks are one
+/// tick each.) The equality is t4812's: every frame the pass stepped, the hole's fifteen included.
+#[test]
+fn t4827_the_frames_a_failing_block_steps_are_counted() {
+    use kt_time::work::{Work, count};
+    alone::own_process!();
+    let p = project(across, &[30]);
+    let source = || Box::new(Hole { disc: Disc::new(across), at: 15 }) as Box<dyn MediaSource>;
+    let (pl, _ring) = Player::new(p.clone(), vec![(MediaId(1), source())]);
+    let cfg = Config { open: Arc::new(move |_| Some(source())), root: None, executor: None };
+    pl.wand_follow().set_config(Some(cfg));
+    let f = pl.wand_follow();
+    let f0 = count(Work::WandFile);
+    let deadline = kt_time::test_deadline();
+    while f.frames_read() < 45 {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the pass read {} frames, not the 45 the scene gives",
+            f.frames_read()
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // 45 = the backward span's 15 walked before the hole (frames 30–16) and the forward span's 30, laid whole
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(
+        f.frames_read(),
+        45,
+        "the pass asked the span it could not lay again while the build stood"
+    );
+    let seen = count(Work::WandFile) - f0;
+    assert_eq!(
+        seen, 45,
+        "the meter saw {seen} of the 45 frames the pass read — a block that fails is not counted"
+    );
 }

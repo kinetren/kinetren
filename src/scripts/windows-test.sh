@@ -28,6 +28,7 @@
 # KT_FAULT_RECORD=1 in the environment is handed to the tests' processes as it stands (found-defects 860): with it
 # a test that dies natively records itself on its stderr — the code, the address in its module, the frames —
 # before the death goes on, as the CI job `windows-test` has it (ci.yml; kt-time's `fault`). Without it: nothing.
+# The `windows` stage of finish.sh sets it as the job does (found-defects 1363); by hand, a caller's value stands.
 [ -n "${KT_HEAVY_INSIDE:-}" ] || exec "$(dirname "$0")/heavy.sh" "$0" "$@"
 set -euo pipefail
 cd "$(dirname "$0")/.." # src/
