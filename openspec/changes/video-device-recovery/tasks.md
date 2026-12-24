@@ -2,7 +2,8 @@
 
 > fx-graph, 2026-12-21. Propose only: section 0 is done; sections 1–8 are the apply, after a review of the design.
 > Tests t4659–t4672 (t4656–t4658 are taken by the order of 2026-12-21 for the real runner of `windows-test`);
-> rows from 1213 at the apply. Every build and run through `scripts/heavy.sh`, the lock on whole runs; the tests
+> rows from 1220 at the apply (A15: the review's 1216/1217 stood before the catcher's and the anchor's rows —
+> taken). Every build and run through `scripts/heavy.sh`, the lock on whole runs; the tests
 > first, red on the old code; no deletion by hand.
 
 ## 0. The propose (done)

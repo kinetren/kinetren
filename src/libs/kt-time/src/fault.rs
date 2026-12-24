@@ -2096,7 +2096,9 @@ mod win {
 
         /// The start of the function `probe` is in, as the module's own table says — the same question the
         /// record asked it (found-defects 1360: an export of kernel32 on the runner's Server 2025 is a stub
-        /// outside the table; wine's is code with unwind data). `None` — no entry.
+        /// outside the table; wine's is code with unwind data). `None` — no entry. `base == 0` with an entry
+        /// is answered as "no entry" too — the documented "not found" is a null return, and a zero base under
+        /// a non-null entry of a loaded image does not happen; do not "fix" the two arms apart.
         fn function_entry(probe: u64, module: Handle) -> Option<u64> {
             let mut base = 0u64;
             // SAFETY: the table's answer about an address of a live module; the history deep pointer is not given
