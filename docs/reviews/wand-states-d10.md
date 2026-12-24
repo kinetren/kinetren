@@ -54,3 +54,14 @@ through: an export is a user action, and the sequence needs only an export start
 
 The lost-fill's cost (a cut span counted whole — the row's "Tracking its region" for the ticks past the cut? the row rests by 1255's rule for given_up; a Cut span
 now counts whole — what the row shows between the cut and the next build is the UI half 4.1/4.2); the stand r13 side is the orchestrator's.
+
+## Re-check — the fix `3239dca0` (merged by the orchestrator's reading) — 2026-12-24, 22:22
+
+**merge-ok `3239dca0`** — the five points, each read at the tip: W-1 `Laid::Cut`'s doc rewritten ("the stopgap is kept in the store for THIS build and copied into the
+gave-up set; never in the folder — the next build lays the span again"); W-2 `lay_for`'s doc updated (a cut goes into the pass's gave-up set, the next build lays it
+again); W-3 `WandPaths::remove` ends with `let b = s.bytes; …account…set(b)`; the case (4) — **the pass's set owns a stopgap's life**: `lay_for` holds
+`self.gave_up` for the look alone and hands the same mutex to `lay_found` ("THE PASS'S SET OWNS A STOPGAP'S LIFE" — the comment names my (4)), `lay`/`look`/`lay_found`
+untouched otherwise; the export's local map is gone. The locks do not nest (lay_for's guard drops after the look; `lay_found` locks the set itself on a Cut) — no
+deadlock by reading. **t4841** — bare `WandFollow::default()` (no pass thread): the export lays, 41 frames, the stopgap answers frames 40–50 lost at the cut's
+position, the SECOND `lay_for` re-asks nothing and the mask state says `given_up && laid` with `lost_at` = the cut — red on `a8b3fb0b` with the exact message, green
+0.086 s. Her numbers: kt-engine whole 739/3sk, dist_guard 37/37, validate 80/80.
