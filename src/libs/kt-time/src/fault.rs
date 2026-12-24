@@ -54,8 +54,9 @@ pub const MAX_FRAMES: usize = 64;
 
 /// Names the file the records are appended to (`<data>/kt-app-crash.raw`, `journal::NATIVE_RAW`): the
 /// editor's and the supervisor's starts call it before any work (native-report-windows). The handler
-/// opens it lazily — at the first record — with `CreateFileW`+`WriteFile`, no allocation. Without the
-/// call the records go to stderr alone, as the CI's test jobs read them.
+/// asks for its sink only where a line will be written — an exception the policy does not record
+/// touches nothing; the first such ask opens the file with `CreateFileW`+`WriteFile`, no allocation.
+/// Without the call the records go to stderr alone, as the CI's test jobs read them.
 #[cfg(all(windows, target_pointer_width = "64"))]
 pub fn set_raw_path(path: &std::path::Path) {
     win::set_raw_path(path);
@@ -656,10 +657,13 @@ mod win {
     use super::*;
     use core::ffi::c_void;
     use core::fmt::Write as _;
+    #[cfg(test)]
+    use std::cell::RefCell;
     use std::cell::UnsafeCell;
     use std::ptr::{self, null, null_mut};
-    use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering};
-    use std::sync::{Mutex, Once};
+    #[cfg(test)]
+    use std::rc::Rc;
+    use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
     type Handle = *mut c_void;
 
@@ -889,28 +893,22 @@ mod win {
     /// When the watchdog ends the process if the handler still stands (`GetTickCount64`); 0 — none stands.
     static DEADLINE: AtomicU64 = AtomicU64::new(0);
 
-    /// The records' file, as wide chars with a NUL — set once by `set_raw_path` before any work; empty —
-    /// no file (the records go to stderr alone). The `Mutex`es here (`RAW_PATH`, `RAW_FILE`) are taken in
-    /// the handler for a COPY alone — a pointer or a 260-word array, never across a write and never with
-    /// an allocation — so the module's rule "no allocations, no locks of ours" holds where it matters.
-    static RAW_PATH: Mutex<[u16; 260]> = Mutex::new([0; 260]);
-    static RAW_PATH_SET: Once = Once::new();
-
-    /// Names the records' file (native-report-windows): the editor's and the supervisor's starts call it.
+    /// Names the records' file (native-report-windows): the editor's and the supervisor's starts call
+    /// it. Called before `ensure()`, so the buffer is whole before the handler could ever run — no
+    /// `Once`, no lock taken in the handler: written once before the handler exists, read-only after.
     pub(super) fn set_raw_path(path: &std::path::Path) {
-        RAW_PATH_SET.call_once(|| {
-            let mut wide: [u16; 260] = [0; 260];
-            let text = path.to_string_lossy();
-            let mut i = 0;
-            for c in text.encode_utf16() {
-                if i + 1 >= wide.len() {
-                    break;
-                }
-                wide[i] = c;
-                i += 1;
+        let mut wide: [u16; 260] = [0; 260];
+        let text = path.to_string_lossy();
+        let mut i = 0;
+        for c in text.encode_utf16() {
+            if i + 1 >= wide.len() {
+                break;
             }
-            *RAW_PATH.lock().unwrap_or_else(|p| p.into_inner()) = wide;
-        });
+            wide[i] = c;
+            i += 1;
+        }
+        // SAFETY: the one write of the path, before `ensure()` could stand the catcher — no reader exists yet
+        unsafe { *RAW_PATH.0.get() = wide };
     }
 
     /// Reads the variable once per process and installs the catcher: in the product it stands ALWAYS
@@ -1034,21 +1032,42 @@ mod win {
         // SAFETY: the dispatcher hands the record and the context of the exception it is dispatching; a null
         // pointer or a null record is refused before anything is read. The body counts its own dispatch
         // (`n == 0`): a number read here would stand still — every record but the first would repeat it.
-        unsafe { handler_body(ep, 0, &mut sink_of()) }
+        // The body is given what the sink is BUILT FROM: `sink_of` is asked only at the write sites —
+        // an exception the policy does not record touches nothing of the store.
+        unsafe { handler_body(ep, 0, &mut sink_of) }
     }
 
-    /// The test's door to the handler's own counting path (t4683, t4684): `n == 0` as the real handler
-    /// passes, the sink collected — the same numbers the dispatcher's dispatch would carry.
+    /// Zeroes the policy's counters for a test: libtest runs one binary's tests in ONE process, and the
+    /// numbers must not depend on the order (t4683, t4684, t4685). nextest runs a process per test and
+    /// starts at zero anyway. (The word of d1b640d4's message, the diff of which never carried it.)
+    #[cfg(test)]
+    fn reset_for_tests() {
+        SEEN.store(0, Ordering::SeqCst);
+        CPP_SEEN.store(0, Ordering::SeqCst);
+        BUSY.store(0, Ordering::SeqCst);
+    }
+
+    /// The test's door to the handler's own counting path (t4683, t4684, t4685): `n == 0` as the real
+    /// handler passes — the same numbers the dispatcher's dispatch would carry. The body is given what
+    /// the sink is BUILT FROM, as in the process: fresh `Collect`s over the ONE buffer the test holds.
     #[cfg(test)]
     unsafe fn handler_for_test(ep: *const ExceptionPointers, sink: &mut Collect) -> i32 {
+        let buffer = sink.0.clone();
         // SAFETY: the record and the context are of a live exception, as the dispatcher's own
-        unsafe { handler_body(ep, 0, sink) }
+        unsafe { handler_body(ep, 0, &mut || Collect(buffer.clone())) }
     }
 
     /// The handler's policy (the real dispatch and the tests): the C++ exceptions' budget line, the
     /// records to the sink, the giving-up line past the budget. `n == 0` — the body counts its own
-    /// dispatch; a number given stands (a test that drives a named dispatch).
-    unsafe fn handler_body(ep: *const ExceptionPointers, n: u32, sink: &mut impl Sink) -> i32 {
+    /// dispatch; a number given stands (a test that drives a named dispatch). The body receives what
+    /// the sink is BUILT FROM (`F: Fn() -> S`) and asks it only at the write sites — after the code's
+    /// filter and `BUSY`: an exception the policy does not record builds no sink and touches nothing
+    /// of the store (native-report-windows).
+    unsafe fn handler_body<S: Sink, F: Fn() -> S>(
+        ep: *const ExceptionPointers,
+        n: u32,
+        build: &mut F,
+    ) -> i32 {
         // SAFETY: the record and the context are of a live exception, as the dispatcher's own
         unsafe {
             let Some(rec) = (*ep).record.as_ref() else {
@@ -1068,7 +1087,8 @@ mod win {
             if rec.code == CPP_EXCEPTION {
                 let seen = CPP_SEEN.fetch_add(1, Ordering::SeqCst) + 1;
                 if seen == 1 {
-                    sink.line(b"fault-record: C++ exceptions are caught and are not recorded\n");
+                    // the counter line is written — the sink is built HERE, after the filters
+                    build().line(b"fault-record: C++ exceptions are caught and are not recorded\n");
                 }
                 DEADLINE.store(0, Ordering::SeqCst);
                 BUSY.store(0, Ordering::SeqCst);
@@ -1076,9 +1096,12 @@ mod win {
             }
             let n = if n == 0 { SEEN.fetch_add(1, Ordering::SeqCst) + 1 } else { n };
             if n <= MAX_RECORDS {
-                record(ep, n, sink);
+                // the record's lines — the sink is built HERE, after the filters, once for the record
+                let mut sink = build();
+                record(ep, n, &mut sink);
             } else if n == MAX_RECORDS + 1 {
-                sink.line(b"fault-record: more exceptions followed; they are not recorded\n");
+                // the giving-up line — the sink is built HERE, after the filters
+                build().line(b"fault-record: more exceptions followed; they are not recorded\n");
             }
             DEADLINE.store(0, Ordering::SeqCst);
             BUSY.store(0, Ordering::SeqCst);
@@ -1109,74 +1132,110 @@ mod win {
         fn line(&mut self, bytes: &[u8]);
     }
 
-    impl Sink for Box<dyn Sink> {
-        fn line(&mut self, bytes: &[u8]) {
-            (**self).line(bytes)
+    /// The test's: everything the record wrote. The buffer sits behind a shared cell, so the test's
+    /// door can hand the body what the sink is BUILT FROM — fresh `Collect`s over the one buffer —
+    /// exactly as the process hands it `sink_of` (native-report-windows).
+    #[cfg(test)]
+    pub(super) struct Collect(Rc<RefCell<Vec<u8>>>);
+
+    #[cfg(test)]
+    impl Collect {
+        pub(super) fn new() -> Collect {
+            Collect(Rc::new(RefCell::new(Vec::new())))
+        }
+
+        /// A copy of the bytes written so far.
+        pub(super) fn bytes(&self) -> Vec<u8> {
+            self.0.borrow().clone()
         }
     }
-
-    /// The test's: everything the record wrote.
-    #[cfg(test)]
-    pub(super) struct Collect(pub Vec<u8>);
 
     #[cfg(test)]
     impl Sink for Collect {
         fn line(&mut self, bytes: &[u8]) {
-            self.0.extend_from_slice(bytes);
+            self.0.borrow_mut().extend_from_slice(bytes);
         }
     }
 
-    /// The process's stderr, unbuffered — what Rust's own `eprintln!` writes through.
-    struct Stderr;
+    /// The sink of a dispatch, built after the policy decided a line will be written: the records' file
+    /// where `set_raw_path` named one, stderr where not. Sized, no allocation — the handler's rule
+    /// (native-report-windows: an exception raised with the heap's lock held must not hang on `Box`).
+    enum SinkOf {
+        File(Handle),
+        Stderr,
+    }
 
-    impl Sink for Stderr {
+    impl Sink for SinkOf {
         fn line(&mut self, bytes: &[u8]) {
-            write_stderr(bytes);
-        }
-    }
-
-    /// The records' file, appended (`<data>/kt-app-crash.raw`, named by `set_raw_path`): opened lazily at
-    /// the first record and held to the process's end — no lock of the program's, the writes through
-    /// `WriteFile`. The CI's test jobs name no file: their records go to stderr as before.
-    struct RawFile(Handle);
-
-    static RAW_FILE: Mutex<usize> = Mutex::new(0); // 0 — not opened; INVALID_HANDLE_VALUE stays as is
-    static RAW_OPENED: Once = Once::new();
-
-    impl Sink for RawFile {
-        fn line(&mut self, bytes: &[u8]) {
-            write_file(self.0, bytes);
-            write_stderr(bytes);
-        }
-    }
-
-    /// The sink of this process's records: the file where `set_raw_path` named one, stderr where not.
-    fn sink_of() -> Box<dyn Sink> {
-        RAW_OPENED.call_once(|| {
-            let wide = RAW_PATH.lock().unwrap_or_else(|p| p.into_inner()).clone();
-            if wide[0] != 0 {
-                // SAFETY: the wide path is NUL-ended; the file is created or appended, no sharing but
-                // the supervisor's read, written without a mapping
-                let file = unsafe {
-                    CreateFileW(
-                        wide.as_ptr(),
-                        FILE_APPEND_DATA,
-                        0x1, // FILE_SHARE_READ: the supervisor reads while the process lives
-                        null_mut(),
-                        OPEN_ALWAYS,
-                        0x80, // FILE_ATTRIBUTE_NORMAL
-                        null_mut(),
-                    )
-                };
-                *RAW_FILE.lock().unwrap_or_else(|p| p.into_inner()) = file as usize;
+            match self {
+                SinkOf::File(h) => {
+                    write_file(*h, bytes);
+                    write_stderr(bytes);
+                }
+                SinkOf::Stderr => write_stderr(bytes),
             }
-        });
-        let handle = *RAW_FILE.lock().unwrap_or_else(|p| p.into_inner()) as Handle;
-        if handle.is_null() || handle == INVALID_HANDLE_VALUE {
-            // no file was named (the CI's test jobs): the records keep going to stderr
-            return Box::new(Stderr);
         }
-        Box::new(RawFile(handle))
+    }
+
+    /// The file's handle, `0` — not opened yet (opened at the first line: one `CreateFileW` in the
+    /// process, no `Mutex` — the handler takes no lock of ours, native-report-windows). Read without a
+    /// lock: written once, before the handler could ever run (`set_raw_path` goes before `ensure`).
+    static RAW_FILE: AtomicUsize = AtomicUsize::new(0);
+
+    /// The records' file, as wide chars with a NUL — written once by `set_raw_path` before any work
+    /// (`set_raw_path` goes before `ensure()`, so the buffer is whole before the handler could ever
+    /// run) and read-only after. No `Mutex`: the handler takes no lock of ours (native-report-windows).
+    ///
+    /// SAFETY: the one write is `set_raw_path`'s, before `ensure()` could stand the catcher — no thread
+    /// can be in the handler while it runs; every thread that could fault was spawned after it, and a
+    /// spawn carries the parent's writes over. The array is plain words: no pointer, no drop.
+    struct RawPath(UnsafeCell<[u16; 260]>);
+
+    unsafe impl Sync for RawPath {}
+
+    static RAW_PATH: RawPath = RawPath(UnsafeCell::new([0; 260]));
+
+    /// The sink of a dispatch, asked by the policy only after the code's filter and `BUSY` — where a
+    /// line will be written; never for an exception it does not record. The value itself is handed
+    /// out — no `Box`: the handler allocates nothing. The first ask with a path named opens the file,
+    /// once per process (`RAW_FILE`).
+    fn sink_of() -> SinkOf {
+        let key = RAW_FILE.load(Ordering::Acquire);
+        if key != 0 {
+            return SinkOf::File(key as Handle);
+        }
+        // SAFETY: a bare read of the path, written before the catcher stood (see `RAW_PATH`)
+        let wide = unsafe { *RAW_PATH.0.get() };
+        if wide[0] == 0 {
+            // no file was named (the CI's test jobs): the records keep going to stderr
+            return SinkOf::Stderr;
+        }
+        // SAFETY: the wide path is NUL-ended; the file is created or appended, no sharing but
+        // the supervisor's read, written without a mapping
+        let file = unsafe {
+            CreateFileW(
+                wide.as_ptr(),
+                FILE_APPEND_DATA,
+                0x1, // FILE_SHARE_READ: the supervisor reads while the process lives
+                null_mut(),
+                OPEN_ALWAYS,
+                0x80, // FILE_ATTRIBUTE_NORMAL
+                null_mut(),
+            )
+        };
+        if file.is_null() || file == INVALID_HANDLE_VALUE {
+            return SinkOf::Stderr;
+        }
+        match RAW_FILE.compare_exchange(0, file as usize, Ordering::Release, Ordering::Acquire) {
+            // ours is the handle the process keeps
+            Ok(_) => SinkOf::File(file),
+            // another dispatch opened it first: its handle is the one from now on — ours is closed
+            Err(winner) => {
+                // SAFETY: a handle we opened ourselves and nobody else could have taken
+                unsafe { CloseHandle(file) };
+                SinkOf::File(winner as Handle)
+            }
+        }
     }
 
     /// Append the bytes to the records' file.
@@ -1228,13 +1287,13 @@ mod win {
     /// The record's writer: a line is held until its newline and then handed to the sink whole, so a fault inside
     /// the handler leaves every line before it written. A line longer than the buffer is cut at a character's
     /// edge: never is a write refused, never does a formatter panic.
-    struct Lines<'a, S: Sink> {
+    struct Lines<'a, S: Sink + ?Sized> {
         buf: &'a mut [u8],
         len: usize,
         sink: &'a mut S,
     }
 
-    impl<S: Sink> fmt::Write for Lines<'_, S> {
+    impl<S: Sink + ?Sized> fmt::Write for Lines<'_, S> {
         fn write_str(&mut self, s: &str) -> fmt::Result {
             let mut rest = s;
             while let Some(at) = rest.find('\n') {
@@ -1249,7 +1308,7 @@ mod win {
         }
     }
 
-    impl<S: Sink> Lines<'_, S> {
+    impl<S: Sink + ?Sized> Lines<'_, S> {
         fn push(&mut self, s: &str) {
             let n = cut_at_char(s.as_bytes(), self.buf.len() - self.len);
             self.buf[self.len..self.len + n].copy_from_slice(&s.as_bytes()[..n]);
@@ -1341,7 +1400,7 @@ mod win {
     /// # Safety
     /// `ep` must point at an exception record and a context of a live thread of this process; one record at a
     /// time — the static buffers are the record's while it is written.
-    unsafe fn record(ep: *const ExceptionPointers, n: u32, sink: &mut impl Sink) {
+    unsafe fn record(ep: *const ExceptionPointers, n: u32, sink: &mut dyn Sink) {
         let s = &SCRATCH;
         // SAFETY: the caller's `ep` names an exception of a live thread; every read below is of what this process
         // maps, of what the loader knows, or of the executable's own file
@@ -2237,10 +2296,10 @@ mod win {
             rec.information[0] = 1;
             rec.information[1] = 0x0000_dead_beef_0000;
             let ep = ExceptionPointers { record: &mut rec, context: &mut context };
-            let mut got = Collect(Vec::new());
+            let mut got = Collect::new();
             // SAFETY: the record points at code of kernel32 and at a context taken on this thread
             unsafe { record(&ep, 1, &mut got) };
-            let text = String::from_utf8(got.0).expect("the record is UTF-8");
+            let text = String::from_utf8(got.bytes()).expect("the record is UTF-8");
             eprintln!("t4677: the record of an exception record built by hand:\n{text}");
             // the gate (native-report-windows): the catcher stands ALWAYS — the variable no longer gates
             // it, `KT_FAULT_RECORD=0` is the only OFF (a run that must not record)
@@ -2429,9 +2488,10 @@ mod win {
         /// so an access violation AFTER them is still recorded with the number the budget gives it.
         #[test]
         fn t4683_cpp_exceptions_spend_no_budget_the_hardware_ones_do() {
+            reset_for_tests();
             let hand = hand_built_av();
             // eight C++ exceptions — the stand's exact number — then the real crash:
-            let mut out = Collect(Vec::new());
+            let mut out = Collect::new();
             for _ in 1..=8 {
                 let mut rec: ExceptionRecord = unsafe { core::mem::zeroed() };
                 rec.code = CPP_EXCEPTION;
@@ -2440,7 +2500,7 @@ mod win {
                 unsafe { handler_for_test(&ep, &mut out) };
             }
             // the sink holds exactly ONE line — the counter the policy promises — and no record:
-            let text = String::from_utf8_lossy(&out.0).to_string();
+            let text = String::from_utf8_lossy(&out.bytes()).to_string();
             let lines: Vec<&str> = text.lines().collect();
             assert_eq!(lines.len(), 1, "one line for the C++ exceptions: {text}");
             assert!(lines[0].contains("C++ exceptions are caught and are not recorded"), "{text}");
@@ -2455,7 +2515,7 @@ mod win {
             let ep = ExceptionPointers { record: &mut rec, context: &mut capture_here() };
             // SAFETY: the record points at an access violation and a context of this thread
             unsafe { handler_for_test(&ep, &mut out) };
-            let text = String::from_utf8_lossy(&out.0).to_string();
+            let text = String::from_utf8_lossy(&out.bytes()).to_string();
             assert!(text.contains("fault-record[1]"), "the budget untouched by C++: {text}");
             assert!(text.contains("access violation"), "{text}");
         }
@@ -2469,6 +2529,7 @@ mod win {
         /// search.
         #[test]
         fn t4684_the_budget_ends_and_says_so_once() {
+            reset_for_tests();
             let hand = hand_built_av();
             let mut rec: ExceptionRecord = unsafe { core::mem::zeroed() };
             rec.code = 0xC000_0005;
@@ -2476,13 +2537,13 @@ mod win {
             rec.parameters = 2;
             rec.information[0] = 1;
             rec.information[1] = 0x0000_dead_beef_0000;
-            let mut out = Collect(Vec::new());
+            let mut out = Collect::new();
             for _ in 0..MAX_RECORDS + 2 {
                 let ep = ExceptionPointers { record: &mut rec, context: &mut capture_here() };
                 // SAFETY: the record points at an access violation and a context of this thread
                 unsafe { handler_for_test(&ep, &mut out) };
             }
-            let text = String::from_utf8_lossy(&out.0).to_string();
+            let text = String::from_utf8_lossy(&out.bytes()).to_string();
             for n in 1..=MAX_RECORDS {
                 assert!(text.contains(&format!("fault-record[{n}]:")), "no record [{n}]: {text}");
             }
@@ -2496,6 +2557,45 @@ mod win {
                 "the giving-up line once: {text}"
             );
             assert_eq!(text.matches("access violation").count(), MAX_RECORDS as usize, "{text}");
+        }
+
+        /// t4685 (native-report-windows, the reviewer's ask): what the sink is built from is asked only
+        /// where a line will be written — an exception the policy does not record builds no sink, a
+        /// recorded one builds exactly one; and the sink of the process is a sized VALUE, no `Box`:
+        /// `sink_of` types as `fn() -> SinkOf` (a boxed sink would not type as this pointer).
+        #[test]
+        fn t4685_an_unrecordable_code_builds_no_sink_and_the_sink_is_a_value() {
+            reset_for_tests();
+            let mut rec: ExceptionRecord = unsafe { core::mem::zeroed() };
+            // a code without the severity's high bit: outside `is_recorded` — no line, so no sink
+            rec.code = 0x0000_8000;
+            let ep = ExceptionPointers { record: &mut rec, context: &mut capture_here() };
+            let built = core::cell::Cell::new(0usize);
+            let mut build = || {
+                built.set(built.get() + 1);
+                Collect::new()
+            };
+            // SAFETY: the record points at a code the policy does not record and a context of this thread
+            let answer = unsafe { handler_body(&ep, 0, &mut build) };
+            assert_eq!(answer, CONTINUE_SEARCH, "an unrecordable code is passed on");
+            assert_eq!(built.get(), 0, "an unrecordable exception built no sink");
+
+            // a code the policy records builds exactly one sink — the one the record's lines are
+            // written through; the giving-up and counter sites are other dispatches:
+            let hand = hand_built_av();
+            rec.code = 0xC000_0005;
+            rec.address = hand as *mut c_void;
+            rec.parameters = 2;
+            rec.information[0] = 1;
+            rec.information[1] = 0x0000_dead_beef_0000;
+            let ep = ExceptionPointers { record: &mut rec, context: &mut capture_here() };
+            // SAFETY: the record points at an access violation and a context of this thread
+            unsafe { handler_body(&ep, 0, &mut build) };
+            assert_eq!(built.get(), 1, "the recorded exception built exactly one sink");
+
+            // the sink is a value of the store, not a box: `sink_of` types as `fn() -> SinkOf`
+            let builds: fn() -> SinkOf = sink_of;
+            std::hint::black_box(builds);
         }
 
         /// t4678: a test that kills its process by a read through a null pointer with the catcher on: its stderr
