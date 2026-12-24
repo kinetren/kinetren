@@ -13715,9 +13715,6 @@ pub fn run() -> eframe::Result {
                     None => crate::gpu_say::Kind::NoAdapter,
                 },
             };
-            // the refusal is told to PostHog (bad-gpu-is-said, part 5): the same road the
-            // supervisor's app_crashed takes — the send is fire-and-forget (gone is gone)
-            crate::telemetry::send_refused(why, &card, driver.as_deref().unwrap_or("unknown"));
             crate::gpu_say::show(kind);
             std::process::exit(crate::supervisor::EXIT_GPU_REFUSED);
         }
