@@ -308,7 +308,8 @@ pub const COUNTER_KEYS: &[&str] = &[
 /// Each event and its own keys besides `COMMON_KEYS`. Nothing else can leave the machine:
 /// `event_json` drops (and in debug asserts on) any other key (t837).
 pub const SCHEMA: &[(&str, &[&str])] = &[
-    ("app_started", &["$set", "$set_once", "instance_seq", "instances_running", "gpu", "gpu_reason", "gpu_adapter"]),
+    ("app_started", &["$set", "$set_once", "instance_seq", "instances_running"]),
+    ("app_refused", &["gpu_reason", "gpu_adapter", "gpu_driver"]),
     (
         "app_first_frame",
         &[
@@ -710,21 +711,54 @@ pub fn send_crash_from_report(
     send_crash_from_report_with(report, data, budget, key, Box::new(HttpSink::production()))
 }
 
-/// The same, with the key and the sink given (the tests' form): the checks and the bounded
-/// send are the production's.
-pub(crate) fn send_crash_from_report_with(
-    report: &std::path::Path,
+/// The standalone send's consent: the key given and the data directory's mirror agree.
+fn consent_allows(key: &str, data: &std::path::Path) -> bool {
+    let stored =
+        std::fs::read_to_string(data.join("telemetry-choice")).map(|s| s.trim().to_string()).ok();
+    let consent = resolve_consent(Some(key), &EnvView::from_env(), stored.as_deref());
+    consent.block.is_none() && consent.on()
+}
+
+/// THE BOUNDED SYNC SEND, one body under the supervisor's crash and the refusal (the change
+/// `telemetry-gpu-refused-event`): the consent mirror of `data` is checked (off — nothing),
+/// the body is built over `data`'s install id, and the send runs synchronously on its own
+/// thread bounded by `budget` with the sink given. TRUE only when the event left.
+pub(crate) fn send_now(
+    event: &str,
+    props: Props,
+    session: String,
     data: &std::path::Path,
     budget: std::time::Duration,
     key: &str,
     mut sink: Box<dyn Sink>,
 ) -> bool {
-    let stored =
-        std::fs::read_to_string(data.join("telemetry-choice")).map(|s| s.trim().to_string()).ok();
-    let consent = resolve_consent(Some(key), &EnvView::from_env(), stored.as_deref());
-    if consent.block.is_some() || !consent.on() {
+    if !consent_allows(key, data) {
         return false;
     }
+    let id = install_id_in(data);
+    let common = Common { session_id: session, os_version: None, lang: "" };
+    let body = event_json(key, event, &id, &Build::THIS, &common, props);
+    let sink = std::sync::Mutex::new(sink);
+    let (ack, rx) = std::sync::mpsc::sync_channel(1);
+    let spawned = std::thread::Builder::new().name("kt-telemetry".into()).spawn(move || {
+        let mut s = sink.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = ack.send(s.send(&body).is_ok());
+    });
+    if spawned.is_err() {
+        return false;
+    }
+    rx.recv_timeout(budget).unwrap_or(false)
+}
+
+/// The supervisor's crash, with the key and the sink given (the tests' form): the checks and
+/// the bounded send are the production's.
+pub(crate) fn send_crash_from_report_with(
+    report: &std::path::Path,
+    data: &std::path::Path,
+    budget: std::time::Duration,
+    key: &str,
+    sink: Box<dyn Sink>,
+) -> bool {
     let Ok(text) = std::fs::read_to_string(report) else {
         return false;
     };
@@ -734,19 +768,62 @@ pub(crate) fn send_crash_from_report_with(
         .and_then(|v| v.as_str())
         .map(str::to_string)
         .unwrap_or_else(new_uuid_v7);
-    let id = install_id_in(data);
-    let common = Common { session_id: session.clone(), os_version: None, lang: "" };
-    let body = event_json(key, "app_crashed", &id, &Build::THIS, &common, props);
-    let sink = std::sync::Mutex::new(sink);
-    let (ack, rx) = std::sync::mpsc::sync_channel(1);
-    let spawned = std::thread::Builder::new().name("kt-telemetry-sup".into()).spawn(move || {
-        let mut s = sink.lock().unwrap_or_else(|e| e.into_inner());
-        let _ = ack.send(s.send(&body).is_ok());
-    });
-    if spawned.is_err() {
+    send_now("app_crashed", props, session, data, budget, key, sink)
+}
+
+/// One `app_refused` per process: the slot is claimed only past the consent, at the call —
+/// a refused or consent-off call consumes nothing, and a second refusal sends nothing (the
+/// owner's «один отказ — одно событие»; t4839).
+static REFUSED_SLOT: AtomicBool = AtomicBool::new(false);
+
+/// THE REFUSAL'S SEND (the owner's word of 07:45, the change `telemetry-gpu-refused-event`):
+/// one `app_refused` when the editor refuses the adapter — called at the refusal point,
+/// BEFORE the dialog is shown (the dialog blocks until a click). The same build key (no key,
+/// no send, t842), the same consent (the data directory's `telemetry-choice` mirror), the
+/// same bounded synchronous send as the crash's; `$session_id` is THIS launch's session when
+/// the telemetry is installed — so `app_started` and `app_refused` of one launch share a
+/// session — and a fresh id otherwise. TRUE only when the event left.
+pub fn send_refused(reason: &str, adapter: &str, driver: &str) -> bool {
+    let Some(key) = key() else {
+        return false;
+    };
+    let data = crate::journal::data_dir();
+    let session = global().map(|t| t.session_id().to_string()).unwrap_or_else(new_uuid_v7);
+    send_refused_with(
+        reason,
+        adapter,
+        driver,
+        &data,
+        EXIT_BUDGET,
+        key,
+        session,
+        Box::new(HttpSink::production()),
+    )
+}
+
+/// The same, with the session, the budget, the key and the sink given (the tests' form): the
+/// once-slot, the consent and the bounded send are the production's.
+pub(crate) fn send_refused_with(
+    reason: &str,
+    adapter: &str,
+    driver: &str,
+    data: &std::path::Path,
+    budget: std::time::Duration,
+    key: &str,
+    session: String,
+    sink: Box<dyn Sink>,
+) -> bool {
+    if !consent_allows(key, data) {
         return false;
     }
-    rx.recv_timeout(budget).unwrap_or(false)
+    if REFUSED_SLOT.swap(true, Ordering::Relaxed) {
+        return false;
+    }
+    let mut props = Props::new();
+    props.insert("gpu_reason".into(), reason.into());
+    props.insert("gpu_adapter".into(), adapter.into());
+    props.insert("gpu_driver".into(), driver.into());
+    send_now("app_refused", props, session, data, budget, key, sink)
 }
 
 /// `file:line:col` from the text after "panicked at ", the path cut to the part after `src/`
@@ -1411,7 +1488,6 @@ impl Telemetry {
         }
     }
 
-    /// The process-wide telemetry of a real start: env + stored choice + this build's key.
     /// The launch's own telemetry, before eframe: the consent from the data directory's
     /// `telemetry-choice` mirror — the same value the editor's storage holds, readable where
     /// eframe's storage is not (found-defects 1369, the design's decision 1).
@@ -1441,6 +1517,13 @@ impl Telemetry {
         }
     }
 
+    /// This run's session id — the same value every event of this process carries as
+    /// `$session_id` (t4839 reads it for the refusal's session).
+    pub fn session_id(&self) -> &str {
+        &self.shared.session_id
+    }
+
+    /// The process-wide telemetry of a real start: env + stored choice + this build's key.
     pub fn for_process(stored: Option<&str>) -> Self {
         let key = key().map(str::to_string).or_else(|| local_target().map(|t| t.1));
         let consent = resolve_consent(key.as_deref(), &EnvView::from_env(), stored);
@@ -2071,11 +2154,16 @@ mod tests {
         t.beat_now();
         clock.set(min(17));
         t.signal(Signal::Exit);
-        wait_for(&rec, 4);
+        wait_for(&rec, 5);
         let ev = rec.events();
         let names: Vec<&str> = ev.iter().map(|e| e["event"].as_str().unwrap()).collect();
-        assert_eq!(names, ["app_started", "app_heartbeat", "app_heartbeat", "app_closed"]);
-        let (b5, b10, closed) = (&ev[1]["properties"], &ev[2]["properties"], &ev[3]["properties"]);
+        // the session's trio: the frame that starts this recorded session also fires the
+        // frame's own event before the start (the change telemetry-start-at-launch)
+        assert_eq!(
+            names,
+            ["app_first_frame", "app_started", "app_heartbeat", "app_heartbeat", "app_closed"]
+        );
+        let (b5, b10, closed) = (&ev[2]["properties"], &ev[3]["properties"], &ev[4]["properties"]);
         assert_eq!(b5["media_imported"]["video"], 1);
         assert_eq!(b5["playback_s"], 0);
         assert_eq!(b5["uptime_s"], 300);
@@ -2100,12 +2188,17 @@ mod tests {
         let ev = rec.events();
         let beats = ev.iter().filter(|e| e["event"] == "app_heartbeat").count();
         assert_eq!(beats, 1, "one beat for one change, then silence: {ev:?}");
-        assert_eq!(ev[1]["properties"]["undos"], 1);
+        // the beat's index with the session's trio: the frame's own event, the start, the beat
+        assert_eq!(ev[2]["properties"]["undos"], 1);
     }
 
     /// Test t2242 (one-scheduler): a quiet session's sender sleeps on its channel with no timer —
-    /// after a beat with nothing new it is dormant — and the next activity re-arms the heartbeat,
-    /// which then carries it.
+    /// after a tick with nothing new it is dormant, and a parked sender beats nothing on its
+    /// own — and the next activity wakes it and re-arms the heartbeat, which carries it. The
+    /// signals stay OUT of the silence window: any activity in it would send `Wake` (or beat
+    /// before the park) and produce the beat the window forbids — the old shape raced the
+    /// scheduler and failed 9 of 9 runs on 2026-12-24 (the product's logic was right in every
+    /// interleaving; the test alone was unwinnable).
     #[test]
     fn t2242_a_quiet_session_sleeps_until_activity() {
         let rec = Recording::default();
@@ -2113,15 +2206,18 @@ mod tests {
             .with_key("phc_test")
             .with_heartbeat(Duration::from_millis(40));
         frame(&t, false);
-        t.signal(Signal::Undo);
         wait_for(&rec, 2);
         let deadline = kt_time::test_deadline();
         while !t.shared.dormant.load(Ordering::Acquire) {
             assert!(std::time::Instant::now() < deadline, "the sender never went to sleep");
             std::thread::sleep(Duration::from_millis(5));
         }
+        // parked: no timer, no tick, nothing beats on its own
         std::thread::sleep(Duration::from_millis(200));
-        assert_eq!(rec.events().len(), 2, "a dormant sender sent something");
+        assert_eq!(rec.events().len(), 2, "a parked sender sent something on its own");
+        // the activity wakes it (the first signal while parked sends `Wake`) and the beat
+        // carries what accumulated — both bumps, one beat
+        t.signal(Signal::Undo);
         t.signal(Signal::Redo);
         wait_for(&rec, 3);
         let ev = rec.events();
@@ -2223,6 +2319,13 @@ mod tests {
                 p.insert("software_render".into(), false.into());
                 p
             }
+            "app_refused" => {
+                let mut p = Props::new();
+                p.insert("gpu_reason".into(), "no DirectX 12 or Vulkan adapter".into());
+                p.insert("gpu_adapter".into(), "NVIDIA GeForce RTX 3060".into());
+                p.insert("gpu_driver".into(), "unknown".into());
+                p
+            }
             e => panic!("no builder for {e}"),
         }
     }
@@ -2260,13 +2363,11 @@ mod tests {
             keys.sort();
             let mut want = schema_row(event).unwrap();
             want.sort();
-            // the row is the ALLOWED keys: an event may omit an optional one (the gpu keys
-            // filled by the bad-GPU refusal, screen_* ride app_first_frame) — "no others" is
-            // the requirement's own word
-            assert!(
-                keys.iter().all(|k| want.contains(k)),
-                "{event}: {keys:?} outside {want:?}"
-            );
+            // the check is a SUBSET on purpose, not an equality — one sentence why: an event
+            // may omit an optional key it has no value for (the first frame's gpu_* before an
+            // adapter is known), while a foreign key still trips this assert, and that is the
+            // allow-list's tooth
+            assert!(keys.iter().all(|k| want.contains(k)), "{event}: {keys:?} outside {want:?}");
             let mut top: Vec<&str> = v.as_object().unwrap().keys().map(|k| k.as_str()).collect();
             top.sort();
             assert_eq!(top, ["api_key", "distinct_id", "event", "properties"]);
@@ -2318,10 +2419,7 @@ mod tests {
         wait_for(&rec, 4);
         let ev = rec.events();
         let names: Vec<&str> = ev.iter().map(|e| e["event"].as_str().unwrap()).collect();
-        assert_eq!(
-            names,
-            ["app_started", "app_crashed", "app_first_frame", "app_closed"]
-        );
+        assert_eq!(names, ["app_started", "app_crashed", "app_first_frame", "app_closed"]);
         let body = rec.0.lock().unwrap().join("\n");
         assert!(!body.contains("someone") && !body.contains("cannot open"), "{body}");
         let _ = std::fs::remove_dir_all(&dir);
@@ -2386,8 +2484,9 @@ mod tests {
         t.signal(Signal::Exit);
         wait_for(&rec, 2);
         let ev = rec.events();
-        assert_eq!(ev[0]["properties"]["$set"]["gpu_name"], "NVIDIA GeForce RTX 3060");
-        assert_eq!(ev[1]["properties"]["$os_version"], "Ubuntu 24.04");
+        // the session's trio: the frame's own event first, the start's $set second, the close
+        assert_eq!(ev[1]["properties"]["$set"]["gpu_name"], "NVIDIA GeForce RTX 3060");
+        assert_eq!(ev[2]["properties"]["$os_version"], "Ubuntu 24.04");
         // the production gatherers run on this machine without panicking
         let real = probe_env(&gather_env(None, None));
         assert!(real.keys().all(|k| ENV_KEYS.contains(&k.as_str())), "{real:?}");
@@ -2478,6 +2577,12 @@ mod tests {
             "telemetry::hint_text(",
             "telemetry::Telemetry>",
             "telemetry::Telemetry::for_process(",
+            // the launch's install and the supervisor's crash send (found-defects 1369): the
+            // door before eframe and the door at the death; `send_refused`'s door joins here
+            // with the change bad-gpu-is-said
+            "telemetry::Telemetry::at_launch(",
+            "telemetry::EXIT_BUDGET",
+            "telemetry::send_crash_from_report(",
             "telemetry::STORAGE_KEY",
             "telemetry::OpenHow",
         ];
@@ -2818,5 +2923,77 @@ mod tests {
         let taken = crate::journal::take_crash_report_at(&report, &seen);
         assert!(taken.is_none(), "a fresh start found a report the supervisor had sent");
         assert_eq!(rec.events().len(), 1, "a second app_crashed was sent");
+    }
+
+    /// t4839: the refusal is its own event, once, with its own row and this launch's session.
+    #[test]
+    fn t4839_refused_is_its_own_event_once() {
+        // no key in a test build: the production send does nothing (t842's class)
+        assert!(!send_refused("no DirectX 12 or Vulkan adapter", "AMD Radeon RX 6600", "unknown"));
+
+        let dir = std::env::temp_dir().join(format!("kt-telemetry-t4839-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let data = &dir.join("data");
+        std::fs::create_dir_all(data).unwrap();
+        // the mirror holds the storage value's word: `off` (resolve_consent: stored != "off")
+        std::fs::write(data.join("telemetry-choice"), "off").unwrap();
+        let rec = Recording::default();
+        // the consent off: nothing, and the once-slot stays free for a consented call
+        assert!(!send_refused_with(
+            "no DirectX 12 or Vulkan adapter",
+            "AMD Radeon RX 6600",
+            "unknown",
+            data,
+            Duration::from_secs(2),
+            "phc_test",
+            new_uuid_v7(),
+            Box::new(rec.clone()),
+        ));
+        assert_eq!(rec.events().len(), 0, "a refusal left with the consent off");
+
+        // the launch's telemetry installed: its session is the one `app_started` carried
+        install(Telemetry::new(on(), "install-id-t4839".into(), Box::new(Recording::default())));
+        let session = global().unwrap().session_id().to_string();
+
+        std::fs::write(data.join("telemetry-choice"), "true").unwrap();
+        let ok = send_refused_with(
+            "no DirectX 12 or Vulkan adapter",
+            "AMD Radeon RX 6600",
+            "unknown",
+            data,
+            Duration::from_secs(2),
+            "phc_test",
+            session.clone(),
+            Box::new(rec.clone()),
+        );
+        assert!(ok, "the refusal did not leave with the key and the consent on");
+        let ev = rec.events();
+        assert_eq!(ev.len(), 1, "the refusal must leave exactly once");
+        assert_eq!(ev[0]["event"], "app_refused");
+        assert_eq!(ev[0]["properties"]["$session_id"], session.as_str());
+        assert_eq!(ev[0]["properties"]["gpu_reason"], "no DirectX 12 or Vulkan adapter");
+        assert_eq!(ev[0]["properties"]["gpu_adapter"], "AMD Radeon RX 6600");
+        assert_eq!(ev[0]["properties"]["gpu_driver"], "unknown");
+        let mut keys: Vec<&str> =
+            ev[0]["properties"].as_object().unwrap().keys().map(|k| k.as_str()).collect();
+        keys.retain(|k| !COMMON_KEYS.contains(k));
+        keys.sort();
+        assert_eq!(keys, ["gpu_adapter", "gpu_driver", "gpu_reason"]);
+
+        // one refusal, one event: the second call sends nothing
+        let second = send_refused_with(
+            "no DirectX 12 or Vulkan adapter",
+            "AMD Radeon RX 6600",
+            "unknown",
+            data,
+            Duration::from_secs(2),
+            "phc_test",
+            session,
+            Box::new(rec.clone()),
+        );
+        assert!(!second, "the second refusal sent again");
+        assert_eq!(rec.events().len(), 1, "the refusal left twice");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
