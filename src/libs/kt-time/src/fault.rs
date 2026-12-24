@@ -61,6 +61,10 @@ pub fn set_raw_path(path: &std::path::Path) {
     win::set_raw_path(path);
 }
 
+/// No records' file on a system without the catcher: nothing to name.
+#[cfg(not(all(windows, target_pointer_width = "64")))]
+pub fn set_raw_path(_path: &std::path::Path) {}
+
 /// Reads the variable once and installs the catcher; one atomic load on every later call. Nothing on a
 /// system that is not Windows. In the product the catcher stands ALWAYS (native-report-windows: a
 /// person's launch has no stderr anywhere, the record goes to the data folder) — the variable no longer
