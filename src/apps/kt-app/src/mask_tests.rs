@@ -797,6 +797,16 @@ fn t4817_the_row_names_the_wand_s_state() {
         crate::i18n::k::masks::FOLLOW_STOPPED,
         crate::util::format_timecode(lost, h.state().model.project().settings.fps)
     );
+    // W-1 (the review of `29b4d02d`): a stopped span's row says Stopped at, NOT Lost at — two red lines with one
+    // time are the design's one line broken
+    let lost_said = crate::tf!(
+        crate::i18n::k::masks::FOLLOW_LOST,
+        crate::util::format_timecode(lost, h.state().model.project().settings.fps)
+    );
+    assert!(
+        h.query_by_label(&lost_said).is_none(),
+        "a stopped span's row also says \"{lost_said}\""
+    );
     h.get_by_label(&said).click();
     h.step();
     h.step();
@@ -819,13 +829,20 @@ fn t4817_the_row_names_the_wand_s_state() {
     }
     let r = h.get_by_label(crate::i18n::tr(crate::i18n::k::masks::RECT)).rect();
     wheel_down(&mut h, r.center() - egui::vec2(0.0, 120.0));
-    let sw = crate::widgets::field_probe::rect_of("masks.row.0.follow").expect("the track's wand row has its switch");
+    crate::widgets::field_probe::rect_of("masks.row.0.follow").expect("the track's wand row has its switch");
     let follow = crate::i18n::tr(crate::i18n::k::masks::FOLLOW);
     assert!(egui_kittest::kittest::NodeT::accesskit_node(&h.get_by_label(follow)).is_disabled(), "the track's switch is not greyed");
+    let line = crate::widgets::field_probe::rect_of("masks.row.0.track_line").expect("the track's wand row has its standing line");
     assert!(
         h.query_by_label(crate::i18n::tr(crate::i18n::k::masks::FOLLOW_TRACK_LINE)).is_some(),
         "the track's row does not say it stands still"
     );
+    // the standing line is SENSED (W-3): the hover on the state's words says the sentence, as the whole row does
+    h.hover_at(line.center());
+    h.step();
+    h.step();
+    let said = &h.state().status_line_shown.0;
+    assert_eq!(said, crate::i18n::tr(crate::i18n::k::masks::FOLLOW_TRACK_STILL), "the standing line is not sensed");
     h.state_mut().track_win = None;
     h.step();
 
@@ -867,8 +884,57 @@ fn t4817_the_row_names_the_wand_s_state() {
     wheel_down(&mut h, r.center() - egui::vec2(0.0, 120.0));
     let not_followed = crate::i18n::tr(crate::i18n::k::masks::FOLLOW_NOT_FOLLOWED);
     assert!(h.query_by_label(&not_followed).is_some(), "the row does not say \"{not_followed}\"");
-    let sw = crate::widgets::field_probe::rect_of("masks.row.0.follow").expect("the instance's row has its switch");
+    let _sw = crate::widgets::field_probe::rect_of("masks.row.0.follow").expect("the instance's row has its switch");
     assert!(egui_kittest::kittest::NodeT::accesskit_node(&h.get_by_label(follow)).is_disabled(), "the switch is not greyed without an executor");
+}
+
+/// Test t4843 (wand-follow 4.1, the review of `29b4d02d`, W-2): the reserved width's memo carries the language —
+/// after `set_lang` the row's place follows the new language's words (the rule 3 hold does not wait for a restart).
+#[test]
+fn t4843_the_reserved_width_follows_the_language() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, scene) = crate::mask_tests::wands_scene(None);
+    // the harness's own language may be anything: the test measures En first, on purpose
+    crate::i18n::set_lang(crate::i18n::Lang::En);
+    h.step();
+    let deadline = kt_time::test_deadline();
+    while h
+        .state()
+        .player
+        .wand_follow()
+        .mask_state((scene.inst, None, scene.mask))
+        .is_none_or(|s| !s.laid)
+    {
+        h.step();
+        assert!(std::time::Instant::now() < deadline, "the instance's wand was never laid");
+    }
+    h.step();
+    let pad_rect = |_h: &Harness<'_, KtApp>| {
+        crate::widgets::field_probe::rect_of("masks.row.0.state_pad").expect("the reserved place probed")
+    };
+    let pad_r = pad_rect(&h);
+    assert!(pad_r.width() > 0.0, "the reserved place was not probed");
+    // the probe is touched by the mouse: a place the scenarios never hover is the coverage guard's
+    // debt (t804's never-touched limit)
+    h.hover_at(pad_r.center());
+    h.step();
+    // the memo's own measure: the row drew at En, so it holds En's width
+    let (en_lang, en_w) = crate::masks::tests_helpers::state_line_width_for_tests().expect("the memo measured En's words");
+    assert_eq!(en_lang, "en");
+    crate::i18n::set_lang(crate::i18n::Lang::Ru);
+    h.step();
+    h.step();
+    let (ru_lang, ru_w) = crate::masks::tests_helpers::state_line_width_for_tests().expect("the memo measured after the switch");
+    assert_eq!(ru_lang, "ru", "the memo's key did not take the language");
+    assert!((ru_w - en_w).abs() > 1.0, "the memo's width did not follow the language: en {en_w}, ru {ru_w}");
+    crate::i18n::set_lang(crate::i18n::Lang::En);
+    h.step();
+    h.step();
+    let (back_lang, back_w) = crate::masks::tests_helpers::state_line_width_for_tests().expect("the memo measured after the way back");
+    assert_eq!(back_lang, "en");
+    assert!((back_w - en_w).abs() < 1.0, "the width did not come back with the language");
 }
 
 /// A source whose frames from the material tick `from` on cannot be read: the pass gives a span it reaches that cut

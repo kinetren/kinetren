@@ -14,11 +14,12 @@ use eframe::egui;
 use kt_model::{Falloff, Mask, MaskId, MaskMode, ParamSpec};
 use kt_time::Tick;
 
-/// The label of a mask row (the passport rows have no catalogue entries of the effects').
-/// The row's reserved-place width, measured once per (font size, family, scale) and kept (rule 3; D10's 4.1): the
-/// measure lays the state words out with egui's fonts, so it runs under OUR lock, never under egui's.
-static STATE_LINE_WIDTH: std::sync::Mutex<Option<((u32, egui::FontFamily, u32), f32)>> =
+/// The row's reserved-place width, measured once per (font size, family, scale, language) and kept (rule 3; D10's
+/// 4.1): the measure lays the state words out with egui's fonts, so it runs under OUR lock, never under egui's.
+static STATE_LINE_WIDTH: std::sync::Mutex<Option<((u32, egui::FontFamily, u32, &'static str), f32)>> =
     std::sync::Mutex::new(None);
+
+/// The label of a mask row (the passport rows have no catalogue entries of the effects').
 
 pub fn row_label(name: &str) -> String {
     match name {
@@ -222,7 +223,7 @@ pub fn mask_list(
             });
             // a wand's own switches (magic-wand-mask D5): what counts as its colour and how far the region goes
             if let kt_model::MaskShape::Wand { range, space, fill, .. } = &mut m.shape {
-                ui.horizontal_wrapped(|ui| {
+                let row = ui.horizontal_wrapped(|ui| {
                     let r = ui.checkbox(range, tr(k::masks::EVERY_MATCH));
                     crate::widgets::field_probe::note(&format!("masks.row.{i}.range"), r.rect);
                     if crate::app::hint_into(hover, r, tr(k::masks::EVERY_MATCH_HINT)).changed() {
@@ -252,14 +253,19 @@ pub fn mask_list(
                 // D8.2, D10's 4.1). A picture's wand row never enters here: its live switch is the following
                 // branch's
                 if tracked {
+                    // the hover is the row's whole — both horizontals to the right edge — as it was (W-3: the person
+                    // hovers the state's words, not the small grey box), and the standing line stands inside it
+                    let whole = row.response.rect.with_max_x(ui.max_rect().right());
                     ui.horizontal_wrapped(|ui| {
                         let r = ui.add_enabled(false, egui::Checkbox::new(&mut false, tr(k::masks::FOLLOW)));
                         crate::widgets::field_probe::note(&format!("masks.row.{i}.follow"), r.rect);
-                        if ui.rect_contains_pointer(r.rect) {
-                            *hover = Some(tr(k::masks::FOLLOW_TRACK_STILL).to_string());
-                        }
-                        ui.label(tr(k::masks::FOLLOW_TRACK_LINE));
+                        let line = ui.label(tr(k::masks::FOLLOW_TRACK_LINE));
+                        crate::widgets::field_probe::note(&format!("masks.row.{i}.track_line"), line.rect);
                     });
+                    let whole = whole.union(ui.min_rect().with_max_x(ui.max_rect().right()));
+                    if ui.rect_contains_pointer(whole) {
+                        *hover = Some(tr(k::masks::FOLLOW_TRACK_STILL).to_string());
+                    }
                 }
             }
             // following (wand-follow D5): one switch for every seed, the pass's progress, where a seed is lost; a
@@ -304,6 +310,7 @@ pub fn mask_list(
                         font.size.to_bits(),
                         font.family.clone(),
                         ui.ctx().pixels_per_point().to_bits(),
+                        crate::i18n::current().code(),
                     );
                     let mut held = STATE_LINE_WIDTH.lock().unwrap_or_else(|p| p.into_inner());
                     let wide = match held.as_ref().and_then(|(k, w)| (*k == key).then(|| *w)) {
@@ -338,27 +345,50 @@ pub fn mask_list(
                         // the count moves while the pass lays: drawn again a few times a second, only then
                         crate::wake::after(ui.ctx(), std::time::Duration::from_millis(250));
                     }
-                    if let Some(t) = st.and_then(|s| s.lost_at) {
+                    // W-1 (the review of `29b4d02d`, variant (б)): after 4.3 a span the source cuts short sets
+                    // `given_up` AND `lost_at` = the cut, so the "Lost at" line stands only while the wand has NO
+                    // given-up span — the "Stopped at" line below says the cut. THE MIXED CASE, named in words (the
+                    // orchestrator, 23:09): a seed lost by tracking on T1 and ANOTHER span stopped on T2 — today the
+                    // row shows "Stopped at T2" only, and the tracking loss T1 rides unnamed on the stopgap's line
+                    // (the moments' split — `stopped_at` beside `lost_at`, the review's variant (а) — is the later
+                    // feature, with a test written first, if the mid-span loss wants its own row word)
+                    if !st.is_some_and(|s| s.given_up)
+                        && let Some(t) = st.and_then(|s| s.lost_at)
+                    {
                         let text = crate::tf!(k::masks::FOLLOW_LOST, crate::util::format_timecode(t, cx.fps));
                         let r = ui.add(egui::Label::new(egui::RichText::new(text).color(crate::app::HINT_ERROR)).sense(egui::Sense::click()));
                         if crate::app::hint_into(hover, r, tr(k::masks::FOLLOW_LOST_HINT)).clicked() {
                             out.seek = Some(t);
                         }
                     }
-                    // a stopped span (the source cut it short): "Stopped at …" in the error style, the click goes to the
-                    // cut's frame (found-defects 1265, the change wand-follow's 4.1)
+                    // a stopped span (the source cut it short): "Stopped at …" in the error style, the click goes
+                    // to the cut's frame (found-defects 1265, the change wand-follow's 4.1)
                     if st.is_some_and(|s| s.given_up)
                         && let Some(t) = st.and_then(|s| s.lost_at)
                     {
-                        let text = crate::tf!(k::masks::FOLLOW_STOPPED, crate::util::format_timecode(t, cx.fps));
-                        let r = ui.add(egui::Label::new(egui::RichText::new(text).color(crate::app::HINT_ERROR)).sense(egui::Sense::click()));
-                        if crate::app::hint_into(hover, r, tr(k::masks::FOLLOW_STOPPED_HINT)).clicked() {
+                        let text = crate::tf!(
+                            k::masks::FOLLOW_STOPPED,
+                            crate::util::format_timecode(t, cx.fps)
+                        );
+                        let r = ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(text).color(crate::app::HINT_ERROR),
+                            )
+                            .sense(egui::Sense::click()),
+                        );
+                        if crate::app::hint_into(hover, r, tr(k::masks::FOLLOW_STOPPED_HINT))
+                            .clicked()
+                        {
                             out.seek = Some(t);
                         }
                     }
                     let rest = wide - (ui.cursor().min.x - before);
                     if rest > 0.0 {
-                        ui.allocate_exact_size(egui::vec2(rest, ui.spacing().interact_size.y), egui::Sense::empty());
+                        let (_, pad) = ui.allocate_exact_size(
+                            egui::vec2(rest, ui.spacing().interact_size.y),
+                            egui::Sense::empty(),
+                        );
+                        crate::widgets::field_probe::note(&format!("masks.row.{i}.state_pad"), pad.rect);
                     }
                 });
                 if on != was {
@@ -418,4 +448,14 @@ pub fn mask_list(
         }
     }
     out
+}
+
+#[cfg(test)]
+pub(crate) mod tests_helpers {
+    /// The row's reserved-place width and its key's language, for the tests of 4.1 (t4843): the scan
+    /// cuts a file at its first `#[cfg(test)]`, so this helper lives at the file's end.
+    pub(crate) fn state_line_width_for_tests() -> Option<(&'static str, f32)> {
+        let held = super::STATE_LINE_WIDTH.lock().unwrap_or_else(|p| p.into_inner());
+        held.as_ref().map(|(k, w)| (k.3, *w))
+    }
 }
