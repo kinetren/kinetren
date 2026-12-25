@@ -233,10 +233,15 @@ impl KtApp {
         let live = self.player.live.read();
         let play = self.play_offer();
         let scope = self.loud.scope;
-        let tracks: Vec<(kt_model::TrackId, String, f64)> = {
+        let tracks: Vec<(kt_model::TrackId, String, f64, f64, bool)> = {
             let doc = self.model.doc();
             (0..doc.tracks.len() as u32)
-                .filter_map(|l| doc.track_at(kt_model::LaneKind::Audio, l).map(|t| (t.id, t.label(l), t.gain_db)))
+                .filter_map(|l| {
+                    doc.track_at(kt_model::LaneKind::Audio, l).map(|t| {
+                        let e = doc.levels.iter().find(|x| matches!(x.target, kt_model::LevelTarget::Track(tid) if tid == t.id));
+                        (t.id, t.label(l), t.gain_db, e.map(|x| x.aim_lu).unwrap_or(0.0), e.is_some_and(|x| x.off))
+                    })
+                })
                 .collect()
         };
         let selected: Vec<ClipId> = {
@@ -454,12 +459,8 @@ impl KtApp {
                 ui.separator();
                 // 5. the tracks: the aim, the stage's computed part, the fader as his (D14)
                 ui.label(egui::RichText::new(tr(k::loudness::TRACKS)).strong());
-                for (tid, name, gain) in tracks.iter() {
+                for (row, (tid, name, gain, aim, off)) in tracks.iter().enumerate() {
                     let entry = self.model.doc().levels.iter().find(|l| matches!(l.target, kt_model::LevelTarget::Track(t) if t == *tid));
-                    let (aim, off) = (
-                        entry.map(|l| l.aim_lu).unwrap_or(0.0),
-                        entry.is_some_and(|l| l.off),
-                    );
                     let stale = entry
                         .and_then(|l| l.computed.as_ref())
                         .is_some_and(|cp| cp.sound != kt_engine::program::track_sound(self.model.doc(), *tid));
@@ -477,15 +478,17 @@ impl KtApp {
                     // the aim: Dialogue, Music, Effects, a number, or Off (D11) — his setting, not a correction
                     ui.horizontal(|ui| {
                         ui.label(tr(k::loudness::AIM));
-                        let preset = if off { 3 } else if (aim + 8.0).abs() < 1e-9 { 1 } else if (aim + 4.0).abs() < 1e-9 { 2 } else if aim.abs() < 1e-9 { 0 } else { 4 };
-                        let alt_salt = format!("loud.aim.{}", tid.0);
-                        egui::ComboBox::from_id_salt(if tid.0 == 1 { "loud.aim.combo" } else { alt_salt.as_str() })
+                        let preset = if *off { 3 } else if (aim + 8.0).abs() < 1e-9 { 1 } else if (aim + 4.0).abs() < 1e-9 { 2 } else if aim.abs() < 1e-9 { 0 } else { 4 };
+                        // the salt carries no dots: the coverage guard reads dotted literals as
+                        // the program's places, and a salt is an egui Id, not a place
+                        let salt = format!("loud_aim_{}", tid.0);
+                        egui::ComboBox::from_id_salt(if tid.0 == 1 { "loud.aim.combo" } else { salt.as_str() })
                             .selected_text(match preset {
                                 0 => tr(k::loudness::AIM_DIALOGUE).to_string(),
                                 1 => tr(k::loudness::AIM_MUSIC).to_string(),
                                 2 => tr(k::loudness::AIM_EFFECTS).to_string(),
                                 3 => tr(k::loudness::AIM_OFF).to_string(),
-                                _ => crate::tf!(k::loudness::AIM_NUMBER, format!("{aim:+.1}")),
+                                _ => crate::tf!(k::loudness::AIM_NUMBER, format!("{:.1}", *aim)),
                             })
                             .show_ui(ui, |ui| {
                                 for (i, key, want) in [
@@ -495,8 +498,9 @@ impl KtApp {
                                     (3, k::loudness::AIM_OFF, 0.0),
                                 ] {
                                     let r = ui.selectable_label(preset == i, tr(key));
-                                    // the first track's aim items are probed for the tests (t4508's path)
-                                    if tid.0 == 1 {
+                                    // the FIRST audio row's aim items are probed: the live scenario
+                                    // and t4508 set the first row's aim by them
+                                    if row == 0 {
                                         let probe = match i {
                                             1 => Some("loud.aim.music"),
                                             0 => Some("loud.aim.dialogue"),
@@ -513,7 +517,7 @@ impl KtApp {
                                     }
                                 }
                             });
-                        let r = ui.label(if off {
+                        let r = ui.label(if *off {
                             tr(k::loudness::AIM_OFF).to_string()
                         } else {
                             // the row's own label names the aim; the value is the number alone (D14)

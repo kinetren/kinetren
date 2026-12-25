@@ -2295,7 +2295,9 @@ impl KtApp {
             let (aim, off) = (entry.map(|l| l.aim_lu).unwrap_or(0.0), entry.is_some_and(|l| l.off));
             let preset = if off { 3 } else if (aim + 8.0).abs() < 1e-9 { 1 } else if (aim + 4.0).abs() < 1e-9 { 2 } else if aim.abs() < 1e-9 { 0 } else { 4 };
             ui.label(tr(k::loudness::AIM));
-            egui::ComboBox::from_id_salt(format!("track.menu.aim.{}", id.0))
+            // the salt carries no dots: a salt is an egui Id, not a place the coverage counts
+            let aim_salt = format!("track_menu_aim_{}", id.0);
+            let aim_row = egui::ComboBox::from_id_salt(aim_salt.as_str())
                 .selected_text(match preset {
                     0 => tr(k::loudness::AIM_DIALOGUE).to_string(),
                     1 => tr(k::loudness::AIM_MUSIC).to_string(),
@@ -2317,6 +2319,7 @@ impl KtApp {
                         }
                     }
                 });
+            crate::widgets::field_probe::note("track.menu.aim", aim_row.response.rect);
             let mut resp = ui.add_enabled(auto, egui::Button::new(tr(k::loudness::LEVEL_AGAIN)));
             if !auto {
                 resp = crate::app::hint_into(&mut self.hover_hint, resp, tr(k::loudness::LEVEL_AGAIN_OFF));
@@ -5660,6 +5663,21 @@ impl KtApp {
                         ),
                     ),
                 );
+                // the line's rectangle is published for the leveled audio events: the live
+                // scenario's correction drag aims at it (program-loudness-levels 5.4)
+                if c.kind == ClipKind::Audio && self.loud.chips.contains_key(&c.id) {
+                    let lr = egui::Rect::from_x_y_ranges(
+                        clip_rect.left()..=clip_rect.right(),
+                        ly - 4.0..=ly + 4.0,
+                    )
+                    .intersect(clip_rect);
+                    if lr.width() > 20.0 {
+                        crate::widgets::field_probe::note(
+                            format!("tl.level.line.{}", c.id.0).leak(),
+                            lr,
+                        );
+                    }
+                }
                 // the level line's TICK (program-loudness-levels D14): where the person's part is
                 // 0 — the computed level. Dragging the line edits only his part; the tick says
                 // where the program put it. Drawn from the chips laid out once per revision.
