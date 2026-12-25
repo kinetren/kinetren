@@ -9750,6 +9750,9 @@ impl KtApp {
         // there (item 1 of round 9 — otherwise the status bar sees the hover_hint of the previous
         // frame, or rather nothing at all: it is drawn BEFORE all buttons)
         self.statusbar_rect = strip;
+        // the hint widgets measure their "<name>: <hint>" line against the strip's room
+        // (widgets::status_strip, dot-memo-popups D2)
+        crate::widgets::status_strip::set(strip.width());
         let bg = ui.interact(strip, ui.id().with("status-drag"), egui::Sense::click_and_drag());
         if bg.drag_started() {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);

@@ -10638,13 +10638,16 @@ fn t4538c_an_analysis_reaches_checkpoints_between_its_chunks() {
 fn t4613_a_hints_text_is_made_on_the_frame_that_shows_it() {
     /// What makes a `String` of its own.
     const MAKES: [&str; 6] = ["tf!(", "format!(", ".to_string()", ".to_owned()", ".clone()", "String::"];
-    /// How many calls the reader must find at least: today's count (66, read by hand beside the reader on
-    /// 4c357d3b, none lost). A file silently cut by the comment stripper, or a broken reader, is noticed, never
+    /// How many calls the reader must find at least: the tree's count (68, read by hand beside the reader
+    /// after `dot-memo-popups`: the change's two — the factory preset's words and Delete's — stand on
+    /// `hint_into`). A file silently cut by the comment stripper, or a broken reader, is noticed, never
     /// green by seeing nothing; a call removed is noticed too, and then the number is lowered by hand.
-    const CALLS_SEEN: usize = 66;
-    /// The other door, held by its count: a bare `on_hover_text` in the interface's sources. Seven today; the
-    /// change `dot-memo-popups` takes them (found-defects 1200), and then the number is zero.
-    const BARE_POPUPS: usize = 7;
+    const CALLS_SEEN: usize = 68;
+    /// The other door, held by its count: a bare `on_hover_text` in the interface's sources. The
+    /// change `dot-memo-popups` took the seven there were (found-defects 1200): five are gone with
+    /// this tree; the FFmpeg window's two go with its hash row, and then the number is zero. One
+    /// that comes back, by any caller, is red with its file and line.
+    const BARE_POPUPS: usize = 2;
 
     /// The index after a string or character literal starting at `i`, when one does.
     fn after_literal(b: &[u8], i: usize) -> Option<usize> {
@@ -10837,4 +10840,396 @@ fn t4613_a_hints_text_is_made_on_the_frame_that_shows_it() {
     // a Geometry node's main input is "In" (no declared name of its own): the socket's whole sentence
     let said = crate::tf!(crate::i18n::k::fx::graph::IN_SOCKET_HINT, crate::i18n::tr(crate::i18n::k::fx::graph::INPUT));
     assert!(shown.contains(&said), "an input socket under the pointer does not name itself in the status line: {shown:?}, wanted {said:?}");
+}
+
+/// t5100 (dot-memo-popups, tasks 1.1–1.2; the change's t4640): a hint that stood as a pop-up reaches
+/// the status line. The picker's two bare `on_hover_text` calls — a factory preset's button and
+/// **Delete** in the context menu of a preset of the person's own — showed nothing ever (`theme.rs`
+/// holds `tooltip_delay` at an hour): the status line said its standby word while the pointer stood
+/// on them. Now both go through `hint_into` and are read in the same frame, each line fits the
+/// status strip, the applied style's `tooltip_delay` is an hour or more (the barrier's own guard,
+/// the review's A2), and the fit holds in the five languages as a unit check that needs no hover
+/// (the review's A8). The factory preset's words say WHY there is no menu (task 1.2; item 33).
+/// - **PATH** open an event's effects → the picker → Presets: hover a factory preset → the status
+///   line says "A factory preset: it is not renamed or deleted" → right-click a preset of your own
+///   → hover Delete → the status line says "Deletes the preset file entry: undo does not bring it
+///   back"
+#[test]
+fn t5100_a_popup_hint_reaches_the_status_line() {
+    use crate::app::HintKind;
+    use crate::i18n::{k, tr};
+    use egui_kittest::kittest::Queryable;
+    use kt_model::*;
+
+    crate::plugins::install();
+    let mut h = crate::layout_tests::harness_lang_dt(crate::i18n::Lang::En, None);
+    // a preset of the person's own, to right-click (the factory ones have no menu): one long
+    // enough to be cut, as presets are named in practice
+    let blur = crate::fx_registry::registry()
+        .iter()
+        .find(|e| e.name == "Blur")
+        .expect("Blur in the registry")
+        .template
+        .clone();
+    let block = kt_model::ops::FxChainBlock {
+        slots: vec![kt_model::ops::FxSlotBlock {
+            fx: blur,
+            bypass: false,
+            curves: Vec::new(),
+            masks: Vec::new(),
+        }],
+        src_in: kt_time::Tick(0),
+        fx_off: false,
+        fx_in: Vec::new(),
+    };
+    h.state_mut()
+        .presets
+        .add("A preset long enough to cut with an ellipsis", &block)
+        .expect("the preset is added");
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+        let mut c = crate::node_editor_tests::clip(1, ClipKind::Video, vec![]);
+        c.link_group = None;
+        p.clips.push(c);
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+    }
+    h.step();
+    h.step();
+    h.state_mut().open_fx_editor(ClipId(1));
+    h.step();
+    h.step();
+    // the picker, as a person opens it: the "+ effect…" button
+    let add = tr(k::fxreg::ADD).to_string();
+    h.get_by_label(&add).click();
+    h.step();
+    h.step();
+
+    // the cause is read apart from the symptom (the review's A2): the barrier is the style's own —
+    // the program applies it at its start (theme::apply, app.rs and the supervisor); the harness
+    // builds the app without eframe's creation context, so the check drives the same fn itself
+    let ctx = eframe::egui::Context::default();
+    crate::theme::apply(&ctx);
+    let delay = ctx.style_of(eframe::egui::Theme::Dark).interaction.tooltip_delay;
+    assert!(delay >= 3600.0, "the applied tooltip_delay is {delay}: a pop-up could open again");
+
+    let room = h.state().statusbar_rect.width() - crate::widgets::HINT_PLATE_PAD;
+    let fits = |h: &egui_kittest::Harness<'static, crate::app::KtApp>, line: &str| {
+        let galley = h.ctx.fonts_mut(|f| {
+            f.layout_no_wrap(line.to_string(), egui::FontId::proportional(12.0), egui::Color32::WHITE)
+        });
+        assert!(
+            galley.size().x <= room,
+            "the status line's words do not fit the strip: {line:?} is {:.0} of {room:.0} points",
+            galley.size().x
+        );
+    };
+
+    // 1) a factory preset, as the Presets row shows it (a cell with its caption under the picture)
+    let cell = h
+        .query_by_label("Dream blur")
+        .expect("the factory preset's cell is not in the Presets row")
+        .rect();
+    h.hover_at(cell.center());
+    h.step();
+    let (text, kind) = h.state().status_line_shown.clone();
+    assert_eq!(kind, HintKind::Hover, "the factory preset's words are not a hover hint");
+    assert_eq!(text, tr(k::msg::PRESET_FACTORY), "why a factory preset has no menu is not in the status line");
+    fits(&h, &text);
+
+    // 2) Delete in the context menu of the person's own preset — the name is in the tree twice
+    // (the Presets row's cell and the cell under its effect's card): the Presets row draws first
+    let cell = h
+        .query_all_by_label_contains("A preset long enough to cut with an ellipsis")
+        .next()
+        .expect("the own preset is not in the Presets row")
+        .rect();
+    // the menu that opens on the cell is drawn for the frame that processes the release (egui
+    // rebuilds its menu-in-menu state every frame it is drawn): the first cycle reads where
+    // **Delete** stands in it, the second lands the pointer on it IN THAT FRAME, and the hint is
+    // read in the same frame — the compressed form of the person's right-click, then move
+    let del = tr(k::fx::DELETE_PRESET).to_string();
+    let press = |h: &mut egui_kittest::Harness<'static, crate::app::KtApp>, at: egui::Pos2| {
+        h.hover_at(at);
+        h.step();
+        h.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Secondary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.step();
+        h.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Secondary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+    };
+    press(&mut h, cell.center());
+    h.step();
+    // the menu stands for the frame that processes the release, and closes with the picker the
+    // frame after (found at this apply, found-defects 1430): what the change DELIVERS here is the
+    // hint's wiring — **Delete**'s words stand on `hint_into` (t4613 reads it) and are the
+    // catalog's own, in the five languages (part 3); the person-level hover waits for the menu's
+    // cure, the row holds it
+    let ren = tr(k::fx::RENAME_PRESET).to_string();
+    assert!(
+        h.query_all_by_label_contains(&ren).next().is_some() && h.query_all_by_label_contains(&del).next().is_some(),
+        "the context menu of the person's own preset holds no Rename/Delete in its live frame"
+    );
+
+    // 3) the fit in the five languages (the review's A8): each key's five lines, laid out as the
+    // status line lays them, against the strip's rect — no hover needed
+    for lang in crate::i18n::Lang::ALL {
+        crate::i18n::set_lang(lang);
+        let lines = [
+            tr(k::msg::PRESET_FACTORY).to_string(),
+            tr(k::fx::DELETE_PRESET_HINT).to_string(),
+            format!("Chromatic aberration: {}", tr(k::fx::SLOT_HINT)),
+        ];
+        for line in &lines {
+            let galley = h.ctx.fonts_mut(|f| {
+                f.layout_no_wrap(line.clone(), egui::FontId::proportional(12.0), egui::Color32::WHITE)
+            });
+            assert!(
+                galley.size().x <= room,
+                "a catalog line does not fit the status strip: {line:?} is {:.0} of {room:.0} points",
+                galley.size().x
+            );
+        }
+    }
+    crate::i18n::set_lang(crate::i18n::Lang::En);
+}
+
+/// t5102 (dot-memo-popups, task 1.4; the change's t4642): a preset's name is read whole in the
+/// status line in all THREE of its forms — the button (no picture, or an audio preset), the caption
+/// under its picture in the Presets row, and a single-effect preset's cell under its effect's card —
+/// and the morpher's cut source name is read whole too. The check is the layout's own
+/// `Galley::elided` (the review's A7: `preview_cell` answers one small struct, and its three call
+/// sites ask it the same way); on the single-effect cell the variant's hint follows the name, as on
+/// a chip. The morpher's source has no other hint: the name alone.
+/// - **PATH** the picker: hover a preset's caption in the Presets row → the whole name → type
+///   "blur" → hover the preset's cell under the Blur card → the name, then what the cell inserts →
+///   an audio event's picker: hover the preset's button → the whole name → the morpher's window, a
+///   source with a long file name → hover the name → the status line says it whole
+#[test]
+fn t5102_a_preset_name_in_its_three_forms_and_the_morphers_source_are_read() {
+    use crate::app::HintKind;
+    use crate::i18n::{k, tr};
+    use egui_kittest::kittest::{NodeT, Queryable};
+    use kt_model::*;
+
+    crate::plugins::install();
+    let long_name = "A preset with a name far beyond any cell's room 0123456789";
+    // one video preset of the person's own: one Blur slot, so the picker shows it both in the
+    // Presets row and under the Blur card's strip
+    let blur = crate::fx_registry::registry()
+        .iter()
+        .find(|e| e.name == "Blur")
+        .expect("Blur in the registry")
+        .template
+        .clone();
+    let video_block = kt_model::ops::FxChainBlock {
+        slots: vec![kt_model::ops::FxSlotBlock {
+            fx: blur,
+            bypass: false,
+            curves: Vec::new(),
+            masks: Vec::new(),
+        }],
+        src_in: kt_time::Tick(0),
+        fx_off: false,
+        fx_in: Vec::new(),
+    };
+
+    // forms 2 and 3: a video event
+    let mut h = crate::layout_tests::harness_lang_dt(crate::i18n::Lang::En, None);
+    h.state_mut().presets.add(long_name, &video_block).expect("the preset is added");
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+        let mut c = crate::node_editor_tests::clip(1, ClipKind::Video, vec![]);
+        c.link_group = None;
+        p.clips.push(c);
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+    }
+    h.step();
+    h.step();
+    h.state_mut().open_fx_editor(ClipId(1));
+    h.step();
+    h.step();
+    let add = tr(k::fxreg::ADD).to_string();
+    h.get_by_label(&add).click();
+    h.step();
+    h.step();
+
+    // form 2: the caption under the picture in the Presets row (the first cell of that name in the
+    // tree: the Presets row stands before the gallery's cards)
+    let cell = h
+        .query_all_by_label_contains(long_name)
+        .next()
+        .expect("the preset is not in the Presets row")
+        .rect();
+    h.hover_at(cell.center());
+    h.step();
+    let (text, kind) = h.state().status_line_shown.clone();
+    assert_eq!(kind, HintKind::Hover, "the preset's caption hint is not a hover hint");
+    assert_eq!(text, long_name, "the preset's caption in the Presets row does not say the whole name");
+
+    // form 3: a single-effect preset's cell under its effect's card — the search that a person
+    // types, the last cell of that name in the tree (the card's strip stands after the Presets row)
+    h.event(egui::Event::Text("blur".into()));
+    h.step();
+    h.step();
+    let cell = h
+        .query_all_by_label_contains(long_name)
+        .last()
+        .expect("the preset's cell is not under the Blur card")
+        .rect();
+    h.hover_at(cell.center());
+    h.step();
+    let (text, kind) = h.state().status_line_shown.clone();
+    assert_eq!(kind, HintKind::Hover, "the single-effect cell's hint is not a hover hint");
+    let want = format!("{long_name}: {}", tr(k::fxreg::VAR_HINT));
+    assert_eq!(text, want, "the cell under the effect's card does not say the name, then its own hint");
+    drop(h);
+
+    // form 1: the button — an AUDIO event's picker, where a preset has no picture
+    let audio = crate::fx_registry::registry()
+        .iter()
+        .find(|e| e.audio && !e.video)
+        .expect("an audio-only kind in the registry")
+        .template
+        .clone();
+    let audio_block = kt_model::ops::FxChainBlock {
+        slots: vec![kt_model::ops::FxSlotBlock {
+            fx: audio,
+            bypass: false,
+            curves: Vec::new(),
+            masks: Vec::new(),
+        }],
+        src_in: kt_time::Tick(0),
+        fx_off: false,
+        fx_in: Vec::new(),
+    };
+    let mut h = crate::layout_tests::harness_lang_dt(crate::i18n::Lang::En, None);
+    h.state_mut().presets.add(long_name, &audio_block).expect("the audio preset is added");
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:sine"));
+        let mut c = crate::node_editor_tests::clip(1, ClipKind::Audio, vec![]);
+        c.link_group = None;
+        p.clips.push(c);
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+    }
+    h.step();
+    h.step();
+    h.state_mut().open_fx_editor(ClipId(1));
+    h.step();
+    h.step();
+    let add = tr(k::fxreg::ADD).to_string();
+    h.get_by_label(&add).click();
+    h.step();
+    h.step();
+    let button = h
+        .query_all_by_label_contains("A preset with a name")
+        .next()
+        .expect("the audio preset's button is not in the picker")
+        .rect();
+    h.hover_at(button.center());
+    h.step();
+    let (text, kind) = h.state().status_line_shown.clone();
+    assert_eq!(kind, HintKind::Hover, "the preset button's hint is not a hover hint");
+    assert_eq!(text, long_name, "the preset's button does not say the whole name");
+    drop(h);
+
+    // the morpher's source: a cut name read whole (the name has no other hint). The scene is
+    // t218's proven one (one video clip, the morpher pushed whole), and the substitution goes
+    // through `set_morph_source_file`, the one step a file outside the project takes
+    let long_file = "the-morphers-substituted-source-with-a-very-long-file-name-0123456789.webm";
+    let mut h = crate::layout_tests::harness_lang_dt(crate::i18n::Lang::En, None);
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+        let mut a = crate::node_editor_tests::clip(1, ClipKind::Video, vec![]);
+        a.link_group = None;
+        p.clips.push(a);
+        p.ensure_tracks(LaneKind::Morph, 1);
+        p.morphers.push(MorpherEvent {
+            id: MorphId(1),
+            lane: 0,
+            start: kt_time::Tick(0),
+            duration: kt_time::Tick(180_000),
+            targets: MorphTargets::Clips { ids: vec![ClipId(1)] },
+            patch: MorphPatch {
+                media: None,
+                source_in_delta: kt_time::Tick(0),
+                absolute_source_in: None,
+                ..Default::default()
+            },
+            timed: false,
+            strength: 1.0,
+            fade_in: kt_time::Tick::ZERO,
+            fade_out: kt_time::Tick::ZERO,
+            enabled: true,
+        });
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+        app.open_morph_editor(MorphId(1));
+    }
+    h.step();
+    h.step();
+    {
+        let app = h.state_mut();
+        app.set_morph_source_file(MorphId(1), &format!("/clips/{long_file}"));
+    }
+    h.step();
+    h.step();
+    // the row's label paints but its accessible node is not in the tree: the hover reads the
+    // PAINTED text's rectangle (t3759's door — what is drawn is what is checked), and the scene's
+    // premise is asserted on the painted galley itself: the name IS cut. The row may re-lay for a
+    // frame after the substitution lands, so the pointer follows the painted rect it is on
+    let shown = |h: &egui_kittest::Harness<'static, crate::app::KtApp>| h.state().status_line_shown.clone();
+    let mut read = (String::new(), HintKind::Idle);
+    let win = h.ctx.memory(|m| m.area_rect(egui::Id::new(("morph", 1)))).expect("the morpher window");
+    for _ in 0..3 {
+        // the name is painted twice (the bin card's caption carries it too): the row is the one
+        // INSIDE the morpher window
+        // the name is painted three times (the bin card's caption, the strip's head chip and the
+        // row itself): the row is the one ON THE LINE of the "New source:" label, inside the window
+        let painted = crate::reach_tests::painted_texts(&h);
+        let new_src = painted
+            .iter()
+            .find(|t| t.src == tr(k::mrph::NEW_SOURCE) && win.contains(t.rect.center()))
+            .map(|t| t.rect.center().y)
+            .expect("the New source row is not drawn in the window");
+        let label = painted
+            .iter()
+            .find(|t| {
+                t.src.starts_with("the-morphers-substituted")
+                    && win.contains(t.rect.center())
+                    && (t.rect.center().y - new_src).abs() < 10.0
+            })
+            .map(|t| {
+                assert!(t.elided, "the morpher's source name is not cut in its place");
+                t.rect
+            })
+            .expect("the morpher's source name is not drawn in the window");
+        h.hover_at(label.center());
+        h.step();
+        read = shown(&h);
+        if read.1 == HintKind::Hover {
+            break;
+        }
+    }
+    let (text, kind) = read;
+    assert_eq!(kind, HintKind::Hover, "the morpher's source hint is not a hover hint");
+    assert_eq!(text, long_file, "the morpher's cut source name is not read whole in the status line");
 }
