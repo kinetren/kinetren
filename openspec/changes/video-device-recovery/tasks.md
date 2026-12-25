@@ -22,10 +22,12 @@
 `GpuExecError::Refused`, the builder's seam, the flag's seam. Each test's first red is run on the final test text
 against the old product lines.
 
-- [ ] 1.1 t4659 (`src/libs/kt-gpu/src/engine.rs`): on a real slot of the readback ring a second map request while
-      the first stands — wgpu refuses it; the engine answers `Refused { what: "map", .. }` with wgpu's words, never
+- [x] 1.1 t4659 (`src/libs/kt-gpu/src/engine.rs`): on a real slot of the readback ring a second map request while
+      the first stands — wgpu refuses it; the engine answers the site's `Refused` with the state's words, never
       `DeviceLost`, and the device's flag is not set. Skips where no device stands; fails there under
-      `KT_REQUIRE_GPU=1`
+      `KT_REQUIRE_GPU=1` — commit `81773c8a` (2026-12-25): two halves (a real double map request; the slot's map
+      through the real collect door); as built the site's `what` is "read" ("the slot's map did not stand"), not
+      the task text's "map"
 - [x] 1.2 t4660 (`src/libs/kt-gpu/src/errors.rs`): the flag by the seam `note_lost` — `lost(&device)` gives the
       message and the time; `Destroyed` sets nothing; two devices are two flags; `losses()` numbers them —
       commit `bba10cfd` (2026-12-24 04:37); as built the read is `lost_by_key(key)` (the device's address as
@@ -76,9 +78,9 @@ against the old product lines.
       05:02, kt-gpu whole 163 passed 4 skipped)
 - [x] 2.2 `errors`: the flag per device set by the callback (`errors.rs:74-79`), `lost(&device)`, `losses()` with
       numbers, the test seam `note_lost`, the wake hook `on_wake` — commit `bba10cfd` (2026-12-24 04:37, t4660
-      green): the store, the seam, `lost_by_key`, the callback's write stand. **Still open from this line: the
-      wake hook `on_wake` (D6's door — without it a loss at rest is seen only at the next frame, the cure of
-      found-defects 1207 hangs on it), and `losses()` is a count, not a numbered queue**
+      green): the store, the seam, `lost_by_key`, the callback's write stand. **The wake hook `on_wake`
+      and the numbered queue with roles came with W1 (`81773c8a`): the queue is a capped record list
+      (`losses_past(seen)`), `losses()` stays a count for t4660**
 - [x] 2.3 Every composing entry point reads the flag first and answers `DeviceLost` with the message
       (`engine.rs`, `Inner::guarded`'s callers) — commit `bba10cfd` (t4661 green)
 - [ ] 2.4 The bases in one holder (`src/libs/kt-gpu/src/base.rs`, new): `share_display`'s context,
@@ -88,12 +90,15 @@ against the old product lines.
 
 ## 3. kt-engine: the poison carries the source; the hook
 
-- [ ] 3.1 The poison's reason is the error's words, not `{:?}` (`src/libs/kt-engine/src/player.rs:2203`);
-      `VideoBackendStatus::Poisoned { info, reason }` carries them as before
-- [ ] 3.2 `Player::note_device_lost(role, message)`: the poison written under the video lock from kt-gpu's
-      callback's queue, for a loss at rest; the slow and the ahead executor taken away for a loss on `headless`
-- [ ] 3.3 `kt_engine::testkit::LostGpu` — one executor that answers what it is told (`DeviceLost`, `Refused`,
-      `Validation`), for every test that needs one
+- [x] 3.1 The poison's reason is the error's words, not `{:?}` (`src/libs/kt-engine/src/player.rs:2222`);
+      `VideoBackendStatus::Poisoned { info, reason }` carries them as before — commit `81773c8a`; the five
+      notice pins (t185, t3819, t4615, t4651, t4648) moved to the Display's words
+- [x] 3.2 `Player::note_device_lost(role, message)`: the poison written under the video lock from kt-gpu's
+      callback's queue, for a loss at rest (display/preview poison — commit `81773c8a`); the slow and the ahead
+      executor taken away for a loss on `headless` (W3, task 4.7)
+- [x] 3.3 `kt_engine::testkit::LostGpu` — one executor that answers what it is told (`DeviceLost`, `Refused`,
+      `Validation`), for every test that needs one — commit `81773c8a`; with an `inner` and `after: N` it is the
+      live stand-in's wrapper (D12); the six kt-app copies die in W2
 - [ ] 3.4 The rule book of kt-engine (`src/libs/kt-engine/CLAUDE.md:13`)
 
 ## 4. kt-app: the restart, the buttons, the block
@@ -107,7 +112,9 @@ against the old product lines.
       bell once per loss (`app.rs:2152-2160`, `:9102-9107`, `:9672-9683`)
 - [ ] 4.4 `loss_block` and its three doors: the journal (`GPU-LOSS`, a line per attempt), the crash report
       ("--- the video device ---", `journal.rs:286-308`), the typed events of the trace (kt-time)
-- [ ] 4.5 The read of kt-gpu's losses once per UI frame (D6) and the wake hook (`errors::on_wake`)
+- [x] 4.5 The read of kt-gpu's losses once per UI frame (D6) and the wake hook (`errors::on_wake`) — commit
+      `81773c8a`: the read sits in `draw_all` (the harness draws the same body), the install next to
+      `errors::set_sink` in `run`; a loss of display/preview poisons the player (t5002), headless waits for 4.7
 - [ ] 4.6 The stand-in `KT_VIDEO_DEVICE=lost-after=N` and `lost-for=K`, one read in `take_video_gpu`
       (`app.rs:991-1031`); the rule book's line of the variable (`src/apps/kt-app/CLAUDE.md:266`)
 - [ ] 4.7 The slow and the ahead executor set again when the headless base was rebuilt (`app.rs:1012-1027`)
