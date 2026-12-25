@@ -3415,3 +3415,19 @@ has no compute shaders, the engines do not run on it) — at 05:06: "Да. Да�
   my tasks of the scheduler, my watchers; said when none was left, so it stays a rule for the next time.
 - **"Ты забываешь о сообщениях других" — a report sent to the orchestrator waits in its queue while its turn runs.**
   Since 02:44 the queue is read at every step of a turn and each report is answered in the same turn.
+
+## 2026-12-25 — the owner's request about the magic wand (з1 of the round)
+
+«По поводу magic wand - оно работает отвратительно, и кстати - очень неудобно с ней работать и не понятно как»
+(з1, verbatim). Three complaints in one line — the result, the gestures, the clarity — about the wand he asked to be
+"нормальный magic wand который работает в реальном времени" (H23, kkt-26.12.05 line 27) and that wand-follow built.
+
+- **A rework is proposed, not patches.** The change `wand-rework` (2026-12-25, base orch `7f179cd8`): the three
+  complaints are diagnosed to mechanisms in the code and the interface, and one change cures the class, as he
+  demands ("любые проблемы которые мы обсуждаем ОБЯЗАНЫ БЫТЬ РАССМОТРЕНЫ К ДРУГИМ ПОДСИСТЕМАМ", 2026-11-07).
+- **The rules that decide it are his, already written.** C33 of 2026-12-20: a state is shown where the person looks,
+  for as long as it stands; HOW a state is made visible is designed, built and shown by a live scenario's screenshot —
+  never asked as a word choice; nothing that names a cause may flash. The з5 prohibition (kkt-26.12.05): nothing is
+  thrown into a random corner; no new window, no new panel (rule 22, R.63) — everything lands in the places the
+  interface already has: the picture, the mask row, the status line's mode slot, the bell. The follow stays ON by
+  default (H23; rule 4, rule 27). A neural tracker stays out (A20: "позже сеть").

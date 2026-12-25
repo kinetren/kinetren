@@ -693,7 +693,7 @@ fn t4627_an_instance_follows_its_composed_picture() {
     for (k, own) in [(0i64, 0), (60, 30), (100, 50)] {
         let seeds = planned(&f.paths, &slowed, ClipId(1), k, false);
         assert_eq!(seeds.len(), 1, "frame {k}: the instance's wand");
-        let s = kt_fx::wand_follow::Sample { x: seeds[0].x, y: seeds[0].y, conf: 0.0, lost: false };
+        let s = kt_fx::wand_follow::Sample { x: seeds[0].x, y: seeds[0].y, conf: 0.0, lost: false, found: true };
         on_disc(&s, own, R, "the slowed instance");
     }
     drop(second);
@@ -752,7 +752,7 @@ fn t4628_a_time_stretched_event_follows_its_sources_frames() {
         on_disc(&s, own, R, "the path");
         let seeds = planned(&f.paths, &p, ClipId(1), k, false);
         assert_eq!(seeds.len(), 1, "frame {k}: the backward event's wand");
-        let s = kt_fx::wand_follow::Sample { x: seeds[0].x, y: seeds[0].y, conf: 0.0, lost: false };
+        let s = kt_fx::wand_follow::Sample { x: seeds[0].x, y: seeds[0].y, conf: 0.0, lost: false, found: true };
         on_disc(&s, own, R, "the plan at the timeline's frame");
     }
     drop(pl);
@@ -789,7 +789,7 @@ fn t4628_a_time_stretched_event_follows_its_sources_frames() {
     for (k, own) in [(0i64, 59), (30, 29), (59, 0)] {
         let seeds = planned(&f.paths, &blend, ClipId(1), k, false);
         assert_eq!(seeds.len(), 1, "frame {k}: the blending event's wand");
-        let s = kt_fx::wand_follow::Sample { x: seeds[0].x, y: seeds[0].y, conf: 0.0, lost: false };
+        let s = kt_fx::wand_follow::Sample { x: seeds[0].x, y: seeds[0].y, conf: 0.0, lost: false, found: true };
         on_disc(&s, own, R, "the plan at the timeline's frame, blend");
     }
     drop(pl);
@@ -846,7 +846,7 @@ fn t4636_an_events_wand_inside_a_composition_follows_as_on_the_root() {
         on_disc(&s, k, R, "the event inside");
         let seeds = planned(&f.paths, &p, ClipId(1), k, true);
         assert_eq!(seeds.len(), 1, "frame {k}: the event's wand through the instance");
-        let s = kt_fx::wand_follow::Sample { x: seeds[0].x, y: seeds[0].y, conf: 0.0, lost: false };
+        let s = kt_fx::wand_follow::Sample { x: seeds[0].x, y: seeds[0].y, conf: 0.0, lost: false, found: true };
         on_disc(&s, k, R, "the plan through the instance");
     }
     let st = f.mask_state((ClipId(2), None, 1)).expect("the pass looked at the event's wand inside the composition");
@@ -1209,7 +1209,7 @@ fn t4825_an_instances_key_off_the_frame_grid_names_one_span() {
     for k in [0i64, 30, 59] {
         let seeds = planned(&pl.wand_follow().paths, &p, ClipId(1), k, false);
         assert_eq!(seeds.len(), 1, "frame {k}: the instance's wand");
-        let s = kt_fx::wand_follow::Sample { x: seeds[0].x, y: seeds[0].y, conf: 0.0, lost: false };
+        let s = kt_fx::wand_follow::Sample { x: seeds[0].x, y: seeds[0].y, conf: 0.0, lost: false, found: true };
         on_disc(&s, k, R, "the instance");
     }
     // the pass laid the path under the key's own tick, 30.5 frames in — not under the frame it floored to: its samples stand half a
@@ -1270,7 +1270,7 @@ fn t4826_an_events_wand_inside_a_reel_with_its_own_fps_is_named_on_the_projects_
     for k in [0i64, 30, 59] {
         let seeds = planned(&f.paths, &p, ClipId(1), k, true);
         assert_eq!(seeds.len(), 1, "frame {k}: {WHAT}");
-        let s = kt_fx::wand_follow::Sample { x: seeds[0].x, y: seeds[0].y, conf: 0.0, lost: false };
+        let s = kt_fx::wand_follow::Sample { x: seeds[0].x, y: seeds[0].y, conf: 0.0, lost: false, found: true };
         on_disc(&s, (k * STEP / ON) * ON / STEP, R, WHAT);
     }
     // the path is named on the PROJECT's grid, as the sub-plan is built on it: the key's tick floors to the disc's frame 31, and at the
