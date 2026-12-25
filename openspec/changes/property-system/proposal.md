@@ -117,5 +117,5 @@ the address space so every consumer the tracker names is bindable the day it lan
 
 None. His P4 order says "now, before the tracker"; C33 decides how the state shows (designed, then shown by a live
 scenario's screenshot — never asked as a word choice); the places follow the з5 prohibition (no new window, no new
-panel). Where he may correct: which of the two words names the list ("Bindings") — the apply's screenshot will show
-it, and a rename is one catalog line.
+panel). The section's name is decided here — "Bindings" — and a rename after seeing it in his hands is one catalog
+line.

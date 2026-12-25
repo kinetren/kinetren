@@ -10,7 +10,7 @@
 
 ## 0. Notes
 
-- [x] 0.1 the complaint recorded in `docs/user-feedback.md` (з6, verbatim) before this document; the registry row stands at `docs/ktprompts/kkt-26.12.25-index.md`
+- [x] 0.1 the complaint recorded in `docs/user-feedback.md` (з6, verbatim) before this document; the registry row stands at `docs/ktprompts/kkt-26.12.25-index.md` — stands on orch; merges first (the branch's base predates the registry commits; orch is merged into this branch before the apply, and the apply branch rebases its work on the merged tree)
 - [x] 0.2 proposal, design (D0–D8, the class walk D6), deltas `automation`, `ui-reach`; `openspec validate property-system --strict`
 - [ ] 0.3 the apply re-reads `openspec/specs/automation/design.md` and `ui-reach/design.md` before the first edit (the reasons behind t693, t788, the track refusal)
 

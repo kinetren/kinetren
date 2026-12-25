@@ -48,19 +48,34 @@ drives what".
 
 ```rust
 pub struct LinkSource { pub path: LinkPath, pub label: String, pub ty: ParamType }
-pub fn link_sources(reel: &dyn Reel, me: Option<ClipId>) -> Vec<LinkSource>
+impl Project {
+    pub fn link_sources(&self, seq: Option<MediaId>, me: Option<ClipId>) -> Vec<LinkSource>
+}
 ```
 
-- ONE walk over the reel's events and passports, the only list the picker offers and the only list validation
-  explains addresses with. Per event: the Geometry node's numeric rows, each effect slot's numeric rows and its
-  masks' numeric rows, the event's masks' numeric rows, the generator's numeric `Smooth` rows, the event's own
-  numeric attributes (`opacity`, `gain_db` — `clip_attr_spec` is already the passport of these), and the published
-  handles of a nested composition (`12/pub0/radius`: the target's passport narrowed by the handle's limits — the
-  same `addr_spec` `Nested` branch publications already use).
+- **Signed against `&Project`**, as the address doors already are (`addr_spec`, `addr_value`) and as the
+  interface's `link_events(doc, me)` is today: a nested composition's published handle is reached only through the
+  project that holds the instance (`Project::sequence`). ONE walk over the reel's events and passports, the only
+  list the picker offers and the only list validation explains addresses with. Per event: the Geometry node's
+  numeric rows, each effect slot's numeric rows and its masks' numeric rows, the event's masks' numeric rows, the
+  generator's numeric `Smooth` rows, the event's own numeric attributes (`opacity`, `gain_db` — `clip_attr_spec` is
+  already the passport of these), and the published handles of a nested composition (`12/pub0/radius`: the target's
+  passport narrowed by the handle's limits — the same `addr_spec` `Nested` branch publications already use).
 - `LinkPath::parse`/`to_text` gain `pub<id>` (the rig half of F-AUT-008 — "one handle, many parameters": one
-  published handle of a nested composition drives many rows of the outer reel). `read_link` resolves it through the
-  instance's effective handle value — the override if there is one, the target's live value if not — computed IN
-  this reel (`Project::published_value`); the reel boundary is not crossed in either direction and law E stands.
+  published handle of a nested composition drives many rows of the outer reel).
+- **The resolver plumbing is named before the apply starts.** The value of `pub<id>` is the instance's EFFECTIVE
+  handle value, and both of its legs are in the tree: the override leg lives on the ClipEvent
+  (`inst.overrides`), the fallback leg is `Project::instance_value` (`project.rs`: the override first, else
+  `published_value(inst.media, id)` — the target's live value; the fallback is the COMMON case, an instance without
+  overrides). What `read_link`/`resolve_derived` miss is the way down from a `&dyn Reel` to the project, so the
+  `Reel` trait gains one door:
+  `fn instance_value(&self, inst: &ClipEvent, id: PubId) -> Option<ParamValue>` — default `None`, implemented by
+  `Project` by delegating to `Project::instance_value`; `read_at` (which holds `reel`) adds the
+  `ParamOwner::Nested` branch over it, and `resolve_derived`/`check_links` inherit through the same path. A `pub<id>`
+  therefore resolves WITH and WITHOUT an override — an apply that lands it resolving only when an override exists
+  is the failure this naming exists to avoid. A numeric handle yields `ParamValue::Num`; a non-numeric one is
+  `None` and validation refuses it loudly with the address, as for any unresolvable source. The reel boundary is
+  not crossed in either direction (the value is computed IN the reel that holds the instance) and law E stands.
   Transitions' and cameras' rows stay out of the address space (no text form, as today): their curves are carriers
   without links, which the widget already says by passing `links: None`.
 - Sorted: its own event first ("this event"), then by place — the order the picker shows today.
@@ -188,3 +203,8 @@ pub fn link_sources(reel: &dyn Reel, me: Option<ClipId>) -> Vec<LinkSource>
 - **Extending addresses to transitions and cameras now.** Their carriers' domains are their own and their windows
   pass `links: None` today; a text form for them is a format question with no person waiting on it. Stated in D1;
   the enumeration contract will carry them the day an owner asks.
+- **Track envelopes in this change.** A track has no material: its key would be a TIMELINE tick, a second
+  automation domain beside the material tick (note F-AUT-003), and the refusal is loud today by the spec's own
+  requirement ("Track properties — in the passport, static; curves on a track are rejected loudly"). The domain is
+  reserved, not dropped: the track's envelope arrives as its own change on its own domain, and this change's row
+  door answers it with the same refusal words, not with silence.
