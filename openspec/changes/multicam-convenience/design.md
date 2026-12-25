@@ -1,8 +1,10 @@
 # Design: multicam-convenience
 
-> DESIGN ONLY, revision 1 (2026-12-26), base orch `7f179cd8`. Supersedes `multicam` (revision 2,
-> 2026-11-25, unapplied); its owner decisions (A18 of `kkt-26.11.20`) stand. Documents only: nothing
-> built. The code read at this tip is named where each decision leans on it.
+> DESIGN ONLY, revision 2 (2026-12-26), base orch `5922b8dcc` (rebased from `7f179cd8` at the review —
+> the line citations are exact at this base, the reading tip). Supersedes `multicam` (revision 2,
+> 2026-11-25, unapplied); its owner decisions (A18 of `kkt-26.11.20`) stand; the request is M1
+> (`kkt-26.11.01.txt:55`). Documents only: nothing
+> built. The code read at this base is named where each decision leans on it.
 
 ## D0. The flow, and what moved since revision 2 of `multicam`
 
@@ -20,16 +22,23 @@ What the old documents planned that the tree has since settled — named as grou
    the cells' budget (D4) leans on that shape.
 4. **The preview's corner row took its shape**: the zoom menu's button (`src/apps/kt-app/src/app.rs:860`)
    and the geometry toggle (`src/apps/kt-app/src/geomctl.rs:161`) stand there. "Angles" joins the same
-   row, the same pattern — no head is invented, no strip is added.
-5. **The digits are free** in every style of `src/apps/kt-app/src/controls.rs`; only the timecode field
-   eats them while it has the focus. The gates are in D3.
+   row, the same pattern — no head is invented, no strip is added. The pattern's rule is the geometry
+   toggle's: the corner buttons are drawn ONLY while paused — during playback there are no controls over
+   the frame (`geomctl.rs:158-165`) — and D4 names the viewer's exception (the split layout's own
+   corner, not over the picture).
+5. **The digits**: the bare 1–9 are bound nowhere (`src/apps/kt-app/src/controls.rs`); the only digit
+   bindings are Shift+Num8 = `Cmd::Marker` in the After Effects style (`controls.rs:772` — the numpad's
+   star) and Num0 with a modifier (`ScaleReset`/`PreviewFit`) in every style; the timecode field eats the
+   digits while it has the focus. The multicam reads bare digits and takes Shift+digit by the gate's
+   precedence — the decision in D3.
 6. **No source timecode is read anywhere** (verified: no `AVDictionary` read in kt-ffmpeg beyond the
    muxer's) — `Source::timecode` is this change's work, as the old D0.3 said.
 7. **`collapse_into_sequence` keeps the `ClipId`s** (`src/libs/kt-model/src/ops.rs:1330`); "Create
    multicam" is it plus the angle rows and the alignment.
-8. **The scheduler's classes** are the five of `kt_time::sched` (`src/libs/kt-time/src/sched.rs:46-52`):
-   the cells' lane is `Near` — it does NOT pause while a player plays (`pauses_during_play` covers
-   `Visible`/`Background` only), and it yields to the program by its own budget; the sync job is the
+8. **The scheduler's classes** are the six of `kt_time::sched` (`src/libs/kt-time/src/sched.rs:46-52`):
+   the cells' lane is `Near` — it is not `Class::pausable` (`sched.rs:73`, which covers
+   `Visible`/`Background` only), so it does not pause while a player plays, and it yields to the program
+   by its own budget; the sync job is the
    person's to watch — a job with a progress like the analysis bar's (`app.rs:10250`).
 
 **The ground reused, named honestly** (his «по коду всё есть» — it is ground, never wrapped):
@@ -37,8 +46,9 @@ What the old documents planned that the tree has since settled — named as grou
 - **The morpher's swap**: `MorphPatch::apply_to` (`project.rs:2003`), `replaces_source` (`:1810`), the one
   rule of a piece's entry point (`clip_slice`, the integral of the speed — an ordinary split goes through
   it too), and the single output point `effective_clips` (`project.rs:7814`). The multicam's resolution
-  joins that point; the engine knows no multicam, exactly as it knows no morpher (the morpher capability's
-  first requirement holds for it). The switch is NOT a morpher patch and never opens the morpher window —
+  joins that point — kt-model's, and the engine is handed ordinary reel renders: the multicam lives in
+  kt-model (the struct, the reserved handles, the resolution) and kt-app (the angles' enumeration for the
+  viewer), never as an engine path (D4). The switch is NOT a morpher patch and never opens the morpher window —
   he forbade that UI; the value it sets is `Override`/`ParamOwner` (`published.rs:99`, `:177`), the same
   ground every composition parameter of an instance uses.
 - **The streams**: `NestStream` (`fxstore.rs:139`) and its hand-on at a split (`hand_on`,
@@ -131,25 +141,38 @@ between the angles; the instance form — "Composition parameters", the head of 
   told per switch as of any edit.
 - **Shift switches without a cut**: the override of the piece under the playhead. With `Follow` on, the
   sound follows (his option); with the default fixed sound, the sound never moves.
-- **The digits' gates**: 1–9 and Shift+digit act only while the playhead stands on a multicam instance
-  and no text field has the focus; elsewhere an unbound digit does nothing. They are read through
-  `Controls::pressed` — the physical digit, the numpad included (kkt-26.12.05 line 26's rule).
+- **The digits' gates, and the one collision.** The cut-and-switch reads BARE digits 1–9 (bound nowhere
+  in any style); the switch-only reads Shift+digit. The one collision is the After Effects style's
+  Shift+Num8 = `Cmd::Marker` (`controls.rs:772`, the numpad's star): while the gate stands — the playhead
+  on a multicam instance and no text field focused — the switch takes the press; outside the gate every
+  style binding stands untouched. The marker keeps its second ways (the menu item and the M gesture,
+  rule 41); Num0, bound with a modifier in every style, is not used. Cameras past nine are click-only.
+  The digits are read through `Controls::pressed` — the physical digit, the numpad included
+  (kkt-26.12.05 line 26's rule).
 - **A click or digit on the angle the piece already shows does nothing** — no cut, no step (a split to
   the same angle is a wasted edit, and "nothing superfluous appeared", rule 9).
 
 ## D4. The viewer
 
 - **The button.** "Angles" joins the preview's corner row, the geometry toggle's pattern
-  (`geomctl.rs:161`) beside the zoom menu's button (`app.rs:860`). It is visible while the playhead stands
-  on a multicam instance, and stays visible while the grid is open — what can be opened never loses its
-  off switch. Its hint (the one hint place, `KtApp::hint`) says what it opens.
+  (`geomctl.rs:161`) beside the zoom menu's button (`app.rs:860`). While CLOSED it follows that pattern's
+  rule — drawn only while paused, never over a playing picture (`geomctl.rs:158-165`) — and only while
+  the playhead stands on a multicam instance. The exception, and the viewer's own place: while the grid
+  is OPEN the button stands in the SPLIT LAYOUT's corner — beside the grid, not over the picture — and
+  stays through playback: the switching is a while-playing feature (checklist 2), its door must not
+  vanish mid-shot. What can be opened never loses its off switch; the hint (the one hint place,
+  `KtApp::hint`) says what it opens. Opening on a pause and then playing is the flow; the bare digits
+  switch while playing with the grid closed.
 - **The grid.** Pressed, the preview area splits: the program picture and the angles' grid beside it,
   2×2 … 4×4 by the count; the split drags and is remembered (`user_store`, rule 23). The program picture
   keeps every property it has (Fit within its reduced rect). The grid is not a canvas — no zoom, no pan,
   nothing that fights the preview's gestures (rule 31's one-canvas rule stays whole).
-- **The cells.** `AngleCells` (kt-engine): one `VideoRenderer` per angle of the reel-as-root with that
-  angle, built once per revision through the build memo, composed at ⅛ of the raster on the display's
-  sibling executor (a card) or `side_engine`, read back to a texture each, registered through the
+- **The cells (kt-app's orchestrator; no engine path).** The app enumerates the composition's angles and
+  hands each a resolved reel — that angle's override-set — to an ordinary reel render composed at ⅛ of
+  the raster on the display's sibling executor (`sibling_exec`, `src/libs/kt-gpu/src/engine.rs:2255`) or
+  `side_engine`, the precedent of the reel strips and the effect cells
+  (`src/apps/kt-app/src/reel_preview.rs:780`, `fx_thumbs.rs:681`); one renderer per angle, built once per
+  revision through the build memo; read back to a texture each, registered through the
   display's path (`preview_display.rs`, `touch_texture` on change). The number and the name stand under
   the cell ALWAYS while the grid is open (rule 33: it says what it is before it is pressed); the active
   angle carries the selection stroke at full strength (rule 38).
@@ -223,7 +246,9 @@ apply:
 - `mc.audio_follows` — "Audio follows the angle"
 - `mc.expand` — "Expand multicam"
 
-`docs/guide/shortcuts.md` gains the digits' row in the same commit (the site rule).
+`docs/guide/shortcuts.md` gains the digits' row in the same commit (the site rule): bare 1–9
+cut-and-switch over an instance, Shift+digit switch-only (the gate's precedence over the After Effects
+style's Shift+8 Marker, named in the row), cameras 10–16 click-only.
 
 ## The class walk — a choice among alternatives that must cost nothing when not shown (R.8 item 17)
 
@@ -254,7 +279,7 @@ apply:
   button stays while the grid is open.
 - **Sound follows the angle by default** — his Q2 answer is (a): one sound through every cut; the option
   is per instance.
-- **A new panel or window for the switching** — rule 22 and з5: the switching lives on the picture (the
+- **A new panel or window for the switching** — rule 22 and M1: the switching lives on the picture (the
   corner row) and on the keyboard; the only window is the creation's.
 - **A rename surface for the angles** beyond the angle track's name — the name is the track's; rule 9.
 - **Angles as morpher patches with source swaps** — a patch cuts its target at the window's edges and

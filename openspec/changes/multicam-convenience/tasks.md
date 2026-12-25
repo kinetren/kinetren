@@ -1,6 +1,7 @@
 # Tasks: multicam-convenience
 
-> DESIGN ONLY (2026-12-26, base orch `7f179cd8`). Supersedes `multicam` (revision 2, 2026-11-25,
+> DESIGN ONLY (2026-12-26, base orch `5922b8dcc` — rebased from `7f179cd8` at the review, the line
+> citations exact at this base). Supersedes `multicam` (revision 2, 2026-11-25,
 > unapplied) — the owner's answers A18 stand; the old tasks 1.x–4.x move here. Documents only: nothing
 > built. Planned tests t5110–t5120 and the live `multicam` t5126; renumbered at the apply on a collision,
 > as the registry says. Red first: each slice's test is written red before the slice's code.
@@ -9,7 +10,9 @@
 
 - [x] 0.1 Proposal, design (D0–D9), the four deltas (`compositions`, `media-index`, `project-format`,
       `ui-reach`); `openspec validate multicam-convenience --strict`
-- [x] 0.2 Supersedes `multicam`; the registry rows to move at the close: з5/M1 (`kkt-26.12.05`), N1
+- [x] 0.2 Supersedes `multicam` (the request is M1, `kkt-26.11.01.txt:55`, registry row M1 of
+      `kkt-26.11.01-index.md`): at the APPLY, that change's folder is archived/moved; the registry rows
+      move at the close — M1 (`kkt-26.11.01`), N1
       (`v26.10`), A18 (`kkt-26.11.20`), F-TL-005's verdict
 - [ ] 0.3 At the apply: the `WINDOWS` registry row for the create window; the planned test numbers
       renumbered on a collision
@@ -17,7 +20,8 @@
 ## 1. The model (kt-model) — red first
 
 - [ ] 1.1 `Multicam`, the reserved `ANGLE`/`SOUND` handles, `ParamOwner::Angle` in `apply_overrides`
-      (before morphers, `Follow` reading the linked picture piece), validation; t5110
+      (before morphers, `Follow` reading the linked picture piece), validation; the resolution in the
+      single output point (`resolve_reel`/`effective_clips`); t5110
 - [ ] 1.2 `ops::create_multicam`: the grouping by media, the recorder, the three methods, the granule
       rounding (the frame for the picture, the sound kept), one undo step; t5111
 - [ ] 1.3 `ops::cut_switch` + `Command::SetAngle`: the pair split with a new group, the boundary and the
@@ -33,9 +37,6 @@
 - [ ] 2.2 No decode, prefetch or coverage request for hidden angles; t5118
 - [ ] 2.3 The nest stream handed on at a cut: the sound byte-equal to no cut with an equaliser, a
       compressor and a reverb inside an angle, played through and after a seek; t5119
-- [ ] 2.4 `AngleCells`: the `Near` lane, the budget (the program's moment first, the near prefetch
-      before a cell), the withdrawals, `Tenant::AngleCells`; t5120 (the cells starve before the program
-      picture; on a pause each cell composes once)
 
 ## 3. The interface (kt-app)
 
@@ -46,10 +47,19 @@
       remembered in `user_store`), the grid's cells (number and name always, the active stroke, the
       dimmed hold, the poster's placeholder, never ahead of the program frame); t5122
 - [ ] 3.3 The digits through `Controls::pressed` with their gates (the playhead on the instance, no text
-      focused), Shift without a cut, the no-op on the shown angle; the cell click / Shift+click; the
+      focused) and the Shift+8 collision decided (inside the gate the switch wins over the After Effects
+      style's Marker, outside it the style binding stands), Shift without a cut, the no-op on the shown
+      angle; the cell click / Shift+click; the
       instance menu ("Audio follows the angle", "Expand multicam"); the hints; i18n ×5 (en, ru, es, ar,
-      zh-Hans); `docs/guide/shortcuts.md` in the same commit; t5123
-- [ ] 3.4 The live scenario `multicam` (t5126) with a screenshot per step — the create window's rows, the
+      zh-Hans); `docs/guide/shortcuts.md` in the same commit (bare 1–9 and the gate, cameras 10–16
+      click-only); t5123
+- [ ] 3.4 The angles' orchestrator (kt-app; the engine sees ordinary reel renders): the enumeration of
+      the composition's angles, an override-set each, composed at ⅛ raster on `sibling_exec`/`side_engine`
+      (the `reel_preview`/`fx_thumbs` precedent), the `Near` lane, the budget (the program's moment
+      first, the near prefetch before a cell), the withdrawals, `Tenant::AngleCells`; t5120
+      (`src/apps/kt-app/src/layout_tests.rs`) — the cells starve before the program picture; on a pause
+      each cell composes once
+- [ ] 3.5 The live scenario `multicam` (t5126) with a screenshot per step — the create window's rows, the
       grid, a live switch landing a cut, the not-found row (C33: the states shown where he looks, the
       words never asked); the live `idle` halves (D8: the grid open on nine paused angles, the mouse over
       the grid; the rest with the button hidden)

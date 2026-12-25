@@ -8,7 +8,7 @@ and the instance's default sound. An alignment by sound that cannot find an angl
 refused in a row naming the angle, with the three answers (leave at its place, place by hand later,
 cancel); it SHALL never apply a zero shift as a match. The angle's name is the camera clip's name at
 creation and the angle track's name afterwards.
-Why: the owner's з5 «не нужно было страдать при сведении камер»; the sync ground exists
+Why: the owner's M1 «не нужно было страдать при сведении камер»; the sync ground exists
 (`kt_media::sync::offset_from_pyramids`) and takes one body for the pair item and the create window
 (rule 17); the composition of angles is his answer (A18 Q28).
 
@@ -28,7 +28,8 @@ work while playing, one pass from Play to Stop SHALL be one undo step, and a swi
 piece already shows SHALL do nothing. With a fixed sound, a cut SHALL leave the sound byte-identical to
 the uncut instance, whatever effects ring inside the angles.
 Why: invariant 4 (no work for what is not shown); his Q2/Q3 answers (one sound, the per-instance option);
-the morpher capability's first requirement — the engine knows no multicam.
+the resolution stays in kt-model's one output point and the engine is handed ordinary reel renders (the
+viewer's cells are composed app-side — the `media-index` delta).
 
 #### Scenario: Only the active angle is decoded
 - **WHEN** a 9-angle multicam instance plays with angle 3 active and the angle viewer closed
