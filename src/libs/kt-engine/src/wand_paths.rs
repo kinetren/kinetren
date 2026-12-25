@@ -22,7 +22,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
 /// The follow's code version: a change of the matcher or the step moves it, and every stored path is laid again.
-pub const FOLLOW_REV: u64 = 2;
+pub const FOLLOW_REV: u64 = 3;
 
 /// The memory the store keeps (bytes); past it the oldest path goes.
 pub const STORE_BYTES: u64 = 64 << 20;
@@ -350,7 +350,7 @@ mod tests {
         assert!(new.iter().all(|s| s.at == 50 * STEP));
         // the store: frame 30's forward path, laid to frame 59, holds the shortened span too
         let paths = WandPaths::default();
-        let long: Path = (0..30).map(|i| Sample { x: i as f64, y: 0.0, conf: 80.0, lost: false }).collect();
+        let long: Path = (0..30).map(|i| Sample { x: i as f64, y: 0.0, conf: 80.0, lost: false, found: true }).collect();
         paths.put(key(&before[1]), long);
         let f30 = after.iter().find(|s| s.at == 30 * STEP && s.dir == 1).unwrap();
         assert!(paths.holds(key(f30), f30.len(STEP)), "the cut span is not read from the longer path");
@@ -371,12 +371,12 @@ mod tests {
         let key = |s: &HalfSpan| path_key(7, (640, 360), s, facts(), STEP);
         let paths = WandPaths::default();
         assert_eq!(seed_at(&spans, 10 * STEP, STEP, &paths, key), Some(None));
-        let back: Path = (0..=30).map(|i| Sample { x: i as f64, y: 0.0, conf: 80.0, lost: false }).collect();
+        let back: Path = (0..=30).map(|i| Sample { x: i as f64, y: 0.0, conf: 80.0, lost: false, found: true }).collect();
         paths.put(key(&spans[0]), back);
         assert_eq!(seed_at(&spans, 10 * STEP, STEP, &paths, key).flatten().map(|s| s.x), Some(20.0));
         assert_eq!(seed_at(&spans, 45 * STEP, STEP, &paths, key), Some(None), "the forward span is not known");
         // a path shorter than its span is not known past its end
-        paths.put(key(&spans[1]), (0..5).map(|i| Sample { x: i as f64, y: 1.0, conf: 80.0, lost: false }).collect());
+        paths.put(key(&spans[1]), (0..5).map(|i| Sample { x: i as f64, y: 1.0, conf: 80.0, lost: false, found: true }).collect());
         assert!(seed_at(&spans, 33 * STEP, STEP, &paths, key).flatten().is_some());
         assert_eq!(seed_at(&spans, 45 * STEP, STEP, &paths, key), Some(None), "past a short path's end");
     }
