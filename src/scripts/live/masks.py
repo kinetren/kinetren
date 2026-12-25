@@ -130,6 +130,9 @@ def main(out):
         if first:
             app.click(*centre(first))
         app.expect(app.has_probe("mask.contour.0"), "the path closed into a mask")
+        # the first point rings while the pointer is over it — the closing click's place
+        poll_step(0.3)
+        app.expect(app.has_probe("mask.pen.ring", tries=8), "the first point rings for the closing click")
         masked = wait_change(app, box, base, "outside the path the picture is gone")
         app.step("bezier", "a closed Bézier path cuts the picture")
 
@@ -186,6 +189,12 @@ def main(out):
         masked = wait_change(app, box, masked, "Invert swapped the inside and the outside")
         app.step("invert", "the mask inverted")
 
+        # 5a) the selected mask's name stands at its outline
+        app.click(app.x_at(2 * SEC), y)
+        poll_step(0.4)
+        app.expect(app.has_probe("mask.tag", tries=8), "the selected mask's name stands at its outline")
+        app.step("name-tag", "the outline carries the mask's name")
+
         # 5b) the name renames by a double-click; Enter applies; the file holds the name
         app.scroll_probe_into_view("masks.row.0.name", "grp.masks", "the path's name", below="fx.done")
         app.double_click_probe("masks.row.0.name", "the mask's name")
@@ -232,6 +241,31 @@ def main(out):
         rots = [m.get("rot", 0.0) for s in slots for m in s]
         app.expect(any(abs(r) > 5.0 for r in rots), f"the rotation handle turned the ellipse: {rots}")
         app.step("slot-mask", "the duotone only inside the ellipse")
+
+        # 7) the verbs' places: the row's × deletes; the row's Rectangle arms; off the playhead
+        # the corner keeps the standing words
+        app.expect(open_effects(app, app.x_at(5 * SEC), y), "the effects window opened again")
+        app.click_probe("fx.slot.0", "the Geometry node")
+        app.scroll_probe_into_view("masks.row.0.delete", "grp.masks", "the path's row", below="fx.done")
+        app.click_probe("masks.row.0.delete", "the path's ×")
+        app.click_probe("fx.done", "Done")
+        app.save_now()
+        m = masks_in(app.saved_text())
+        app.expect(not (m.get("picture") or []), f"the row's x deleted the mask: {m.get('picture')}")
+        app.step("row-delete", "the row's x deleted the mask")
+
+        app.expect(open_effects(app, app.x_at(5 * SEC), y), "the effects window opened for the tools")
+        app.click_probe("grp.masks", "open the Masks group")
+        app.expect(app.has_probe("masks.tool.rect", tries=8), "the tools are in the group")
+        app.scroll_probe_into_view("masks.tool.rect", "grp.masks", "the row's tools", below="fx.done")
+        app.click_probe("masks.tool.rect", "the row's Rectangle")
+        app.click_probe("fx.done", "Done")
+        poll_step(0.4)
+        # the playhead away from the event: the armed tool's corner keeps the words
+        app.click(app.x_at(12 * SEC), y)
+        poll_step(0.5)
+        app.expect(app.has_probe("preview.mask_off_target", tries=8), "armed off the playhead, the corner keeps the words")
+        app.step("off-target", "the tool armed, the playhead away — the corner says so")
         return app.done()
 
 

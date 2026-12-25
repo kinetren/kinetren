@@ -177,7 +177,6 @@ pub fn mask_list(
                         .unwrap_or(false);
                     let mut te = egui::TextEdit::singleline(&mut buf)
                         .id(field_id)
-                        .desired_width(110.0)
                         .hint_text(m.name.clone());
                     te = crate::widgets::one_purpose(te);
                     let fr = ui.add(te);
@@ -228,7 +227,12 @@ pub fn mask_list(
                             d.remove::<String>(egui::Id::new((salt, "maskrename", m.id, "field")));
                         });
                     }
-                    if crate::app::hint_into(hover, r.clone(), tr(k::masks::EDIT_HINT)).clicked() {
+                    // the click edits on the picture; the double-click renames — the hover says
+                    // both facts in one line of the status hint (rule 10's one place)
+                    let hr = crate::app::hint_when(hover, r.clone(), || {
+                        format!("{}\n{}", tr(k::masks::EDIT_HINT), tr(k::masks::RENAME_HINT))
+                    });
+                    if hr.clicked() {
                         out.edit = Some(m.id);
                     }
                     r

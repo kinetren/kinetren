@@ -59,7 +59,10 @@ fn at(h: &Harness<'_, KtApp>, owner: MaskOwner, p: (f64, f64)) -> egui::Pos2 {
 fn preview_menu(h: &mut Harness<'_, KtApp>, item: &str) {
     let pos = h.state().preview_img_rect.center();
     let menu = crate::i18n::tr(crate::i18n::k::masks::MENU);
-    for _ in 0..3 {
+    let mut tries = 0;
+    loop {
+        tries += 1;
+        assert!(tries <= 3, "the preview menu never opened for {item}");
         h.hover_at(pos);
         h.step();
         for pressed in [true, false] {
