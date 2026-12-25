@@ -12,4 +12,4 @@ stands where the person looks (C33), and its cost is bounded by its budget, not 
 #### Scenario: Cells starve before the program picture
 - **WHEN** a 16-angle multicam plays with the viewer open on a throttled decoder
 - **THEN** the program frame's V-fps equals the run without the viewer within 5 %; cells drop frames instead and keep their former frame dimmed; on a pause each cell composes once and no further work is counted
-- **TEST** t5120 (`src/libs/kt-engine/tests/multicam.rs`)
+- **TEST** t5120 (`src/apps/kt-app/src/layout_tests.rs`)
