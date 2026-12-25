@@ -301,6 +301,9 @@ pub fn from_text(text: &str) -> Result<ProjectFile, ProjectFileError> {
     if version > u64::from(PROJECT_FILE_READS) {
         return Err(ProjectFileError::TooNew { version: version as u32 });
     }
+    if let Some(what) = old_loudness_in(&peek) {
+        return Err(ProjectFileError::OldForm { what });
+    }
     // versions BELOW the current one are read by migration on read, one-way; formats 2-7 only
     // ADD what an older one lacks (masks, the echo, device sound, marker notes, a track's sound
     // track, a title's source), so there is nothing to migrate — the place for future repairs is here
@@ -313,6 +316,21 @@ pub fn from_text(text: &str) -> Result<ProjectFile, ProjectFileError> {
     project.normalize();
     project.validate()?;
     Ok(ProjectFile { project, otio: env.otio })
+}
+
+/// A loudness form the computed levels replaced (program-loudness-levels D16): the match marks
+/// (`matched`) and the program stage's total `gain_db` — the person's level would read as the
+/// match's and the stage's total as a trim. The plain reader refuses rather than keep it silently
+/// unread; the import door splits it into the computed part and the person's part.
+fn old_loudness_in(env: &Value) -> Option<String> {
+    let project = env.get("project")?;
+    if project.get("matched").is_some_and(Value::is_array) {
+        return Some("loudness-match marks".into());
+    }
+    if project.get("program").and_then(|p| p.get("gain_db")).is_some() {
+        return Some("the program stage's total gain".into());
+    }
+    None
 }
 
 /// A row a breaking change removed, still in a slot (it reads as an unknown row, kept in `extra`): the

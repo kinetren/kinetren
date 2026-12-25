@@ -215,6 +215,7 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
             foreign: &p.foreign,
             transitions: &p.transitions,
             tracks: &p.tracks,
+            levels: &p.levels,
             timeline_end,
             retained,
         },
@@ -457,8 +458,12 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
                 });
             // v14 (shape-masks): masks on an event, a slot or a track
             let has_v14 = p.has_masks();
+            // v23 (program-loudness-levels): the computed levels and the person's parts beside them,
+            // or the switch — an old build drops the levels on its next export and plays another mix
+            if p.has_levels() {
+                crate::meta::KT_META_V23
             // v22 (wand-follow D6, found-defects 1256): a wand seed switched off
-            if p.a_wand_switched_off() {
+            } else if p.a_wand_switched_off() {
                 crate::meta::KT_META_V22
             // v21 (fx-graph-outputs D6): a wire from an effect's extra output
             } else if p.has_outputs() {
@@ -513,7 +518,7 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
         },
         loudness: p.loudness,
         program: p.program,
-        levels: p.levels.clone(),
+        levels: levels_of_project(p),
         auto_level: p.auto_level,
         stills: p.media.iter().filter_map(|m| m.still_of.map(|o| (m.id.0, o))).collect(),
         settings: Some(KtSettings {
@@ -555,7 +560,7 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
         bin_free: p.ui.as_ref().map(|u| u.bin_free).unwrap_or(false),
         morph_lanes: p.lanes(kt_model::LaneKind::Morph),
         lane_order: Vec::new(),
-        tracks: track_list(&p.tracks),
+        tracks: track_list(Some((p, None)), &p.tracks),
         areas: p.areas.clone(),
         // length beyond the material (empty tracks are not written to the file)
         end: p.timeline_end.map(|t| t.0),
@@ -597,7 +602,8 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
                         morph_lanes: s.lanes(kt_model::LaneKind::Morph),
                         camera_lanes: s.lanes(kt_model::LaneKind::Camera),
                         lane_order: Vec::new(),
-                        tracks: track_list(&s.tracks),
+                        tracks: track_list(Some((p, Some(s.id))), &s.tracks),
+                        levels: levels_of_reel(s),
                         morphers,
                         cameras,
                         overlap_layers: s.overlap_layers,
@@ -798,6 +804,8 @@ struct ReelWrite<'a> {
     /// Track-objects of a reel (R.62): name, toggles and chain travel to
     /// the OTIO track itself, the order and the rest — into the envelope.
     tracks: &'a [kt_model::Track],
+    /// The reel's own computed levels — the clips' heard gains come from here (D16).
+    levels: &'a [kt_model::Level],
     timeline_end: Tick,
     /// Foreign raw data. Our reels have none of it — an empty `Retained`.
     retained: &'a Retained,
@@ -921,7 +929,14 @@ fn read_chain_effects(
 
 /// The envelope of a reel’s tracks (R.62). Empty — nothing to write: the order
 /// is natural and all tracks have no properties, so the file stays byte-for-byte as before.
-fn track_list(tracks: &[kt_model::Track]) -> Vec<crate::meta::KtTrack> {
+/// The track list of the exchange file: the track's gain is the HEARD one (program-loudness-levels
+/// D16) — the fader plus its computed part while auto-level is on — so a foreign editor hears what
+/// we hear; the person's part travels beside the computed one in `levels`.
+fn track_list(cx: Option<(&Project, Option<MediaId>)>, tracks: &[kt_model::Track]) -> Vec<crate::meta::KtTrack> {
+    let gain_of = |t: &kt_model::Track| match cx {
+        Some((p, seq)) => p.track_gain_in(seq, t.id),
+        None => t.gain_db,
+    };
     let natural = {
         let mut v: Vec<kt_model::LaneKind> = Vec::new();
         for k in kt_model::LaneKind::ALL {
@@ -959,7 +974,7 @@ fn track_list(tracks: &[kt_model::Track]) -> Vec<crate::meta::KtTrack> {
                 mute: t.mute,
                 solo: t.solo,
                 lock: t.lock,
-                gain_db: t.gain_db,
+                gain_db: gain_of(t),
                 opacity: t.opacity,
                 blend: t.blend,
                 fx_off: t.fx_off,
@@ -968,6 +983,48 @@ fn track_list(tracks: &[kt_model::Track]) -> Vec<crate::meta::KtTrack> {
             }
         })
         .collect()
+}
+
+/// The exchange file's `levels` of the whole document: the root's list and every reel's own, each
+/// entry carrying the computed part as the model holds it and the target's person's part beside it
+/// (program-loudness-levels D16 — the file's clip and track gains are the heard sums).
+fn levels_of_project(p: &Project) -> Vec<crate::meta::KtLevel> {
+    let mut v = levels_of_reel(p);
+    for s in &p.sequences {
+        v.extend(levels_of_reel(s));
+    }
+    v
+}
+
+/// One reel's (or the root's — a `Project` is a `Reel`) levels with the person's parts.
+fn levels_of_reel(reel: &dyn kt_model::Reel) -> Vec<crate::meta::KtLevel> {
+    reel.levels()
+        .iter()
+        .map(|l| crate::meta::KtLevel {
+            level: *l,
+            person_db: match l.target {
+                kt_model::LevelTarget::Clip(id) => reel.clips().iter().find(|c| c.id == id).map(|c| c.gain_db as f64).unwrap_or(0.0),
+                kt_model::LevelTarget::Track(id) => reel.tracks().iter().find(|t| t.id == id).map(|t| t.gain_db).unwrap_or(0.0),
+            },
+        })
+        .collect()
+}
+
+/// The clip's heard gain, the door's own arithmetic (program-loudness-levels D10/D16): the person's
+/// part plus its computed part while auto-level is on, held at the event's top.
+fn heard_gain(p: &Project, levels: &[kt_model::Level], id: ClipId, raw: f32) -> f32 {
+    if !p.auto_level {
+        return raw;
+    }
+    let origin = kt_model::slice_origin(id).unwrap_or(id);
+    let Some(cp) = levels
+        .iter()
+        .find(|l| matches!(l.target, kt_model::LevelTarget::Clip(c) if c == origin) && !l.off)
+        .and_then(|l| l.computed.as_ref())
+    else {
+        return raw;
+    };
+    kt_model::add_event_gain(raw, cp.db as f32).clamp(kt_model::EVENT_GAIN_FLOOR_DB, kt_model::EVENT_GAIN_TOP_DB)
 }
 
 fn reel_children(
@@ -1172,15 +1229,32 @@ fn reel_children(
                     // and a foreign editor must see the edit, not a reference.
                     let at = cursor.max(start);
                     match p.sequence(c.media) {
-                        Some(seq) => kids
-                            .push(Composable::Stack(nest_to_otio(c, seq, p, base_dir, depth, at))),
-                        None => kids.push(Composable::Clip(clip_to_otio(
-                            c,
-                            r.retained,
-                            &url_of(&media_path(c.media)),
-                            at,
-                            p.media_duration(c.media),
-                        ))),
+                        Some(seq) => {
+                            let mut stack = nest_to_otio(c, seq, p, base_dir, depth, at);
+                            // the instance's heard gain rides over the meta the builder wrote (D16)
+                            let h = heard_gain(p, r.levels, c.id, c.gain_db);
+                            if h != c.gain_db {
+                                crate::meta::kt_entry_mut(&mut stack.metadata)
+                                    .insert("gain".into(), serde_json::json!(h));
+                            }
+                            kids.push(Composable::Stack(stack));
+                        }
+                        None => {
+                            let mut cl = clip_to_otio(
+                                c,
+                                r.retained,
+                                &url_of(&media_path(c.media)),
+                                at,
+                                p.media_duration(c.media),
+                            );
+                            // the clip's heard gain rides over the meta the builder wrote (D16)
+                            let h = heard_gain(p, r.levels, c.id, c.gain_db);
+                            if h != c.gain_db {
+                                crate::meta::kt_entry_mut(&mut cl.metadata)
+                                    .insert("gain".into(), serde_json::json!(h));
+                            }
+                            kids.push(Composable::Clip(cl));
+                        }
                     }
                     if let Some(t) = trans_after.get(&c.id) {
                         emit_transition(&mut kids, t);
@@ -1290,6 +1364,7 @@ fn nest_to_otio(
                 foreign: &NO_FOREIGN,
                 transitions: &seq.transitions,
                 tracks: &seq.tracks,
+                levels: &seq.levels,
                 timeline_end: Tick::ZERO,
                 retained: &empty,
             },
@@ -1737,6 +1812,7 @@ pub fn timeline_to_project(tl: &Timeline, base_dir: Option<&Path>) -> Result<Pro
 
     // kt envelope: transport/ui/bin/morphers/cameras
     let mut kt_tracks: Vec<crate::meta::KtTrack> = Vec::new();
+    let mut kt_levels: Vec<crate::meta::KtLevel> = Vec::new();
     let mut kt_legacy: (u32, u32, u32, u32, Vec<(kt_model::LaneKind, u32)>) =
         (0, 0, 0, 0, Vec::new());
     let mut kt_names: Vec<(kt_model::LaneKind, u32, String)> = Vec::new();
@@ -1755,6 +1831,22 @@ pub fn timeline_to_project(tl: &Timeline, base_dir: Option<&Path>) -> Result<Pro
             let read = read_overlap_transitions(&meta.overlap_transitions, &s.clips, &mut next_tid);
             s.transitions.extend(read.0);
             notices.extend(read.1);
+            // the reel's own levels and the person's parts beside them (program-loudness-levels D16)
+            s.levels = meta.levels.iter().map(|l| l.level).filter(|l| l.valid()).collect();
+            for l in &meta.levels {
+                match l.level.target {
+                    kt_model::LevelTarget::Clip(id) => {
+                        if let Some(c) = s.clips.edit_where(|c| c.id == id) {
+                            c.gain_db = l.person_db as f32;
+                        }
+                    }
+                    kt_model::LevelTarget::Track(id) => {
+                        if let Some(t) = s.tracks.iter_mut().find(|t| t.id == id) {
+                            t.gain_db = l.person_db;
+                        }
+                    }
+                }
+            }
         }
         if let Some(tr) = kt.transport {
             p.region = tr.region.and_then(|(s, e)| kt_model::Region::normalized(Tick(s), Tick(e)));
@@ -1806,7 +1898,6 @@ pub fn timeline_to_project(tl: &Timeline, base_dir: Option<&Path>) -> Result<Pro
             p.loudness = kt.loudness;
         }
         p.program = kt.program.filter(|g| g.valid());
-        p.levels = kt.levels.iter().copied().filter(|l| l.valid()).collect();
         p.auto_level = kt.auto_level;
         for (id, origin) in &kt.stills {
             if let Some(m) = p.file_mut(MediaId(*id)) {
@@ -1824,6 +1915,7 @@ pub fn timeline_to_project(tl: &Timeline, base_dir: Option<&Path>) -> Result<Pro
         // neither one nor the other is there — the legacy counters and `lane_order`.
         let (lv, la) = kt.lanes.unwrap_or((0, 0));
         kt_tracks = kt.tracks.clone();
+        kt_levels = kt.levels.clone();
         kt_legacy = (lv, la, kt.morph_lanes, kt.camera_lanes, legacy_order.clone());
         kt_names = legacy_names;
         kt_heights = legacy_heights;
@@ -1856,6 +1948,41 @@ pub fn timeline_to_project(tl: &Timeline, base_dir: Option<&Path>) -> Result<Pro
         &root.track_facts,
         need,
     );
+    // The computed levels and the person's parts come back from the envelope
+    // (program-loudness-levels D16): the file's clip and track gains are the HEARD sums, so the
+    // person's part — the field he edits — is taken from the entry, not from the sum. A reel's
+    // entries went back to the reel's own envelope already; the root's list takes the rest. The
+    // tracks are built here, so the track entries are applied after their build.
+    {
+        let reel_clips: std::collections::HashSet<ClipId> =
+            p.sequences.iter().flat_map(|s| s.clips.iter().map(|c| c.id)).collect();
+        let reel_tracks: std::collections::HashSet<kt_model::TrackId> =
+            p.sequences.iter().flat_map(|s| s.tracks.iter().map(|t| t.id)).collect();
+        let reel_owns = |target: &kt_model::LevelTarget| match target {
+            kt_model::LevelTarget::Clip(id) => reel_clips.contains(id),
+            kt_model::LevelTarget::Track(id) => reel_tracks.contains(id),
+        };
+        let mut root_levels = Vec::new();
+        for l in &kt_levels {
+            if reel_owns(&l.level.target) || !l.level.valid() {
+                continue;
+            }
+            root_levels.push(l.level);
+            match l.level.target {
+                kt_model::LevelTarget::Clip(id) => {
+                    if let Some(c) = p.clips.edit_where(|c| c.id == id) {
+                        c.gain_db = l.person_db as f32;
+                    }
+                }
+                kt_model::LevelTarget::Track(id) => {
+                    if let Some(t) = p.track_mut(id) {
+                        t.gain_db = l.person_db;
+                    }
+                }
+            }
+        }
+        p.levels = root_levels;
+    }
     // LEGACY ROW ORDER (before R.62 — its own field or `ui.lane_order`):
     // applied by the SINGLE reorder door, and its reordering is
     // needed by the foreign raw track data (it is addressed by the pair “view, number”)

@@ -3383,3 +3383,137 @@ fn t4394b_a_stills_origin_in_the_exchange_file() {
     assert_eq!(save_project(&b.project, &b.retained, None), text, "write idempotence");
 }
 
+
+// ---- program-loudness-levels 5.3 (D16, project-format) -----------------------------------------
+
+/// Every clip's and stack's `metadata["kt"]["gain"]` of the file, by the id it carries.
+fn gains_in(text: &str) -> Vec<(u64, f64)> {
+    fn walk(v: &serde_json::Value, out: &mut Vec<(u64, f64)>) {
+        if let Some(kt) = v.get("metadata").and_then(|m| m.get("kt")).and_then(|k| k.as_object()) {
+            if let (Some(id), Some(g)) = (kt.get("id").and_then(|x| x.as_u64()), kt.get("gain").and_then(|x| x.as_f64())) {
+                out.push((id, g));
+            }
+        }
+        // the Stack is an object at "tracks" (the timeline's) and an array at "children"
+        for k in ["children", "tracks"] {
+            match v.get(k) {
+                Some(serde_json::Value::Array(xs)) => {
+                    for x in xs {
+                        walk(x, out);
+                    }
+                }
+                Some(x @ serde_json::Value::Object(_)) => walk(x, out),
+                _ => {}
+            }
+        }
+    }
+    let doc: serde_json::Value = serde_json::from_str(text).unwrap();
+    let mut out = Vec::new();
+    walk(&doc, &mut out);
+    out.sort_by_key(|(id, _)| *id);
+    out
+}
+
+/// t4547b (program-loudness-levels 5.3, project-format D16): the export carries the heard gain as the
+/// clip's and track's gain and both parts in `metadata["kt"]["levels"]`; the round trip keeps both.
+#[test]
+fn t4547b_the_heard_gain_in_the_exchange_file() {
+    kt_plugins_builtin::install();
+    let mut p = Project::new(ProjectSettings {
+        fps: 30,
+        width: 1280,
+        height: 720,
+        sample_rate: 48000,
+        pitch_engine: Default::default(),
+        default_shape: Default::default(),
+        conform: Default::default(),
+        settings_explicit: false,
+    });
+    for id in [1u64, 2] {
+        p.media.push(MediaRef::new(MediaId(id), format!("synth:{id}")));
+    }
+    p.clips.push(clip(1, ClipKind::Audio, 0, 0, 90_000, 1));
+    let mut c2 = clip(2, ClipKind::Audio, 1, 0, 90_000, 2);
+    c2.gain_db = 1.0; // the person's correction
+    p.clips.push(c2);
+    p.ensure_tracks(LaneKind::Audio, 2);
+    p.track_at_mut(LaneKind::Audio, 0).unwrap().gain_db = -2.0; // his fader
+    let t0 = p.track_at(LaneKind::Audio, 0).unwrap().id;
+    // a reel with an event of its own, placed once on the second track
+    let mut reel = kt_model::Sequence::new(MediaId(100), "Reel");
+    reel.ensure_tracks(LaneKind::Audio, 1);
+    reel.clips.push(clip(100_001, ClipKind::Audio, 0, 0, 90_000, 1));
+    reel.levels = vec![kt_model::Level {
+        target: kt_model::LevelTarget::Clip(ClipId(100_001)),
+        off: false,
+        aim_lu: 0.0,
+        computed: Some(kt_model::Computed { db: -1.0, measured_lufs: -15.0, aim_lufs: -14.0, sound: 4, held: false }),
+    }];
+    p.sequences.push(reel);
+    p.clips.push(clip(20, ClipKind::Audio, 1, 90_000, 90_000, 100));
+    let computed = |db: f64| {
+        kt_model::Computed { db, measured_lufs: -12.5, aim_lufs: -14.0, sound: 11, held: false }
+    };
+    p.auto_level = true;
+    p.levels = vec![
+        kt_model::Level { target: kt_model::LevelTarget::Clip(ClipId(1)), off: false, aim_lu: 0.0, computed: Some(computed(-1.5)) },
+        kt_model::Level { target: kt_model::LevelTarget::Clip(ClipId(2)), off: false, aim_lu: 0.0, computed: Some(computed(-3.0)) },
+        kt_model::Level { target: kt_model::LevelTarget::Track(t0), off: false, aim_lu: 0.0, computed: Some(computed(0.5)) },
+        kt_model::Level { target: kt_model::LevelTarget::Clip(ClipId(20)), off: false, aim_lu: 0.0, computed: Some(computed(-2.5)) },
+    ];
+    p.validate().unwrap();
+    // what we hear: the person's part plus the computed one, held by the door
+    let heard = |id: u64| {
+        p.resolve_reel(None, &[]).clips.iter().find(|c| c.id == ClipId(id)).unwrap().gain_db as f64
+    };
+    assert!((heard(1) - (-1.5)).abs() < 1e-4 && (heard(2) - (-2.0)).abs() < 1e-4 && (heard(20) - (-2.5)).abs() < 1e-4);
+    let track_heard = p.track_gain(t0);
+    assert!((track_heard - (-1.5)).abs() < 1e-9, "the fader −2.0 and the stage's +0.5");
+
+    let text = save_project(&p, &Retained::default(), None);
+    // each clip's gain in the file is the heard one
+    let gs = gains_in(&text);
+    for (id, want) in [(1u64, -1.5), (2, -2.0), (20, -2.5), (100_001, -1.0)] {
+        let got = gs.iter().find(|(i, _)| *i == id).map(|(_, g)| *g).unwrap_or_else(|| panic!("clip {id} has no gain in the file: {gs:?}"));
+        assert!((got - want).abs() < 1e-4, "clip {id}: {got} != the heard {want}");
+    }
+    // the track's gain in the file is the heard one
+    let doc: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let kt = doc.get("metadata").and_then(|m| m.get("kt")).and_then(|k| k.as_object()).expect("the kt envelope");
+    let tracks = kt.get("tracks").and_then(|t| t.as_array()).expect("the track list is written (the fader is a novelty)");
+    let tg = tracks.iter().find(|t| t.get("id").and_then(|x| x.as_u64()) == Some(t0.0)).unwrap().get("gain_db").unwrap().as_f64().unwrap();
+    assert!((tg - track_heard).abs() < 1e-9, "the track's gain is the heard one");
+    // both parts in metadata["kt"]["levels"]: the computed as the model holds it, the person's beside it
+    let levels = kt.get("levels").and_then(|l| l.as_array()).expect("the levels are written");
+    let person_of = |id: u64| {
+        // the person's part travels beside the computed one; 0 is not written (the default)
+        levels
+            .iter()
+            .find(|l| l.get("target").and_then(|t| t.get("clip")).and_then(|x| x.as_u64()) == Some(id))
+            .expect("the level is written")
+            .get("person_db")
+            .and_then(|x| x.as_f64())
+            .unwrap_or(0.0)
+    };
+    assert_eq!(person_of(1), 0.0);
+    assert_eq!(person_of(2), 1.0, "his correction travels beside the computed part");
+    let reel_meta = kt.get("sequences").and_then(|s| s.as_array()).unwrap().iter().find(|s| s.get("id").and_then(|x| x.as_u64()) == Some(100)).unwrap();
+    assert!(reel_meta.get("levels").and_then(|l| l.as_array()).is_some_and(|ls| !ls.is_empty()), "the reel's own list travels in its envelope");
+
+    // the round trip: both parts come back
+    let b = load_project(&text, None).unwrap();
+    let q = &b.project;
+    assert!(q.auto_level);
+    assert!((q.clips.iter().find(|c| c.id == ClipId(1)).unwrap().gain_db - 0.0).abs() < 1e-6, "his part is his again, not the heard sum");
+    assert!((q.clips.iter().find(|c| c.id == ClipId(2)).unwrap().gain_db - 1.0).abs() < 1e-6);
+    assert!((q.track_gain(t0) - track_heard).abs() < 1e-9, "the fader and the stage's part, both back");
+    assert_eq!(q.levels.iter().find(|l| matches!(l.target, kt_model::LevelTarget::Clip(c) if c == ClipId(2))).unwrap().computed.unwrap().db, -3.0, "the computed part comes back");
+    let qreel = q.sequence(MediaId(100)).unwrap();
+    assert_eq!(qreel.levels.len(), 1, "the reel's own list comes back");
+    assert!((qreel.levels[0].computed.unwrap().db - (-1.0)).abs() < 1e-9);
+    // and what we hear is what we heard
+    for id in [1u64, 2, 20] {
+        let g = q.resolve_reel(None, &[]).clips.iter().find(|c| c.id == ClipId(id)).unwrap().gain_db as f64;
+        assert!((g - heard(id)).abs() < 1e-4, "clip {id}: {g} != {:#}", heard(id));
+    }
+}
