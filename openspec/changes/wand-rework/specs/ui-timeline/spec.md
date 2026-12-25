@@ -70,9 +70,9 @@ wand-rework D5, D6.
 - **TEST** t1282 (`src/apps/kt-app/src/mask_tests.rs`)
 
 #### Scenario: The ring is grabbed from the circle, never the seed by mistake
-- **WHEN** a wand's tolerance stands at 0 (the ring's drawn radius at its minimum) and a press lands between the seed and the drawn ring, on the circle, and outside both; the ring is dragged outward; separately the handle itself is dragged
-- **THEN** the press on the circle grabs the TOLERANCE (the seed stays on the object); the drag outward grows the tolerance as the handle's drag does; the handle keeps a clear screen distance from the seed's grab zone at every tolerance, so the nearest-handle rule cannot give the press to the seed
-- **PATH** arm the wand, click an object → the ring is drawn around the seed → press on the ring's circle and drag outward → the region widens, the seed stays → narrow it back with the same grab
+- **WHEN** a wand's tolerance stands at 0 and a press lands ON the ring's circle (its drawn radius at its minimum — there is no band between the seed's grab zone and the circle: the circle stands 8 px out); the press drags outward; separately a press lands on the seed's dot; separately a click lands within GRAB of the circle, and a click beyond the band
+- **THEN** the press on the circle grabs the TOLERANCE (the seed stays on the object), and the outward drag grows it from the press without a jump; the press on the seed's dot takes the SEED; the click within GRAB of the circle adds no seed; the click beyond the band adds a second seed; the handle keeps a clear screen offset (2.5 × GRAB) from the seed's grab zone at every tolerance
+- **PATH** arm the wand, click an object → the ring is drawn around the seed → press on the ring's circle and drag outward → the region widens, the seed stays → narrow it back with the same grab → click just outside the ring → a second seed appears → Ctrl+Z → click on the ring itself → no seed appears
 - **TEST** t4855 (`src/apps/kt-app/src/mask_tests.rs`)
 
 #### Scenario: A seed drag writes once, at the release

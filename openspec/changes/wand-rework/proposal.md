@@ -61,7 +61,7 @@ mood (the design's diagnosis names every place):
   slot (the existing priority hover → mode → message → standby) — not only under the pointer. The seed's hint
   says what the drag does: a key on this frame.
 - **The mixed case names each cause.** `stopped_at` stands beside `lost_at` (the review's variant (а), named in
-  `masks.rs:350-358` as the later feature): a tracking loss at T1 and a stop at T2 say their own words in the row
+  `masks.rs:350-362` as the later feature): a tracking loss at T1 and a stop at T2 say their own words in the row
   and on the picture's line — today the one line names the earlier time under whichever word comes first.
 - **Not here:** the states' places (row, corner line, Loading's word, bell) — wand-follow's open 4.2/4.4–4.7, the
   floor; a neural tracker (A20); any new window, panel or strip (the owner's з5 prohibition; rule 22); a change of
@@ -91,5 +91,5 @@ mood (the design's diagnosis names every place):
 - What's new (kt26.12): one line — the wand keeps its region to the object's colour (a loss empties the mask
   instead of flooding the shot), an occluded object is picked up again by itself, a click shows its region at once
   without a flash, and the tolerance ring is grabbed from the circle.
-- The owner's check row and the feature card `F-MSK-010`'s line are written with the code (task 4.4), the
+- The owner's check row and the feature card `F-MSK-010`'s line are written with the code (task 4.2), the
   orchestrator numbers the row.

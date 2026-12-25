@@ -36,21 +36,30 @@
 
 ## 2. The gestures (W2) — «очень неудобно»
 
-- [ ] 2.1 kt-app `maskctl.rs`: the ring clear of the seed — the handle's offset `max(tol_radius(tol),
-  2.5 × GRAB)`; the drag starts from anywhere on the ring's circle (a press within GRAB of `tol_radius(tol)`
-  around the seed grabs the tolerance); the circle's drag sets `tol` by the same `tol_of_radius`; t4855
-  (`src/apps/kt-app/src/mask_tests.rs`, PATH: the press between the seed and the ring at tolerance 0 takes the
-  tolerance; the seed stays)
+- [ ] 2.1 kt-app `maskctl.rs`: the ring clear of the seed — the HANDLE's offset `max(tol_radius(tol),
+  2.5 × GRAB)` (GRAB is 14, so 35 px); the CIRCLE's own stroke (drawn at the true `tol_radius(tol)`) is the
+  tolerance's wider grab: a press within GRAB of it takes the tolerance and wins over the seed's nominal zone
+  wherever the two overlap — at tolerance 0 the circle stands 8 px out and there is NO band between the zone and
+  the circle: the press ON the circle is the tolerance's; the seed keeps its dot core (a press within the drawn
+  dot's reach of the seed's centre). The drag is relative from the press (`tol = tol_press + (dist −
+  press_dist) / 0.9`, clamped) — a grab inside the drawn radius does not jump the tolerance. THE CLICK WINDOW: a
+  click within GRAB of the circle or on the handle adds NOTHING (no seed — the `Some(_) => {}` arm); a second seed
+  is a click outside the band — at the default tolerance 12 the band reaches ~33 px from the seed
+  (`tol_radius(12) + GRAB` = 18.8 + 14). t4855 (`src/apps/kt-app/src/mask_tests.rs`, PATH: the press ON the
+  circle at tolerance 0 takes the tolerance, the seed stays; the press on the seed's dot takes the seed; the click
+  on the band adds no seed; the click past the band adds one)
 - [ ] 2.2 kt-app `maskctl.rs`: a seed drag writes once — the dragged frames shape the preview through the overlay
   (the drag's offset and the start; the region computed by `contours_cached` from the preview's last picture and
   the dragged positions — no model write), the model written at the release by one `write_gesture` (one key at the
   cursor's frame; the other seeds' revert-to-keys stands); t4856 (`src/apps/kt-app/src/mask_tests.rs`, PATH: no
   revision and no pass read during the drag; one write, one key, one lay at the release; Ctrl+Z one step)
 - [ ] 2.3 kt-app: the armed tool's words in the mode slot — while `mask_ctl` is armed the status line's MODE slot
-  carries the tool's gestures (through `hint_sink` at the frame's end layer; a hover keeps its priority); the
-  wand's line is `masks.mode_wand`; Rect, Ellipse, Pen, Edit carry their own hints' facts as `masks.mode_rect`,
-  `mode_ellipse`, `mode_pen`, `mode_edit`; t4857 (`src/apps/kt-app/src/mask_tests.rs`, PATH: armed, the pointer on
-  the timeline reads the wand's gestures; over a seed, the seed's hint)
+  carries the tool's gestures, AS THE RIPPLE'S ARMED LINE DOES: an app-state read in `draw_status_hint`
+  (`app.rs:3277-3282`'s `armed`), filling the slot only while no message is live (the same `message_live` rule);
+  `hint_sink` stays the hover path and keeps its priority; the wand's line is `masks.mode_wand`; Rect, Ellipse,
+  Pen, Edit carry their own hints' facts as `masks.mode_rect`, `mode_ellipse`, `mode_pen`, `mode_edit`; t4857
+  (`src/apps/kt-app/src/mask_tests.rs`, PATH: armed, the pointer on the timeline reads the wand's gestures; over a
+  seed, the seed's hint)
 
 ## 3. The states' semantics and the words (W3) — «не понятно как»
 
@@ -91,11 +100,31 @@
 
 ## Reconciliation notes
 
+- **The amendment of wand-follow's delta carries the two SHALLs named here, as a MODIFIED of its requirement
+  "A wand seed follows the picture from its reference frames" in this change's video-fx delta** (the validator
+  accepts it and notes the archive order). The two sentences amended, verbatim from wand-follow's delta, and what
+  they become:
+  1. "A seed whose step falls below confidence 50, or finds no such pixel for 3 frames running, SHALL hold its
+     last good position, and its span SHALL be marked lost at that frame." → the hold ends where the follow finds
+     the seed's class again, within the step's own search box and for two frames running, which re-arms it from
+     there; the samples between stay lost; the span is marked lost at that frame still (this change's D2, task
+     1.2).
+  2. "The region at each frame SHALL remain the wand's region from that frame's picture and the seeds at that
+     frame." → the region stays that, EXCEPT that a seed whose sample at that frame says the step found no pixel
+     of its class gives NO region there — the mask absent, never a region of another colour; a seed at its own
+     key, a seed with follow off and a track's seed keep the read at the frame (this change's D1, task 1.1).
+  **The archive order is mandatory:** `wand-follow` archives first; this change's MODIFIED then lands on the
+  archived text. If this change were archived first, the validator refuses the MODIFIED (the requirement is not
+  in the main spec yet) — the review of W1 checks the order with `openspec validate --strict` on both changes.
 - The loss-run semantics of task 3.1 amends wand-follow's delta scenario "Loss is said, at its time" ("from that
-  frame … at or past it" becomes the run's): at the apply, if `wand-follow` is archived, this change's video-fx
-  ADDED requirement is restated as a MODIFIED of the archived one; if not, the two are merged at the archive in
-  order (wand-follow first) — the review of W1 checks the words against both files.
+  frame … at or past it" becomes the run's): covered by the same MODIFIED (the delta carries the scenario's
+  amendment in its Why) — at the apply, if `wand-follow` is archived, the ADDED requirement "A wand's loss is a
+  run, and its two causes are named apart" stays ADDED beside it; if not, the two are merged at the archive in
+  order.
 - The test numbers t4850–t4859 sit in features-slow's block (t4800–t4899); a collision is renumbered at the apply
   (`docs/orchestrator.md`, "Test numbers by block").
 - The owner's new request is appended to `docs/user-feedback.md` (2026-12-25, this change's Why) — done at the
   propose.
+- **W1 is APPLIED on this branch** (the sample's `found` byte, `FOLLOW_REV` 3, the region honestly empty through
+  the `MaskOp` door, the re-find in the lay; t4850–t4851 red first; its sha and the runs are named in its stage's
+  commit and the report).

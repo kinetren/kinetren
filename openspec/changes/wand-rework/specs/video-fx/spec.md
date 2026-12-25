@@ -1,5 +1,77 @@
 ## MODIFIED Requirements
 
+### Requirement: A wand seed follows the picture from its reference frames
+A wand seed SHALL, unless its `follow` is off or its row carries a formula or a link, take its position at every frame of
+the event from a path laid from its keys (its reference frames): forward and backward to the midpoints between keys and to
+the event's material edges. Each step SHALL move the seed by the ZNCC displacement of its region's box and then snap it,
+within 8 analysis px, to the nearest pixel within the tolerance of the colour at its reference frame. A seed whose step
+falls below confidence 50, or finds no such pixel for 3 frames running, SHALL hold its last good position — until the
+follow finds the seed's class again, within the step's own search box and for two frames running, which re-arms it from
+there; the samples between stay lost — and its span SHALL be marked lost at that frame. The region at each frame SHALL
+remain the wand's region from that frame's picture and the seeds at that frame, except that a seed whose sample at that
+frame says the step found no pixel of its class SHALL give NO region there — the mask absent, never a region of another
+colour; a seed at its own key, a seed with follow off and a track's seed keep the read at the frame itself. The path SHALL
+be a cache keyed only by what determines it, bounded by bytes, with a disk tier, and SHALL change no number of the result.
+Why: the owner, kkt-26.12.05 H23 — "нормальный magic wand который работает в реальном времени"; F-MSK-010; invariants 4,
+5, 11, 12; his з1 of 2026-12-25 — «оно работает отвратительно» (a lost seed's held point stood on a foreign colour and
+the region flooded it; an occlusion was a dead loss to the span's end); wand-rework D1, D2. This MODIFIED amends, of
+wand-follow's delta (unarchived at this change's propose), the two SHALLs named here; at the archive order
+(wand-follow first) it lands on the archived text.
+
+#### Scenario: One click holds a moving object
+- **WHEN** a red disc moves 400 px across a textured grey wall over 60 frames; one seed is put on the disc at frame 30, and the pass runs
+- **THEN** at frames 0, 30 and 59 the coverage covers the disc within one analysis pixel and the wall stays uncovered; the path has 60 samples, none lost (each step's confidence ≥ 50; a flat disc on a textured wall stands near 75, D1.1's note)
+- **TEST** t4620 (`src/libs/kt-fx/tests/wand_follow.rs`), t4622 (`src/libs/kt-engine/tests/wand_follow.rs`)
+
+#### Scenario: A key re-follows only its half-spans
+- **WHEN** the seed keyed at frame 30 on a disc moving 3.39 px a frame gets a second key at frame 50 where the disc is
+- **THEN** only the half-spans of the frame-50 key are laid (the job reads frames 41–59 only, frame 50 once per half-span, none past the event's last frame), and frames 0–40 come from the cache unchanged
+- **TEST** t4622 (`src/libs/kt-engine/tests/wand_follow.rs`)
+
+#### Scenario: The path outlives the program
+- **WHEN** a pass with the project's cache folder lays a seed's path, and the program is started again over the same folder
+- **THEN** the folder holds one entry per half-span, the new run reads the path from it and decodes no frame, and its samples are the first run's
+- **TEST** t4622b (`src/libs/kt-engine/tests/wand_follow.rs`)
+
+#### Scenario: A lost seed's hold ends at a re-find; its region is absent, never foreign
+- **WHEN** the disc passes behind a wide column for five frames and out the other side, then leaves the picture entirely; the seed follows from one key before the column; frames inside the occlusion, past the re-find and past the leaving are read
+- **THEN** the five frames between are lost samples (`found == false`); from the second frame outside where the matcher and the colour clear the bars again the seed follows on, within one analysis pixel of the disc to the span's end; past the leaving every sample says not found, and the seed gives no region there — the mask absent, never the background's colour; the pass read the span once
+- **TEST** t4850 (`src/libs/kt-fx/tests/wand_follow.rs`), t4851 (`src/libs/kt-fx/tests/wand_follow.rs`)
+
+#### Scenario: A span the source cuts short is asked once per build
+- **WHEN** a seed keyed at frame 30 lies on an event whose source gives its frames to frame 39 and fails from frame 40 on, and the pass runs; then the project is changed so that a new build stands
+- **THEN** the pass lays the backward span (frames 0–30), reads the forward one to the cut (frames 30–39) and asks it no more while the build stands — 41 frames read, not one more in 400 ms; from the cut the forward span is KEPT, its frames 40–59 lost at frame 39's position, so the picture is shown there and the seed is lost — never a frame whose path is not known (wand-follow D10; before it the whole span was unknown and the preview held Loading there); the row says the wand stopped at the cut — laid, no percentage, the time of frame 40 in the error style — while frame 10 has its path; the new build asks the cut span once more (51 frames read in all); the wand's row shows no percentage while the build stands and asks for no repaint
+- **TEST** t4807 (`src/libs/kt-engine/tests/wand_follow.rs`; rewritten by D10's task 4.3), t4822 (`src/libs/kt-engine/tests/wand_follow.rs`), t4626b (`src/apps/kt-app/src/idle_tests.rs`)
+
+#### Scenario: The count that says done comes last
+- **WHEN** the pass has laid every span of a wand whose path was missing, and a reader waits for the pass's count to read done
+- **THEN** at that moment every path is in the store and the wand's row says laid — never the count first and the row a moment after
+- **TEST** t4628 (`src/libs/kt-engine/tests/wand_follow.rs`; found-defects 1254: 6 of 900 runs red before the fix, 0 of 2400 after)
+
+#### Scenario: Loss is said, at its time
+- **WHEN** the disc crosses the picture's right edge, from frame 39 (its edge reaches the picture's) to frame 41 (gone)
+- **THEN** the seed is lost at a frame of 39–42 and holds its last position after it; the pass's row state names the earliest frame where a span of the wand is lost (walked from its key), the mask row says "Lost at" with that frame's time in the error style, its hint says what to do (a key where the light changed, or a wider tolerance), and a click on that time moves the playhead there; from that frame the same time and what to do stand over the picture's lower corner in red, with the mask row open or closed, for as long as the frame on screen is at or past it (wand-follow D10)
+- **PATH** play the event past the frame where the disc leaves → over the picture's lower corner a red line stands: "Lost at … — put a key where the light changed, or widen the tolerance" → with the mask row open: the same time in red in the row → hover it → the status line repeats the whole sentence → click the time → the playhead jumps to that frame, the outline stands where the disc last was → step back before the loss → the line is gone
+- **TEST** t4623 (`src/libs/kt-engine/tests/wand_follow.rs`), t4625, t4819 (`src/apps/kt-app/src/mask_tests.rs`), planned live scenario `wand_states`
+
+#### Scenario: The pass runs while a loop plays; the export lays first
+- **WHEN** a seed keyed at frames 10 and 50 is put while a loop over frames 45–55 plays; then a render of the event starts before the path is complete
+- **THEN** the pass runs while the play goes on, its thread lowered, the loop's spans first (the first frames it reads are the frame-50 key's), and it ends with the transport still playing; the render lays what its range lacks before its first frame, its window's phase reads "Magic wand: tracking its region: N %" and its remaining time counts from the video phase, and the exported frames (serial and pipelined) equal those of a render after the pass, which lays nothing more
+- **PATH** start a render of the event before the path is laid → the render window's phase reads "Magic wand: tracking its region: 40 %" → the phase turns to "Video" with the frame count and a remaining time of the video alone
+- **TEST** t4624, t4624b (`src/libs/kt-engine/tests/wand_follow.rs`), t4631 (`src/apps/kt-app/src/layout_tests.rs`)
+
+#### Scenario: The row, the path and the switch
+- **WHEN** a wand is made on a disc in the preview, the paused frame is moved through the event, and "Track its region" is switched off; the same on a composition's instance
+- **THEN** the click keys the seed on that frame; the seed's handle and its region's outline stand where the path has it on the frame on screen; the seed's path ±1 s is drawn with its reference dot and passes through the key exactly; off is one step, and every seed stands at its keys with the file holding `follow: false`; the instance's row is the same — its switch on, the progress and "Lost at" as for a file
+- **PATH** pause on the disc → right click → Mask → Magic wand → click the disc → the outline appears and the row says "Tracking its region: N %" then nothing → drag the playhead → the outline stays on the disc, a thin path line with a dot at the click → untick "Track its region" in the row → the outline falls off the disc on other frames → the same on a composition's instance: its row's switch is on and says "Tracking its region: N %" while the pass lays, then nothing → untick it → the outline falls off
+- **TEST** t4625 (`src/apps/kt-app/src/mask_tests.rs`)
+
+#### Scenario: Rest costs nothing
+- **WHEN** the heavy showcase holds a following wand on an event, a following wand on a composition's instance and a static wand on a track (D8.2); their paths are laid; the program is paused, the mouse moves over a still place, and the mask row is open
+- **THEN** no job runs, no frame is composed for any of the three (the track's wand asks the pass for nothing at all; the instance's asks no composite at rest), and the processor stays at rest as in t3540's idle check; and the rest is held over a SHOWN picture — once the paths are laid the preview shows the frame under the playhead with no Loading over it (a rest under Loading is no check of a picture: found-defects 1266)
+- **PATH** pause with the instance's mask row open, its path laid → the frame under the playhead is shown, no Loading over it → move the mouse over a still place → the row shows no "Tracking its region", the outline stands still, nothing repaints
+- **TEST** t4626 (`src/apps/kt-app/src/idle_tests.rs`), the heavy showcase: live `idle_wands` (`src/scripts/live/idle_wands.py`)
+
 ### Requirement: A wand mask outlines a region of the source picture per frame
 A wand mask SHALL compute closed contours on every frame from the event's decoded source picture at that frame, its seeds
 at that frame and its numbers: the region contiguous to the add seeds within the tolerance (or every pixel within it),

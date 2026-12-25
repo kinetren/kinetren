@@ -25,7 +25,7 @@ The owner's three words, each to its mechanisms. Every place is read at this tip
   pan) — is a dead loss for the whole span. The person must drag the seed at every re-entry (a key each), which
   the interface does not tell him to do until 4.4's line stands.
 - **[S3] The person's own edit blanks his picture.** The plan gives the masked layer no picture where a seed's
-  path is unknown (wand-follow D4, no-partial-picture; `seed_at`, `src/libs/kt-engine/src/wand_paths.rs:298`).
+  path is unknown (wand-follow D4, no-partial-picture; `seed_at`, `src/libs/kt-engine/src/wand_paths.rs:308-319`).
   The path key carries the tolerance, the space and the reference (`path_key`, `wand_paths.rs:139-158`), so
   EVERY tolerance or space edit and every seed key re-keys and re-lays. A mask gesture publishes a build per
   tick (`write_mask_gesture` → `commit_masks` per dragged frame, `src/apps/kt-app/src/maskctl.rs:1267`,
@@ -34,7 +34,7 @@ The owner's three words, each to its mechanisms. Every place is read at this tip
   costs 15.6–19.4 ms (wand-follow D9.4's heavy-showcase numbers), so the flicker stands longer there.
 - **[S4] The mixed case names the wrong cause** (the W-1 residue; found-defects 1377's variant (б) cured the
   double line, not the wrong one). After 4.3 a stopped span sets `given_up` AND `lost_at` = the cut, and
-  `lost_at` is the EARLIEST of every span's first lost frame (`masks.rs:350-358`'s comment): a tracking loss on
+  `lost_at` is the EARLIEST of every span's first lost frame (`masks.rs:350-362`'s comment): a tracking loss on
   T1 and a stop on T2, T1 < T2, show «Остановилась на T1» — the tracking loss's time under the Stopped word, and
   the hover sends the person to check the FILE when the file is fine and the cure is a key.
 
@@ -94,6 +94,15 @@ region grows from the class the follow holds; on frames it does not, the seed gi
   remaining seeds' regions stand; an all-empty add set is an empty mask — the effect honestly does not apply).
   A subtract seed that is lost stops cutting, too. A seed at its key, a seed with follow off, a track's seed:
   today's read, unchanged — their per-frame read IS the wand's behaviour for them.
+- **The door the fact takes (a): beside the shape, not on it.** The model's `Seed` gains nothing — no runtime
+  field on project content. `MaskOp` (`src/libs/kt-fx/src/mask.rs:371`) already carries the wand's picture beside
+  the masks (`pixels`, `:382`); it gains the found table the same way (`wand_found: Option<Arc<Vec<(MaskId,
+  Vec<(u32, bool)>)>>>`), set where the sample is already in hand — the plan's `follow_seeds`
+  (`src/libs/kt-engine/src/video.rs:3006-3082`, at the `seed_at` answer). The rasterizer's `polylines`
+  (`mask.rs:147-157`) hands the mask's slice to a new `contours_with(pic, shape, found)` in `wand.rs`, whose memo
+  key gains the found bits (two frames with the same shape and different facts are different contours);
+  `contours`, `contours_cached` and `contours_shown` keep today's signatures — all found — for a static wand, a
+  track's wand and the overlay.
 - **The light promise is kept by adaptation, not by the fresh read.** The class moves exactly when the follow's
   template re-cuts (D1.2, on confidence): a slowly changing light rides the re-cuts, as it does today. What
   ends is only the flood: a pixel of another colour class never grows the region.
@@ -140,6 +149,10 @@ D5's "a path passes through its key exactly"). The plan need not ask the store t
   tolerance or space drag; the gesture token of `apply_coalesced` still open) starts no look and no lay; the
   gesture's end — the same event that closes the undo step (`TimelineModel::end_gesture`) — wakes the pass once.
   Before: every dragged frame woke it, laid intermediate keys, and blanked the frame (S3).
+  **The door (b):** the pass's thread learns it by a flag beside its config — `WandFollow::set_gesture(open)`
+  (an atomic next to `set_config`, `src/libs/kt-engine/src/wand_follow.rs:127`): kt-app sets it when a wand's
+  mask gesture opens (the drag's gesture token) and clears it at the gesture's end with `wake.notify()`; the
+  look skips while it stands.
 - **The preview reads the held path of the same reference.** While the gesture is live, the plan's seed
   positions may come from the held path whose key differs from the wanted one ONLY in the facts (tolerance,
   space — the same media identity, reference key, direction, step). The region is computed with the NEW
@@ -148,20 +161,33 @@ D5's "a path passes through its key exactly"). The plan need not ask the store t
   the edit in flight, the same class as a dragged clip's ghost (checklist 41). The export's `lay_for` and every
   non-gesture read take the exact key only; the fallback lives in the plan's preview ask alone and keys nothing
   into the store.
+  **The door (c):** the held path is found by a secondary index in the store: `WandPaths` keeps, per facts-free
+  tuple (the media or composition identity, the analysis, the reference key, the direction), the full key of the
+  entry it holds — one per tuple, the newest put wins, dropped with its entry; the plan's preview miss looks the
+  tuple up once, and only while the gesture flag (b) stands, and reads the positions from that path.
 - A seed drag shows its region live from the preview's own last picture with the dragged positions
   (`contours_cached`, the analysis-size memo — the overlay computes the contour of the dragged shape, no model
   write), and writes the model ONCE at release (D6).
 
 ## D5. The ring leaves the seed's zone
 
-- The tolerance handle's offset is `max(tol_radius(tol), RING_CLEAR)` screen px, `RING_CLEAR` = 2.5 × `GRAB`:
-  at any tolerance the dot is outside the seed's grab zone, and the nearest-handle rule can no longer steal the
-  press for the seed.
-- The drag starts from anywhere ON the ring's circle: a press within `GRAB` of the circle (the distance to
-  `tol_radius(tol)` around the seed, `|dist − r| ≤ GRAB`) grabs the tolerance, as the dot does; the dot stays
-  the drawn affordance. The circle itself is the control — the person aims at what he sees.
-- The ring's radius keeps its fixed map (`tol_radius`/`tol_of_radius`, `maskctl.rs:216-222`); the numeric
-  «Допуск» field in the row is unchanged (a paired way, rule 17).
+- **The handle keeps the clear offset.** The tolerance dot is drawn and grabbed at `max(tol_radius(tol),
+  RING_CLEAR)` screen px to the right of the seed, `RING_CLEAR` = 2.5 × `GRAB` (GRAB is 14, so 35 px): at any
+  tolerance the dot is outside the seed's grab zone, and the nearest-handle rule can no longer steal the press
+  for the seed.
+- **The circle's own stroke is the wider grab.** A press within `GRAB` of the ring's circle (drawn at the true
+  `tol_radius(tol)`, `|dist − r| ≤ GRAB`) grabs the tolerance and wins over the seed's nominal zone wherever
+  the two overlap — **at tolerance 0 there is no band between the zone and the circle** (the circle stands
+  8 px out): the press ON the circle is the tolerance's. The seed keeps its own core: a press within the drawn
+  dot's reach (`DOT + 2` px) of the seed's centre takes the seed, so the seed stays grabbable at its dot.
+- **The drag is relative from the press:** `tol = tol_press + (dist − press_dist) / 0.9`, clamped 0..100 — a
+  grab inside the drawn radius does not jump the tolerance, and at the handle (pressed at the drawn radius)
+  relative equals today's absolute map (`tol_of_radius`, `maskctl.rs:216-222`).
+- **The click window.** A click (press and release without movement) within `GRAB` of the circle, or on the
+  handle, adds NOTHING — no seed (the existing `Some(_) => {}` arm takes them once the circle joins
+  `near_handle`). A second seed is added by a click outside the band: at the default tolerance 12 the band
+  reaches ~33 px from the seed (`tol_radius(12) + GRAB` = 18.8 + 14); at tolerance 100 it reaches ~104 px.
+- The numeric «Допуск» field in the row is unchanged (a paired way, rule 17).
 
 ## D6. The gestures: one write, one key, said
 
@@ -178,10 +204,13 @@ D5's "a path passes through its key exactly"). The plan need not ask the store t
 
 ## D7. The armed tool says its gestures (the mode slot)
 
-- While a mask tool is armed (`mask_ctl` is `Some`), the status line's MODE slot carries the tool's words — the
-  existing priority hover → mode → message → standby (`ui-timeline`'s "Panel order and one hint in one place");
-  a hover (a handle's hint, the picture's own hint) keeps its priority over it. The words are put through
-  `hint_sink` at the frame's end layer as every hint is; nothing pops up (rule 10).
+- While a mask tool is armed (`mask_ctl` is `Some`), the status line's MODE slot carries the tool's words, AS
+  THE RIPPLE'S ARMED LINE DOES: an app-state read in `draw_status_hint` (`src/apps/kt-app/src/app.rs:3277-3282`
+  — the ripple's `armed` line), filling the slot only while no message is live (the same `message_live` rule, so
+  a note wins and the line comes back when it expires); the existing priority hover → mode → message → standby
+  stands (`ui-timeline`'s "Panel order and one hint in one place") — a hover (a handle's hint, the picture's own
+  hint) keeps the line over it. **`hint_sink` stays the hover path** — the armed line is not a hint put at a
+  frame's end; it is the program's state read where every mode line is read. Nothing pops up (rule 10).
 - The wand's mode words, en: "Magic wand: click — take a region; Ctrl+click — cut one out; drag the ring —
   tolerance; Backspace — drop the last point; Esc — done". Rect/Ellipse/Pen/Edit get theirs from their existing
   hints (the same one line each; no second wording of a hint — rule 24's spirit: one fact, one words).
@@ -191,7 +220,7 @@ D5's "a path passes through its key exactly"). The plan need not ask the store t
 ## D8. The mixed case names each cause
 
 - `WandFollow::MaskState` gains `stopped_at: Option<Tick>` beside `lost_at` (the review of `29b4d02d`'s variant
-  (а), named as the later feature in `masks.rs:350-358`): `lost_at` is the earliest TRACKING loss's frame;
+  (а), named as the later feature in `masks.rs:350-362`): `lost_at` is the earliest TRACKING loss's frame;
   `stopped_at` is the earliest cut's frame. The row says «Потеряна в T1» when a loss stands and no stop, or the
   loss is earlier; «Остановилась на T2» when a stop stands and no loss, or the stop is earlier — each word with
   ITS time and ITS hover and ITS click. The picture's line (4.4) carries the same per-frame choice. The W-1
@@ -209,9 +238,18 @@ words are DESIGNED here and shown to the owner by the live scenario's screenshot
 
 - Changed: `masks.hint_seed` — "Drag a point — it becomes a key on this frame: the region follows from here;
   Backspace drops the last point" (says the key before the gesture; D6).
-- New: `masks.mode_wand` — "Magic wand: click — take a region; Ctrl+click — cut one out; drag the ring —
-  tolerance; Backspace — drop the last point; Esc — done" (D7); the same-shape lines for Rect, Ellipse, Pen,
-  Edit from their existing hints' facts (`masks.mode_rect`, `mode_ellipse`, `mode_pen`, `mode_edit`).
+- New, the five mode lines written out (each ≤ 160 characters; t125, t100 over every one; the C33 screenshots at
+  the apply show them, they are not asked):
+  - `masks.mode_wand` — "Magic wand: click — take a region; Ctrl+click — cut one out; drag the ring — tolerance;
+    Backspace — drop the last point; Esc — done"
+  - `masks.mode_rect` — "Rectangle: drag over the picture — a box; Shift — a square, Alt — from the centre; Esc
+    — done"
+  - `masks.mode_ellipse` — "Ellipse: drag over the picture — an ellipse; Shift — a circle, Alt — from the centre;
+    Esc — done"
+  - `masks.mode_pen` — "Pen: click — a corner point, click and drag — a smooth one; click the first point or
+    Enter closes; Backspace drops the last; Esc cancels"
+  - `masks.mode_edit` — "Mask editing: drag a point, tangent, handle or the body; Alt+click — corner/smooth;
+    double-click a segment adds a point; Delete removes; Esc ends"
 - The D10 keys not built yet (`preview.wand_tracking`, `preview.wand_lost`, `preview.wand_stopped`,
   `notice.wand_*`, `win.notice_go_there`) stay wand-follow 4.2/4.4/4.5's — unchanged here. D8's split reuses
   them; no new key for the split (the same «Потеряна в» / «Остановилась на» with their own times).
