@@ -76,6 +76,9 @@ Media sources: the trait `MediaSource`, `SyntheticSource` (tests), `FfmpegSource
   - **An entry is a file that appears by a rename**, under a 32-byte header (kind, the kind's version,
     length, checksum): what does not verify is a miss and is removed, its neighbours untouched. A kind's
     version replaces the schema bump, which wiped every media's index.
+  - **A probe's BOTH names are the caller's own** (`write_test`, t4842): a temporary name two processes
+    may share turns two opens of one folder into one open's NotFound — `with_extension` REPLACES the
+    unique suffix, never build a second name from it (found-defects 1460).
   - **A job of the folder's writers runs inside `cache_folder::job`** (found-defects 1171, t3679): a Delete while it
     computes drops what it writes afterwards; an owner of its own files takes `clears()` at its start and asks
     `cleared_since` before it keeps what it made. A new writer of computed results goes through one of them.

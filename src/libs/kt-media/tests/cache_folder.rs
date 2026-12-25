@@ -223,6 +223,53 @@ fn t3826_a_broken_entry_costs_only_itself() {
     assert_eq!(left.len(), 1, "temporary files stay: {left:?}");
 }
 
+/// What t4842's other process runs: forget and open the same folder again and again, so the two
+/// children's write probes of one folder meet hundreds of times.
+#[test]
+#[ignore = "run by t4842 as another process"]
+fn t4842_open_writer() {
+    let root = PathBuf::from(std::env::var("KT_T4842").unwrap());
+    for _ in 0..600 {
+        Folder::forget(&root);
+        Folder::open(&root).unwrap();
+    }
+}
+
+/// t4842 (found-defects 1460): two processes opening one EXISTING folder at once both succeed. The open's
+/// write probe made its second name by replacing the extension (`with_extension("ok")`), so every process
+/// probed the same `.write-test.ok` in the folder; when two probes met, the second `remove_file` found the
+/// file already gone and the open of an existing folder answered NotFound — t3826's writer child died at
+/// its `Folder::open` under parallel runs (CI 51679849054) while the parent held the folder open.
+#[test]
+fn t4842_two_processes_opening_one_folder_at_once_both_succeed() {
+    data();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join(DIR_NAME);
+    Folder::open(&root).unwrap();
+    let children: Vec<_> = (0..2)
+        .map(|_| {
+            std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["t4842_open_writer", "--exact", "--ignored"])
+                .env("KT_T4842", &root)
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    for c in children {
+        let out = c.wait_with_output().unwrap();
+        assert!(
+            out.status.success(),
+            "an open failed: {}\nstderr: {}\nstdout: {}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr),
+            String::from_utf8_lossy(&out.stdout)
+        );
+    }
+    assert!(root.is_dir(), "the folder did not survive two processes' opens");
+}
+
 /// t3827: the registry lists every folder with its projects and size.
 #[test]
 fn t3827_the_registry_lists_the_folders() {
