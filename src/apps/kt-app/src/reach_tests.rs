@@ -11027,7 +11027,7 @@ fn t5100_a_popup_hint_reaches_the_status_line() {
 fn t5102_a_preset_name_in_its_three_forms_and_the_morphers_source_are_read() {
     use crate::app::HintKind;
     use crate::i18n::{k, tr};
-    use egui_kittest::kittest::{NodeT, Queryable};
+    use egui_kittest::kittest::Queryable;
     use kt_model::*;
 
     crate::plugins::install();
@@ -11253,14 +11253,14 @@ fn t5103_the_whole_hash_is_read_selected_and_copied() {
     use crate::i18n::{k, tr};
     use egui_kittest::kittest::Queryable;
 
-    /// The text the frame put on the clipboard, straight from the output's commands.
+    // The text the frame put on the clipboard, straight from the output's commands.
     let copied = |h: &egui_kittest::Harness<'static, crate::app::KtApp>| {
         h.output().platform_output.commands.iter().find_map(|c| match c {
             egui::OutputCommand::CopyText(t) => Some(t.clone()),
             _ => None,
         })
     };
-    /// A drag across the label selects it (a double click would take a word — the hash is one).
+    // A drag across the label selects it (a double click would take a word — the hash is one).
     let select_hash = |h: &mut egui_kittest::Harness<'static, crate::app::KtApp>| {
         let r = h
             .query_all_by_label_contains(&PINNED_SHA256[..24])

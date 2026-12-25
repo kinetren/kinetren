@@ -2352,8 +2352,7 @@ fn t5101_a_cut_name_is_read_in_the_status_line() {
         .model
         .document()
         .sequences
-        .iter()
-        .next()
+        .first()
         .map(|s| s.id)
         .expect("the reel exists after the collapse");
     h.state_mut().apply(Command::RenameSequence { id: seq, name: long.clone() });
