@@ -313,7 +313,8 @@ and under wine). The UI language on Windows comes from `GetUserDefaultLocaleName
 ## The FFmpeg window's three states (ffmpeg-download-window-info, 2026-10-29)
 
 **Before** the click the window says what Download will do: the archive, its size, the host and
-the mirror, the start of the checksum (the full value in the hover — the body must not widen the
+the mirror, the start of the checksum (the whole value stands under the sentence, in monospace,
+beside a **Copy** button — the body must not widen the
 560 px window), the folder it goes into and that deleting the folder removes it. **While** it runs:
 the host and mirror in use, the bytes with the speed and the time left — computed by the window from
 its own samples over the last 5 s, a dash when the bytes stop for 2 s (an average from the job's

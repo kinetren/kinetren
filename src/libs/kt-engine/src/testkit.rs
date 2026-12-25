@@ -10,7 +10,10 @@
 //!
 //! The ceilings are ×2 the largest difference measured (task 1.2, the numbers in the change's design, revision 2): `std`
 //! against the former frozen math on glibc, mingw under wine, and the AVX2 against the baseline path.
+//!
+//! It also holds the video tests' one lost executor, [`LostGpu`] (video-device-recovery task 3.3).
 
+use crate::{FramePlan, GpuBackendInfo, GpuExecError, VideoGpuExec};
 use kt_plugin_api::math::FrozenMath;
 use kt_time::AUDIO_CHANNELS;
 
@@ -183,6 +186,111 @@ pub fn assert_audio_close(got: &[f32], reference: &[f32], tol: AudioTol, label: 
                 .collect();
             assert!(off.is_empty(), "{label}: third-octave bands outside ±{band_db} dB: {off:?}");
         }
+    }
+}
+
+/// The answer a lost or refused executor gives every composing ask (video-device-recovery
+/// D1/D8, task 3.3).
+#[derive(Clone)]
+pub enum LostAnswer {
+    /// The device is declared lost (the callback's word).
+    DeviceLost,
+    /// The frame was refused while the device is alive: `what` names the site, `text` the words.
+    Refused { what: &'static str, text: String },
+    /// A rule of the API was broken by the frame.
+    Validation(String),
+}
+
+/// One executor that answers what it is told (video-device-recovery D1/D8, task 3.3): the ONE
+/// fake for every test that needs a lost or refused executor — kt-app's six copies of a dead
+/// executor become this one (lost-device-words' review A3, owed by its task 7.3). With an
+/// `inner`, the first `after` asks go to it whole and the rest take the answer — the shape of
+/// the live stand-in (`KT_VIDEO_DEVICE=lost-after=N`, D12), whose wrapper is this type too.
+pub struct LostGpu {
+    info: GpuBackendInfo,
+    answer: LostAnswer,
+    /// `None` — every ask takes the answer; `Some(n)` — the first `n` asks go to `inner`.
+    after: Option<u32>,
+    composes: std::sync::atomic::AtomicU32,
+    inner: Option<std::sync::Arc<dyn VideoGpuExec>>,
+}
+
+impl LostGpu {
+    /// An executor whose every ask is answered `DeviceLost`.
+    pub fn device_lost(info: GpuBackendInfo) -> std::sync::Arc<Self> {
+        Self::answered(LostAnswer::DeviceLost, info)
+    }
+
+    /// An executor whose every ask is answered `Refused { what, text }` — the device is alive.
+    pub fn refusing(
+        what: &'static str,
+        text: impl Into<String>,
+        info: GpuBackendInfo,
+    ) -> std::sync::Arc<Self> {
+        Self::answered(LostAnswer::Refused { what, text: text.into() }, info)
+    }
+
+    /// An executor whose every ask is answered `Validation(text)`.
+    pub fn invalid(text: impl Into<String>, info: GpuBackendInfo) -> std::sync::Arc<Self> {
+        Self::answered(LostAnswer::Validation(text.into()), info)
+    }
+
+    /// The first `after` asks go to `inner` whole, the rest take `answer` (D12's `lost-after=N`).
+    pub fn after(
+        inner: std::sync::Arc<dyn VideoGpuExec>,
+        after: u32,
+        answer: LostAnswer,
+        info: GpuBackendInfo,
+    ) -> std::sync::Arc<Self> {
+        std::sync::Arc::new(Self {
+            info,
+            answer,
+            after: Some(after),
+            composes: std::sync::atomic::AtomicU32::new(0),
+            inner: Some(inner),
+        })
+    }
+
+    /// The plain answerer: no inner, every ask takes `answer`.
+    pub fn answered(answer: LostAnswer, info: GpuBackendInfo) -> std::sync::Arc<Self> {
+        std::sync::Arc::new(Self {
+            info,
+            answer,
+            after: None,
+            composes: std::sync::atomic::AtomicU32::new(0),
+            inner: None,
+        })
+    }
+
+    fn err(&self) -> GpuExecError {
+        match &self.answer {
+            LostAnswer::DeviceLost => GpuExecError::DeviceLost,
+            LostAnswer::Refused { what, text } => GpuExecError::Refused {
+                what,
+                text: text.clone(),
+            },
+            LostAnswer::Validation(text) => GpuExecError::Validation(text.clone()),
+        }
+    }
+}
+
+impl VideoGpuExec for LostGpu {
+    fn execute_into(
+        &self,
+        p: &FramePlan<'_>,
+        out: &mut Vec<u8>,
+    ) -> Result<bool, GpuExecError> {
+        let n = self.composes.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if let (Some(a), Some(inner)) = (self.after, &self.inner)
+            && n < a
+        {
+            return inner.execute_into(p, out);
+        }
+        Err(self.err())
+    }
+
+    fn info(&self) -> &GpuBackendInfo {
+        &self.info
     }
 }
 

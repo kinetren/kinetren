@@ -788,7 +788,7 @@ fn t4834_a_reverse_pressed_behind_the_start_s_commit_is_caught_between_its_halve
     // the reverse pressed while the commit stands
     let resets = log.resets.load(Ordering::Acquire);
     player.set_playback_rate(-1.0);
-    let pressed = std::time::Instant::now();
+    let _pressed = std::time::Instant::now();
     hold(RenderHold::Commit, false);
     // the press is caught between the halves: the old ring is dropped (a reset) at once — not never;
     // the wait is bounded by the test's clock (t1671), the caught assert says what a miss means

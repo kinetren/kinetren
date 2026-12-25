@@ -2336,6 +2336,55 @@ pub const SLOT_NAME_CHARS: usize = 22;
 /// The grab area of the slot label above and below the drawing (rule 1 of the checklist).
 pub const SLOT_GRAB_PAD: f32 = 2.0;
 
+/// The width of the status strip, set by `draw_statusbar` every frame (app.rs): a hint line with
+/// words of its own is measured against it (dot-memo-popups D2). The same mechanism as
+/// `field_probe` — the frame's owner puts it there, the widgets read it; a widget must not know
+/// `KtApp`.
+pub(crate) mod status_strip {
+    use std::cell::Cell;
+    thread_local! {
+        static W: Cell<f32> = const { Cell::new(0.0) };
+    }
+    pub(crate) fn set(width: f32) {
+        W.with(|w| w.set(width));
+    }
+    /// 0 before the first frame of the app: a line measured then is beyond every room, and the
+    /// name alone is shown.
+    pub(crate) fn width() -> f32 {
+        W.with(|w| w.get())
+    }
+}
+
+/// The room the status line keeps for a hint: the plate of `draw_status_hint` holds 6 points to
+/// the strip's right edge and 8 to the text's left (app.rs, where the galley is laid out).
+pub(crate) const HINT_PLATE_PAD: f32 = 14.0;
+
+/// True when the widget text was cut with the overflow character. The check is the LAYOUT'S OWN —
+/// `Galley::elided` is set where epaint dropped a row — never a count of letters (dot-memo-popups
+/// D2): a chip cuts at about ten letters, a head at about twenty, `elided_name` at the width of
+/// twenty-two 'M's, and "Chromatic aberration", nineteen, is cut on every chip.
+pub fn text_elided(t: &egui::WidgetText) -> bool {
+    matches!(t, egui::WidgetText::Galley(g) if g.elided)
+}
+
+/// `"<name>: <hint>"` on one line, in the status line's own font, measured against the strip
+/// (dot-memo-popups D2): the name comes first, and where the two do not fit the strip's room the
+/// control's own hint is left out — the name is never the one left out. Made on the hovered frame
+/// only: the caller passes this through `app::hint_when`.
+pub fn name_hint_line(ui: &egui::Ui, name: &str, hint: &str) -> String {
+    let strip = status_strip::width();
+    let room = if strip > 0.0 {
+        strip - HINT_PLATE_PAD
+    } else {
+        ui.ctx().input(|i| i.content_rect().width())
+    };
+    let line = format!("{name}: {hint}");
+    let galley = ui
+        .ctx()
+        .fonts_mut(|f| f.layout_no_wrap(line.clone(), egui::FontId::proportional(12.0), egui::Color32::WHITE));
+    if galley.size().x <= room { line } else { name.to_string() }
+}
+
 /// THE one-row rule of every cut text (checklist 7, spec-features' A1 on bin-card-names): at most `width`, one row,
 /// the cut marked with "…". `anywhere` cuts mid-word: right for file names and ids, which often have no spaces, where a
 /// word-boundary cut would leave a long name as "…" alone or keep a whole word past the card's edge (A2); wrong for

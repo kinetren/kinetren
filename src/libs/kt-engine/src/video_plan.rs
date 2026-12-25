@@ -365,6 +365,14 @@ impl FramePlan<'_> {
 #[derive(Debug)]
 pub enum GpuExecError {
     DeviceLost,
+    /// A frame was refused while the device is alive: `what` names the site in one word ("map", "read",
+    /// "wait", "copy", "slot"), `text` is wgpu's words or the state read (video-device-recovery D1: one
+    /// word covered a validation of our own, a refused readback and a real loss — the owner asked
+    /// "почему теряется видеоустройство?").
+    Refused {
+        what: &'static str,
+        text: String,
+    },
     Validation(String),
     TooLarge {
         w: u32,
@@ -373,6 +381,26 @@ pub enum GpuExecError {
     /// The executor cannot handle a plan of this kind: no picture for this plan, like `TooLarge`. Not “poisoning”: the device
     /// is alive, and the next frame may go to the GPU again.
     Unsupported(&'static str),
+}
+
+impl std::fmt::Display for GpuExecError {
+    /// The source in words a person can read (video-device-recovery D1): the player keeps this text as
+    /// the reason, never `{:?}`.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            GpuExecError::DeviceLost => write!(f, "the video device is lost"),
+            GpuExecError::Refused { what, text } => {
+                write!(f, "the frame was refused ({what}): {text}")
+            }
+            GpuExecError::Validation(text) => {
+                write!(f, "a rule of the API was broken by the frame: {text}")
+            }
+            GpuExecError::TooLarge { w, h } => {
+                write!(f, "the frame {w}x{h} is larger than the device's textures allow")
+            }
+            GpuExecError::Unsupported(what) => write!(f, "the plan is not supported here: {what}"),
+        }
+    }
 }
 
 /// Backend passport (notice and perf-panel line).

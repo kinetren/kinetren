@@ -1836,6 +1836,7 @@ tried = "Tried:"
 installed_into = "Installed into {0}"
 sha_matches = "SHA-256 {0} matches"
 open_folder = "Open folder"
+copy_hash_hint = "Puts the whole SHA-256 on the clipboard"
 
 [crash]
 title = "Kinetren — crash report"
@@ -2310,6 +2311,10 @@ follow_lost_hint = "From here the point’s colour takes no region: put a key wh
 follow_off_composition = "A file inside this composition cannot be opened here, so its region stays where its points are put"
 follow_off_executor = "This place cannot compose the picture of a composition, so its region stays where its points are put"
 follow_track_still = "A track's masks stand still: to track a moving object, make the wand on its event or on a composition instance"
+follow_stopped = "Stopped at {0}"
+follow_stopped_hint = "From here the file gives no frame, so the wand stands at its last position. Check the file, or end the event where the file ends. Click — go there"
+follow_not_followed = "Not followed"
+follow_track_line = "Stands still"
 space_rgb = "Colour"
 space_luma = "Brightness"
 space_chroma = "Hue"

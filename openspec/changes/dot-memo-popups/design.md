@@ -6,6 +6,8 @@
 > three advisories taken in words: A7 in D2, A8 in D1, A9 in D6 (row 1213). The line numbers were read again on that
 > tree: 25 stand where they were; those that moved are the port's — the two of `ffmpeg_setup.rs` and the rest of its
 > lines, the two of `app.rs`'s event name, the strip's two, t83's; every other is read again at the apply.
+> At the apply the change's four tests were renumbered t4640–t4643 → t5100–t5103 (the orchestrator's word: the
+> t464x range was taken on the tree); the numbers below are the renumbered ones.
 
 ## What the walk found (on 4c357d3b, by reading; nothing was run)
 
@@ -24,7 +26,7 @@ happens. So row 947's "a Tooltip layer when hovered" was not true — there is n
 
 **The barrier itself had no guard** (the review's A2). t83 holds the symptom — no layer of the `Tooltip` order — and
 would stay green with a delay of one second; no test read the number (`theme.rs:129` is its only line outside a
-comment). t4640 reads the applied style's `tooltip_delay` and holds it at an hour or more: the symptom and the cause
+comment). t5100 reads the applied style's `tooltip_delay` and holds it at an hour or more: the symptom and the cause
 each have their test.
 
 **The spec promised the hover too.** `ui-reach`, the FFmpeg window's requirement: "the check against the SHA-256
@@ -87,16 +89,16 @@ no menu: such a preset is not renamed or deleted. One string, five catalogs; its
 "deletion warns about this with a hint" (`docs/user-feedback.md:860`), in its own words. The scenario's THEN quotes
 the words, and the words say why.
 
-Not measured: whether each language's line fits the status strip in the harness's window — t4640's run tells (it
+Not measured: whether each language's line fits the status strip in the harness's window — t5100's run tells (it
 reads the drawn galley's width against the strip).
 
-**The fit is held in the five languages, not in t4640's one (the re-check's A8).** t4640 runs in one language; a
+**The fit is held in the five languages, not in t5100's one (the re-check's A8).** t5100 runs in one language; a
 line that fits in English may not in Russian. The line to measure is the longest of each key's five — read from the
 catalogues on 2026-12-21: `msg.preset_factory` — ru, 51 characters (es 50, en 46, ar 42, zh-Hans 13);
 `fx.delete_preset_hint` — en, 58 (es 55, ru 51, ar 37, zh-Hans 18); a slot's own hint behind a name — ru, 67
 (`fx.slot_hint`; en 55, es 55). So the fit is a unit check that needs no hover: each key's five lines are laid out
 as the status line lays them and measured against the strip's rect (`self.statusbar_rect`, `app.rs:3219`), the
-`"<name>: <hint>"` line with the longest name the harness has. t4640 keeps the line it draws in its own language;
+`"<name>: <hint>"` line with the longest name the harness has. t5100 keeps the line it draws in its own language;
 the check over the catalogues is task 1.1's second half.
 
 ## D2 — A long name: the name first, then the control's own hint, on one line
@@ -131,10 +133,10 @@ alone, through `hint_when` too. The label itself does not change: rule 7 keeps i
   measured on the hovered frame, the laid-out line against the strip; no count of characters is a rule
   (`docs/user-feedback.md:584`: "one line of ≤160 characters … Nobody decided this").
 - **Outside t83, in its manner** (`layout_tests.rs:305–332`: hover, then read the status line's drawn text and its
-  kind in the same frame — what is drawn is what is checked). t83 does not change. t4641 holds a name under 22
+  kind in the same frame — what is drawn is what is checked). t83 does not change. t5101 holds a name under 22
   letters on a chip, and a line beyond the strip's room.
 
-Not measured: the strip's width in the harness's window, then the name and hint that overflow it — t4641's run tells.
+Not measured: the strip's width in the harness's window, then the name and hint that overflow it — t5101's run tells.
 
 ## D3 — The hash: the program's own form for data a person copies (F3)
 
@@ -164,7 +166,7 @@ matter of item 29. Rejected (D5).
 
 **Why not a read-only `TextEdit`.** egui 0.36.1's `interactive(false)` makes the text one can "neither edit or select".
 
-Not measured: how the label lies at the least width (400) — one line or two, and where it breaks: t4643's
+Not measured: how the label lies at the least width (400) — one line or two, and where it breaks: t5103's
 left-to-right half runs at the least width and holds the copy from the context's output (`Output::copied_text`). The
 width of the hash's line is arithmetic until then.
 

@@ -2283,3 +2283,114 @@ fn t4612_a_dot_asks_the_plan_once_per_chain() {
     assert_eq!(asked() - before, 2, "a changed chain kept the former answer");
     assert!(!h.state().status_line_shown.0.contains(&tail), "the words kept the former chain's answer");
 }
+
+/// t5101 (dot-memo-popups, task 1.3; the change's t4641): a name too long for its place is read in
+/// the status line. The check is the layout's own `Galley::elided` — never a count of letters: a
+/// node cuts at about ten letters, so the Chromatic Aberration's name is cut on every node and was
+/// readable nowhere (the old pop-up covered only names over 22 letters, "Chromatic aberration",
+/// nineteen, among them). A cut name under the pointer → the whole name first, then the control's
+/// own hint, on one line; where the two do not fit the status strip's room, the name alone — the
+/// chain head's label is the reel's name, long enough to leave the hint no room.
+/// - **PATH** open an event's effects with a Chromatic Aberration → hover its node's name → the
+///   status line says the name, then what a slot does → a reel instance with a long name → hover
+///   the chain's head → its whole name
+#[test]
+fn t5101_a_cut_name_is_read_in_the_status_line() {
+    crate::plugins::install();
+    // the node's name: cut by the node's room, under 22 letters — the old check let it through
+    let ca = FxInstance::builtin("chromatic_aberration");
+    let ca_name = crate::fx_editor::fx_display_name(&ca);
+    let mut h = fx_harness(vec![ca]);
+    settle_graph(&mut h);
+    // the window opens at the widgets' level of detail, where the node has room for its name: the
+    // cut the change reads is the chip's — a person zooms out and the nodes fold to chips
+    // (canvas-view D2.4, CHIP_Z), as t3001's Ctrl+wheel does
+    let graph = crate::widgets::field_probe::rect_of("fx.graph").expect("the graph");
+    h.hover_at(graph.center());
+    h.step();
+    h.event(egui::Event::Zoom(0.4));
+    h.step();
+    h.step();
+    settle_graph(&mut h);
+    let node = h
+        .query_all_by_label_contains(&ca_name[..8])
+        .next()
+        .expect("the effect's node is not drawn")
+        .rect();
+    h.hover_at(node.center());
+    h.step();
+    let (text, kind) = h.state().status_line_shown.clone();
+    assert_eq!(kind, crate::app::HintKind::Hover, "the node's name hint is not a hover hint");
+    let want = format!("{ca_name}: {}", tr(k::fx::SLOT_HINT));
+    assert_eq!(text, want, "the cut node name is not read whole, with the slot's own hint: {text:?}");
+    drop(h);
+
+    // the chain head of a reel instance: its label is the reel's name — long enough that the head's
+    // own hint does not fit beside it on the strip, and the name alone is said
+    let long = format!(
+        "a-reel-with-a-name-long-enough-to-leave-no-room-for-its-own-hint-{}",
+        "x".repeat(105)
+    );
+    let mut h = harness();
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+        let mut c = clip(1, ClipKind::Video, vec![]);
+        c.link_group = None;
+        p.clips.push(c);
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+    }
+    h.step();
+    h.state_mut().select_only(ClipId(1));
+    h.step();
+    h.state_mut().collapse_selection();
+    h.step();
+    let seq = h
+        .state()
+        .model
+        .document()
+        .sequences
+        .first()
+        .map(|s| s.id)
+        .expect("the reel exists after the collapse");
+    h.state_mut().apply(Command::RenameSequence { id: seq, name: long.clone() });
+    h.step();
+    let pin = format!("{} ", crate::icons::PIN);
+    // the reel head belongs to the composition clip's graph: its media is the sequence
+    // (`fx_editor`'s `is_nest`), so the editor opens on the OUTER clip the collapse made
+    let outer = {
+        let app = h.state();
+        let p = app.model.project();
+        let seq_media: std::collections::HashSet<_> = p.sequences.iter().map(|s| s.id).collect();
+        p.clips.iter().find(|c| seq_media.contains(&c.media)).map(|c| c.id)
+    }
+    .expect("the composition clip is not in the project");
+    h.state_mut().open_fx_editor(outer);
+    h.step();
+    h.step();
+    settle_graph(&mut h);
+    let head = h
+        .query_all_by_label_contains(&pin)
+        .next()
+        .expect("the chain's head is not drawn")
+        .rect();
+    h.hover_at(head.center());
+    h.step();
+    let (text, kind) = h.state().status_line_shown.clone();
+    assert_eq!(kind, crate::app::HintKind::Hover, "the head's label hint is not a hover hint");
+    // the name comes first, whole; the head's own hint follows only while the two fit the strip's
+    // room — the decision is read off the same fonts the status line lays the line with
+    let label = format!("{pin}{long}");
+    let hint = tr(k::pubp::INST_OPEN).to_string();
+    let strip = h.state().statusbar_rect.width() - crate::widgets::HINT_PLATE_PAD;
+    let at = |s: &str| {
+        h.ctx
+            .fonts_mut(|f| f.layout_no_wrap(s.to_string(), egui::FontId::proportional(12.0), egui::Color32::WHITE))
+            .size()
+            .x
+    };
+    let want = if at(&label) + at(&hint) <= strip { format!("{label}: {hint}") } else { label };
+    assert_eq!(text, want, "the head's cut label is not read whole in the status line: {text:?}");
+}

@@ -200,6 +200,10 @@ pub struct KtApp {
     /// they reach the disk incidentally on save/exit.
     pub dirty_ui: bool,
     pub player: Player,
+    /// The newest loss's number this app has read from kt-gpu's queue (video-device-recovery
+    /// D6): the per-frame read takes the newer records and tells the player — a loss at rest
+    /// reaches it on the frame the wake asked, not at the first click (found-defects 1207).
+    video_loss_seen: u64,
     /// Keep-alive handle of the cpal stream (Drop = stops the output).
     #[allow(dead_code)]
     pub audio: Option<audio_out::AudioOutput>,
@@ -946,6 +950,18 @@ impl KtApp {
     /// inject it into the player. Called from the first frame of ui() — and therefore
     /// repeated for each new KtApp (opening a project recreates both the player and
     /// the real detection). A creation failure: no picture, and the notice says why.
+    /// The device's words reach the player (video-device-recovery D6, found-defects 1207): once
+    /// per UI frame the losses past the last one seen are told to it, each with the owner's role
+    /// and the callback's message. The wake hook (`run`'s install) asks the frame this runs on —
+    /// at rest a loss is met here, not at the first click. The machine that rebuilds (D2) reads
+    /// the poison from `video_backend`.
+    fn note_video_losses(&mut self) {
+        for loss in kt_gpu::errors::losses_past(self.video_loss_seen) {
+            self.video_loss_seen = loss.n;
+            self.player.note_device_lost(loss.role, &loss.message);
+        }
+    }
+
     fn init_video_gpu(&mut self, frame: &eframe::Frame) {
         // KT_VIDEO_DEVICE=none — the program as a machine with no video device shows it (lost-device-words): the
         // place's words cannot be seen live otherwise, the UI and the preview sharing the display's device. What a
@@ -1137,6 +1153,9 @@ impl KtApp {
             dirty_content: false,
             dirty_ui: false,
             player,
+            // the losses this app has already read (video-device-recovery D6): a fresh app starts
+            // past the process's queue — other runs' losses in the same process are not its own
+            video_loss_seen: kt_gpu::errors::last_loss_n(),
             audio,
             peaks,
             index,
@@ -1559,6 +1578,9 @@ impl KtApp {
             dirty_content: false,
             dirty_ui: false,
             player,
+            // the losses this app has already read (video-device-recovery D6): a fresh app starts
+            // past the process's queue — other runs' losses in the same process are not its own
+            video_loss_seen: kt_gpu::errors::last_loss_n(),
             audio,
             peaks,
             index,
@@ -2113,6 +2135,11 @@ impl KtApp {
         kt_time::block::mark(kt_time::block::role::UI);
         // what this frame costs, by stage (ui-frame-cost): Diagnostics and the load watch read it
         let _frame_cost = crate::frame_cost::span(crate::frame_cost::Stage::Frame);
+        // the device's words reach the player on this frame (video-device-recovery D6): a loss
+        // at rest lands here — the wake asked this frame — not at the first click (row 1207).
+        // In draw_all, not in `eframe::App::ui`: the harness draws the same body, and its
+        // frames must carry the read the same way (the bench counters' own reason)
+        self.note_video_losses();
         // LIVE BENCH COUNTERS (R.68) sit here, not in `ui()`: a frame is
         // the drawing, and the harness draws it with the same body, bypassing
         // `eframe::App::ui`. Counting in `ui()` would mean “in the product there are frames,
@@ -9750,6 +9777,9 @@ impl KtApp {
         // there (item 1 of round 9 — otherwise the status bar sees the hover_hint of the previous
         // frame, or rather nothing at all: it is drawn BEFORE all buttons)
         self.statusbar_rect = strip;
+        // the hint widgets measure their "<name>: <hint>" line against the strip's room
+        // (widgets::status_strip, dot-memo-popups D2)
+        crate::widgets::status_strip::set(strip.width());
         let bg = ui.interact(strip, ui.id().with("status-drag"), egui::Sense::click_and_drag());
         if bg.drag_started() {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
@@ -13786,6 +13816,10 @@ pub fn run() -> eframe::Result {
     // a GPU error on any device is a line in the log and the telemetry journal, never a panic
     // (gpu-errors-survive, kkt-26.11.15 N1)
     kt_gpu::errors::set_sink(|line| crate::journal::log("GPU", line));
+    // a loss the device's callback says asks the next frame (video-device-recovery D6): the
+    // frame reads the queue and tells the player — at rest too (found-defects 1207). The hook
+    // runs on the callback's thread past our locks; `wake::now` takes egui's lock alone
+    kt_gpu::errors::on_wake(crate::wake::now);
     let mut wgpu_options = eframe::egui_wgpu::WgpuConfiguration::default();
     if let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = &mut wgpu_options.wgpu_setup {
         setup.power_preference = kt_gpu::display_power_preference();

@@ -29,8 +29,13 @@ program) stood until the owner's kkt-26.12.20 M8 — "почему не дать
 
 #### Scenario: GPU loss — a warning once, then no picture
 - **WHEN** the GPU preview engine fails with `DeviceLost`
-- **THEN** the warning is shown exactly once for that loss and no picture comes from that executor; the program builds the executor again by itself (at once, then with pauses — ui-timeline, "The video device is restarted without the program"), and when an executor stands the picture returns and the backend status is honest
-- **TEST** t185 (`src/apps/kt-app/src/layout_tests.rs`), t4666 and t4667 (`src/apps/kt-app/src/idle_tests.rs`)
+- **THEN** the warning is shown exactly once for that loss and no picture comes from that executor — whatever the program does next (the restart, or the giving-up after the fifth attempt — ui-timeline, "Five attempts, then the button"); the executor itself is not asked again
+- **TEST** t185 (`src/apps/kt-app/src/layout_tests.rs`), t3819 (`src/apps/kt-app/src/layout_tests.rs`: the warning's once)
+
+#### Scenario: GPU loss — the program builds the executor again, and the picture returns
+- **WHEN** the device under the lost executor is declared lost and the preview asks for a frame
+- **THEN** the program builds the executor again by itself (at once, then with pauses — ui-timeline, "The video device is restarted without the program"), and when an executor stands the picture returns and the backend status is honest
+- **TEST** t4666 and t4667 (`src/apps/kt-app/src/idle_tests.rs`)
 
 #### Scenario: A test that reads the picture skips where no video device stands
 - **WHEN** the interface's tests run where no video device stands — the Windows job under wine, the real `windows-latest` runner (WARP only, which the engine refuses)
