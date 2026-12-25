@@ -11202,42 +11202,32 @@ fn t5102_a_preset_name_in_its_three_forms_and_the_morphers_source_are_read() {
     h.step();
     // the row's label paints but its accessible node is not in the tree: the hover reads the
     // PAINTED text's rectangle (t3759's door — what is drawn is what is checked), and the scene's
-    // premise is asserted on the painted galley itself: the name IS cut. The row may re-lay for a
-    // frame after the substitution lands, so the pointer follows the painted rect it is on
-    let shown = |h: &egui_kittest::Harness<'static, crate::app::KtApp>| h.state().status_line_shown.clone();
-    let mut read = (String::new(), HintKind::Idle);
+    // premise is asserted on the painted galley itself: the name IS cut. The name is painted three
+    // times (the bin card's caption, the strip's head chip and the row itself): the row is the one
+    // ON THE LINE of the "New source:" label, inside the window. The row's place stood still
+    // through the apply's debug runs — one capture, one hover, no frames counted for a condition
     let win = h.ctx.memory(|m| m.area_rect(egui::Id::new(("morph", 1)))).expect("the morpher window");
-    for _ in 0..3 {
-        // the name is painted twice (the bin card's caption carries it too): the row is the one
-        // INSIDE the morpher window
-        // the name is painted three times (the bin card's caption, the strip's head chip and the
-        // row itself): the row is the one ON THE LINE of the "New source:" label, inside the window
-        let painted = crate::reach_tests::painted_texts(&h);
-        let new_src = painted
-            .iter()
-            .find(|t| t.src == tr(k::mrph::NEW_SOURCE) && win.contains(t.rect.center()))
-            .map(|t| t.rect.center().y)
-            .expect("the New source row is not drawn in the window");
-        let label = painted
-            .iter()
-            .find(|t| {
-                t.src.starts_with("the-morphers-substituted")
-                    && win.contains(t.rect.center())
-                    && (t.rect.center().y - new_src).abs() < 10.0
-            })
-            .map(|t| {
-                assert!(t.elided, "the morpher's source name is not cut in its place");
-                t.rect
-            })
-            .expect("the morpher's source name is not drawn in the window");
-        h.hover_at(label.center());
-        h.step();
-        read = shown(&h);
-        if read.1 == HintKind::Hover {
-            break;
-        }
-    }
-    let (text, kind) = read;
+    let painted = crate::reach_tests::painted_texts(&h);
+    let new_src = painted
+        .iter()
+        .find(|t| t.src == tr(k::mrph::NEW_SOURCE) && win.contains(t.rect.center()))
+        .map(|t| t.rect.center().y)
+        .expect("the New source row is not drawn in the window");
+    let label = painted
+        .iter()
+        .find(|t| {
+            t.src.starts_with("the-morphers-substituted")
+                && win.contains(t.rect.center())
+                && (t.rect.center().y - new_src).abs() < 10.0
+        })
+        .map(|t| {
+            assert!(t.elided, "the morpher's source name is not cut in its place");
+            t.rect
+        })
+        .expect("the morpher's source name is not drawn in the window");
+    h.hover_at(label.center());
+    h.step();
+    let (text, kind) = h.state().status_line_shown.clone();
     assert_eq!(kind, HintKind::Hover, "the morpher's source hint is not a hover hint");
     assert_eq!(text, long_file, "the morpher's cut source name is not read whole in the status line");
 }
