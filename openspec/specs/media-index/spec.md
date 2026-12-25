@@ -1298,6 +1298,11 @@ user's folder (project-cache-folder D1–D5). kkt-26.11.20b line 2 ("СУТЬ �
 - **THEN** the first two are misses and are removed, every other entry still hits, and the third reads back whole
 - **TEST** t3826 (`src/libs/kt-media/tests/cache_folder.rs`)
 
+#### Scenario: Two processes opening one folder at once both succeed
+- **WHEN** two processes open one existing folder at the same moment, again and again (the write probe of each open meets the other's)
+- **THEN** every open succeeds: the probe's names are the caller's own, and no open of an existing folder answers NotFound for a neighbour's probe (found-defects 1460)
+- **TEST** t4842 (`src/libs/kt-media/tests/cache_folder.rs`)
+
 #### Scenario: The registry and a synced folder
 - **WHEN** two projects in two folders are opened, and a third lies in a folder marked as a Dropbox root
 - **THEN** the registry lists the three folders with their projects and sizes, and the third folder carries the "do not sync" attribute

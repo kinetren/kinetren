@@ -1333,8 +1333,13 @@ pub(crate) fn slashed(rel: &Path) -> String {
 /// Does `dir` take a file and a rename?
 fn write_test(dir: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
-    let a = dir.join(format!(".write-test.{}-{}", std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed)));
-    let b = a.with_extension("ok");
+    let name = format!(".write-test.{}-{}", std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed));
+    // BOTH names carry the caller's mark: `with_extension("ok")` replaced the unique suffix and left
+    // the second name `.write-test.ok` to every process, so two opens of one folder met on it — the
+    // second remove found the file the first had taken and the open of an existing folder answered
+    // NotFound for a neighbour's probe (found-defects 1460, t3826's writer child under parallel runs)
+    let a = dir.join(&name);
+    let b = dir.join(format!("{name}.ok"));
     let r = std::fs::write(&a, b"x").and_then(|()| std::fs::rename(&a, &b)).and_then(|()| std::fs::remove_file(&b));
     if r.is_err() {
         let _ = std::fs::remove_file(&a);
