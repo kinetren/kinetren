@@ -11,10 +11,11 @@ edited on the preview picture”):
 1. click the video event → right click on the picture → Mask → Pen;
 2. three clicks and a click-and-pull draw four points, a click on the first one closes the
    path — outside it the picture is gone;
-3. the feather diamond above the path, pulled up — the edge softens;
+3. the feather diamond below the path, pulled outward along the edge — the edge softens;
 4. effects window → the Geometry slot → Masks → the path's stopwatch; Done; the playhead moves;
    a point is dragged — the file holds the path keyed at two ticks;
-5. the row's Invert — the inside and the outside swap;
+5. the row's Invert — the inside and the outside swap; the name's double-click renames
+   the mask (“Face”), Enter applies, the file holds the name;
 6. “+ effect” → Duotone → its Masks → Ellipse → a drag over the picture — the effect shows only
    inside the ellipse; Ctrl+S — the slot's mask is in the file.
 """
@@ -132,13 +133,14 @@ def main(out):
         masked = wait_change(app, box, base, "outside the path the picture is gone")
         app.step("bezier", "a closed Bézier path cuts the picture")
 
-        # 3) the feather: the diamond above the path, pulled up
+        # 3) the feather: the diamond hangs BELOW the shape (the bottommost point's outward
+        # normal), pulled outward along the edge
         fe = field(app, lambda f: f["param"] == "mask.feather", "the feather handle")
         if fe:
             x, y0_ = centre(fe)
-            app.drag(x, y0_, x, y0_ - 40)
+            app.drag(x, y0_, x, y0_ + 40)
             masked = wait_change(app, box, masked, "the feather softened the edge")
-        app.step("feather", "the dashed outer edge — the feather")
+        app.step("feather", "the diamond below the shape — the feather pulled outward along the edge")
 
         # the smooth point's handle bends the curve
         # the smooth point is the last one drawn: the vertex with the largest id
@@ -183,6 +185,20 @@ def main(out):
         app.click_probe("masks.row.0.invert", "Invert")
         masked = wait_change(app, box, masked, "Invert swapped the inside and the outside")
         app.step("invert", "the mask inverted")
+
+        # 5b) the name renames by a double-click; Enter applies; the file holds the name
+        app.scroll_probe_into_view("masks.row.0.name", "grp.masks", "the path's name", below="fx.done")
+        app.double_click_probe("masks.row.0.name", "the mask's name")
+        app.expect(app.has_probe("masks.row.0.rename", tries=8), "the double-click opened the rename field")
+        app.type_text("Face")
+        app.key("Return")
+        poll_step(0.5)
+        app.expect(not app.has_probe("masks.row.0.rename", tries=2), "Enter closed the rename field")
+        app.save_now()
+        m = masks_in(app.saved_text())
+        name = (m.get("picture") or [{}])[0].get("name", "")
+        app.expect(name == "Face", f"the file holds the renamed mask: {name!r}")
+        app.step("rename", "the mask renamed from the row's double-click")
 
         # 6) an effect limited to a mask: + effect → Duotone → its Masks → Ellipse → drag
         # the body was scrolled down to the path's row: the graph's head row above it comes back first, as a person
