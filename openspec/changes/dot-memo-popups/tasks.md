@@ -3,13 +3,14 @@
 > fx-graph. Phase 1 (2026-12-17): proposed, nothing built; the design was re-read by the reviewer and its five
 > findings closed in the change's files; put on orch `ec1929e5` on 2026-12-21 with the re-check's A7–A9 taken in
 > words (tasks 1.1 and 1.4, row 1213). Phase 2, after the orchestrator's "builds allowed": every new test is shown
-> red on the old code first. Tests t4640–t4643; t4613 and t950 change their numbers and words. The new tests stand
+> red on the old code first. Tests t5100–t5103 (renumbered from this file's t4640–t4643 at the apply, the
+> orchestrator's word — the t464x range was taken on the tree); t4613 and t950 change their numbers and words. The new tests stand
 > outside t83, in its manner; t83 does not change.
 
 ## 1. Hints and names to the status line
 
 - [ ] 1.1 `fx_registry.rs` 861, 873: the factory preset's button and **Delete** give their catalog hint through
-      `hint_into`; t4640 (`src/apps/kt-app/src/reach_tests.rs`), with its PATH: the two lines in the status line in
+      `hint_into`; t5100 (`src/apps/kt-app/src/reach_tests.rs`), with its PATH: the two lines in the status line in
       the same frame, each fitting the status strip, and — the barrier's own guard (the review's A2) — the applied
       style's `tooltip_delay` an hour or more; and the fit in the five languages, a unit check that needs no hover —
       each key's five lines laid out against the strip's rect, the longest first (ru 51, en 58, ru 67; the design's
@@ -19,10 +20,10 @@
       phase 2 — they need a build
 - [ ] 1.3 `node_editor.rs` 1299, 1441: a cut head's label and a cut chip's name — `"<name>: <hint>"` through
       `hint_when`, under the check "the label was cut" (`Galley::elided`), the name alone beyond the strip's room;
-      t4641 (`src/apps/kt-app/src/node_editor_tests.rs`), with its PATH, with a name under 22 letters on a chip
+      t5101 (`src/apps/kt-app/src/node_editor_tests.rs`), with its PATH, with a name under 22 letters on a chip
 - [ ] 1.4 `morpher_editor.rs` 138 and `fx_registry.rs` 843, 845, 999: the morpher's cut source name and a preset's cut
       name — on its button, in the caption under its picture in the Presets row, on a single-effect preset's cell under
-      its effect's card; t4642 (`src/apps/kt-app/src/reach_tests.rs`), with
+      its effect's card; t5102 (`src/apps/kt-app/src/reach_tests.rs`), with
       its PATH; `preview_cell` answers one small struct with `caption_elided`, and its three call sites (843, 946,
       999) ask it the same way (the design's D2 — the re-check's A7)
 
@@ -33,8 +34,10 @@
       Arabic), beside a **Copy** button (`Context::copy_text`; the word `k::controls::code::COPY`; the hint
       `ffmpeg.copy_hash_hint`, a new string in the five catalogs, added with the button (t125 fails a key nobody
       uses); `field_probe::note("ffmpeg.hash_copy")`); the
-      window keeps 560 and [400, 120]; t4643 (`src/apps/kt-app/src/reach_tests.rs`, the scenes of t950 and t952),
-      with its PATH: the copy is read from the context's output (`Output::copied_text`), never from a widget's
+      window keeps 560 and [400, 120]; t5103 (`src/apps/kt-app/src/reach_tests.rs`, the scenes of t950 and t952),
+      with its PATH: the copy is read from the context's output (egui 0.36.1 hands `Context::copy_text` to the
+      reader as an `OutputCommand::CopyText` of the frame's output; there is no `copied_text` field — corrected
+      at the apply), never from a widget's
       state — in Arabic by the button; in a left-to-right language at the window's least width (400), by the button
       and by a selection; the button's hint in the status line; t950's THEN and PATH made true
 - [ ] 2.2 `short_hash`'s doc (`ffmpeg_setup.rs:782–783`: "the full value goes into the hover") changes with the code
