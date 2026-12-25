@@ -53,7 +53,7 @@ not re-worded here).
 - **WHEN** the effects window is at its least size and an event with two masks is selected; a rectangle mask's row is read; Width is typed 0.500; the stopwatch keyed, the playhead moved, Centre X typed
 - **THEN** every control of both rows lies inside the window's rect (the mode words, Invert, the stopwatch, the arrows, the delete button, the number fields); the row shows Centre X/Centre Y, Width/Height, Rotation, Roundness as passport fields; the typed Width resizes the mask on the picture in one step; the typed Centre X keys at the cursor; the track's row shows the numbers with no stopwatch
 - **PATH** the effects window at its least size → the Geometry slot → "Masks" → Rectangle, drag → read the row: the words, the switch, the stopwatch, the arrows, the ×, the numbers — all inside the window → type Width 0.5 → the mask half as wide → stopwatch, move the playhead, type Centre X → a key at the cursor
-- **TEST** t5112, t5113 (`src/apps/kt-app/src/mask_tests.rs`)
+- **TEST** t5111, t5112 (`src/apps/kt-app/src/mask_tests.rs`)
 
 #### Scenario: The armed tool is on the buttons; off the playhead it is said
 - **WHEN** a tool is armed from the row and the effects window is read; separately — from the preview's menu with the window open; separately — the selected event lies above the playhead and the tools are read
