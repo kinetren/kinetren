@@ -250,6 +250,15 @@ fn components(reg: &[bool], aw: usize, ah: usize, value: bool) -> Vec<(Vec<usize
     out
 }
 
+/// The contours of a wand on a picture, with the follow's per-seed fact (wand-rework D1): a seed named not found in
+/// `found` gives NO region at this frame — the mask absent, never a region of the colour now under the held point.
+/// A seed not named in the table reads at the frame as today (a seed at its key, follow off, a track's seed).
+// W1 red-first: the gate lands with the cure; until then the table is taken no notice of, so t4850's gated reads
+// still flood and the test is red by the run.
+pub fn contours_with(pic: &WandPicture, shape: &MaskShape, _found: &[(u32, bool)]) -> Contours {
+    contours(pic, shape)
+}
+
 /// The contours of a wand on a picture (the shape evaluated at the frame); empty for any other shape or no region.
 pub fn contours(pic: &WandPicture, shape: &MaskShape) -> Contours {
     let MaskShape::Wand { seeds, tol, range, space, fill } = shape else { return Vec::new() };

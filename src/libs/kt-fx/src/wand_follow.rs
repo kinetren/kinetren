@@ -50,13 +50,16 @@ pub enum Adapt {
     Fixed(f64),
 }
 
-/// One frame of a seed's path: where it stands (normalized), how sure the step was, and whether it is lost there.
+/// One frame of a seed's path: where it stands (normalized), how sure the step was, whether it is lost there, and
+/// whether the step found a pixel of the seed's class (wand-rework D1: a sample that says not found gives the region
+/// nothing — the mask absent there, never a foreign colour).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sample {
     pub x: f64,
     pub y: f64,
     pub conf: f64,
     pub lost: bool,
+    pub found: bool,
 }
 
 /// A seed being followed, frame after frame in one direction.
@@ -80,6 +83,11 @@ pub struct Follow {
     space: WandSpace,
     misses: u32,
     lost: bool,
+    // W1 red-first: the fact says only "not lost" until the cure lands; with it, `found` is the step's snap
+    // (a pixel of the class found) and `good_run` counts the frames running above the bars for the re-find (D2)
+    found: bool,
+    #[allow(dead_code)] // W1 red-first: read by the re-find, which lands with the cure
+    good_run: u32,
     adapt: Adapt,
     /// The first step's confidence: the base of the relative adaptation.
     first: Option<f64>,
@@ -125,6 +133,8 @@ impl Follow {
             space: *space,
             misses: 0,
             lost: false,
+            found: true,
+            good_run: 0,
             adapt: Adapt::Relative,
             first: None,
             aw: r.aw,
@@ -193,7 +203,7 @@ impl Follow {
 
     /// The seed where it stands now, normalized to the picture (the analysis pixel's centre).
     pub fn sample(&self, conf: f64) -> Sample {
-        Sample { x: (self.sx + 0.5) / self.aw as f64, y: (self.sy + 0.5) / self.ah as f64, conf, lost: self.lost }
+        Sample { x: (self.sx + 0.5) / self.aw as f64, y: (self.sy + 0.5) / self.ah as f64, conf, lost: self.lost, found: self.found && !self.lost }
     }
 
     /// The seed at the reference frame itself.
