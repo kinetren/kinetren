@@ -293,7 +293,8 @@ impl KtApp {
                     crate::widgets::field_probe::note("loud.count", r.rect);
                     let mut resp = ui.add_enabled(auto, egui::Button::new(tr(k::loudness::LEVEL_AGAIN)));
                     if !auto {
-                        resp = resp.on_hover_text(tr(k::loudness::LEVEL_AGAIN_OFF));
+                        // greyed controls give their hint through the door under the pointer too
+                        resp = crate::app::hint_into(&mut self.hover_hint, resp, tr(k::loudness::LEVEL_AGAIN_OFF));
                         crate::widgets::field_probe::note("loud.level_again.off", resp.rect);
                     }
                     crate::widgets::field_probe::note("loud.level_again", resp.rect);
@@ -478,7 +479,7 @@ impl KtApp {
                         ui.label(tr(k::loudness::AIM));
                         let preset = if off { 3 } else if (aim + 8.0).abs() < 1e-9 { 1 } else if (aim + 4.0).abs() < 1e-9 { 2 } else if aim.abs() < 1e-9 { 0 } else { 4 };
                         let alt_salt = format!("loud.aim.{}", tid.0);
-                        let combo = egui::ComboBox::from_id_salt(if tid.0 == 1 { "loud.aim.combo" } else { alt_salt.as_str() })
+                        egui::ComboBox::from_id_salt(if tid.0 == 1 { "loud.aim.combo" } else { alt_salt.as_str() })
                             .selected_text(match preset {
                                 0 => tr(k::loudness::AIM_DIALOGUE).to_string(),
                                 1 => tr(k::loudness::AIM_MUSIC).to_string(),
@@ -515,7 +516,8 @@ impl KtApp {
                         let r = ui.label(if off {
                             tr(k::loudness::AIM_OFF).to_string()
                         } else {
-                            crate::tf!(k::loudness::AIM_NUMBER, format!("aim {aim:+.1}"))
+                            // the row's own label names the aim; the value is the number alone (D14)
+                            crate::tf!(k::loudness::AIM_NUMBER, format!("{aim:+.1}"))
                         });
                         crate::widgets::field_probe::note(format!("loud.track.{}.aim", tid.0).leak(), r.rect);
                     });
@@ -660,11 +662,10 @@ impl KtApp {
                 }
                 self.model_rev = self.model.revision();
             }
-            Some(Err(e)) => {
-                if e != "cancelled" {
-                    self.warn(crate::tf!(k::msg::ANALYSIS_FAILED, e));
-                }
+            Some(Err(e)) if e != "cancelled" => {
+                self.warn(crate::tf!(k::msg::ANALYSIS_FAILED, e));
             }
+            Some(Err(_)) => {}
         }
     }
 
@@ -691,6 +692,9 @@ impl KtApp {
         if !p.auto_level {
             return; // nothing computed is heard: no chips (D12)
         }
+        // the bare tracks built once: the per-event fingerprint costs the event and the morphers
+        // over it, never a whole-project clone (5.4's review, must-fix 3)
+        let bare = kt_engine::program::bare_tracks(p);
         for c in p.clips.iter().filter(|c| c.kind == kt_model::ClipKind::Audio) {
             let Some(l) = p.levels.iter().find(|l| matches!(l.target, kt_model::LevelTarget::Clip(id) if id == c.id)) else {
                 continue;
@@ -701,7 +705,7 @@ impl KtApp {
                     .and_then(|t| p.levels.iter().find(|x| matches!(x.target, kt_model::LevelTarget::Track(tid) if tid == t.id)))
                     .map(|x| x.aim_lu)
                     .unwrap_or(0.0);
-            let stale = cp.sound != kt_engine::program::clip_sound(p, c.id) || cp.aim_lufs != aim;
+            let stale = cp.sound != kt_engine::program::clip_sound_in(p, c.id, &bare) || cp.aim_lufs != aim;
             self.loud.chips.insert(c.id, Chip { aim_lufs: cp.aim_lufs, computed: cp.db, person: c.gain_db, stale });
         }
     }
@@ -862,8 +866,8 @@ impl KtApp {
         // a reading that measured nothing says nothing on the status line: the panel's reading is
         // the display, and a silent scope's "—" is not news (the leveling job's carrier reads a
         // project-scope nothing on purpose, 5.4's poll)
-        if lufs.is_some() {
-            self.note(crate::tf!(k::loudness::READING, format!("{:.1}", lufs.unwrap()), format!("{dbtp:.1}")));
+        if let Some(l) = lufs {
+            self.note(crate::tf!(k::loudness::READING, format!("{l:.1}"), format!("{dbtp:.1}")));
         }
     }
 

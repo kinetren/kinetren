@@ -37,19 +37,27 @@ fn t3966_the_loudness_is_written_by_content() {
         measured: Some(ProgramMeasured { lufs: -19.5, dbtp: 1.0, reached: -14.0, target: -14.0, ceiling: -1.0, gain_db: 5.5, sound: u64::MAX - 1 }),
     });
     q.validate().unwrap();
-    assert_eq!(project_file::version_for(&q), project_file::PROJECT_FILE_VERSION_LOUDNESS);
-    assert_eq!(project_file::PROJECT_FILE_VERSION_LOUDNESS, 9);
+    // the stage's new form has no `gain_db` row: a build of 19 or older would fail to parse the
+    // file instead of refusing it - the version is what tells it (program-loudness-levels D16)
+    assert_eq!(project_file::version_for(&q), project_file::PROJECT_FILE_VERSION_LEVELS);
     let t = text(&q);
     assert_eq!(project_file::from_text(&t).unwrap().project, q, "the round trip");
     // a reader of a lower version is told the version: the same text, its number past what is read
-    let above = t.replacen("\": 9", &format!("\": {}", project_file::PROJECT_FILE_READS + 1), 1);
+    let above = t.replacen(
+        &format!("\": {}", project_file::PROJECT_FILE_VERSION_LEVELS),
+        &format!("\": {}", project_file::PROJECT_FILE_READS + 1),
+        1,
+    );
     assert_ne!(above, t);
     let refused = format!("{:?}", project_file::from_text(&above).expect_err("a newer format is refused"));
     assert!(refused.contains(&(project_file::PROJECT_FILE_READS + 1).to_string()), "the refusal names the version: {refused}");
-    // the target alone and the stage alone raise it too
+    // the stage alone raises it too: the loudness target alone still raises only its own
     let mut only = p.clone();
     only.program = Some(ProgramStage::default());
-    assert_eq!(project_file::version_for(&only), 9);
+    assert_eq!(project_file::version_for(&only), project_file::PROJECT_FILE_VERSION_LEVELS);
+    let mut loud_only = p.clone();
+    loud_only.loudness = LoudnessTarget::of(LoudnessStandard::Streaming);
+    assert_eq!(project_file::version_for(&loud_only), project_file::PROJECT_FILE_VERSION_LOUDNESS);
 
     let mut m = TimelineModel::new(p.clone());
     m.apply(Command::SetLoudness { target: q.loudness }).unwrap();

@@ -2319,7 +2319,7 @@ impl KtApp {
                 });
             let mut resp = ui.add_enabled(auto, egui::Button::new(tr(k::loudness::LEVEL_AGAIN)));
             if !auto {
-                resp = resp.on_hover_text(tr(k::loudness::LEVEL_AGAIN_OFF));
+                resp = crate::app::hint_into(&mut self.hover_hint, resp, tr(k::loudness::LEVEL_AGAIN_OFF));
             }
             crate::widgets::field_probe::note("track.menu.level_again", resp.rect);
             if resp.clicked() {
@@ -5821,15 +5821,16 @@ impl KtApp {
                     // the hover names both parts and their sum (D14, rule 10): what the program
                     // computed, what is his, what is heard
                     if let Some(chip) = leveled {
-                        let heard = chip.computed + chip.person as f64;
                         let resp = ui.allocate_rect(cube, egui::Sense::hover());
-                        resp.on_hover_text(crate::tf!(
-                            k::loudness::CHIP_HOVER,
-                            format!("{:+.1}", chip.computed),
-                            format!("{:+.1}", chip.person as f64),
-                            format!("{:+.1}", heard)
-                        ));
-                        crate::widgets::field_probe::note(format!("tl.level.chip.{}", c.id.0).leak(), cube);
+                        let resp = crate::app::hint_when(&mut self.hover_hint, resp, || {
+                            crate::tf!(
+                                k::loudness::CHIP_HOVER,
+                                format!("{:+.1}", chip.computed),
+                                format!("{:+.1}", chip.person as f64),
+                                format!("{:+.1}", chip.computed + chip.person as f64)
+                            )
+                        });
+                        crate::widgets::field_probe::note(format!("tl.level.chip.{}", c.id.0).leak(), resp.rect);
                     }
                 }
             }
@@ -7383,7 +7384,7 @@ impl KtApp {
                     ui.separator();
                     let mut resp = ui.add_enabled(auto, egui::Button::new(tr(k::loudness::LEVEL_LOUDNESS)));
                     if !auto {
-                        resp = resp.on_hover_text(tr(k::loudness::LEVEL_AGAIN_OFF));
+                        resp = crate::app::hint_into(&mut self.hover_hint, resp, tr(k::loudness::LEVEL_AGAIN_OFF));
                     }
                     crate::widgets::field_probe::note("clip.menu.level_loudness", resp.rect);
                     if resp.clicked() {
@@ -7400,7 +7401,7 @@ impl KtApp {
                             egui::Button::new(tr(k::loudness::REMOVE_CORRECTION)),
                         );
                         if !auto {
-                            resp = resp.on_hover_text(tr(k::loudness::LEVEL_AGAIN_OFF));
+                            resp = crate::app::hint_into(&mut self.hover_hint, resp, tr(k::loudness::LEVEL_AGAIN_OFF));
                         }
                         crate::widgets::field_probe::note("clip.menu.remove_correction", resp.rect);
                         if resp.clicked() {
@@ -7411,7 +7412,7 @@ impl KtApp {
                         let mut leveled = !entry.is_some_and(|l| l.off);
                         let mut resp = ui.add_enabled(auto, egui::widgets::Checkbox::new(&mut leveled, tr(k::loudness::LEVELED_BY)));
                         if !auto {
-                            resp = resp.on_hover_text(tr(k::loudness::LEVEL_AGAIN_OFF));
+                            resp = crate::app::hint_into(&mut self.hover_hint, resp, tr(k::loudness::LEVEL_AGAIN_OFF));
                         }
                         crate::widgets::field_probe::note("clip.menu.leveled_by", resp.rect);
                         if resp.changed() {

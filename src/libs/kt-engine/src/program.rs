@@ -9,7 +9,7 @@ use kt_fx::audio::loudness::{Loudness, LoudnessMeter};
 use kt_fx::audio::program::{LOOKAHEAD, Params, Stage};
 use kt_media::MediaSource;
 use kt_model::shared::Events;
-use kt_model::{ClipEvent, ClipId, ClipKind, LaneKind, MediaId, PROGRAM_GAIN_DB, ProgramMeasured, ProgramStage, Project};
+use kt_model::{ClipEvent, ClipId, ClipKind, LaneKind, MediaId, MediaRef, PROGRAM_GAIN_DB, ProgramMeasured, ProgramStage, Project, Sequence};
 use kt_time::{AUDIO_CHANNELS, Tick};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -291,17 +291,68 @@ pub fn match_groups(p: &Project, ids: &[ClipId]) -> Vec<Vec<ClipId>> {
 
 /// The event alone: its chain, its curves and the layers over it; no track stage, no neighbour, no fade.
 fn alone(p: &Project, id: ClipId) -> Project {
-    let mut q = p.clone();
-    q.clips.retain(|c| c.id == id);
-    q.transitions.clear();
-    q.program = None;
-    for t in &mut q.tracks {
-        t.fx.clear();
-        t.fx_bypass.clear();
-        t.fx_auto.clear();
-        t.fx_in.clear();
-        (t.gain_db, t.mute, t.solo) = (0.0, false, false);
+    alone_in(p, id, &bare_tracks(p))
+}
+
+/// The bare tracks of an alone-build: the lanes intact for the render and the rank, nothing of
+/// stages, wiring, masks or levels - what the old whole-project clone carried, built once and
+/// shared by the per-event builds (program-loudness-levels 5.4's review, must-fix 3).
+pub fn bare_tracks(p: &Project) -> Vec<kt_model::Track> {
+    p.tracks
+        .iter()
+        .map(|t| {
+            let mut t = t.clone();
+            t.fx.clear();
+            t.fx_bypass.clear();
+            t.fx_auto.clear();
+            t.fx_in.clear();
+            t.gain_db = 0.0;
+            t.mute = false;
+            t.solo = false;
+            t
+        })
+        .collect()
+}
+
+/// [`alone`] with the bare tracks built once by the caller: on the thousands-of-events scale the
+/// per-event build costs the event, the morphers over it and the reels it reaches - never the
+/// whole project.
+fn alone_in(p: &Project, id: ClipId, bare: &[kt_model::Track]) -> Project {
+    let mut q = Project::new(p.settings.clone());
+    q.auto_level = p.auto_level;
+    q.overlap_layers = p.overlap_layers;
+    let Some(c) = p.clips.iter().find(|c| c.id == id) else { return q };
+    q.tracks = bare.to_vec();
+    let mut clips = Events::new();
+    clips.push(c.clone());
+    q.clips = clips;
+    // the layers over it stay: their effect is part of its sound (D15)
+    q.morphers = p.morphers.clone();
+    // the files and reels its own resolution reaches: its file, or the reel it places, with what
+    // that reel reaches in turn - nothing else of the project
+    let mut media: Vec<MediaRef> = Vec::new();
+    let mut seqs: Vec<Sequence> = Vec::new();
+    let mut files: std::collections::HashSet<MediaId> = std::collections::HashSet::new();
+    let mut seen: std::collections::HashSet<MediaId> = std::collections::HashSet::new();
+    let mut queue = vec![c.media];
+    while let Some(m) = queue.pop() {
+        if let Some(r) = p.sequence(m) {
+            if seen.insert(m) {
+                for cc in r.clips.iter() {
+                    queue.push(cc.media);
+                }
+                seqs.push(r.clone());
+            }
+        } else if files.insert(m)
+            && let Some(f) = p.file(m)
+        {
+            media.push(f.clone());
+        }
     }
+    media.sort_by_key(|m| m.id);
+    seqs.sort_by_key(|s| s.id);
+    q.media = media;
+    q.sequences = seqs;
     q
 }
 
@@ -676,14 +727,19 @@ pub fn match_tracks(
 /// move along the timeline does not stale it — except under a layer, whose coverage IS where it
 /// stands.
 pub fn clip_sound(p: &Project, id: ClipId) -> u64 {
-    let mut q = alone(p, id);
-    q.auto_level = false;
-    if !q.clips.is_empty() {
-        q.clips[0].gain_db = 0.0;
-        if q.morphers.is_empty() {
-            q.clips[0].start = Tick(0);
-            q.clips[0].id = ClipId(0);
-        }
+    clip_sound_in(p, id, &bare_tracks(p))
+}
+
+/// The event's fingerprint as the hash of its MEASURING project (program-loudness-levels D15, the
+/// review's must-fix 3): the alone-build at the door's settings, his part at 0, its own computed
+/// part stripped. Where it stands is not the sound - unless under a layer, whose coverage is
+/// where it stands. A placement's fingerprint reads its reel with the insides' computed parts IN:
+/// their re-level changes what the placement sits on.
+pub fn clip_sound_in(p: &Project, id: ClipId, bare: &[kt_model::Track]) -> u64 {
+    let mut q = measuring_project_in(p, id, bare);
+    if q.morphers.is_empty() && !q.clips.is_empty() {
+        q.clips[0].start = Tick(0);
+        q.clips[0].id = ClipId(0);
     }
     sound(&q)
 }
@@ -734,7 +790,11 @@ pub struct Leveled {
 /// gain and computed part out and its track's computed part out. A placement's reel keeps its
 /// leveled insides: the door adds them, and they are what the placement is measured over (bottom-up).
 fn measuring_project(p: &Project, id: ClipId) -> Project {
-    let mut q = alone(p, id);
+    measuring_project_in(p, id, &bare_tracks(p))
+}
+
+fn measuring_project_in(p: &Project, id: ClipId, bare: &[kt_model::Track]) -> Project {
+    let mut q = alone_in(p, id, bare);
     let lane = q.clips.first().map(|c| c.lane);
     let tid = lane.and_then(|l| q.track_at(kt_model::LaneKind::Audio, l)).map(|t| t.id);
     if !q.clips.is_empty() {
@@ -755,6 +815,7 @@ fn measuring_project(p: &Project, id: ClipId) -> Project {
 /// event's own fingerprint, the model's bytes — the caller lays it out once per model revision.
 pub fn level_todo(p: &Project) -> u64 {
     fn container(q: &Project) -> u64 {
+        let bare = bare_tracks(q);
         let mut n = 0u64;
         for c in q.clips.iter().filter(|c| c.kind == ClipKind::Audio) {
             let entry = q.levels.iter().find(|l| matches!(l.target, kt_model::LevelTarget::Clip(id) if id == c.id));
@@ -774,7 +835,7 @@ pub fn level_todo(p: &Project) -> u64 {
                     .unwrap_or(0.0);
             let fresh = entry
                 .and_then(|l| l.computed.as_ref())
-                .is_some_and(|cp| cp.sound == clip_sound(q, c.id) && cp.aim_lufs == aim);
+                .is_some_and(|cp| cp.sound == clip_sound_in(q, c.id, &bare) && cp.aim_lufs == aim);
             if !fresh {
                 n += 1;
             }
@@ -858,6 +919,7 @@ fn level_container(
 ) -> std::io::Result<ContainerLeveled> {
     let mut out = ContainerLeveled { list: q.levels.clone(), ..Default::default() };
     // ---- the events: what has no computed part or a stale one (D12, D15)
+    let bare = bare_tracks(q);
     let mut wanted: Vec<(ClipId, u64, f64)> = Vec::new(); // (id, fingerprint, aim)
     for c in q.clips.iter().filter(|c| c.kind == ClipKind::Audio) {
         let entry = out.list.iter().find(|l| matches!(l.target, kt_model::LevelTarget::Clip(id) if id == c.id));
@@ -872,7 +934,7 @@ fn level_container(
             continue; // the track's aim is Off: nothing on it is leveled (D11)
         }
         let aim = aim_of(q, &out.list, c);
-        let fp = clip_sound(q, c.id);
+        let fp = clip_sound_in(q, c.id, &bare);
         let fresh = entry
             .and_then(|l| l.computed.as_ref())
             .is_some_and(|cp| cp.sound == fp && cp.aim_lufs == aim);

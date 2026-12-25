@@ -7438,10 +7438,13 @@ impl Project {
     /// switch, or the stage's person's trim (`trim_db` is written only when not 0, and the old
     /// `gain_db` name is gone, so its presence alone is format 20).
     pub fn has_levels(&self) -> bool {
+        // the stage TOO: its new form has no `gain_db` row, so a build of 19 or older fails to
+        // PARSE the file instead of refusing it as a future one - the version is what tells it
+        // (program-loudness-levels D16; the whole-branch review's must-fix 2)
         !self.levels.is_empty()
             || self.auto_level
             || self.sequences.iter().any(|s| !s.levels.is_empty())
-            || self.program.is_some_and(|g| g.trim_db != 0.0)
+            || self.program.is_some()
     }
 
     /// A wand seed that does not follow the picture (wand-follow D6): format 19 by content.
