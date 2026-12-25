@@ -61,7 +61,16 @@ again by itself once you stop working. A card placed on the timeline over its ow
 the meters reads the program's loudness since the play started and its true peak, green near the target,
 amber off it, red over the ceiling; the **M** under it mutes only what you listen to. Click the line for the
 **Loudness** panel: the live meter (momentary, short-term, integrated, range, true peak, Reset), what to
-measure over (the project, the region or the selection), the program stage and the tracks. **Match the program** measures the whole edit and sets the stage's gain, and a limiter holds the
+measure over (the project, the region or the selection), the program stage and the tracks. **Auto-level
+loudness** (the panel's top, the Edit menu) levels every audio event to the project's target plus its
+track's aim — Dialogue at the target, Music −8, Effects −4, a number, or a track switched Off — and the
+staged tracks and the program stage are compensated so nothing they do is lost; **Level again** re-measures
+only what is new or changed since, any number of times. The program's part and yours are kept apart: a
+level line stands at the heard level with a tick where the program put it, dragging it moves only your
+part, the chip reads "≈−14" and your correction ("≈−14 +2"), and "Remove my correction" and "Leveled by
+the program" are in the event's menu. This is not a leveler: nothing inside an event changes, nothing moves
+by itself while you edit — the program's numbers are re-laid only when you ask — and your corrections stay
+yours after any number of re-measurements. **Match the program** measures the whole edit and sets the stage's gain, and a limiter holds the
 peaks under the ceiling, the same in the preview and in the render; a play from the start to the end at
 1×, with nothing late and nothing edited, measures it too: **Use the measurement of this play**, or the
 panel says why not. The

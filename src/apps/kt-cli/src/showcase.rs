@@ -715,7 +715,12 @@ pub fn run(args: &[String], force: bool) -> i32 {
         add_mosh(&mut p, behind, lines);
     }
     if args.iter().any(|a| a == "--program") {
-        p.program = Some(kt_model::ProgramStage { gain_db: 6.0, measured: None });
+        p.program = Some(kt_model::ProgramStage {
+            trim_db: 0.0,
+            measured: Some(kt_model::ProgramMeasured {
+                lufs: -20.0, dbtp: 1.0, reached: -14.0, target: -14.0, ceiling: -1.0, gain_db: 6.0, sound: 31,
+            }),
+        });
     }
     if args.iter().any(|a| a == "--track-wand")
         && let Some(t) = p.tracks.iter_mut().find(|t| t.kind == kt_model::LaneKind::Video)

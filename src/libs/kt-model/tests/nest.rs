@@ -276,9 +276,10 @@ fn t426_sequence_does_not_lag_behind_the_root() {
         // the program
         loudness: _,
         program: _,
-        // the loudness-match marks are the root's (program-loudness-levels D7): a match inside a reel leaves none,
-        // and the root's list is never reconciled against a reel's events
-        matched: _,
+        // the root's computed levels and the switch are the root's (program-loudness-levels D10/D12); a reel
+        // carries its own `levels` (D11), swapped with the root's by the entry's exchange
+        levels: _,
+        auto_level: _,
         // --- convenience and markup: live only in the root ---
         markers: _,
         areas: _,
@@ -299,6 +300,7 @@ fn t426_sequence_does_not_lag_behind_the_root() {
         clips: _,
         transitions: _,
         morphers: _,
+        levels: _,
         cameras: _,
         tracks: _,
         legacy_video_lanes: _,
