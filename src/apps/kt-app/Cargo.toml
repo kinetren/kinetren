@@ -19,7 +19,7 @@ name = "kinetren"
 path = "src/main.rs"
 
 [dependencies]
-# the process\'s allocator (jemalloc by default, KINETREN_ALLOC=system the way back)
+# the process's allocator (jemalloc by default, KINETREN_ALLOC=system the way back)
 kt-alloc = { workspace = true }
 kt-time = { workspace = true }
 kt-version = { workspace = true }

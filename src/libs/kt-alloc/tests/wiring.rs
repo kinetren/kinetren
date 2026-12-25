@@ -2,7 +2,7 @@
 //! methods called directly): a binary that declares `KtAlloc` must start, allocate,
 //! grow, free and name itself. This is the file that would have caught the first
 //! allocation crashing before `main` (std's `rt::init` clones the thread name through
-//! the global allocator).
+//! the global allocator). t9004.
 
 use kt_alloc::KtAlloc;
 
@@ -10,7 +10,7 @@ use kt_alloc::KtAlloc;
 static A: KtAlloc = KtAlloc;
 
 #[test]
-fn the_binary_starts_allocates_and_names_itself() {
+fn t9004_the_binary_starts_allocates_and_names_itself() {
     let name = kt_alloc::chosen();
     assert!(name == "jemalloc" || name == "system", "chosen: {name}");
     // the std machinery that runs before main (thread info, panic machinery) allocated

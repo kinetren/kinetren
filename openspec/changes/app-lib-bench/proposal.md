@@ -3,7 +3,7 @@
 > DESIGN (2026-12-26, agent-mem-1, after the memory research `memory-pools-research`). The owner's
 > word, kkt-26.12.25 з9: «нам нужен бинарник для бенчмаркинга, и я не очень хочу удлинять сборку..
 > хотелось бы весь основной код собирать в lib и уже exe'шки которые тянут нужные функции, так мы
-> еще и сборку ускорим». Tests reserved t9004–t9007 (the kt-alloc tests took t9000–t9003).
+> еще и сборку ускорим». Tests reserved t9005–t9007 (kt-alloc took t9000–t9003; t9004 is the allocator's wiring harness).
 
 ## Why
 

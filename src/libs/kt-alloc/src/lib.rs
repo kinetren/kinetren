@@ -27,7 +27,7 @@
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::UnsafeCell;
-use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
 
 /// The chosen allocator: `"jemalloc"` or `"system"` (Windows or the kill-switch).
 /// Set by the first allocation; stable for the rest of the run.
@@ -90,9 +90,12 @@ const BOOT_ALIGN: usize = 64;
 
 /// The bootstrap arena. `UnsafeCell` on purpose: an immutable `static` lands in .rodata
 /// (t9003 caught the first allocation writing the thread name into read-only memory);
-/// the cell keeps the array in .bss, writable. `unsafe impl Sync` is the arena's own
-/// discipline: the atomic bump hands out disjoint ranges, and only the asker writes the
-/// range it took.
+/// the cell keeps the array in .bss, writable. `repr(align(64))` on purpose: the arena
+/// serves layouts up to `BOOT_ALIGN` (the GlobalAlloc contract requires layout.align(),
+/// and the base the offsets start from must carry that alignment itself — t9005 asserts
+/// it). `unsafe impl Sync` is the arena's own discipline: the atomic bump hands out
+/// disjoint ranges, and only the asker writes the range it took.
+#[repr(align(64))]
 struct Boot {
     cell: UnsafeCell<[u8; BOOT_LEN]>,
 }
@@ -104,8 +107,9 @@ fn boot_base() -> (*const u8, *mut u8) {
     (p as *const u8, p as *mut u8)
 }
 
-/// Occupied slots of `BOOT_ALIGN` bytes (1024 slots max).
-static BOOT_USED: AtomicU16 = AtomicU16::new(0);
+/// Occupied bytes (a multiple of `BOOT_ALIGN`); `AtomicU32`: the exactly-full arena is
+/// 65536 and a `u16` counter would wrap to 0 there (t9005's last take used to corrupt it).
+static BOOT_USED: AtomicU32 = AtomicU32::new(0);
 
 fn boot_ptr(p: *mut u8) -> bool {
     let addr = p as usize;
@@ -127,8 +131,8 @@ fn boot_take(l: Layout) -> Option<*mut u8> {
             return None;
         }
         match BOOT_USED.compare_exchange(
-            used as u16,
-            bumped as u16,
+            used as u32,
+            bumped as u32,
             Ordering::AcqRel,
             Ordering::Acquire,
         ) {
@@ -294,6 +298,7 @@ mod tests {
     /// thread name, written before `main`) took the process down with it.
     #[test]
     fn t9003_the_bootstrap_arena_is_writable_memory() {
+        BOOT_USED.store(0, Ordering::Release); // tests share the process-global arena
         let (base, base_mut) = boot_base();
         assert_eq!(base, base_mut, "the arena is one block of memory");
         // a static array that is only ever read may be placed in .rodata; the write
@@ -305,6 +310,30 @@ mod tests {
             std::ptr::write_bytes(taken, 0xAB, 32);
             assert_eq!(*taken, 0xAB, "the arena accepts writes");
         }
+    }
+
+    /// t9005 (kt-alloc, review of 26.12.26): the arena's BASE is aligned as the layouts
+    /// it serves (`repr(align(64))` - a plain `static` has align 1), and the EXACTLY-FULL
+    /// arena does not wrap the counter: the take that ends at BOOT_LEN succeeds, the
+    /// next returns None, and the counter reads BOOT_LEN, not 0. The fill starts from
+    /// whatever the other tests left, so it is robust to test order and parallelism.
+    #[test]
+    fn t9005_the_arena_base_is_aligned_and_the_exactly_full_arena_does_not_wrap() {
+        assert_eq!(std::mem::align_of::<Boot>(), BOOT_ALIGN, "the base carries the arena's alignment");
+        let l = Layout::from_size_align(64, 64).unwrap();
+        let mut takes = 0u64;
+        loop {
+            let Some(p) = boot_take(l) else { break };
+            assert_eq!(p as usize % BOOT_ALIGN, 0, "every served pointer is 64-aligned");
+            takes += 1;
+        }
+        assert!(takes >= 1, "the arena served at least one block before the refusal");
+        assert_eq!(
+            BOOT_USED.load(Ordering::Acquire) as usize,
+            BOOT_LEN,
+            "the exactly-full arena reads full, not wrapped to 0"
+        );
+        assert!(boot_take(l).is_none(), "the full arena refuses");
     }
 
     /// t9001 (kt-alloc): the dispatcher serves a run — allocations land and are freed
@@ -330,6 +359,7 @@ mod tests {
     /// bootstrap requests (the loud rule) but serves normal env-string sizes.
     #[test]
     fn t9002_the_bootstrap_arena_bounds_its_requests() {
+        BOOT_USED.store(0, Ordering::Release); // tests share the process-global arena
         let small = Layout::from_size_align(96, 1).unwrap();
         assert!(boot_take(small).is_some(), "an env-string size fits");
         let big = Layout::from_size_align(128 * 1024, 1).unwrap();
