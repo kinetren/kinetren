@@ -340,11 +340,21 @@ pub(crate) fn scoped<T>(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn validation(text: &str) -> wgpu::Error {
         wgpu::Error::Validation { source: text.to_string().into(), description: text.to_string() }
+    }
+
+    /// The loss store is process-wide and its count/queue are read in `before`/`after` pairs: the
+    /// tests that note or count hold this lock across their span, so a parallel thread of the
+    /// same binary cannot move the count between the two reads (plain `cargo test` runs the
+    /// binary's tests on threads; under nextest each test is its own process and pays nothing).
+    /// t4659 in engine.rs takes it too — its "no loss was noted" reads the same count.
+    pub(crate) fn loss_state() -> std::sync::MutexGuard<'static, ()> {
+        static SEQ: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        SEQ.lock().unwrap_or_else(|p| p.into_inner())
     }
 
     /// t2722 (gpu-errors-survive): a `Surface::configure` refused on the display device holds the
@@ -408,6 +418,7 @@ mod tests {
     /// a test.
     #[test]
     fn t4660_a_declared_loss_is_known_with_its_message_and_numbered() {
+        let _seq = loss_state();
         let a = 0xA0001; // this test's own keys: never a real device's address
         let b = 0xA0002;
         assert!(crate::errors::lost_by_key(a).is_none(), "nothing is known before");
@@ -436,6 +447,7 @@ mod tests {
     /// make a real loss.
     #[test]
     fn t4661_a_flagged_device_answers_device_lost_before_wgpu_is_called() {
+        let _seq = loss_state();
         // the doors are engine.rs's; this test is its sibling there (t4661 runs on the engine's entry
         // points, which need an engine — see engine.rs's own tests). Here: the store's door alone.
         note_lost(0xB0001, "t4661: the seam declared the loss");
@@ -449,6 +461,7 @@ mod tests {
     /// without a role is a "test" record.
     #[test]
     fn t5001_the_loss_queue_numbers_and_wakes() {
+        let _seq = loss_state();
         let seen = crate::errors::last_loss_n();
         let key = 0xC0001u64;
         let fired = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));

@@ -6119,6 +6119,10 @@ mod lost_refusal_tests {
             eprintln!("skipped: no video device — t4659's two halves need a real one");
             return;
         }
+        // the loss store is process-wide: this test reads its count in a before/after pair, so
+        // it holds the store's own test lock (errors::tests::loss_state) — a parallel noting
+        // test of the same binary must not move the count between the two reads
+        let _seq = crate::errors::tests::loss_state();
         let engine = crate::testkit::engine();
         // the device's key in the loss store — the guarded door's own form (`Arc::as_ptr`)
         let key = std::sync::Arc::as_ptr(&engine.locked().device) as usize as u64;
