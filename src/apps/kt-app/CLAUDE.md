@@ -199,6 +199,13 @@ UI invariants earned through the rounds 4–5 (details and test numbers — item
 - **A report the window showed carries `shown:`**: the next start takes it (telemetry) but does not
   ring the bell again. "Restore the project" restarts the child with `KT_AFTER_CRASH=1`, and the
   recovery offer is then not quiet.
+- **The dialog without GPU (`gpu_say`) never waits for a hand in a test build** (`cfg!(test)` →
+  stderr on every platform, bad-gpu-is-said D5): a box with no person holds the process for ever —
+  t4933's caught death on the real Windows runner held the `windows-test` job to its timeout
+  (winit 0.30.13 refuses an EventLoop on any thread but the process's first one, and a test runs
+  on the harness's worker thread; the person's crash path keeps the window on `main`, where it
+  already lives). The same class: WER's `DontShowUI` on the runner (ci.yml), the file picker under
+  `KT_FILE_PICK` (R.67).
 - `KT_NO_SUPERVISOR=1` — the editor in the first process (debuggers attach to it). The live bench's
   `crash` command panics on the UI thread; nothing else crashes a run on purpose.
 - **A native crash is reported at the signal** (segv-crashes, `kt-crash`): the editor's process
