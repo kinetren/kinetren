@@ -23,6 +23,12 @@
 //! crash-report <raw>`, a fresh process, to name the frames. `crash-probe` crashes on purpose, for
 //! the test of that path.
 
+/// The process's allocator: jemalloc by default (kkt-26.12.25 з4), `KINETREN_ALLOC=system`
+/// the way back; Windows keeps the system allocator. See kt-alloc.
+#[global_allocator]
+static ALLOC: kt_alloc::KtAlloc = kt_alloc::KtAlloc;
+
+
 mod editcost;
 mod firstframe;
 mod framecost;

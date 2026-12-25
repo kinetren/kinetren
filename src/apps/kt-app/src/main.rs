@@ -7,6 +7,11 @@
 // Debug builds keep the console for eprintln diagnostics.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+
+/// The process's allocator: jemalloc by default (kkt-26.12.25 з4), `KINETREN_ALLOC=system`
+/// the way back; Windows keeps the system allocator. See kt-alloc.
+#[global_allocator]
+static ALLOC: kt_alloc::KtAlloc = kt_alloc::KtAlloc;
 #[cfg(test)]
 mod alone;
 mod analysis;
