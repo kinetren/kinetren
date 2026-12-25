@@ -14,7 +14,13 @@ use eframe::egui;
 use kt_model::{Falloff, Mask, MaskId, MaskMode, ParamSpec};
 use kt_time::Tick;
 
+/// The row's reserved-place width, measured once per (font size, family, scale, language) and kept (rule 3; D10's
+/// 4.1): the measure lays the state words out with egui's fonts, so it runs under OUR lock, never under egui's.
+static STATE_LINE_WIDTH: std::sync::Mutex<Option<((u32, egui::FontFamily, u32, &'static str), f32)>> =
+    std::sync::Mutex::new(None);
+
 /// The label of a mask row (the passport rows have no catalogue entries of the effects').
+
 pub fn row_label(name: &str) -> String {
     match name {
         "opacity" => tr(k::masks::OPACITY).to_string(),
@@ -242,11 +248,26 @@ pub fn mask_list(
                         out.changed = true;
                     }
                 });
-                // a track's wand has no switch: its masks stand still (no time domain), and the row says where a moving
-                // region is tracked (wand-follow D8.2, rule 33)
-                let whole = row.response.rect.with_max_x(ui.max_rect().right());
-                if tracked && hover.is_none() && ui.rect_contains_pointer(whole) {
-                    *hover = Some(tr(k::masks::FOLLOW_TRACK_STILL).to_string());
+                // a track's wand's masks stand still (no time domain): the switch is greyed, and the row's reserved
+                // place carries the standing line "Stands still"; the hover keeps the long sentence (wand-follow
+                // D8.2, D10's 4.1). A picture's wand row never enters here: its live switch is the following
+                // branch's
+                if tracked {
+                    // the hover is the row's whole — both horizontals to the right edge — as it was (W-3: the person
+                    // hovers the state's words, not the small grey box), and the standing line stands inside it
+                    let whole = row.response.rect.with_max_x(ui.max_rect().right());
+                    let line_row = ui.horizontal_wrapped(|ui| {
+                        let r = ui.add_enabled(false, egui::Checkbox::new(&mut false, tr(k::masks::FOLLOW)));
+                        crate::widgets::field_probe::note(&format!("masks.row.{i}.follow"), r.rect);
+                        let line = ui.label(tr(k::masks::FOLLOW_TRACK_LINE));
+                        crate::widgets::field_probe::note(&format!("masks.row.{i}.track_line"), line.rect);
+                    });
+                    // the standing line's own horizontal, not the block's whole min_rect: the title's and the
+                    // numbers' widgets keep their own hints (the review of `b7e9c83f`, cosmetic 2)
+                    let whole = whole.union(line_row.response.rect.with_max_x(ui.max_rect().right()));
+                    if ui.rect_contains_pointer(whole) {
+                        *hover = Some(tr(k::masks::FOLLOW_TRACK_STILL).to_string());
+                    }
                 }
             }
             // following (wand-follow D5): one switch for every seed, the pass's progress, where a seed is lost; a
@@ -265,6 +286,11 @@ pub fn mask_list(
                             kt_engine::wand_follow::Unfollowed::Executor => tr(k::masks::FOLLOW_OFF_EXECUTOR),
                         };
                         crate::widgets::field_probe::note(&format!("masks.row.{i}.follow"), r.rect);
+                        // the row's reserved place names the state standing: the hover is never its only place (D10)
+                        ui.label(
+                            egui::RichText::new(tr(k::masks::FOLLOW_NOT_FOLLOWED))
+                                .color(crate::app::HINT_ERROR),
+                        );
                         crate::app::hint_into(hover, r, why);
                         return;
                     } else {
@@ -278,11 +304,40 @@ pub fn mask_list(
                     // 3.1): the place of the longest words is taken for as long as the wand follows, so in a narrow
                     // panel the row neither wraps nor unwraps
                     let font = egui::TextStyle::Body.resolve(ui.style());
-                    let wide = {
-                        let measure = |text: String| ui.painter().layout_no_wrap(text, font.clone(), egui::Color32::PLACEHOLDER).size().x;
-                        measure(crate::tf!(k::masks::FOLLOW_PCT, 100))
-                            .max(measure(crate::tf!(k::masks::FOLLOW_LOST, crate::util::format_timecode(kt_time::Tick(0), cx.fps))))
+                    // the reserved width is measured ONCE per (font size, family, scale) and kept in a process-wide memo
+                    // (rule 3): the row is as high with a line as without, and the measure is not work a frame pays again
+                    // (found-defects 1268's class). The memo is OURS: egui's own data lock is not held while the measure
+                    // lays the words out
+                    let key = (
+                        font.size.to_bits(),
+                        font.family.clone(),
+                        ui.ctx().pixels_per_point().to_bits(),
+                        crate::i18n::current().code(),
+                    );
+                    let mut held = STATE_LINE_WIDTH.lock().unwrap_or_else(|p| p.into_inner());
+                    let wide = match held.as_ref().and_then(|(k, w)| (*k == key).then(|| *w)) {
+                        Some(w) => w,
+                        None => {
+                            let measure = |text: String| {
+                                ui.painter()
+                                    .layout_no_wrap(text, font.clone(), egui::Color32::PLACEHOLDER)
+                                    .size()
+                                    .x
+                            };
+                            let w = measure(crate::tf!(k::masks::FOLLOW_PCT, 100))
+                                .max(measure(crate::tf!(
+                                    k::masks::FOLLOW_LOST,
+                                    crate::util::format_timecode(kt_time::Tick(0), cx.fps)
+                                )))
+                                .max(measure(crate::tf!(
+                                    k::masks::FOLLOW_STOPPED,
+                                    crate::util::format_timecode(kt_time::Tick(0), cx.fps)
+                                )));
+                            *held = Some((key, w));
+                            w
+                        }
                     };
+                    drop(held);
                     let before = ui.cursor().min.x;
                     // a wand the pass gave a span up is not laying any more: no percentage under a count that never
                     // moves, no repaint at rest (found-defects 1255)
@@ -292,16 +347,52 @@ pub fn mask_list(
                         // the count moves while the pass lays: drawn again a few times a second, only then
                         crate::wake::after(ui.ctx(), std::time::Duration::from_millis(250));
                     }
-                    if let Some(t) = st.and_then(|s| s.lost_at) {
+                    // W-1 (the review of `29b4d02d`, variant (б)): after 4.3 a span the source cuts short sets
+                    // `given_up` AND `lost_at` = the cut, so the "Lost at" line stands only while the wand has NO
+                    // given-up span — the "Stopped at" line below says the cut. THE MIXED CASE, named in words (the
+                    // orchestrator, 23:09; the review of `b7e9c83f` must-fix 1): a seed lost by tracking on T1 and
+                    // ANOTHER span stopped on T2 — `lost_at` is the EARLIEST of the two moments (wand_follow.rs's
+                    // `a.min(t)`), so the one line names the earlier: with T1 < T2 it reads "Stopped at T1" (the
+                    // tracking loss's time under the Stopped word), the cut's own time only when the cut is the
+                    // earlier. The moments' split — `stopped_at` beside `lost_at`, the review's variant (а) — is the
+                    // later feature, with a test written first, if the mid-span loss wants its own row word
+                    if !st.is_some_and(|s| s.given_up)
+                        && let Some(t) = st.and_then(|s| s.lost_at)
+                    {
                         let text = crate::tf!(k::masks::FOLLOW_LOST, crate::util::format_timecode(t, cx.fps));
                         let r = ui.add(egui::Label::new(egui::RichText::new(text).color(crate::app::HINT_ERROR)).sense(egui::Sense::click()));
                         if crate::app::hint_into(hover, r, tr(k::masks::FOLLOW_LOST_HINT)).clicked() {
                             out.seek = Some(t);
                         }
                     }
+                    // a stopped span (the source cut it short): "Stopped at …" in the error style, the click goes
+                    // to the cut's frame (found-defects 1265, the change wand-follow's 4.1)
+                    if st.is_some_and(|s| s.given_up)
+                        && let Some(t) = st.and_then(|s| s.lost_at)
+                    {
+                        let text = crate::tf!(
+                            k::masks::FOLLOW_STOPPED,
+                            crate::util::format_timecode(t, cx.fps)
+                        );
+                        let r = ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(text).color(crate::app::HINT_ERROR),
+                            )
+                            .sense(egui::Sense::click()),
+                        );
+                        if crate::app::hint_into(hover, r, tr(k::masks::FOLLOW_STOPPED_HINT))
+                            .clicked()
+                        {
+                            out.seek = Some(t);
+                        }
+                    }
                     let rest = wide - (ui.cursor().min.x - before);
                     if rest > 0.0 {
-                        ui.allocate_exact_size(egui::vec2(rest, ui.spacing().interact_size.y), egui::Sense::empty());
+                        let (_, pad) = ui.allocate_exact_size(
+                            egui::vec2(rest, ui.spacing().interact_size.y),
+                            egui::Sense::empty(),
+                        );
+                        crate::widgets::field_probe::note(&format!("masks.row.{i}.state_pad"), pad.rect);
                     }
                 });
                 if on != was {
@@ -361,4 +452,14 @@ pub fn mask_list(
         }
     }
     out
+}
+
+#[cfg(test)]
+pub(crate) mod tests_helpers {
+    /// The row's reserved-place width and its key's language, for the tests of 4.1 (t4843): the scan
+    /// cuts a file at its first `#[cfg(test)]`, so this helper lives at the file's end.
+    pub(crate) fn state_line_width_for_tests() -> Option<(&'static str, f32)> {
+        let held = super::STATE_LINE_WIDTH.lock().unwrap_or_else(|p| p.into_inner());
+        held.as_ref().map(|(k, w)| (k.3, *w))
+    }
 }
