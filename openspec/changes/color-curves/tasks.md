@@ -11,11 +11,13 @@
   `video-fx`, `ui-controls`, `ui-reach`); `openspec validate color-curves --strict` — the propose of
   2026-12-22
 - [x] 0.2 the card F-CLR-002 → `in-progress`, its README row — in the propose
-- [ ] 0.3 the FIRST commit of the apply: wave W9's three lines (design D8, word for word — the market row,
+- [x] 0.3 the FIRST commit of the apply: wave W9's three lines (design D8, word for word — the market row,
   the Verdict's item 9, the D2 block) and t980's frozen copy `"wave W9"` → `"wave W99"` with its culprit
   (`src/apps/kt-cli/tests/fx_catalogue.rs:449`) — in ONE commit: with W9 real and the copy unmoved the
-  test is red (found-defects 1306 on `f-clr-001-propose`; shown on a copy by the port of the guard); the
-  note's "Our catalogue" lists 36 → 37 (t978)
+  test is red (found-defects 1306 on `f-clr-001-propose`; shown red on the tree — t980 FAILED with the
+  lines in and the copy unmoved, 6/6 green after the move). This change goes first, so the count line
+  rides the plugin's commit as 35 → 36 (0.4's order; the note says 35 while `color_wheels` is not
+  applied — t978 green in this commit)
 - [ ] 0.4 the table slot is `color-wheels`'s (F-CLR-001, tasks A.1–A.2): nothing here when it is applied
   first; when this change goes first, those two tasks come here as they stand — AND W8's three lines
   (that change's commit) come into the commit of 0.3 with the lists 35 → 36: W9's block names W8, and a
