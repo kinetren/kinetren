@@ -368,8 +368,11 @@ impl KtApp {
             }
         }
         if let Some((gid, gain)) = self.live_gain.take_if(|(g, _)| *g == id) {
-            cmds.push(Command::SetGain { id: gid, gain_db: gain });
-            let d = gain - orig.as_ref().map_or(gain, |c| c.gain_db);
+            // the drag moved the heard level; what lands is the person's part — the computed part
+            // stays (program-loudness-levels D14). For a plain event the two are the same.
+            let person = self.person_of_heard(gid, gain);
+            cmds.push(Command::SetGain { id: gid, gain_db: person });
+            let d = person - orig.as_ref().map_or(person, |c| c.gain_db);
             for c in carried.iter().filter(|c| c.kind == ClipKind::Audio) {
                 cmds.push(Command::SetGain { id: c.id, gain_db: (c.gain_db + d).clamp(kt_model::EVENT_GAIN_FLOOR_DB, crate::timeline::RAIL_DB_SPAN / 2.0) });
             }

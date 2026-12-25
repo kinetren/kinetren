@@ -134,12 +134,16 @@ pub const PROJECT_FILE_VERSION_HOLDS: u32 = 17;
 pub const PROJECT_FILE_VERSION_STILLS: u32 = 18;
 /// A wand seed that does not follow the picture (wand-follow D6): an older build would read it as following, so it refuses.
 pub const PROJECT_FILE_VERSION_WAND_FOLLOW: u32 = 19;
+/// program-loudness-levels 5.1 (D16): computed levels or the auto-level switch in the file.
+pub const PROJECT_FILE_VERSION_LEVELS: u32 = 20;
 /// The highest version this build reads.
-pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_WAND_FOLLOW;
+pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_LEVELS;
 
 /// The version this project needs — by its content.
 pub fn version_for(project: &Project) -> u32 {
-    if project.has_unfollowed_seeds() {
+    if project.has_levels() {
+        PROJECT_FILE_VERSION_LEVELS
+    } else if project.has_unfollowed_seeds() {
         PROJECT_FILE_VERSION_WAND_FOLLOW
     } else if project.has_still_origins() {
         PROJECT_FILE_VERSION_STILLS
@@ -147,8 +151,6 @@ pub fn version_for(project: &Project) -> u32 {
         PROJECT_FILE_VERSION_HOLDS
     } else if project.has_outputs() {
         PROJECT_FILE_VERSION_OUTPUTS
-    } else if project.has_match_marks() {
-        PROJECT_FILE_VERSION_MATCH_MARKS
     } else if project.has_wand_masks() {
         PROJECT_FILE_VERSION_WAND
     } else if project.has_sources() {
@@ -299,6 +301,9 @@ pub fn from_text(text: &str) -> Result<ProjectFile, ProjectFileError> {
     if version > u64::from(PROJECT_FILE_READS) {
         return Err(ProjectFileError::TooNew { version: version as u32 });
     }
+    if let Some(what) = old_loudness_in(&peek) {
+        return Err(ProjectFileError::OldForm { what });
+    }
     // versions BELOW the current one are read by migration on read, one-way; formats 2-7 only
     // ADD what an older one lacks (masks, the echo, device sound, marker notes, a track's sound
     // track, a title's source), so there is nothing to migrate — the place for future repairs is here
@@ -311,6 +316,21 @@ pub fn from_text(text: &str) -> Result<ProjectFile, ProjectFileError> {
     project.normalize();
     project.validate()?;
     Ok(ProjectFile { project, otio: env.otio })
+}
+
+/// A loudness form the computed levels replaced (program-loudness-levels D16): the match marks
+/// (`matched`) and the program stage's total `gain_db` — the person's level would read as the
+/// match's and the stage's total as a trim. The plain reader refuses rather than keep it silently
+/// unread; the import door splits it into the computed part and the person's part.
+fn old_loudness_in(env: &Value) -> Option<String> {
+    let project = env.get("project")?;
+    if project.get("matched").is_some_and(Value::is_array) {
+        return Some("loudness-match marks".into());
+    }
+    if project.get("program").and_then(|p| p.get("gain_db")).is_some() {
+        return Some("the program stage's total gain".into());
+    }
+    None
 }
 
 /// A row a breaking change removed, still in a slot (it reads as an unknown row, kept in `extra`): the

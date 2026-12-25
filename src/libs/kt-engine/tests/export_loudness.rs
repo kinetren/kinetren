@@ -118,7 +118,7 @@ fn t407_master_gain_is_not_part_of_the_measurement() {
     // the document's program stage IS part of the mix and of the measurement (loudness-norms): +3 dB
     // under its ceiling is 3 LU
     let mut staged = p.clone();
-    staged.program = Some(ProgramStage { gain_db: 3.0, measured: None });
+    staged.program = Some(ProgramStage { trim_db: 0.0, measured: Some(ProgramMeasured { lufs: -17.0, dbtp: 1.0, reached: -14.0, target: -14.0, ceiling: -1.0, gain_db: 3.0, sound: 21 }) });
     let off = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let s = kt_engine::export::render_raw_audio_range(
         &staged,

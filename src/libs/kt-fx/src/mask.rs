@@ -18,7 +18,14 @@
 
 use std::sync::{Arc, Mutex};
 
-use kt_model::{Falloff, Mask, MaskMode};
+use kt_model::{Falloff, Mask, MaskId, MaskMode};
+
+/// The follow pass's per-seed fact keyed by the mask's id (wand-rework D1): whether each followed seed's step
+/// found a pixel of its class at this frame. A seed named not found gives its mask's region nothing there.
+pub type WandFound = [(MaskId, Vec<(u32, bool)>)];
+
+/// The owned form of [`WandFound`], as an op carries it.
+pub type WandFoundOwned = Vec<(MaskId, Vec<(u32, bool)>)>;
 
 /// The coverage of a mask list on one raster: 0 — outside, 255 — inside.
 #[derive(Debug, Clone, PartialEq)]
@@ -146,13 +153,19 @@ fn polyline(m: &Mask, sp: &MaskSpace, step: f64) -> Vec<Pt> {
 
 /// The closed polylines of one mask in raster px (magic-wand-mask D2): one for a shape; a wand's contours on the
 /// picture it reads (none without one), each point a normalized point of the reference frame.
-fn polylines(m: &Mask, sp: &MaskSpace, step: f64, pic: Option<&crate::wand::WandPicture>) -> Vec<Vec<Pt>> {
+fn polylines(m: &Mask, sp: &MaskSpace, step: f64, pic: Option<&crate::wand::WandPicture>, found: Option<&[(u32, bool)]>) -> Vec<Vec<Pt>> {
     if !m.shape.is_wand() {
         return vec![polyline(m, sp, step)];
     }
     let Some(pic) = pic else { return Vec::new() };
-    crate::wand::contours_cached(pic, &m.shape)
-        .iter()
+    let gated = found.is_some_and(|f| f.iter().any(|(_, b)| !b));
+    let cs = if gated {
+        // the follow's fact (wand-rework D1): a seed named not found gives the region nothing at this frame
+        crate::wand::contours_found_cached(pic, &m.shape, found.unwrap_or(&[]))
+    } else {
+        crate::wand::contours_cached(pic, &m.shape)
+    };
+    cs.iter()
         .map(|c| c.iter().map(|&(x, y)| sp.map((x * sp.ref_w, y * sp.ref_h))).collect())
         .collect()
 }
@@ -189,7 +202,7 @@ fn seg_dist2(p: Pt, a: Pt, b: Pt) -> f64 {
 }
 
 /// The coverage of ONE mask as f32 0..1 on the raster (before the mode).
-fn one_mask(m: &Mask, sp: &MaskSpace, w: u32, h: u32, pic: Option<&crate::wand::WandPicture>) -> Vec<f32> {
+fn one_mask(m: &Mask, sp: &MaskSpace, w: u32, h: u32, pic: Option<&crate::wand::WandPicture>, found: Option<&[(u32, bool)]>) -> Vec<f32> {
     let (wu, hu) = (w as usize, h as usize);
     let feather = (m.feather.max(0.0) * sp.px).max(0.0);
     let expansion = m.expansion * sp.px;
@@ -200,7 +213,7 @@ fn one_mask(m: &Mask, sp: &MaskSpace, w: u32, h: u32, pic: Option<&crate::wand::
     // the sample step of the distance grid: 1 for narrow bands, coarser for wide ones
     let s = ((core / 8.0).floor()).clamp(1.0, 32.0);
     let band = core + 2.0 * s;
-    let polys: Vec<Vec<Pt>> = polylines(m, sp, 0.25 * s, pic).into_iter().filter(|p| p.len() >= 3).collect();
+    let polys: Vec<Vec<Pt>> = polylines(m, sp, 0.25 * s, pic, found).into_iter().filter(|p| p.len() >= 3).collect();
     let mut out = vec![0f32; wu * hu];
     if polys.is_empty() {
         return out;
@@ -288,16 +301,26 @@ fn one_mask(m: &Mask, sp: &MaskSpace, w: u32, h: u32, pic: Option<&crate::wand::
 /// The modes are the soft Boolean forms, top to bottom; the start is empty, or full when the
 /// first mask subtracts or intersects.
 pub fn rasterize(masks: &[Mask], sp: &MaskSpace, w: u32, h: u32) -> Coverage {
-    rasterize_with(masks, sp, w, h, None)
+    rasterize_with(masks, sp, w, h, None, None)
 }
 
 /// `rasterize` with the picture a wand in the list reads (magic-wand-mask D3); a wand without one covers nothing.
-pub fn rasterize_with(masks: &[Mask], sp: &MaskSpace, w: u32, h: u32, pic: Option<&crate::wand::WandPicture>) -> Coverage {
+/// `found` is the follow pass's per-seed fact (wand-rework D1), keyed by the mask's id: a seed named not found
+/// gives its mask's region nothing at this frame.
+pub fn rasterize_with(
+    masks: &[Mask],
+    sp: &MaskSpace,
+    w: u32,
+    h: u32,
+    pic: Option<&crate::wand::WandPicture>,
+    found: Option<&WandFound>,
+) -> Coverage {
     let len = w as usize * h as usize;
     let full = masks.first().is_some_and(|m| matches!(m.mode, MaskMode::Subtract | MaskMode::Intersect));
     let mut acc = vec![if full { 1f32 } else { 0f32 }; len];
     for m in masks {
-        let c = one_mask(m, sp, w, h, pic);
+        let f = found.and_then(|t| t.iter().find(|(id, _)| *id == m.id)).map(|(_, v)| v.as_slice());
+        let c = one_mask(m, sp, w, h, pic, f);
         let op = m.opacity.clamp(0.0, 1.0) as f32;
         for (a, v) in acc.iter_mut().zip(c) {
             let mut v = if m.invert { 1.0 - v } else { v };
@@ -323,7 +346,7 @@ static MEMO: Mutex<Vec<MemoEntry>> = Mutex::new(Vec::new());
 
 /// `rasterize` through the memo: a static mask on a playing event is rasterized once.
 pub fn rasterize_cached(masks: &[Mask], sp: &MaskSpace, w: u32, h: u32) -> Arc<Coverage> {
-    rasterize_cached_with(masks, sp, w, h, None)
+    rasterize_cached_with(masks, sp, w, h, None, None)
 }
 
 /// `rasterize_cached` with a wand's picture: its identity joins the key when the list holds a wand.
@@ -333,9 +356,10 @@ pub fn rasterize_cached_with(
     w: u32,
     h: u32,
     pic: Option<&crate::wand::WandPicture>,
+    found: Option<&WandFound>,
 ) -> Arc<Coverage> {
     let pic = pic.filter(|_| masks.iter().any(|m| m.shape.is_wand()));
-    let key = format!("{masks:?}|{sp:?}|{w}x{h}|{pic:?}");
+    let key = format!("{masks:?}|{sp:?}|{w}x{h}|{pic:?}|{found:?}");
     if let Ok(mut memo) = MEMO.lock()
         && let Some(i) = memo.iter().position(|(k, _)| *k == key)
     {
@@ -344,7 +368,7 @@ pub fn rasterize_cached_with(
         memo.push(hit);
         return c;
     }
-    let c = Arc::new(rasterize_with(masks, sp, w, h, pic));
+    let c = Arc::new(rasterize_with(masks, sp, w, h, pic, found));
     if let Ok(mut memo) = MEMO.lock() {
         if memo.len() >= MEMO_CAP {
             memo.remove(0);
@@ -380,6 +404,10 @@ pub struct MaskOp {
     /// The picture a wand in `masks` reads (magic-wand-mask D3): set only when the list holds one. Its Debug is its
     /// identity, which the moment's key hashes.
     pub pixels: Option<crate::wand::WandPicture>,
+    /// The follow pass's per-seed fact for a wand of `masks` (wand-rework D1), keyed by the mask's id: whether each
+    /// followed seed's step found a pixel of its class at this frame. `None` — no followed seed, and every seed
+    /// reads at the frame. Its Debug joins the moment's key, as the found bits change the region.
+    pub wand_found: Option<Arc<WandFoundOwned>>,
 }
 
 /// The chain positions mask ops cut the chain at (the dry snapshots and the application

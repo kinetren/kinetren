@@ -545,6 +545,15 @@ impl KtApp {
                 self.redo();
                 ui.close();
             }
+            // the "Auto-level loudness" switch stands here too (program-loudness-levels D12): the
+            // same one action the Loudness panel's switch makes — on starts the job, its landing
+            // joins the switch's step
+            let mut auto = self.model.doc().auto_level;
+            let r = ui.checkbox(&mut auto, tr(k::loudness::AUTO_LEVEL));
+            if r.clicked() {
+                self.switch_auto_level(auto);
+                ui.close();
+            }
             ui.separator();
             // rectangles — outward for live scenarios (R.27):
             // the system clipboard in the virtual screen may not exist at all,

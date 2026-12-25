@@ -8,7 +8,7 @@ The project is OUR fixture: a tone with short pauses on one audio track.
 PATH (ui-reach "The loudness readout says what it is and opens the Loudness panel"):
 1. Space, three seconds → Space: the readout under the meters reads "-x LUFS · -y dBTP";
 2. the monitor row under it: M mutes the preview, again unmutes;
-3. click the readout: the Loudness panel opens; the first track's row shows the mark its file carries;
+3. click the readout: the Loudness panel opens; the tracks' rows show their loudness aim and the stage's computed part;
 4. Home, Space, the play short of time, Match the program: the bar waits for the play and says playing it through
    measures it too; the pressure gone, the job lands during the play; Space, Home;
 5. a selected event measured alone: its LUFS and dBTP (the owner's K5, kkt-26.12.09 line 18: the track row's Match…
@@ -51,12 +51,6 @@ def main(out):
         "children": [_clip(2, 8.0, tone(out), 2)],
         "source_range": None, "effects": [], "markers": [], "enabled": True, "metadata": {},
     })
-    # a file of an earlier build carries match marks (K5 took the Match away; what a file carries still shows): one per
-    # track id, given in row order on load, so the first audio row has one whatever the video rows before it
-    doc["metadata"]["kt"]["matched"] = [
-        {"target": {"track": i}, "target_lufs": -31.0, "measured_lufs": -24.0, "gain_before": 0.0, "sound": 0}
-        for i in range(1, 5)
-    ]
     with open(proj, "w") as f:
         json.dump(doc, f, indent=4)
     target = os.path.join(out, "normalized.mp4")
@@ -80,9 +74,7 @@ def main(out):
         panel = app._probe_rect("program.win")
         menu = app._probe_rect("menu.help")
         app.expect(panel and menu and panel["y"] > menu["y"] + menu["h"], f"the panel stands clear of the menu bar: {panel} {menu}")
-        app.expect(app.until(lambda: app.has_probe("loud.track.0.mark", tries=1)), "the file's mark shows on the first track's row")
-        app.hover_probe("loud.track.0.mark", "the first track's mark")
-        app.step("panel", "the Loudness panel beside the meters, the menu bar above it free; the track's row shows its mark")
+        app.step("panel", "the Loudness panel beside the meters, the menu bar above it free; the tracks' rows show their loudness aim and the stage's part")
         # a play alone holds the measuring job no longer, its pressure does (background-during-play D3): the bench's
         # seam holds the vote up, as a play short of time would, and the bar says so with the play's line under it.
         # (An idle stand raises no pressure: the job had landed unseen, and the wait for its words let the play roll

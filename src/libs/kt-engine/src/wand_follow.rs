@@ -797,8 +797,8 @@ impl<'a> ToRoot<'a> {
 
 const KIND: &[u8; 4] = b"WPTH";
 /// The entry's layout; the follow itself is in the key (`FOLLOW_REV`).
-const FORMAT: u32 = 1;
-const SAMPLE_BYTES: usize = 25;
+const FORMAT: u32 = 2;
+const SAMPLE_BYTES: usize = 26;
 
 fn rel(key: u64) -> String {
     format!("paths/{key:016x}.wp")
@@ -811,6 +811,7 @@ fn encode(p: &[Sample]) -> Vec<u8> {
         b.extend_from_slice(&s.y.to_le_bytes());
         b.extend_from_slice(&s.conf.to_le_bytes());
         b.push(s.lost as u8);
+        b.push(s.found as u8);
     }
     b
 }
@@ -820,7 +821,7 @@ fn decode(b: &[u8]) -> Option<Vec<Sample>> {
         return None;
     }
     let f = |c: &[u8]| f64::from_le_bytes(c.try_into().unwrap());
-    Some(b.chunks_exact(SAMPLE_BYTES).map(|c| Sample { x: f(&c[0..8]), y: f(&c[8..16]), conf: f(&c[16..24]), lost: c[24] != 0 }).collect())
+    Some(b.chunks_exact(SAMPLE_BYTES).map(|c| Sample { x: f(&c[0..8]), y: f(&c[8..16]), conf: f(&c[16..24]), lost: c[24] != 0, found: c[25] != 0 }).collect())
 }
 
 /// The path of `key` from the folder into the store, when the folder holds one at least `len` long.
@@ -1087,7 +1088,7 @@ fn lay(
                 // the span again.
                 let last = out.last().map(|s| (s.x, s.y)).unwrap_or((job.seed.x, job.seed.y));
                 while out.len() < job.ticks.len() {
-                    out.push(Sample { x: last.0, y: last.1, conf: 0.0, lost: true });
+                    out.push(Sample { x: last.0, y: last.1, conf: 0.0, lost: true, found: false });
                     *done += 1;
                 }
                 if whole > 0 {
@@ -1112,7 +1113,7 @@ fn lay(
                         first
                     }
                     // the seed's colour takes no region at its own key: it stands there, lost from the start
-                    None => Sample { x: job.seed.x, y: job.seed.y, conf: 0.0, lost: true },
+                    None => Sample { x: job.seed.x, y: job.seed.y, conf: 0.0, lost: true, found: false },
                 },
                 Some(fl) => fl.step(&pic),
             };

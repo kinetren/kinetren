@@ -269,3 +269,113 @@ fn t4396_the_door_reaches_the_sound_half_and_the_morpher_patches() {
     }
     project_file::from_text(&project_file::to_text(&b.project, None)).expect("the plain reader reads the result");
 }
+
+// ---- program-loudness-levels 5.3 (D16, project-format) -----------------------------------------
+
+/// A project of today with two audio events, an audio track and a measured stage, written, then given the
+/// forms 15–19 held by hand: two matched events, a matched track, and the stage's total `gain_db` (the
+/// person's +0.5 trim of the era sat in it).
+fn old_marks_text() -> String {
+    kt_plugins_builtin::install();
+    let mut p = Project::new(ProjectSettings {
+        fps: 25,
+        width: 320,
+        height: 180,
+        sample_rate: 48000,
+        pitch_engine: Default::default(),
+        default_shape: Default::default(),
+        conform: Default::default(),
+        settings_explicit: false,
+    });
+    p.media.push(MediaRef::new(MediaId(1), "synth:1"));
+    let mut a1 = clip(10, 0);
+    a1.kind = ClipKind::Audio;
+    a1.gain_db = 2.0;
+    let mut a2 = clip(11, 0);
+    a2.kind = ClipKind::Audio;
+    a2.gain_db = 0.5;
+    p.clips.push(a1);
+    p.clips.push(a2);
+    p.ensure_tracks(LaneKind::Audio, 1);
+    p.track_at_mut(LaneKind::Audio, 0).unwrap().gain_db = -3.0;
+    p.validate().unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(&project_file::to_text(&p, None)).unwrap();
+    v[project_file::MARKER] = serde_json::json!(15);
+    let tid = v["project"]["tracks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t.get("kind").and_then(|k| k.as_str()) == Some("audio"))
+        .unwrap()
+        .get("id")
+        .and_then(|x| x.as_u64())
+        .unwrap();
+    v["project"]["matched"] = serde_json::json!([
+        { "target": { "clip": 10 }, "target_lufs": -14.0, "measured_lufs": -18.0, "gain_before": -2.0, "sound": 5 },
+        { "target": { "clip": 11 }, "target_lufs": -14.0, "measured_lufs": -15.5, "gain_before": -1.5, "sound": 6 },
+        { "target": { "track": tid }, "target_lufs": -14.0, "measured_lufs": -11.0, "gain_before": -3.0, "sound": 7 },
+    ]);
+    v["project"]["program"] = serde_json::json!({
+        "gain_db": 3.5,
+        "measured": { "lufs": -17.5, "dbtp": 1.0, "reached": -14.0, "target": -14.0, "ceiling": -1.0, "gain_db": 3.0, "sound": 21 },
+    });
+    v.to_string()
+}
+
+/// t4547 (program-loudness-levels 5.3, project-format D16): a format-15 file with two matched events, a
+/// matched track and a measured stage — Open refuses it naming the import item; the import splits the
+/// match into the computed part and the person's part with every heard level unchanged and auto-level on;
+/// what it wrote round-trips byte for byte.
+#[test]
+fn t4547_the_marks_come_in_through_the_door_with_the_same_sound() {
+    let text = old_marks_text();
+    // the plain Open refuses, naming the import item
+    match project_file::from_text(&text) {
+        Err(project_file::ProjectFileError::OldForm { what }) => {
+            assert!(what.contains("loudness"), "{what}");
+            assert!(project_file::ProjectFileError::OldForm { what: what.clone() }.to_string().contains("Import older Kinetren project"));
+        }
+        other => panic!("the plain reader did not refuse the marks: {:?}", other.map(|p| p.project.auto_level)),
+    }
+    // the import door: the same heard levels, the split as D16 says
+    let b = kt_otio::import_interchange(&text, None).expect("the door reads it");
+    assert!(b.notices.iter().any(|n| n.contains("loudness-match marks")), "{:?}", b.notices);
+    assert!(b.notices.iter().any(|n| n.contains("total") && n.contains("trim")), "{:?}", b.notices);
+    let p = &b.project;
+    assert!(p.auto_level, "a file with marks is imported with auto-level on");
+    // the events: the person's part is what he had, the match's total is the computed part
+    let g = |id: u64| p.clips.iter().find(|c| c.id == ClipId(id)).unwrap().gain_db;
+    assert_eq!(g(10), -2.0, "his level before the match");
+    assert_eq!(g(11), -1.5);
+    let levels = |id: u64| {
+        p.levels
+            .iter()
+            .find(|l| matches!(l.target, kt_model::LevelTarget::Clip(c) if c.0 == id))
+            .unwrap()
+            .computed
+            .unwrap()
+    };
+    assert!((levels(10).db - 4.0).abs() < 1e-9, "the match's total 2.0 was −2.0 of his");
+    assert!((levels(11).db - 2.0).abs() < 1e-9, "0.5 was −1.5 of his");
+    assert_eq!((levels(10).measured_lufs, levels(10).aim_lufs, levels(10).sound), (-18.0, -14.0, 5));
+    // the resolved gain is what the old file played
+    let resolved = |id: u64| {
+        p.resolve_reel(None, &[]).clips.iter().find(|c| c.id == ClipId(id)).unwrap().gain_db
+    };
+    assert_eq!(resolved(10), 2.0, "the old total, heard again");
+    assert_eq!(resolved(11), 0.5);
+    // the track: the same split, the same heard gain
+    let tid = p.track_at(LaneKind::Audio, 0).unwrap().id;
+    let tl = p.levels.iter().find(|l| matches!(l.target, kt_model::LevelTarget::Track(t) if t == tid)).unwrap();
+    assert!((tl.computed.as_ref().unwrap().db - 0.0).abs() < 1e-9);
+    assert_eq!(p.track_gain(tid), -3.0, "the old total −3.0, heard again");
+    // the stage: the total becomes the computed gain and the person's trim
+    let st = p.program.unwrap();
+    assert!((st.trim_db - 0.5).abs() < 1e-9, "3.5 was 0.5 over what was measured");
+    assert!((st.measured.unwrap().gain_db - 3.0).abs() < 1e-9);
+    // what the door wrote reads by the plain reader and round-trips byte for byte
+    let text2 = project_file::to_text(p, None);
+    let back = project_file::from_text(&text2).expect("the plain reader reads the result");
+    let text3 = project_file::to_text(&back.project, None);
+    assert_eq!(text3, text2, "byte for byte");
+}

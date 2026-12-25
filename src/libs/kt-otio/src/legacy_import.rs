@@ -164,7 +164,86 @@ pub const KT_FIXES: &[KtFix] = &[
     KtFix { name: "Datamosh `vectors_from` → the slot's source (second-source-input)", apply: kt_mosh_vectors_from },
     KtFix { name: "the compressor's `key` → the slot's source (second-source-input)", apply: kt_compressor_key },
     KtFix { name: "a reactive generator's `track` → what it hears (second-source-input)", apply: kt_generator_track },
+    KtFix { name: "the loudness-match marks → the computed parts of the levels", apply: kt_match_marks },
+    KtFix { name: "the program stage's total → the computed gain and the person's trim", apply: kt_stage_trim },
 ];
+
+/// The loudness-match marks (formats 15–19): each mark becomes the target's computed part
+/// (`gain_db − gain_before`) with the gain back at `gain_before` — the person's earlier level is his
+/// part again and nothing heard changes — and a file with any mark is imported with auto-level on
+/// (program-loudness-levels D16): its matched levels were asked for explicitly and must stay heard.
+/// The import runs no job: the other events wait in the count until "Level again".
+fn kt_match_marks(doc: &mut Value) -> usize {
+    let Some(project) = doc.get_mut("project").and_then(Value::as_object_mut) else { return 0 };
+    let Some(Value::Array(marks)) = project.remove("matched") else { return 0 };
+    let mut levels: Vec<Value> = project
+        .get_mut("levels")
+        .and_then(Value::as_array_mut)
+        .map(|a| std::mem::take(a))
+        .unwrap_or_default();
+    let mut n = 0usize;
+    for m in marks.iter().filter_map(Value::as_object) {
+        let Some(target) = m.get("target").cloned() else { continue };
+        let Some(before) = m.get("gain_before").and_then(Value::as_f64) else { continue };
+        let measured = m.get("measured_lufs").and_then(Value::as_f64).unwrap_or(0.0);
+        let aim = m.get("target_lufs").and_then(Value::as_f64).unwrap_or(0.0);
+        let sound = m.get("sound").and_then(Value::as_u64).unwrap_or(0);
+        // the target's gain goes back to what the person had; the match's total becomes the computed part
+        let (container, key) = match target.get("clip").and_then(Value::as_u64) {
+            Some(id) => ("clips", Some(id)),
+            None => ("tracks", target.get("track").and_then(Value::as_u64)),
+        };
+        let Some(key) = key else { continue };
+        let Some(Value::Array(xs)) = project.get_mut(container) else { continue };
+        let total = xs.iter().find_map(|x| {
+            let o = x.as_object()?;
+            (o.get("id").and_then(Value::as_u64) == Some(key))
+                .then(|| o.get("gain_db").and_then(Value::as_f64))
+                .flatten()
+        });
+        let Some(total) = total else { continue };
+        for x in xs.iter_mut().filter_map(Value::as_object_mut) {
+            if x.get("id").and_then(Value::as_u64) == Some(key)
+                && let Some(slot) = x.get_mut("gain_db")
+            {
+                *slot = serde_json::json!(before);
+            }
+        }
+        levels.push(serde_json::json!({
+            "target": target,
+            "computed": { "db": total - before, "measured_lufs": measured, "aim_lufs": aim, "sound": sound, "held": false },
+        }));
+        n += 1;
+    }
+    if n > 0 {
+        project.insert("auto_level".into(), Value::Bool(true));
+        project.insert("levels".into(), Value::Array(levels));
+    }
+    n
+}
+
+/// The program stage's total gain (formats 15–19): it becomes the computed part and the person's
+/// trim (`gain_db − measured.gain_db`, or all of it when nothing was measured) — the stage plays the
+/// same gain it played (program-loudness-levels D16).
+fn kt_stage_trim(doc: &mut Value) -> usize {
+    let Some(program) = doc
+        .get_mut("project")
+        .and_then(|p| p.get_mut("program"))
+        .and_then(Value::as_object_mut)
+    else {
+        return 0;
+    };
+    let Some(total) = program.remove("gain_db").and_then(|v| v.as_f64()) else { return 0 };
+    let trim = program
+        .get("measured")
+        .and_then(Value::as_object)
+        .and_then(|m| m.get("gain_db"))
+        .and_then(Value::as_f64)
+        .map(|g| total - g)
+        .unwrap_or(total);
+    program.insert("trim_db".into(), serde_json::json!(trim));
+    1
+}
 
 /// The reactive generator kinds, whose `track` row (1-based) became the event's `gen_source`.
 pub const REACTIVE_KINDS: &[&str] = &["waveform", "spectrum", "levelrings"];

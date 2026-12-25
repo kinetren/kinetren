@@ -11,7 +11,11 @@
 //! 3. Inside the moved box the seed snaps to the nearest pixel within `SNAP` px whose distance to the REFERENCE colour
 //!    is within the tolerance; with none, the carried point stands.
 //! 4. Lost: a confidence under `LOST_BELOW`, or no such pixel for `LOST_AFTER` frames running; from then on the seed
-//!    holds its last good position.
+//!    holds its last good position and keeps looking — each frame the step runs from the held state on a probe, and
+//!    two frames running above the step's own bars re-arm it from there (wand-rework D2: an occlusion ends on its
+//!    own; a re-entry outside the step's box is the person's key).
+//! 5. The sample says whether the step put the seed on a pixel of its class (`found`): a carried point and every
+//!    lost sample say not found, and the region takes nothing from such a seed at that frame (wand-rework D1).
 //!
 //! Positions are in the picture's normalized coordinates, as the seed's own; the work is at the wand's analysis size.
 
@@ -34,6 +38,10 @@ pub const SNAP: i64 = 8;
 pub const LOST_BELOW: f64 = 50.0;
 /// Frames running with no pixel of the reference colour that make a seed lost.
 pub const LOST_AFTER: u32 = 3;
+/// Frames running above the step's own bars that re-arm a lost follow (wand-rework D2): the follow looks again
+/// after a loss, within the step's own search box, and two good frames running — the matcher's confidence and a
+/// pixel of the class under the seed — bring it back on. One frame of a passing similar colour does not yank it.
+pub const REFIND_AFTER: u32 = 2;
 /// When the template takes in the new picture (spec-engine's F1 on S1): relative to the first step's confidence, at
 /// most `ADAPT_BELOW_FIRST` under it and never under `ADAPT_FLOOR`. A flat region on texture stands near 75 (D1.1's
 /// note), so the matcher's absolute 90 never adapted it, and an object that turned, grew or changed its light was held by
@@ -50,13 +58,16 @@ pub enum Adapt {
     Fixed(f64),
 }
 
-/// One frame of a seed's path: where it stands (normalized), how sure the step was, and whether it is lost there.
+/// One frame of a seed's path: where it stands (normalized), how sure the step was, whether it is lost there, and
+/// whether the step found a pixel of the seed's class (wand-rework D1: a sample that says not found gives the region
+/// nothing — the mask absent there, never a foreign colour).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sample {
     pub x: f64,
     pub y: f64,
     pub conf: f64,
     pub lost: bool,
+    pub found: bool,
 }
 
 /// A seed being followed, frame after frame in one direction.
@@ -80,6 +91,15 @@ pub struct Follow {
     space: WandSpace,
     misses: u32,
     lost: bool,
+    /// Whether the last step put the seed on a pixel of its class (within the tolerance of the reference colour):
+    /// a carried point — the box matched but no such pixel was found near it — and every lost sample say not found,
+    /// and the region takes nothing from such a seed at that frame (wand-rework D1).
+    found: bool,
+    /// The frames running above the step's own bars while lost: at `REFIND_AFTER` the follow rides on from there.
+    good_run: u32,
+    /// The frames spent lost: the search's lead is the last velocity carried over them (D2), reset when it follows
+    /// again. A held seed's path samples stand at the last good position whatever this counts.
+    lost_for: u32,
     adapt: Adapt,
     /// The first step's confidence: the base of the relative adaptation.
     first: Option<f64>,
@@ -125,6 +145,9 @@ impl Follow {
             space: *space,
             misses: 0,
             lost: false,
+            found: true,
+            good_run: 0,
+            lost_for: 0,
             adapt: Adapt::Relative,
             first: None,
             aw: r.aw,
@@ -193,7 +216,7 @@ impl Follow {
 
     /// The seed where it stands now, normalized to the picture (the analysis pixel's centre).
     pub fn sample(&self, conf: f64) -> Sample {
-        Sample { x: (self.sx + 0.5) / self.aw as f64, y: (self.sy + 0.5) / self.ah as f64, conf, lost: self.lost }
+        Sample { x: (self.sx + 0.5) / self.aw as f64, y: (self.sy + 0.5) / self.ah as f64, conf, lost: self.lost, found: self.found && !self.lost }
     }
 
     /// The seed at the reference frame itself.
@@ -205,27 +228,58 @@ impl Follow {
         self.lost
     }
 
-    /// One frame on: the next picture in the follow's direction. A lost follow holds its last good position.
+    /// One frame on: the next picture in the follow's direction. A lost follow holds its last good position and
+    /// KEEPS LOOKING (wand-rework D2): each frame the step runs from the held state — the matcher's search box
+    /// grown by the last velocity carried over the whole loss (`lost_for`, so an object that kept its pace behind
+    /// an occluder is met where it should have come out), then the colour spiral, the step's own bars — on a probe
+    /// that commits nothing; two frames running above them re-arm the follow from there, and the samples between
+    /// stay lost at the held position. An object that passes behind an occluder comes back on its own; a re-entry
+    /// the prediction cannot reach is the person's key, as the row's words say.
     pub fn step(&mut self, pic: &WandPicture) -> Sample {
         if self.lost {
+            self.lost_for += 1;
+            let mut probe = self.clone();
+            let s = probe.step_on(pic);
+            if !probe.lost && probe.found {
+                self.good_run += 1;
+                if self.good_run >= REFIND_AFTER {
+                    *self = probe;
+                    self.good_run = 0;
+                    self.lost_for = 0;
+                    return self.sample(s.conf);
+                }
+            } else {
+                self.good_run = 0;
+            }
             return self.sample(0.0);
         }
+        self.step_on(pic)
+    }
+
+    /// The step itself, committed: the box's ZNCC move, then the colour spiral. `found` says whether the seed
+    /// stands on a pixel of its class at the end of it.
+    fn step_on(&mut self, pic: &WandPicture) -> Sample {
         let r = wand::reduce(pic);
         if r.aw != self.aw || r.ah != self.ah {
             self.lost = true;
+            self.found = false;
             return self.sample(0.0);
         }
         let luma = plane(&r, self.colour, self.space);
         let pyr = Pyramid::new(luma);
         let side = self.template.w().max(self.template.h());
         let radius = (side / 2).max(16);
-        let pred = (self.bx + self.vel.0, self.by + self.vel.1);
+        // the lead: one velocity step while it follows, the whole loss's at its pace while it searches (D2)
+        let lead = if self.lost { self.lost_for as f64 } else { 1.0 };
+        let pred = (self.bx + self.vel.0 * lead, self.by + self.vel.1 * lead);
         let Some(found) = track::step(&pyr, &self.template, pred, radius) else {
             self.lost = true;
+            self.found = false;
             return self.sample(0.0);
         };
         if found.conf < LOST_BELOW {
             self.lost = true;
+            self.found = false;
             return self.sample(found.conf);
         }
         let d = (found.x - self.bx, found.y - self.by);
@@ -265,6 +319,8 @@ impl Follow {
         match snap {
             Some((x, y, _)) => {
                 (self.sx, self.sy) = (x as f64, y as f64);
+                self.found = true;
+                self.lost = false;
                 self.misses = 0;
                 // the adaptation (spec-engine's F1): the template cut again from the region the reference colour takes at
                 // the seed found on this frame — its box and its ring at the object's size and light now. The region
@@ -284,6 +340,7 @@ impl Follow {
             }
             None => {
                 (self.sx, self.sy) = (cx.clamp(0.0, (self.aw - 1) as f64), cy.clamp(0.0, (self.ah - 1) as f64));
+                self.found = false;
                 self.misses += 1;
                 if self.misses >= LOST_AFTER {
                     self.lost = true;

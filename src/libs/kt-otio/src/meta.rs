@@ -15,7 +15,7 @@ pub const KT_NS: &str = "kt";
 /// it is v=1, byte-stable, and opens in old builds.
 /// One Pan3d does NOT bump the version: an unknown effect
 /// degrades into foreign-passthrough.
-pub const KT_META_VERSION: u32 = 22;
+pub const KT_META_VERSION: u32 = 23;
 pub const KT_META_V1: u32 = 1;
 /// Cameras and camera tracks (R.29).
 pub const KT_META_V2: u32 = 2;
@@ -111,12 +111,33 @@ pub const KT_META_V21: u32 = 21;
 /// wand-follow: a wand seed switched off (`follow: false` in a mask's seeds). An old build ignores the field — it would
 /// read the seed as following and drop the person's choice on its rewrite (found-defects 1256). Raised ONLY by content.
 pub const KT_META_V22: u32 = 22;
+/// program-loudness-levels: the computed levels and the person's parts beside them
+/// (`levels` in the timeline's and a reel's envelope, `auto_level`). An old build drops the levels
+/// on its next export and plays another mix — the computed parts would be gone. Raised ONLY by content.
+pub const KT_META_V23: u32 = 23;
 
 // ---- typed metadata.kt envelopes (otio-types approach) -----------------
 // Structurally small things get OWN types (model evolution does not silently move the file schema);
 // heavy and stable ones (FxInstance, MorpherEvent, BinGroup, LaneKind) reuse the serde-derive
 // of the live kt-model types — drift is caught by the byte-golden
 // fixtures (test 148).
+
+/// One entry of the exchange file's `levels` (program-loudness-levels D16): the computed layer as
+/// the model holds it, and the person's part beside it — the file's clip and track gains carry the
+/// HEARD sum, so both parts travel in the entry. An entry without `person_db` reads as 0.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct KtLevel {
+    #[serde(flatten)]
+    pub level: kt_model::Level,
+    #[serde(default, skip_serializing_if = "KtLevel::no_person")]
+    pub person_db: f64,
+}
+
+impl KtLevel {
+    fn no_person(v: &f64) -> bool {
+        *v == 0.0
+    }
+}
 
 /// The Timeline.metadata.kt envelope — everything that has no standard place in OTIO.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -206,9 +227,12 @@ pub struct KtTimelineMeta {
     pub loudness: kt_model::LoudnessTarget,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub program: Option<kt_model::ProgramStage>,
-    /// The loudness-match marks (program-loudness-levels D7): carried, not understood by an OTIO reader.
+    /// The computed levels (program-loudness-levels D10/D16): carried in `metadata["kt"]["levels"]`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub matched: Vec<kt_model::MatchMark>,
+    pub levels: Vec<KtLevel>,
+    /// The explicit switch (program-loudness-levels D12): carried, off by default.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto_level: bool,
     /// Saved frames' origins and sync, by media (save-frame D13): carried, not understood by an OTIO reader.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stills: Vec<(u64, kt_model::StillOrigin)>,
@@ -292,6 +316,10 @@ pub struct KtSequence {
     /// Tracks of the reel (R.62) — as for the root.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tracks: Vec<KtTrack>,
+    /// The reel's own computed levels and the person's parts beside them
+    /// (program-loudness-levels D10/D16), as the model's `Sequence.levels`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub levels: Vec<KtLevel>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub morphers: Vec<kt_model::MorpherEvent>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

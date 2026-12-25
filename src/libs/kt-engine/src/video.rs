@@ -292,6 +292,7 @@ impl ClipMaskPlan {
         let mut out = Vec::new();
         for ((from, _, follow), plan) in self.slots.iter().zip(&self.slot_plans) {
             out.push(kt_fx::mask::MaskOp {
+                wand_found: None, // set by follow_seeds where a following seed's fact is at hand
                 at: from + 1,
                 kind: kt_fx::mask::MaskOpKind::Mix { from: *from },
                 masks: plan.at(mat),
@@ -302,6 +303,7 @@ impl ClipMaskPlan {
         }
         if let (Some((at, _)), Some(plan)) = (&self.picture, &self.picture_plan) {
             out.push(kt_fx::mask::MaskOp {
+                wand_found: None, // set by follow_seeds where a following seed's fact is at hand
                 at: *at,
                 kind: kt_fx::mask::MaskOpKind::Alpha,
                 masks: plan.at(mat),
@@ -322,6 +324,7 @@ impl ClipMaskPlan {
             for ((from, _, follow), plan) in self.slots.iter().zip(&self.slot_plans).filter(|((from, ..), _)| *from == i) {
                 debug_assert_eq!(*from, i);
                 out.push(kt_fx::mask::MaskOp {
+                wand_found: None, // set by follow_seeds where a following seed's fact is at hand
                     at: j + 1,
                     kind: kt_fx::mask::MaskOpKind::Mix { from: j },
                     masks: plan.at(mat),
@@ -3054,22 +3057,35 @@ fn follow_seeds(
             continue;
         }
         let list = Arc::make_mut(&mut op.masks);
+        // the follow's per-seed fact, keyed by the mask (wand-rework D1): the region of a seed whose step found no
+        // pixel of its class takes nothing at this frame; the answer is in hand at the very read of the sample
+        let mut table: Vec<(kt_model::MaskId, Vec<(u32, bool)>)> = Vec::new();
         for (m, o) in list.iter_mut().zip(orig.iter()) {
             let Some(facts) = WandFacts::of(&o.shape) else { continue };
             let (kt_model::MaskShape::Wand { seeds, .. }, kt_model::MaskShape::Wand { seeds: keyed, .. }) = (&mut m.shape, &o.shape) else {
                 continue;
             };
+            let mut fact: Vec<(u32, bool)> = Vec::new();
             for s in seeds.iter_mut() {
                 let Some(k) = keyed.iter().find(|k| k.id == s.id) else { continue };
                 // a key stands on the animation ruler (R.33, as every automation key); its frame is the frame the plan shows there
                 let Some(r): Option<Vec<(i64, f64, f64)>> = refs(o, k).map(|r| r.into_iter().map(|(t, x, y)| (own_tick(clip, t, ctx.grid), x, y)).collect()) else { continue };
                 let spans = half_spans(k.id, &r, lo, hi, step);
                 match seed_at(&spans, at, step, paths, |sp| path_key(ident, analysis, sp, facts, step)) {
-                    Some(Some(at)) => (s.x, s.y) = (at.x, at.y),
+                    Some(Some(at)) => {
+                        (s.x, s.y) = (at.x, at.y);
+                        fact.push((s.id, at.found));
+                    }
                     Some(None) => unknown = true,
                     None => {}
                 }
             }
+            if !fact.is_empty() {
+                table.push((m.id, fact));
+            }
+        }
+        if !table.is_empty() {
+            op.wand_found = Some(std::sync::Arc::new(table));
         }
     }
     if unknown { Followed::Unknown } else { Followed::Known }
@@ -3155,6 +3171,7 @@ fn track_stage_layer<'a>(
             Vec::new()
         } else {
             vec![kt_fx::mask::MaskOp {
+                wand_found: None, // set by follow_seeds where a following seed's fact is at hand
                 at: st.fx.len(),
                 kind: kt_fx::mask::MaskOpKind::Alpha,
                 masks: st.mask_list.clone(),

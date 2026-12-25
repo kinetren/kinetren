@@ -923,7 +923,9 @@ impl AudioRenderer {
             if t.mute || (solo_on && !t.solo) {
                 return 0.0;
             }
-            db_to_linear(t.gain_db as f32)
+            // the track's heard gain: the fader plus its computed part, held (program-loudness-levels
+            // D10) — the ONE reader is `track_gain_in`, in this build's reel context
+            db_to_linear(project.track_gain_in(seq, t.id) as f32)
         };
         // The SALT of the source address (R.59, stage 3) — the same as for video:
         // a sounding generator (SMPTE with a tone) inside a reel must hear

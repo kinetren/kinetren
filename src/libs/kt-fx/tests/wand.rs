@@ -46,7 +46,7 @@ fn shape(seeds: &[(u32, f64, f64, bool)], range: bool, fill: bool) -> MaskShape 
 
 fn cover(pic: &WandPicture, s: MaskShape) -> Vec<u8> {
     let m = Mask::new(1, "w", s);
-    rasterize_with(&[m], &MaskSpace::plain(W as f64, H as f64, W, H, H as f64), W, H, Some(pic)).cov
+    rasterize_with(&[m], &MaskSpace::plain(W as f64, H as f64, W, H, H as f64), W, H, Some(pic), None).cov
 }
 
 fn at(cov: &[u8], x: u32, y: u32) -> u8 {
@@ -128,7 +128,7 @@ fn t3537_the_same_bits_and_the_memo() {
     kt_fx::wand::forget_all();
     assert!(kt_fx::wand::contours_known(7, W, H, &s2).is_none(), "scene: the memo was not emptied");
     let m = Mask::new(1, "w", s2.clone());
-    let cov = rasterize_with(&[m], &MaskSpace::plain(W as f64, H as f64, W, H, H as f64), W, H, Some(&known)).cov;
+    let cov = rasterize_with(&[m], &MaskSpace::plain(W as f64, H as f64, W, H, H as f64), W, H, Some(&known), None).cov;
     assert!(cov.iter().any(|v| *v == 255), "an evicted memo drew an empty wand");
 }
 
@@ -145,7 +145,7 @@ fn t3541_a_wand_in_a_list_of_shapes() {
     ell.feather = 20.0;
     ell.expansion = 4.0;
     let alone = rasterize(&[Mask { mode: MaskMode::Add, ..ell.clone() }], &sp, W, H).cov;
-    let both = rasterize_with(&[wand, Mask { mode: MaskMode::Intersect, ..ell }], &sp, W, H, Some(&pic)).cov;
+    let both = rasterize_with(&[wand, Mask { mode: MaskMode::Intersect, ..ell }], &sp, W, H, Some(&pic), None).cov;
     for y in 4..H - 4 {
         for x in 4..W - 4 {
             let i = (y * W + x) as usize;
