@@ -3170,9 +3170,11 @@ fn t3234_a_track_sound_link_in_the_exchange_file() {
     assert_eq!(save_project(&b.project, &b.retained, None), text, "write idempotence");
 }
 
-/// t3729 (loudness-norms; capability `project-format`): the loudness target and the program stage travel in
-/// the timeline's envelope, raise the file to v19 and read back; at the defaults nothing is written and
-/// the version stays; numbers out of range read as the defaults.
+/// t3729 (loudness-norms; capability `project-format`; the revision of 2026-12-09): the loudness target travels in the
+/// timeline's envelope and raises the file to v19; the program stage's new form has no `gain_db` row - a build of 19
+/// or older fails to PARSE such a file instead of refusing it - so the stage raises the file to v23, and the version is
+/// what tells the older build. At the defaults nothing is written and the version stays; numbers out of range read as
+/// the defaults.
 #[test]
 fn t3729_the_loudness_in_the_exchange_file() {
     kt_plugins_builtin::install();
@@ -3181,6 +3183,13 @@ fn t3729_the_loudness_in_the_exchange_file() {
     assert!(kt_otio::kt_version(&parse_document(&text0).unwrap()).unwrap() < kt_otio::KT_META_V19);
     assert!(!text0.contains("\"loudness\"") && !text0.contains("\"program\""));
     p.loudness = kt_model::LoudnessTarget::of(kt_model::LoudnessStandard::Streaming);
+    // the loudness target alone: v19 knows it, an old build parses the file
+    let mut target_only = p.clone();
+    target_only.loudness = kt_model::LoudnessTarget::of(kt_model::LoudnessStandard::Streaming);
+    target_only.validate().unwrap();
+    let text_t = save_project(&target_only, &Retained::default(), None);
+    assert_eq!(kt_otio::kt_version(&parse_document(&text_t).unwrap()), Some(kt_otio::KT_META_V19));
+    // the stage: its new form is unparsable by 19 (no `gain_db` row), the version is what tells it
     p.program = Some(kt_model::ProgramStage {
         trim_db: 0.0,
         measured: Some(kt_model::ProgramMeasured {
@@ -3189,7 +3198,8 @@ fn t3729_the_loudness_in_the_exchange_file() {
     });
     p.validate().unwrap();
     let text = save_project(&p, &Retained::default(), None);
-    assert_eq!(kt_otio::kt_version(&parse_document(&text).unwrap()), Some(kt_otio::KT_META_V19));
+    assert_eq!(kt_otio::kt_version(&parse_document(&text).unwrap()), Some(kt_otio::KT_META_V23),
+        "the stage's new form is v23 by content: a build of 19 or older fails to parse it");
     let b = load_project(&text, None).expect("readable");
     assert_eq!((b.project.loudness, b.project.program), (p.loudness, p.program));
     assert_eq!(save_project(&b.project, &b.retained, None), text, "write idempotence");
