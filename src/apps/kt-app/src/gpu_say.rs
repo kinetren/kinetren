@@ -56,11 +56,22 @@ pub fn title(kind: &Kind) -> String {
 }
 
 /// The one door (D5): Windows shows the system's box; Linux writes stderr.
+/// A TEST build has no person: the box would hold the process until a hand that does
+/// not exist dismisses it — t4933 reached the door on the real Windows runner (the
+/// caught death of the crash window: its EventLoop was built on the harness's worker
+/// thread, and winit 0.30.13 refuses any thread but the process's first one), and the
+/// box held the unattended `windows-test` job to its timeout. Under test the words go
+/// to stderr on every platform (the Linux shape) and the door returns at once; a
+/// person's process keeps the box (bad-gpu-is-said part 4).
 pub fn show(kind: Kind) {
     let lang = crate::supervisor::language();
     let journals = crate::journal::data_dir();
     let said = text(&kind, lang, &journals);
     let title = title(&kind);
+    if cfg!(test) {
+        eprintln!("{title}: {said}");
+        return;
+    }
     #[cfg(windows)]
     {
         use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK, MB_SETFOREGROUND, MB_TOPMOST};
