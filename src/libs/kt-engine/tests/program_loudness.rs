@@ -351,7 +351,7 @@ fn run_level(m: &mut TimelineModel) -> program::Leveled {
 fn land(m: &mut TimelineModel, rev: u64, job: &program::Leveled) {
     let mut cmds = vec![Command::SetLevels { auto_level: true, levels: job.levels.clone(), reels: job.reels.clone() }];
     if let Some(st) = &job.program {
-        cmds.push(Command::SetProgram { stage: Some(st.clone()) });
+        cmds.push(Command::SetProgram { stage: Some(*st) });
     }
     m.amend_batch(cmds, rev).unwrap();
 }
@@ -549,7 +549,7 @@ fn t4546_the_program_stage_keeps_its_trim() {
     assert_eq!(job.passes, 2, "the event and the program stage");
     land(&mut m, rev, &job);
     // the person trims the stage +0.5 dB over its computed part (D13)
-    let st0 = m.doc().program.clone().unwrap();
+    let st0 = m.doc().program.unwrap();
     m.apply(Command::SetProgram { stage: Some(ProgramStage { trim_db: 0.5, measured: st0.measured }) }).unwrap();
     // the person's fader on the event moves the heard mix: the stage is stale and "Level again"
     // re-measures it; the event itself is not stale — his part is not part of its sound (D15)

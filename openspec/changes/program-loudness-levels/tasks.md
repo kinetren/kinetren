@@ -93,5 +93,13 @@
       audio-render deltas. `SetMatchMarks` goes too: nothing creates it any more (t252). The model's marks
       (`matched`, `MatchMark`, the event chip: what a file carries) stay for 5.1, the engine's `match_clips`/`match_tracks`
       for 5.2
-- [ ] 5.5 Guide (`docs/guide/export.md` Loudness: the two parts, "not a leveler") and a What's new line in human words. Line 14 answered the
+- [x] 5.5 Guide (`docs/guide/export.md` Loudness: the two parts, "not a leveler") and a What's new line in human words. Line 14 answered the
       open question: nothing levels by itself; an explicit switch turns auto-level on.
+      (applied 2026-12-25: the guide's Loudness section carries the switch, the aims, the two-layer
+      level and "not a leveler"; the What's new line names what a person can do and that nothing
+      levels by itself. The battery on THIS tree: kt-model whole 321/321, check --workspace clean,
+      clippy clean of new warnings, the guards (specs-user-path, features-index, ktprompts-index,
+      live-coverage, live-sleeps, capture-guard, dist-check, readme-check) rc 0, validate 82/82;
+      the disk fell to 48-49 GB, under the 55 GB floor, mid-battery: the kt-engine and kt-app whole
+      runs are the orchestrator's on the merged tree (kt-engine's was already owed from 5.2 and
+      covered by the merge rule).)
