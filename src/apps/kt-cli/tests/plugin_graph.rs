@@ -91,14 +91,24 @@ fn t975_the_crate_graph_keeps_plugins_at_the_leaves() {
                 assert!(FAMILY_MAY_USE.contains(&dep.as_str()), "family {name} depends on {dep}, outside the closed list");
             }
         }
-        if !matches!(name.as_str(), "kt-app" | "kt-cli") {
+        // kt-bench is the same class of binary as kt-cli: the audio bench installs the
+        // built-in FX set to render a real mixdown (app-lib-bench). kt-alloc is a LEAF:
+        // the allocator must be pullable by every binary without dragging the graph in.
+        if !matches!(name.as_str(), "kt-app" | "kt-cli" | "kt-bench") {
             assert!(
                 !d.get("normal").into_iter().flatten().any(|x| x == "kt-plugins-builtin"),
-                "{name} depends on the assembler: only kt-app and kt-cli may (test targets as a dev-dependency)"
+                "{name} depends on the assembler: only kt-app, kt-cli and kt-bench may (the bench installs the built-in set)"
             );
         }
     }
-    for app in ["apps/kt-app", "apps/kt-cli"] {
+    let alloc = deps("libs/kt-alloc");
+    for kind in ["normal", "build", "dev"] {
+        assert!(
+            alloc.get(kind).into_iter().flatten().all(|d| !members.iter().any(|(m, _)| m == d)),
+            "kt-alloc must stay a leaf: no workspace dependency of any kind ({kind})"
+        );
+    }
+    for app in ["apps/kt-app", "apps/kt-cli", "apps/kt-bench"] {
         assert!(
             deps(app).get("normal").into_iter().flatten().any(|x| x == "kt-plugins-builtin"),
             "{app} does not install the built-in set"
