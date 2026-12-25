@@ -3467,11 +3467,21 @@ impl Project {
     /// use; a reader of the raw `gain_db` is the person's control alone. Only while auto-level is
     /// on (D12): off, the heard gain is the fader alone.
     pub fn track_gain(&self, id: crate::project::TrackId) -> f64 {
-        let Some(t) = self.tracks.iter().find(|t| t.id == id) else {
+        self.track_gain_in(None, id)
+    }
+
+    /// The same in the reel `seq`'s context (the builder's per-reel build): a reel's tracks carry
+    /// their own ids and its list its own entries, so the reel's build reads them there.
+    pub fn track_gain_in(&self, seq: Option<MediaId>, id: crate::project::TrackId) -> f64 {
+        let (tracks, levels) = match seq.and_then(|s| self.sequence(s)) {
+            Some(s) => (&s.tracks, &s.levels),
+            None => (&self.tracks, &self.levels),
+        };
+        let Some(t) = tracks.iter().find(|t| t.id == id) else {
             return 0.0;
         };
         let computed = if self.auto_level {
-            self.levels
+            levels
                 .iter()
                 .find(|l| {
                     matches!(l.target, crate::loudness::LevelTarget::Track(tid) if tid == id)

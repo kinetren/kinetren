@@ -253,7 +253,8 @@ fn probe_range(
             _ => "",
         };
         let level = match kind {
-            kt_model::LaneKind::Audio => format!("{:+.1} dB", t.gain_db),
+            // the track's heard gain (program-loudness-levels D10): the fader plus its computed part
+            kt_model::LaneKind::Audio => format!("{:+.1} dB", project.track_gain(t.id)),
             kt_model::LaneKind::Video => format!("opacity {:.2}", t.opacity),
             _ => "—".into(),
         };

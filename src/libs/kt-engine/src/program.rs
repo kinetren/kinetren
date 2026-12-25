@@ -8,7 +8,8 @@ use crate::export::render_raw_audio_range;
 use kt_fx::audio::loudness::{Loudness, LoudnessMeter};
 use kt_fx::audio::program::{LOOKAHEAD, Params, Stage};
 use kt_media::MediaSource;
-use kt_model::{ClipEvent, ClipId, ClipKind, MediaId, PROGRAM_GAIN_DB, ProgramMeasured, ProgramStage, Project};
+use kt_model::shared::Events;
+use kt_model::{ClipEvent, ClipId, ClipKind, LaneKind, MediaId, PROGRAM_GAIN_DB, ProgramMeasured, ProgramStage, Project};
 use kt_time::{AUDIO_CHANNELS, Tick};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -162,7 +163,8 @@ pub fn match_program(
         gain_db,
         sound: sound(p),
     };
-    Ok(Some(ProgramStage { trim_db: 0.0, measured: Some(measured) }))
+    // the person's trim rides over the computed part and is never written by an analysis (D13, t4546)
+    Ok(Some(ProgramStage { trim_db: p.program.map(|g| g.trim_db).unwrap_or(0.0), measured: Some(measured) }))
 }
 
 /// What a gain search found: the gain, the loudness and true peak it measured, and what the gain reaches after the
@@ -581,7 +583,8 @@ pub fn play_measurement(r: &PlayRecord, pre: &LiveReading, scope: (i64, i64), re
 const AUDIO_BURST: usize = kt_time::AUDIO_BURST_FRAMES;
 
 /// The stage a measurement `(lufs, dbtp)` gives without a second pass: `None` when the ceiling would be crossed (the
-/// limiter acts, and what it takes needs the pass through stage copies — `match_program`).
+/// limiter acts, and what it takes needs the pass through stage copies — `match_program`). The person's trim rides
+/// over the computed part and is never written by an analysis (D13, t4546).
 pub fn stage_from(p: &Project, lufs: f64, dbtp: f64) -> Option<ProgramStage> {
     let target = p.loudness.target_lufs;
     let g0 = (target - lufs).clamp(*PROGRAM_GAIN_DB.start(), *PROGRAM_GAIN_DB.end());
@@ -591,7 +594,7 @@ pub fn stage_from(p: &Project, lufs: f64, dbtp: f64) -> Option<ProgramStage> {
     let gain_db = (g0 * 100.0).round() / 100.0;
     let measured =
         ProgramMeasured { lufs, dbtp, reached: lufs + g0, target, ceiling: p.loudness.ceiling_dbtp, gain_db, sound: sound(p) };
-    Some(ProgramStage { trim_db: 0.0, measured: Some(measured) })
+    Some(ProgramStage { trim_db: p.program.map(|g| g.trim_db).unwrap_or(0.0), measured: Some(measured) })
 }
 
 // ---- a scope's reading and the track match (program-loudness-levels D2, D3) --------------------
@@ -666,16 +669,406 @@ pub fn match_tracks(
     Ok(out)
 }
 
-/// An event's own sound, as a match measures it (the event alone): its mark's fingerprint (D7).
+/// An event's own sound (program-loudness-levels D15): the event alone, the person's part and the
+/// computed one both out — the material through its chain at unity. A correction never makes a
+/// computed part stale; an effect, a curve, a trim, a source or a layer does. Where it stands and
+/// by which id it is called is not part of the sound — an equal sound measures once (D11) and a
+/// move along the timeline does not stale it — except under a layer, whose coverage IS where it
+/// stands.
 pub fn clip_sound(p: &Project, id: ClipId) -> u64 {
-    sound(&alone(p, id))
+    let mut q = alone(p, id);
+    q.auto_level = false;
+    if !q.clips.is_empty() {
+        q.clips[0].gain_db = 0.0;
+        if q.morphers.is_empty() {
+            q.clips[0].start = Tick(0);
+            q.clips[0].id = ClipId(0);
+        }
+    }
+    sound(&q)
 }
 
-/// A track's own sound: its events and its own fields, nothing of the other tracks — its mark's fingerprint (D7).
+/// A track's own sound (program-loudness-levels D15): its stem with its stage, its fader at 0 and
+/// its events' gains at 0, nothing of the other tracks — the material the stage acts on at unity.
 pub fn track_sound(p: &Project, id: kt_model::TrackId) -> u64 {
     let mut q = track_alone(p, id);
+    q.auto_level = false;
     let lane = (0..p.tracks.len() as u32).find(|l| p.track_at(kt_model::LaneKind::Audio, *l).is_some_and(|t| t.id == id));
     q.clips.retain(|c| c.kind == ClipKind::Audio && Some(c.lane) == lane);
     q.tracks.retain(|t| t.id == id);
+    if let Some(t) = q.tracks.first_mut() {
+        t.gain_db = 0.0;
+    }
+    for c in q.clips.edit_all() {
+        c.gain_db = 0.0;
+    }
     sound(&q)
+}
+
+// ---- the leveling job (program-loudness-levels D11, D12) ---------------------------------------
+
+/// What the leveling job measured and would land (the switch's action, "Level again"): the whole
+/// lists for `SetLevels` and the stage's computed part for `SetProgram`. Only what has no computed
+/// part or a stale one was measured; the person's parts, the "Not leveled" marks and the Off aims
+/// are kept as they are.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Leveled {
+    /// The root's list, whole.
+    pub levels: Vec<kt_model::Level>,
+    /// Each reel's own list, whole, by reel (D11: a reel's list is the reel's).
+    pub reels: Vec<(MediaId, Vec<kt_model::Level>)>,
+    /// The program stage's new computed part, its trim kept (D13). `None` — no stage, or it stands
+    /// and is not stale.
+    pub program: Option<ProgramStage>,
+    /// Targets named silent: an event keeps no computed part; a staged track's entry keeps its aim
+    /// and loses its computed one.
+    pub silent: Vec<kt_model::LevelTarget>,
+    /// Targets whose heard sum ends at the rail short of the aim (D10's `held`).
+    pub held: Vec<kt_model::LevelTarget>,
+    /// How many materials were measured.
+    pub passes: u64,
+}
+
+/// The measuring project of one event (D11: measured alone, at unity): the event alone — its chain,
+/// its curves, the layers over it; no track stage, no fader, no neighbour, no fade — with its own
+/// gain and computed part out and its track's computed part out. A placement's reel keeps its
+/// leveled insides: the door adds them, and they are what the placement is measured over (bottom-up).
+fn measuring_project(p: &Project, id: ClipId) -> Project {
+    let mut q = alone(p, id);
+    let lane = q.clips.first().map(|c| c.lane);
+    let tid = lane.and_then(|l| q.track_at(kt_model::LaneKind::Audio, l)).map(|t| t.id);
+    if !q.clips.is_empty() {
+        q.clips[0].gain_db = 0.0;
+    }
+    for l in &mut q.levels {
+        match &l.target {
+            kt_model::LevelTarget::Clip(c) if *c == id => l.computed = None,
+            kt_model::LevelTarget::Track(t) if Some(*t) == tid => l.computed = None,
+            _ => {}
+        }
+    }
+    q
+}
+
+/// The reels by nesting depth, deepest first (D11: reels are leveled bottom-up, so a placement is
+/// measured over its leveled insides). A reel placed in the root is depth 1; one placed inside
+/// another is deeper; an unplaced reel stands beside them.
+fn reels_by_depth(p: &Project) -> Vec<MediaId> {
+    let mut depth: std::collections::HashMap<MediaId, usize> =
+        p.sequences.iter().map(|s| (s.id, 0)).collect();
+    loop {
+        let snapshot: Vec<(MediaId, usize)> = depth.iter().map(|(k, v)| (*k, *v)).collect();
+        let mut changed = false;
+        let mut step = |clips: &Events<ClipEvent>, base: usize| {
+            for c in clips.iter() {
+                if let Some(d) = depth.get_mut(&c.media)
+                    && *d < base + 1
+                {
+                    *d = base + 1;
+                    changed = true;
+                }
+            }
+        };
+        step(&p.clips, 0);
+        for (id, base) in &snapshot {
+            if let Some(s) = p.sequence(*id) {
+                step(&s.clips, *base);
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    let mut ids: Vec<(usize, MediaId)> = depth.into_iter().map(|(k, v)| (v, k)).collect();
+    ids.sort_unstable_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    ids.into_iter().map(|(_, id)| id).collect()
+}
+
+/// The aim of an event today: the project's target plus its track's aim (D11).
+fn aim_of(q: &Project, list: &[kt_model::Level], c: &ClipEvent) -> f64 {
+    let aim = q
+        .track_at(kt_model::LaneKind::Audio, c.lane)
+        .and_then(|t| list.iter().find(|l| matches!(l.target, kt_model::LevelTarget::Track(tid) if tid == t.id)))
+        .map(|l| l.aim_lu)
+        .unwrap_or(0.0);
+    q.loudness.target_lufs + aim
+}
+
+/// What one container's leveling found: its whole list, the silent ones, the held ones.
+#[derive(Default)]
+struct ContainerLeveled {
+    list: Vec<kt_model::Level>,
+    silent: Vec<kt_model::LevelTarget>,
+    held: Vec<kt_model::LevelTarget>,
+    passes: u64,
+}
+
+/// One container's leveling (the root's, or a reel's own — its document comes in with the reel as
+/// the root): every audio event not marked off on a track whose aim is not Off, each measured alone
+/// at unity — an equal sound and aim once, short ones with their like — then every staged track's
+/// compensation, its stem measured with the events at their heard levels. Only what is missing or
+/// stale is measured.
+fn level_container(
+    q: &Project,
+    sources: &mut dyn FnMut(&Project) -> Sources,
+    cancel: &Arc<AtomicBool>,
+    progress: &mut dyn FnMut(u64, u64),
+) -> std::io::Result<ContainerLeveled> {
+    let mut out = ContainerLeveled { list: q.levels.clone(), ..Default::default() };
+    // ---- the events: what has no computed part or a stale one (D12, D15)
+    let mut wanted: Vec<(ClipId, u64, f64)> = Vec::new(); // (id, fingerprint, aim)
+    for c in q.clips.iter().filter(|c| c.kind == ClipKind::Audio) {
+        let entry = out.list.iter().find(|l| matches!(l.target, kt_model::LevelTarget::Clip(id) if id == c.id));
+        if entry.is_some_and(|l| l.off) {
+            continue; // "Not leveled": kept by every re-analysis (D14)
+        }
+        let track_off = q
+            .track_at(kt_model::LaneKind::Audio, c.lane)
+            .and_then(|t| out.list.iter().find(|l| matches!(l.target, kt_model::LevelTarget::Track(tid) if tid == t.id)))
+            .is_some_and(|l| l.off);
+        if track_off {
+            continue; // the track's aim is Off: nothing on it is leveled (D11)
+        }
+        let aim = aim_of(q, &out.list, c);
+        let fp = clip_sound(q, c.id);
+        let fresh = entry
+            .and_then(|l| l.computed.as_ref())
+            .is_some_and(|cp| cp.sound == fp && cp.aim_lufs == aim);
+        if !fresh {
+            wanted.push((c.id, fp, aim));
+        }
+    }
+    // the materials: long events of an equal sound and aim measured once; short ones with their
+    // like of one track and source (D11)
+    let mut long: std::collections::HashMap<(u64, u64), usize> = Default::default();
+    let mut short: std::collections::HashMap<(u64, u64), usize> = Default::default();
+    let mut groups: Vec<Vec<ClipId>> = Vec::new();
+    for (id, fp, aim) in &wanted {
+        let c = q.clips.iter().find(|c| c.id == *id).expect("the event is there");
+        let key = if c.duration >= SHORT {
+            long.entry((*fp, aim.to_bits()))
+        } else {
+            short.entry((c.lane as u64, c.media.0 as u64))
+        };
+        match key {
+            std::collections::hash_map::Entry::Occupied(e) => groups[*e.get()].push(*id),
+            std::collections::hash_map::Entry::Vacant(e) => {
+                e.insert(groups.len());
+                groups.push(vec![*id]);
+            }
+        }
+    }
+    // the staged tracks (D11: a track's computed part compensates its own stage)
+    let staged: Vec<kt_model::TrackId> = q
+        .tracks
+        .iter()
+        .filter(|t| t.kind == LaneKind::Audio && t.needs_audio_stage())
+        .filter(|t| {
+            !out
+                .list
+                .iter()
+                .any(|l| matches!(l.target, kt_model::LevelTarget::Track(tid) if tid == t.id) && l.off)
+        })
+        .filter(|t| {
+            q.levels
+                .iter()
+                .find(|l| matches!(l.target, kt_model::LevelTarget::Track(tid) if tid == t.id))
+                .and_then(|l| l.computed.as_ref())
+                .is_none_or(|cp| cp.sound != track_sound(q, t.id))
+        })
+        .map(|t| t.id)
+        .collect();
+    let total = groups.len() as u64 + staged.len() as u64;
+    let mut done: u64 = 0;
+    for g in &groups {
+        let mut meter = LoudnessMeter::new();
+        for id in g {
+            let q0 = measuring_project(q, *id);
+            let range = { let c = q0.clips.first().unwrap(); (c.start, c.start + c.duration) };
+            render_raw_audio_range(&q0, sources(&q0), Some(range), None, cancel, |_| {}, |b| {
+                meter.feed(b);
+                Ok(())
+            })?;
+        }
+        let (_, fp, aim) = wanted.iter().find(|(id, _, _)| id == &g[0]).expect("the group's member");
+        match meter.finish().lufs {
+            None => {
+                for id in g {
+                    out.silent.push(kt_model::LevelTarget::Clip(*id));
+                    // a silent event keeps no computed part (D11): its entry goes, the aim entries
+                    // of its track stay
+                    out.list.retain(|l| !matches!(&l.target, kt_model::LevelTarget::Clip(c) if c == id));
+                }
+            }
+            Some(l) => {
+                for id in g {
+                    let c = q.clips.iter().find(|c| c.id == *id).expect("the event is there");
+                    let db = ((aim - l) * 100.0).round() / 100.0;
+                    // what the door will hear of the sum: held when the rail or the mute stands
+                    // between it and the aim (D10)
+                    let heard = kt_model::add_event_gain(c.gain_db, db as f32)
+                        .clamp(kt_model::EVENT_GAIN_FLOOR_DB, kt_model::EVENT_GAIN_TOP_DB);
+                    let held = (heard as f64) != c.gain_db as f64 + db;
+                    let aim_lu = out
+                        .list
+                        .iter()
+                        .find(|l| matches!(l.target, kt_model::LevelTarget::Clip(x) if x == *id))
+                        .map(|l| l.aim_lu)
+                        .unwrap_or(0.0);
+                    upsert(
+                        &mut out.list,
+                        kt_model::Level {
+                            target: kt_model::LevelTarget::Clip(*id),
+                            off: false,
+                            aim_lu,
+                            computed: Some(kt_model::Computed {
+                                db,
+                                measured_lufs: l,
+                                aim_lufs: *aim,
+                                sound: *fp,
+                                held,
+                            }),
+                        },
+                    );
+                    if held {
+                        out.held.push(kt_model::LevelTarget::Clip(*id));
+                    }
+                }
+            }
+        }
+        done += 1;
+        out.passes += 1;
+        progress(done, total);
+    }
+    // ---- the staged tracks: the loudness the stage takes away or adds, the events at their heard
+    // levels (D11); the person's fader is in both measurements and cancels in the difference
+    for tid in staged {
+        let mut heard = q.clone();
+        heard.levels = out.list.clone();
+        let with = stem(&heard, tid, true);
+        let without = stem(&heard, tid, false);
+        let a = render_raw_audio_range(&without, sources(&without), None, None, cancel, |_| {}, |_| Ok(()))?
+            .loudness
+            .and_then(|x| x.lufs);
+        let b = render_raw_audio_range(&with, sources(&with), None, None, cancel, |_| {}, |_| Ok(()))?
+            .loudness
+            .and_then(|x| x.lufs);
+        let aim_lu = heard
+            .levels
+            .iter()
+            .find(|l| matches!(l.target, kt_model::LevelTarget::Track(t) if t == tid))
+            .map(|l| l.aim_lu)
+            .unwrap_or(0.0);
+        match (a, b) {
+            (Some(without), Some(with)) => {
+                let db = ((without - with) * 100.0).round() / 100.0;
+                let fader = q.track(tid).map(|t| t.gain_db).unwrap_or(0.0);
+                let heard_gain = (fader + db).clamp(kt_model::TRACK_GAIN_MIN_DB, kt_model::TRACK_GAIN_MAX_DB);
+                let held = heard_gain != fader + db;
+                upsert(
+                    &mut out.list,
+                    kt_model::Level {
+                        target: kt_model::LevelTarget::Track(tid),
+                        off: false,
+                        aim_lu,
+                        computed: Some(kt_model::Computed { db, measured_lufs: without, aim_lufs: 0.0, sound: track_sound(q, tid), held }),
+                    },
+                );
+                if held {
+                    out.held.push(kt_model::LevelTarget::Track(tid));
+                }
+            }
+            _ => {
+                // the stem is silent: the compensation has nothing to stand on; the entry keeps
+                // the person's aim and loses the computed part
+                if let Some(l) = out.list.iter_mut().find(|l| matches!(l.target, kt_model::LevelTarget::Track(t) if t == tid)) {
+                    l.computed = None;
+                }
+                out.silent.push(kt_model::LevelTarget::Track(tid));
+            }
+        }
+        done += 1;
+        out.passes += 1;
+        progress(done, total);
+    }
+    Ok(out)
+}
+
+fn upsert(list: &mut Vec<kt_model::Level>, entry: kt_model::Level) {
+    match list.iter_mut().find(|l| l.target == entry.target) {
+        Some(l) => *l = entry,
+        None => list.push(entry),
+    }
+}
+
+/// The track's stem alone (no other track, no program stage), the events at their heard levels, its
+/// own computed part out — `with_stage` false clears the track's chain for the "without" pass (D11).
+fn stem(p: &Project, id: kt_model::TrackId, with_stage: bool) -> Project {
+    let mut q = track_alone(p, id);
+    for l in &mut q.levels {
+        if matches!(l.target, kt_model::LevelTarget::Track(t) if t == id) {
+            l.computed = None;
+        }
+    }
+    if !with_stage {
+        for t in &mut q.tracks {
+            if t.id == id {
+                t.fx.clear();
+                t.fx_bypass.clear();
+                t.fx_auto.clear();
+                t.fx_in.clear();
+            }
+        }
+    }
+    q
+}
+
+/// The leveling job (the switch's action, "Level again"): every audio event not marked "Not
+/// leveled" on every track whose aim is not Off, at the root and inside every reel bottom-up, to
+/// the project target plus its track's aim, each measured alone at unity — an equal sound once,
+/// short ones with their like; a staged track's compensation; the program stage last over the whole
+/// heard mix. `progress` gets (materials done, all). Only what is missing or stale is measured.
+pub fn level(
+    p: &Project,
+    sources: &mut dyn FnMut(&Project) -> Sources,
+    cancel: &Arc<AtomicBool>,
+    progress: &mut dyn FnMut(u64, u64),
+) -> std::io::Result<Leveled> {
+    let mut work = p.clone();
+    let mut out = Leveled::default();
+    for seq in reels_by_depth(&work) {
+        let q = work.reel_as_root(seq).expect("the reel is there");
+        let mut c = level_container(&q, sources, cancel, progress)?;
+        out.silent.append(&mut c.silent);
+        out.held.append(&mut c.held);
+        out.passes += c.passes;
+        if let Some(s) = work.sequence_mut(seq) {
+            s.levels = c.list.clone();
+        }
+        out.reels.push((seq, c.list));
+    }
+    let mut c = level_container(&work, sources, cancel, progress)?;
+    out.silent.append(&mut c.silent);
+    out.held.append(&mut c.held);
+    out.passes += c.passes;
+    out.levels = c.list;
+    work.levels = out.levels.clone();
+    // the program stage last (D11, D13): over the whole heard mix, its trim kept; only when it
+    // stands, and only when what it measured no longer matches what is heard or aimed at. The
+    // job's progress is in materials: the stage's own frame progress is swallowed here, and 5.4's
+    // window gets the pass count.
+    if let Some(st) = work.program.clone() {
+        let stale = st.measured.is_none_or(|m| {
+            m.sound != sound(&work)
+                || m.target != work.loudness.target_lufs
+                || m.ceiling != work.loudness.ceiling_dbtp
+        });
+        if stale {
+            let mut quiet = |_: u64, _: u64| {};
+            out.program = match_program(&work, sources, cancel, &mut quiet)?;
+            out.passes += 1;
+            progress(out.passes, out.passes);
+        }
+    }
+    Ok(out)
 }
