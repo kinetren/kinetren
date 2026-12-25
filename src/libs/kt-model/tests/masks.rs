@@ -352,7 +352,7 @@ fn t1263_mask_rows_link_both_ways_and_cycles_are_refused() {
     }
     let clips = vec![lead, other];
     let clips: shared::Events<ClipEvent> = clips.into();
-    let out = resolve_derived(&clips, FRAME);
+    let out = resolve_derived(&clips, FRAME, None);
     let v = &out[0].masks.picture[0].auto[0];
     assert!(v.source.is_keys(), "the mask link did not resolve");
     let mid = curve_value(&v.keys, Tick(SEC));

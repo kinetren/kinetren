@@ -250,6 +250,9 @@ fn put_curves(slot: &mut Vec<ParamCurve>, curves: Vec<ParamCurve>) {
 /// the source substitution must reconcile the generator values with the new
 /// media by the same rule as `fit_gen_to_media`, otherwise a logo file
 /// would stay with someone else's title on the event.
+/// The resolver rides in as the seventh door's neighbour (property-system): every argument
+/// is its own real input, and bundling them would hide the order the format's reader uses.
+#[allow(clippy::too_many_arguments)]
 pub fn apply_overrides(
     published: &[PublishedParam],
     overrides: &[Override],
@@ -258,6 +261,7 @@ pub fn apply_overrides(
     cameras: &mut Events<CameraEvent>,
     frame_step: i64,
     default_gen: &dyn Fn(MediaId) -> Option<GeneratorKind>,
+    nested: Option<crate::links::NestedOf<'_>>,
 ) {
     // Order is BY THE AUTHOR'S LIST, not by the order of the overrides:
     // the set at the instance comes from a file and from the clipboard, and its
@@ -279,7 +283,7 @@ pub fn apply_overrides(
             };
             let mut resolved = ov.clone();
             for c in &mut resolved.curves {
-                crate::links::resolve_curve_in(&snapshot, c, &me, p.target.clip, frame_step);
+                crate::links::resolve_curve_in(&snapshot, c, &me, p.target.clip, frame_step, nested);
             }
             apply_one(p, &resolved, clips, transitions, cameras, frame_step, default_gen);
         } else {

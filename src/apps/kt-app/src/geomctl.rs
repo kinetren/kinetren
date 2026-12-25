@@ -260,7 +260,7 @@ impl KtApp {
             let led = bind.curves.iter().find(|x| x.param == n && !x.source.is_keys());
             let p = self.model.project();
             let step = 90_000 / p.settings.fps.max(1) as i64;
-            let v = led.and_then(|x| kt_model::derived_at(&p.clips, c, x, step, at)).unwrap_or_else(|| bind.shown(&g, &n));
+            let v = led.and_then(|x| kt_model::derived_at(&p.clips, c, x, step, at, None)).unwrap_or_else(|| bind.shown(&g, &n));
             g.set_param(&n, v);
         }
         Some(g)

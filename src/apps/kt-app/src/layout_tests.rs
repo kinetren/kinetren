@@ -16209,7 +16209,7 @@ fn t3260_the_frame_follows_a_geometry_formula() {
     let after = body_pos(&h, clip);
     assert!(after.x > before.x + 5.0, "the frame did not move: {before:?} -> {after:?}");
     let p = h.state().model.project();
-    let door = resolve_derived(&p.clips, 90_000 / p.settings.fps as i64);
+    let door = resolve_derived(&p.clips, 90_000 / p.settings.fps as i64, None);
     let c = door.iter().find(|c| c.id == clip).expect("event");
     assert_eq!(curve_value(&c.geometry_auto[0].keys, c.source_in), 0.2, "what the engine builds from");
 }

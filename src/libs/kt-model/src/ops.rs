@@ -6,6 +6,7 @@
 use crate::model::{Command, MIN_CLIP_DURATION};
 use crate::project::*;
 use crate::published as kt_published;
+use crate::published::PubId;
 use kt_time::{Tick, TickRange};
 
 /// The exchange block (R.24): clips + transitions whose BOTH ends fell into the block
@@ -1616,6 +1617,7 @@ pub fn expand_instance(p: &Project, id: ClipId, n: NestIds<'_>) -> (Vec<Command>
         patched = seq.clone();
         let published = patched.published.clone();
         let frame_step = 90_000 / p.settings.fps.max(1) as i64;
+        let nested = |inst: &ClipEvent, id: PubId, at: Tick| p.instance_value_at(inst, id, at);
         let (clips, transitions, cameras) =
             (&mut patched.clips, &mut patched.transitions, &mut patched.cameras);
         kt_published::apply_overrides(
@@ -1626,6 +1628,7 @@ pub fn expand_instance(p: &Project, id: ClipId, n: NestIds<'_>) -> (Vec<Command>
             cameras,
             frame_step,
             &|m| p.default_gen_for(m),
+            Some(&nested),
         );
         &patched
     };
