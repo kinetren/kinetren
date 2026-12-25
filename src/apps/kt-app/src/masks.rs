@@ -256,13 +256,15 @@ pub fn mask_list(
                     // the hover is the row's whole — both horizontals to the right edge — as it was (W-3: the person
                     // hovers the state's words, not the small grey box), and the standing line stands inside it
                     let whole = row.response.rect.with_max_x(ui.max_rect().right());
-                    ui.horizontal_wrapped(|ui| {
+                    let line_row = ui.horizontal_wrapped(|ui| {
                         let r = ui.add_enabled(false, egui::Checkbox::new(&mut false, tr(k::masks::FOLLOW)));
                         crate::widgets::field_probe::note(&format!("masks.row.{i}.follow"), r.rect);
                         let line = ui.label(tr(k::masks::FOLLOW_TRACK_LINE));
                         crate::widgets::field_probe::note(&format!("masks.row.{i}.track_line"), line.rect);
                     });
-                    let whole = whole.union(ui.min_rect().with_max_x(ui.max_rect().right()));
+                    // the standing line's own horizontal, not the block's whole min_rect: the title's and the
+                    // numbers' widgets keep their own hints (the review of `b7e9c83f`, cosmetic 2)
+                    let whole = whole.union(line_row.response.rect.with_max_x(ui.max_rect().right()));
                     if ui.rect_contains_pointer(whole) {
                         *hover = Some(tr(k::masks::FOLLOW_TRACK_STILL).to_string());
                     }
@@ -348,10 +350,12 @@ pub fn mask_list(
                     // W-1 (the review of `29b4d02d`, variant (б)): after 4.3 a span the source cuts short sets
                     // `given_up` AND `lost_at` = the cut, so the "Lost at" line stands only while the wand has NO
                     // given-up span — the "Stopped at" line below says the cut. THE MIXED CASE, named in words (the
-                    // orchestrator, 23:09): a seed lost by tracking on T1 and ANOTHER span stopped on T2 — today the
-                    // row shows "Stopped at T2" only, and the tracking loss T1 rides unnamed on the stopgap's line
-                    // (the moments' split — `stopped_at` beside `lost_at`, the review's variant (а) — is the later
-                    // feature, with a test written first, if the mid-span loss wants its own row word)
+                    // orchestrator, 23:09; the review of `b7e9c83f` must-fix 1): a seed lost by tracking on T1 and
+                    // ANOTHER span stopped on T2 — `lost_at` is the EARLIEST of the two moments (wand_follow.rs's
+                    // `a.min(t)`), so the one line names the earlier: with T1 < T2 it reads "Stopped at T1" (the
+                    // tracking loss's time under the Stopped word), the cut's own time only when the cut is the
+                    // earlier. The moments' split — `stopped_at` beside `lost_at`, the review's variant (а) — is the
+                    // later feature, with a test written first, if the mid-span loss wants its own row word
                     if !st.is_some_and(|s| s.given_up)
                         && let Some(t) = st.and_then(|s| s.lost_at)
                     {
