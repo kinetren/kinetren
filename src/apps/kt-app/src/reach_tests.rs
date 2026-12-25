@@ -6205,7 +6205,8 @@ fn run_download(h: &mut egui_kittest::Harness<'static, crate::app::KtApp>) -> Ve
 }
 
 /// Test 950 (ffmpeg-download-window-info, D7): BEFORE the click the window says what Download
-/// will do — the archive, its size, the host and the mirror, the start of the checksum, where it
+/// will do — the archive, its size, the host and the mirror, the start of the checksum with the
+/// whole value in monospace under the sentence, **Copy** beside it (dot-memo-popups D3), where it
 /// goes and how to undo it — with **Download** and **Open folder** in the actions row.
 #[test]
 fn t950_ffmpeg_window_says_what_download_does() {
@@ -6231,6 +6232,9 @@ fn t950_ffmpeg_window_says_what_download_does() {
     assert!(want.contains("4d2060a8b34a940a…") && want.contains("(57 "), "{want}");
     assert!(h.query_by_label(&crate::tf!(k::ffmpeg::DOWNLOAD, PINNED_VERSION)).is_some(), "no Download");
     assert!(h.query_by_label(tr(k::ffmpeg::OPEN_FOLDER)).is_some(), "no Open folder");
+    // the whole hash in monospace under the sentence, **Copy** beside it (dot-memo-popups D3)
+    assert!(shown.iter().any(|t| t == PINNED_SHA256), "the whole hash is not shown under the sentence: {shown:?}");
+    assert!(h.query_by_label(tr(k::controls::code::COPY)).is_some(), "no Copy beside the hash");
     // at rest no job runs, so the window adds no 100 ms cadence of its own (invariant 12; the
     // program's 250 ms idle tick is t20's)
     assert!(h.state().ffmpeg_ui.job.is_none(), "a job runs at rest");
@@ -6306,7 +6310,8 @@ fn t951_ffmpeg_window_tells_the_download_as_it_goes() {
 }
 
 /// Test 952 (ffmpeg-download-window-info, D5): AFTER a success the window says where it went and
-/// that the checksum matched, and **Open folder** shows that folder; after a failure it lists every
+/// that the checksum matched, the whole of it in monospace beside **Copy** (dot-memo-popups D3),
+/// and **Open folder** shows that folder; after a failure it lists every
 /// mirror with its own reason, leaves no traces, and **Open folder** shows the download root.
 #[test]
 fn t952_ffmpeg_window_after_success_and_failure() {
@@ -6328,6 +6333,9 @@ fn t952_ffmpeg_window_after_success_and_failure() {
     let into = crate::tf!(k::ffmpeg::INSTALLED_INTO, dest.display());
     let matches = crate::tf!(k::ffmpeg::SHA_MATCHES, crate::ffmpeg_setup::short_hash(&sha(&bytes)));
     assert!(shown.contains(&into) && shown.contains(&matches), "the success block: {shown:?}");
+    // the whole verified hash in the same form, **Copy** beside it (dot-memo-popups D3)
+    assert!(shown.contains(&sha(&bytes)), "the whole verified hash is not shown: {shown:?}");
+    assert!(h.query_by_label(tr(k::controls::code::COPY)).is_some(), "no Copy beside the verified hash");
     assert!(!seen.is_empty());
     h.get_by_label(tr(k::ffmpeg::OPEN_FOLDER)).click();
     h.step();
@@ -10638,16 +10646,16 @@ fn t4538c_an_analysis_reaches_checkpoints_between_its_chunks() {
 fn t4613_a_hints_text_is_made_on_the_frame_that_shows_it() {
     /// What makes a `String` of its own.
     const MAKES: [&str; 6] = ["tf!(", "format!(", ".to_string()", ".to_owned()", ".clone()", "String::"];
-    /// How many calls the reader must find at least: the tree's count (68, read by hand beside the reader
-    /// after `dot-memo-popups`: the change's two — the factory preset's words and Delete's — stand on
-    /// `hint_into`). A file silently cut by the comment stripper, or a broken reader, is noticed, never
-    /// green by seeing nothing; a call removed is noticed too, and then the number is lowered by hand.
-    const CALLS_SEEN: usize = 68;
+    /// How many calls the reader must find at least: the tree's count (70, read by hand beside the reader
+    /// after `dot-memo-popups`: the change's four — the factory preset's words, Delete's and the FFmpeg
+    /// window's two **Copy** hints — stand on `hint_into`). A file silently cut by the comment stripper, or
+    /// a broken reader, is noticed, never green by seeing nothing; a call removed is noticed too, and then
+    /// the number is lowered by hand.
+    const CALLS_SEEN: usize = 70;
     /// The other door, held by its count: a bare `on_hover_text` in the interface's sources. The
-    /// change `dot-memo-popups` took the seven there were (found-defects 1200): five are gone with
-    /// this tree; the FFmpeg window's two go with its hash row, and then the number is zero. One
-    /// that comes back, by any caller, is red with its file and line.
-    const BARE_POPUPS: usize = 2;
+    /// change `dot-memo-popups` took the seven there were (found-defects 1200): zero in the tree.
+    /// One that comes back, by any caller, is red with its file and line.
+    const BARE_POPUPS: usize = 0;
 
     /// The index after a string or character literal starting at `i`, when one does.
     fn after_literal(b: &[u8], i: usize) -> Option<usize> {
@@ -11232,4 +11240,158 @@ fn t5102_a_preset_name_in_its_three_forms_and_the_morphers_source_are_read() {
     let (text, kind) = read;
     assert_eq!(kind, HintKind::Hover, "the morpher's source hint is not a hover hint");
     assert_eq!(text, long_file, "the morpher's cut source name is not read whole in the status line");
+}
+
+/// t5103 (dot-memo-popups, task 2.1; the change's t4643): the whole hash can be read, selected and
+/// copied. Under the sentence the 64 characters stand in a monospace label that follows the style
+/// (`i18n::set_lang_ctx` turns label selection off for a right-to-left language, where labels lie
+/// in the visual order), and **Copy** puts exactly those 64 characters on the clipboard through
+/// `Context::copy_text` — the test reads the copy from the frame's output commands
+/// (`OutputCommand::CopyText`), never from a widget's state. The button's hint is in the status
+/// line. Narrowed as far as the window goes (its real floor is the actions row, ~460 points; the
+/// declared least is 400), where the label wraps anywhere, both ways still copy.
+/// - **PATH** View → FFmpeg… → under "Download gets … checks SHA-256 4d2060a8…" the whole hash
+///   stands in monospace, **Copy** beside it → hover Copy → the status line says what it does →
+///   press Copy → the clipboard holds the 64 characters → drag over the hash, Ctrl+C → the same →
+///   drag the window's corner to its least width → Copy and the selection again → the same → the
+///   Arabic window: Copy works and its hint is in the status line; a drag over the hash selects
+///   nothing (the style's rule)
+#[test]
+fn t5103_the_whole_hash_is_read_selected_and_copied() {
+    use crate::app::HintKind;
+    use crate::ffmpeg_setup::{PINNED_ARCHIVE, PINNED_SHA256, PINNED_SIZE, PINNED_URLS, PINNED_VERSION};
+    use crate::i18n::{k, tr};
+    use egui_kittest::kittest::Queryable;
+
+    /// The text the frame put on the clipboard, straight from the output's commands.
+    let copied = |h: &egui_kittest::Harness<'static, crate::app::KtApp>| {
+        h.output().platform_output.commands.iter().find_map(|c| match c {
+            egui::OutputCommand::CopyText(t) => Some(t.clone()),
+            _ => None,
+        })
+    };
+    /// A drag across the label selects it (a double click would take a word — the hash is one).
+    let select_hash = |h: &mut egui_kittest::Harness<'static, crate::app::KtApp>| {
+        let r = h
+            .query_all_by_label_contains(&PINNED_SHA256[..24])
+            .next()
+            .expect("the whole hash is not drawn")
+            .rect();
+        let from = egui::pos2(r.left() + 3.0, r.top() + 3.0);
+        let to = egui::pos2(r.right() - 3.0, r.bottom() - 3.0);
+        h.hover_at(from);
+        h.step();
+        h.event(egui::Event::PointerButton {
+            pos: from,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.step();
+        for t in [0.4, 0.7, 1.0] {
+            h.event(egui::Event::PointerMoved(from + (to - from) * t));
+            h.step();
+        }
+        h.event(egui::Event::PointerButton {
+            pos: to,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.step();
+        // the platform's Ctrl+C arrives as the input's `Event::Copy` (eframe translates it);
+        // the label's selection copies on exactly that event
+        h.event(egui::Event::Copy);
+        h.step();
+    };
+
+    // a left-to-right language: read, hint, copy by the button and by a selection
+    let (mut h, dir) = ffmpeg_window(
+        "t5103",
+        PINNED_URLS.iter().map(|u| u.to_string()).collect(),
+        PINNED_SHA256.into(),
+        Some(PINNED_SIZE),
+    );
+    let shown = crate::layout_tests::shown_texts(&h);
+    assert!(shown.iter().any(|t| t == PINNED_SHA256), "the whole hash is not shown under the sentence: {shown:?}");
+    let copy = tr(k::controls::code::COPY).to_string();
+    let hint = tr(k::ffmpeg::COPY_HASH_HINT).to_string();
+    let b = h.get_by_label(&copy).rect();
+    h.hover_at(b.center());
+    h.step();
+    let (text, kind) = h.state().status_line_shown.clone();
+    assert_eq!(kind, HintKind::Hover, "the Copy button's hint is not a hover hint");
+    assert_eq!(text, hint, "what Copy does is not in the status line");
+    h.get_by_label(&copy).click();
+    h.step();
+    assert_eq!(copied(&h).as_deref(), Some(PINNED_SHA256), "Copy did not put the 64 characters on the clipboard");
+    select_hash(&mut h);
+    assert_eq!(copied(&h).as_deref(), Some(PINNED_SHA256), "the selection did not copy the 64 characters");
+
+    // the least width: the hash label breaks anywhere, so it is not the floor; the window's real
+    // floor is its actions row (four buttons in one non-wrapping row, ~460 points, pre-existing) —
+    // the declared least (400) sits under it. Narrowed as far as the window goes, both ways copy
+    let layer = egui::LayerId::new(egui::Order::Middle, egui::Id::new("kt_ffmpeg"));
+    let r0 = crate::window_fill_tests::window_rect(&h, layer);
+    crate::window_fill_tests::drag_corner(
+        &mut h,
+        r0.right_bottom() - egui::vec2(2.0, 2.0),
+        egui::pos2(r0.left() + 300.0, r0.bottom()),
+    );
+    let r1 = crate::window_fill_tests::window_rect(&h, layer);
+    assert!(
+        r1.width() < 560.0 && r1.width() <= 470.0,
+        "the window did not shrink to its floor: {:.0}",
+        r1.width()
+    );
+    h.get_by_label(&copy).click();
+    h.step();
+    assert_eq!(copied(&h).as_deref(), Some(PINNED_SHA256), "Copy at the least width");
+    select_hash(&mut h);
+    assert_eq!(copied(&h).as_deref(), Some(PINNED_SHA256), "the selection at the least width");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // Arabic: the button copies and is hinted; the label selects nothing (the style's rule). The
+    // style's rule itself is applied by `set_lang_ctx`, which the product runs at its start with
+    // eframe's creation context — the harness drives the same fn (layout_tests 1916's door)
+    let mut h = crate::layout_tests::harness_lang_dt(crate::i18n::Lang::Ar, None);
+    crate::i18n::set_lang_ctx(&h.ctx, crate::i18n::Lang::Ar);
+    h.step();
+    {
+        let ui = &mut h.state_mut().ffmpeg_ui;
+        ui.os = kt_ffmpeg::search::Os::Windows;
+        ui.download_root = dir.join("ffmpeg");
+        ui.choice_file = dir.join("choice.txt");
+        ui.test_open = Some(Vec::new());
+        ui.source = crate::ffmpeg_setup::DownloadSource {
+            urls: PINNED_URLS.iter().map(|u| u.to_string()).collect(),
+            sha256: PINNED_SHA256.into(),
+            version: PINNED_VERSION.into(),
+            size: Some(PINNED_SIZE),
+            archive: PINNED_ARCHIVE.into(),
+        };
+        ui.open = true;
+    }
+    h.step();
+    h.step();
+    assert!(
+        !h.ctx.global_style().interaction.selectable_labels,
+        "the style left the labels selectable in a right-to-left language"
+    );
+    let shown = crate::layout_tests::shown_texts(&h);
+    assert!(shown.iter().any(|t| t == PINNED_SHA256), "the whole hash is not shown in Arabic: {shown:?}");
+    // a drag over the hash selects nothing: Ctrl+C copies nothing
+    select_hash(&mut h);
+    assert_eq!(copied(&h), None, "a drag over the hash selected text in a right-to-left language");
+    let copy = tr(k::controls::code::COPY).to_string();
+    let b = h.get_by_label(&copy).rect();
+    h.hover_at(b.center());
+    h.step();
+    let (text, kind) = h.state().status_line_shown.clone();
+    assert_eq!(kind, HintKind::Hover, "the Copy button's hint is not a hover hint");
+    assert_eq!(text, tr(k::ffmpeg::COPY_HASH_HINT), "what Copy does is not in the status line");
+    h.get_by_label(&copy).click();
+    h.step();
+    assert_eq!(copied(&h).as_deref(), Some(PINNED_SHA256), "Copy in Arabic");
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -779,8 +779,31 @@ pub fn url_host(url: &str) -> &str {
     host.rsplit_once(':').filter(|(_, port)| port.bytes().all(|b| b.is_ascii_digit())).map(|(h, _)| h).unwrap_or(host)
 }
 
-/// The first 16 hex digits of a SHA-256 and an ellipsis — the full value goes into the hover, so
-/// the body does not widen the 560 px window (D7).
+/// The whole hash as a label's galley that breaks ANYWHERE: the 64 characters are one word, and a
+/// word cannot wrap — a plain monospace label would grow the window's least width to their length
+/// (item 29; found at the apply of dot-memo-popups D3). Selectable as any label: the style decides
+/// (`i18n::set_lang_ctx` — in Arabic the labels are not selectable, the button copies).
+fn hash_label(ui: &egui::Ui, sha: &str) -> egui::WidgetText {
+    let font = egui::TextStyle::Monospace.resolve(ui.style());
+    let mut job = egui::text::LayoutJob::single_section(
+        sha.to_string(),
+        egui::TextFormat {
+            font_id: font,
+            color: ui.style().visuals.text_color(),
+            ..Default::default()
+        },
+    );
+    job.wrap = egui::text::TextWrapping {
+        max_width: ui.available_width(),
+        break_anywhere: true,
+        ..Default::default()
+    };
+    egui::WidgetText::Galley(ui.fonts_mut(|f| f.layout_job(job)))
+}
+
+/// The first 16 hex digits of a SHA-256 and an ellipsis — the whole value stands under the
+/// sentence in monospace, beside **Copy** (dot-memo-popups D3), so the body does not widen the
+/// 560 px window (D7).
 pub fn short_hash(sha: &str) -> String {
     format!("{}…", &sha[..sha.len().min(16)])
 }
@@ -867,6 +890,9 @@ impl crate::app::KtApp {
         }
         let mut open = true;
         let mut act: Option<&'static str> = None;
+        // the window's hover hints go to the status line (rule 10, dot-memo-popups D3): the
+        // closure collects them here, the drain hands them over after the window drew
+        let mut hover_out: Option<String> = None;
         let info = kt_ffmpeg::backend_info();
         let report = kt_ffmpeg::search_report_data();
         if self.ffmpeg_ui.facts.is_none() && !std::mem::replace(&mut self.ffmpeg_ui.facts_asked, true) {
@@ -951,7 +977,18 @@ impl crate::app::KtApp {
                             short_hash(&src.sha256)
                         ));
                         crate::widgets::field_probe::note("ffmpeg.what", r.rect);
-                        r.on_hover_text(&src.sha256);
+                        // the whole hash in the form of Preferences' code row (dot-memo-popups D3):
+                        // the label follows the style — selectable in a left-to-right language, not
+                        // in Arabic, where labels lie in the visual order — and **Copy** copies
+                        ui.add_space(2.0);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(hash_label(ui, &src.sha256));
+                            let r = ui.button(tr(k::controls::code::COPY));
+                            crate::widgets::field_probe::note("ffmpeg.hash_copy", r.rect);
+                            if crate::app::hint_into(&mut hover_out, r, tr(k::ffmpeg::COPY_HASH_HINT)).clicked() {
+                                ui.ctx().copy_text(src.sha256.clone());
+                            }
+                        });
                         ui.label(crate::tf!(k::ffmpeg::WHAT_HAPPENS_WHERE, dest.display()));
                     }
                     // the mirrors that did not deliver, each with its reason (while running and
@@ -974,8 +1011,16 @@ impl crate::app::KtApp {
                     if let Some(i) = &ui_state.installed {
                         ui.add_space(4.0);
                         ui.label(crate::tf!(k::ffmpeg::INSTALLED_INTO, i.folder.display()));
-                        ui.label(crate::tf!(k::ffmpeg::SHA_MATCHES, short_hash(&i.sha256)))
-                            .on_hover_text(&i.sha256);
+                        ui.label(crate::tf!(k::ffmpeg::SHA_MATCHES, short_hash(&i.sha256)));
+                        // the whole verified hash in the same form (dot-memo-popups D3)
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(hash_label(ui, &i.sha256));
+                            let r = ui.button(tr(k::controls::code::COPY));
+                            crate::widgets::field_probe::note("ffmpeg.hash_copy", r.rect);
+                            if crate::app::hint_into(&mut hover_out, r, tr(k::ffmpeg::COPY_HASH_HINT)).clicked() {
+                                ui.ctx().copy_text(i.sha256.clone());
+                            }
+                        });
                     }
                 });
                 crate::widgets::window_actions(ui, |ui| {
@@ -1024,6 +1069,9 @@ impl crate::app::KtApp {
             });
         if win.closed() {
             open = false;
+        }
+        if let Some(h) = hover_out {
+            self.hover_hint = Some(h); // the hint goes to the status line
         }
         if !open {
             self.ffmpeg_ui.open = false;
