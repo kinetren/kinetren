@@ -848,7 +848,7 @@ fn level_container(
         let key = if c.duration >= SHORT {
             long.entry((*fp, aim.to_bits()))
         } else {
-            short.entry((c.lane as u64, c.media.0 as u64))
+            short.entry((c.lane as u64, c.media.0))
         };
         match key {
             std::collections::hash_map::Entry::Occupied(e) => groups[*e.get()].push(*id),
@@ -1057,7 +1057,7 @@ pub fn level(
     // stands, and only when what it measured no longer matches what is heard or aimed at. The
     // job's progress is in materials: the stage's own frame progress is swallowed here, and 5.4's
     // window gets the pass count.
-    if let Some(st) = work.program.clone() {
+    if let Some(st) = work.program {
         let stale = st.measured.is_none_or(|m| {
             m.sound != sound(&work)
                 || m.target != work.loudness.target_lufs
