@@ -18,8 +18,8 @@ pub fn params(p: &Project) -> Option<Params> {
     p.program.map(|g| Params {
         // the stage plays the computed part + the person's trim, held in PROGRAM_GAIN_DB (D13)
         gain_db: (g.trim_db + g.measured.map(|m| m.gain_db).unwrap_or(0.0)).clamp(
-            -*kt_model::PROGRAM_GAIN_DB.end(),
-            *kt_model::PROGRAM_GAIN_DB.start(),
+            *PROGRAM_GAIN_DB.start(),
+            *PROGRAM_GAIN_DB.end(),
         ),
         ceiling_dbtp: p.loudness.ceiling_dbtp,
     })

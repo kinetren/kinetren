@@ -407,6 +407,10 @@ pub trait Reel {
     fn rows(&self) -> Vec<(LaneKind, u32)>;
     /// Object tracks (R.62).
     fn tracks(&self) -> &[Track];
+    /// The reel's own computed levels (program-loudness-levels D10/D11): a reel's events are
+    /// leveled against ITS OWN list, the root's against the root's. The door (`apply_levels`)
+    /// takes it from here, so a nested reel is resolved with its own list wherever it stands.
+    fn levels(&self) -> &[crate::loudness::Level];
     /// The rest of the content of the reel. The defaults are empty: the implementer
     /// must override only what it has.
     fn morphers(&self) -> &Events<MorpherEvent> {
@@ -535,6 +539,9 @@ impl Reel for Indexed<'_> {
     }
     fn tracks(&self) -> &[Track] {
         self.reel.tracks()
+    }
+    fn levels(&self) -> &[crate::loudness::Level] {
+        self.reel.levels()
     }
     fn morphers(&self) -> &Events<MorpherEvent> {
         self.reel.morphers()
@@ -1306,6 +1313,9 @@ impl Reel for Project {
     fn tracks(&self) -> &[Track] {
         &self.tracks
     }
+    fn levels(&self) -> &[crate::loudness::Level] {
+        &self.levels
+    }
     fn transitions(&self) -> &Events<TransitionEvent> {
         &self.transitions
     }
@@ -1335,6 +1345,9 @@ impl Reel for Sequence {
     }
     fn tracks(&self) -> &[Track] {
         &self.tracks
+    }
+    fn levels(&self) -> &[crate::loudness::Level] {
+        &self.levels
     }
     fn transitions(&self) -> &Events<TransitionEvent> {
         &self.transitions
@@ -7411,11 +7424,14 @@ impl Project {
     }
 
     /// Computed levels or the auto-level switch (program-loudness-levels D16): format 20 by
-    /// content.
+    /// content — any of the three new carriers present: the root's or a reel's `levels`, the
+    /// switch, or the stage's person's trim (`trim_db` is written only when not 0, and the old
+    /// `gain_db` name is gone, so its presence alone is format 20).
     pub fn has_levels(&self) -> bool {
         !self.levels.is_empty()
             || self.auto_level
             || self.sequences.iter().any(|s| !s.levels.is_empty())
+            || self.program.is_some_and(|g| g.trim_db != 0.0)
     }
 
     /// A wand seed that does not follow the picture (wand-follow D6): format 19 by content.
@@ -7823,7 +7839,7 @@ impl Project {
         };
         let ms_all = reel.morphers();
         if ms_all.is_empty() {
-            return self.apply_levels(resolved.into_owned());
+            return self.apply_levels(reel.levels(), resolved.into_owned());
         }
         // frame step is needed to convert the layer's keys into the target's material
         let frame_step = 90_000 / self.settings.fps.max(1) as i64;
@@ -7895,18 +7911,20 @@ impl Project {
                 out.push(piece);
             }
         }
-        self.apply_levels(out)
+        self.apply_levels(reel.levels(), out)
     }
 
     /// The computed parts become heard here — the ONE door through which the reel's content exits
     /// to the engine, the meters and the export (program-loudness-levels D10): each audio event's
-    /// gain gets its level's computed part, held at the event's top; a mute stays a mute. Only
+    /// gain gets its level's computed part, summed through `add_event_gain` and held at the
+    /// event's top; a mute stays a mute — the person's floor wins, as in a nested event's sum. Only
     /// while the project's auto-level is on (D12): a project that was never switched on passes
-    /// byte for byte as before. A slice carries its origin's level — the pieces are one event's
-    /// parts. The held sum is never written back: the person's part is never clipped by the
-    /// computed one.
-    fn apply_levels(&self, mut clips: Events<ClipEvent>) -> Events<ClipEvent> {
-        if !self.auto_level || self.levels.is_empty() {
+    /// byte for byte as before. The list is the REEL's own (`Reel::levels`): a reel's events are
+    /// leveled against its list, the root's against the root's. A slice carries its origin's
+    /// level — the pieces are one event's parts. The held sum is never written back: the person's
+    /// part is never clipped by the computed one.
+    fn apply_levels(&self, levels: &[crate::loudness::Level], mut clips: Events<ClipEvent>) -> Events<ClipEvent> {
+        if !self.auto_level || levels.is_empty() {
             return clips;
         }
         let mut out = Events::new();
@@ -7914,14 +7932,10 @@ impl Project {
             let mut c: ClipEvent = (&**cell).clone();
             if c.kind == ClipKind::Audio {
                 let id = slice_origin(c.id).unwrap_or(c.id);
-                if let Some(l) = self.levels.iter().find(|l| l.target == crate::loudness::LevelTarget::Clip(id)) {
+                if let Some(l) = levels.iter().find(|l| l.target == crate::loudness::LevelTarget::Clip(id)) {
                     if !l.off && let Some(comp) = l.computed.as_ref() {
-                        let summed = c.gain_db + comp.db as f32;
-                        c.gain_db = if summed <= crate::project::EVENT_GAIN_FLOOR_DB {
-                            crate::project::EVENT_GAIN_FLOOR_DB
-                        } else {
-                            summed.min(crate::project::EVENT_GAIN_TOP_DB)
-                        };
+                        let summed = add_event_gain(c.gain_db, comp.db as f32);
+                        c.gain_db = summed.clamp(crate::project::EVENT_GAIN_FLOOR_DB, crate::project::EVENT_GAIN_TOP_DB);
                     }
                 }
             }
