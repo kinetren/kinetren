@@ -3415,3 +3415,27 @@ has no compute shaders, the engines do not run on it) — at 05:06: "Да. Да�
   my tasks of the scheduler, my watchers; said when none was left, so it stays a rule for the next time.
 - **"Ты забываешь о сообщениях других" — a report sent to the orchestrator waits in its queue while its turn runs.**
   Since 02:44 the queue is read at every step of a turn and each report is answered in the same turn.
+
+## 2026-12-25, about 14:05 — the point tracker, and the property system before it (з6 of the round)
+
+«Крутой pointracker, или как это называется в AE.
+А у нас даже применить то его не куда, даже система свойств до сих пор наверное не сделана хорошая, чтобы
+привязывать одно к другому и т.д. - это отдельный запрос, нужно внедрять систему свойств, мы вроде пытались уже но
+результатов я особо не вижу.» (з6, verbatim; registry `docs/ktprompts/kkt-26.12.25-index.md`). The same sentence with
+«это отдельная история» stood at `kkt-26.11.01` T1 — he repeated it a second time, which by his own rule means the
+first answer did not reach him.
+
+- **The property system is P4, the tracker P6 — his own order** («Зарегистрируй запросы, нужно отдельно
+  расприотизировать их… очевидно что не надо лететь сразу делать pointracker»): the tracker is not started before the
+  system it binds with stands.
+- **"Мы вроде пытались уже но результатов я особо не вижу" is the R.60 class again** (2026-09-22: "I don't see
+  automation curves anywhere" — a hidden recording mode, not a single button about automation in the window): the
+  mechanism lands in the model where the person cannot see it. The link had "NOTHING to assign it to a person with"
+  until R.67 (F-AUT-008's history, his words "about view curves, I don't understand at all how to assign/insert
+  them"); R.67 put ONE door inside the curve block of the automation widget — behind the effects window, behind the
+  row, behind a curve created first. His з6 verdict says that door is not enough.
+- **HOW a binding shows is designed, not asked** (C33, 2026-12-20): a state is shown where the person looks, for as
+  long as it stands; nothing that tells a cause may flash; no new window, no new panel (з5 prohibition, rule 22) — the
+  marks and lists land in the places the interface already has.
+- **The change that answers this is documents-first**: `property-system` (2026-12-26, base orch `7f179cd8`); the
+  tracker's propose (`point-tracker`, revision 4) names this as its ground and stays its own change.
