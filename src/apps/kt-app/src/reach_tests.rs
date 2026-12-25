@@ -10435,7 +10435,7 @@ fn t3759_a_text_says_what_is_not_seen_and_a_button_what_it_does() {
     for lang in crate::i18n::Lang::ALL {
         let mut h = crate::layout_tests::harness_lang_dt(lang, None);
         h.state_mut().meters_w = crate::app::METERS_W_MIN;
-        assert!(h.state_mut().apply(kt_model::Command::SetProgram { stage: Some(kt_model::ProgramStage { gain_db: 3.2, measured: None }) }));
+        assert!(h.state_mut().apply(kt_model::Command::SetProgram { stage: Some(kt_model::ProgramStage { trim_db: 0.0, measured: Some(kt_model::ProgramMeasured { lufs: -20.0, dbtp: 1.0, reached: -20.0, target: -14.0, ceiling: -1.0, gain_db: 3.2, sound: 1 }) }) }));
         h.step();
         h.step();
         let want = format!(

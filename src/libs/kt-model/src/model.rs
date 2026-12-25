@@ -643,6 +643,15 @@ pub enum Command {
         id: ClipId,
         gain_db: f32,
     },
+    /// The computed levels of the whole document, written by the leveling job (program-loudness-levels
+    /// D12): the switch and the levels of the root and every reel. The person's parts — the events'
+    /// and tracks' own `gain_db` — are NOT part of it (t4540: `SetLevels` never writes his field),
+    /// so his corrections survive any number of re-runs.
+    SetLevels {
+        auto_level: bool,
+        levels: Vec<crate::loudness::Level>,
+        reels: Vec<(MediaId, Vec<crate::loudness::Level>)>,
+    },
     /// Level (opacity) of a video event 0..1 — R.28, item 12.
     SetOpacity {
         id: ClipId,
@@ -1057,6 +1066,8 @@ impl Command {
         match self {
             // clip events: both where they are taken from and where they are put
             Command::AddClip(c) => add(Some((lane_key_of(c.kind), c.lane))),
+            // the computed levels change no row (D12: the job's list, not a gesture at the bench)
+            Command::SetLevels { .. } => {}
             Command::MoveClip { id, new_lane, .. } => {
                 add(of_clip(*id));
                 add(of_clip(*id).map(|(k, _)| (k, *new_lane)));
@@ -1191,7 +1202,9 @@ impl Command {
             | Command::SetStillOrigin { .. }
             | Command::SetClipGen { .. }
             | Command::SetClipGenAuto { .. } => false,
-            Command::NoteBirth { .. }
+            // the levels change the heard mix: the render plan is rebuilt
+            | Command::SetLevels { .. }
+            | Command::NoteBirth { .. }
             | Command::SetClipGenSource { .. }
             | Command::AddMedia { .. }
             | Command::AddClip(_)
@@ -1445,6 +1458,7 @@ impl Band {
         for cmd in cmds {
             match cmd {
                 Command::InsertTrack { kind, at } => self.lane_inserted(*kind, *at),
+                Command::SetLevels { .. } => {}
                 // `SetLanes` does NOT MOVE THE BAND.
                 // This is a decision, not an oversight.
                 // The command sets the number of tracks as a whole, and the clips are not
@@ -1969,7 +1983,7 @@ impl TimelineModel {
         Self::reconcile_published(&mut scratch, self.editing);
         // a mark whose event or track is gone goes with it; inside a reel the root's marks are not this reel's
         if self.editing.is_none() {
-            crate::loudness::reconcile_marks(&mut scratch);
+            crate::loudness::reconcile_levels(&mut scratch);
         }
         // Validation — BY DOCUMENT: in the working view the instance of the reel in which we stand
         // lies inside itself and looks like a cycle.
@@ -2222,6 +2236,8 @@ impl TimelineModel {
         match cmd {
             // the note about kinship requires nothing of the project: it is about the batch
             Command::NoteBirth { .. } => {}
+            // the computed levels name no clip: the gone targets are dropped by reconcile_levels
+            Command::SetLevels { .. } => {}
             Command::AddMedia { id, .. } => {
                 // a reel's id is in use too: the two share one address space (t426b)
                 if p.source(*id).is_some() {
@@ -3096,9 +3112,18 @@ impl TimelineModel {
             }
             Command::SetTrimStretchesAuto { on } => p.trim_stretches_auto = on,
             Command::SetGain { id, gain_db } => {
+                // the person's part, and his alone: the computed list is not read and not touched
+                // (program-loudness-levels D10, t4540)
                 Self::clip_mut_on(p, id).gain_db = gain_db;
-                // the level is no longer the match's (D7)
-                p.matched.retain(|m| m.target != crate::loudness::MarkTarget::Clip(id));
+            }
+            Command::SetLevels { auto_level, levels, reels } => {
+                p.auto_level = auto_level;
+                p.levels = levels;
+                for (id, ls) in reels {
+                    if let Some(s) = p.sequence_mut(id) {
+                        s.levels = ls;
+                    }
+                }
             }
             Command::SetOpacity { id, opacity } => {
                 Self::clip_mut_on(p, id).opacity = opacity.clamp(0.0, 1.0)
@@ -3265,9 +3290,7 @@ impl TimelineModel {
             }
             Command::RemoveTrack { kind, at } => p.remove_track(kind, at),
             Command::SetTrackProps { id, props } => {
-                if p.track(id).is_some_and(|t| t.gain_db != props.gain_db) {
-                    p.matched.retain(|m| m.target != crate::loudness::MarkTarget::Track(id));
-                }
+                // the fader is the person's part: the computed list is not touched (D10, t4540)
                 let was = p.track(id).and_then(|t| t.sound);
                 if let Some(t) = p.track_mut(id) {
                     t.set_props(&props);

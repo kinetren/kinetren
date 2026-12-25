@@ -5,7 +5,7 @@ use crate::analysis::{AnalysisKind, AnalysisOut};
 use crate::app::KtApp;
 use crate::i18n::{k, tr};
 use eframe::egui;
-use kt_model::{ClipId, ClipKind, Command, LoudnessTarget, ProgramStage, Project};
+use kt_model::{ClipId, ClipKind, Command, ProgramStage, Project};
 use std::path::Path;
 
 const AMBER: egui::Color32 = egui::Color32::from_rgb(255, 190, 120);
@@ -43,10 +43,9 @@ pub struct LoudPanel {
     pub reading: Option<Reading>,
     /// The Play press seen and what was heard when it began (D4: an edit during the play changes it).
     pub play_sound: Option<(u64, u64)>,
-    /// The marks with their stale sign (their sound moved since measured), laid out once per model revision: the
-    /// timeline's chips and the panel read it, never a fingerprint per frame.
-    pub marks: std::collections::HashMap<kt_model::MarkTarget, (f64, bool)>,
-    marks_rev: Option<u64>,
+    // The match marks and their stale signs went with the marks themselves (program-loudness-levels
+    // 5.1); the chip of D14 reads the computed layer and comes with the auto-level switch's cut
+    // (5.4), laid out once per model revision as these were.
 }
 
 /// m:ss of a frame position.
@@ -83,15 +82,13 @@ pub(crate) enum Stand {
     Changed,
 }
 
-pub(crate) fn stand(g: &ProgramStage, target: &LoudnessTarget, sound: Option<u64>) -> Stand {
+pub(crate) fn stand(g: &ProgramStage, sound: Option<u64>) -> Stand {
     let Some(m) = &g.measured else { return Stand::Unmeasured };
     // the builder has not landed yet: not known is not changed
     let heard = sound.is_none_or(|s| s == m.sound);
-    if heard && m.gain_db == g.gain_db && m.target == target.target_lufs && m.ceiling == target.ceiling_dbtp {
-        Stand::Measured
-    } else {
-        Stand::Changed
-    }
+    // the computed part has no hand door (D13: the trim rides on top and does not stale it):
+    // heard is the whole question
+    if heard { Stand::Measured } else { Stand::Changed }
 }
 
 /// How far the limiter holds the program under its target; `None` — it reaches it.
@@ -115,7 +112,6 @@ impl KtApp {
         if self.model.editing().is_some() {
             return;
         }
-        self.refresh_marks();
         let (stage, target) = (self.model.doc().program, self.model.doc().loudness);
         let cut = self.player.shared.program_cut.swap(0, std::sync::atomic::Ordering::Relaxed);
         if cut > 5 {
@@ -126,7 +122,7 @@ impl KtApp {
             // the light goes out after a pause too, once
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(LIGHT_MS as u64));
         }
-        let changed = stage.is_some_and(|g| stand(&g, &target, self.heard_now()) == Stand::Changed);
+        let changed = stage.is_some_and(|g| stand(&g, self.heard_now()) == Stand::Changed);
         // it says what it is before it is pressed (the owner's H29: "кнопка Program … не понятно что делает пока ты не
         // нажмешь"): what the program output measures since the play started (program-loudness-levels D1), coloured
         // against the target; before any play LUFS, the industry's word, with the stage's gain once it is on
@@ -151,7 +147,11 @@ impl KtApp {
                 match &stage {
                     None => tr(k::loudness::ROW_OFF).to_string(),
                     // two lines (the column is 64 points at its narrowest): the quantity, then the stage's gain in its unit
-                    Some(g) => format!("{}\n{}", tr(k::loudness::ROW_UNIT), crate::tf!(k::loudness::ROW_ON, format!("{:+.1}", g.gain_db))),
+                    Some(g) => format!(
+                        "{}\n{}",
+                        tr(k::loudness::ROW_UNIT),
+                        crate::tf!(k::loudness::ROW_ON, format!("{:+.1}", g.trim_db + g.measured.map(|m| m.gain_db).unwrap_or(0.0)))
+                    ),
                 },
                 if changed {
                     AMBER
@@ -183,13 +183,12 @@ impl KtApp {
             self.program_win = false;
             return;
         }
-        self.refresh_marks();
         let (stage, target) = (self.model.doc().program, self.model.doc().loudness);
         let mut on = stage.is_some();
         let mut g = stage.unwrap_or_default();
         let mut act = PanelAct::None;
         let mut edit = false;
-        let stand = stand(&g, &target, self.heard_now());
+        let stand = stand(&g, self.heard_now());
         let busy_kinds = [AnalysisKind::Program, AnalysisKind::Reading];
         let busy = busy_kinds.iter().any(|k| self.analysis.current() == Some(*k) || self.analysis.waits(*k));
         let held = self.analysis_held();
@@ -206,7 +205,6 @@ impl KtApp {
             let doc = self.model.doc();
             self.selected.iter().copied().filter(|id| doc.clips.iter().any(|c| c.id == *id && c.kind == ClipKind::Audio)).collect()
         };
-        let marks = self.loud.marks.clone();
         let reading = self.loud.reading;
         let stamp = self.heard_now().unwrap_or(0)
             ^ busy as u64
@@ -314,7 +312,7 @@ impl KtApp {
                             step: 0.1,
                             slider: None,
                         };
-                        edit = crate::widgets::plain_row(ui, &row, &mut g.gain_db).changed();
+                        edit = crate::widgets::plain_row(ui, &row, &mut g.trim_db).changed();
                     });
                     if let Some(m) = &g.measured {
                         ui.label(crate::tf!(
@@ -367,16 +365,12 @@ impl KtApp {
                 ui.separator();
                 // 5. the tracks: their gain and their mark (K5: no Match here, the "Auto-level loudness" switch replaces it)
                 ui.label(egui::RichText::new(tr(k::loudness::TRACKS)).strong());
-                for (i, (id, name, gain)) in tracks.iter().enumerate() {
+                for (_, name, gain) in tracks.iter() {
                     ui.horizontal(|ui| {
                         ui.label(crate::widgets::elided_name(ui, name, ui.visuals().text_color(), false));
                         ui.weak(format!("{gain:+.1} dB"));
-                        let mark = marks.get(&kt_model::MarkTarget::Track(*id)).copied();
-                        if let Some((t, stale)) = mark {
-                            let text = format!("{}\u{2248}{t:.0}", if stale { "\u{2022} " } else { "" });
-                            let r = ui.colored_label(if stale { AMBER } else { GREEN }, text);
-                            crate::widgets::field_probe::note(&format!("loud.track.{i}.mark"), r.rect);
-                        }
+                        // the mark chip went with the marks (5.1); the aim and the stage's part come
+                        // with the auto-level switch (5.4, D14)
                     });
                 }
                 ui.label(egui::RichText::new(tr(k::loudness::PROGRAM_NOTE)).weak().small());
@@ -455,7 +449,7 @@ impl KtApp {
         self.apply(Command::SetProgram { stage: Some(g) });
         self.note(crate::tf!(
             k::loudness::PROGRAM_DONE,
-            format!("{:+.1}", g.gain_db),
+            format!("{:+.1}", m.gain_db),
             format!("{:.1}", m.lufs),
             format!("{:.1}", m.reached)
         ));
@@ -464,32 +458,6 @@ impl KtApp {
 }
 
 impl KtApp {
-    /// The marks' stale signs, once per model revision (D7): the sound of each marked event or track against what
-    /// its match measured.
-    pub(crate) fn refresh_marks(&mut self) {
-        if self.loud.marks_rev == Some(self.model_rev) {
-            return;
-        }
-        self.loud.marks_rev = Some(self.model_rev);
-        self.loud.marks.clear();
-        if self.model.editing().is_some() {
-            return;
-        }
-        let doc = self.model.doc_arc();
-        for m in &doc.matched {
-            let now = match m.target {
-                kt_model::MarkTarget::Clip(id) => kt_engine::program::clip_sound(&doc, id),
-                kt_model::MarkTarget::Track(id) => kt_engine::program::track_sound(&doc, id),
-            };
-            self.loud.marks.insert(m.target, (m.target_lufs, now != m.sound));
-        }
-    }
-
-    /// An event's mark for its chip: the target, and whether its sound moved since.
-    pub(crate) fn clip_mark(&self, id: ClipId) -> Option<(f64, bool)> {
-        self.loud.marks.get(&kt_model::MarkTarget::Clip(id)).copied()
-    }
-
     /// The scope's range in ticks: the project, the region, the selection's span.
     fn scope_range(&self, scope: u8) -> Option<(kt_time::Tick, kt_time::Tick)> {
         let doc = self.model.doc();

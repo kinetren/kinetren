@@ -681,7 +681,11 @@ fn probe_range(
 
     probe_prefetch(project, &facts, t0, t1);
     if let Some(g) = &project.program {
-        println!("\nprogram stage: {:+.1} dB at {:.1} dBTP, after the mix above (not in it)", g.gain_db, project.loudness.ceiling_dbtp);
+        println!(
+        "\nprogram stage: {:+.1} dB at {:.1} dBTP, after the mix above (not in it)",
+        g.trim_db + g.measured.map(|m| m.gain_db).unwrap_or(0.0),
+        project.loudness.ceiling_dbtp
+    );
     }
 
     // --time: DOES THE ENGINE KEEP UP rendering this place (R.43, item 301).

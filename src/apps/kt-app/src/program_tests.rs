@@ -124,7 +124,7 @@ fn t3922_the_target_and_the_program() {
     until(&mut h, "the program was never matched", idle);
     let g = h.state().model.doc().program.expect("the stage is there");
     let m = g.measured.expect("and what was measured");
-    assert!((m.reached + 14.0).abs() < 0.1 && (m.lufs + g.gain_db - m.reached).abs() < 0.2, "{g:?}");
+    assert!((m.reached + 14.0).abs() < 0.1 && (m.lufs + m.gain_db - m.reached).abs() < 0.2, "{g:?}");
     until(&mut h, "the row never says the gain", |_| shown("program.gain"));
     assert!(h.query_by_label_contains("Measured:").is_some(), "the window names what was measured");
     h.state_mut().undo();
@@ -455,7 +455,10 @@ fn t4508_measure_use_a_play_render_normalized() {
     press(&mut h, "loud.use_play");
     let g = h.state().model.doc().program.expect("the play landed the stage");
     let m = g.measured.expect("with what it measured");
-    assert!((m.lufs + 20.0).abs() < 1e-9 && (g.gain_db + 3.0).abs() < 0.01, "{g:?}");
+    assert!(
+        (m.lufs + 20.0).abs() < 1e-9 && (m.gain_db + 3.0).abs() < 0.01 && g.trim_db == 0.0,
+        "{g:?}"
+    );
     // the render's settings: Normalize → the project's target
     h.state_mut().program_win = false;
     crate::layout_tests::render_settings_scene(&mut h);

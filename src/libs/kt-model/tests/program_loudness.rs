@@ -33,7 +33,7 @@ fn t3966_the_loudness_is_written_by_content() {
     let mut q = p.clone();
     q.loudness = LoudnessTarget::of(LoudnessStandard::Streaming);
     q.program = Some(ProgramStage {
-        gain_db: 5.5,
+        trim_db: 0.0,
         measured: Some(ProgramMeasured { lufs: -19.5, dbtp: 1.0, reached: -14.0, target: -14.0, ceiling: -1.0, gain_db: 5.5, sound: u64::MAX - 1 }),
     });
     q.validate().unwrap();
@@ -59,7 +59,14 @@ fn t3966_the_loudness_is_written_by_content() {
     assert!(m.apply(Command::SetLoudness { target: off }).is_err(), "a standard carries its own numbers");
     let deaf = LoudnessTarget { standard: LoudnessStandard::Custom, target_lufs: f64::NAN, ceiling_dbtp: -1.0 };
     assert!(m.apply(Command::SetLoudness { target: deaf }).is_err());
-    assert!(m.apply(Command::SetProgram { stage: Some(ProgramStage { gain_db: 99.0, measured: None }) }).is_err());
+    assert!(m
+        .apply(Command::SetProgram {
+            stage: Some(ProgramStage {
+                trim_db: 0.0,
+                measured: Some(ProgramMeasured { lufs: -14.0, dbtp: 1.0, reached: -14.0, target: -14.0, ceiling: -1.0, gain_db: 99.0, sound: 3 }),
+            }),
+        })
+        .is_err(), "the computed gain is held in PROGRAM_GAIN_DB");
     m.undo().and_then(|_| m.undo()).unwrap();
     assert_eq!((m.project().loudness, m.project().program), (p.loudness, p.program), "one undo each");
 
@@ -68,45 +75,148 @@ fn t3966_the_loudness_is_written_by_content() {
     assert_eq!(reels.reel_as_root(MediaId(7)).unwrap().program, None, "a reel is not the program");
 }
 
-
-/// t4634 (program-loudness-levels 5.4a, spec-features' A2 on K5): until 5.1 removes them, the match marks a file carries
-/// round trip and raise the file to 15 by content; a hand edit of a marked gain drops its mark, a rename keeps it; a
-/// removed event or track takes its mark. (Nothing makes a mark since the owner's K5: t4503's match half is retired.)
+/// t4540 (program-loudness-levels 5.1, D10/D17): two layers on every level — the door adds the
+/// computed part while auto-level is on, a mute stays a mute, the sum is held at the event's top;
+/// `SetLevels` never writes the person's field and `SetGain` never touches the list; a project
+/// without levels keeps its version.
 #[test]
-fn t4634_the_marks_a_file_carries() {
+fn t4540_two_layers_computed_and_the_persons() {
     kt_plugins_builtin::install();
     let mut p = project();
     p.media.push(MediaRef::new(MediaId(1), "synth:sine"));
-    p.ensure_tracks(LaneKind::Audio, 2);
-    for (id, start) in [(1u64, 0i64), (2, 4)] {
-        let c: ClipEvent = serde_json::from_value(serde_json::json!({
-            "id": id, "kind": "audio", "lane": 0, "start": start * 90_000, "duration": 3 * 90_000,
-            "source_in": 0, "media": 1, "gain_db": 2.0
-        }))
-        .unwrap();
-        p.clips.push(c);
-    }
+    p.ensure_tracks(LaneKind::Audio, 1);
+    let c: ClipEvent = serde_json::from_value(serde_json::json!({
+        "id": 1, "kind": "audio", "lane": 0, "start": 0, "duration": 3 * 90_000,
+        "source_in": 0, "media": 1, "gain_db": 0.0
+    }))
+    .unwrap();
+    p.clips.push(c);
     p.validate().unwrap();
-    let track = p.track_at(LaneKind::Audio, 1).unwrap().id;
-    let mark = |target| MatchMark { target, target_lufs: -14.0, measured_lufs: -18.0, gain_before: -2.0, sound: 5 };
-    p.matched = vec![mark(MarkTarget::Clip(ClipId(1))), mark(MarkTarget::Clip(ClipId(2))), mark(MarkTarget::Track(track))];
-    assert_eq!(project_file::version_for(&p), project_file::PROJECT_FILE_VERSION_MATCH_MARKS);
-    let t = text(&p);
-    assert_eq!(project_file::from_text(&t).unwrap().project.matched, p.matched, "the file round trip");
-    let mut m = TimelineModel::new(p);
-    let has = |m: &TimelineModel, target| m.project().matched.iter().any(|k| k.target == target);
-    // a hand edit of a marked gain drops its mark, and only its
-    m.apply(Command::SetGain { id: ClipId(1), gain_db: 0.5 }).unwrap();
-    assert!(!has(&m, MarkTarget::Clip(ClipId(1))), "a hand edit kept the mark");
-    assert_eq!(m.project().matched.len(), 2);
-    // the track's name is no gain: its mark stays
-    let mut named = m.project().track(track).unwrap().props();
-    named.name = "Music".into();
-    m.apply(Command::SetTrackProps { id: track, props: named }).unwrap();
-    assert!(has(&m, MarkTarget::Track(track)), "a rename dropped the track's mark");
-    // a removed event or track takes its mark
-    m.apply(Command::RemoveClip { id: ClipId(2) }).unwrap();
-    assert!(!has(&m, MarkTarget::Clip(ClipId(2))), "a removed event kept its mark");
-    m.apply(Command::RemoveTrack { kind: LaneKind::Audio, at: 1 }).unwrap();
-    assert!(!has(&m, MarkTarget::Track(track)), "a removed track kept its mark");
+    assert!(
+        project_file::version_for(&p) < project_file::PROJECT_FILE_VERSION_LEVELS,
+        "no levels: no bump"
+    );
+
+    let level = |db: f64| Level {
+        target: LevelTarget::Clip(ClipId(1)),
+        off: false,
+        aim_lu: 0.0,
+        computed: Some(Computed { db, measured_lufs: -17.0, aim_lufs: -14.0, sound: 7, held: false }),
+    };
+    let heard = |p: &Project| {
+        p.resolve_reel(None, &[]).clips.iter().find(|c| c.id == ClipId(1)).unwrap().gain_db
+    };
+
+    let mut m = TimelineModel::new(p.clone());
+    m.apply(Command::SetLevels { auto_level: true, levels: vec![level(-3.0)], reels: vec![] }).unwrap();
+    assert!(m.project().auto_level, "the switch is on");
+    let g = heard(m.project());
+    assert!((g - (-3.0)).abs() < 1e-4, "the door adds the computed part: {g}");
+    assert_eq!(
+        m.project().clips.iter().find(|c| c.id == ClipId(1)).unwrap().gain_db,
+        0.0,
+        "the person's field is not written by SetLevels (nothing baked)"
+    );
+
+    // a mute stays a mute: the person's floor wins over the computed part
+    m.apply(Command::SetGain { id: ClipId(1), gain_db: -60.0 }).unwrap();
+    assert_eq!(heard(m.project()), -60.0, "a mute stays a mute");
+
+    // the sum is held at the event's top
+    m.apply(Command::SetGain { id: ClipId(1), gain_db: 3.0 }).unwrap();
+    m.apply(Command::SetLevels { auto_level: true, levels: vec![level(10.0)], reels: vec![] }).unwrap();
+    let g = heard(m.project());
+    assert!((g - kt_model::EVENT_GAIN_TOP_DB).abs() < 1e-3, "held at the top: {g}");
+
+    // SetGain edits the person's part and never touches the list
+    let levels_before = m.project().levels.clone();
+    m.apply(Command::SetGain { id: ClipId(1), gain_db: 1.0 }).unwrap();
+    assert_eq!(m.project().levels, levels_before, "SetGain never touches the list");
+
+    // the ON action is one undo step (D12): a fresh model, the switch on — and one undo turns it
+    // off WITH its levels; redo hears it at once
+    let mut m2 = TimelineModel::new(p.clone());
+    m2.apply(Command::SetLevels { auto_level: true, levels: vec![level(-3.0)], reels: vec![] }).unwrap();
+    assert!(m2.project().auto_level);
+    m2.undo().unwrap();
+    assert!(!m2.project().auto_level, "the ON step's undo turns it off with its levels");
+    assert!(m2.project().levels.is_empty());
+    m2.redo().unwrap();
+    assert!(m2.project().auto_level, "redo hears it at once");
+}
+
+/// t4545 (program-loudness-levels 5.1, D14/D17): "Not leveled" — the computed part goes, the
+/// person's part stays, and the state survives a re-`SetLevels`, Undo and the file (format 20 by
+/// content).
+#[test]
+fn t4545_not_leveled_survives() {
+    kt_plugins_builtin::install();
+    let mut p = project();
+    p.media.push(MediaRef::new(MediaId(1), "synth:sine"));
+    p.ensure_tracks(LaneKind::Audio, 1);
+    let c: ClipEvent = serde_json::from_value(serde_json::json!({
+        "id": 1, "kind": "audio", "lane": 0, "start": 0, "duration": 3 * 90_000,
+        "source_in": 0, "media": 1, "gain_db": 2.0
+    }))
+    .unwrap();
+    p.clips.push(c);
+    p.validate().unwrap();
+
+    let mut m = TimelineModel::new(p.clone());
+    let level = |db: f64| Level {
+        target: LevelTarget::Clip(ClipId(1)),
+        off: false,
+        aim_lu: 0.0,
+        computed: Some(Computed { db, measured_lufs: -17.0, aim_lufs: -14.0, sound: 7, held: false }),
+    };
+    m.apply(Command::SetLevels { auto_level: true, levels: vec![level(-3.0)], reels: vec![] }).unwrap();
+    let heard = |p: &Project| {
+        p.resolve_reel(None, &[]).clips.iter().find(|c| c.id == ClipId(1)).unwrap().gain_db
+    };
+    assert!((heard(m.project()) - (-1.0)).abs() < 1e-4, "heard: 2.0 + (-3.0)");
+
+    // "Not leveled": the computed part goes, the person's part stays
+    m.apply(Command::SetLevels {
+        auto_level: true,
+        levels: vec![Level {
+            target: LevelTarget::Clip(ClipId(1)),
+            off: true,
+            aim_lu: 0.0,
+            computed: None,
+        }],
+        reels: vec![],
+    })
+    .unwrap();
+    assert_eq!(heard(m.project()), 2.0, "off: the person's part alone is heard");
+
+    // the model stores what the job says: a fresh computed list under the off stays unheard (the
+    // job itself keeps the mark — 5.2)
+    m.apply(Command::SetLevels { auto_level: true, levels: vec![level(-4.0)], reels: vec![] }).unwrap();
+    m.apply(Command::SetLevels {
+        auto_level: true,
+        levels: vec![Level {
+            target: LevelTarget::Clip(ClipId(1)),
+            off: true,
+            aim_lu: 0.0,
+            computed: Some(Computed { db: -4.0, measured_lufs: -17.0, aim_lufs: -14.0, sound: 9, held: false }),
+        }],
+        reels: vec![],
+    })
+    .unwrap();
+    assert_eq!(heard(m.project()), 2.0, "the off keeps the computed part unheard");
+
+    // Undo lands on the previous state and back
+    m.undo().unwrap();
+    assert!((heard(m.project()) - (-2.0)).abs() < 1e-4, "undo of the off: the computed heard again");
+    m.redo().unwrap();
+    assert_eq!(heard(m.project()), 2.0);
+
+    // the file: format 20 by content, the off round-trips
+    let q = m.project().clone();
+    assert_eq!(project_file::version_for(&q), project_file::PROJECT_FILE_VERSION_LEVELS);
+    assert_eq!(project_file::PROJECT_FILE_VERSION_LEVELS, 20);
+    let text = text(&q);
+    let back = project_file::from_text(&text).unwrap().project;
+    assert_eq!(back.levels, q.levels, "the levels round trip");
+    assert!(back.levels[0].off, "the off survives the file");
 }

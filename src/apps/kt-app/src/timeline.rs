@@ -5667,8 +5667,8 @@ impl KtApp {
                 let amber = egui::Color32::from_rgb(255, 220, 120);
                 let left = clip_rect.left().max(rect.left()) + 4.0;
                 let room = clip_rect.right().min(rect.right()) - left - 2.0;
-                // a matched level says so (program-loudness-levels D7): "≈−14", a dot when its sound moved since
-                let mark = self.clip_mark(c.id);
+                // the mark chip went with the marks (program-loudness-levels 5.1); the chip of D14
+                // (the correction sign, the hover) comes with the auto-level switch's cut (5.4)
                 // the speed chip (edge-rate-stretch D5) joins the level's in the same cube
                 // during a stretch the chip shows the speed the release will set (edge-rate-stretch D1)
                 let speed = match &self.drag {
@@ -5687,14 +5687,8 @@ impl KtApp {
                     (Some(l), Some(s)) => Some(format!("{l} {s}")),
                     (l, s) => l.or(s),
                 };
-                let chip = match (level, mark) {
-                    (t, Some((target, stale))) => {
-                        let m = format!("{}\u{2248}{target:.0}", if stale { "\u{2022}" } else { "" });
-                        Some(t.map_or(m.clone(), |t| format!("{t} {m}")))
-                    }
-                    (t, None) => t,
-                }
-                .map(|t| painter.layout_no_wrap(t, font.clone(), amber))
+                let chip = level
+                    .map(|t| painter.layout_no_wrap(t, font.clone(), amber))
                     .filter(|g| g.size().x + 16.0 <= room);
                 let mut job = egui::text::LayoutJob::single_section(
                     label,

@@ -134,12 +134,16 @@ pub const PROJECT_FILE_VERSION_HOLDS: u32 = 17;
 pub const PROJECT_FILE_VERSION_STILLS: u32 = 18;
 /// A wand seed that does not follow the picture (wand-follow D6): an older build would read it as following, so it refuses.
 pub const PROJECT_FILE_VERSION_WAND_FOLLOW: u32 = 19;
+/// program-loudness-levels 5.1 (D16): computed levels or the auto-level switch in the file.
+pub const PROJECT_FILE_VERSION_LEVELS: u32 = 20;
 /// The highest version this build reads.
-pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_WAND_FOLLOW;
+pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_LEVELS;
 
 /// The version this project needs — by its content.
 pub fn version_for(project: &Project) -> u32 {
-    if project.has_unfollowed_seeds() {
+    if project.has_levels() {
+        PROJECT_FILE_VERSION_LEVELS
+    } else if project.has_unfollowed_seeds() {
         PROJECT_FILE_VERSION_WAND_FOLLOW
     } else if project.has_still_origins() {
         PROJECT_FILE_VERSION_STILLS
@@ -147,8 +151,6 @@ pub fn version_for(project: &Project) -> u32 {
         PROJECT_FILE_VERSION_HOLDS
     } else if project.has_outputs() {
         PROJECT_FILE_VERSION_OUTPUTS
-    } else if project.has_match_marks() {
-        PROJECT_FILE_VERSION_MATCH_MARKS
     } else if project.has_wand_masks() {
         PROJECT_FILE_VERSION_WAND
     } else if project.has_sources() {

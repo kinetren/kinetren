@@ -78,10 +78,15 @@ impl LoudnessTarget {
     }
 }
 
-/// The stage on the master: a gain and a true-peak limiter at the project's ceiling.
+/// The stage on the master: the computed gain (`measured.gain_db`), the person's `trim_db` over it
+/// (program-loudness-levels D13), and a true-peak limiter at the project's ceiling. It plays
+/// `measured.gain_db + trim_db`, held in `PROGRAM_GAIN_DB`.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub struct ProgramStage {
-    pub gain_db: f64,
+    /// The person's part: 0 until he sets it; the file keeps it only when not 0 (D16).
+    #[serde(default, skip_serializing_if = "ProgramStage::no_trim")]
+    pub trim_db: f64,
+    /// The computed part and what the analysis measured; absent until the person asks for it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub measured: Option<ProgramMeasured>,
 }
@@ -104,52 +109,91 @@ pub struct ProgramMeasured {
 }
 
 impl ProgramStage {
+    fn no_trim(v: &f64) -> bool {
+        *v == 0.0
+    }
+
     pub fn valid(&self) -> bool {
-        PROGRAM_GAIN_DB.contains(&self.gain_db)
-            && self.measured.is_none_or(|m| m.lufs.is_finite() && m.dbtp.is_finite() && m.reached.is_finite())
+        self.trim_db.is_finite()
+            && self
+                .measured
+                .is_none_or(|m| m.lufs.is_finite() && m.dbtp.is_finite() && m.reached.is_finite() && PROGRAM_GAIN_DB.contains(&m.gain_db))
     }
 }
 
-/// What a loudness match moved (program-loudness-levels D7).
+/// Whom a computed level belongs to (program-loudness-levels D10).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum MarkTarget {
+pub enum LevelTarget {
     Clip(ClipId),
     Track(crate::project::TrackId),
 }
 
-/// A match's mark on what it moved: a matched gain is told from a hand-set one, shows when its sound changed since,
-/// and can be cleared back to the gain before it. The marks are the DOCUMENT's list (`Project::matched`), keyed by
-/// the target, not a field of the event: an event's own text, its fingerprint and the format of every event stay
-/// as they were.
+/// What the analysis computed (program-loudness-levels D10): every re-analysis replaces it, and the
+/// person's part never enters the computation, so his corrections survive any number of re-runs
+/// (kkt-26.12.09 K4: the corrections do not "bake in").
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct MatchMark {
-    pub target: MarkTarget,
-    pub target_lufs: f64,
+pub struct Computed {
+    /// The computed gain the door adds to the person's part.
+    pub db: f64,
+    /// What the analysis measured, alone.
     pub measured_lufs: f64,
-    /// The gain before the match: Clear match puts it back.
-    pub gain_before: f64,
-    /// The target's own sound as the match measured it (`kt_engine::program::sound` of the target alone).
+    /// What it aimed at: another target or aim — changed since (D15).
+    pub aim_lufs: f64,
+    /// The target's own sound as measured, the person's part left out (D15).
     pub sound: u64,
+    /// The computed gain reached its limit short of the aim.
+    pub held: bool,
 }
 
-impl MatchMark {
+impl Computed {
     pub fn valid(&self) -> bool {
-        self.target_lufs.is_finite() && self.measured_lufs.is_finite() && self.gain_before.is_finite()
+        self.db.is_finite() && self.measured_lufs.is_finite() && self.aim_lufs.is_finite()
     }
 }
 
-/// Drop the marks whose event or track is gone.
-pub fn reconcile_marks(p: &mut Project) {
-    if p.matched.is_empty() {
+/// One computed level of the document (program-loudness-levels D10): the root's list is
+/// `Project.levels`, a reel's own list is `Sequence.levels`, swapped with it by `swap_reel`.
+/// Keyed by the target, not a field of the event: an event's own text, its fingerprint and the
+/// format of every event stay as they were.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Level {
+    pub target: LevelTarget,
+    /// "Not leveled": kept by every re-analysis, the computed part dropped (D14).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub off: bool,
+    /// A track's aim relative to the project target (D11); 0 by default.
+    #[serde(default, skip_serializing_if = "Level::zero")]
+    pub aim_lu: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub computed: Option<Computed>,
+}
+
+impl Level {
+    fn zero(v: &f64) -> bool {
+        *v == 0.0
+    }
+
+    pub fn valid(&self) -> bool {
+        self.aim_lu.is_finite() && self.computed.is_none_or(|c| c.valid())
+    }
+}
+
+/// Drop the levels whose event or track is gone — the root's list and every reel's own.
+pub fn reconcile_levels(p: &mut Project) {
+    if p.levels.is_empty() && p.sequences.iter().all(|s| s.levels.is_empty()) {
         return;
     }
     let clips: std::collections::HashSet<ClipId> = p.clips.iter().map(|c| c.id).collect();
     let tracks: std::collections::HashSet<crate::project::TrackId> = p.tracks.iter().map(|t| t.id).collect();
-    p.matched.retain(|m| match m.target {
-        MarkTarget::Clip(id) => clips.contains(&id),
-        MarkTarget::Track(id) => tracks.contains(&id),
-    });
+    let keep = |l: &Level| match l.target {
+        LevelTarget::Clip(id) => clips.contains(&id),
+        LevelTarget::Track(id) => tracks.contains(&id),
+    };
+    p.levels.retain(keep);
+    for s in &mut p.sequences {
+        s.levels.retain(keep);
+    }
 }
 
 /// What is heard, as bytes (loudness-norms D4): the effective audio events, the audio tracks' own

@@ -1097,6 +1097,10 @@ pub struct Sequence {
     pub morphers: Events<MorpherEvent>,
     #[serde(default, skip_serializing_if = "Events::is_empty")]
     pub cameras: Events<CameraEvent>,
+    /// The reel's own computed levels (program-loudness-levels D10): swapped with the root's list
+    /// by `swap_reel`; the reel's tracks are the root's, the events are its own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub levels: Vec<crate::loudness::Level>,
     /// The reel's tracks are the same objects as the root's (R.62).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tracks: Vec<Track>,
@@ -1143,6 +1147,7 @@ impl Sequence {
         Sequence {
             id,
             name: name.into(),
+            levels: Vec::new(),
             clips: Events::new(),
             transitions: Events::new(),
             morphers: Events::new(),
@@ -1474,9 +1479,14 @@ pub struct Project {
     /// The stage on the master; `None` — none, and the sound is byte for byte what it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub program: Option<ProgramStage>,
-    /// The loudness-match marks of the root's events and tracks (program-loudness-levels D7).
+    /// The computed levels of the root's events and tracks (program-loudness-levels D10); the
+    /// person's parts are the events' and tracks' own `gain_db` fields and stay out of this list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub matched: Vec<crate::loudness::MatchMark>,
+    pub levels: Vec<crate::loudness::Level>,
+    /// Auto-level loudness (D12): off — nothing computed is heard; a project that was never
+    /// switched on sounds exactly as before it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto_level: bool,
 }
 
 fn default_true() -> bool {
@@ -3427,6 +3437,9 @@ pub const TRACK_GAIN_MIN_DB: f64 = -60.0;
 /// The floor of an event's gain (R.72, USABILITY 6: "let the gain go down to mute"). At or below
 /// it the event is exact silence, not −60 dB: the render multiplies by zero.
 pub const EVENT_GAIN_FLOOR_DB: f32 = -60.0;
+/// The event's top: the heard gain is held here — the computed part never lifts the person's part
+/// above the rail (program-loudness-levels D10).
+pub const EVENT_GAIN_TOP_DB: f32 = 6.0206;
 
 /// Gains of a nested event and its instance add up, but a mute stays a mute: −60 + 6 dB would
 /// bring back a piece the person silenced.
@@ -3434,6 +3447,32 @@ pub fn add_event_gain(a: f32, b: f32) -> f32 {
     if a <= EVENT_GAIN_FLOOR_DB || b <= EVENT_GAIN_FLOOR_DB { EVENT_GAIN_FLOOR_DB } else { a + b }
 }
 pub const TRACK_GAIN_MAX_DB: f64 = 24.0;
+
+impl Project {
+    /// The track's heard gain (program-loudness-levels D10): the person's fader plus the track's
+    /// computed part, held in the track's range. The ONE reader the audio builder and the probe
+    /// use; a reader of the raw `gain_db` is the person's control alone. Only while auto-level is
+    /// on (D12): off, the heard gain is the fader alone.
+    pub fn track_gain(&self, id: crate::project::TrackId) -> f64 {
+        let Some(t) = self.tracks.iter().find(|t| t.id == id) else {
+            return 0.0;
+        };
+        let computed = if self.auto_level {
+            self.levels
+                .iter()
+                .find(|l| {
+                    matches!(l.target, crate::loudness::LevelTarget::Track(tid) if tid == id)
+                        && !l.off
+                })
+                .and_then(|l| l.computed.as_ref())
+                .map(|c| c.db)
+                .unwrap_or(0.0)
+        } else {
+            0.0
+        };
+        (t.gain_db + computed).clamp(TRACK_GAIN_MIN_DB, TRACK_GAIN_MAX_DB)
+    }
+}
 
 fn is_normal_blend(b: &BlendMode) -> bool {
     *b == BlendMode::Normal
@@ -7371,9 +7410,12 @@ impl Project {
             || self.sequences.iter().any(|s| s.clips.iter().any(|c| !c.holds.is_empty()))
     }
 
-    /// Loudness-match marks (program-loudness-levels D7): format 15 by content.
-    pub fn has_match_marks(&self) -> bool {
-        !self.matched.is_empty()
+    /// Computed levels or the auto-level switch (program-loudness-levels D16): format 20 by
+    /// content.
+    pub fn has_levels(&self) -> bool {
+        !self.levels.is_empty()
+            || self.auto_level
+            || self.sequences.iter().any(|s| !s.levels.is_empty())
     }
 
     /// A wand seed that does not follow the picture (wand-follow D6): format 19 by content.
@@ -7425,7 +7467,8 @@ impl Project {
             areas: Vec::new(),
             loudness: LoudnessTarget::default(),
             program: None,
-            matched: Vec::new(),
+            levels: Vec::new(),
+            auto_level: false,
         }
     }
 
@@ -7780,7 +7823,7 @@ impl Project {
         };
         let ms_all = reel.morphers();
         if ms_all.is_empty() {
-            return resolved.into_owned();
+            return self.apply_levels(resolved.into_owned());
         }
         // frame step is needed to convert the layer's keys into the target's material
         let frame_step = 90_000 / self.settings.fps.max(1) as i64;
@@ -7852,7 +7895,40 @@ impl Project {
                 out.push(piece);
             }
         }
-        out
+        self.apply_levels(out)
+    }
+
+    /// The computed parts become heard here — the ONE door through which the reel's content exits
+    /// to the engine, the meters and the export (program-loudness-levels D10): each audio event's
+    /// gain gets its level's computed part, held at the event's top; a mute stays a mute. Only
+    /// while the project's auto-level is on (D12): a project that was never switched on passes
+    /// byte for byte as before. A slice carries its origin's level — the pieces are one event's
+    /// parts. The held sum is never written back: the person's part is never clipped by the
+    /// computed one.
+    fn apply_levels(&self, mut clips: Events<ClipEvent>) -> Events<ClipEvent> {
+        if !self.auto_level || self.levels.is_empty() {
+            return clips;
+        }
+        let mut out = Events::new();
+        for cell in clips.cells() {
+            let mut c: ClipEvent = (&**cell).clone();
+            if c.kind == ClipKind::Audio {
+                let id = slice_origin(c.id).unwrap_or(c.id);
+                if let Some(l) = self.levels.iter().find(|l| l.target == crate::loudness::LevelTarget::Clip(id)) {
+                    if !l.off && let Some(comp) = l.computed.as_ref() {
+                        let summed = c.gain_db + comp.db as f32;
+                        c.gain_db = if summed <= crate::project::EVENT_GAIN_FLOOR_DB {
+                            crate::project::EVENT_GAIN_FLOOR_DB
+                        } else {
+                            summed.min(crate::project::EVENT_GAIN_TOP_DB)
+                        };
+                    }
+                }
+            }
+            out.push(c);
+        }
+        clips = out;
+        clips
     }
 
     /// Swap the contents of the root and the contents of the reel `seq`
@@ -7883,6 +7959,7 @@ impl Project {
         // would point at clips that are no longer in this reel, and `reconcile_published`
         // would wipe it at the first command.
         std::mem::swap(&mut self.published, &mut s.published);
+        std::mem::swap(&mut self.levels, &mut s.levels);
         // what belongs to a timeline and not to the project: its markers and named areas, and the root's editing
         // length (found-defects 986: a marker set inside showed at the project's start, the project's showed inside)
         std::mem::swap(&mut self.markers, &mut s.markers);

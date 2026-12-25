@@ -215,7 +215,7 @@ fn t3919b_the_play_and_the_export_are_one_sound() {
     let n = 2 * SEC as usize;
     let range = Some((Tick::from_audio_frames(from), Tick::from_audio_frames(from + n as i64)));
     for gain in [12.0, 0.0] {
-        let p = project(Some(ProgramStage { gain_db: gain, measured: None }));
+        let p = project(Some(ProgramStage { trim_db: 0.0, measured: Some(ProgramMeasured { lufs: -20.0, dbtp: 1.0, reached: -20.0, target: -14.0, ceiling: -1.0, gain_db: gain, sound: 1 }) }));
         let (player, ring) = Player::new(p.clone(), vec![(MediaId(1), source())]);
         let heard = hear(&player, ring, from, n);
         assert_eq!(player.underruns.load(Ordering::Relaxed), 0);
@@ -244,7 +244,7 @@ fn t3919b_the_play_and_the_export_are_one_sound() {
 #[test]
 fn t4202_a_gain_change_keeps_the_kept_mix() {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    let p = project(Some(ProgramStage { gain_db: -9.0, measured: None }));
+    let p = project(Some(ProgramStage { trim_db: 0.0, measured: Some(ProgramMeasured { lufs: -20.0, dbtp: 1.0, reached: -20.0, target: -14.0, ceiling: -1.0, gain_db: -9.0, sound: 1 }) }));
     let (player, ring) = Player::new(p.clone(), vec![(MediaId(1), source())]);
     let (listen, stop) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
     let dev = device(&player, ring, listen.clone(), stop.clone(), None);
@@ -267,9 +267,9 @@ fn t4202_a_gain_change_keeps_the_kept_mix() {
     laps(4);
     let live = count(Work::AudioRender);
     for program in [
-        Some(ProgramStage { gain_db: -6.0, measured: None }),
+        Some(ProgramStage { trim_db: 0.0, measured: Some(ProgramMeasured { lufs: -20.0, dbtp: 1.0, reached: -20.0, target: -14.0, ceiling: -1.0, gain_db: -6.0, sound: 1 }) }),
         None,
-        Some(ProgramStage { gain_db: -6.0, measured: None }),
+        Some(ProgramStage { trim_db: 0.0, measured: Some(ProgramMeasured { lufs: -20.0, dbtp: 1.0, reached: -20.0, target: -14.0, ceiling: -1.0, gain_db: -6.0, sound: 1 }) }),
     ] {
         player.set_project(project(program));
         player.wait_built();
@@ -300,7 +300,7 @@ fn t4202_a_gain_change_keeps_the_kept_mix() {
 fn t4500_the_live_meter_equals_the_pass() {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     use kt_fx::audio::loudness::LoudnessMeter;
-    let p = project(Some(ProgramStage { gain_db: 9.0, measured: None }));
+    let p = project(Some(ProgramStage { trim_db: 0.0, measured: Some(ProgramMeasured { lufs: -20.0, dbtp: 1.0, reached: -20.0, target: -14.0, ceiling: -1.0, gain_db: 9.0, sound: 1 }) }));
     let end = kt_engine::export::project_range(&p).to_audio_frames();
     let (player, ring) = Player::new(p.clone(), vec![(MediaId(1), source())]);
     let _ = hear_to(&player, ring, 0, end as usize, end);
@@ -357,7 +357,11 @@ fn t4501_a_clean_play_is_a_measurement() {
     let by_play = stage_from(&p, lufs, dbtp).expect("under the ceiling: no second pass");
     let off = Arc::new(AtomicBool::new(false));
     let by_pass = program::match_program(&p, &mut |_| vec![(MediaId(1), source())], &off, &mut |_, _| {}).unwrap().unwrap();
-    assert!((by_play.gain_db - by_pass.gain_db).abs() < 0.05, "the play's gain {} vs the pass's {}", by_play.gain_db, by_pass.gain_db);
+    let (play_db, pass_db) = (
+        by_play.measured.as_ref().map(|m| m.gain_db).unwrap_or(0.0),
+        by_pass.measured.as_ref().map(|m| m.gain_db).unwrap_or(0.0),
+    );
+    assert!((play_db - pass_db).abs() < 0.05, "the play's gain {play_db} vs the pass's {pass_db}");
     let (a, b) = (by_play.measured.unwrap().lufs, by_pass.measured.unwrap().lufs);
     assert!((a - b).abs() < 0.05, "measured {a} vs {b}");
     // the sound changed during the play (the interface compares the fingerprints): refused

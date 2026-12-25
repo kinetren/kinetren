@@ -119,12 +119,12 @@ fn t3919_match_the_program_then_edit() {
     let stage = q.program.unwrap();
     let m = stage.measured.unwrap();
     assert!((m.lufs - before).abs() < 1e-9 && (m.dbtp - peak).abs() < 1e-9, "the mix before the stage: {m:?}");
-    assert!(stage.gain_db >= -14.0 - before - 0.01, "the limiter takes loudness away, the gain makes up for it: {stage:?}");
+    assert!(m.gain_db >= -14.0 - before - 0.01, "the limiter takes loudness away, the gain makes up for it: {stage:?}");
     let (y, after) = render(&q, true, None);
     assert!((lufs(&after) + 14.0).abs() <= 0.2, "the export measures {:.2} LUFS", lufs(&after));
     assert!(after.loudness.unwrap().dbtp <= -1.0, "true peak {:.2}", after.loudness.unwrap().dbtp);
     let rep = after.program.unwrap();
-    assert!(rep.gain_db == stage.gain_db && rep.took_lu > 0.0 && rep.deepest_db > 3.0, "{rep:?}");
+    assert!(rep.gain_db == m.gain_db && rep.took_lu > 0.0 && rep.deepest_db > 3.0, "{rep:?}");
     assert_eq!(y.len() / AUDIO_CHANNELS, 20 * 48_000, "the frame count does not change");
 
     assert_eq!(program::sound(&q), m.sound, "nothing changed since measured");

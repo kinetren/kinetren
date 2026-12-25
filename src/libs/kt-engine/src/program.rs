@@ -15,7 +15,14 @@ use std::sync::atomic::AtomicBool;
 
 /// The stage's parameters of `p`; `None` — no stage: the output is the mix, byte for byte.
 pub fn params(p: &Project) -> Option<Params> {
-    p.program.map(|g| Params { gain_db: g.gain_db, ceiling_dbtp: p.loudness.ceiling_dbtp })
+    p.program.map(|g| Params {
+        // the stage plays the computed part + the person's trim, held in PROGRAM_GAIN_DB (D13)
+        gain_db: (g.trim_db + g.measured.map(|m| m.gain_db).unwrap_or(0.0)).clamp(
+            -*kt_model::PROGRAM_GAIN_DB.end(),
+            *kt_model::PROGRAM_GAIN_DB.start(),
+        ),
+        ceiling_dbtp: p.loudness.ceiling_dbtp,
+    })
 }
 
 /// The stage in a play: made when the document gets one, kept as a plain delay when it is taken away
@@ -155,7 +162,7 @@ pub fn match_program(
         gain_db,
         sound: sound(p),
     };
-    Ok(Some(ProgramStage { gain_db, measured: Some(measured) }))
+    Ok(Some(ProgramStage { trim_db: 0.0, measured: Some(measured) }))
 }
 
 /// What a gain search found: the gain, the loudness and true peak it measured, and what the gain reaches after the
@@ -584,7 +591,7 @@ pub fn stage_from(p: &Project, lufs: f64, dbtp: f64) -> Option<ProgramStage> {
     let gain_db = (g0 * 100.0).round() / 100.0;
     let measured =
         ProgramMeasured { lufs, dbtp, reached: lufs + g0, target, ceiling: p.loudness.ceiling_dbtp, gain_db, sound: sound(p) };
-    Some(ProgramStage { gain_db, measured: Some(measured) })
+    Some(ProgramStage { trim_db: 0.0, measured: Some(measured) })
 }
 
 // ---- a scope's reading and the track match (program-loudness-levels D2, D3) --------------------

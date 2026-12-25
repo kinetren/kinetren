@@ -206,9 +206,12 @@ pub struct KtTimelineMeta {
     pub loudness: kt_model::LoudnessTarget,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub program: Option<kt_model::ProgramStage>,
-    /// The loudness-match marks (program-loudness-levels D7): carried, not understood by an OTIO reader.
+    /// The computed levels (program-loudness-levels D10/D16): carried in `metadata["kt"]["levels"]`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub matched: Vec<kt_model::MatchMark>,
+    pub levels: Vec<kt_model::Level>,
+    /// The explicit switch (program-loudness-levels D12): carried, off by default.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto_level: bool,
     /// Saved frames' origins and sync, by media (save-frame D13): carried, not understood by an OTIO reader.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stills: Vec<(u64, kt_model::StillOrigin)>,
