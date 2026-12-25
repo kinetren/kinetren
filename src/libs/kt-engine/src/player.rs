@@ -1603,6 +1603,18 @@ impl Player {
         }
     }
 
+    /// A loss the device's own callback said (video-device-recovery D6, found-defects 1207): the
+    /// poison written under the video lock and nothing else — the words are the callback's
+    /// message, and the machine that rebuilds (D2) reads them from `video_backend`. A loss of the
+    /// window's or the preview's device is the preview's poison; a headless one takes the slow and
+    /// the ahead executors away (task 4.7) — that is not this poison. The role words are kt-gpu's
+    /// (`errors::role`): "display", "preview", "headless", "export", "compute".
+    pub fn note_device_lost(&self, role: &str, message: &str) {
+        if role == "display" || role == "preview" {
+            self.video_gpu.lock().unwrap().poisoned = Some(message.to_string());
+        }
+    }
+
     /// A variant of compose_preview with a reusable buffer (the preview runs 60 times/s:
     /// two allocations of a full RGBA frame per frame — a noticeable part of
     /// the UI frame cost, item 1 of round 5).
@@ -2219,7 +2231,10 @@ impl PreviewParts {
             // the offline device has its own fate: the display's stands
             Err(_) if via.is_some() => None,
             Err(e) => {
-                self.video_gpu.lock().unwrap().poisoned = Some(format!("{e:?}"));
+                // the reason is the error's words a person can read (video-device-recovery D1, task 3.1):
+                // the `Display` names the source — the device lost, a refused readback, a broken rule —
+                // never the `{:?}` that made three kinds one word
+                self.video_gpu.lock().unwrap().poisoned = Some(format!("{e}"));
                 None
             }
         }

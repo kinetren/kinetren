@@ -2,7 +2,7 @@
 //! until the test lets it go, so "does not wait" is a fact and not a clock: a call that waited for
 //! it could never return.
 
-use kt_engine::{FramePlan, GpuBackendInfo, GpuExecError, Player, VideoGpuExec};
+use kt_engine::{FramePlan, GpuBackendInfo, GpuExecError, Player, VideoBackendStatus, VideoGpuExec};
 use kt_media::synthetic::{AudioPattern, SyntheticSource};
 use kt_model::*;
 use kt_time::Tick;
@@ -323,4 +323,50 @@ fn t3643_a_posters_kept_read_gives_nothing_while_the_display_warms() {
     assert_eq!(exec.reads.load(Ordering::SeqCst), reads, "the device was asked to read back");
     let pic = p.kept_picture_reader(Tick(0))().expect("any other kept read still reads the composite");
     assert_eq!((pic.w, pic.h), (1, 1));
+}
+
+/// Test t5000 (video-device-recovery D1, task 3.1): the poison's reason is the error's words a
+/// person can read — the `Display`, never `{:?}`. A refused executor (the device alive) and a
+/// lost one are two texts; the notice's `{0}` and the preview's place carry them. The executor
+/// is [`kt_engine::testkit::LostGpu`], the one fake of task 3.3.
+#[test]
+fn t5000_the_poison_says_its_source_in_words() {
+    let info = GpuBackendInfo { name: "lost".into(), backend: "Test".into(), software: true, driver: String::new() };
+    // a refused frame: the device alive, the site's name and wgpu's words
+    let p = player();
+    p.set_video_gpu(Some(kt_engine::testkit::LostGpu::refusing(
+        "read",
+        "the slot's map did not stand",
+        info.clone(),
+    )));
+    let mut out = Vec::new();
+    p.compose_preview_into(Tick(0), &mut out);
+    match p.video_backend() {
+        VideoBackendStatus::Poisoned { reason, .. } => {
+            assert!(
+                reason.contains("the frame was refused (read)"),
+                "the Display's words name the source: {reason}"
+            );
+            assert!(
+                reason.contains("the slot's map did not stand"),
+                "the site's own words ride along: {reason}"
+            );
+            assert!(!reason.contains("Refused {"), "never the Debug form: {reason}");
+        }
+        other => panic!("a refused executor poisons the player: {other:?}"),
+    }
+    assert!(!p.video_executor_ready(), "a poisoned executor is not ready");
+
+    // a lost device: the other text
+    let p = player();
+    p.set_video_gpu(Some(kt_engine::testkit::LostGpu::device_lost(info)));
+    let mut out = Vec::new();
+    p.compose_preview_into(Tick(0), &mut out);
+    match p.video_backend() {
+        VideoBackendStatus::Poisoned { reason, .. } => {
+            assert!(reason.contains("the video device is lost"), "the lost device's words: {reason}");
+            assert!(!reason.contains("DeviceLost"), "never the Debug form: {reason}");
+        }
+        other => panic!("a lost executor poisons the player: {other:?}"),
+    }
 }
