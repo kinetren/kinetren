@@ -687,6 +687,7 @@ fn chain_ops(
                 w,
                 h,
                 op.pixels.as_ref().or(wand),
+                op.wand_found.as_ref().map(|v| v.as_slice()),
             ));
             ops.push(FxOp::MaskMix { cov, key, dry_alpha: *snap_alpha, wet_alpha: cur_alpha });
             produced |= *snap_alpha;
@@ -699,6 +700,7 @@ fn chain_ops(
                 w,
                 h,
                 op.pixels.as_ref().or(wand),
+                op.wand_found.as_ref().map(|v| v.as_slice()),
             ));
             ops.push(FxOp::MaskAlpha { cov, key, has_alpha: cur_alpha || produced });
             produced = true;
