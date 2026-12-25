@@ -179,27 +179,28 @@ impl Level {
     }
 }
 
-/// Drop the levels whose event or track is gone — the root's list and every reel's own, each
-/// against ITS OWN container (program-loudness-levels 5.1): the root's events against the root's
-/// clips, a reel's against that reel's. A level stands beside its content — the swap of
-/// `swap_reel` keeps them together — so the same rule holds the working view in a reel as well.
+/// Drop the levels whose event or track is gone — every container's list against the events and
+/// tracks the view at hand holds (program-loudness-levels 5.1). The ids are one address space, so
+/// the union is the canon's per-container answer and the working views' alike: the entry's swap
+/// (`swap_reel`) carries a reel's content — with its ids — into the root's slot and back, and an
+/// open band (`merge_reel`) carries it onto the bench rows while the reel's own lists stay.
 pub fn reconcile_levels(p: &mut Project) {
     if p.levels.is_empty() && p.sequences.iter().all(|s| s.levels.is_empty()) {
         return;
     }
-    let keep = |clips: &std::collections::HashSet<ClipId>,
-                tracks: &std::collections::HashSet<crate::project::TrackId>,
-                l: &Level| match l.target {
+    let mut clips: std::collections::HashSet<ClipId> = p.clips.iter().map(|c| c.id).collect();
+    let mut tracks: std::collections::HashSet<crate::project::TrackId> = p.tracks.iter().map(|t| t.id).collect();
+    for s in &p.sequences {
+        clips.extend(s.clips.iter().map(|c| c.id));
+        tracks.extend(s.tracks.iter().map(|t| t.id));
+    }
+    let keep = |l: &Level| match l.target {
         LevelTarget::Clip(id) => clips.contains(&id),
         LevelTarget::Track(id) => tracks.contains(&id),
     };
-    let clips: std::collections::HashSet<ClipId> = p.clips.iter().map(|c| c.id).collect();
-    let tracks: std::collections::HashSet<crate::project::TrackId> = p.tracks.iter().map(|t| t.id).collect();
-    p.levels.retain(|l| keep(&clips, &tracks, l));
+    p.levels.retain(keep);
     for s in &mut p.sequences {
-        let own: std::collections::HashSet<ClipId> = s.clips.iter().map(|c| c.id).collect();
-        let own_tracks: std::collections::HashSet<crate::project::TrackId> = s.tracks.iter().map(|t| t.id).collect();
-        s.levels.retain(|l| keep(&own, &own_tracks, l));
+        s.levels.retain(keep);
     }
 }
 

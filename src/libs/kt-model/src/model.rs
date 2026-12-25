@@ -1981,10 +1981,10 @@ impl TimelineModel {
         // and its publications remain in `sequences` — each target would look missing,
         // and expanding would quietly wipe out the entire public set.
         Self::reconcile_published(&mut scratch, self.editing);
-        // a mark whose event or track is gone goes with it; inside a reel the root's marks are not this reel's
-        if self.editing.is_none() {
-            crate::loudness::reconcile_levels(&mut scratch);
-        }
+        // a level whose event or track is gone goes with it — every container's list against the
+        // events and tracks the view at hand holds (the ids are one address space, so the union
+        // is the canon's answer and the working views' alike)
+        crate::loudness::reconcile_levels(&mut scratch);
         // Validation — BY DOCUMENT: in the working view the instance of the reel in which we stand
         // lies inside itself and looks like a cycle.
         if let Some(seq) = self.editing {
@@ -3118,7 +3118,34 @@ impl TimelineModel {
             }
             Command::SetLevels { auto_level, levels, reels } => {
                 p.auto_level = auto_level;
-                p.levels = levels;
+                // The job addresses the CONTAINERS — the root and every reel by id — not the
+                // working view. Standing inside a reel, the entry's exchange holds the reel's
+                // list in the root's slot and the root's in the reel's (`swap_reel`): the two
+                // trade back here, so each container carries what the job named for it,
+                // wherever the person stands (program-loudness-levels D10/D12).
+                let mut root = levels;
+                let mut reels = reels;
+                let edited = if scope.is_some() {
+                    reels.iter().position(|(id, _)| Some(*id) == scope)
+                } else {
+                    None
+                };
+                let reel_ls = edited.map(|i| reels.remove(i).1);
+                match scope {
+                    None => p.levels = root,
+                    Some(band) => {
+                        // the root's list into the reel's slot, the reel's own (named) into the
+                        // root's slot; a reel the job named no list for keeps its own
+                        if let Some(s) = p.sequence_mut(band) {
+                            s.levels = std::mem::take(&mut root);
+                        } else {
+                            p.levels = root;
+                        }
+                        if let Some(ls) = reel_ls {
+                            p.levels = ls;
+                        }
+                    }
+                }
                 for (id, ls) in reels {
                     if let Some(s) = p.sequence_mut(id) {
                         s.levels = ls;
