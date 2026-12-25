@@ -1,18 +1,20 @@
 # Proposal: classic-masks-rework
 
-> DESIGN ONLY (2026-12-26, base `7f179cd8`). The owner's з7 of the round of 2026-12-26 (verbatim): «Удобный
+​> DESIGN ONLY (2026-12-26, base `7f179cd8` — the code read at this tip, this worktree). The owner's з7 of the round of 2026-12-26 (verbatim): «Удобный
 > механизм классических масок. Сейчас это какой-то пиздец.» The first sentence is his kkt-26.11.01 line 66
 > (row S1 of that registry), answered by `shape-masks` — the classic masks exist, and the verdict now is the
 > second sentence. Nothing built here. The magic wand's flow is NOT this change: it is the sibling
 > `wand-rework` (the same base, its propose merged in orch `2bc0030a0`); where the two changes touch one file
-> or one key, this document NAMES the seam and takes the sibling's decisions as the ground. Tests t5110–t5120
-> (`src/apps/kt-app/src/mask_tests.rs`; renumbered at the apply on a collision, as the registry says).
+> or one key, this document NAMES the seam and takes the sibling's decisions as the ground. Tests t5111–t5121
+> (`src/apps/kt-app/src/mask_tests.rs`; renumbered at the apply: the sibling draft `property-system` holds
+> t5104–t5110, so this change's block moved one up — t5111–t5121, per the registry).
 
 ## Why
 
 The classic masks were built to his S1 and every mechanism works — a green `cargo test` says so, and the
 owner's word says the USE is a mess. Reading the surface as a person draws, edits and reads, the mess is
-eleven concrete mechanisms, each with its place (the design's diagnosis carries every one with `file:line`):
+seventeen concrete mechanisms, each with its place (the design's diagnosis C1–C5, H1–H3, P1–P2, R1–R4, S1–S3
+carries every one with `file:line`):
 
 - **The creation gesture traps the hand.** The armed tool is shown nowhere on its button
   (`src/apps/kt-app/src/masks.rs:121` — a plain `ui.button`, no armed highlight); a click that moved two
@@ -31,7 +33,7 @@ eleven concrete mechanisms, each with its place (the design's diagnosis carries 
   minimum: a corner dragged across the centre flips through zero into a mirrored sliver (`:1218-1233`).
 - **The numbers are unreachable.** The row draws only opacity, feather, expansion and tolerance
   (`masks.rs:203`); the "Curves of the mask" widget returns on an empty curve list
-  (`automation.rs:674-676` from `masks.rs:421-453`) — a mask without keys has NO cx/cy/w/h/rot/round field
+  (`automation.rs:682` from `masks.rs:421-453`) — a mask without keys has NO cx/cy/w/h/rot/round field
   and no vertex field anywhere: a rectangle can be sized only by dragging, and the sliver that a jitter or a
   crossed corner made has no numeric cure.
 - **The row breaks its own window.** One `ui.horizontal` holds name + four mode words + Invert + stopwatch +
@@ -105,9 +107,10 @@ eleven concrete mechanisms, each with its place (the design's diagnosis carries 
   disjoint code, and the apply rebases onto the sibling's landed text if W2 landed first.
 - kt-app `masks.rs` — the row's wrap, the elided and renamable name, the shape numbers' fields (the shared
   `param_row_bound_ex`, the same CurveBind), the tool buttons' armed highlight and their disabled state. THE
-  SEAMS: the Wand button and the wand's follow row stand untouched (the sibling owns their words and width
-  memo, `STATE_LINE_WIDTH`); the catalogs' `[masks]` section is touched by both changes — the apply merges by
-  key (the sibling's `mode_*` keys stay as its D9 wrote them).
+  SEAMS: the Wand button's WORDS and PLACE stay the sibling's (`STATE_LINE_WIDTH` is the wand's row memo);
+  the state rendering of the row's buttons — the armed highlight and the off-playhead grey, all FOUR buttons
+  from the one `mask_ctl.tool` state — is this change's; the catalogs' `[masks]` section is touched by both
+  changes — the apply merges by key (the sibling's `mode_*` keys stay as its D9 wrote them).
 - kt-app `automation.rs` — NOT changed: the curves widget stays as it is; the numbers live in the row, not
   under a graph heading.
 - i18n — five catalogs, `[masks]`: changed `hint_feather` (the normal's word), new `rename_hint`,

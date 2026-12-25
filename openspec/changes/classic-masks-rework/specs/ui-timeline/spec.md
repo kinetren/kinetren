@@ -67,22 +67,22 @@ wand-rework's, not re-worded here).
 - **WHEN** the Rectangle tool is armed; a press that drifts two screen pixels is released; separately — a box is drawn and Esc is pressed mid-drag; separately — a corner is dragged across the centre and past it
 - **THEN** the jittered press creates no mask and the tool stays armed; the Esc'd draw leaves no mask and one Ctrl+Z returns to before the draw (the draw and its cancel are one history step), the tool still armed; the crossed corner mirrors the mask, its half-sizes never under the screen minimum
 - **PATH** Masks → Rectangle → press, twitch, release → no mask exists → draw a box, Esc mid-drag → no mask, Ctrl+Z once → the scene as before the draw → drag a corner through the centre → the mask mirrors, no sliver
-- **TEST** t5115 (`src/apps/kt-app/src/mask_tests.rs`)
+- **TEST** t5117 (`src/apps/kt-app/src/mask_tests.rs`)
 
 #### Scenario: The feather handle sits below and pulls along the edge
 - **WHEN** a rectangle has feather 0; separately — feather 800 on a small preview; separately — the rectangle rotated 45° by its rotation handle, then the feather handle dragged along the edge's outward normal, and straight up
 - **THEN** the feather handle is a press away from the bottom corner (the hint at it names the feather; the corner takes the resize), at feather 800 it stands clamped on the picture while the dashed true edge sits at the real distance; on the rotated shape the drag along the normal widens the feather, the same-length drag straight up changes it little; the row's Feather field and the handle agree after either way
 - **PATH** Masks → Rectangle, drag → the diamond hangs below the bottom corner → press it → the hint says the feather → drag outward along the edge after a rotation → the soft edge widens with the pull
-- **TEST** t5116, t5117 (`src/apps/kt-app/src/mask_tests.rs`)
+- **TEST** t5118, t5119 (`src/apps/kt-app/src/mask_tests.rs`)
 
 #### Scenario: The click takes the top of the combine order; the name stands on the outline
 - **WHEN** two overlapping rectangle masks exist, the second subtracts; a click lands on the overlap; separately — the Pen holds three points and the pointer moves over the first point
 - **THEN** the click selects the FIRST row (the tag at its outline reads its name), not the last; the pen's first point draws a ring around it, the click there closes the path
 - **PATH** draw a rectangle, draw a second over it, the second's word "Subtract" → click the overlap → the first row is selected and its name stands at its outline → Pen, three clicks, hover the first → the ring, click → closed
-- **TEST** t5118 (`src/apps/kt-app/src/mask_tests.rs`)
+- **TEST** t5120 (`src/apps/kt-app/src/mask_tests.rs`)
 
 #### Scenario: The pause is said, the whole mask deletes by key
 - **WHEN** playback runs and a press lands on the picture with a tool armed; separately — the Edit tool holds a mask with nothing finer selected and Delete is pressed; separately — a vertex is selected first
 - **THEN** the press shows the pause refusal in the error style once, creates nothing, the contours keep following; the keyless Delete removes the whole mask in one step (Ctrl+Z restores it); the selected-vertex Delete keeps the vertex verb and its three-points refusal in the error style
 - **PATH** play → press the picture → the refusal words, nothing created → stop → select the mask's body → Delete → the mask is gone → Ctrl+Z → back → select a point → Delete → the point is gone
-- **TEST** t5113, t5119 (`src/apps/kt-app/src/mask_tests.rs`)
+- **TEST** t5114, t5120 (`src/apps/kt-app/src/mask_tests.rs`)

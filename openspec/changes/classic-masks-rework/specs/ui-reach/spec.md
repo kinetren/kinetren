@@ -18,8 +18,9 @@ name another mask holds is refused in the error style). The row SHALL hold the p
 Centre X/Y as a pair, Width/Height as a pair, Rotation, Roundness for a rect — the same passport fields
 with the same gesture-only keying (a path and a wand gain none; the labels are the existing ones). The
 tool buttons SHALL show which tool is armed (the armed one highlighted, the same state the preview's menu
-arms), and SHALL be disabled with a hint that says why while the owner's event is off the playhead (a
-track's tools are never disabled). Falloff SHALL carry a hint.
+arms — all four buttons from the one state; the Wand button's words and place stay wand-rework's, its state
+rendering is this change's), and SHALL be disabled with a hint that says why while the owner's event is off
+the playhead (a track's tools are never disabled). Falloff SHALL carry a hint.
 Why: kkt-26.11.01 line 55 — "do not throw features anywhere"; the places are those of AE (the layer's
 masks), Premiere (each effect's masks) and Resolve (a window on the node); rule 24 — one widget; the
 owner's з7 of 2026-12-26 — «Удобный механизм классических масок. Сейчас это какой-то пиздец.» — the repeat
@@ -52,16 +53,16 @@ not re-worded here).
 - **WHEN** the effects window is at its least size and an event with two masks is selected; a rectangle mask's row is read; Width is typed 0.500; the stopwatch keyed, the playhead moved, Centre X typed
 - **THEN** every control of both rows lies inside the window's rect (the mode words, Invert, the stopwatch, the arrows, the delete button, the number fields); the row shows Centre X/Centre Y, Width/Height, Rotation, Roundness as passport fields; the typed Width resizes the mask on the picture in one step; the typed Centre X keys at the cursor; the track's row shows the numbers with no stopwatch
 - **PATH** the effects window at its least size → the Geometry slot → "Masks" → Rectangle, drag → read the row: the words, the switch, the stopwatch, the arrows, the ×, the numbers — all inside the window → type Width 0.5 → the mask half as wide → stopwatch, move the playhead, type Centre X → a key at the cursor
-- **TEST** t5110, t5111 (`src/apps/kt-app/src/mask_tests.rs`)
+- **TEST** t5112, t5113 (`src/apps/kt-app/src/mask_tests.rs`)
 
 #### Scenario: The armed tool is on the buttons; off the playhead it is said
 - **WHEN** a tool is armed from the row and the effects window is read; separately — from the preview's menu with the window open; separately — the selected event lies above the playhead and the tools are read
 - **THEN** the armed tool's button is highlighted in the form whichever way armed it; the tools off the playhead are disabled with the hint that says to move the playhead over the event; the track's tools are never disabled
 - **PATH** Masks → Rectangle → the form's Rectangle button lit → right click on the picture → Mask → Ellipse → the form's Ellipse lit, Rectangle dark → select an event off the playhead → the tools grey, the hover says why
-- **TEST** t5119 (`src/apps/kt-app/src/mask_tests.rs`)
+- **TEST** t5120 (`src/apps/kt-app/src/mask_tests.rs`)
 
 #### Scenario: A mask renames; the name is never clipped bare
 - **WHEN** the row's name is double-clicked, "Face" typed, Enter pressed; again on the second mask's name with "Face" again; Esc from the field; a long name is set
 - **THEN** the name applies in one step and reads in the row and at the outline's tag; the duplicate is refused in the error style; Esc restores the old name and the focus returns (a second Esc works); a long name truncates with an ellipsis, never a bare cut
 - **PATH** double-click "Mask 1" → type "Face" → Enter → the row and the outline's tag read "Face" → double-click "Mask 2" → "Face" → the refusal → Esc → "Mask 2" stands → Esc again → mask editing ends
-- **TEST** t5112 (`src/apps/kt-app/src/mask_tests.rs`)
+- **TEST** t5113 (`src/apps/kt-app/src/mask_tests.rs`)

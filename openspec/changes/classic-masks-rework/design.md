@@ -76,7 +76,7 @@ person works: arm a tool, draw, take a handle, type a number, read the picture.
 
 - **[P1] The shape's numbers exist nowhere.** The row draws only `["opacity", "feather", "expansion", "tol"]`
   (`masks.rs:203`); the "Curves of the mask" widget is the automation widget, which returns on an empty
-  curve list (`automation.rs:674-676`, reached from `masks.rs:421-453`) — a mask WITHOUT keys has no
+  curve list (`automation.rs:682`, reached from `masks.rs:421-453`) — a mask WITHOUT keys has no
   cx/cy/w/h/rot/round field and no vertex field in any place. The person can only drag; the person who wants
   a rectangle of exactly the title's size, or a cure for the sliver of C2/H3, has nothing. Every number is a
   passport row (`Mask::specs`, `kt-model/src/mask.rs:359-396`) — the model is ready; the row shows four of
@@ -132,11 +132,13 @@ re-proposed; the model's shapes, passport and gesture keying (`kt-model/src/mask
 
 ## D1. The armed state is on the buttons; the safe creation
 
-- **The form shows the armed tool.** The four tool buttons draw from `mask_ctl`'s tool: the armed one as a
+- **The form shows the armed tool.** ALL FOUR tool buttons (the Wand's words and place stay the sibling's;
+  the state rendering of the row's buttons is this change's) draw from `mask_ctl`'s tool: the armed one as a
   selected label, the others plain (one state, one truth — `mask_ctl.tool`; the preview menu arms the same
   state, so the form's highlight follows a menu arming too). No new state is invented.
 - **A draw starts past a screen threshold.** `drag_draw` creates nothing until the pointer is 4 screen px
-  (the dot's diameter, `DOT * 2`) from the press; below it, a release makes nothing and the tool stays armed
+  from the press (half the drawn dot's width: `DOT` is 4.0 and the dot is drawn `DOT * 2` = 8 px across);
+  below it, a release makes nothing and the tool stays armed
   — a jittered click is a click (its today's meaning: nothing, `maskctl.rs:1079`). The mask is still created
   on the first frame PAST the threshold and reshaped by the same gesture token: t1276's one undo step stands.
   The threshold is SCREEN px measured on `press_c` ↔ the pointer's canvas position (`View::canvas_of_screen`)
@@ -146,7 +148,7 @@ re-proposed; the model's shapes, passport and gesture keying (`kt-model/src/mask
   gesture token (the whole draw+cancel collapses into one history step — `apply_coalesced`), the drag is
   cleared, the tool stays armed. A pen path keeps its today's first-branch drop.
 - **A resize never makes a sliver.** The Box drag and `drag_draw` clamp each half-size at 2 screen px mapped
-  to reference (`1 / (sp.px · zoom)`); the mirror across the centre STAYS (`abs()` is the standard feel — the
+  to reference (`2 / (sp.px · zoom)`); the mirror across the centre STAYS (`abs()` is the standard feel — the
   handles swap sides and the drag keeps working); what ends is the flip through a degenerate zero. The
   numeric cure for a shape too small to grab is D4's fields.
 
@@ -220,13 +222,16 @@ re-proposed; the model's shapes, passport and gesture keying (`kt-model/src/mask
   stays: the engine reason (keys at the cursor) is real. The armed tool's standing words off the picture are
   the sibling D7's mode slot — `masks.mode_rect`, `mode_ellipse`, `mode_pen`, `mode_edit` exist as its keys;
   this change adds NO mode-line word and edits none of theirs.
-- **The owner off the playhead.** The tool buttons are DISABLED with the hint `masks.off_target_hint`
-  ("Move the playhead over this event to draw its masks") when `mask_owner_live` is false (a track owner is
-  always live): the greyed control's hint says why it is greyed (checklist 10's disabled rule, the t4625
-  mechanism), and the preview menu keeps its refusal for the same case (today's `refuse(why.key())`). If the
-  playhead moves away WHILE armed, the picture's corner keeps the standing words while the tool is armed —
-  the preview place's own words, the place `lost-device-words` built for a missing device (reused: the words
-  stand in the picture's corner, not a hover). `no_target` stays the word of that corner.
+- **The owner off the playhead.** The tool buttons — all four, armed included — are DISABLED with the hint
+  `masks.off_target_hint` ("Move the playhead over this event to draw its masks") when `mask_owner_live` is
+  false (a track owner is always live): the greyed control's hint says why it is greyed (checklist 10's
+  disabled rule, the t4625 mechanism), and the preview menu keeps its refusal for the same case (today's
+  `refuse(why.key())`). Armed and greyed show together — the armed highlight under the disabled grey, the
+  hint says why, Esc disarms (checklist 38's cancel); one rule, no exception, so the Wand cannot arm into
+  the same blank picture (C5's class, every place). If the playhead moves away WHILE armed, the picture's
+  corner keeps the standing words while the tool is armed — the preview place's own words, the place
+  `lost-device-words` built for a missing device (reused: the words stand in the picture's corner, not a
+  hover). `no_target` stays the word of that corner.
 - The wand's states — its row's tracking words, its corner line, its Loading and bell — are `wand-follow`'s
   D10 and the sibling's; not this change's.
 
@@ -252,7 +257,8 @@ scenario's screenshots — never asked as a choice).
 | Place | The sibling owns | This change owns | How they meet |
 |---|---|---|---|
 | `maskctl.rs` `handles()` / `near_handle` / the drag match | the Wand arms: `Grab::Seed`, `Grab::Tol`, the ring's offset and click window (its D5), the seed's single write (its D6) | the `Grab::Feather`, `Grab::Box`, `Grab::Draw` arms and `mask_escape`'s Draw branch | disjoint match arms in one file; the apply rebases onto the sibling's landed W2 if it landed first |
-| `masks.rs` the tool row | the Wand button's words and its place | the three classic buttons' armed highlight and their disabled state | the Wand button's code stands untouched |
+| `maskctl.rs` `mask_keys()` | — | the whole-mask Delete (the Edit-tool fall-through); the Wand seed-drop branch at its top is the sibling's ground and W2 does not touch it | the same function, disjoint branches; the apply rebases onto the sibling's landed text if it landed first |
+| `masks.rs` the tool row | the Wand button's words and its place | the state rendering of all FOUR buttons — the armed highlight and the off-playhead grey — from the one `mask_ctl.tool` state | the Wand button's words and place stay the sibling's; its state rendering is this change's |
 | `masks.rs` the mask row | the wand's follow row (`STATE_LINE_WIDTH`, the state words, the width memo) | the wrap, the name, the shape fields, the classic controls | the wand's row block stands; the classic lines wrap independently |
 | i18n `[masks]` | `mode_*`, `hint_seed`'s reword (its D9) | `pause_first`, `off_target_hint`, `rename_*`, `falloff_hint`, `hint_feather`'s reword | merges by key; no key is written by both |
 | the specs | `ui-timeline`'s "Panel order…" (the mode slot) and the wand paragraph in the masks requirement | the classic paragraphs in the same two requirements | both deltas MODIFY the same requirement names; the apply takes the sibling's landed text first (its wand paragraph stands verbatim) and appends the classic's |
