@@ -18,7 +18,7 @@ change without a new one.
 - **WHEN** two frames pass after hovering
 - **THEN** no egui layer has the `Tooltip` order
 - **PATH** hover any control → two frames pass → no layer of the `Tooltip` order exists; the cause is read apart: the applied style's `tooltip_delay` is an hour or more
-- **TEST** t83 (`src/apps/kt-app/src/layout_tests.rs`) holds the symptom; t4640 (`src/apps/kt-app/src/reach_tests.rs`) holds the cause
+- **TEST** t83 (`src/apps/kt-app/src/layout_tests.rs`) holds the symptom; t5100 (`src/apps/kt-app/src/reach_tests.rs`) holds the cause
 
 #### Scenario: A hint's words are made on the frame that shows it
 - **WHEN** the effects graph is drawn frame after frame with the pointer away from it, and then the pointer comes over an input socket or over an extra output's dot
@@ -30,13 +30,13 @@ change without a new one.
 - **WHEN** the pointer is over a factory preset's button in the effect picker's Presets, and then over **Delete** in the context menu of a preset of the person's own
 - **THEN** in the same frame the status line shows, with the kind "hover", why the factory preset has no menu ("A factory preset: it is not renamed or deleted" — its words changed in the five catalogs to say it) and then what Delete does ("Deletes the preset file entry: undo does not bring it back" — the catalog's own words, changed in no language); each line fits the status strip; no egui layer has the `Tooltip` order, and the applied style's `tooltip_delay` is an hour or more
 - **PATH** open an event's effects → the picker → Presets: hover a factory preset → the status line says "A factory preset: it is not renamed or deleted" → right-click a preset of your own → hover Delete → the status line says "Deletes the preset file entry: undo does not bring it back"
-- **TEST** t4640 (`src/apps/kt-app/src/reach_tests.rs`)
+- **TEST** t5100 (`src/apps/kt-app/src/reach_tests.rs`)
 
 #### Scenario: A name too long for its place is read in the status line
 - **WHEN** an effect chip's name, a chain head's label or the morpher's source name is cut with an ellipsis — whatever its count of letters: "Chromatic aberration", nineteen, is cut on every chip — or a preset's name is cut — on its button, in the caption under its picture in the Presets row, or on a single-effect preset's cell under its effect's card — and the pointer is over it
 - **THEN** the status line shows the whole name — for a chip and a head the control's own hint follows it on the same line ("<name>: <hint>"), and where the two do not fit the status strip's width, the name alone; with the pointer away nothing is made; the label itself is as before, cut with an ellipsis, and the layout does not move
 - **PATH** open an event's effects with a Chromatic Aberration → hover its chip → the status line says "Chromatic aberration", then what a slot does → hover the chain's head with a cut label → its whole name, then the head's hint → the morpher's window: a source with a long file name → hover the name → the status line says it whole → the picker: a preset with a long name → hover its button, the caption under its picture, or its cell under its effect's card → the whole name
-- **TEST** t4641 (`src/apps/kt-app/src/node_editor_tests.rs`: a chip and a head), t4642 (`src/apps/kt-app/src/reach_tests.rs`: the morpher's source and a preset's name in its three forms)
+- **TEST** t5101 (`src/apps/kt-app/src/node_editor_tests.rs`: a chip and a head), t5102 (`src/apps/kt-app/src/reach_tests.rs`: the morpher's source and a preset's name in its three forms)
 
 #### Scenario: No bare pop-up remains in the interface's sources
 - **WHEN** t4613's reader walks the interface's sources
@@ -107,4 +107,4 @@ the program.
 - **WHEN** the FFmpeg window offers the download, and after an install succeeded; in a left-to-right language at the window's least width (400), and in Arabic
 - **THEN** under the sentence with the shortened hash the whole SHA-256 stands in monospace — in a left-to-right language the pointer can select it, in Arabic it is not selectable, as the style's rule says — and beside it a **Copy** button ("Copy", the word of Preferences' code row) whose hint is in the status line when it is hovered; **Copy** puts exactly those 64 characters on the clipboard in every language, whatever width the label took; no hover is needed and the field takes no typing; the window's default width (560) and least width (400) are what they were
 - **PATH** View → FFmpeg… → under "Download gets … checks SHA-256 4d2060a8b34a940a…" the whole hash stands in monospace, **Copy** beside it → press Copy → the pasted text is the 64 characters → (a left-to-right language) drag over the hash, or double-click it → Ctrl+C → the same 64 characters → after a successful download the same under "SHA-256 … matches"
-- **TEST** t4643 (`src/apps/kt-app/src/reach_tests.rs`, the scenes of t950 and t952: the copy is read from the context's output); t950's and t952's own checks name the place
+- **TEST** t5103 (`src/apps/kt-app/src/reach_tests.rs`, the scenes of t950 and t952: the copy is read from the context's output — the frame's `OutputCommand::CopyText`, no widget's state); t950's and t952's own checks name the place

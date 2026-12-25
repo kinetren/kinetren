@@ -2,7 +2,7 @@
 
 > fx-graph, 2026-12-17. Phase 1: proposed, nothing built (the machine is the orchestrator's until "builds allowed");
 > the design was re-read by the reviewer the same day and its five findings are closed.
-> Row 1200 (found in row 947's open list; spec's A3 and A5 on 6ab596b7). Tests t4640–t4643; t4613's count.
+> Row 1200 (found in row 947's open list; spec's A3 and A5 on 6ab596b7). Tests t5100–t5103; t4613's count.
 
 ## Why
 
@@ -37,7 +37,7 @@ Each popup also made a `String` on every frame for a `&str` (row 947).
   monospace label beside a **Copy** button — under the sentence with the shortened hash, before the download and
   after the success (`ffmpeg_setup.rs`). The window's default width (560) and least width (400) do not change.
 - **The guard**: t4613 counts the bare `on_hover_text` calls of the interface's sources — seven today, zero with
-  this change; t4640 reads the barrier's own number, the applied `tooltip_delay`. The reader's blind sides are named
+  this change; t5100 reads the barrier's own number, the applied `tooltip_delay`. The reader's blind sides are named
   where its rule is.
 - **The spec says what is true**: the FFmpeg requirement's "the full value in a hover" becomes the selectable text
   with the button.
@@ -55,7 +55,7 @@ Each popup also made a `String` on every frame for a `&str` (row 947).
 
 - kt-app: `fx_registry.rs`, `node_editor.rs`, `morpher_editor.rs`, `ffmpeg_setup.rs`; the five catalogs
   (`msg.preset_factory` changes its words, `ffmpeg.copy_hash_hint` is new); `reach_tests.rs` and
-  `node_editor_tests.rs` (t4640–t4643; t950's and t4613's numbers).
+  `node_editor_tests.rs` (t5100–t5103; t950's and t4613's numbers).
 - **What a person notices** (What's new, kt26.12): a name cut with "…" on an effect chip, on a chain head, in the
   morpher's source and on a preset can be read whole — the pointer over it, and the whole name stands in the status
   line. What **Delete** does to a preset is said before it is pressed, and why a factory preset has no menu. The

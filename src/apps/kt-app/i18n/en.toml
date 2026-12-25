@@ -1836,6 +1836,7 @@ tried = "Tried:"
 installed_into = "Installed into {0}"
 sha_matches = "SHA-256 {0} matches"
 open_folder = "Open folder"
+copy_hash_hint = "Puts the whole SHA-256 on the clipboard"
 
 [crash]
 title = "Kinetren — crash report"

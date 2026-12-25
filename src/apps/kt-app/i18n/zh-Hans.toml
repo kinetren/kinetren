@@ -1832,6 +1832,7 @@ tried = "已尝试："
 installed_into = "已安装到 {0}"
 sha_matches = "SHA-256 {0} 一致"
 open_folder = "打开文件夹"
+copy_hash_hint = "将完整的 SHA-256 放入剪贴板"
 
 [crash]
 title = "Kinetren — 崩溃报告"

@@ -10,7 +10,9 @@ t848-shaped 7z archive needs the Rust writer, which this script does not have.
 
 PATH (ui-reach spec, the FFmpeg download window):
 1. View → FFmpeg… → the "what happens" block: the archive, its size, the host and the mirror,
-   the start of the checksum, the folder and how to remove it; Download and Open folder below;
+   the start of the checksum, the folder and how to remove it; under the sentence the whole
+   SHA-256 in monospace, Copy beside it (hovered: the hint is in the status line); Download and
+   Open folder below;
 2. Download → both mirrors fail: the window says it was not installed and lists under "Tried:"
    each mirror with its own reason (404; "announced … bytes, expected …"), the bar is gone;
 3. Open folder stays in the row (hovered here: a click would launch the real file manager).
@@ -71,6 +73,10 @@ def main(out):
             app.click_probe("prefs.ffmpeg", "Preferences → FFmpeg…")
             app.expect(app.has_probe("ffmpeg.what"), "the window says what Download does")
             app.expect(app.has_probe("ffmpeg.download"), "Download is offered (Windows rules)")
+            # the whole hash in monospace, Copy beside it (dot-memo-popups D3): hovered here —
+            # a click would put the scenario's checksum on the session's clipboard
+            app.expect(app.has_probe("ffmpeg.hash_copy"), "the whole hash in monospace, Copy beside it")
+            app.hover_probe("ffmpeg.hash_copy", "Copy beside the whole hash: the hint is in the status line")
             app.step("before", "the FFmpeg window: what Download gets, from where, into which folder")
 
             # 2) both mirrors fail: each with its reason
