@@ -8,7 +8,7 @@
 ## 0. Notes first
 
 - [x] 0.1 F-AUD-015 (survey); proposal, design, deltas `audio-render`, `export`, `ui-reach`; `--strict`
-- [ ] 0.2 The owner's answer to the open question (design D9: one programme number, stated plainly) recorded in `docs/user-feedback.md`
+- [x] 0.2 The owner's answer to the open question (design D9: one programme number, stated plainly) recorded in `docs/user-feedback.md`
 
 ## 1. The waiting job (H27, H28)
 
@@ -44,11 +44,15 @@
 > assertions ("a hand edit drops the mark", "Clear match restores the gain before", "a track's stem matched to its target")
 > are the behaviour he refused. Their places are t4540, t4542, t4545 and t4547b.
 
-- [ ] 5.1 kt-model: `Level`/`LevelTarget`/`Computed`, `Project.levels` and `Sequence.levels` (swapped by `swap_reel`),
+- [x] 5.1 kt-model: `Level`/`LevelTarget`/`Computed`, `Project.levels` and `Sequence.levels` (swapped by `swap_reel`),
       `SetLevels`, `Project.auto_level`, the door (only while on: `resolve_reel` adds `add_event_gain(gain_db, computed.db)` held at +6.02 dB;
       `Project::track_gain`), `reconcile_levels` at every root and reel, `ProgramStage.trim_db`. `SetGain` and
       `SetTrackProps` no longer touch the list. Remove `matched`, `MatchMark` (`SetMatchMarks` went with 5.4a). Format by content (D16);
       t4540, t4545
+      (applied 2026-12-25: the door takes the reel's own list from `Reel::levels`, and `SetLevels` names the root and the
+      reels BY ID, trading the two through the entry's swap — a job landing inside a reel puts each list in its own
+      container; `reconcile_levels` keeps a level while its id exists anywhere in the view, so an open band's reel
+      keeps its levels; the mark chip went with the marks — the A3 hover question dissolves, D14's chip comes with 5.4)
       (spec-features' A3 on K5, before the branch: a mark — `loud.track.{i}.mark`, the event chip — has no hover and
       nothing to act on since Clear match went; if 5.1 slips past a master merge, it gets its hover by rule 10)
 - [ ] 5.2 kt-engine: the audio builder and the probe read `track_gain`; `program::level` (events, where an equal sound is
