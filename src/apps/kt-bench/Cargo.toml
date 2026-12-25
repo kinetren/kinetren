@@ -1,0 +1,25 @@
+[package]
+name = "kt-bench"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# The benchmarking binary (app-lib-bench, kkt-26.12.25 з9): the hot paths of playback
+# as numbers — ns/op, allocations/op, bytes/op — without a profiler. It pulls the
+# LIBRARIES it needs; the editor's code is kt_app (see apps/kt-app/src/lib.rs).
+
+[dependencies]
+# the process's allocator (jemalloc by default, KINETREN_ALLOC=system the way back);
+# every run's header names it and the counting allocator wraps it
+kt-alloc = { workspace = true }
+kt-time = { workspace = true }
+kt-model = { workspace = true }
+kt-media = { workspace = true }
+kt-engine = { workspace = true }
+kt-gpu = { workspace = true }
+kt-plugins-builtin = { workspace = true }
+
+[[bin]]
+name = "kt-bench"
+path = "src/main.rs"

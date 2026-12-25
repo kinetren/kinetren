@@ -8,11 +8,19 @@ publish.workspace = true
 # The program people run is called `kinetren` (owner, 2026-10-22: “when building and
 # distributing it should be named not kt-app … but kinetren”). The package keeps its
 # internal name, so `cargo run -p kt-app` and `-p kt-app` in test commands stay.
+# The editor's code is a LIBRARY (app-lib-bench, kkt-26.12.25 з9): other binaries pull
+# `kt_app` modules; the `kinetren` executable is a thin shell around `kt_app::run()`.
+[lib]
+name = "kt_app"
+path = "src/lib.rs"
+
 [[bin]]
 name = "kinetren"
 path = "src/main.rs"
 
 [dependencies]
+# the process's allocator (jemalloc by default, KINETREN_ALLOC=system the way back)
+kt-alloc = { workspace = true }
 kt-time = { workspace = true }
 kt-version = { workspace = true }
 kt-model = { workspace = true }
