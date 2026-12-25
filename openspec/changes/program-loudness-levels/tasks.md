@@ -64,9 +64,14 @@
       heard gain through `track_gain_in` in its build's reel context. t4541–t4544, t4546, t4550 green; the audio-path
       suites audio_graph/program_player/export_loudness green 18/18; the WHOLE kt-engine run is still owed — the disk
       stood at 54 GB, under the 55 GB floor, when it was due; the orchestrator runs it on the merged tree)
-- [ ] 5.3 kt-otio: two `KT_FIXES` rows (marks → computed parts, the stage's total → trim), the reader's refusal of the old
+- [x] 5.3 kt-otio: two `KT_FIXES` rows (marks → computed parts, the stage's total → trim), the reader's refusal of the old
       keys naming the import item; the export's heard gain and `metadata["kt"]["levels"]`; t4547, t4547b. Rewrite the
       "What OTIO export loses" row
+      (applied 2026-12-25: the plain Open refuses `matched` and the stage's total `gain_db` naming the import item; the
+      door splits them with every heard level unchanged and auto-level on for a marked file; the exchange file's clip
+      and track gains are the HEARD ones and `metadata["kt"]["levels"]` carries the computed part with the person's
+      part beside it, a reel's own list in its envelope — v23 by content; the import takes both parts back, the model's
+      gains are the person's part again. t4547, t4547b green; the WHOLE kt-otio suite green 91/91 under the lock)
 - [ ] 5.4 kt-app: the "Auto-level loudness" switch (panel top, Edit menu; on = one undo step with its job's levels) and
       "Level again" (panel, event and track menus; greyed with its reason while off), the panel's count, the track rows' aim and
       stage part, the program row's computed gain and trim; the level line's tick, the chip with the correction, the hover;
