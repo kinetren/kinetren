@@ -2228,6 +2228,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "kt-bench"
+version = "0.1.0"
+dependencies = [
+ "kt-alloc",
+ "kt-engine",
+ "kt-gpu",
+ "kt-media",
+ "kt-model",
+ "kt-plugins-builtin",
+ "kt-time",
+]
+
+[[package]]
 name = "kt-cache"
 version = "0.1.0"
 dependencies = [

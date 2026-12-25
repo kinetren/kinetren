@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "apps/kt-app",
+    "apps/kt-bench",
     "apps/kt-cli",
     "libs/kt-text",
     "libs/kt-time",
