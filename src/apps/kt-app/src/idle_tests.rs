@@ -2341,7 +2341,7 @@ fn t4615_with_no_executor_the_preview_asks_nothing_and_rests() {
         h.state()
             .notices
             .iter()
-            .filter(|n| n.text == crate::tf!(crate::i18n::k::msg::VIDEO_FX_GPU_LOST, "DeviceLost"))
+            .filter(|n| n.text == crate::tf!(crate::i18n::k::msg::VIDEO_FX_GPU_LOST, "the video device is lost"))
             .count()
     };
     still(&mut h, "a lost GPU");
@@ -2556,7 +2556,7 @@ fn t4651_the_words_ask_for_no_frame() {
         assert!(h.state().preview_asked.is_none() && h.state().incomplete_since.is_none(), "a lost GPU: a frame is asked or loading");
         assert!(stands(&h, &lost_words), "a lost GPU: the words of the loss left the place");
     }
-    let said = crate::tf!(crate::i18n::k::msg::VIDEO_FX_GPU_LOST, "DeviceLost");
+    let said = crate::tf!(crate::i18n::k::msg::VIDEO_FX_GPU_LOST, "the video device is lost");
     assert_eq!(h.state().notices.iter().filter(|n| n.text == said).count(), 1, "the loss is said once, then no more");
     // the loss's warning line goes away by itself (t1833): its end is the one frame left to ask for — no retry's
     let d = next_repaint(&h);
@@ -2668,4 +2668,59 @@ fn t4626b_a_wand_the_pass_gave_up_shows_no_percentage_and_rests() {
     assert_eq!(h.state().player.wand_follow().frames_read(), read, "the pass read the span it gave up again");
     assert!(h.query_by_label_contains("Tracking its region").is_none(), "a wand the pass gave up shows a percentage under a count that never moves");
     assert!(next_repaint(&h) > Duration::from_secs(3600), "a wand the pass gave up asks for a frame in {:?}", next_repaint(&h));
+}
+
+/// Test t5002 (video-device-recovery D6, found-defects 1207): a loss the device's callback says
+/// while the program RESTS reaches the player without a click — the frame reads kt-gpu's queue
+/// and tells the player (`KtApp::note_video_losses`); in the live program the wake asked it. The
+/// executor is [`kt_engine::testkit::LostGpu`] standing, NOT poisoned by any compose: at rest
+/// nothing composes, so only the read can poison. On the old lines nobody meets the loss.
+#[test]
+fn t5002_a_loss_at_rest_reaches_the_player_without_a_click() {
+    let mut h = rest_harness();
+    h.state_mut().player.set_video_gpu(Some(kt_engine::testkit::LostGpu::device_lost(
+        kt_engine::GpuBackendInfo { name: "lost".into(), backend: "Test".into(), software: true, driver: String::new() },
+    )));
+    // an executor stands whole; its ask (the epoch's move) composes once and settles: the poison
+    // of a compose is the error's own words — after that the program RESTS, nothing asks
+    h.state_mut().preview_key = None;
+    crate::layout_tests::step_until(&mut h, "the compose met the dead executor", |a| {
+        matches!(a.player.video_backend(), kt_engine::VideoBackendStatus::Poisoned { .. })
+    });
+    // the compose pipe may hold one ask past the first poisoned frame: settle it — the reason
+    // stays the compose's words, and nothing asks any more (t2415's read-only-then)
+    for _ in 0..5 {
+        h.step();
+    }
+    match h.state().player.video_backend() {
+        kt_engine::VideoBackendStatus::Poisoned { reason, .. } => {
+            assert!(reason.contains("the video device is lost"), "the compose's own words: {reason}");
+        }
+        other => panic!("the executor should be poisoned by now: {other:?}"),
+    }
+    // THE LOSS AT REST: the device's callback says its message — in the live program the wake
+    // asks the frame, here one step is that frame. The read must REPLACE the reason with the
+    // callback's words: a compose alone would leave the Display's text
+    kt_gpu::errors::note_lost_role(
+        0xD0001,
+        kt_gpu::errors::role::PREVIEW,
+        "t5002: the driver reset the device",
+    );
+    h.step();
+    assert!(
+        matches!(h.state().player.video_backend(), kt_engine::VideoBackendStatus::Poisoned { .. }),
+        "the loss at rest reached the player without a click"
+    );
+    assert!(!h.state().player.video_executor_ready(), "a poisoned executor is not ready");
+    // the poison's words are the callback's message, never a Debug form
+    match h.state().player.video_backend() {
+        kt_engine::VideoBackendStatus::Poisoned { reason, .. } => {
+            assert!(
+                reason.contains("t5002") && reason.contains("the driver reset the device"),
+                "the callback's message replaced the compose's words: {reason}"
+            );
+            assert!(!reason.contains("DeviceLost"), "never the Debug form: {reason}");
+        }
+        other => panic!("the backend should be poisoned: {other:?}"),
+    }
 }

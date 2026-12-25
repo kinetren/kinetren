@@ -3338,7 +3338,7 @@ fn t185_gpu_loss_notice_once() {
     );
     let texts: Vec<&str> = app.notices.iter().map(|n| n.text.as_str()).collect();
     let hits =
-        texts.iter().filter(|t| **t == crate::tf!(k::msg::VIDEO_FX_GPU_LOST, "DeviceLost")).count();
+        texts.iter().filter(|t| **t == crate::tf!(k::msg::VIDEO_FX_GPU_LOST, "the video device is lost")).count();
     assert_eq!(hits, 1, "exactly one warning: {texts:?}");
 }
 
@@ -3390,7 +3390,7 @@ fn t3819_a_lost_shared_device_poisons_both_and_the_work_is_saved() {
     {
         let app = h.state();
         assert!(matches!(app.player.video_backend(), kt_engine::VideoBackendStatus::Poisoned { .. }), "the preview is poisoned");
-        let lost = crate::tf!(k::msg::VIDEO_FX_GPU_LOST, "DeviceLost");
+        let lost = crate::tf!(k::msg::VIDEO_FX_GPU_LOST, "the video device is lost");
         assert_eq!(app.notices.iter().filter(|n| n.text == lost).count(), 1, "one notice");
     }
     h.key_press_modifiers(egui::Modifiers::CTRL, egui::Key::S);
@@ -21709,7 +21709,7 @@ fn t4648_a_lost_device_takes_the_picture_and_the_place_says_so() {
         "a picture is drawn in the preview after the loss: {painted:?}"
     );
     // the notice once (t185 and t3819 count it too)
-    let lost = crate::tf!(k::msg::VIDEO_FX_GPU_LOST, "DeviceLost");
+    let lost = crate::tf!(k::msg::VIDEO_FX_GPU_LOST, "the video device is lost");
     assert_eq!(h.state().notices.iter().filter(|n| n.text == lost).count(), 1, "the loss is said once");
     // an edit changes the key: the same words, and nothing is asked
     assert!(h.state_mut().apply(kt_model::Command::AddMedia { id: kt_model::MediaId(9001), path: "synth:ramp".into() }), "scene: the edit");

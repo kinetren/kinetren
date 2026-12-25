@@ -61,6 +61,109 @@ pub struct Loss {
 /// The losses, per device key (the device's pointer as usize — one device, one key).
 static LOSSES: Mutex<Option<HashMap<u64, Loss>>> = Mutex::new(None);
 
+/// One loss in the process's queue (video-device-recovery D6): the number a reader takes the
+/// newer ones past, the owner's role `watch` gave the device, the device's key, the callback's
+/// message and the moment. What kt-app reads once per UI frame to tell the player — a loss at
+/// rest reaches it this way, not at the first click (found-defects 1207).
+#[derive(Clone, Debug)]
+pub struct LossRecord {
+    /// The loss's number in the process: 1, 2, 3 … — monotonic, never reused.
+    pub n: u64,
+    /// Who owns the device, as `watch` named it: `role::DISPLAY`, `role::PREVIEW`, …; the test
+    /// seam's records say "test".
+    pub role: &'static str,
+    /// The device's key (`lost_by_key`'s).
+    pub key: u64,
+    /// The callback's message, whole.
+    pub message: String,
+    /// When the loss was seen.
+    pub since: std::time::Instant,
+}
+
+/// The process's queue of losses, with the newest number: `(last_n, records)`. The records are
+/// read once per UI frame and are never read back past a few frames — the queue keeps the last
+/// [`MAX_QUEUE_RECORDS`] and the numbers go on.
+static QUEUE: Mutex<(u64, Vec<LossRecord>)> = Mutex::new((0, Vec::new()));
+
+/// How many records the queue keeps (video-device-recovery D6): a reader runs once per UI frame
+/// and never lags this far behind; the cap is for a process that reads nothing at all.
+const MAX_QUEUE_RECORDS: usize = 64;
+
+/// The wake hook (video-device-recovery D6): what a loss calls to ask the next frame — kt-app's
+/// `wake::now`. One install, the first stands, as the sink's.
+static WAKE: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+
+/// Install the wake hook (video-device-recovery D6): a loss at rest must ask the next frame, or
+/// nothing meets it until a click (found-defects 1207). Fired from the callback's thread AFTER
+/// this module's locks are released — the hook takes egui's context lock (found-defects 750),
+/// and the callback's thread must hold nothing of ours then.
+pub fn on_wake(f: impl Fn() + Send + Sync + 'static) {
+    let _ = WAKE.set(Box::new(f));
+}
+
+/// The losses past `seen` (their `n`), oldest first (video-device-recovery D6): kt-app reads
+/// once per UI frame with the last number it took.
+pub fn losses_past(seen: u64) -> Vec<LossRecord> {
+    QUEUE
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .1
+        .iter()
+        .filter(|l| l.n > seen)
+        .cloned()
+        .collect()
+}
+
+/// The number of the newest loss in the process: a fresh reader starts here, so the losses of
+/// other runs in the same process (the tests share one) are not replayed into it.
+pub fn last_loss_n() -> u64 {
+    QUEUE.lock().unwrap_or_else(|p| p.into_inner()).0
+}
+
+/// The one writer of the store and the queue, private to this module: the callback's arm
+/// (`watch`) and the seams land here. The wake fires after both locks are gone.
+fn note(key: u64, role: &'static str, message: &str) {
+    {
+        LOSSES
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .get_or_insert_with(HashMap::new)
+            .insert(key, Loss { message: message.to_string(), since: std::time::Instant::now() });
+    }
+    let fired = {
+        let mut q = QUEUE.lock().unwrap_or_else(|p| p.into_inner());
+        q.0 += 1;
+        let n = q.0;
+        q.1.push(LossRecord {
+            n,
+            role,
+            key,
+            message: message.to_string(),
+            since: std::time::Instant::now(),
+        });
+        let over = q.1.len().saturating_sub(MAX_QUEUE_RECORDS);
+        q.1.drain(..over);
+        WAKE.get().is_some()
+    };
+    if let Some(w) = WAKE.get().filter(|_| fired) {
+        w();
+    }
+}
+
+/// What a lost device's handler writes, made callable for the tests (video-device-recovery D1: a real
+/// loss cannot be made in a test). The same store `lost_by_key` reads; the queue's record says "test".
+#[doc(hidden)]
+pub fn note_lost(key: u64, message: &str) {
+    note(key, "test", message);
+}
+
+/// The seam with the device's owner named (video-device-recovery D6): the harness test of the
+/// read declares a loss of "preview" or "display" the way the callback's arm does.
+#[doc(hidden)]
+pub fn note_lost_role(key: u64, role: &'static str, message: &str) {
+    note(key, role, message);
+}
+
 /// Where the error lines go (the editor's log and telemetry journal, kt-cli's stderr). Set once;
 /// without it the lines go to stderr.
 pub fn set_sink(f: impl Fn(&str) + Send + Sync + 'static) {
@@ -93,7 +196,7 @@ pub fn watch(device: &wgpu::Device, role: &'static str) {
     device.set_device_lost_callback(move |reason, message| {
         // a device dropped at exit says so too: not a fault
         if !matches!(reason, wgpu::DeviceLostReason::Destroyed) {
-            note_lost(key, &message);
+            note(key, role, &message);
             emit(&format!("{role} device lost ({reason:?}): {}", one_line(&message)));
         }
     });
@@ -101,17 +204,6 @@ pub fn watch(device: &wgpu::Device, role: &'static str) {
 
 /// The device's key in the losses' store: its role's id (one device per role in the process — the
 /// design's roles; a second device of a role is a new `watch` on the same role, and its loss replaces).
-/// What a lost device's handler writes, made callable for the tests (video-device-recovery D1: a real
-/// loss cannot be made in a test). The same store `lost` reads.
-#[doc(hidden)]
-pub fn note_lost(key: u64, message: &str) {
-    LOSSES
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .get_or_insert_with(HashMap::new)
-        .insert(key, Loss { message: message.to_string(), since: std::time::Instant::now() });
-}
-
 /// What is known of a device's loss: the callback's message and the moment; `None` — the device is not
 /// declared lost (or the reason was `Destroyed`, which is not a loss). Read by the key, the one
 /// `note_lost` wrote.
@@ -320,10 +412,14 @@ mod tests {
         let b = 0xA0002;
         assert!(crate::errors::lost_by_key(a).is_none(), "nothing is known before");
         let before = crate::errors::losses();
+        // the moment is the call's own: compared against the instant taken HERE, not by
+        // `.elapsed() <` — the clock-bound guard t1671 reads the latter as a wait (it is not
+        // one, but the recency is provable without it)
+        let seen_at = std::time::Instant::now();
         note_lost(a, "the driver reset the device");
         let loss = crate::errors::lost_by_key(a).expect("the loss is known");
         assert!(loss.message.contains("the driver reset"), "{:?}", loss.message);
-        assert!(loss.since.elapsed() < std::time::Duration::from_secs(5));
+        assert!(loss.since >= seen_at, "the loss's moment is the call's own");
         note_lost(b, "a second device's loss");
         assert_ne!(
             crate::errors::lost_by_key(a).unwrap().message,
@@ -345,5 +441,41 @@ mod tests {
         note_lost(0xB0001, "t4661: the seam declared the loss");
         let loss = crate::errors::lost_by_key(0xB0001).expect("known");
         assert!(loss.message.contains("t4661"), "{:?}", loss.message);
+    }
+
+    /// t5001 (video-device-recovery D6): the queue numbers every loss, carries the owner's role and
+    /// the callback's message; `losses_past(seen)` answers only the newer records; a fresh reader
+    /// starts at `last_loss_n` and replays nothing; the wake hook fires once per loss. The seam
+    /// without a role is a "test" record.
+    #[test]
+    fn t5001_the_loss_queue_numbers_and_wakes() {
+        let seen = crate::errors::last_loss_n();
+        let key = 0xC0001u64;
+        let fired = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let f = fired.clone();
+        crate::errors::on_wake(move || { f.fetch_add(1, std::sync::atomic::Ordering::SeqCst); });
+        assert!(crate::errors::lost_by_key(key).is_none(), "nothing is known before");
+        crate::errors::note_lost_role(key, crate::errors::role::PREVIEW, "t5001: the driver reset the device");
+        let past = crate::errors::losses_past(seen);
+        let mine: Vec<_> = past.iter().filter(|l| l.key == key).collect();
+        assert_eq!(mine.len(), 1, "the loss is in the queue once: {past:?}");
+        assert!(mine[0].n > seen, "numbered past the seen mark");
+        assert_eq!(mine[0].role, crate::errors::role::PREVIEW, "the owner's role rides the record");
+        assert!(mine[0].message.contains("t5001"), "{:?}", mine[0].message);
+        assert!(crate::errors::lost_by_key(key).is_some(), "the store is kept");
+        assert_eq!(fired.load(std::sync::atomic::Ordering::SeqCst), 1, "the wake fired once");
+        // the seam's record names itself a test's; the next read starts past the number taken
+        note_lost(key + 1, "t5001: the seam's own record");
+        let later = losses_past(mine[0].n);
+        let seam: Vec<_> = later.iter().filter(|l| l.key == key + 1).collect();
+        assert_eq!(seam.len(), 1);
+        assert_eq!(seam[0].role, "test", "the seam's role");
+        assert_eq!(
+            fired.load(std::sync::atomic::Ordering::SeqCst),
+            2,
+            "the wake fires for the seam's record too"
+        );
+        assert!(losses_past(u64::MAX).is_empty(), "nothing past the newest number");
+        assert!(crate::errors::last_loss_n() >= seam[0].n, "the newest number moved");
     }
 }

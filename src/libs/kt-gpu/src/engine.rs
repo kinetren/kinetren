@@ -6095,3 +6095,106 @@ mod refusal_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod lost_refusal_tests {
+    use super::{InFlight, RingSlot};
+    use kt_engine::{GpuExecError, VideoGpuExec};
+    use std::sync::{Arc, Mutex};
+
+    /// t4659 (video-device-recovery D1, task 1.1): a mapping refused while the device is alive is
+    /// the SITE's `Refused` with the state's words, never `DeviceLost`, and the device's flag is
+    /// not set — wgpu hands a refused mapping to its callback and to nobody else, so a slip of
+    /// the ring's bookkeeping reads as our bug, not as a loss. Two halves on a real device: a
+    /// second map request while the first stands (the refusal reaches only the second callback),
+    /// and the slot's map that did not stand driven through the real `collect` door. Skips where
+    /// no device stands; under `KT_REQUIRE_GPU=1` that is a failure.
+    #[test]
+    fn t4659_a_refused_mapping_is_refused_not_lost() {
+        if crate::testkit::no_gpu(|| {}) {
+            assert!(
+                std::env::var("KT_REQUIRE_GPU").as_deref() != Ok("1"),
+                "KT_REQUIRE_GPU=1, but no video device: t4659's two halves need a real one"
+            );
+            eprintln!("skipped: no video device — t4659's two halves need a real one");
+            return;
+        }
+        let engine = crate::testkit::engine();
+        // the device's key in the loss store — the guarded door's own form (`Arc::as_ptr`)
+        let key = std::sync::Arc::as_ptr(&engine.locked().device) as usize as u64;
+        let before = crate::errors::losses();
+        // half 1: a second map request on a buffer whose first still stands — wgpu refuses it
+        // into the second callback; the loss store hears nothing of it
+        let first = Arc::new(Mutex::new(None));
+        let second = Arc::new(Mutex::new(None));
+        {
+            let (f, s) = (first.clone(), second.clone());
+            engine.with_device(|dev, q| {
+                let buf = dev.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("t4659"),
+                    size: 256,
+                    usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                });
+                buf.slice(..)
+                    .map_async(wgpu::MapMode::Read, move |r| *f.lock().unwrap() = Some(r.is_ok()));
+                buf.slice(..)
+                    .map_async(wgpu::MapMode::Read, move |r| *s.lock().unwrap() = Some(r.is_ok()));
+                q.submit([]);
+                let _ = dev.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
+            });
+        }
+        assert_eq!(*first.lock().unwrap(), Some(true), "the first request stands");
+        assert_eq!(*second.lock().unwrap(), Some(false), "wgpu refuses the second request");
+        assert_eq!(crate::errors::losses(), before, "a refused mapping reaches no loss store");
+        assert!(crate::errors::lost_by_key(key).is_none(), "the device's flag is not set");
+        // half 2: the slot's map that did not stand, through the real collect door — the site's
+        // answer carries the state's words, and the flag-first door does not turn it into a loss
+        {
+            {
+                let mut g = engine.locked();
+                if g.ring.is_empty() {
+                    g.ring.push(None);
+                }
+                g.ring[0] = Some(RingSlot {
+                    buf: g.device.create_buffer(&wgpu::BufferDescriptor {
+                        label: Some("t4659 slot"),
+                        size: 4 * 4 * 4,
+                        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+                        mapped_at_creation: false,
+                    }),
+                    bpr: 16,
+                    w: 4,
+                    h: 4,
+                    mapped: Arc::new(std::sync::Mutex::new(Some(false))),
+                });
+                let sub = g.queue.submit([]);
+                g.in_flight.push_back(InFlight {
+                    ticket: 7,
+                    slot: 0,
+                    complete: true,
+                    gpu: Some(sub),
+                    out_w: 4,
+                    out_h: 4,
+                    planes: None,
+                    drawn: None,
+                });
+            }
+            let mut out = Vec::new();
+            let r = VideoGpuExec::collect(engine.as_ref(), 7, &mut out);
+            match r {
+                Err(GpuExecError::Refused { what: "read", text }) => {
+                    assert!(
+                        text.contains("the slot's map did not stand"),
+                        "the site's own words: {text}"
+                    );
+                }
+                other => panic!("the site's answer is Refused, never lost or ok: {other:?}"),
+            }
+            assert!(
+                crate::errors::lost_by_key(key).is_none(),
+                "the site's refusal sets no flag"
+            );
+        }
+    }
+}
