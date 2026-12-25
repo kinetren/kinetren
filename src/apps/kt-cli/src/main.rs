@@ -253,7 +253,8 @@ fn probe_range(
             _ => "",
         };
         let level = match kind {
-            kt_model::LaneKind::Audio => format!("{:+.1} dB", t.gain_db),
+            // the track's heard gain (program-loudness-levels D10): the fader plus its computed part
+            kt_model::LaneKind::Audio => format!("{:+.1} dB", project.track_gain(t.id)),
             kt_model::LaneKind::Video => format!("opacity {:.2}", t.opacity),
             _ => "—".into(),
         };
@@ -681,7 +682,11 @@ fn probe_range(
 
     probe_prefetch(project, &facts, t0, t1);
     if let Some(g) = &project.program {
-        println!("\nprogram stage: {:+.1} dB at {:.1} dBTP, after the mix above (not in it)", g.gain_db, project.loudness.ceiling_dbtp);
+        println!(
+        "\nprogram stage: {:+.1} dB at {:.1} dBTP, after the mix above (not in it)",
+        g.trim_db + g.measured.map(|m| m.gain_db).unwrap_or(0.0),
+        project.loudness.ceiling_dbtp
+    );
     }
 
     // --time: DOES THE ENGINE KEEP UP rendering this place (R.43, item 301).
