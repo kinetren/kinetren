@@ -1271,7 +1271,16 @@ pub fn chain_graph(
             }
             let head_on = h.on.as_deref().copied().unwrap_or(true);
             let text = node_name(ui, &h.label, h.color, !head_on, inner.width() - 28.0);
-            let resp = crate::app::hint_into(hover, ui.selectable_label(*edit.selected == ChainSel::Head, text), h.hint);
+            // a cut label is read whole in the status line: the name first, then the head's own hint,
+            // on one line — beyond the strip's room the name alone (dot-memo-popups D2). The check is
+            // the layout's own `Galley::elided`, never a count of letters.
+            let head_cut = crate::widgets::text_elided(&text);
+            let resp = ui.selectable_label(*edit.selected == ChainSel::Head, text);
+            let resp = if head_cut {
+                crate::app::hint_when(hover, resp, || crate::widgets::name_hint_line(ui, &h.label, h.hint))
+            } else {
+                crate::app::hint_into(hover, resp, h.hint)
+            };
             crate::widgets::field_probe::note("fx.head", resp.rect);
             if resp.clicked() {
                 *edit.selected = ChainSel::Head;
@@ -1294,9 +1303,6 @@ pub fn chain_graph(
             if head_toggle && let Some(on) = h.on.as_deref_mut() {
                 *on = !head_on;
                 ch.head = true;
-            }
-            if h.label.chars().count() > crate::widgets::SLOT_NAME_CHARS {
-                resp.on_hover_text(h.label.clone());
             }
         }
     }
@@ -1411,13 +1417,26 @@ pub fn chain_graph(
                 let room = inner.width() - 58.0;
                 let color = if live[i] { ui.visuals().text_color() } else { ui.visuals().weak_text_color() };
                 let text = node_name(ui, name, color, off, room);
+                // a cut name is read whole in the status line: the name first, then the slot's own
+                // hint, on one line — beyond the strip's room the name alone (dot-memo-popups D2).
+                // The check is the layout's own `Galley::elided`, never a count of letters.
+                let chip_cut = crate::widgets::text_elided(&text);
+                let own = if live[i] { tr(k::fx::SLOT_HINT) } else { tr(k::fx::graph::DANGLING) };
                 let drawn = ui.selectable_label(selected, text);
                 let slot_id = egui::Id::new((&id, "slot", i));
-                let resp = crate::app::hint_into(
-                    hover,
-                    ui.interact(drawn.rect.expand2(egui::vec2(0.0, SLOT_GRAB_PAD)), slot_id, egui::Sense::click_and_drag()),
-                    if live[i] { tr(k::fx::SLOT_HINT) } else { tr(k::fx::graph::DANGLING) },
-                );
+                let resp = if chip_cut {
+                    crate::app::hint_when(
+                        hover,
+                        ui.interact(drawn.rect.expand2(egui::vec2(0.0, SLOT_GRAB_PAD)), slot_id, egui::Sense::click_and_drag()),
+                        || crate::widgets::name_hint_line(ui, name, own),
+                    )
+                } else {
+                    crate::app::hint_into(
+                        hover,
+                        ui.interact(drawn.rect.expand2(egui::vec2(0.0, SLOT_GRAB_PAD)), slot_id, egui::Sense::click_and_drag()),
+                        own,
+                    )
+                };
                 if crate::widgets::field_probe::on() {
                     crate::widgets::field_probe::note(&format!("fx.slot.{i}"), resp.rect);
                 }
@@ -1436,9 +1455,6 @@ pub fn chain_graph(
                 }
                 if resp.drag_started_by(egui::PointerButton::Primary) {
                     egui::DragAndDrop::set_payload(ui.ctx(), NodeDrag { view: view_id, slot: i, lane: of[i] });
-                }
-                if name.chars().count() > crate::widgets::SLOT_NAME_CHARS {
-                    resp.clone().on_hover_text(name.to_string());
                 }
                 if let Some(d) = node_drag
                     && resp.contains_pointer()

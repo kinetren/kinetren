@@ -514,6 +514,16 @@ fn axis_name(e: &FxEntry, k: usize) -> &str {
 /// could tell the Blur cell from the Glow cell (found when writing t547). The string is concatenated INSIDE
 /// `widget_info`, and its egui closure is called only when
 /// accessibility is on — in a normal run it is zero allocations.
+/// What `preview_cell` answers: the one interaction, the axis pick if the drag gave one, and
+/// whether the CAPTION under the picture was cut with the ellipsis — read off the galley the cell
+/// itself laid out, so that no call site lays a caption out a second time (dot-memo-popups D2,
+/// the review's A7). The whole name of a cut caption goes to the status line.
+pub struct PreviewCell {
+    pub resp: egui::Response,
+    pub pick: Option<(usize, f64, FxInstance)>,
+    pub caption_elided: bool,
+}
+
 #[allow(clippy::too_many_arguments)]
 fn preview_cell(
     ui: &mut egui::Ui,
@@ -525,7 +535,7 @@ fn preview_cell(
     // the strength axis: a registry entry and the cell number in its strip. `None` — a cell without an axis
     // (a library preset: CHAINS cannot be blended)
     axis: Option<(&FxEntry, usize)>,
-) -> (egui::Response, Option<(usize, f64, FxInstance)>) {
+) -> PreviewCell {
     // the caption is drawn UNDER the picture; an empty caption = the name stands next to it (a preset row),
     // and no space for text is reserved (rule 13)
     let cap_h =
@@ -544,7 +554,7 @@ fn preview_cell(
     // it: clicking on an invisible cell went PAST the popup,
     // into the timeline (its rectangle honestly lay where nobody can see it).
     if !ui.is_rect_visible(rect) {
-        return (resp, None);
+        return PreviewCell { resp, pick: None, caption_elided: false };
     }
     // The STRENGTH AXIS (item 433): while dragging horizontally,
     // the cell shows a mix of neighbouring points of the row —
@@ -604,7 +614,7 @@ fn preview_cell(
         egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), name)
     });
     if label.is_empty() {
-        return (resp, pick);
+        return PreviewCell { resp, pick, caption_elided: false };
     }
     // the caption is truncated, not expanding the cell (rule 7 of the checklist)
     let galley = ui.fonts_mut(|f| {
@@ -624,9 +634,10 @@ fn preview_cell(
         };
         f.layout_job(job)
     });
+    let caption_elided = galley.elided;
     let cap_x = img_rect.center().x - galley.size().x / 2.0;
     ui.painter().galley(egui::pos2(cap_x, img_rect.bottom() + 2.0), galley, egui::Color32::WHITE);
-    (resp, pick)
+    PreviewCell { resp, pick, caption_elided }
 }
 
 /// Which kinds of effect a picker offers. The event and track windows offer their own kind; the
@@ -825,7 +836,7 @@ fn picker_body(
                 ui.horizontal_wrapped(|ui| {
                     for (i, r) in &shown {
                         let (i, r) = (*i, *r);
-                        let resp = if preview.is_some() && r.video_ok {
+                        let cell = if preview.is_some() && r.video_ok {
                             // thumbnail of the WHOLE block: the curves are taken at the entry point of the preset
                             // (keys in the block are rebased to zero). A preset has no axis
                             // — blending CHAINS makes no sense.
@@ -840,7 +851,7 @@ fn picker_body(
                                     fx
                                 })
                                 .collect();
-                            preview_cell(ui, &mut preview, &chain, "", &r.name, crate::theme::MORPH_SLOT, None).0
+                            preview_cell(ui, &mut preview, &chain, "", &r.name, crate::theme::MORPH_SLOT, None)
                         } else {
                             let label = crate::widgets::elided_name(
                                 ui,
@@ -848,18 +859,27 @@ fn picker_body(
                                 ui.visuals().text_color(),
                                 false,
                             );
-                            ui.button(label)
+                            let cut = crate::widgets::text_elided(&label);
+                            PreviewCell { resp: ui.button(label), pick: None, caption_elided: cut }
                         };
+                        let resp = cell.resp;
                         if resp.clicked() {
                             picked = Some(Picked::Preset(i));
                             query.clear();
                             ui.close();
                         }
                         // factory presets are not renamed or deleted — and this is visible: they have no menu,
-                        // and the hint says why
+                        // and the hint says why (dot-memo-popups D1: to the status line, where every hint is)
                         if r.factory {
-                            resp.on_hover_text(tr(k::msg::PRESET_FACTORY));
+                            crate::app::hint_into(hover, resp, tr(k::msg::PRESET_FACTORY));
                         } else {
+                            // a preset of the person's own has no other hint: a cut name is read whole in the
+                            // status line (dot-memo-popups D2)
+                            let resp = if cell.caption_elided {
+                                crate::app::hint_when(hover, resp, || r.name.clone())
+                            } else {
+                                resp
+                            };
                             let name = r.name.clone();
                             resp.context_menu(|ui| {
                                 if ui.button(tr(k::fx::RENAME_PRESET)).clicked() {
@@ -868,10 +888,12 @@ fn picker_body(
                                     ));
                                     ui.close();
                                 }
-                                if ui
-                                    .button(tr(k::fx::DELETE_PRESET))
-                                    .on_hover_text(tr(k::fx::DELETE_PRESET_HINT))
-                                    .clicked()
+                                if crate::app::hint_into(
+                                    hover,
+                                    ui.button(tr(k::fx::DELETE_PRESET)),
+                                    tr(k::fx::DELETE_PRESET_HINT),
+                                )
+                                .clicked()
                                 {
                                     picked = Some(Picked::PresetAction(
                                         crate::widgets::PresetAction::Delete(name.clone()),
@@ -943,7 +965,7 @@ fn picker_body(
                             let mut hit = None;
                             ui.horizontal_wrapped(|ui| {
                                 for (vi, v) in e.variants.iter().enumerate() {
-                                    let (c, pick) = preview_cell(
+                                    let cell = preview_cell(
                                         ui,
                                         &mut preview,
                                         std::slice::from_ref(&v.fx),
@@ -954,13 +976,13 @@ fn picker_body(
                                     );
                                     crate::widgets::field_probe::note(
                                         &format!("fxreg.var.{}.{vi}", e.template.tag()),
-                                        c.rect,
+                                        cell.resp.rect,
                                     );
                                     // the hint goes to the status bar, like everything
                                     // in the program (rule 10): while the axis
                                     // is being dragged, it says BETWEEN
                                     // WHAT the drag is and by how much
-                                    let axis_hint = pick.as_ref().map(|(j, t, _)| {
+                                    let axis_hint = cell.pick.as_ref().map(|(j, t, _)| {
                                         crate::tf!(
                                             k::fxreg::AXIS_HINT,
                                             axis_name(e, *j),
@@ -970,14 +992,14 @@ fn picker_body(
                                     });
                                     let hint =
                                         axis_hint.as_deref().unwrap_or(tr(k::fxreg::VAR_HINT));
-                                    let c = crate::app::hint_into(hover, c, hint);
+                                    let c = crate::app::hint_into(hover, cell.resp, hint);
                                     // a click without movement — EXACTLY this variant
                                     // (t254); the drag — what is
                                     // shown on the frame of release
                                     if c.clicked() {
                                         hit = Some(Picked::Fx(v.fx.clone()));
                                     } else if c.drag_stopped()
-                                        && let Some((_, _, fx)) = pick
+                                        && let Some((_, _, fx)) = cell.pick
                                     {
                                         hit = Some(Picked::Fx(fx));
                                     }
@@ -996,7 +1018,7 @@ fn picker_body(
                                         &r.block.slots[0].curves,
                                         kt_time::Tick(0),
                                     );
-                                    let (c, _) = preview_cell(
+                                    let cell = preview_cell(
                                         ui,
                                         &mut preview,
                                         std::slice::from_ref(&fx),
@@ -1005,7 +1027,18 @@ fn picker_body(
                                         crate::theme::MORPH_SLOT,
                                         None,
                                     );
-                                    if crate::app::hint_into(hover, c, tr(k::fxreg::VAR_HINT))
+                                    // the name first, then the cell's own hint, on one line; beyond the
+                                    // strip's room the name alone (dot-memo-popups D2)
+                                    let cell_resp = if cell.caption_elided {
+                                        crate::app::hint_when(
+                                            hover,
+                                            cell.resp,
+                                            || crate::widgets::name_hint_line(ui, &r.name, tr(k::fxreg::VAR_HINT)),
+                                        )
+                                    } else {
+                                        crate::app::hint_into(hover, cell.resp, tr(k::fxreg::VAR_HINT))
+                                    };
+                                    if cell_resp
                                         .clicked()
                                     {
                                         hit = Some(Picked::Preset(i));

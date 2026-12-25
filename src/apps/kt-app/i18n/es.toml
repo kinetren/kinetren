@@ -1832,6 +1832,7 @@ tried = "Probado:"
 installed_into = "Instalado en {0}"
 sha_matches = "SHA-256 {0} coincide"
 open_folder = "Abrir carpeta"
+copy_hash_hint = "Pone el SHA-256 completo en el portapapeles"
 
 [crash]
 title = "Kinetren — informe de cierre"
@@ -2305,6 +2306,10 @@ follow_lost_hint = "Desde aquí el color del punto no toma región: ponga una cl
 follow_off_composition = "Un archivo dentro de esta composición no se puede abrir aquí, así que su región queda donde se pusieron sus puntos"
 follow_off_executor = "Este lugar no puede componer la imagen de una composición, así que su región queda donde se pusieron sus puntos"
 follow_track_still = "Las máscaras de una pista no se mueven: para seguir un objeto, haga la varita en su evento o en una instancia de composición"
+follow_stopped = "Detenida en {0}"
+follow_stopped_hint = "Desde aquí el archivo no da fotogramas, así que la varita queda donde se vio por última vez. Revise el archivo o termine el evento donde termina. Clic: ir allí"
+follow_not_followed = "Sin seguimiento"
+follow_track_line = "Quieta"
 space_rgb = "Color"
 space_luma = "Brillo"
 space_chroma = "Tono"

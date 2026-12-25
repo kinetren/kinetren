@@ -128,9 +128,36 @@ MIGRATED = {
     ),
 }
 
-UNTOUCHED_LIMIT = 80
-
-
+# LIMIT ON HOLES — a ratchet, not a target (R.68, task 5.3). Places that a
+# person never reached with the mouse ONCE were 108 of 174 at the start of stage 5
+# (after the report learned to count, as an aim, also the parsing of the dump and
+# the prefix — 105). Task 5.3 closed twenty-three: track verbs from the
+# menu of the strip and from its window (`trackverbs.py`), the raster, the frame rate and all
+# four conform rules in the settings window (`conform.py`), the form of the
+# “Geometry” node (`geomctl.py`), “Delete curve” and “Done” in the effects window
+# (`formula.py`), the solo warning in the render window (`track.py`).
+# The limit holds what has been achieved: a new place of the program either gets a live
+# step, or the number is moved deliberately — in one line and with a reason in the report.
+# 82 → 88 (landing screenshots, 2026-10-21): six probes added for
+# site/screenshots.py — window frames `win.fx`, `win.morpher`, `win.render`,
+# `win.render_progress`, the picker popup `fxreg.popup` and `render.start`.
+# That script drives them with the mouse but is not a live-check scenario;
+# `live/readme_shots.py` (readme-showcase, task 3.1) is to touch them and
+# bring the limit back down.
+# 88 → 84 (readme-showcase, 2026-10-21): `live/readme_shots.py` reaches the
+# window frames, the picker and four probes it added itself (`tb.diag`,
+# `win.diag`, `win.transition`, `fxreg.add.video`); `win.render_progress`
+# and `render.start` stay untouched — the README does not show a render.
+# 84 → 81 (i18n-gaps, 2026-10-29): the collector skips every `*_tests.rs`, not only two of
+# them; `lang.`, `desktop.` and test data of `i18n_tests.rs` were never places a person touches.
+# 81 → 80 (welcome-window-and-tour, 2026-10-30): `live/welcome.py` touches every place the
+# welcome window, the Guide, the lessons panel, Help, View and "Save as template…" publish;
+# `md`/`tmp`/`broken` joined FILE_EXT (file names, not places), which also took `json.broken`.
+# 80 → 82 (wand-follow 4.1, 2026-12-25): the wand's row gained two probes never clicked live —
+# `masks.row.{i}.state_pad` (the reserved place's width, t4843) and `masks.row.{i}.track_line`
+# (the track's standing line, t4817); 4.7's live scenario `wand_states` is planned to touch the
+# line and bring the limit back down.
+UNTOUCHED_LIMIT = 82
 def as_pattern(name):
     """“titlew.preset.{i}” → a regex that matches “titlew.preset.2”."""
     return re.compile("^" + re.sub(r"\{[^}]*\}", ".*", re.escape(name)

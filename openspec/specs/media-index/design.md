@@ -694,3 +694,19 @@ write its own files is refused — the refusal is one record of the trace, and a
 name is an hour old is taken by the next start's sweep (found-defects 1251, found by the class walk). The walk of "a
 folder forgotten while a lane still holds it" is the archived change's design (D1–D3); the requirement is in the spec,
 its tests t4804–t4806.
+
+## A probe's names are the caller's own (found-defects 1460, 2026-12-25)
+
+Why: `Folder::open`'s write probe made its second name with `with_extension("ok")`, which REPLACES the
+unique suffix — every process probed the same `.write-test.ok` in the folder. Two opens of one folder at
+once (t3826's two writer children are the only test with two processes on one folder) could interleave:
+the second `remove_file` found the file the first had taken, and the open of an EXISTING folder answered
+`Os { code: 2, NotFound }` for a neighbour's probe — red once per about a hundred parallel runs
+(CI 51679849054, and the row 1357 red of 2026-12-23 in the FFmpeg 9 job; row 1185's red under load was
+probably the same meeting by another door). The first name carried the pid and a sequence; the second now
+carries them too, and the probe touches only its own pair. t4842 makes the two children forget and open
+one folder in a loop, so the probes meet hundreds of times: 5/5 red on the old probe, 5/5 green after.
+The class walk of "a temporary name two callers may share" (`write`, `append`, `save_stamps`, `carry`,
+`registry::edit`, `mark_unsynced`, kt-gpu's pipeline cache and seeds, kt-engine's still) found no second
+member: every other temporary name already carries the pid, or the shared name is a lock or a final path
+an atomic rename is meant to replace.

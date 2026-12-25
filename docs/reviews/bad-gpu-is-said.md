@@ -180,3 +180,40 @@ formatter in r12, and rbx is re-set (`lea 0x40(%rsp),%rbx`) before the next use 
 - `3239dca0` is being read as merged by my merge-ok (`9c418f8d`): kt-cli 124, i18n 18, kt-app whole 980 green on the merged tree; kt-engine whole was interrupted at
   22:30 — NOT its red: the orchestrator's own container window (KT_SESSION_MAX=6G in the same worktree) dropped the slice's ceiling under the running tests, the
   cgroup OOM killed export_options. Re-run in the background, the commit on green.
+
+## Re-check — the DxgiDesc cure `4b98b9c3` (merged as orch `33ab9317`), read after the fact — 2026-12-25, 01:20
+
+**Verdict: merge-ok `4b98b9c3`.** The commit's five files read whole (+124/−24: app.rs 92, journal.rs 30, the design, the tasks, the rows). Nothing was built or run —
+his numbers on the merged tree: kt-app whole 982/982 (t4942 inside), kt-engine whole 739/739, kt-cli 124, i18n 18/18, guards, validate 82/82. The four document
+guards rc 0 in my tree.
+
+- **The struct is the whole DXGI_ADAPTER_DESC, pinned where every target sees it.** `DxgiDesc` moved out of `dxgi_name`'s cfg(windows) body to the MODULE level with
+  `#[repr(C)]` (app.rs:15150+); `adapter_luid: [u32; 2]` is the LAST field, its comment naming `LUID { LowPart: u32, HighPart: i32 }`. The layout arithmetic matches
+  dxgi.h's x64 image exactly: description 0..256, vendor_id 256, device_id 260, subsys_id 264, revision 268, dedicated_video_mem 272 (usize, 8-aligned),
+  dedicated/shared_system_mem 280/288, adapter_luid 296, size 304 — and the four const asserts (`size_of == 304`; offsets 256/272/296) stand beside the struct,
+  NOT behind cfg(windows) ("a wrong size must break the Linux build too"). The old 296-byte struct (shared_system_mem last) is gone; `let mut desc: DxgiDesc =
+  std::mem::zeroed()` is now the module type and `get_desc(adapter, &mut desc)` receives the full 304 bytes. The `#[allow(dead_code)]` names its lift ("the layout
+  is DXGI's … only dxgi_name reads the fields") — the fresh allowance shape of telemetry-warnings. One note, not a defect: the asserts pin the x64 ABI — an i686
+  build (usize 4) would be RED by design; every target the project builds is x64 (linux x86_64, x86_64-pc-windows-gnu).
+- **The LUID is read, not just tolerated.** `DxgiFacts { name, driver: None, luid: Some(desc.adapter_luid) }` (`app.rs:15265`); the refusal's journal line becomes
+  `card: …; driver: …; luid: lo:hi` via `luid_said` (`:13706-13713`, `{lo:08x}:{hi:08x}`) — the field GetDesc writes whole is a field the product reads. `None`
+  (no DXGI, or WARP filtered) just drops the suffix. `{hi:08x}` on the i32 HighPart prints two's-complement hex without a sign — the usual LUID rendering;
+  HighPart is 0 in practice. The driver stays None from the DESC (DXGI_ADAPTER_DESC has no DriverVersion — the doc says it); the wgpu-answers → registry chain is
+  untouched. The callers are exactly two — run()'s refusal block (:13696) and t4939 (:15141), both re-read through DxgiFacts; t4939 adds `facts.luid.is_some()` on
+  the real path (the Windows machines).
+- **Row 1401's cure (my W-2).** `tele_journal::install()` is the first statement of `run()` (`:13671-13680` on the merged tree: absorb first, install second, both
+  ABOVE the refusal block), its comment naming the no-op and the moment change — "install reads nothing start_run makes" holds by reading: install makes the tele
+  journal's file in the data dir, start_run shifts kt-app.log; no shared state. The refusal's RUN record reaches the tele journal now.
+- **Row 1402's cure.** Before `exit(EXIT_GPU_REFUSED)`: `journal::flush(300 ms)` (`journal.rs:549`), `tele_journal::flush(300 ms)` (`tele_journal.rs:437`; the
+  `&self` variant at :225 is the installed journal's), `kt_time::trace::flush()` (`trace.rs:1435`) — the comment names the wine 18:42 evidence ("a run that reached
+  exit 3 left ONE line") and "the panic path's same three flushes, bounded the same way". The signatures check out; `let _ =` on the trace's bool is fine.
+- **t4942** (`journal.rs:939`): a source-reading test — finds `struct DxgiDesc {`, REQUIRES the closing brace at column 0 (a struct nested in a cfg(windows) fn is
+  invisible to Linux — the exact old fault), the last field line must be `adapter_luid`, and the `304` and `296` assert strings must stand. Red on the old lines as
+  said. Its field filter is trap-clean: the LUID comment line has ": " but does not end with ','.
+- **The docs.** Rows 1400/1401/1402 — five cells, the mechanism and the stands' words inside (1400 the r15n ×2 + the saved-rbx read, 1401 my 18:14 W-2, 1402 the
+  18:42 probe); design.md's layout paragraph + the new section 7; tasks.md +8. The chain r8–r15 closes as fixed-by-reading with the stand's confirmation.
+
+## Not verified — what a run would tell
+
+The stand r16n (the clean refusal with the luid in the card: line, then the absorption of the r16c death record without a new report) — his, building at the order's
+time; the ABI under the real GetDesc is the stand's half of the proof, the asserts are the reading's half.

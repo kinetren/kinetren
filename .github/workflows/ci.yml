@@ -615,7 +615,7 @@ jobs:
           Copy-Item $job $deps -Force
           $first = Get-ChildItem $deps -Filter '*.exe' | Sort-Object Name | Select-Object -First 1
           if (-not $first) {
-            Write-Output "::error::no test executable in $deps: the archive's layout is not what this step reads (found-defects 1358)"
+            Write-Output "::error::no test executable in ${deps}: the archive's layout is not what this step reads (found-defects 1358)"
             exit 1
           }
           $k = Add-Type -PassThru -Name Loader -Namespace Kt -MemberDefinition '[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern IntPtr LoadLibraryExW(string name, IntPtr file, uint flags);'

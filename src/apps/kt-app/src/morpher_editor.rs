@@ -108,6 +108,7 @@ impl KtApp {
         ed: &mut MorphEditor,
         ev: &mut MorpherEvent,
         pick_file: &mut bool,
+        hover: &mut Option<String>,
     ) -> bool {
         let mut changed = false;
         let media_list: Vec<(MediaId, String)> =
@@ -133,9 +134,13 @@ impl KtApp {
                         ui.visuals().strong_text_color(),
                         false,
                     );
+                    // a cut source name is read whole in the status line (dot-memo-popups D2): the
+                    // check is the layout's own `Galley::elided`, never a count of letters. The name
+                    // has no other hint.
+                    let cut = crate::widgets::text_elided(&txt);
                     let r = ui.label(txt);
-                    if nm.chars().count() > crate::widgets::SLOT_NAME_CHARS {
-                        r.on_hover_text(nm.clone());
+                    if cut {
+                        crate::app::hint_when(hover, r, || nm.clone());
                     }
                     if let Some(id) = crate::widgets::media_picker(
                         ui,
@@ -598,7 +603,7 @@ impl KtApp {
                     crate::widgets::ChainSel::Head | crate::widgets::ChainSel::Lead => {
                         if let Some(ch) =
                             crate::widgets::group(ui, "mrph.source", tr(k::grp::SOURCE), |ui| {
-                                self.morph_source_section(ui, ed, &mut ev, &mut pick_file)
+                                self.morph_source_section(ui, ed, &mut ev, &mut pick_file, &mut hover_out)
                             })
                         {
                             changed |= ch;

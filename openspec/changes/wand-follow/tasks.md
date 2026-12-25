@@ -136,7 +136,7 @@
 The design of 2026-12-22, documents only; the code is a stage after 3.2's live half (s5). Tests t4817–t4824 (features-slow's
 block); each red on the code before by construction — the words and the line do not exist, and a frame past a cut holds Loading.
 
-- [ ] 4.1 the row (`src/apps/kt-app/src/masks.rs`): a track's wand's switch greyed and its line "Stands still"; a wand not followed —
+- [x] 4.1 the row (`src/apps/kt-app/src/masks.rs`): a track's wand's switch greyed and its line "Stands still"; a wand not followed —
   the switch greyed, the line "Not followed" in the error style, the sentence on hover; a stopped span — "Stopped at …" in the error
   style with the click; the row as high with a line as without (the reserved width measured by the longest name, the stopped
   mark's, taken once — rule 3); the catalogue ×5 (t125, t100); t4817
