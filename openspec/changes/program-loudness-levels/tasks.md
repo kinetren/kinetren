@@ -55,10 +55,15 @@
       keeps its levels; the mark chip went with the marks — the A3 hover question dissolves, D14's chip comes with 5.4)
       (spec-features' A3 on K5, before the branch: a mark — `loud.track.{i}.mark`, the event chip — has no hover and
       nothing to act on since Clear match went; if 5.1 slips past a master merge, it gets its hover by rule 10)
-- [ ] 5.2 kt-engine: the audio builder and the probe read `track_gain`; `program::level` (events, where an equal sound is
+- [x] 5.2 kt-engine: the audio builder and the probe read `track_gain`; `program::level` (events, where an equal sound is
       measured once, short ones with their like; staged tracks' compensation; reels bottom-up; the program stage last;
       only what is missing or stale); the switch's job and its undo (t4550); `clip_sound`/`track_sound` with the person's part at 0; the stage plays computed +
       trim. `match_clips` and `match_tracks` become its parts; t4541–t4544, t4546
+      (applied 2026-12-25: the job measures at unity — the person's part is never read (D10), so his correction
+      survives by construction; the equal-sound key is the fingerprint at unity plus the aim; the builder reads the
+      heard gain through `track_gain_in` in its build's reel context. t4541–t4544, t4546, t4550 green; the audio-path
+      suites audio_graph/program_player/export_loudness green 18/18; the WHOLE kt-engine run is still owed — the disk
+      stood at 54 GB, under the 55 GB floor, when it was due; the orchestrator runs it on the merged tree)
 - [ ] 5.3 kt-otio: two `KT_FIXES` rows (marks → computed parts, the stage's total → trim), the reader's refusal of the old
       keys naming the import item; the export's heard gain and `metadata["kt"]["levels"]`; t4547, t4547b. Rewrite the
       "What OTIO export loses" row
