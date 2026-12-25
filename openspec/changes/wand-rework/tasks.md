@@ -1,0 +1,101 @@
+# Tasks: wand-rework
+
+> Go: the orchestrator's, after `wand-follow`'s open 4.2, 4.4–4.7 land (they are THE FLOOR: the states' places —
+> Loading's word, the corner line, the bell, the live `wand_states` — are designed there and are not built here).
+> Base orch `7f179cd8`. Tests t4850–t4859 (features-slow's block; renumbered at the apply on a collision). Every
+> new test is shown red on the code before first (the flag, the re-find, the single write and the mode slot do not
+> exist). Stages, each a commit and its review: W1 (1.x, the engine's quality), W2 (2.x, the gestures), W3 (3.x,
+> the states' semantics and the words), W4 (4.x, live and close).
+
+## 1. The result (W1) — «работает отвратительно»
+
+- [ ] 1.1 kt-fx: the sample's `found` fact (a step that snapped to a within-tolerance pixel; true at a key's own
+  frame; false on a carried or lost position), `FOLLOW_REV` 3; the region gated by it in `contours` — a seed whose
+  frame says not-found gives no region at that frame, the others stand, an all-empty add set is an empty mask; a
+  seed at its key, follow off, a track's seed: the read at the frame, unchanged; t4850
+  (`src/libs/kt-fx/tests/wand_follow.rs`, the disc off the picture: the mask empty from frame 41, the static wand
+  unchanged), t4852's engine half (`src/libs/kt-engine/tests/wand_follow.rs`: the frame at the key complete with
+  no store ask — the plan answers it from the key; frame 31 waits)
+- [ ] 1.2 kt-fx: the re-find — after a loss the step keeps looking within its own search box; two frames running
+  above the step's bars re-arm the follow; the samples between stay `found == false`; the lay reads the span once;
+  t4851 (`src/libs/kt-fx/tests/wand_follow.rs`, the disc behind a column: five lost frames, then on the disc to
+  the span's end, one lay)
+- [ ] 1.3 kt-engine: no look inside an open mask gesture (a build published while the gesture token is open starts
+  no look; the gesture's end wakes the pass once); the exact key laid at the end; t4853
+  (`src/libs/kt-engine/tests/wand_follow.rs`: a tolerance drag of ten values reads nothing between the first and
+  last tick, one lay at the end)
+- [ ] 1.4 kt-engine: the gesture's preview on held paths — the plan's seed positions for a frame whose wanted key
+  differs from a held one only in the facts (tolerance, space) come from the held path while the gesture of that
+  wand is open; the region carries the new tolerance; the store keys nothing of it; an export and a non-gesture
+  read take the exact key only; t4854 (`src/libs/kt-engine/tests/wand_follow.rs`: the drag's frames complete, the
+  export's frames equal a render after the pass)
+- [ ] 1.5 kt-engine: the loss runs published — the spans' lost runs (start, end) beside `lost_at`;
+  `WandFollow::state_at_frame(at, tick)` names the run containing a frame; `stopped_at` beside `lost_at` in
+  `MaskState` (the pass sets the cut's time there, `lost_at` keeps the earliest TRACKING loss); t4859's engine half
+  (`src/libs/kt-engine/tests/wand_follow.rs`: a loss on T1 and a stop on T2 published apart)
+
+## 2. The gestures (W2) — «очень неудобно»
+
+- [ ] 2.1 kt-app `maskctl.rs`: the ring clear of the seed — the handle's offset `max(tol_radius(tol),
+  2.5 × GRAB)`; the drag starts from anywhere on the ring's circle (a press within GRAB of `tol_radius(tol)`
+  around the seed grabs the tolerance); the circle's drag sets `tol` by the same `tol_of_radius`; t4855
+  (`src/apps/kt-app/src/mask_tests.rs`, PATH: the press between the seed and the ring at tolerance 0 takes the
+  tolerance; the seed stays)
+- [ ] 2.2 kt-app `maskctl.rs`: a seed drag writes once — the dragged frames shape the preview through the overlay
+  (the drag's offset and the start; the region computed by `contours_cached` from the preview's last picture and
+  the dragged positions — no model write), the model written at the release by one `write_gesture` (one key at the
+  cursor's frame; the other seeds' revert-to-keys stands); t4856 (`src/apps/kt-app/src/mask_tests.rs`, PATH: no
+  revision and no pass read during the drag; one write, one key, one lay at the release; Ctrl+Z one step)
+- [ ] 2.3 kt-app: the armed tool's words in the mode slot — while `mask_ctl` is armed the status line's MODE slot
+  carries the tool's gestures (through `hint_sink` at the frame's end layer; a hover keeps its priority); the
+  wand's line is `masks.mode_wand`; Rect, Ellipse, Pen, Edit carry their own hints' facts as `masks.mode_rect`,
+  `mode_ellipse`, `mode_pen`, `mode_edit`; t4857 (`src/apps/kt-app/src/mask_tests.rs`, PATH: armed, the pointer on
+  the timeline reads the wand's gestures; over a seed, the seed's hint)
+
+## 3. The states' semantics and the words (W3) — «не понятно как»
+
+- [ ] 3.1 kt-app `masks.rs` + the corner line's source (wand-follow 4.4's place): the row and the line take the
+  run the frame on screen stands in (`state_at_frame`) for their click-to time; the row keeps the earliest loss
+  as its standing word; the mixed case — `stopped_at` beside `lost_at`, each with its own word, hover and click,
+  the earlier one's word when both stand; the width memo takes the longer mark (the W-1 rule stands); t4858,
+  t4859 (`src/apps/kt-app/src/mask_tests.rs`; t4858's PATH: the line inside the hidden run, gone past the
+  re-find, back inside, the click; t4859's PATH in the delta)
+- [ ] 3.2 the five catalogues: `masks.hint_seed` reworded ("Drag a point — it becomes a key on this frame: the
+  region follows from here; Backspace drops the last point"), `masks.mode_wand`/`mode_rect`/`mode_ellipse`/
+  `mode_pen`/`mode_edit` new; each value at most 160 characters; t125, t100, t128, t171 over the changed and new
+  keys. The words are shown to the owner by the live scenario's screenshots (C33) — not asked
+- [ ] 3.3 the idle guard over the new asks: the mode slot and the run ask cost nothing at rest — no repaint, no
+  frame, no pass wake for a wand armed and untouched; the preview fallback asked only inside a gesture; t4860 is
+  NOT taken — the guard is t4857's idle half and the live `wand_flow`'s rest step (one test, not two)
+
+## 4. Live and close (W4)
+
+- [ ] 4.1 the live scenario `wand_flow` (`src/scripts/live/wand_flow.py`) on our fixtures: a disc that crosses a
+  column (the occlusion) and leaves the picture (the loss), on the showcase's sources or a fixture composition;
+  steps, a screenshot each (C33; checklist 26): (1) arm from the menu — the mode slot's words with the pointer off
+  the picture; (2) the click — the region at once, no Loading at the click frame; (3) the ring dragged from the
+  circle across ten values — no flicker, the region follows, the progress once at the release; (4) play past the
+  column — the red line inside the hidden frames, gone at the re-find; (5) play past the picture's edge — the
+  mask empties, the line says the loss and the way out; (6) the seed dragged — the outline follows, one progress
+  at the release; (7) Ctrl+Z — one step back; (8) at rest, armed and untouched — the idle word
+- [ ] 4.2 What's new (kt26.12, one line: the wand keeps its region to the object's colour — a loss empties the
+  mask instead of flooding the shot; an occluded object is picked up again by itself; a click shows its region at
+  once; the tolerance ring is grabbed from the circle); the feature card F-MSK-010's line; the owner's check row —
+  its words written here for the orchestrator to number: «Make a wand on a moving object that passes behind
+  something and then leaves the picture: where it is hidden the mask is empty (the picture without the effect)
+  and the lower corner says where it was lost and what to do; where it comes out the mask is back by itself.
+  Click on the object once: the region appears at once, without a flash. Drag the ring slowly: no flashing. Drag
+  a point: it becomes a key there — Undo takes it back in one step. Is the mask ever on the wrong place after an
+  occlusion? Send the trace folder of that run»
+- [ ] 4.3 `src/scripts/finish.sh` (orchestrator), the version in the report
+
+## Reconciliation notes
+
+- The loss-run semantics of task 3.1 amends wand-follow's delta scenario "Loss is said, at its time" ("from that
+  frame … at or past it" becomes the run's): at the apply, if `wand-follow` is archived, this change's video-fx
+  ADDED requirement is restated as a MODIFIED of the archived one; if not, the two are merged at the archive in
+  order (wand-follow first) — the review of W1 checks the words against both files.
+- The test numbers t4850–t4859 sit in features-slow's block (t4800–t4899); a collision is renumbered at the apply
+  (`docs/orchestrator.md`, "Test numbers by block").
+- The owner's new request is appended to `docs/user-feedback.md` (2026-12-25, this change's Why) — done at the
+  propose.
