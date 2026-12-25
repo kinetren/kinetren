@@ -17,5 +17,8 @@
       longer — slightly shorter); `kt-bench` builds against the already-built libraries.
 - [x] 5. The whole `kt-app` suite green on the restructured tree (994 tests), clippy clean
       for kt-bench and kt-alloc.
-- [ ] 6. `scripts/windows-test.sh --check` — the Windows compile with the new crate and the
-      lib split (the orchestrator's/the owner's machine bound; queued after the suite).
+- [x] 6. `scripts/windows-test.sh --check` green (exit 0): the whole workspace type-checks
+      for Windows with the new crate and the lib split — kt-alloc compiles there WITHOUT
+      jemalloc (the dependency is target-gated out; the decision table keeps the system
+      allocator) and the kt-app lib+bin and kt-bench compile. The one warning is
+      pre-existing (reach_tests' windows-only cfg pattern, another branch's file).
