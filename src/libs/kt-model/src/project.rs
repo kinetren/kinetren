@@ -7929,14 +7929,15 @@ impl Project {
         }
         let mut out = Events::new();
         for cell in clips.cells() {
-            let mut c: ClipEvent = (&**cell).clone();
+            let mut c: ClipEvent = (**cell).clone();
             if c.kind == ClipKind::Audio {
                 let id = slice_origin(c.id).unwrap_or(c.id);
-                if let Some(l) = levels.iter().find(|l| l.target == crate::loudness::LevelTarget::Clip(id)) {
-                    if !l.off && let Some(comp) = l.computed.as_ref() {
-                        let summed = add_event_gain(c.gain_db, comp.db as f32);
-                        c.gain_db = summed.clamp(crate::project::EVENT_GAIN_FLOOR_DB, crate::project::EVENT_GAIN_TOP_DB);
-                    }
+                if let Some(l) = levels.iter().find(|l| l.target == crate::loudness::LevelTarget::Clip(id))
+                    && !l.off
+                    && let Some(comp) = l.computed.as_ref()
+                {
+                    let summed = add_event_gain(c.gain_db, comp.db as f32);
+                    c.gain_db = summed.clamp(crate::project::EVENT_GAIN_FLOOR_DB, crate::project::EVENT_GAIN_TOP_DB);
                 }
             }
             out.push(c);
