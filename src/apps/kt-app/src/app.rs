@@ -10126,7 +10126,7 @@ impl KtApp {
             }
         }
         for _ in 0..esc_n {
-            if !self.mask_escape() {
+            if !self.mask_escape(ctx) {
                 self.escape_action();
             }
         }
