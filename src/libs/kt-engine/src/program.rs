@@ -750,6 +750,46 @@ fn measuring_project(p: &Project, id: ClipId) -> Project {
     q
 }
 
+/// How many audio events have no computed part or a stale one — the Loudness panel's count beside
+/// the switch (D12: "3 events new or changed since leveled"). No measuring runs: the check is each
+/// event's own fingerprint, the model's bytes — the caller lays it out once per model revision.
+pub fn level_todo(p: &Project) -> u64 {
+    fn container(q: &Project) -> u64 {
+        let mut n = 0u64;
+        for c in q.clips.iter().filter(|c| c.kind == ClipKind::Audio) {
+            let entry = q.levels.iter().find(|l| matches!(l.target, kt_model::LevelTarget::Clip(id) if id == c.id));
+            if entry.is_some_and(|l| l.off) {
+                continue; // "Not leveled": not waiting for anything (D14)
+            }
+            if q.track_at(LaneKind::Audio, c.lane)
+                .and_then(|t| q.levels.iter().find(|l| matches!(l.target, kt_model::LevelTarget::Track(tid) if tid == t.id)))
+                .is_some_and(|l| l.off)
+            {
+                continue; // the track's aim is Off: nothing on it waits (D11)
+            }
+            let aim = q.loudness.target_lufs
+                + q.track_at(LaneKind::Audio, c.lane)
+                    .and_then(|t| q.levels.iter().find(|l| matches!(l.target, kt_model::LevelTarget::Track(tid) if tid == t.id)))
+                    .map(|l| l.aim_lu)
+                    .unwrap_or(0.0);
+            let fresh = entry
+                .and_then(|l| l.computed.as_ref())
+                .is_some_and(|cp| cp.sound == clip_sound(q, c.id) && cp.aim_lufs == aim);
+            if !fresh {
+                n += 1;
+            }
+        }
+        n
+    }
+    let mut n = container(p);
+    for s in &p.sequences {
+        if let Some(q) = p.reel_as_root(s.id) {
+            n += container(&q);
+        }
+    }
+    n
+}
+
 /// The reels by nesting depth, deepest first (D11: reels are leveled bottom-up, so a placement is
 /// measured over its leveled insides). A reel placed in the root is depth 1; one placed inside
 /// another is deeper; an unplaced reel stands beside them.
@@ -807,9 +847,11 @@ struct ContainerLeveled {
 /// the root): every audio event not marked off on a track whose aim is not Off, each measured alone
 /// at unity — an equal sound and aim once, short ones with their like — then every staged track's
 /// compensation, its stem measured with the events at their heard levels. Only what is missing or
-/// stale is measured.
+/// stale is measured; `force` names the targets a person asked for — they are measured whatever
+/// their state (D12: "Level again" on a selection).
 fn level_container(
     q: &Project,
+    force: &std::collections::HashSet<ClipId>,
     sources: &mut dyn FnMut(&Project) -> Sources,
     cancel: &Arc<AtomicBool>,
     progress: &mut dyn FnMut(u64, u64),
@@ -834,7 +876,7 @@ fn level_container(
         let fresh = entry
             .and_then(|l| l.computed.as_ref())
             .is_some_and(|cp| cp.sound == fp && cp.aim_lufs == aim);
-        if !fresh {
+        if !fresh || force.contains(&c.id) {
             wanted.push((c.id, fp, aim));
         }
     }
@@ -1030,6 +1072,7 @@ fn stem(p: &Project, id: kt_model::TrackId, with_stage: bool) -> Project {
 /// heard mix. `progress` gets (materials done, all). Only what is missing or stale is measured.
 pub fn level(
     p: &Project,
+    force: &std::collections::HashSet<ClipId>,
     sources: &mut dyn FnMut(&Project) -> Sources,
     cancel: &Arc<AtomicBool>,
     progress: &mut dyn FnMut(u64, u64),
@@ -1038,7 +1081,7 @@ pub fn level(
     let mut out = Leveled::default();
     for seq in reels_by_depth(&work) {
         let q = work.reel_as_root(seq).expect("the reel is there");
-        let mut c = level_container(&q, sources, cancel, progress)?;
+        let mut c = level_container(&q, force, sources, cancel, progress)?;
         out.silent.append(&mut c.silent);
         out.held.append(&mut c.held);
         out.passes += c.passes;
@@ -1047,7 +1090,7 @@ pub fn level(
         }
         out.reels.push((seq, c.list));
     }
-    let mut c = level_container(&work, sources, cancel, progress)?;
+    let mut c = level_container(&work, force, sources, cancel, progress)?;
     out.silent.append(&mut c.silent);
     out.held.append(&mut c.held);
     out.passes += c.passes;

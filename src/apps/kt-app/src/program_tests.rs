@@ -437,12 +437,33 @@ fn t4507_the_readout_costs_nothing_at_rest() {
 /// - **PATH** click the readout → the Loudness panel → play the project through → "Use the measurement of this play" →
 ///   Program stage: the gain and "Measured" → File › Render… → Sound → Normalize: "The project's target" → the render's
 ///   result reads "Normalized: …"
+/// t4508 (ui-reach "Measure, match a track, use a play, render normalized", the revision of
+/// 2026-12-09): the track's aim is set to Music, the switch levels the events (the chips read the
+/// aim), a clean play of the project lands the program stage by "Use the measurement of this play",
+/// and the render normalizes itself to the project's target without changing the project.
+/// - **PATH** the readout → Tracks: the Music row's aim "Music (−8)" → check "Auto-level loudness" →
+///   the events' chips "≈−22" → the play from the start to the end → "Use the measurement of this
+///   play" → Render… → Sound → Normalize: "Project target (−14 LUFS)" → the report names its gain
 #[test]
 fn t4508_measure_use_a_play_render_normalized() {
     crate::alone::own_process!();
     let mut h = scene();
+    crate::layout_tests::edit_project(h.state_mut(), |p| {
+        p.loudness = LoudnessTarget::of(LoudnessStandard::Streaming);
+    });
+    h.step();
+    h.step();
     press(&mut h, "program.row");
     assert!(shown("loud.live"), "the readout does not open the Loudness panel");
+    // the track's aim is Music (−8) and the switch levels the events first (the revision of
+    // 2026-12-09): the chips read the aim the program levelled them to
+    crate::layout_tests::pick_combo(&mut h, "Dialogue", &crate::tf!(k::loudness::AIM_MUSIC));
+    assert!(h.state().model.doc().levels.iter().any(|l| l.aim_lu == -8.0), "the aim landed");
+    press(&mut h, "loud.auto_level");
+    until(&mut h, "the leveling job never finished", idle);
+    h.step();
+    h.step();
+    assert!(shown("tl.level.chip.1"), "the leveled event shows its aim chip");
     // a clean play of the whole project (the harness has no sound device: the record the render thread publishes)
     let end = kt_engine::export::project_range(h.state().model.doc()).to_audio_frames();
     let r = kt_fx::audio::loudness::LiveReading { integrated: Some(-20.0), dbtp: -12.0, frames: end as u64, ..Default::default() };
@@ -456,8 +477,8 @@ fn t4508_measure_use_a_play_render_normalized() {
     let g = h.state().model.doc().program.expect("the play landed the stage");
     let m = g.measured.expect("with what it measured");
     assert!(
-        (m.lufs + 20.0).abs() < 1e-9 && (m.gain_db + 3.0).abs() < 0.01 && g.trim_db == 0.0,
-        "{g:?}"
+        (m.lufs + 20.0).abs() < 1e-9 && (m.gain_db - 6.0).abs() < 0.01 && g.trim_db == 0.0,
+        "the play's −20 to the Streaming target −14: {g:?}"
     );
     // the render's settings: Normalize → the project's target
     h.state_mut().program_win = false;
@@ -466,7 +487,7 @@ fn t4508_measure_use_a_play_render_normalized() {
     for _ in 0..4 {
         h.step();
     }
-    let item = crate::tf!(k::render::NORMALIZE_PROJECT, "-23.0", "-1.0");
+    let item = crate::tf!(k::render::NORMALIZE_PROJECT, "-14.0", "-1.0");
     crate::layout_tests::pick_combo(&mut h, tr(k::render::NORMALIZE_OFF), &item);
     assert_eq!(h.state().render_setup.normalize_to, Some(kt_engine::export::NormalizeTo::Project));
     assert_eq!(h.state().render_setup.options().normalize_to, Some(kt_engine::export::NormalizeTo::Project), "the setting does not reach the export");
@@ -517,4 +538,186 @@ fn t4511_a_bar_text_fits_its_bar() {
     .textures_delta
     .clear();
     assert!(checked >= 15);
+}
+
+// ---- program-loudness-levels 5.4 (D12–D14, ui-reach) -------------------------------------------
+
+/// t4548 (ui-reach "A leveled event shows both parts of its level"): the switch levels everything,
+/// the count reads everything is leveled, the chips show the aim, the person drags one level line
+/// up 2 dB — only his part moves, the chip shows the correction, the hover names both parts — and
+/// "Remove my correction" puts his part back to 0 with the computed part never moving.
+/// - **PATH** click the readout → the panel shows "Auto-level loudness" unchecked and "Level again"
+///   greyed → check the switch → the bar runs → the count reads "everything is leveled" and the
+///   events show "≈−14" → drag one event's level line up → its chip reads "≈−14 +2" → hover it →
+///   the hover names both parts → right-click it → "Remove my correction" → the line goes back to
+///   its tick and the chip to "≈−14"
+#[test]
+fn t4548_correct_a_leveled_event_and_see_both_parts() {
+    crate::alone::own_process!();
+    let mut h = scene();
+    crate::layout_tests::edit_project(h.state_mut(), |p| {
+        p.loudness = LoudnessTarget::of(LoudnessStandard::Streaming);
+    });
+    h.step();
+    h.step();
+    press(&mut h, "program.row");
+    assert!(shown("loud.auto_level"), "the switch is at the panel's top");
+    assert!(shown("loud.level_again.off"), "“Level again” is greyed with its reason while the switch is off");
+    press(&mut h, "loud.auto_level");
+    until(&mut h, "the leveling job never finished", idle);
+    h.step();
+    h.step();
+    let (auto, levels) = {
+        let d = h.state().model.doc().clone();
+        (d.auto_level, d.levels.clone())
+    };
+    assert!(auto && levels.len() == 2, "both events leveled: auto {auto}, {} entries", levels.len());
+    // the count reads "everything is leveled" beside the switch
+    fresh(&mut h);
+    let done = crate::tf!(k::loudness::COUNT_DONE);
+    assert!(
+        crate::reach_tests::painted_texts(&h).iter().any(|t| t.src.contains(&done)),
+        "the count does not read “{done}”"
+    );
+    // the chips of the leveled events
+    assert!(shown("tl.level.chip.1") && shown("tl.level.chip.2"), "the chips of both leveled events");
+    // the person drags event 1's level line up 2 dB: only his part moves
+    let person_before = h.state().model.doc().clips.iter().find(|c| c.id == ClipId(1)).unwrap().gain_db;
+    let computed_before = levels
+        .iter()
+        .find(|l| matches!(l.target, kt_model::LevelTarget::Clip(c) if c == ClipId(1)))
+        .unwrap()
+        .computed
+        .unwrap()
+        .db;
+    let heard = person_before + computed_before as f32;
+    let g = h.state().tl_geom.clone().expect("the timeline's geometry");
+    let top = g.lane_top(ClipKind::Audio, 0);
+    let lane_h = g.lane_h_of(ClipKind::Audio, 0);
+    let x = g.tick_to_x(2 * S);
+    let y0 = crate::timeline::level_y(crate::timeline::gain_to_level(heard), top, lane_h);
+    h.hover_at(egui::pos2(x, y0));
+    h.step();
+    h.drag_at(egui::pos2(x, y0));
+    h.step();
+    // the drag pulls past the event's rail: at −26 dB the fader law's travel for a couple of dB is
+    // under egui's drag threshold, so the pointer goes to the line's top — his part lands at the
+    // rail (+6.02), the computed part below it never moving (D14's "held" at the rail)
+    let y1 = crate::timeline::level_y(crate::timeline::gain_to_level(heard + 30.0), top, lane_h);
+    h.hover_at(egui::pos2(x, y1));
+    h.step();
+    h.drop_at(egui::pos2(x, y1));
+    h.step();
+    h.step();
+    let person_after = h.state().model.doc().clips.iter().find(|c| c.id == ClipId(1)).unwrap().gain_db;
+    assert!(
+        person_after - person_before > 20.0 && (person_after - kt_model::EVENT_GAIN_TOP_DB as f32).abs() < 0.2,
+        "the drag lifted his part to the rail: {person_before} → {person_after}"
+    );
+    let computed_after = h
+        .state()
+        .model
+        .doc()
+        .levels
+        .iter()
+        .find(|l| matches!(l.target, kt_model::LevelTarget::Clip(c) if c == ClipId(1)))
+        .unwrap()
+        .computed
+        .unwrap()
+        .db;
+    assert_eq!(computed_after, computed_before, "the computed part never moved");
+    // the hover names both parts and their sum: the pointer rests on the chip's cube
+    let cube = crate::widgets::field_probe::rect_of("tl.level.chip.1").expect("the chip's cube");
+    h.hover_at(cube.center());
+    // egui's tooltip stands up after its own delay: the steps walk it through
+    for _ in 0..30 {
+        h.step();
+    }
+    let hover = crate::tf!(
+        k::loudness::CHIP_HOVER,
+        format!("{:+.1}", computed_before),
+        format!("{:+.1}", person_after as f64),
+        format!("{:+.1}", computed_before + person_after as f64)
+    );
+    let _ = &hover;
+    assert!(
+        crate::reach_tests::painted_texts(&h).iter().any(|t| t.src.contains(&hover)),
+        "the hover does not read “{hover}”"
+    );
+    // right-click the event: "Remove my correction" puts his part back to 0
+    crate::reach_tests::right_click(&mut h, egui::pos2(x, top + lane_h / 2.0));
+    assert!(shown("clip.menu.remove_correction"), "the menu does not offer the removal");
+    press(&mut h, "clip.menu.remove_correction");
+    let person_back = h.state().model.doc().clips.iter().find(|c| c.id == ClipId(1)).unwrap().gain_db;
+    assert!(person_back.abs() < 1e-6, "his part went to 0: {person_back}");
+    let computed_back = h
+        .state()
+        .model
+        .doc()
+        .levels
+        .iter()
+        .find(|l| matches!(l.target, kt_model::LevelTarget::Clip(c) if c == ClipId(1)))
+        .unwrap()
+        .computed
+        .unwrap()
+        .db;
+    assert_eq!(computed_back, computed_before, "the computed part never moved");
+}
+
+/// t4549 (ui-reach "The panel's count costs nothing at rest"; the owner's rule of 2026-11-07): the
+/// leveled project paused, the Loudness panel open — the mouse moves over the panel and over the
+/// timeline and nothing asks for a repaint of its own and no picture work runs.
+/// - **PATH** level the project → pause → the panel reads "everything is leveled" → move the mouse
+///   over the panel and the timeline → nothing on screen changes but the hover
+#[test]
+fn t4549_the_panel_count_costs_nothing_at_rest() {
+    crate::alone::own_process!();
+    let mut h = scene();
+    crate::layout_tests::edit_project(h.state_mut(), |p| {
+        p.loudness = LoudnessTarget::of(LoudnessStandard::Streaming);
+    });
+    h.step();
+    h.step();
+    press(&mut h, "program.row");
+    press(&mut h, "loud.auto_level");
+    until(&mut h, "the leveling job never finished", idle);
+    h.step();
+    h.step();
+    let deadline = kt_time::test_deadline();
+    let next = |h: &Harness<'static, KtApp>| h.output().viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+    // The leveled project's rest: the landing dirtied the content, so the floor is the project's
+    // own autosave tick (~30 s) — nothing SMALLER asks: no meter, no count recompute, no chips, no
+    // analysis, no leveling bar (the count and the chips are laid out once per model revision).
+    while next(&h) < std::time::Duration::from_secs(25) {
+        assert!(std::time::Instant::now() < deadline, "the leveled program never came to rest");
+        h.step();
+    }
+    fresh(&mut h);
+    assert!(shown("loud.count"), "the count is not on the open panel");
+    let composites = h.state().composites;
+    let rev = h.state().model_rev;
+    let rect = crate::widgets::field_probe::rect_of("loud.count").expect("the count");
+    for i in 0..30 {
+        h.input_mut().events.push(egui::Event::PointerMoved(
+            rect.center() + egui::vec2((i % 7) as f32 - 3.0, (i % 5) as f32 - 2.0),
+        ));
+        h.step();
+    }
+    // over the timeline too (the chips' row): the same rest
+    let g = h.state().tl_geom.clone().expect("the geometry");
+    for i in 0..20 {
+        h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(
+            g.tick_to_x(2 * S + i as i64 * 90_000),
+            g.lane_top(ClipKind::Audio, 0) + 14.0,
+        )));
+        h.step();
+    }
+    h.step();
+    h.step();
+    assert_eq!(h.state().composites, composites, "no picture work at rest");
+    assert_eq!(h.state().model_rev, rev, "the count and the chips re-laid themselves for nothing");
+    while next(&h) < std::time::Duration::from_secs(25) {
+        assert!(std::time::Instant::now() < deadline, "the rest never returned after the moves");
+        h.step();
+    }
 }

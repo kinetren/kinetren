@@ -343,7 +343,7 @@ fn switch_off(m: &mut TimelineModel) {
 
 /// The job on the document's canon.
 fn run_level(m: &mut TimelineModel) -> program::Leveled {
-    program::level(m.doc(), &mut |q| sources(q), &off(), &mut |_, _| {}).unwrap()
+    program::level(m.doc(), &std::collections::HashSet::new(), &mut |q| sources(q), &off(), &mut |_, _| {}).unwrap()
 }
 
 /// The job's landing, joined to the switch's step while nothing else happened since (D12,

@@ -72,12 +72,18 @@
       and track gains are the HEARD ones and `metadata["kt"]["levels"]` carries the computed part with the person's
       part beside it, a reel's own list in its envelope — v23 by content; the import takes both parts back, the model's
       gains are the person's part again. t4547, t4547b green; the WHOLE kt-otio suite green 91/91 under the lock)
-- [ ] 5.4 kt-app: the "Auto-level loudness" switch (panel top, Edit menu; on = one undo step with its job's levels) and
+- [x] 5.4 kt-app: the "Auto-level loudness" switch (panel top, Edit menu; on = one undo step with its job's levels) and
       "Level again" (panel, event and track menus; greyed with its reason while off), the panel's count, the track rows' aim and
       stage part, the program row's computed gain and trim; the level line's tick, the chip with the correction, the hover;
       "Remove my correction", "Leveled by the program"; remove the "Match loudness…" window, the track row's Match and
       "Clear match"; five catalogs; t4548, t4549, the t4508 path as rewritten; live `loudness_levels` with a screenshot per
       step
+      (applied 2026-12-25: the switch and "Level again" start the job on the analysis lane and its lists land joining the
+      switch's step (`amend_batch`); the count reads "everything is leveled" and is laid out once per revision — at rest
+      the floor is the project's own autosave tick, nothing of the leveling's asks smaller (t4549); the level line, its
+      zone and the drag stand at the heard level with the tick at the computed one, the drag edits only the person's
+      part; the chip reads the aim and the correction, the hover names both parts (rule 10). t4548, t4549, t4508 green;
+      the loudness + i18n neighborhood 28/28; live `loudness_levels` written (the run is the merge's, per the orchestrator))
 - [x] 5.4a (the owner's K5, kkt-26.12.09 line 18 "Убрать старое", index row K5) the removal half of 5.4, ahead of the
       switch: the "Match loudness…" window (events and the track header's menu), the track row's "Match…", "Clear match"
       (the panel, the event and track menus) and the panel's selection section go, with their catalog keys ×5, the

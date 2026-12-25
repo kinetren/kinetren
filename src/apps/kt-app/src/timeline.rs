@@ -370,6 +370,13 @@ pub(crate) fn next_cell(strip: crate::controls::Strip, x: f32, left: f32, right:
 
 /// The chip after the source name (USABILITY 6): what the line's height alone says badly.
 /// `None` at the default: zero is not written, as with ×N.
+/// What the door hears of a leveled event's parts, as a gain: the computed part and the person's,
+/// summed as the door sums them and held (program-loudness-levels D10).
+fn heard_of(chip: &crate::program_ui::Chip) -> f32 {
+    kt_model::add_event_gain(chip.person, chip.computed as f32)
+        .clamp(kt_model::EVENT_GAIN_FLOOR_DB, kt_model::EVENT_GAIN_TOP_DB)
+}
+
 pub(crate) fn level_chip(kind: ClipKind, gain_db: f32, opacity: f32) -> Option<String> {
     match kind {
         ClipKind::Audio if gain_db <= kt_model::EVENT_GAIN_FLOOR_DB => {
@@ -2278,6 +2285,56 @@ impl KtApp {
                 ui.close();
             }
         }
+        // THE LOUDNESS OF A TRACK (program-loudness-levels D14): the aim is his setting, and
+        // "Level again" re-levels the track's events — greyed with the reason while the switch is
+        // off, like every loudness item
+        if lk == LaneKind::Audio {
+            let doc = self.model.doc().clone();
+            let auto = doc.auto_level;
+            let entry = doc.levels.iter().find(|l| matches!(l.target, kt_model::LevelTarget::Track(t) if t == id));
+            let (aim, off) = (entry.map(|l| l.aim_lu).unwrap_or(0.0), entry.is_some_and(|l| l.off));
+            let preset = if off { 3 } else if (aim + 8.0).abs() < 1e-9 { 1 } else if (aim + 4.0).abs() < 1e-9 { 2 } else if aim.abs() < 1e-9 { 0 } else { 4 };
+            ui.label(tr(k::loudness::AIM));
+            egui::ComboBox::from_id_salt(format!("track.menu.aim.{}", id.0))
+                .selected_text(match preset {
+                    0 => tr(k::loudness::AIM_DIALOGUE).to_string(),
+                    1 => tr(k::loudness::AIM_MUSIC).to_string(),
+                    2 => tr(k::loudness::AIM_EFFECTS).to_string(),
+                    3 => tr(k::loudness::AIM_OFF).to_string(),
+                    _ => crate::tf!(k::loudness::AIM_NUMBER, format!("{aim:+.1}")),
+                })
+                .show_ui(ui, |ui| {
+                    for (i, key, want) in [
+                        (0u8, k::loudness::AIM_DIALOGUE, 0.0),
+                        (1, k::loudness::AIM_MUSIC, -8.0),
+                        (2, k::loudness::AIM_EFFECTS, -4.0),
+                        (3, k::loudness::AIM_OFF, 0.0),
+                    ] {
+                        let r = ui.selectable_label(preset == i, tr(key));
+                        if r.clicked() {
+                            self.set_track_aim(id, want, i == 3);
+                            ui.close();
+                        }
+                    }
+                });
+            let mut resp = ui.add_enabled(auto, egui::Button::new(tr(k::loudness::LEVEL_AGAIN)));
+            if !auto {
+                resp = resp.on_hover_text(tr(k::loudness::LEVEL_AGAIN_OFF));
+            }
+            crate::widgets::field_probe::note("track.menu.level_again", resp.rect);
+            if resp.clicked() {
+                let force: Vec<kt_model::ClipId> = self
+                    .model
+                    .doc()
+                    .clips
+                    .iter()
+                    .filter(|c| c.kind == ClipKind::Audio && c.lane == lane)
+                    .map(|c| c.id)
+                    .collect();
+                self.start_leveling(None, &force);
+                ui.close();
+            }
+        }
     }
 
     /// The CLIP row menu — one for the row header and for the track itself
@@ -3653,7 +3710,14 @@ impl KtApp {
                         x1,
                         top,
                         row_h: lane_h,
-                        level: clip_level(c),
+                        // the level line and its zone stand at the HEARD level of a leveled
+                        // event (program-loudness-levels D14): the door's sum, from the chips
+                        level: app
+                            .loud
+                            .chips
+                            .get(&c.id)
+                            .map(|ch| gain_to_level(heard_of(ch)))
+                            .unwrap_or_else(|| clip_level(c)),
                         hx_l: tick_to_x(fade_handle_tick(c.start.0, end, fade_l, true)),
                         hx_r: tick_to_x(fade_handle_tick(c.start.0, end, fade_r, false)),
                     },
@@ -4726,7 +4790,9 @@ impl KtApp {
                             let mut p = self.player_project();
                             if let Some(cm) = p.clips.edit_where(|c| c.id == id) {
                                 if kind == ClipKind::Audio {
-                                    cm.gain_db = level_to_gain(lv);
+                                    // the drag moves the heard level; the model keeps the person's
+                                    // part — the computed one stays (program-loudness-levels D14)
+                                    cm.gain_db = self.person_of_heard(id, level_to_gain(lv));
                                 } else {
                                     cm.opacity = lv;
                                 }
@@ -5594,6 +5660,23 @@ impl KtApp {
                         ),
                     ),
                 );
+                // the level line's TICK (program-loudness-levels D14): where the person's part is
+                // 0 — the computed level. Dragging the line edits only his part; the tick says
+                // where the program put it. Drawn from the chips laid out once per revision.
+                if c.kind == ClipKind::Audio
+                    && let Some(chip) = self.loud.chips.get(&c.id)
+                    && chip.person.abs() > 0.05
+                {
+                    let ty = level_y(gain_to_level(chip.computed as f32), top, lane_h);
+                    painter.line_segment(
+                        [egui::pos2(clip_rect.left(), ty), egui::pos2(clip_rect.left() + 12.0, ty)],
+                        egui::Stroke::new(2.0, egui::Color32::from_rgba_unmultiplied(255, 220, 120, 200)),
+                    );
+                    painter.line_segment(
+                        [egui::pos2(clip_rect.left(), ty), egui::pos2(clip_rect.left(), ty - 6.0)],
+                        egui::Stroke::new(2.0, egui::Color32::from_rgba_unmultiplied(255, 220, 120, 200)),
+                    );
+                }
             }
 
             // a synced hold (frame-hold-kinds D1) is seen where it stands: its window shaded, its edges marked, the pause
@@ -5651,10 +5734,13 @@ impl KtApp {
                 if c.reversed {
                     label.push_str(" ◀");
                 }
+                // the line stands at the HEARD level (program-loudness-levels D14): the person's
+                // part plus the computed one, as the door sums them; for a plain event the two are
+                // the same. The drag's live value is the heard one too.
                 let (gain, opacity) = (
                     match self.live_gain {
                         Some((id, g)) if id == c.id => g,
-                        _ => c.gain_db,
+                        _ => self.loud.chips.get(&c.id).map(heard_of).unwrap_or(c.gain_db),
                     },
                     match self.live_opacity {
                         Some((id, o)) if id == c.id => o,
@@ -5667,8 +5753,19 @@ impl KtApp {
                 let amber = egui::Color32::from_rgb(255, 220, 120);
                 let left = clip_rect.left().max(rect.left()) + 4.0;
                 let room = clip_rect.right().min(rect.right()) - left - 2.0;
-                // the mark chip went with the marks (program-loudness-levels 5.1); the chip of D14
-                // (the correction sign, the hover) comes with the auto-level switch's cut (5.4)
+                // the level chip of a LEVELED event (program-loudness-levels D14): the aim the
+                // program levelled it to ("≈−14"), the person's correction when not zero
+                // ("≈−14 +2"), a dot when stale; the hover names both parts and their sum. The
+                // chips are laid out once per model revision — nothing at rest.
+                let leveled = self.loud.chips.get(&c.id);
+                let aim_chip = leveled.map(|chip| {
+                    let corr = if chip.person.abs() > 0.05 {
+                        format!(" {:+.0}", chip.person)
+                    } else {
+                        String::new()
+                    };
+                    format!("{}\u{2248}{:.0}{}", if chip.stale { "\u{2022} " } else { "" }, chip.aim_lufs, corr)
+                });
                 // the speed chip (edge-rate-stretch D5) joins the level's in the same cube
                 // during a stretch the chip shows the speed the release will set (edge-rate-stretch D1)
                 let speed = match &self.drag {
@@ -5683,7 +5780,7 @@ impl KtApp {
                     _ => None,
                 }
                 .or_else(|| crate::stretch_ui::speed_chip(c));
-                let level = match (level_chip(c.kind, gain, opacity), speed) {
+                let level = match (aim_chip.or_else(|| level_chip(c.kind, gain, opacity)), speed) {
                     (Some(l), Some(s)) => Some(format!("{l} {s}")),
                     (l, s) => l.or(s),
                 };
@@ -5721,6 +5818,19 @@ impl KtApp {
                     );
                     painter.rect_filled(cube, 3.0, plate_bg);
                     painter.galley(cube.min + egui::vec2(3.0, 1.5), g, amber);
+                    // the hover names both parts and their sum (D14, rule 10): what the program
+                    // computed, what is his, what is heard
+                    if let Some(chip) = leveled {
+                        let heard = chip.computed + chip.person as f64;
+                        let resp = ui.allocate_rect(cube, egui::Sense::hover());
+                        resp.on_hover_text(crate::tf!(
+                            k::loudness::CHIP_HOVER,
+                            format!("{:+.1}", chip.computed),
+                            format!("{:+.1}", chip.person as f64),
+                            format!("{:+.1}", heard)
+                        ));
+                        crate::widgets::field_probe::note(format!("tl.level.chip.{}", c.id.0).leak(), cube);
+                    }
                 }
             }
 
@@ -7261,6 +7371,76 @@ impl KtApp {
                         }
                     });
                     ui.separator();
+                }
+                // THE LEVEL OF A LEVELED EVENT (program-loudness-levels D14): the same items the
+                // Loudness panel carries, reached where the person stands — "Level loudness" for
+                // the selection, "Remove my correction", the check item "Leveled by the program".
+                // Greyed with the reason while the switch is off: nothing grows back by itself.
+                if is_audio {
+                    let doc = self.model.doc().clone();
+                    let auto = doc.auto_level;
+                    let entry = doc.levels.iter().find(|l| matches!(l.target, kt_model::LevelTarget::Clip(c) if c == id));
+                    ui.separator();
+                    let mut resp = ui.add_enabled(auto, egui::Button::new(tr(k::loudness::LEVEL_LOUDNESS)));
+                    if !auto {
+                        resp = resp.on_hover_text(tr(k::loudness::LEVEL_AGAIN_OFF));
+                    }
+                    crate::widgets::field_probe::note("clip.menu.level_loudness", resp.rect);
+                    if resp.clicked() {
+                        let mut force: Vec<kt_model::ClipId> = self.selected.iter().copied().collect();
+                        if !force.contains(&id) {
+                            force.push(id);
+                        }
+                        self.start_leveling(None, &force);
+                        ui.close();
+                    }
+                    if let Some(chip) = self.loud.chips.get(&id) {
+                        let mut resp = ui.add_enabled(
+                            auto && chip.person.abs() > 0.05,
+                            egui::Button::new(tr(k::loudness::REMOVE_CORRECTION)),
+                        );
+                        if !auto {
+                            resp = resp.on_hover_text(tr(k::loudness::LEVEL_AGAIN_OFF));
+                        }
+                        crate::widgets::field_probe::note("clip.menu.remove_correction", resp.rect);
+                        if resp.clicked() {
+                            // his part to 0, the computed part never moves (D14): one step
+                            self.apply(Command::SetGain { id, gain_db: 0.0 });
+                            ui.close();
+                        }
+                        let mut leveled = !entry.is_some_and(|l| l.off);
+                        let mut resp = ui.add_enabled(auto, egui::widgets::Checkbox::new(&mut leveled, tr(k::loudness::LEVELED_BY)));
+                        if !auto {
+                            resp = resp.on_hover_text(tr(k::loudness::LEVEL_AGAIN_OFF));
+                        }
+                        crate::widgets::field_probe::note("clip.menu.leveled_by", resp.rect);
+                        if resp.changed() {
+                            // unchecked is "Not leveled": the computed part goes, his stays, and
+                            // the state outlives every re-analysis (D14, rule 20); checked again
+                            // leaves it missing — the count picks it up, "Level again" re-levels
+                            let (mut levels, reels) = self.doc_level_lists();
+                            match levels.iter_mut().find(|l| matches!(l.target, kt_model::LevelTarget::Clip(c) if c == id)) {
+                                Some(l) => {
+                                    l.off = !leveled;
+                                    if !leveled {
+                                        l.computed = None;
+                                    }
+                                }
+                                None => levels.push(kt_model::Level {
+                                    target: kt_model::LevelTarget::Clip(id),
+                                    off: !leveled,
+                                    aim_lu: 0.0,
+                                    computed: None,
+                                }),
+                            }
+                            self.apply(Command::SetLevels {
+                                auto_level: self.model.doc().auto_level,
+                                levels,
+                                reels,
+                            });
+                            ui.close();
+                        }
+                    }
                 }
                 // COMPOSITION PARAMETERS — the first item for an instance
                 // (R.59, stage 3): this is what the consumer reaches for the attachment

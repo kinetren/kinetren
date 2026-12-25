@@ -29,6 +29,14 @@ enum PanelAct {
     MatchProgram,
     UsePlay,
     Close,
+    /// The switch turned on (`true`) or off (D12): on is one explicit action — the switch's own
+    /// step, and the job starts on the analysis lane, its landing joining that step.
+    LevelSwitch(bool),
+    /// "Level again" (D12): the job runs, the landing is a step of its own (none when the lists
+    /// land equal). `force` — the targets a person asked for, measured whatever their state.
+    LevelAgain(std::sync::Arc<[kt_model::ClipId]>),
+    /// The aim of a track changed (D14): the choice lands as the track's level entry.
+    Aim(kt_model::TrackId, f64, bool),
 }
 
 /// A scope's reading: (scope, range, integrated, true peak).
@@ -43,9 +51,34 @@ pub struct LoudPanel {
     pub reading: Option<Reading>,
     /// The Play press seen and what was heard when it began (D4: an edit during the play changes it).
     pub play_sound: Option<(u64, u64)>,
-    // The match marks and their stale signs went with the marks themselves (program-loudness-levels
-    // 5.1); the chip of D14 reads the computed layer and comes with the auto-level switch's cut
-    // (5.4), laid out once per model revision as these were.
+    /// The leveling job (program-loudness-levels D12): started by the switch or by "Level again",
+    /// run on the analysis lane; its result arrives here and lands joining the switch's step.
+    pub leveling: Option<LevelingJob>,
+    /// The panel's count and the revision it was laid out at (D12): no measuring runs, the check is
+    /// each event's own fingerprint — laid out once per model revision, nothing at rest.
+    pub count: Option<(u64, u64)>,
+    /// The leveled events' chips (D14), laid out once per model revision: the aim, the computed part,
+    /// the person's correction, and whether the sound or the aim moved since.
+    pub chips: std::collections::HashMap<kt_model::ClipId, Chip>,
+    pub chips_rev: Option<u64>,
+}
+
+/// The leveling job in flight: the result comes through the sink, the landing joins the switch's
+/// undo step while the revision is still the switch's (`amend_batch`), otherwise lands as a step of
+/// its own.
+pub struct LevelingJob {
+    sink: std::sync::Arc<std::sync::Mutex<Option<Result<kt_engine::program::Leveled, String>>>>,
+    pub join_rev: Option<u64>,
+}
+
+/// A leveled event's chip (D14): what the program aimed at, what it computed, what the person
+/// corrected, and whether the sound or the aim moved since the level was laid.
+#[derive(Clone, Copy)]
+pub struct Chip {
+    pub aim_lufs: f64,
+    pub computed: f64,
+    pub person: f32,
+    pub stale: bool,
 }
 
 /// m:ss of a frame position.
@@ -109,6 +142,11 @@ impl KtApp {
     /// The row under the meters: the stage's gain, its light, a mark when it was measured on another
     /// sound. The document's: inside a composition there is none.
     pub(crate) fn draw_program_row(&mut self, ui: &mut egui::Ui) {
+        // the leveling job's landing is polled here: the meters row is drawn every frame, and the
+        // levels must land even when the Loudness panel is closed (D12). The chips are laid out
+        // here too, once per revision — the timeline reads them.
+        self.poll_leveling();
+        self.refresh_chips();
         if self.model.editing().is_some() {
             return;
         }
@@ -229,6 +267,47 @@ impl KtApp {
         .probe("program.win")
         .show(ctx, |ui| {
             crate::widgets::window_body(ui, |ui| {
+                // 0. the switch and "Level again" with the count (D12): what the program levels and
+                // what waits, at the top of the panel
+                let auto = self.model.doc().auto_level;
+                let mut auto_on = auto;
+                let r = ui.checkbox(&mut auto_on, tr(k::loudness::AUTO_LEVEL));
+                crate::widgets::field_probe::note("loud.auto_level", r.rect);
+                if r.changed() {
+                    act = PanelAct::LevelSwitch(auto_on);
+                }
+                ui.horizontal(|ui| {
+                    let count = match self.loud.count {
+                        Some((n, rev)) if rev == self.model_rev => n,
+                        _ => {
+                            let n = kt_engine::program::level_todo(self.model.doc());
+                            self.loud.count = Some((n, self.model_rev));
+                            n
+                        }
+                    };
+                    let r = if count == 0 {
+                        ui.weak(tr(k::loudness::COUNT_DONE))
+                    } else {
+                        ui.colored_label(AMBER, crate::tf!(k::loudness::COUNT_SOME, count))
+                    };
+                    crate::widgets::field_probe::note("loud.count", r.rect);
+                    let mut resp = ui.add_enabled(auto, egui::Button::new(tr(k::loudness::LEVEL_AGAIN)));
+                    if !auto {
+                        resp = resp.on_hover_text(tr(k::loudness::LEVEL_AGAIN_OFF));
+                        crate::widgets::field_probe::note("loud.level_again.off", resp.rect);
+                    }
+                    crate::widgets::field_probe::note("loud.level_again", resp.rect);
+                    if resp.clicked() {
+                        act = PanelAct::LevelAgain(std::sync::Arc::from([]));
+                    }
+                });
+                if self.loud.leveling.is_some() {
+                    // the job's progress beside the switch that started it (D12): the same bar the
+                    // analysis window shows, in the place where the person acted
+                    let r = crate::app::analysis_bar(ui, self.analysis.progress(), held);
+                    crate::widgets::field_probe::note("loud.leveling.bar", r.rect);
+                }
+                ui.separator();
                 // 1. the live meter of the program output (D1)
                 ui.label(egui::RichText::new(tr(k::loudness::LIVE)).strong());
                 let db = |v: Option<f64>| v.map(|v| format!("{v:.1}")).unwrap_or_else(|| "—".into());
@@ -314,6 +393,15 @@ impl KtApp {
                         };
                         edit = crate::widgets::plain_row(ui, &row, &mut g.trim_db).changed();
                     });
+                    if g.measured.is_some() {
+                        // the two parts of the stage's gain: what the program computed, what is his (D14)
+                        let r = ui.label(crate::tf!(
+                            k::loudness::COMPUTED_YOURS,
+                            format!("{:+.1}", g.measured.as_ref().map(|m| m.gain_db).unwrap_or(0.0)),
+                            format!("{:+.1}", g.trim_db)
+                        ));
+                        crate::widgets::field_probe::note("program.computed", r.rect);
+                    }
                     if let Some(m) = &g.measured {
                         ui.label(crate::tf!(
                             k::loudness::MEASURED,
@@ -363,14 +451,73 @@ impl KtApp {
                     }
                 }
                 ui.separator();
-                // 5. the tracks: their gain and their mark (K5: no Match here, the "Auto-level loudness" switch replaces it)
+                // 5. the tracks: the aim, the stage's computed part, the fader as his (D14)
                 ui.label(egui::RichText::new(tr(k::loudness::TRACKS)).strong());
-                for (_, name, gain) in tracks.iter() {
+                for (tid, name, gain) in tracks.iter() {
+                    let entry = self.model.doc().levels.iter().find(|l| matches!(l.target, kt_model::LevelTarget::Track(t) if t == *tid));
+                    let (aim, off) = (
+                        entry.map(|l| l.aim_lu).unwrap_or(0.0),
+                        entry.is_some_and(|l| l.off),
+                    );
+                    let stale = entry
+                        .and_then(|l| l.computed.as_ref())
+                        .is_some_and(|cp| cp.sound != kt_engine::program::track_sound(self.model.doc(), *tid));
                     ui.horizontal(|ui| {
                         ui.label(crate::widgets::elided_name(ui, name, ui.visuals().text_color(), false));
-                        ui.weak(format!("{gain:+.1} dB"));
-                        // the mark chip went with the marks (5.1); the aim and the stage's part come
-                        // with the auto-level switch (5.4, D14)
+                        // the stage's computed part when there is one; amber with a dot when stale (D14)
+                        if let Some(cp) = entry.and_then(|l| l.computed.as_ref()).filter(|_| !off) {
+                            let text = format!("{}{}", if stale { "\u{2022} " } else { "" }, crate::tf!(k::loudness::STAGE_PART, format!("{:+.1}", cp.db)));
+                            let r = ui.colored_label(if stale { AMBER } else { ui.visuals().text_color() }, text);
+                            crate::widgets::field_probe::note(format!("loud.track.{}.stage", tid.0).leak(), r.rect);
+                        }
+                        // the fader is his, as the panel says (D14)
+                        ui.weak(format!("{} {gain:+.1} dB", tr(k::loudness::YOURS)));
+                    });
+                    // the aim: Dialogue, Music, Effects, a number, or Off (D11) — his setting, not a correction
+                    ui.horizontal(|ui| {
+                        ui.label(tr(k::loudness::AIM));
+                        let preset = if off { 3 } else if (aim + 8.0).abs() < 1e-9 { 1 } else if (aim + 4.0).abs() < 1e-9 { 2 } else if aim.abs() < 1e-9 { 0 } else { 4 };
+                        let alt_salt = format!("loud.aim.{}", tid.0);
+                        let combo = egui::ComboBox::from_id_salt(if tid.0 == 1 { "loud.aim.combo" } else { alt_salt.as_str() })
+                            .selected_text(match preset {
+                                0 => tr(k::loudness::AIM_DIALOGUE).to_string(),
+                                1 => tr(k::loudness::AIM_MUSIC).to_string(),
+                                2 => tr(k::loudness::AIM_EFFECTS).to_string(),
+                                3 => tr(k::loudness::AIM_OFF).to_string(),
+                                _ => crate::tf!(k::loudness::AIM_NUMBER, format!("{aim:+.1}")),
+                            })
+                            .show_ui(ui, |ui| {
+                                for (i, key, want) in [
+                                    (0u8, k::loudness::AIM_DIALOGUE, 0.0),
+                                    (1, k::loudness::AIM_MUSIC, -8.0),
+                                    (2, k::loudness::AIM_EFFECTS, -4.0),
+                                    (3, k::loudness::AIM_OFF, 0.0),
+                                ] {
+                                    let r = ui.selectable_label(preset == i, tr(key));
+                                    // the first track's aim items are probed for the tests (t4508's path)
+                                    if tid.0 == 1 {
+                                        let probe = match i {
+                                            1 => Some("loud.aim.music"),
+                                            0 => Some("loud.aim.dialogue"),
+                                            2 => Some("loud.aim.effects"),
+                                            3 => Some("loud.aim.off"),
+                                            _ => None,
+                                        };
+                                        if let Some(pr) = probe {
+                                            crate::widgets::field_probe::note(pr, r.rect);
+                                        }
+                                    }
+                                    if r.clicked() {
+                                        act = PanelAct::Aim(*tid, want, i == 3);
+                                    }
+                                }
+                            });
+                        let r = ui.label(if off {
+                            tr(k::loudness::AIM_OFF).to_string()
+                        } else {
+                            crate::tf!(k::loudness::AIM_NUMBER, format!("aim {aim:+.1}"))
+                        });
+                        crate::widgets::field_probe::note(format!("loud.track.{}.aim", tid.0).leak(), r.rect);
                     });
                 }
                 ui.label(egui::RichText::new(tr(k::loudness::PROGRAM_NOTE)).weak().small());
@@ -395,9 +542,167 @@ impl KtApp {
             PanelAct::MatchProgram => self.match_program(),
             PanelAct::UsePlay => self.use_play(),
             PanelAct::Close => self.program_win = false,
+            PanelAct::LevelSwitch(on) => self.switch_auto_level(on),
+            PanelAct::LevelAgain(force) => self.start_leveling(None, &force),
+            PanelAct::Aim(id, aim, off) => self.set_track_aim(id, aim, off),
         }
         if win.closed() {
             self.program_win = false;
+        }
+    }
+
+    /// The document's lists as they stand: the switch's own step keeps what is there (D12).
+    pub(crate) fn doc_level_lists(&self) -> (Vec<kt_model::Level>, Vec<(kt_model::MediaId, Vec<kt_model::Level>)>) {
+        let doc = self.model.doc();
+        (
+            doc.levels.clone(),
+            doc.sequences.iter().map(|s| (s.id, s.levels.clone())).collect(),
+        )
+    }
+
+    /// The switch "Auto-level loudness" (D12): on is one explicit action — the switch's own step
+    /// keeps the lists, and the job starts on the analysis lane; its landing joins that step while
+    /// the revision is still the switch's. Off: the computed parts stop being heard and stay stored.
+    pub(crate) fn switch_auto_level(&mut self, on: bool) {
+        let (levels, reels) = self.doc_level_lists();
+        self.apply(Command::SetLevels { auto_level: on, levels, reels });
+        if on {
+            self.start_leveling(Some(self.model_rev), &[]);
+        }
+    }
+
+    /// The aim of a track (D14): his setting, not a correction — one step with the lists as they stand.
+    pub(crate) fn set_track_aim(&mut self, id: kt_model::TrackId, aim: f64, off: bool) {
+        let (mut levels, reels) = self.doc_level_lists();
+        match levels.iter_mut().find(|l| matches!(l.target, kt_model::LevelTarget::Track(t) if t == id)) {
+            Some(l) => {
+                l.aim_lu = aim;
+                l.off = off;
+            }
+            None => levels.push(kt_model::Level {
+                target: kt_model::LevelTarget::Track(id),
+                off,
+                aim_lu: aim,
+                computed: None,
+            }),
+        }
+        self.apply(Command::SetLevels { auto_level: self.model.doc().auto_level, levels, reels });
+    }
+
+    /// The leveling job (D12): the whole document is measured on the analysis lane — the play's
+    /// pressure and a render hold it, a play that keeps up does not (D5) — and the lists land when
+    /// it answers. `force` names the targets a person asked for: they are measured whatever their
+    /// state. The result arrives through the sink and is landed by the meters row's poll.
+    pub(crate) fn start_leveling(&mut self, join_rev: Option<u64>, force: &[kt_model::ClipId]) {
+        if self.loud.leveling.is_some() {
+            return; // one at a time: the panel's own gate
+        }
+        let p = self.model.doc_arc();
+        let base = self.project_path.as_ref().and_then(|b| b.parent().map(|x| x.to_path_buf()));
+        let force: std::collections::HashSet<kt_model::ClipId> = force.iter().copied().collect();
+        let sink: std::sync::Arc<std::sync::Mutex<Option<Result<kt_engine::program::Leveled, String>>>> = std::sync::Arc::default();
+        let sink2 = sink.clone();
+        self.analysis.request_with(AnalysisKind::Reading, self.model_rev, true, move |ctl, send| {
+            let mut missing = Vec::new();
+            let mut open = |q: &Project| {
+                let (s, m) = open_heard(q, base.as_deref());
+                missing = m;
+                s
+            };
+            let cancel = ctl.cancel_flag().clone();
+            let r = kt_engine::program::level(&p, &force, &mut open, &cancel, &mut |done, all| {
+                let _ = ctl.should_stop();
+                send.send(done as f32 / all.max(1) as f32);
+            });
+            if ctl.should_stop() {
+                return Err("cancelled".into());
+            }
+            if !missing.is_empty() {
+                return Err(missing.join(", "));
+            }
+            *sink2.lock().unwrap() = Some(r.map_err(|e| e.to_string()));
+            // the machinery's own carrier: a project-scope reading lands nothing (the panel's
+            // reading shows only for a scope other than the project)
+            Ok(AnalysisOut::Reading { scope: 0, range: (kt_time::Tick::ZERO, kt_time::Tick::ZERO), lufs: None, dbtp: 0.0 })
+        });
+        self.loud.leveling = Some(LevelingJob { sink, join_rev });
+    }
+
+    /// The leveling job's landing (D12): the lists and the stage in one batch — joined to the
+    /// switch's step while the revision is still the switch's (`amend_batch`), otherwise a step of
+    /// its own; an equal batch lands nothing. Polled from the meters row, which is drawn every frame.
+    pub(crate) fn poll_leveling(&mut self) {
+        let Some(job) = &self.loud.leveling else { return };
+        let done = job.sink.lock().unwrap().take();
+        let join_rev = job.join_rev;
+        if job.sink.lock().unwrap().is_none() && done.is_none() {
+            return;
+        }
+        self.loud.leveling = None;
+        match done {
+            None => {}
+            Some(Ok(leveled)) => {
+                let mut cmds = vec![Command::SetLevels {
+                    auto_level: true,
+                    levels: leveled.levels,
+                    reels: leveled.reels,
+                }];
+                if let Some(st) = leveled.program {
+                    cmds.push(Command::SetProgram { stage: Some(st) });
+                }
+                match join_rev {
+                    Some(rev) => {
+                        let _ = self.model.amend_batch(cmds, rev);
+                    }
+                    None => {
+                        let _ = self.model.apply_batch(cmds);
+                    }
+                }
+                self.model_rev = self.model.revision();
+            }
+            Some(Err(e)) => {
+                if e != "cancelled" {
+                    self.warn(crate::tf!(k::msg::ANALYSIS_FAILED, e));
+                }
+            }
+        }
+    }
+
+    /// The person's part of a dragged heard gain on a leveled event (D14): the drag moves the
+    /// HEARD level, the computed part stays, his part takes the difference within its range.
+    pub(crate) fn person_of_heard(&self, id: kt_model::ClipId, heard: f32) -> f32 {
+        match self.loud.chips.get(&id) {
+            Some(chip) => {
+                (heard - chip.computed as f32)
+                    .clamp(kt_model::EVENT_GAIN_FLOOR_DB, crate::timeline::RAIL_DB_SPAN / 2.0)
+            }
+            None => heard,
+        }
+    }
+
+    /// The leveled events' chips (D14), laid out once per model revision: no fingerprint per frame.
+    pub(crate) fn refresh_chips(&mut self) {
+        if self.loud.chips_rev == Some(self.model_rev) {
+            return;
+        }
+        self.loud.chips_rev = Some(self.model_rev);
+        self.loud.chips.clear();
+        let p = self.model.project();
+        if !p.auto_level {
+            return; // nothing computed is heard: no chips (D12)
+        }
+        for c in p.clips.iter().filter(|c| c.kind == kt_model::ClipKind::Audio) {
+            let Some(l) = p.levels.iter().find(|l| matches!(l.target, kt_model::LevelTarget::Clip(id) if id == c.id)) else {
+                continue;
+            };
+            let Some(cp) = l.computed.as_ref().filter(|_| !l.off) else { continue };
+            let aim = p.loudness.target_lufs
+                + p.track_at(kt_model::LaneKind::Audio, c.lane)
+                    .and_then(|t| p.levels.iter().find(|x| matches!(x.target, kt_model::LevelTarget::Track(tid) if tid == t.id)))
+                    .map(|x| x.aim_lu)
+                    .unwrap_or(0.0);
+            let stale = cp.sound != kt_engine::program::clip_sound(p, c.id) || cp.aim_lufs != aim;
+            self.loud.chips.insert(c.id, Chip { aim_lufs: cp.aim_lufs, computed: cp.db, person: c.gain_db, stale });
         }
     }
 
@@ -554,7 +859,12 @@ impl KtApp {
 
     pub(crate) fn on_reading(&mut self, scope: u8, range: (kt_time::Tick, kt_time::Tick), lufs: Option<f64>, dbtp: f64) {
         self.loud.reading = Some((scope, range, lufs, dbtp));
-        self.note(crate::tf!(k::loudness::READING, lufs.map(|l| format!("{l:.1}")).unwrap_or_else(|| "—".into()), format!("{dbtp:.1}")));
+        // a reading that measured nothing says nothing on the status line: the panel's reading is
+        // the display, and a silent scope's "—" is not news (the leveling job's carrier reads a
+        // project-scope nothing on purpose, 5.4's poll)
+        if lufs.is_some() {
+            self.note(crate::tf!(k::loudness::READING, format!("{:.1}", lufs.unwrap()), format!("{dbtp:.1}")));
+        }
     }
 
 }
