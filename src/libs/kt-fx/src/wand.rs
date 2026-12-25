@@ -253,14 +253,17 @@ fn components(reg: &[bool], aw: usize, ah: usize, value: bool) -> Vec<(Vec<usize
 /// The contours of a wand on a picture, with the follow's per-seed fact (wand-rework D1): a seed named not found in
 /// `found` gives NO region at this frame — the mask absent, never a region of the colour now under the held point.
 /// A seed not named in the table reads at the frame as today (a seed at its key, follow off, a track's seed).
-// W1 red-first: the gate lands with the cure; until then the table is taken no notice of, so t4850's gated reads
-// still flood and the test is red by the run.
-pub fn contours_with(pic: &WandPicture, shape: &MaskShape, _found: &[(u32, bool)]) -> Contours {
-    contours(pic, shape)
+pub fn contours_with(pic: &WandPicture, shape: &MaskShape, found: &[(u32, bool)]) -> Contours {
+    let blocked = |s: &Seed| found.iter().any(|(id, f)| *id == s.id && !f);
+    contours_body(pic, shape, &blocked)
 }
 
 /// The contours of a wand on a picture (the shape evaluated at the frame); empty for any other shape or no region.
 pub fn contours(pic: &WandPicture, shape: &MaskShape) -> Contours {
+    contours_body(pic, shape, &|_| false)
+}
+
+fn contours_body(pic: &WandPicture, shape: &MaskShape, blocked: &impl Fn(&Seed) -> bool) -> Contours {
     let MaskShape::Wand { seeds, tol, range, space, fill } = shape else { return Vec::new() };
     if pic.w == 0 || pic.h == 0 || (pic.rgba.rgba().len() as u64) < pic.w as u64 * pic.h as u64 * 4 {
         return Vec::new();
@@ -268,8 +271,8 @@ pub fn contours(pic: &WandPicture, shape: &MaskShape) -> Contours {
     let r = reduce(pic);
     let (aw, ah) = (r.aw, r.ah);
     let cs: Vec<[i32; 3]> = r.px.iter().map(|p| comps(*p, *space)).collect();
-    let adds: Vec<(&Seed, [i32; 3])> = seeds.iter().filter(|s| !s.sub).map(|s| (s, seed_colour(&r, s, *space))).collect();
-    let subs: Vec<(&Seed, [i32; 3])> = seeds.iter().filter(|s| s.sub).map(|s| (s, seed_colour(&r, s, *space))).collect();
+    let adds: Vec<(&Seed, [i32; 3])> = seeds.iter().filter(|s| !s.sub && !blocked(s)).map(|s| (s, seed_colour(&r, s, *space))).collect();
+    let subs: Vec<(&Seed, [i32; 3])> = seeds.iter().filter(|s| s.sub && !blocked(s)).map(|s| (s, seed_colour(&r, s, *space))).collect();
     let mut reg = vec![false; aw * ah];
     for (s, c) in &adds {
         for (v, a) in reg.iter_mut().zip(region_of(&r, &cs, *c, at(&r, s.x, s.y), *tol, *range)) {
@@ -503,6 +506,34 @@ pub fn contours_cached(pic: &WandPicture, shape: &MaskShape) -> Arc<Contours> {
     }
     COMPUTED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let c = Arc::new(contours(pic, shape));
+    if let Ok(mut memo) = MEMO.lock() {
+        memo.put(key, c.clone());
+    }
+    shown(shape, &c);
+    c
+}
+
+/// `contours_with` through the memo: the seeds named not found are part of the key (their absence changes the
+/// region), packed as their ids. When no seed is blocked the contours are `contours`'s own, and the entry is
+/// shared with `contours_cached` — a following seed on a good frame costs the same memo slot it cost before.
+pub fn contours_found_cached(pic: &WandPicture, shape: &MaskShape, found: &[(u32, bool)]) -> Arc<Contours> {
+    let blocked: Vec<u32> = found.iter().filter(|(_, f)| !*f).map(|(id, _)| *id).collect();
+    if blocked.is_empty() {
+        return contours_cached(pic, shape);
+    }
+    let sk = shape_key(shape);
+    let mix = blocked.iter().fold(0u64, |a, id| (a << 3) ^ (*id as u64).wrapping_mul(0x9E37_79B1));
+    let key = format!("{:016x}|{}x{}|{sk}|b{mix:x}", pic.id, pic.w, pic.h);
+    let hit = MEMO.lock().ok().and_then(|mut m| m.get(&key));
+    if let Some(c) = hit {
+        shown(shape, &c);
+        return c;
+    }
+    if pic.rgba.rgba().is_empty() {
+        return Arc::new(Vec::new());
+    }
+    COMPUTED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let c = Arc::new(contours_with(pic, shape, &blocked.iter().map(|id| (*id, false)).collect::<Vec<_>>()));
     if let Ok(mut memo) = MEMO.lock() {
         memo.put(key, c.clone());
     }

@@ -116,9 +116,13 @@ D1.4's hold-to-the-end was this change's own choice, not the owner's; occlusions
 wrong. After a loss, the step keeps looking:
 
 - Each frame after a loss, the step runs as usual — the search box grown by the last velocity around the HELD
-  point, ZNCC coarse to fine, then the colour spiral (D1's step). No wider hunt: a similar object elsewhere in
-  the frame is never jumped to; a re-entry far from the loss stays the person's key (the documented flow, and
-  4.4's line says it).
+  point, ZNCC coarse to fine, then the colour spiral (D1's step). **As built (W1):** the search's lead is the
+  last velocity CARRIED OVER THE WHOLE LOSS (`lost_for`), not one step of it — an object that kept its pace
+  behind an occluder is met where it should have come out (t4851's disc, six frames behind a column, came back
+  within the ten-frame budget only under the accumulated lead; the probe commits nothing, so the held samples
+  stand at the last good position whatever the search counts). No wider hunt: a similar object elsewhere in
+  the frame is never jumped to; a re-entry the prediction cannot reach stays the person's key (the documented
+  flow, and 4.4's line says it).
 - **Two frames running** above the step's own bars (confidence ≥ the lost bar AND a within-`tol` pixel) re-arms
   the follow: the seed rides on from there. One frame of a passing similar colour does not yank it.
 - The samples between the loss and the re-find stay lost (`found == false`); the span is not re-laid (the pass

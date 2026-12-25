@@ -165,7 +165,7 @@ fn t4851_an_occlusion_ends_the_follow_looks_again() {
     // the disc moves right 4 px a frame; the column [200, 284] hides it wholly while its centre runs 230..=254 —
     // six frames (232, 236, 240, 244, 248, 252; the disc is 60 px wide)
     let centre = |f: usize| (100.0 + 4.0 * f as f64, 180.0);
-    let hidden = |f: usize| { let (x, _) = centre(f); x >= 230.0 && x <= 254.0 };
+    let hidden = |f: usize| { let (x, _) = centre(f); (230.0..=254.0).contains(&x) };
     let frames: Vec<WandPicture> = (0..60)
         .map(|f| {
             let (cx, cy) = centre(f);
@@ -192,7 +192,7 @@ fn t4851_an_occlusion_ends_the_follow_looks_again() {
         assert!((got - want).abs() <= 1.5, "frame 59: the region's {what} is at {got:.2}, the disc's at {want:.2}");
     }
     // the re-find took the disc no later than ten frames past the column's end (two to re-arm, the rest search)
-    assert!(end + 1 <= hidden_at[5] + 10, "the re-find came at frame {}, the column ends at {}", end + 1, hidden_at[5]);
+    assert!(end < hidden_at[5] + 10, "the re-find came at frame {}, the column ends at {}", end + 1, hidden_at[5]);
 }
 
 /// Test t4850 (wand-rework D1): a lost seed's region is honestly absent — a seed whose sample says the step found no

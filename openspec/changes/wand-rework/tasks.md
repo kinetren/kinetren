@@ -9,17 +9,30 @@
 
 ## 1. The result (W1) — «работает отвратительно»
 
-- [ ] 1.1 kt-fx: the sample's `found` fact (a step that snapped to a within-tolerance pixel; true at a key's own
+- [x] 1.1 kt-fx: the sample's `found` fact (a step that snapped to a within-tolerance pixel; true at a key's own
   frame; false on a carried or lost position), `FOLLOW_REV` 3; the region gated by it in `contours` — a seed whose
   frame says not-found gives no region at that frame, the others stand, an all-empty add set is an empty mask; a
   seed at its key, follow off, a track's seed: the read at the frame, unchanged; t4850
   (`src/libs/kt-fx/tests/wand_follow.rs`, the disc off the picture: the mask empty from frame 41, the static wand
   unchanged), t4852's engine half (`src/libs/kt-engine/tests/wand_follow.rs`: the frame at the key complete with
   no store ask — the plan answers it from the key; frame 31 waits)
-- [ ] 1.2 kt-fx: the re-find — after a loss the step keeps looking within its own search box; two frames running
+  **As built (W1, 2026-12-25, this branch):** the `found` byte in `kt_fx::wand_follow::Sample` (`Follow::step_on`
+  sets it by the snap; `first()` is found), the disk entry 26 bytes (`FORMAT` 2, `FOLLOW_REV` 3 — every stored
+  path lays again), the gate `kt_fx::wand::contours_with` + the memo `contours_found_cached` (the blocked ids are
+  the key's suffix; the all-found case shares `contours_cached`'s entry and `shown`), the door `MaskOp::
+  wand_found` (`WandFound`/`WandFoundOwned`) set by `follow_seeds` at the `seed_at` answer and read by
+  `polylines` through `rasterize_with`/`rasterize_cached_with` (the found bits in the coverage memo's key); the
+  moment's key hashes the table with the op's Debug. t4850 green. t4852 is NOT of W1 (the engine half is task
+  1.1's text but W1's scope named t4850–t4851 alone; it stays open).
+- [x] 1.2 kt-fx: the re-find — after a loss the step keeps looking within its own search box; two frames running
   above the step's bars re-arm the follow; the samples between stay `found == false`; the lay reads the span once;
   t4851 (`src/libs/kt-fx/tests/wand_follow.rs`, the disc behind a column: five lost frames, then on the disc to
   the span's end, one lay)
+  **As built (W1):** `Follow::step` probes on a clone and commits at `REFIND_AFTER` (2); the probe's search lead
+  is the last velocity carried over the whole loss (`lost_for`, design D2's as-built note); the samples of the
+  hold stay at the last good position; `step_on` clears `lost` on a snap (a following step). t4851 green: five
+  lost frames, found again within the ten-frame budget, on the disc at the last frame. The unit level only — the
+  pass's one-lay count is t4853's engine stage.
 - [ ] 1.3 kt-engine: no look inside an open mask gesture (a build published while the gesture token is open starts
   no look; the gesture's end wakes the pass once); the exact key laid at the end; t4853
   (`src/libs/kt-engine/tests/wand_follow.rs`: a tolerance drag of ten values reads nothing between the first and
