@@ -97,15 +97,15 @@
   the new labels — the subsets rebuilt, byte-identical (t100 green); the distinguishability (t171 green);
   the gesture rows added to `docs/guide/shortcuts.md` (the guide is THE key reference)
 - [x] A.12 the live scenario `src/scripts/live/color_curves.py` RUN through `scripts/live-check.sh`
-  on the real display (Xvfb, XTest): ten of the eleven expectations green — from the picker, the
-  square, the neutral byte-exact, the Red drag and its reset, the pick that changes no byte, the
-  grab by the first press, ArrowUp's one code; the LAST step (typing "255" into the Y field, the
-  commit by Enter) does not land under the loaded Xvfb — the edit field opens, the digits land,
-  two Enters ineffective (found-defects 1473; screenshots kept) — the step needs a quiet-machine
-  walk; the harness's swallowed keys are row 1472. The scenario's coordinate space fixed along the
-  way: the dump's rects are window-local (wpt), the curve's y is bottom-up (the screen fraction is
-  1−y); the PATH's "drag the diagonal up" reads as click-then-drag (D5's letter: a press-drag from
-  empty space adds nothing)
+  on the real display (Xvfb, XTest) — GREEN, all expectations: from the picker, the square, the
+  neutral byte-exact, the Red drag and its reset, the pick that changes no byte, the grab by the
+  first press, the X field's aim, ArrowUp's one code, the typed "255" in the Y field applied
+  (the tones rose (50, 5, 3) → (255, 28, 16)). Found and fixed on the way (found-defects 1473):
+  the X/Y header fields updated a local `pts` and never called `set_curve` — the typed code was
+  lost; the model door landed. The scenario's coordinate space fixed along the way: the dump's
+  rects are window-local (wpt), the curve's y is bottom-up (the screen fraction is 1−y), the
+  pick's colour is read before the eyedropper is armed; the PATH's "drag the diagonal up" reads
+  as click-then-drag (D5's letter). The harness's swallowed keys remain row 1472
 - [x] A.13 the UI checklist walked on the running window (the live steps' screenshots 01–10 +
   the harness runs): rule 1/33 — the 9 px grab and the tabs' layer-aware click (the row's
   suppressed hover is the rule 33 class, found-defects 1472); rule 9/10 — the colour of the line is

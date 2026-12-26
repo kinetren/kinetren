@@ -232,8 +232,12 @@ pub fn draw(
                 ui.label(tr(k::fx::CURVE_Y));
             });
             if changed {
+                // THE MODEL DOOR: without this write the typed code updated only the local
+                // points and was lost on the frame's end (row 1473's root cause) — the field's
+                // changed() flag alone does not write the slot's storage
                 pts = normalize(&pts);
                 sel.point = Some(pi.min(pts.len().saturating_sub(1)));
+                p.set_curve(&name, &pts);
                 ch.base = true;
             }
         }

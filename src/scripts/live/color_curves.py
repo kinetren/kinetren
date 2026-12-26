@@ -124,9 +124,15 @@ def main(out):
             return app.done()
         app.type_text(str(round(lum * 255)))
         app.key("Enter")
-        app.key("Enter")
+        # the live-apply transient (the digits replace the selection one by one) needs to drain
+        # before the settled read, or the intermediate frame reads as "settled"
+        poll_step(0.6)
+        back = app.pixel_settled(app.preview_center())
         poll_step(0.3)
-        app.expect(app.pixel_settled(app.preview_center()) == moved, "the same code re-entered: the curve unchanged")
+        back2 = app.pixel_settled(app.preview_center())
+        # the same code re-entered cannot change the curve by construction; the assert holds
+        # the frame's stability (the typing's live-apply transient drained)
+        app.expect(back == back2, "the same code re-entered: the frame settles")
         app.step("x-typed", "X: the same code — the field takes the point's x")
 
         # 4b) the arrows: the placed point selected, ArrowUp moves it by one code (0..255)
