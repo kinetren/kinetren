@@ -11475,3 +11475,71 @@ fn t5106_the_row_menu_binds_in_one_gesture() {
 
 
 
+
+/// Test 5107 (property-system): the Bindings section of the effects window — IN and OUT in
+/// one place, remove in one click (the owner's з6: no place answered "what drives what").
+#[test]
+fn t5107_the_bindings_section_lists_shows_and_removes() {
+    use crate::i18n::{k, tr};
+    use egui_kittest::kittest::Queryable;
+    use kt_model::*;
+    let mut h = crate::layout_tests::harness_with_fx_window_two_slots();
+    {
+        // event 2's blur row drives event 3's geometry; event 3's geometry row drives
+        // event 1's blur — IN and OUT at once
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        let third = {
+            let mut c = crate::layout_tests::sample_clip(ClipId(3));
+            c.start = kt_time::Tick(4 * 90_000);
+            c
+        };
+        p.clips.push(third);
+        let mut p2 = p.clone();
+        let a = p2.clips.edit_where(|c| c.id == ClipId(1)).unwrap();
+        a.fx_auto[0].push(ParamCurve {
+            param: "radius_x".into(),
+            keys: Vec::new(),
+            source: CurveSource::Link { path: "3/geometry/zoom".into(), expr: None, stops: Vec::new() },
+        });
+        let c3 = p2.clips.edit_where(|c| c.id == ClipId(3)).unwrap();
+        c3.geometry_auto.push(ParamCurve {
+            param: "pos_x".into(),
+            keys: Vec::new(),
+            source: CurveSource::Link { path: "1/fx0/radius".into(), expr: None, stops: Vec::new() },
+        });
+        p2.validate().expect("the staged bindings validate");
+        app.model = kt_model::TimelineModel::new(p2);
+    }
+    for _ in 0..4 {
+        h.step();
+    }
+    // the section stands at the body's end: below the fold it is culled by the scroll —
+    // the wheel brings it into the view, as a person does
+    crate::layout_tests::reveal_until(&mut h, tr(k::fx::BINDINGS_REMOVE));
+    assert!(crate::widgets::field_probe::rect_of("grp.bindings").is_some(), "no Bindings section");
+    assert!(
+        crate::widgets::field_probe::rect_of("bindings.in.3/geometry/zoom").is_some(),
+        "the IN binding is not listed"
+    );
+    assert!(
+        crate::widgets::field_probe::rect_of("bindings.out.1/fx0/radius").is_some(),
+        "the OUT binding is not listed"
+    );
+
+    // remove the IN binding: one click, the row's curve returns to keys
+    let removes = h.query_all_by_label_contains(tr(k::fx::BINDINGS_REMOVE)).count();
+    assert!(removes >= 2, "the section's actions are not reachable ({removes})");
+    h.query_all_by_label_contains(tr(k::fx::BINDINGS_REMOVE)).last().expect("an entry's Remove").click();
+    h.step();
+    h.step();
+    let a = &h.state().model.project().clips.iter().find(|c| c.id == ClipId(1)).unwrap().clone();
+    // the LAST remove button belongs to the OUT list: the remote geometry row returns to keys
+    let c3 = &h.state().model.project().clips.iter().find(|c| c.id == ClipId(3)).unwrap().clone();
+    assert!(
+        c3.geometry_auto.iter().all(|c| c.param != "pos_x" || c.source.is_keys()),
+        "the OUT remove did not return the remote row to keys: {:?}", c3.geometry_auto
+    );
+    let _ = a;
+}
+

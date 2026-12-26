@@ -2724,3 +2724,52 @@ fn t5002_a_loss_at_rest_reaches_the_player_without_a_click() {
         other => panic!("the backend should be poisoned: {other:?}"),
     }
 }
+
+/// Test t5110 (property-system): a project with bindings costs nothing at rest — the row
+/// marks, the Bindings section and the door's menus ask no frame of their own (the
+/// enumeration is built on press only).
+#[test]
+fn t5110_bindings_cost_nothing_at_rest() {
+    crate::alone::own_process!();
+    let mut h = rest_harness();
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        // the driven and the driver: the rest harness's project is empty
+        if p.clips.iter().all(|c| c.id != kt_model::ClipId(1)) {
+            let mut a0 = crate::layout_tests::sample_clip(kt_model::ClipId(1));
+            a0.fx = vec![kt_model::FxInstance::blur(8)];
+            a0.fx_bypass = vec![false];
+            a0.fx_auto = vec![Vec::new()];
+            p.clips.push(a0);
+        }
+        // the driver: a second event, as the two-slots fixture would have it
+        if p.clips.iter().all(|c| c.id != kt_model::ClipId(2)) {
+            let mut b = crate::layout_tests::sample_clip(kt_model::ClipId(2));
+            b.start = kt_time::Tick(2 * 90_000);
+            b.lane = 1;
+            p.clips.push(b);
+        }
+        let a = p.clips.edit_where(|c| c.id == kt_model::ClipId(1)).unwrap();
+        a.fx_auto[0].push(kt_model::ParamCurve {
+            param: "radius_x".into(),
+            keys: Vec::new(),
+            source: kt_model::CurveSource::Link { path: "2/fx0/radius".into(), expr: None, stops: Vec::new() },
+        });
+        app.model = kt_model::TimelineModel::new(p);
+    }
+    // the effects window stands open: the marks and the section are on the screen. The
+    // picker's misclick guard (800 ms, R.54) asks its one frame after the opening — the
+    // wait is the guard's own, the rest that follows is the assertion's subject
+    h.state_mut().open_fx_editor(kt_model::ClipId(1));
+    for _ in 0..4 {
+        h.step();
+    }
+    std::thread::sleep(crate::fx_thumbs::DECODE_GUARD + Duration::from_millis(200));
+    for _ in 0..8 {
+        h.step();
+    }
+    h.step();
+    let d = next_repaint(&h);
+    assert!(d > Duration::from_secs(3600), "a project with bindings asks for a frame at rest in {d:?}");
+}

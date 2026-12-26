@@ -451,6 +451,8 @@ impl KtApp {
             wand: Some(self.player.wand_follow().paths.clone()),
         };
         let mut pv = crate::fx_thumbs::PickerCtx::for_scene(&self.fx_thumbs, scene, decode_ok);
+        // the Bindings section's removals, applied after the body (property-system)
+        let mut binding_ops: Vec<BindOp> = Vec::new();
         // There is one scroll — of the BODY (`window_body`): the outer `vscroll` of the window
         // would scroll the action buttons too, and “Done” went past the bottom
         // edge (R.67, found by the live scenario `curves`). The window height
@@ -1386,6 +1388,8 @@ impl KtApp {
                         });
                     }
                 }
+                // what drives this event and what it drives: one place, one click each
+                bindings_section(ui, &pub_doc, ed.clip, &mut binding_ops, ed);
                 });
                 crate::widgets::window_actions(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -1404,6 +1408,9 @@ impl KtApp {
                 });
                 });
             });
+        // the section's removals: one command per click, one undo step (the window's
+        // shell is drawn; the thumbnail context no longer holds the fields' borrow)
+        apply_binding_ops(self, binding_ops);
         if shown.closed() {
             open = false;
         }
@@ -2699,4 +2706,221 @@ fn viewer_of(c: &kt_model::ClipEvent, i: usize, lead: Option<usize>) -> crate::n
     let keep = slot.map(|t| kt_model::fx_graph::ancestors(&c.fx_in, t)).unwrap_or_default();
     let views = crate::node_editor::ViewMode::of(c.kind, slot.filter(|_| lead != Some(i)).and_then(|t| c.fx.get(t)));
     crate::node_editor::Viewer { clip: c.id, keep, lead_on: lead.is_none_or(|lp| i >= lp), name, view: Default::default(), views }
+}
+
+// ---- the Bindings section (property-system, t5107) --------------------------------
+
+/// One row of the Bindings section: the driven row and its driver in words.
+struct BindRow {
+    /// The driver's address text (`self/...`, `12/...`).
+    addr: String,
+    /// The driven row's caption ("Blur 2: radius").
+    words: String,
+    /// Where the curve lives.
+    owner: kt_model::ParamOwner,
+    param: String,
+}
+
+/// What to unlink when the section's remove is pressed; applied by the window after the
+/// body (the same deferred path as the other ops).
+enum BindOp {
+    Fx { id: kt_model::ClipId, slot: usize, param: String },
+    Geometry { id: kt_model::ClipId, param: String },
+    Mask { id: kt_model::ClipId, slot: Option<usize>, mask: u32, param: String },
+}
+
+/// The event's bindings read from the DOCUMENT (built when the section stands open, never
+/// per frame at rest): IN — this event's rows a source drives; OUT — this event's rows
+/// that drive rows of other events. The generator's rows keep their own door on the head
+/// (the section lists the chain, the Geometry node and the masks).
+fn bindings_of(doc: &kt_model::Project, me: kt_model::ClipId) -> (Vec<BindRow>, Vec<(kt_model::ClipId, BindRow)>) {
+    let mut ins = Vec::new();
+    let mut outs = Vec::new();
+    let Some(c) = doc.clips.iter().find(|c| c.id == me) else { return (ins, outs) };
+    // a link's address names its DRIVER: a curve of mine with a link is IN wherever the
+    // driver stands (self or another event); OUT is the other side — another event's curve
+    // whose address names ME
+    let mut mine = |owner: &kt_model::ParamOwner, curves: &[kt_model::ParamCurve], name: &str, ins: &mut Vec<BindRow>| {
+        for cur in curves {
+            let Some(text) = cur.source.link_path() else { continue };
+            let Some(path) = kt_model::LinkPath::parse(text) else { continue };
+            ins.push(BindRow {
+                addr: path.to_text(),
+                words: name.to_string(),
+                owner: owner.clone(),
+                param: cur.param.clone(),
+            });
+        }
+    };
+    for (slot, f) in c.fx.iter().enumerate() {
+        let mut name = crate::fx_editor::fx_display_name(f).to_string();
+        if c.fx.iter().filter(|x| x.tag() == f.tag()).count() > 1 {
+            let n = c.fx.iter().take(slot + 1).filter(|x| x.tag() == f.tag()).count();
+            name = format!("{name} {n}");
+        }
+        if let Some(v) = c.fx_auto.get(slot) {
+            mine(&kt_model::ParamOwner::FxSlot { slot }, v, &name, &mut ins);
+        }
+    }
+    if c.kind == kt_model::ClipKind::Video {
+        mine(&kt_model::ParamOwner::Geometry, &c.geometry_auto, &tr(k::fx::LEAD_GEOMETRY), &mut ins);
+    }
+    for (slot, m) in c.masks.iter() {
+        let owner = kt_model::ParamOwner::Mask { slot, mask: m.id };
+        mine(&owner, &m.auto, &m.name, &mut ins);
+    }
+    for other in &doc.clips {
+        if other.id == me {
+            continue;
+        }
+        let mut theirs = |owner: &kt_model::ParamOwner, curves: &[kt_model::ParamCurve], name: &str| {
+            for cur in curves {
+                let Some(text) = cur.source.link_path() else { continue };
+                let Some(path) = kt_model::LinkPath::parse(text) else { continue };
+                if path.clip == Some(me) {
+                    outs.push((
+                        other.id,
+                        BindRow { addr: path.to_text(), words: name.to_string(), owner: owner.clone(), param: cur.param.clone() },
+                    ));
+                }
+            }
+        };
+        for (slot, f) in other.fx.iter().enumerate() {
+            let mut name = crate::fx_editor::fx_display_name(f).to_string();
+            if other.fx.iter().filter(|x| x.tag() == f.tag()).count() > 1 {
+                let n = other.fx.iter().take(slot + 1).filter(|x| x.tag() == f.tag()).count();
+                name = format!("{name} {n}");
+            }
+            if let Some(v) = other.fx_auto.get(slot) {
+                theirs(&kt_model::ParamOwner::FxSlot { slot }, v, &name);
+            }
+        }
+        if other.kind == kt_model::ClipKind::Video {
+            theirs(&kt_model::ParamOwner::Geometry, &other.geometry_auto, &tr(k::fx::LEAD_GEOMETRY));
+        }
+    }
+    (ins, outs)
+}
+
+/// The Bindings section of the effects window (the owner's з6: no place answered "what
+/// drives what"): two lists with show and remove, one click each; no new window (rule 22).
+fn bindings_section(
+    ui: &mut egui::Ui,
+    doc: &kt_model::Project,
+    me: kt_model::ClipId,
+    ops: &mut Vec<BindOp>,
+    ed: &mut FxEditor,
+) {
+    let (ins, outs) = bindings_of(doc, me);
+    if ins.is_empty() && outs.is_empty() {
+        // the SAME open state as the non-empty branch: the header remembers its first
+        // frame's fold, and a closed first frame would keep the entries hidden for ever
+        let r = egui::CollapsingHeader::new(tr(k::fx::BINDINGS)).id_salt(("bindings", me.0)).default_open(true).show(ui, |ui| {
+            ui.label(egui::RichText::new(tr(k::fx::BINDINGS_NONE)).weak());
+        });
+        crate::widgets::field_probe::note("grp.bindings", r.header_response.rect);
+        return;
+    }
+    let r = egui::CollapsingHeader::new(tr(k::fx::BINDINGS)).id_salt(("bindings", me.0)).default_open(true).show(ui, |ui| {
+        if !ins.is_empty() {
+            ui.label(egui::RichText::new(tr(k::fx::DRIVE_THIS)).strong());
+            for b in &ins {
+                ui.horizontal(|ui| {
+                    let r = ui.label(egui::RichText::new(format!("{} <- {}", b.words, b.addr)));
+                    crate::widgets::field_probe::note(&format!("bindings.in.{}", b.addr), r.rect);
+                    if ui.small_button(tr(k::fx::BINDINGS_SHOW)).clicked() {
+                        // open the row's own block: the slot (or the head, or the lead) is selected,
+                        // the curve becomes active in its view
+                        match &b.owner {
+                            kt_model::ParamOwner::FxSlot { slot } => {
+                                ed.selected.insert(me, crate::widgets::ChainSel::Fx(*slot));
+                                if let Some(v) = ed.auto_views.get_mut(&(me, *slot)) {
+                                    v.active = 0;
+                                }
+                            }
+                            kt_model::ParamOwner::Generator => {
+                                ed.selected.insert(me, crate::widgets::ChainSel::Head);
+                            }
+                            kt_model::ParamOwner::Geometry => {
+                                ed.selected.insert(me, crate::widgets::ChainSel::Lead);
+                            }
+                            _ => {}
+                        }
+                    }
+                    if ui.small_button(tr(k::fx::BINDINGS_REMOVE)).clicked() {
+                        match &b.owner {
+                            kt_model::ParamOwner::FxSlot { slot } => ops.push(BindOp::Fx { id: me, slot: *slot, param: b.param.clone() }),
+                            kt_model::ParamOwner::Geometry => ops.push(BindOp::Geometry { id: me, param: b.param.clone() }),
+                            kt_model::ParamOwner::Mask { slot, mask } => ops.push(BindOp::Mask { id: me, slot: *slot, mask: *mask, param: b.param.clone() }),
+                            _ => {}
+                        }
+                    }
+                });
+            }
+        }
+        if !outs.is_empty() {
+            ui.label(egui::RichText::new(tr(k::fx::DRIVE_OTHERS)).strong());
+            for (to, b) in &outs {
+                ui.horizontal(|ui| {
+                    let r = ui.label(egui::RichText::new(format!("#{}: {} <- {}", to.0, b.words, b.addr)));
+                    crate::widgets::field_probe::note(&format!("bindings.out.{}", b.addr), r.rect);
+                    if ui.small_button(tr(k::fx::BINDINGS_REMOVE)).clicked() {
+                        match &b.owner {
+                            kt_model::ParamOwner::FxSlot { slot } => ops.push(BindOp::Fx { id: *to, slot: *slot, param: b.param.clone() }),
+                            kt_model::ParamOwner::Geometry => ops.push(BindOp::Geometry { id: *to, param: b.param.clone() }),
+                            kt_model::ParamOwner::Mask { slot, mask } => ops.push(BindOp::Mask { id: *to, slot: *slot, mask: *mask, param: b.param.clone() }),
+                            _ => {}
+                        }
+                    }
+                });
+            }
+        }
+    });
+    crate::widgets::field_probe::note("grp.bindings", r.header_response.rect);
+}
+
+/// The section's removals, applied by the window after the body: one command per click,
+/// one undo step.
+fn apply_binding_ops(app: &mut KtApp, ops: Vec<BindOp>) {
+    for op in ops {
+        let cmd = match op {
+            BindOp::Fx { id, slot, param } => {
+                let mut p = app.model.project().clone();
+                let Some(c) = p.clips.edit_where(|c| c.id == id) else { continue };
+                let Some(v) = c.fx_auto.get_mut(slot) else { continue };
+                for cur in v.iter_mut() {
+                    if cur.param == param && !cur.source.is_keys() {
+                        cur.source = kt_model::CurveSource::Keys;
+                    }
+                }
+                Command::SetFxAuto { id, auto: c.fx_auto.clone() }
+            }
+            BindOp::Geometry { id, param } => {
+                let mut p = app.model.project().clone();
+                let Some(c) = p.clips.edit_where(|c| c.id == id) else { continue };
+                for cur in c.geometry_auto.iter_mut() {
+                    if cur.param == param && !cur.source.is_keys() {
+                        cur.source = kt_model::CurveSource::Keys;
+                    }
+                }
+                Command::SetGeometry { id, geometry: c.geometry, pos: c.geometry_pos, auto: c.geometry_auto.clone() }
+            }
+            BindOp::Mask { id, slot, mask, param } => {
+                let mut p = app.model.project().clone();
+                let Some(c) = p.clips.edit_where(|c| c.id == id) else { continue };
+                for m in c.masks.list_mut(slot).iter_mut() {
+                    if m.id == mask {
+                        for cur in m.auto.iter_mut() {
+                            if cur.param == param && !cur.source.is_keys() {
+                                cur.source = kt_model::CurveSource::Keys;
+                            }
+                        }
+                    }
+                }
+                c.masks.canonicalize();
+                Command::SetMasks { id, masks: c.masks.clone() }
+            }
+        };
+        app.apply(cmd);
+    }
 }
