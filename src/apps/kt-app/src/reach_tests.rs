@@ -8529,7 +8529,7 @@ fn t1627_frame_hold_keeps_the_length_and_goes_on_from_the_frame() {
         p.clips.push(event(2, 2, 10, ClipKind::Audio, Some(GroupId(7))));
         p.clips.push(event(3, 12, 3, ClipKind::Video, None));
         p.validate().unwrap();
-        app.model = TimelineModel::new(p);
+        app.model = kt_model::TimelineModel::new(p);
         app.ticks_per_px = 900.0;
         app.view_start = 0.0;
         app.player.seek(Tick(6 * SEC));
@@ -8663,7 +8663,7 @@ fn t4425_the_hold_is_a_key_at_the_playhead_and_holds_a_composition() {
             (None, Tick(SEC), Tick(8 * SEC), Tick(0), 1);
         p.clips = vec![inst, other].into();
         p.validate().unwrap();
-        app.model = TimelineModel::new(p);
+        app.model = kt_model::TimelineModel::new(p);
         app.ticks_per_px = 900.0;
         app.view_start = 0.0;
         app.player.seek(Tick(5 * SEC));
@@ -9817,7 +9817,7 @@ fn t3901_a_tool_window_stands_outside_and_comes_back() {
     c.fx_bypass = vec![false];
     p.clips.push(c);
     p.validate().unwrap();
-    app.model = TimelineModel::new(p);
+    app.model = kt_model::TimelineModel::new(p);
     app.open_fx_editor(ClipId(1));
     h.step();
     h.step();
@@ -9925,7 +9925,7 @@ fn t3901b_a_detached_window_ends_no_gesture_of_the_main_window() {
     c.fx_bypass = vec![false];
     p.clips.push(c);
     p.validate().unwrap();
-    app.model = TimelineModel::new(p);
+    app.model = kt_model::TimelineModel::new(p);
     app.open_fx_editor(ClipId(1));
     let tid = app.model.project().track_at(LaneKind::Video, 0).unwrap().id;
     app.open_track_window(tid);
@@ -9985,7 +9985,7 @@ fn t3901c_detached_windows_keep_their_own_places_and_reset() {
     }
     p.ensure_tracks(LaneKind::Video, 2);
     p.validate().unwrap();
-    app.model = TimelineModel::new(p);
+    app.model = kt_model::TimelineModel::new(p);
     app.open_fx_editor(ClipId(1));
     app.open_fx_editor(ClipId(2));
     crate::window_shell::set_placement(&h.ctx, "fx", |p| {
@@ -10187,7 +10187,7 @@ fn t3757_findings_belong_to_the_render_and_can_be_ignored_and_cleared() {
         }
         p.region = Region::normalized(kt_time::Tick(0), kt_time::Tick(3 * 90_000));
         p.validate().unwrap();
-        app.model = TimelineModel::new(p);
+        app.model = kt_model::TimelineModel::new(p);
     }
     crate::layout_tests::render_settings_scene(&mut h);
     h.step();
@@ -10273,7 +10273,7 @@ fn t3758_esc_undoes_the_newest_state_first() {
         c.fx_bypass = vec![false];
         p.clips.push(c);
         p.validate().unwrap();
-        app.model = TimelineModel::new(p);
+        app.model = kt_model::TimelineModel::new(p);
         h.step();
         h
     };
@@ -10336,7 +10336,7 @@ fn t3901d_each_window_is_out_or_in_by_itself() {
     }
     p.ensure_tracks(LaneKind::Video, 2);
     p.validate().unwrap();
-    app.model = TimelineModel::new(p);
+    app.model = kt_model::TimelineModel::new(p);
     app.open_fx_editor(ClipId(1));
     app.open_fx_editor(ClipId(2));
     h.step();
@@ -10612,7 +10612,7 @@ fn t4538c_an_analysis_reaches_checkpoints_between_its_chunks() {
         (c.link_group, c.start, c.duration) = (None, kt_time::Tick(0), kt_time::Tick(20 * 90_000));
         p.clips.push(c);
         p.validate().unwrap();
-        app.model = TimelineModel::new(p);
+        app.model = kt_model::TimelineModel::new(p);
         app.push_project_to_player();
     }
     h.step();
@@ -10837,7 +10837,7 @@ fn t4613_a_hints_text_is_made_on_the_frame_that_shows_it() {
         c.link_group = None;
         p.clips.push(c);
         p.validate().unwrap();
-        app.model = TimelineModel::new(p);
+        app.model = kt_model::TimelineModel::new(p);
         app.open_fx_editor(ClipId(1));
     }
     for _ in 0..3 {
@@ -10906,7 +10906,7 @@ fn t5100_a_popup_hint_reaches_the_status_line() {
         c.link_group = None;
         p.clips.push(c);
         p.validate().unwrap();
-        app.model = TimelineModel::new(p);
+        app.model = kt_model::TimelineModel::new(p);
     }
     h.step();
     h.step();
@@ -11067,7 +11067,7 @@ fn t5102_a_preset_name_in_its_three_forms_and_the_morphers_source_are_read() {
         c.link_group = None;
         p.clips.push(c);
         p.validate().unwrap();
-        app.model = TimelineModel::new(p);
+        app.model = kt_model::TimelineModel::new(p);
     }
     h.step();
     h.step();
@@ -11138,7 +11138,7 @@ fn t5102_a_preset_name_in_its_three_forms_and_the_morphers_source_are_read() {
         c.link_group = None;
         p.clips.push(c);
         p.validate().unwrap();
-        app.model = TimelineModel::new(p);
+        app.model = kt_model::TimelineModel::new(p);
     }
     h.step();
     h.step();
@@ -11193,7 +11193,7 @@ fn t5102_a_preset_name_in_its_three_forms_and_the_morphers_source_are_read() {
             enabled: true,
         });
         p.validate().unwrap();
-        app.model = TimelineModel::new(p);
+        app.model = kt_model::TimelineModel::new(p);
         app.open_morph_editor(MorphId(1));
     }
     h.step();
@@ -11437,5 +11437,282 @@ fn t4922_point_gestures_are_one_module() {
         defs,
         vec!["apps/kt-app/src/point_gestures.rs".to_string()],
         "GRAB_PX is defined exactly once: {defs:?}"
+    );
+}
+
+/// The row's door: the small LINK button beside the value, clicked at its probe rect; the
+/// menu that opens is probed the same way (egui popups carry no accessibility labels).
+pub(crate) fn open_row_menu(h: &mut egui_kittest::Harness<'static, crate::app::KtApp>, param: &str) {
+    // the harness quirk: the click right after a popup of this button has closed is
+    // swallowed by egui (the id's memory holds it) — a person clicks a second time and
+    // the door opens; the probes are cleared, a previous open would answer stale
+    let b = crate::widgets::field_probe::rect_of(&format!("row.drive_by.{param}"))
+        .unwrap_or_else(|| panic!("the {param} row has no binding door"));
+    let at = b.center();
+    crate::widgets::field_probe::clear_seen();
+    click_at(h, at);
+    let open = crate::widgets::field_probe::rect_of("row.curve").is_some()
+        || crate::widgets::field_probe::rect_of("row.unlink").is_some();
+    if !open {
+        crate::widgets::field_probe::clear_seen();
+        click_at(h, at);
+    }
+    h.step();
+    h.step();
+}
+
+/// Test 5106 (property-system): the binding door ON THE ROW — a plain numeric row gains
+/// the curve with its link in ONE gesture (one undo step), the mark names the driver at
+/// the row, "Unlink" from the row returns the keys. The block's door (t788) needed a curve
+/// created first; the owner's з6: «мы вроде пытались уже но результатов я особо не вижу».
+#[test]
+fn t5106_the_row_menu_binds_in_one_gesture() {
+    let mut h = crate::layout_tests::harness_with_fx_window_two_slots();
+    h.step();
+    // slot 1's radius gets a UNIQUE value: the freshly bound row's field must show the
+    // RESOLVED 37 at once (C33) — the raw curve has no keys, a zero lies about the state
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.clips[0].fx[1] = kt_model::FxInstance::blur(37);
+        app.model = kt_model::TimelineModel::new(p);
+    }
+    h.step();
+    let none_before = h.state().model.project().clips[0].fx_auto[0].len();
+    // the door on the RADIUS_Y row (the picker's own first on-screen door), the leader slot
+    // 1's RADIUS — the unique 37 above
+    let param = "row.drive_by.radius_y";
+    let probe = "auto.link.self/fx1/radius";
+
+    // --- the GESTURE: the LINK button beside the value; the picker names the row AND its
+    // place — the second Blur of the chain is “Blur 2”. The row had no curve: the same
+    // gesture creates the curve with its link.
+    open_row_menu(&mut h, "radius_y");
+    let src = crate::widgets::field_probe::rect_of(probe)
+        .expect("the picker does not offer the neighbour's row");
+    click_at(&mut h, src.center());
+    h.step();
+    h.step();
+    let c = &h.state().model.project().clips[0].fx_auto[0];
+    assert_eq!(c.len(), none_before + 1, "the curve with its link was not created");
+    assert!(
+        matches!(&c.last().unwrap().source, kt_model::CurveSource::Link { path, .. } if path == "self/fx1/radius"),
+        "the link did not land on the row's curve: {:?}", c.last().unwrap().source
+    );
+    // the field shows the RESOLVED value at once (C33): the leader is slot 1's radius, the
+    // unique 37 — read INSIDE the driven row's field rect, so the strip's own 37 cannot
+    // answer for it
+    let field = crate::widgets::field_probe::rect_of(param).expect("no probe of the driven field");
+    let inside: Vec<String> = painted_texts(&h)
+        .into_iter()
+        .filter(|t| t.rect.intersects(field))
+        .map(|t| t.src)
+        .collect();
+    assert!(
+        inside.iter().any(|t| t.contains("37")),
+        "the freshly bound field does not show the resolved value inside its rect: {inside:?}"
+    );
+    let depth = h.state().model.undo_depth();
+    h.state_mut().undo();
+    let c = &h.state().model.project().clips[0].fx_auto[0];
+    assert_eq!(c.len(), none_before, "one undo did not remove the curve with its link");
+    assert!(h.state().model.undo_depth() < depth, "undo depth did not move");
+
+    // --- the MARK: a driven row names its driver at itself (the binding staged as the
+    // gesture above leaves it, one popup interaction per staged state)
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.clips[0].fx_auto[0].push(kt_model::ParamCurve {
+            param: "radius_y".into(),
+            keys: Vec::new(),
+            source: kt_model::CurveSource::Link { path: "self/fx1/radius_y".into(), expr: None, stops: Vec::new() },
+        });
+        app.model = kt_model::TimelineModel::new(p);
+    }
+    h.step();
+    h.step();
+    let texts: Vec<String> = painted_texts(&h).into_iter().map(|t| t.src).collect();
+    assert!(
+        texts.iter().any(|t| t.contains("<- ")),
+        "no row names its driver at itself: {texts:?}"
+    );
+
+    // --- "Unlink" from the row: the door's own item (the block keeps an Unlink of its own
+    // at another place); the row's field shows the driven value while it stands
+    open_row_menu(&mut h, "radius_y");
+    let unlink = crate::widgets::field_probe::rect_of("row.unlink")
+        .expect("the driven row's door has no Unlink");
+    click_at(&mut h, unlink.center());
+    h.step();
+    h.step();
+    let c = &h.state().model.project().clips[0].fx_auto[0];
+    assert!(c.last().map(|c| c.source.is_keys()).unwrap_or(false), "Unlink from the row did not return the keys");
+
+}
+
+
+
+
+/// Test 5107 (property-system): the Bindings section of the effects window — IN and OUT in
+/// one place, "show" opens the row's carrier in the block, remove in one click, and an
+/// event without bindings shows the section OPEN with one line (the owner's з6: no place
+/// answered "what drives what"). The section shows at the harness's own window size (the
+/// t4606 cure): no wheel is needed to reach it, as a person does not need one.
+#[test]
+fn t5107_the_bindings_section_lists_shows_and_removes() {
+    use crate::i18n::{k, tr};
+    use kt_model::*;
+    let mut h = crate::layout_tests::harness_with_fx_window_two_slots();
+    {
+        // event 2's blur row drives event 3's geometry; event 3's geometry row drives
+        // event 1's blur — IN and OUT at once
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        let third = {
+            let mut c = crate::layout_tests::sample_clip(ClipId(3));
+            c.start = kt_time::Tick(4 * 90_000);
+            c
+        };
+        p.clips.push(third);
+        let mut p2 = p.clone();
+        let a = p2.clips.edit_where(|c| c.id == ClipId(1)).unwrap();
+        a.fx_auto[0].push(ParamCurve {
+            param: "radius_x".into(),
+            keys: Vec::new(),
+            source: CurveSource::Link { path: "3/geometry/zoom".into(), expr: None, stops: Vec::new() },
+        });
+        let c3 = p2.clips.edit_where(|c| c.id == ClipId(3)).unwrap();
+        c3.geometry_auto.push(ParamCurve {
+            param: "pos_x".into(),
+            keys: Vec::new(),
+            source: CurveSource::Link { path: "1/fx0/radius".into(), expr: None, stops: Vec::new() },
+        });
+        p2.validate().expect("the staged bindings validate");
+        app.model = kt_model::TimelineModel::new(p2);
+    }
+    for _ in 0..4 {
+        h.step();
+    }
+    // the section stands with the anchor's own form, after its masks (the t4606 cure):
+    // listed, and VISIBLE in the window's body — the person does not wheel for it
+    assert!(crate::widgets::field_probe::rect_of("grp.bindings").is_some(), "no Bindings section");
+    let fx_body = |h: &egui_kittest::Harness<'_, crate::app::KtApp>, clip: ClipId| {
+        crate::widgets::fill_probe::get(
+            &h.ctx,
+            egui::LayerId::new(egui::Order::Middle, egui::Id::new(("fx", clip))),
+        )
+        .expect("no body probe of the fx window")
+    };
+    let body1 = fx_body(&h, ClipId(1));
+    let inside = |r: egui::Rect, b: egui::Rect| r.top() >= b.top() - 1.0 && r.bottom() <= b.bottom() + 1.0;
+    let in_rect = crate::widgets::field_probe::rect_of("bindings.in.3/geometry/zoom")
+        .expect("the IN binding is not listed");
+    assert!(inside(in_rect, body1), "the IN binding is listed outside the body: {in_rect:?}");
+    let out_rect = crate::widgets::field_probe::rect_of("bindings.out.1/fx0/radius")
+        .expect("the OUT binding is not listed");
+    assert!(inside(out_rect, body1), "the OUT binding is listed outside the body: {out_rect:?}");
+
+    // --- "Show" on the IN line: the row's carrier is selected and its curve opens in
+    // the block (the delta named this consequence; it was asserted by no test). The
+    // block switches to slot 0's curves: its driven curve's caption joins the painted
+    // texts ("radius_x <- 3/geometry/zoom" — the toolbar paints the address, the
+    // section's row paints the carrier's words, so the count tells the two apart)
+    h.state_mut().fx_editors[0].selected.insert(ClipId(1), crate::widgets::ChainSel::Fx(1));
+    h.step();
+    h.step();
+    let addr = "3/geometry/zoom";
+    let with_addr = |h: &egui_kittest::Harness<'_, crate::app::KtApp>| {
+        crate::reach_tests::painted_texts(h).into_iter().filter(|t| t.src.contains(addr)).count()
+    };
+    assert_eq!(with_addr(&h), 1, "slot 1's block already names the driven curve's address");
+    // the section's buttons count by their own per-address probes ("bindings.show.<addr>",
+    // "bindings.remove.<addr>"): the lessons panel's own "Show" stands inside the window's
+    // rect here and a label query cannot tell the two apart — the probes are the section's
+    let probe_count = |prefix: &str| {
+        crate::widgets::field_probe::seen().into_iter().filter(|(n, _)| n.starts_with(prefix)).count()
+    };
+    let shows = probe_count("bindings.show.");
+    assert_eq!(shows, 1, "the chain's IN entry carries one Show ({shows})");
+    crate::reach_tests::click_at(&mut h, crate::widgets::field_probe::rect_of("bindings.show.3/geometry/zoom").expect("the Show button").center());
+    h.step();
+    h.step();
+    assert_eq!(
+        h.state().fx_editors[0].selected.get(&ClipId(1)),
+        Some(&crate::widgets::ChainSel::Fx(0)),
+        "Show did not select the row's carrier: {:?}",
+        h.state().fx_editors[0].selected.get(&ClipId(1))
+    );
+    assert!(with_addr(&h) >= 2, "Show did not open the carrier's curve in the block");
+
+    // --- the masks' IN entries carry remove WITHOUT show (the delta; the re-review's
+    // must-fix): a picture mask's row driven by the event's own slot — listed, and no
+    // Show button on its row (a button that does nothing is a lie about the state)
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        let a = p.clips.edit_where(|c| c.id == ClipId(1)).unwrap();
+        let mut m = kt_model::Mask::new(1, "probe", kt_model::MaskShape::Rect { cx: 0.5, cy: 0.5, w: 0.5, h: 0.5, rot: 0.0, round: 0.0 });
+        m.auto.push(ParamCurve {
+            param: "feather".into(),
+            keys: Vec::new(),
+            source: CurveSource::Link { path: "self/fx1/radius_y".into(), expr: None, stops: Vec::new() },
+        });
+        a.masks.picture.push(m);
+        p.validate().expect("the staged mask binding validates");
+        app.model = kt_model::TimelineModel::new(p);
+    }
+    h.step();
+    h.step();
+    let mask_rect = crate::widgets::field_probe::rect_of("bindings.in.self/fx1/radius_y")
+        .expect("the mask's IN binding is not listed");
+    assert!(inside(mask_rect, body1), "the mask's IN binding is listed outside the body: {mask_rect:?}");
+    let shows = probe_count("bindings.show.");
+    assert_eq!(shows, 1, "the masks' IN entry must have remove without show: {shows} Show buttons");
+    let removes = probe_count("bindings.remove.");
+    assert!(removes >= 3, "the mask's entry lost its remove ({removes})");
+
+    // remove the OUT binding: one click, the remote row's curve returns to keys
+    // (the LAST remove button belongs to the OUT list: the IN rows draw first)
+    crate::reach_tests::click_at(&mut h, crate::widgets::field_probe::rect_of("bindings.remove.1/fx0/radius").expect("the OUT entry's Remove").center());
+    h.step();
+    h.step();
+    let a = &h.state().model.project().clips.iter().find(|c| c.id == ClipId(1)).unwrap().clone();
+    // the LAST remove button belongs to the OUT list: the remote geometry row returns to keys
+    let c3 = &h.state().model.project().clips.iter().find(|c| c.id == ClipId(3)).unwrap().clone();
+    assert!(
+        c3.geometry_auto.iter().all(|c| c.param != "pos_x" || c.source.is_keys()),
+        "the OUT remove did not return the remote row to keys: {:?}", c3.geometry_auto
+    );
+    let _ = a;
+
+    // --- the empty state (k::fx::bindings_none): an event with no bindings shows the
+    // section OPEN with its one line — the header's first frame keeps the fold in egui,
+    // so both branches open; the line is painted INSIDE the body, where a person reads it.
+    // A fresh event: clip 2 is a member of clip 1's window (the link partners share one),
+    // and its own window would not open
+    h.state_mut().fx_editors[0].open = false;
+    h.step();
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.clips.push(crate::layout_tests::sample_clip(ClipId(4)));
+        app.model = kt_model::TimelineModel::new(p);
+    }
+    h.step();
+    h.state_mut().open_fx_editor(ClipId(4));
+    for _ in 0..3 {
+        h.step();
+    }
+    assert!(crate::widgets::field_probe::rect_of("grp.bindings").is_some(), "no Bindings section on an event without bindings");
+    let body2 = fx_body(&h, ClipId(4));
+    let none_line = painted_texts(&h)
+        .into_iter()
+        .find(|t| t.src == tr(k::fx::BINDINGS_NONE))
+        .expect("the no-bindings line is not painted");
+    assert!(
+        inside(none_line.rect, body2),
+        "the no-bindings line stands outside the window's body: {:?} against {body2:?}",
+        none_line.rect
     );
 }

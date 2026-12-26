@@ -60,6 +60,11 @@ pub struct FxEditor {
     /// The state of the automation widget for each (chain, slot):
     /// the view, the selected key, the uncommitted time input.
     pub auto_views: std::collections::HashMap<(ClipId, usize), crate::automation::AutoView>,
+    /// The Bindings section's lists, cached while the section stands open (t1914,
+    /// ui-frame-cost): the key is the model's (instance, revision) — rebuilt when the
+    /// model edits or is replaced wholesale, never per frame at rest, and never built
+    /// at all while the header stands closed.
+    pub(crate) bindings_cache: Option<((u64, u64), Vec<BindRow>, Vec<(ClipId, BindRow)>)>,
     /// The same for the curves of the GENERATOR: the head has no slot index of its own.
     pub gen_views: std::collections::HashMap<ClipId, crate::automation::AutoView>,
     /// Cache of title warnings per frame (item 413).
@@ -214,6 +219,7 @@ impl KtApp {
             gesture: self.gesture_counter,
             selected,
             auto_views: std::collections::HashMap::new(),
+            bindings_cache: None,
             gen_views: std::collections::HashMap::new(),
             gen_warn: std::collections::HashMap::new(),
             preview_t: None,
@@ -452,6 +458,8 @@ impl KtApp {
             wand: Some(self.player.wand_follow().paths.clone()),
         };
         let mut pv = crate::fx_thumbs::PickerCtx::for_scene(&self.fx_thumbs, scene, decode_ok);
+        // the Bindings section's removals, applied after the body (property-system)
+        let mut binding_ops: Vec<BindOp> = Vec::new();
         // There is one scroll — of the BODY (`window_body`): the outer `vscroll` of the window
         // would scroll the action buttons too, and “Done” went past the bottom
         // edge (R.67, found by the live scenario `curves`). The window height
@@ -463,7 +471,12 @@ impl KtApp {
         )
             .detachable("fx")
             // 520 high, as before the node graph (fx-graph v1b-live, found-defects 810): 600 put the
-            // window's buttons over the timeline's first rows, and a click on a track closed it
+            // window's buttons over the timeline's first rows, and a click on a track closed it. The
+            // Bindings section shows at the stand size at this height BY ITS PLACE: with the anchor's
+            // own form, after its masks and before its curve block (the re-review's must-fix 2 — the
+            // first shape stood at the body's end, below the fold; a 560 default tried here first and
+            // was withdrawn: the pair editor's fit-to-room canvas grew over the wire-drop picker's
+            // anchor and the node editor tests' branch picker lost its cells)
             .size([580.0, 520.0], [460.0, 320.0])
             .remember("fx")
             .probe("win.fx")
@@ -965,10 +978,14 @@ impl KtApp {
                                 );
                                 let gen_link_doc = &pub_doc;
                                 let gen_me = *id;
+                                // the model's enumeration feeds the block's door and the
+                                // gen rows' door alike (property-system)
                                 let gen_links =
-                                    move || crate::automation::link_events(gen_link_doc, gen_me);
+                                    move || gen_link_doc.link_sources(None, Some(gen_me));
                                 let gctx = crate::gen_ui::GenCtx {
                                     links: Some(&gen_links),
+                                    doc: Some(&pub_doc),
+                                    me: *id,
                                     default_shape: dflt_shape,
                                     clip: &clip,
                                     pubc: Some(&gen_pubc),
@@ -1033,6 +1050,12 @@ impl KtApp {
                                 sel_slot.fx().unwrap_or(usize::MAX)
                             };
                             let view_key = if lead_sel { usize::MAX } else { sel };
+                            // the anchor's Bindings section draws ONCE: before its curve
+                            // block when the chain has one (the window's sections show at
+                            // the stand size — t4606), at the member's end when the chain
+                            // has no slot's form. The lists are cached by the model's (instance,
+                            // revision) and built only while the header stands open
+                            // (t1914, ui-frame-cost): a frame costs what is visible.
                             if let Some(f) = fx.get_mut(sel) {
                                 // parameters — by ONE code, by the model specs;
                                 // the cursor position in the domain of the
@@ -1048,9 +1071,23 @@ impl KtApp {
                                 );
                                 let view_sel =
                                     ed.auto_views.get(&(*id, view_key)).and_then(|v| v.sel);
-                                let mut bind = auto.get_mut(sel).map(|curves| {
-                                    crate::widgets::CurveBind { curves, sel: view_sel, at }
+                                // the row's binding door (property-system): the mark, the
+                                // menu, "Curve…"; the request lands on the view at the
+                                // frame's end
+                                let mut row_open: Option<usize> = None;
+                                let pd: &kt_model::Project = &pub_doc;
+                                let door = (sel_slot.fx().is_some() || lead_sel).then(|| crate::widgets::LinkDoor {
+                                    sources: Box::new(move || pd.link_sources(None, Some(*id))),
+                                    doc: pd,
+                                    me: *id,
+                                    frame_step,
+                                    open: &mut row_open,
+                                    refused: None,
                                 });
+                                let mut bind =
+                                    auto.get_mut(sel).map(|curves| {
+                                        crate::widgets::CurveBind { curves, sel: view_sel, at, link: door }
+                                    });
                                 // R.43 item 291: a key edit by NUMBER goes into
                                 // `auto`, not into `fx` — and it must be committed
                                 // by the SetFxAuto command. While there was one flag,
@@ -1193,6 +1230,14 @@ impl KtApp {
                                         to_curve: &to_mat,
                                         frame_step,
                                         links: None,
+                                        // the mask rows' bind (the curve bind AND the row's
+                                        // binding door, property-system D6) reads the document
+                                        // from here: the first shape of this section carried
+                                        // None, and the whole bind — the key at the cursor with
+                                        // it — silently vanished from these rows (t5111, the
+                                        // classic masks' typing caught it on the merged tree)
+                                        doc: Some(&pub_doc),
+                                        me: *id,
                                     };
                                     let editing = mask_editing.filter(|(o, _)| *o == owner).and_then(|(_, m)| m);
                                     let armed = mask_armed.filter(|(o, _)| *o == owner).map(|(_, t)| t);
@@ -1225,8 +1270,26 @@ impl KtApp {
                                         mask_ops.push((owner, changed.then_some(list), out));
                                     }
                                 }
+                                // what drives this event and what it drives: one place, one
+                                // click each — the anchor's own section, after its masks
+                                if *id == ed.clip {
+                                    let key = (self.model.instance(), self.model.revision());
+                                    bindings_section(ui, &pub_doc, ed.clip, &mut binding_ops, ed, key);
+                                }
+                                // a row's "Curve…" asks for its block: the request
+                                // landed on the door during the form's drawing; the bind
+                                // (and its borrows of `auto` and the request) end here
+                                let row_open_ci = bind.as_ref().and_then(|b| b.link.as_ref()).and_then(|d| *d.open);
+                                drop(bind);
                                 let mut auto_ch = false;
                                 if let Some(curves) = auto.get_mut(sel) {
+                                    if let Some(ci) = row_open_ci
+                                        && let Some(v) = ed.auto_views.get_mut(&(*id, view_key))
+                                    {
+                                        v.active = ci;
+                                        v.sel = None;
+                                        v.seg_sel.clear();
+                                    }
                                     let view = ed.auto_views.entry((*id, view_key)).or_default();
                                     // the domain of the event’s slot is the
                                     // material; the conversion accounts for REVERSE
@@ -1254,7 +1317,7 @@ impl KtApp {
                                     };
                                     let link_doc = &pub_doc;
                                     let me = *id;
-                                    let links = move || crate::automation::link_events(link_doc, me);
+                                    let links = move || link_doc.link_sources(None, Some(me));
                                     let actx = crate::automation::clip_ctx(
                                         &clip,
                                         f,
@@ -1265,6 +1328,8 @@ impl KtApp {
                                         axis_linked,
                                         dflt_shape,
                                         Some(&links),
+                                        Some(&pub_doc),
+                                        *id,
                                     );
                                     if paste_req && paste_target.is_none() && !lead_sel {
                                         paste_target = Some((*id, sel));
@@ -1311,6 +1376,11 @@ impl KtApp {
                                     axis_req = axis_req.merge(&r);
                                 }
                                 ch.auto |= auto_ch;
+                            } else if *id == ed.clip {
+                                // the anchor's chain has no slot's form (an empty chain):
+                                // its Bindings section stands at the member's end
+                                let key = (self.model.instance(), self.model.revision());
+                                bindings_section(ui, &pub_doc, ed.clip, &mut binding_ops, ed, key);
                             }
                             if lead_sel {
                                 lead_auto = auto.pop().unwrap_or_default();
@@ -1358,6 +1428,9 @@ impl KtApp {
                         });
                     }
                 }
+                // what drives this event and what it drives: one place, one click each —
+                // the section stands with the anchor's own form (inside the loop below,
+                // after its masks)
                 });
                 crate::widgets::window_actions(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -1376,6 +1449,9 @@ impl KtApp {
                 });
                 });
             });
+        // the section's removals: one command per click, one undo step (the window's
+        // shell is drawn; the thumbnail context no longer holds the fields' borrow)
+        apply_binding_ops(self, binding_ops);
         if shown.closed() {
             open = false;
         }
@@ -1829,12 +1905,9 @@ pub(crate) fn draw_auto_for(
             crate::widgets::field_probe::note("auto.add", add.response.rect);
             crate::widgets::lesson_mark::control(ui, "fx.auto_add", &add.response);
         }
-        // the choice of the active curve, the key buttons and the CURVE BLOCK (the form of all segments,
-        // formula, link, delete) — IN THE WIDGET ITSELF
-        // (R.67): all carriers of curves receive them at once
-    });
-    ui.horizontal(|ui| {
-        // copy-paste of envelopes (model — kt_model::ops, R.33)
+        // copy-paste of envelopes on the SAME row (rule 13 — the strip the window gives is
+        // the sections' room; the re-review's must-fix for t4606): the icons belong with
+        // the "+ curve" they act on (model — kt_model::ops, R.33)
         let cp = crate::widgets::icon_action(ui, hover_out, crate::icons::COPY, tr(k::fx::COPY_ENV), None, !curves.is_empty());
         crate::widgets::field_probe::note("env.copy", cp.rect);
         if cp.clicked() {
@@ -1864,6 +1937,9 @@ pub(crate) fn draw_auto_for(
         // it wrote to ALL curves of the slot, which the caption never
         // said. This behaviour moved to “+” with the Ctrl modifier,
         // and the hint says so (rule 18).
+        // the choice of the active curve, the key buttons and the CURVE BLOCK (the form of all segments,
+        // formula, link, delete) — IN THE WIDGET ITSELF
+        // (R.67): all carriers of curves receive them at once
     });
     // a single widget: graph ↔ table (R.33 S3)
     let mut res =
@@ -2676,4 +2752,279 @@ fn viewer_of(c: &kt_model::ClipEvent, i: usize, lead: Option<usize>) -> crate::n
     let keep = slot.map(|t| kt_model::fx_graph::ancestors(&c.fx_in, t)).unwrap_or_default();
     let views = crate::node_editor::ViewMode::of(c.kind, slot.filter(|_| lead != Some(i)).and_then(|t| c.fx.get(t)));
     crate::node_editor::Viewer { clip: c.id, keep, lead_on: lead.is_none_or(|lp| i >= lp), name, view: Default::default(), views }
+}
+
+// ---- the Bindings section (property-system, t5107) --------------------------------
+
+/// One row of the Bindings section: the driven row and its driver in words.
+pub(crate) struct BindRow {
+    /// The driver's address text (`self/...`, `12/...`).
+    pub(crate) addr: String,
+    /// The driven row's caption ("Blur 2: radius").
+    pub(crate) words: String,
+    /// Where the curve lives.
+    pub(crate) owner: kt_model::ParamOwner,
+    pub(crate) param: String,
+}
+
+/// What to unlink when the section's remove is pressed; applied by the window after the
+/// body (the same deferred path as the other ops).
+enum BindOp {
+    Fx { id: kt_model::ClipId, slot: usize, param: String },
+    Generator { id: kt_model::ClipId, param: String },
+    Geometry { id: kt_model::ClipId, param: String },
+    Mask { id: kt_model::ClipId, slot: Option<usize>, mask: u32, param: String },
+}
+
+/// The event's bindings read from the DOCUMENT (built when the section stands open, never
+/// per frame at rest): IN — this event's rows a source drives; OUT — this event's rows
+/// that drive rows of other events. The generator's rows keep their own door on the head
+/// (the section lists the chain, the Geometry node and the masks).
+fn bindings_of(doc: &kt_model::Project, me: kt_model::ClipId) -> (Vec<BindRow>, Vec<(kt_model::ClipId, BindRow)>) {
+    let mut ins = Vec::new();
+    let mut outs = Vec::new();
+    let Some(c) = doc.clips.iter().find(|c| c.id == me) else { return (ins, outs) };
+    // a link's address names its DRIVER: a curve of mine with a link is IN wherever the
+    // driver stands (self or another event); OUT is the other side — another event's curve
+    // whose address names ME
+    let mine = |owner: &kt_model::ParamOwner, curves: &[kt_model::ParamCurve], name: &str, ins: &mut Vec<BindRow>| {
+        for cur in curves {
+            let Some(text) = cur.source.link_path() else { continue };
+            let Some(path) = kt_model::LinkPath::parse(text) else { continue };
+            ins.push(BindRow {
+                addr: path.to_text(),
+                words: name.to_string(),
+                owner: owner.clone(),
+                param: cur.param.clone(),
+            });
+        }
+    };
+    for (slot, f) in c.fx.iter().enumerate() {
+        let mut name = crate::fx_editor::fx_display_name(f).to_string();
+        if c.fx.iter().filter(|x| x.tag() == f.tag()).count() > 1 {
+            let n = c.fx.iter().take(slot + 1).filter(|x| x.tag() == f.tag()).count();
+            name = format!("{name} {n}");
+        }
+        if let Some(v) = c.fx_auto.get(slot) {
+            mine(&kt_model::ParamOwner::FxSlot { slot }, v, &name, &mut ins);
+        }
+    }
+    if c.kind == kt_model::ClipKind::Video {
+        mine(&kt_model::ParamOwner::Geometry, &c.geometry_auto, &tr(k::fx::LEAD_GEOMETRY), &mut ins);
+    }
+    for (slot, m) in c.masks.iter() {
+        let owner = kt_model::ParamOwner::Mask { slot, mask: m.id };
+        mine(&owner, &m.auto, &m.name, &mut ins);
+    }
+    for other in &doc.clips {
+        if other.id == me {
+            continue;
+        }
+        let mut theirs = |owner: &kt_model::ParamOwner, curves: &[kt_model::ParamCurve], name: &str| {
+            for cur in curves {
+                let Some(text) = cur.source.link_path() else { continue };
+                let Some(path) = kt_model::LinkPath::parse(text) else { continue };
+                if path.clip == Some(me) {
+                    outs.push((
+                        other.id,
+                        BindRow { addr: path.to_text(), words: name.to_string(), owner: owner.clone(), param: cur.param.clone() },
+                    ));
+                }
+            }
+        };
+        for (slot, f) in other.fx.iter().enumerate() {
+            let mut name = crate::fx_editor::fx_display_name(f).to_string();
+            if other.fx.iter().filter(|x| x.tag() == f.tag()).count() > 1 {
+                let n = other.fx.iter().take(slot + 1).filter(|x| x.tag() == f.tag()).count();
+                name = format!("{name} {n}");
+            }
+            if let Some(v) = other.fx_auto.get(slot) {
+                theirs(&kt_model::ParamOwner::FxSlot { slot }, v, &name);
+            }
+        }
+        if other.kind == kt_model::ClipKind::Video {
+            theirs(&kt_model::ParamOwner::Geometry, &other.geometry_auto, &tr(k::fx::LEAD_GEOMETRY));
+        }
+        // the generator's rows and the masks are legal targets as anywhere (the delta says
+        // "the rows of OTHER events" without restriction)
+        if let Some(g) = &other.r#gen {
+            theirs(&kt_model::ParamOwner::Generator, &other.gen_auto, &crate::gen_ui::kind_name(g));
+        }
+        for (slot, m) in other.masks.iter() {
+            let owner = kt_model::ParamOwner::Mask { slot, mask: m.id };
+            theirs(&owner, &m.auto, &m.name);
+        }
+    }
+    (ins, outs)
+}
+
+/// The Bindings section of the effects window (the owner's з6: no place answered "what
+/// drives what"): two lists with show and remove, one click each; no new window (rule 22).
+/// It stands with the anchor's own form, after its masks section and before its curve
+/// block — the window's sections show at the stand size (t4606; the re-review's
+/// must-fix). The lists are cached by the model's (instance, revision) and are built
+/// ONLY while the header stands open: at rest, and with the header closed, the section
+/// costs nothing (t1914, ui-frame-cost).
+fn bindings_section(
+    ui: &mut egui::Ui,
+    doc: &kt_model::Project,
+    me: kt_model::ClipId,
+    ops: &mut Vec<BindOp>,
+    ed: &mut FxEditor,
+    key: (u64, u64),
+) {
+    let hid = egui::Id::new(("bindings", me.0));
+    // the header's fold BEFORE anything is built: no memory yet means the first frame,
+    // and `default_open(true)` opens both branches there (t5107's own lesson)
+    let open = egui::collapsing_header::CollapsingState::load(ui.ctx(), hid)
+        .is_none_or(|s| s.is_open());
+    if !open {
+        let r = egui::CollapsingHeader::new(tr(k::fx::BINDINGS)).id_salt(("bindings", me.0)).default_open(true).show(ui, |_ui| {});
+        crate::widgets::field_probe::note("grp.bindings", r.header_response.rect);
+        return;
+    }
+    let FxEditor { selected, auto_views, bindings_cache, .. } = ed;
+    if bindings_cache.as_ref().is_none_or(|(k, _, _)| *k != key) {
+        let (ins, outs) = bindings_of(doc, me);
+        *bindings_cache = Some((key, ins, outs));
+    }
+    let Some((_, ins, outs)) = bindings_cache.as_ref() else { return };
+    if ins.is_empty() && outs.is_empty() {
+        // the SAME open state as the non-empty branch: the header remembers its first
+        // frame's fold, and a closed first frame would keep the entries hidden for ever
+        let r = egui::CollapsingHeader::new(tr(k::fx::BINDINGS)).id_salt(("bindings", me.0)).default_open(true).show(ui, |ui| {
+            ui.label(egui::RichText::new(tr(k::fx::BINDINGS_NONE)).weak());
+        });
+        crate::widgets::field_probe::note("grp.bindings", r.header_response.rect);
+        return;
+    }
+    let r = egui::CollapsingHeader::new(tr(k::fx::BINDINGS)).id_salt(("bindings", me.0)).default_open(true).show(ui, |ui| {
+        if !ins.is_empty() {
+            ui.label(egui::RichText::new(tr(k::fx::DRIVE_THIS)).strong());
+            for b in ins.iter() {
+                ui.horizontal(|ui| {
+                    let r = ui.label(egui::RichText::new(format!("{} <- {}", b.words, b.addr)));
+                    crate::widgets::field_probe::note(&format!("bindings.in.{}", b.addr), r.rect);
+                    // "show" only where it acts: the chain's and the Geometry node's IN
+                    // entries carry it (the delta); the masks' entries have remove without
+                    // show — a button that does nothing is a lie about the state (rule 33;
+                    // the re-review's must-fix). IN never holds generator rows: they keep
+                    // their own door on the window's head.
+                    let show = matches!(
+                        b.owner,
+                        kt_model::ParamOwner::FxSlot { .. } | kt_model::ParamOwner::Geometry
+                    );
+                    let show_r = show.then(|| {
+                        let r = ui.small_button(tr(k::fx::BINDINGS_SHOW));
+                        crate::widgets::field_probe::note(&format!("bindings.show.{}", b.addr), r.rect);
+                        r
+                    });
+                    if show_r.is_some_and(|r| r.clicked()) {
+                        // open the row's own block: the slot (or the lead) is selected,
+                        // the curve becomes active in its view
+                        match &b.owner {
+                            kt_model::ParamOwner::FxSlot { slot } => {
+                                selected.insert(me, crate::widgets::ChainSel::Fx(*slot));
+                                if let Some(v) = auto_views.get_mut(&(me, *slot)) {
+                                    v.active = 0;
+                                }
+                            }
+                            kt_model::ParamOwner::Geometry => {
+                                selected.insert(me, crate::widgets::ChainSel::Lead);
+                            }
+                            // the gate above admits no other owner here
+                            _ => {}
+                        }
+                    }
+                    let rem = ui.small_button(tr(k::fx::BINDINGS_REMOVE));
+                    crate::widgets::field_probe::note(&format!("bindings.remove.{}", b.addr), rem.rect);
+                    if rem.clicked() {
+                        match &b.owner {
+                            kt_model::ParamOwner::FxSlot { slot } => ops.push(BindOp::Fx { id: me, slot: *slot, param: b.param.clone() }),
+                            kt_model::ParamOwner::Geometry => ops.push(BindOp::Geometry { id: me, param: b.param.clone() }),
+                            kt_model::ParamOwner::Mask { slot, mask } => ops.push(BindOp::Mask { id: me, slot: *slot, mask: *mask, param: b.param.clone() }),
+                            _ => {}
+                        }
+                    }
+                });
+            }
+        }
+        if !outs.is_empty() {
+            ui.label(egui::RichText::new(tr(k::fx::DRIVE_OTHERS)).strong());
+            for (to, b) in outs.iter() {
+                ui.horizontal(|ui| {
+                    let r = ui.label(egui::RichText::new(format!("#{}: {} <- {}", to.0, b.words, b.addr)));
+                    crate::widgets::field_probe::note(&format!("bindings.out.{}", b.addr), r.rect);
+                    let rem = ui.small_button(tr(k::fx::BINDINGS_REMOVE));
+                    crate::widgets::field_probe::note(&format!("bindings.remove.{}", b.addr), rem.rect);
+                    if rem.clicked() {
+                        match &b.owner {
+                            kt_model::ParamOwner::FxSlot { slot } => ops.push(BindOp::Fx { id: *to, slot: *slot, param: b.param.clone() }),
+                            kt_model::ParamOwner::Generator => ops.push(BindOp::Generator { id: *to, param: b.param.clone() }),
+                            kt_model::ParamOwner::Geometry => ops.push(BindOp::Geometry { id: *to, param: b.param.clone() }),
+                            kt_model::ParamOwner::Mask { slot, mask } => ops.push(BindOp::Mask { id: *to, slot: *slot, mask: *mask, param: b.param.clone() }),
+                            _ => {}
+                        }
+                    }
+                });
+            }
+        }
+    });
+    crate::widgets::field_probe::note("grp.bindings", r.header_response.rect);
+}
+
+/// The section's removals, applied by the window after the body: one command per click,
+/// one undo step.
+fn apply_binding_ops(app: &mut KtApp, ops: Vec<BindOp>) {
+    for op in ops {
+        let cmd = match op {
+            BindOp::Fx { id, slot, param } => {
+                let mut p = app.model.project().clone();
+                let Some(c) = p.clips.edit_where(|c| c.id == id) else { continue };
+                let Some(v) = c.fx_auto.get_mut(slot) else { continue };
+                for cur in v.iter_mut() {
+                    if cur.param == param && !cur.source.is_keys() {
+                        cur.source = kt_model::CurveSource::Keys;
+                    }
+                }
+                Command::SetFxAuto { id, auto: c.fx_auto.clone() }
+            }
+            BindOp::Generator { id, param } => {
+                let mut p = app.model.project().clone();
+                let Some(c) = p.clips.edit_where(|c| c.id == id) else { continue };
+                for cur in c.gen_auto.iter_mut() {
+                    if cur.param == param && !cur.source.is_keys() {
+                        cur.source = kt_model::CurveSource::Keys;
+                    }
+                }
+                Command::SetClipGenAuto { id, auto: c.gen_auto.clone() }
+            }
+            BindOp::Geometry { id, param } => {
+                let mut p = app.model.project().clone();
+                let Some(c) = p.clips.edit_where(|c| c.id == id) else { continue };
+                for cur in c.geometry_auto.iter_mut() {
+                    if cur.param == param && !cur.source.is_keys() {
+                        cur.source = kt_model::CurveSource::Keys;
+                    }
+                }
+                Command::SetGeometry { id, geometry: c.geometry, pos: c.geometry_pos, auto: c.geometry_auto.clone() }
+            }
+            BindOp::Mask { id, slot, mask, param } => {
+                let mut p = app.model.project().clone();
+                let Some(c) = p.clips.edit_where(|c| c.id == id) else { continue };
+                for m in c.masks.list_mut(slot).iter_mut() {
+                    if m.id == mask {
+                        for cur in m.auto.iter_mut() {
+                            if cur.param == param && !cur.source.is_keys() {
+                                cur.source = kt_model::CurveSource::Keys;
+                            }
+                        }
+                    }
+                }
+                c.masks.canonicalize();
+                Command::SetMasks { id, masks: c.masks.clone() }
+            }
+        };
+        app.apply(cmd);
+    }
 }

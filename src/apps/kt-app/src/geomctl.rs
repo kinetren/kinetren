@@ -253,14 +253,17 @@ impl KtApp {
         }
         let at = self.geom_curve_at(clip);
         let mut curves = c.geometry_auto.clone();
-        let bind = crate::widgets::CurveBind { curves: &mut curves, sel: None, at };
+        let bind = crate::widgets::CurveBind { curves: &mut curves, sel: None, at, link: None };
         let names: Vec<String> = g.param_specs().iter().map(|s| s.name.to_string()).collect();
         for n in names {
             // a curve led by a formula or a link shows what the render resolves (found-defects 838)
             let led = bind.curves.iter().find(|x| x.param == n && !x.source.is_keys());
             let p = self.model.project();
             let step = 90_000 / p.settings.fps.max(1) as i64;
-            let v = led.and_then(|x| kt_model::derived_at(&p.clips, c, x, step, at)).unwrap_or_else(|| bind.shown(&g, &n));
+            // `None` as the resolver: a `pub<id>` leader here reads the reel-preview's own
+            // limits (the preview's sub-render, not the project) — the value shown is the
+            // leader's, whose pub resolution lives with the render, not this form
+            let v = led.and_then(|x| kt_model::derived_at(&p.clips, c, x, step, at, None)).unwrap_or_else(|| bind.shown(&g, &n));
             g.set_param(&n, v);
         }
         Some(g)
@@ -522,7 +525,7 @@ impl KtApp {
         // for “where to write the value” (rule 17): otherwise the gesture
         // would erase the animation while showing its own value.
         {
-            let mut bind = crate::widgets::CurveBind { curves: &mut auto, sel: None, at };
+            let mut bind = crate::widgets::CurveBind { curves: &mut auto, sel: None, at, link: None };
             let names: Vec<String> = base.param_specs().iter().map(|s| s.name.to_string()).collect();
             for n in names {
                 let Some(v) = g.get_param(&n) else { continue };

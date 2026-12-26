@@ -7832,7 +7832,10 @@ impl Project {
         // no graph is built at all,
         // the bytes stay as before.
         let step = 90_000 / self.settings.fps.max(1) as i64;
-        let resolved = crate::links::resolve_derived(reel.clips(), step);
+        // the `pub<id>` resolver rides the project (property-system): the override leg lives
+        // on the instance, the fallback is `instance_value_at`'s template read
+        let nested = |inst: &ClipEvent, id: PubId, at: Tick| self.instance_value_at(inst, id, at);
+        let resolved = crate::links::resolve_derived(reel.clips(), step, Some(&nested));
         // synced holds are cut out BEFORE the layers (frame-hold-kinds D1): a layer's window is the timeline's, and the
         // timeline is the held one
         let resolved = if resolved.iter().any(|c| !c.holds.is_empty()) {
@@ -8074,6 +8077,7 @@ impl Project {
         };
         let mut s = self.sequence(id).expect("checked above").clone();
         let published = s.published.clone();
+        let nested = |inst: &ClipEvent, id: PubId, at: Tick| self.instance_value_at(inst, id, at);
         crate::published::apply_overrides(
             &published,
             overrides,
@@ -8082,6 +8086,7 @@ impl Project {
             &mut s.cameras,
             frame_step,
             &|m| self.default_gen_for(m),
+            Some(&nested),
         );
         let clips = self.morph_pass(&s, &rows);
         let transitions = std::borrow::Cow::Owned(resolved_transitions(&s, frame_step).into_owned());
@@ -8240,6 +8245,24 @@ impl Project {
     /// and exactly this goes into the picture.
     pub fn instance_value(&self, inst: &ClipEvent, id: PubId) -> Option<ParamValue> {
         if let Some(o) = inst.overrides.iter().find(|o| o.pub_id == id) {
+            return Some(o.value.clone());
+        }
+        self.published_value(inst.media, id)
+    }
+
+    /// The same, at a MOMENT of the reel (the instance's material position): an override's
+    /// curve is sampled there, a static override and the template's live value stand as they
+    /// are. This is what a `pub<id>` link reads through the resolver (`links::NestedOf`,
+    /// property-system t5105) — BOTH legs, so a handle resolves WITH and WITHOUT an
+    /// override; the fallback is the common case.
+    pub fn instance_value_at(&self, inst: &ClipEvent, id: PubId, at_reel: Tick) -> Option<ParamValue> {
+        let p = self.sequence(inst.media)?.published.iter().find(|p| p.id == id)?;
+        if let Some(o) = inst.overrides.iter().find(|o| o.pub_id == id) {
+            if let Some(cur) = o.curves.iter().find(|c| c.param == p.target.param)
+                && !cur.keys.is_empty()
+            {
+                return Some(ParamValue::Num(curve_value(&cur.keys, at_reel)));
+            }
             return Some(o.value.clone());
         }
         self.published_value(inst.media, id)
@@ -8608,7 +8631,8 @@ impl Project {
             // Links of ONE reel (R.61): the address is resolvable, does not cross the reel boundary,
             // there are no cycles. The check is per reel, not per project —
             // precisely because the address space is closed by the reel.
-            crate::links::check_links(reel).map_err(ProjectError::BadLink)?;
+            let nested = |inst: &ClipEvent, id: PubId, at: Tick| self.instance_value_at(inst, id, at);
+            crate::links::check_links(reel, Some(&nested)).map_err(ProjectError::BadLink)?;
         }
         Ok(())
     }

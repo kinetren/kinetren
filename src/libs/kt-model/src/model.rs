@@ -1424,6 +1424,15 @@ pub struct TimelineModel {
     /// Emptied wherever the canon or the place changes — `rebuild_bench` and the four setters
     /// outside history — so it cannot outlive the state it was cut from.
     doc: std::sync::OnceLock<std::sync::Arc<Project>>,
+    /// Which model INSTANCE this is: a process counter (`new`), never serialized, never
+    /// compared across processes. `revision` alone cannot key a per-state cache: a harness
+    /// test or a project open REPLACES the model wholesale and the fresh one starts at
+    /// revision 0 — the same number the replaced one stood at. A cache keyed by the pair
+    /// (instance, revision) cannot hand out a replaced model's lists as fresh (t1914's
+    /// Bindings section; the same lesson `warp_maps`' (revision, clip count) key carries,
+    /// with the instance token instead of the count so a same-length replacement is
+    /// caught too).
+    instance: u64,
 }
 
 /// History snapshot: the project and the context in which the edit was made (R.50, B1).
@@ -1617,6 +1626,8 @@ impl Births {
 
 impl TimelineModel {
     pub fn new(project: Project) -> TimelineModel {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static INSTANCE: AtomicU64 = AtomicU64::new(1);
         TimelineModel {
             bench: project.clone(),
             project,
@@ -1627,12 +1638,19 @@ impl TimelineModel {
             editing: None,
             revision: 0,
             doc: std::sync::OnceLock::new(),
+            instance: INSTANCE.fetch_add(1, Ordering::Relaxed),
         }
     }
 
     /// The number of real edits so far (undo and redo count too).
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+
+    /// Which model instance this is (the `instance` field): the half of a per-state
+    /// cache's key that survives a wholesale replacement of the model.
+    pub fn instance(&self) -> u64 {
+        self.instance
     }
 
     /// Rebuild the working view from the canon. Called AFTER every edit of the canon —

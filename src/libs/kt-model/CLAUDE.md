@@ -635,6 +635,22 @@ shift if a variant were inserted in the middle.
 - **The cycle is sought by a traversal from ALL vertices:** a pair of properties that lead each other
   and are read by no one is still a cycle.
 
+## Link sources — ONE enumeration (property-system)
+
+- **A new owner of link sources appears in EVERY picker with its passport and one branch, never a second list.**
+  `Project::link_sources(seq, me)` is the one walk the interface's picker offers and the validation explains
+  addresses with (`tests/links.rs` t5104). A new owner (the tracker's `tracker<id>`, the outer speed's channels)
+  adds: a passport (the rows), one `addr_spec`/`addr_type` branch, one `read_at_clip` branch — and the picker, the
+  Bindings section and the refusals all carry it. A per-place list in kt-app is the defect to refuse at review.
+- **A `pub<id>` leader resolves through `links::NestedOf`** — the resolver closure threaded from `morph_pass` and
+  `resolve_reel` (the callers that hold `&Project`) down to `read_at_clip`; `Project::instance_value_at` is its
+  implementation (the override's curve sampled at the instance's material, else the override's value, else the
+  template's live read). The fallback (no override) is the COMMON case: a resolver that answers only when an
+  override exists is the bug.
+- **The asking event's rows are addressed `self/…`** in the enumeration (`link_sources`), and the pickers' words
+  name the occurrence ("Blur 2" — the chain's second of a kind): two of one kind are two rows, and a caption
+  without the place lies (rule 33).
+
 ## Project file — its own format (R.70)
 
 - **The `serde` form of `Project` is the file format itself.** A field with `skip_serializing_if`
@@ -683,6 +699,12 @@ what the model holds costs nothing. A new mutation path that writes the canon mu
 - `ClipWarp` keeps its profile's segments and the material consumed before each (`Integral`), summed in
   the loop's own order: `material_ticks` is `warp_material_ticks` bit for bit (t1910). A reader that
   asks the map many times asks the `ClipWarp`, not `source_progress` with the raw points.
+- **A per-state cache of the interface keys by the model's `(instance(), revision())`, never by the
+  revision alone** (t1914's Bindings section): a harness test or a project open REPLACES the model
+  wholesale and the fresh one starts at revision 0 — the same number the replaced one stood at, so a
+  revision-only key hands out the replaced model's lists as fresh. The instance token is a process
+  counter set in `new`, never serialized; `warp_maps`' (revision, clip count) pair carries the same
+  lesson where the clip count is the axis that matters.
 
 
 ## A per-element question never rescans the whole (builder-cost-guard)

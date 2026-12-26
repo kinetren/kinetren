@@ -157,15 +157,30 @@ MIGRATED = {
 # `masks.row.{i}.state_pad` (the reserved place's width, t4843) and `masks.row.{i}.track_line`
 # (the track's standing line, t4817); 4.7's live scenario `wand_states` is planned to touch the
 # line and bring the limit back down.
-# 82 → 86 (video-device-recovery W2, 2026-12-26): the recovery's words and button gained four
+# 82 → 86 (property-system s2, 2026-12-26): the parameter row's binding door — the LINK
+# button, the row mark and the menu items (row.drive_by/row.unlink/row.curve/row.<param>,
+# auto.link.<address> of the model's enumeration) are published but no live scenario clicks
+# them YET; the change's own slice 4 carries the live scenario `bindings`, which clicks the
+# door, a picker item and Unlink — then the limit comes back down.
+# 86 → 90 (video-device-recovery W2, 2026-12-26): the recovery's words and button gained four
 # probes never clicked live — `preview.restarting`, `preview.device_refused`, `preview.restart`
 # and `notices.restart_device`; 6.1's live scenario `device_recovery` was planned to touch them
 # and bring the limit back down.
-# 86 → 84 (6.1, 2026-12-26): the scenario touches `preview.restarting` (the words of the
+# 90 → 92 (property-system s3, 2026-12-26): the Bindings section's two entries and its header
+# (bindings.in/bindings.out per address) are published; the s4 live scenario `bindings` clicks
+# them and brings the limit back down.
+# 92 → 90 (6.1, 2026-12-26): the scenario touches `preview.restarting` (the words of the
 # attempts), `preview.restart` (the button pressed, the picture back) — `preview.device_lost`
 # was already no_device_words' negative aim; still open live: `preview.device_refused` (the
 # refused source's words) and `notices.restart_device` (the bell's own button)
-UNTOUCHED_LIMIT = 84
+# 90 → 87 (property-system s4's live run, 2026-12-26): the scenario `bindings` clicks the
+# LINK door, its picker items, Unlink and the Bindings section — three of the door's probes
+# are touched now; the limit comes back down, three places still wait for their clicks.
+# 87 → 89 (the re-review's must-fixes, 2026-12-26): the Bindings section's Show and Remove
+# buttons gained per-address probes (bindings.show.<addr>, bindings.remove.<addr>) — a
+# label query cannot tell the section's Show from the lessons panel's; the live scenario
+# clicks them and brings the limit back down.
+UNTOUCHED_LIMIT = 89
 def as_pattern(name):
     """“titlew.preset.{i}” → a regex that matches “titlew.preset.2”."""
     return re.compile("^" + re.sub(r"\{[^}]*\}", ".*", re.escape(name)
