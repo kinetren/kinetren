@@ -95,10 +95,11 @@ against the old product lines.
       notice pins (t185, t3819, t4615, t4651, t4648) moved to the Display's words
 - [x] 3.2 `Player::note_device_lost(role, message)`: the poison written under the video lock from kt-gpu's
       callback's queue, for a loss at rest (display/preview poison — commit `81773c8a`); the slow and the ahead
-      executor taken away for a loss on `headless` (W3, task 4.7)
+      executor taken away for a loss on `headless` (W3, task 4.7); t5003 (the unit's own
+      door) came with W2's `10a9f47e5`
 - [x] 3.3 `kt_engine::testkit::LostGpu` — one executor that answers what it is told (`DeviceLost`, `Refused`,
       `Validation`), for every test that needs one — commit `81773c8a`; with an `inner` and `after: N` it is the
-      live stand-in's wrapper (D12); the six kt-app copies die in W2
+      live stand-in's wrapper (D12); the six kt-app copies died in W2 (`10a9f47e5`)
 - [ ] 3.4 The rule book of kt-engine (`src/libs/kt-engine/CLAUDE.md:13`)
 
 ## 4. kt-app: the restart, the buttons, the block
