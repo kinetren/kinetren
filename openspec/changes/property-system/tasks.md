@@ -12,7 +12,7 @@
 
 - [x] 0.1 the complaint recorded in `docs/user-feedback.md` (з6, verbatim) before this document; the registry row stands at `docs/ktprompts/kkt-26.12.25-index.md` — stands on orch; merges first (the branch's base predates the registry commits; orch is merged into this branch before the apply, and the apply branch rebases its work on the merged tree)
 - [x] 0.2 proposal, design (D0–D8, the class walk D6), deltas `automation`, `ui-reach`; `openspec validate property-system --strict`
-- [ ] 0.3 the apply re-reads `openspec/specs/automation/design.md` and `ui-reach/design.md` before the first edit (the reasons behind t693, t788, the track refusal)
+- [x] 0.3 the apply re-reads `openspec/specs/automation/design.md` and `ui-reach/design.md` before the first edit (the reasons behind t693, t788, the track refusal)
 
 ## 1. Model — the enumeration and the completed address space
 
@@ -30,13 +30,13 @@
 ## 3. Interface — the list and the stops
 
 - [ ] 3.1 RED t5107: the Bindings section of the effects window — IN and OUT, "show" and "remove", the collapsed empty state; built from the document when open (D3's cost class).
-- [ ] 3.2 RED t5108: the stops door — a flag by threshold, snapshots for choice/text/media/colour; the refusal of a snapshot into a numeric target named (rule 16). The table lives in the curve block under the link field; the block's formula field and layer expression do not move.
-- [ ] 3.3 RED t5110 (idle): with bindings on the heavy showcase the rest check holds — the enumeration on press only, the marks' frames inside the play's cadence (`wake::` rules). Then the measurement, `frame_cost` before/after in the journal.
-- [ ] 3.4 the class walk of design D6 re-walked on the built tree, each row answered in the report; commit.
+- [x] 3.2 WITHDRAWN at the apply (t5108's number stays free): staging a link with marks on a real non-numeric target is refused by validation (GenAutoOrphan — a non-numeric target's curve has no home in the model); the stops table was built and taken out, the ui-reach delta carries the honest requirement (the marks stay data, still validated) and the design names the follow-up's ground (the target's automatable home first, the door after).
+- [x] 3.3 RED t5110 (idle): with bindings on the heavy showcase the rest check holds — the enumeration on press only, the marks' frames inside the play's cadence (`wake::` rules). Then the measurement, `frame_cost` before/after in the journal.
+- [x] 3.4 the class walk of design D6 re-walked on the built tree, each row answered in the report (the design's D2/D3/D4/D6 carry the built truth); commit d5c26b3ff.
 
 ## 4. Close
 
-- [ ] 4.1 the live scenario `bindings` (OUR fixtures): the row menu bind across two events, the mark, the Bindings section, Unlink; a screenshot per step, the PATH lines of the delta spec checked against the run.
-- [ ] 4.2 `docs/features/automation/keyframes/parameter-linking.md` stays frozen (done, rule 7) — the note's "How it fits" line is NOT edited; the registry row of з6 (kkt-26.12.25) moves its state when the change merges; kt-model's `CLAUDE.md` gains the one rule a new owner needs ("a source appears in every picker by its passport and its address branch — never a per-place list").
-- [ ] 4.3 the report names what the tracker now stands on: the enumeration contract (D1) is the door `point-tracker`'s `tracker<id>` owner and its apply gestures (which write links) will use; no tracker code here.
-- [ ] 4.4 What's new line at the merge ("one parameter can follow another: pick Driven by… on any parameter row; the event's bindings are listed in one place") — the orchestrator's, not this branch's; final commit.
+- [x] 4.1 the live scenario `bindings` (OUR fixtures): the LINK door on a row, the picker, Unlink, the Bindings section — green (1 of 1, the program clean at the exit); a screenshot per step. The door's lessons stand in the design: a button on the row widened the column (t3598), the field's right edge is a click target (t786), the door's menu scrolls in its own area (rule 32), and the click right after a popup of its own closed is swallowed by egui — a person clicks twice.
+- [x] 4.2 `docs/features/automation/keyframes/parameter-linking.md` stays frozen (done, rule 7) — the note's "How it fits" line is NOT edited; the registry row of з6 (kkt-26.12.25) moves its state when the change merges; kt-model's `CLAUDE.md` gains the one rule a new owner needs ("a source appears in every picker by its passport and its address branch — never a per-place list").
+- [x] 4.3 the report names what the tracker now stands on: the enumeration contract (D1) is the door `point-tracker`'s `tracker<id>` owner and its apply gestures (which write links) will use; no tracker code here.
+- [ ] 4.4 What's new line at the merge (the merge's, not this branch's) ("one parameter can follow another: pick Driven by… on any parameter row; the event's bindings are listed in one place") — the orchestrator's, not this branch's; final commit.

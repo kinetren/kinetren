@@ -151,7 +151,7 @@ impl Project {
 | a transition's, a camera's curves | carriers without link sources (no address form today, D1); their rows are DRIVEN never by text address — stated, not changed |
 | a published handle's override curve on an instance | the override replaces the curve, as it replaces keys; not touched |
 | a nested composition's published handle as a SOURCE | D1 (`pub<id>`) — the rig half |
-| the warp's `rate` | refused (the value would be its own cause) — today's words stay |
+| the warp's `rate` | DRIVABLE (t707: a formula on the speed resolves into straight keys) — the door's menu treats it as any row; this design's earlier "the value would be its own cause" refusal was wrong and is withdrawn |
 | value displays (pinned rows, the curve panel at the playhead, the field itself) | already show the resolved value; the mark adds who drives it |
 | copy, paste, presets of a chain | the source travels, it names no place — unchanged; a pasted link to a vanished address is refused loudly on command |
 | cut, trim, split | keys stick to the material; links re-resolve from the document — unchanged |

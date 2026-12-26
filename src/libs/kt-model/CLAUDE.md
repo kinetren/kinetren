@@ -635,6 +635,22 @@ shift if a variant were inserted in the middle.
 - **The cycle is sought by a traversal from ALL vertices:** a pair of properties that lead each other
   and are read by no one is still a cycle.
 
+## Link sources — ONE enumeration (property-system)
+
+- **A new owner of link sources appears in EVERY picker with its passport and one branch, never a second list.**
+  `Project::link_sources(seq, me)` is the one walk the interface's picker offers and the validation explains
+  addresses with (`tests/links.rs` t5104). A new owner (the tracker's `tracker<id>`, the outer speed's channels)
+  adds: a passport (the rows), one `addr_spec`/`addr_type` branch, one `read_at_clip` branch — and the picker, the
+  Bindings section and the refusals all carry it. A per-place list in kt-app is the defect to refuse at review.
+- **A `pub<id>` leader resolves through `links::NestedOf`** — the resolver closure threaded from `morph_pass` and
+  `resolve_reel` (the callers that hold `&Project`) down to `read_at_clip`; `Project::instance_value_at` is its
+  implementation (the override's curve sampled at the instance's material, else the override's value, else the
+  template's live read). The fallback (no override) is the COMMON case: a resolver that answers only when an
+  override exists is the bug.
+- **The asking event's rows are addressed `self/…`** in the enumeration (`link_sources`), and the pickers' words
+  name the occurrence ("Blur 2" — the chain's second of a kind): two of one kind are two rows, and a caption
+  without the place lies (rule 33).
+
 ## Project file — its own format (R.70)
 
 - **The `serde` form of `Project` is the file format itself.** A field with `skip_serializing_if`

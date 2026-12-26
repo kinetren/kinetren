@@ -349,23 +349,27 @@ pub fn sources_menu(
     // FLAT: the row's door lives in a CONTEXT menu, and egui nests no submenus under one —
     // the two headers are where "this event" ends and the reel begins (the block's door,
     // a top-level menu, keeps its submenus and its t788 form)
-    let mut said_others = false;
-    for s in sources {
-        let this = s.path.clip.map_or(true, |id| id == me);
-        if !this && !said_others {
-            said_others = true;
-            ui.separator();
-            ui.label(egui::RichText::new(tr(k::fx::DRIVE_OTHERS)).weak().small());
+    // the list scrolls in its own area: the enumeration of a whole reel is longer than the
+    // screen, and a choice list that hangs past the edge is a defect (rule 32)
+    egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+        let mut said_others = false;
+        for s in sources {
+            let this = s.path.clip.map_or(true, |id| id == me);
+            if !this && !said_others {
+                said_others = true;
+                ui.separator();
+                ui.label(egui::RichText::new(tr(k::fx::DRIVE_OTHERS)).weak().small());
+            }
+            let (_, full) = link_caption_with(doc, me, s);
+            let b = ui.button(full);
+            // the named note records itself in tests (the gate inside); the dump needs on()
+            crate::widgets::field_probe::note(&format!("auto.link.{}", s.path.to_text()), b.rect);
+            if b.clicked() {
+                *pick = Some(s.path.to_text());
+                ui.close();
+            }
         }
-        let (_, full) = link_caption_with(doc, me, s);
-        let b = ui.button(full);
-        // the named note records itself in tests (the gate inside); the dump needs on()
-        crate::widgets::field_probe::note(&format!("auto.link.{}", s.path.to_text()), b.rect);
-        if b.clicked() {
-            *pick = Some(s.path.to_text());
-            ui.close();
-        }
-    }
+    });
 }
 
 /// The picker's row caption: the enumeration's document name (a mask's, a handle's) names
