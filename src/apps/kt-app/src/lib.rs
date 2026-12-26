@@ -2,7 +2,8 @@
 //! tree of the GUI, moved verbatim from the former `src/main.rs`, with `pub fn run` as
 //! the launch. The executables are thin shells around it:
 //! - `kinetren` (`[[bin]]`, this package's `src/main.rs`) - the Windows subsystem
-//!   attribute, the process's allocator line (kt-alloc) and `kt_app::run()`;
+//!   attribute, the process's allocator line (kt-alloc), the frame_alloc first statement
+//!   (t1458) and `kt_app::run()`;
 //! - other binaries pull the modules they need from `kt_app` instead of growing this
 //!   package's bin.
 //!
