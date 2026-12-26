@@ -84,6 +84,9 @@ pub struct WandFollow {
     idents: Mutex<HashMap<MediaId, Ident>>,
     /// What each wand's row says, as the pass found it after its last look (`publish`).
     states: Mutex<HashMap<MaskAt, MaskState>>,
+    /// The lost runs of every wand, as the pass found them after its last look (`publish`): `state_at_frame`
+    /// names the run the frame on screen stands in (wand-rework D8, task 1.5).
+    runs: Mutex<HashMap<MaskAt, Vec<LostRun>>>,
     /// The spans the pass could not lay for the build it looks at: a frame the source did not give. Cleared when the
     /// build moves — until then the pass parks instead of asking again.
     gave_up: Mutex<HashMap<u64, Vec<Sample>>>,
@@ -108,13 +111,29 @@ pub struct MaskState {
     pub unfollowed: Option<Unfollowed>,
     /// Every span of its seeds is laid.
     pub laid: bool,
-    /// The first timeline frame where a seed is lost (the earliest of every span's first lost frame, walked from its
-    /// reference): the row says it in the error style, a click goes there.
+    /// The first timeline frame where a seed is lost by TRACKING (the earliest of every span's first lost frame,
+    /// walked from its reference): the row says it in the error style, a click goes there.
     pub lost_at: Option<Tick>,
-    /// A span of its seeds the pass gave up in this build — the source cuts it short: the span is laid to its cut (lost
-    /// from there, `lost_at` says where) and asked no more until the build moves. The row's word is "Stopped at …"
-    /// (found-defects 1265).
+    /// The earliest frame a span of its seeds was STOPPED at — the source cut the span short (wand-rework D8,
+    /// task 1.5): `lost_at` keeps the tracking losses, this the cuts, so the mixed case names each cause with its
+    /// own time, hover and click. (Red first: set by nothing until the pass wires it.)
+    pub stopped_at: Option<Tick>,
+    /// A span of its seeds the pass gave up in this build — the source cuts it short: the span is laid to its cut
+    /// and asked no more until the build moves. The row's word is "Stopped at …" (found-defects 1265).
     pub given_up: bool,
+}
+
+/// A run of lost frames of one wand's spans (wand-rework D8, task 1.5): `state_at_frame` names the run the frame
+/// on screen stands in — its `start` is the row's and the line's click-to time then; the row's standing word
+/// keeps the earliest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LostRun {
+    /// The run's first lost frame (the timeline tick, the earlier of the span's two ends).
+    pub start: Tick,
+    /// The run's last lost frame.
+    pub end: Tick,
+    /// The run comes from a span the source cut short: the word over it is Stopped, not Lost.
+    pub stopped: bool,
 }
 
 /// One following seed's path over the event, for the paused preview: each frame's timeline tick and sample, and the
@@ -179,6 +198,19 @@ impl WandFollow {
     /// The row's state of a wand, as the pass found it last; `None` — no following seed of it was looked at.
     pub fn mask_state(&self, at: MaskAt) -> Option<MaskState> {
         self.states.lock().unwrap().get(&at).copied()
+    }
+
+    /// The run of lost frames that contains the timeline tick `tick` (wand-rework D8, task 1.5): `Some` — the run
+    /// (its `start` is the click-to time when the frame on screen stands in it), `None` — the frame on screen is
+    /// fine. One lookup on what the pass published; the row's standing word keeps the earliest.
+    pub fn state_at_frame(&self, at: MaskAt, tick: Tick) -> Option<LostRun> {
+        self.runs
+            .lock()
+            .unwrap()
+            .get(&at)?
+            .iter()
+            .copied()
+            .find(|r| r.start <= tick && tick <= r.end)
     }
 
     /// The paths the store knows of the following seeds of the wand `at`, over its event (a span not laid yet gives no
@@ -275,6 +307,7 @@ impl WandFollow {
         let mut cur = self.states.lock().unwrap();
         let moved = *cur != found.states;
         *cur = found.states.clone();
+        *self.runs.lock().unwrap() = found.runs.clone();
         moved
     }
 
@@ -320,7 +353,7 @@ impl WandFollow {
                 }
                 self.keep_idents(&opened);
                 let folder = cfg.root.as_deref().and_then(|r| Folder::open(r).ok());
-                let mut found = Found { project, jobs: Vec::new(), opened, folder, executor: None, states: HashMap::new(), instances: HashMap::new() };
+                let mut found = Found { project, jobs: Vec::new(), opened, folder, executor: None, states: HashMap::new(), runs: HashMap::new(), instances: HashMap::new() };
                 // the jobs by key: two events of one file hold one span each — the longer is laid, the shorter reads it
                 let mut jobs_at: HashMap<u64, usize> = HashMap::new();
                 let mut to_compose: HashSet<u64> = HashSet::new();
@@ -527,6 +560,8 @@ struct Found<'a> {
     executor: Option<Arc<dyn crate::VideoGpuExec>>,
     /// Each wand's row state.
     states: HashMap<MaskAt, MaskState>,
+    /// Each wand's lost runs (wand-rework D8, task 1.5).
+    runs: HashMap<MaskAt, Vec<LostRun>>,
     /// What names each composition's paths, by the content its instances share.
     instances: HashMap<u64, Instance>,
 }
