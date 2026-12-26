@@ -442,43 +442,33 @@ pub fn mask_list(
                         // the count moves while the pass lays: drawn again a few times a second, only then
                         crate::wake::after(ui.ctx(), std::time::Duration::from_millis(250));
                     }
-                    // W-1 (the review of `29b4d02d`, variant (б)): after 4.3 a span the source cuts short sets
-                    // `given_up` AND `lost_at` = the cut, so the "Lost at" line stands only while the wand has NO
-                    // given-up span — the "Stopped at" line below says the cut. THE MIXED CASE, named in words (the
-                    // orchestrator, 23:09; the review of `b7e9c83f` must-fix 1): a seed lost by tracking on T1 and
-                    // ANOTHER span stopped on T2 — `lost_at` is the EARLIEST of the two moments (wand_follow.rs's
-                    // `a.min(t)`), so the one line names the earlier: with T1 < T2 it reads "Stopped at T1" (the
-                    // tracking loss's time under the Stopped word), the cut's own time only when the cut is the
-                    // earlier. The moments' split — `stopped_at` beside `lost_at`, the review's variant (а) — is the
-                    // later feature, with a test written first, if the mid-span loss wants its own row word
-                    if !st.is_some_and(|s| s.given_up)
-                        && let Some(t) = st.and_then(|s| s.lost_at)
-                    {
-                        let text = crate::tf!(k::masks::FOLLOW_LOST, crate::util::format_timecode(t, cx.fps));
-                        let r = ui.add(egui::Label::new(egui::RichText::new(text).color(crate::app::HINT_ERROR)).sense(egui::Sense::click()));
-                        if crate::app::hint_into(hover, r, tr(k::masks::FOLLOW_LOST_HINT)).clicked() {
-                            out.seek = Some(t);
+                    // the states' words (wand-rework D8): the loss and the stop each name themselves — the earlier
+                    // cause's word when both stand (`lost_at` keeps the tracking losses, `stopped_at` the cuts), the
+                    // row's standing word keeps the earliest either way. The click goes to the RUN the frame on
+                    // screen stands in (`state_at_frame`), else to the word's own time; the width memo above
+                    // reserved the longer mark
+                    let said = match (st.and_then(|s| s.lost_at), st.and_then(|s| s.stopped_at)) {
+                        (Some(a), Some(b)) => {
+                            if a <= b {
+                                Some((k::masks::FOLLOW_LOST, k::masks::FOLLOW_LOST_HINT, a))
+                            } else {
+                                Some((k::masks::FOLLOW_STOPPED, k::masks::FOLLOW_STOPPED_HINT, b))
+                            }
                         }
-                    }
-                    // a stopped span (the source cut it short): "Stopped at …" in the error style, the click goes
-                    // to the cut's frame (found-defects 1265, the change wand-follow's 4.1)
-                    if st.is_some_and(|s| s.given_up)
-                        && let Some(t) = st.and_then(|s| s.lost_at)
-                    {
-                        let text = crate::tf!(
-                            k::masks::FOLLOW_STOPPED,
-                            crate::util::format_timecode(t, cx.fps)
-                        );
-                        let r = ui.add(
-                            egui::Label::new(
-                                egui::RichText::new(text).color(crate::app::HINT_ERROR),
-                            )
-                            .sense(egui::Sense::click()),
-                        );
-                        if crate::app::hint_into(hover, r, tr(k::masks::FOLLOW_STOPPED_HINT))
-                            .clicked()
-                        {
-                            out.seek = Some(t);
+                        (Some(a), None) => Some((k::masks::FOLLOW_LOST, k::masks::FOLLOW_LOST_HINT, a)),
+                        (None, Some(b)) => Some((k::masks::FOLLOW_STOPPED, k::masks::FOLLOW_STOPPED_HINT, b)),
+                        (None, None) => None,
+                    };
+                    if let Some((word, word_hint, t)) = said {
+                        let click_to = cx
+                            .follow
+                            .and_then(|f| f.state_at_frame(at, cx.playhead))
+                            .map(|r| r.start)
+                            .unwrap_or(t);
+                        let text = crate::tf!(word, crate::util::format_timecode(t, cx.fps));
+                        let r = ui.add(egui::Label::new(egui::RichText::new(text).color(crate::app::HINT_ERROR)).sense(egui::Sense::click()));
+                        if crate::app::hint_into(hover, r, tr(word_hint)).clicked() {
+                            out.seek = Some(click_to);
                         }
                     }
                     let rest = wide - (ui.cursor().min.x - before);

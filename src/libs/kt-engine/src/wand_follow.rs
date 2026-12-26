@@ -84,9 +84,12 @@ pub struct WandFollow {
     idents: Mutex<HashMap<MediaId, Ident>>,
     /// What each wand's row says, as the pass found it after its last look (`publish`).
     states: Mutex<HashMap<MaskAt, MaskState>>,
+    /// The lost runs of every wand, as the pass found them after its last look (`publish`): `state_at_frame`
+    /// names the run the frame on screen stands in (wand-rework D8, task 1.5).
+    runs: Mutex<HashMap<MaskAt, Vec<LostRun>>>,
     /// The spans the pass could not lay for the build it looks at: a frame the source did not give. Cleared when the
     /// build moves — until then the pass parks instead of asking again.
-    gave_up: Mutex<HashMap<u64, Vec<Sample>>>,
+    gave_up: Mutex<HashMap<u64, GaveUp>>,
 }
 
 /// A wand in the project: its event, the list (`None` the picture's, `Some(i)` the effect slot's) and its id.
@@ -108,13 +111,29 @@ pub struct MaskState {
     pub unfollowed: Option<Unfollowed>,
     /// Every span of its seeds is laid.
     pub laid: bool,
-    /// The first timeline frame where a seed is lost (the earliest of every span's first lost frame, walked from its
-    /// reference): the row says it in the error style, a click goes there.
+    /// The first timeline frame where a seed is lost by TRACKING (the earliest of every span's first lost frame,
+    /// walked from its reference): the row says it in the error style, a click goes there.
     pub lost_at: Option<Tick>,
-    /// A span of its seeds the pass gave up in this build — the source cuts it short: the span is laid to its cut (lost
-    /// from there, `lost_at` says where) and asked no more until the build moves. The row's word is "Stopped at …"
-    /// (found-defects 1265).
+    /// The earliest frame a span of its seeds was STOPPED at — the source cut the span short (wand-rework D8,
+    /// task 1.5): `lost_at` keeps the tracking losses, this the cuts, so the mixed case names each cause with its
+    /// own time, hover and click. (Red first: set by nothing until the pass wires it.)
+    pub stopped_at: Option<Tick>,
+    /// A span of its seeds the pass gave up in this build — the source cuts it short: the span is laid to its cut
+    /// and asked no more until the build moves. The row's word is "Stopped at …" (found-defects 1265).
     pub given_up: bool,
+}
+
+/// A run of lost frames of one wand's spans (wand-rework D8, task 1.5): `state_at_frame` names the run the frame
+/// on screen stands in — its `start` is the row's and the line's click-to time then; the row's standing word
+/// keeps the earliest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LostRun {
+    /// The run's first lost frame (the timeline tick, the earlier of the span's two ends).
+    pub start: Tick,
+    /// The run's last lost frame.
+    pub end: Tick,
+    /// The run comes from a span the source cut short: the word over it is Stopped, not Lost.
+    pub stopped: bool,
 }
 
 /// One following seed's path over the event, for the paused preview: each frame's timeline tick and sample, and the
@@ -179,6 +198,19 @@ impl WandFollow {
     /// The row's state of a wand, as the pass found it last; `None` — no following seed of it was looked at.
     pub fn mask_state(&self, at: MaskAt) -> Option<MaskState> {
         self.states.lock().unwrap().get(&at).copied()
+    }
+
+    /// The run of lost frames that contains the timeline tick `tick` (wand-rework D8, task 1.5): `Some` — the run
+    /// (its `start` is the click-to time when the frame on screen stands in it), `None` — the frame on screen is
+    /// fine. One lookup on what the pass published; the row's standing word keeps the earliest.
+    pub fn state_at_frame(&self, at: MaskAt, tick: Tick) -> Option<LostRun> {
+        self.runs
+            .lock()
+            .unwrap()
+            .get(&at)?
+            .iter()
+            .copied()
+            .find(|r| r.start <= tick && tick <= r.end)
     }
 
     /// The paths the store knows of the following seeds of the wand `at`, over its event (a span not laid yet gives no
@@ -275,6 +307,7 @@ impl WandFollow {
         let mut cur = self.states.lock().unwrap();
         let moved = *cur != found.states;
         *cur = found.states.clone();
+        *self.runs.lock().unwrap() = found.runs.clone();
         moved
     }
 
@@ -294,7 +327,7 @@ impl WandFollow {
     /// One look at `project`: every event with a wand (`owners`), its sources opened, the spans the store and the folder
     /// do not hold and `skip` does not bar, what each row says and what names each composition — the same walk for the
     /// pass and for an export.
-    fn look<'a>(&self, project: &'a Project, range: Option<(Tick, Tick)>, step: i64, cfg: &Config, skip: &HashMap<u64, Vec<Sample>>) -> Found<'a> {
+    fn look<'a>(&self, project: &'a Project, range: Option<(Tick, Tick)>, step: i64, cfg: &Config, skip: &HashMap<u64, GaveUp>) -> Found<'a> {
         let step = step.max(1);
         kt_model::with_sequence_index(project, || {
             crate::video::revisions_scope(|| {
@@ -320,7 +353,7 @@ impl WandFollow {
                 }
                 self.keep_idents(&opened);
                 let folder = cfg.root.as_deref().and_then(|r| Folder::open(r).ok());
-                let mut found = Found { project, jobs: Vec::new(), opened, folder, executor: None, states: HashMap::new(), instances: HashMap::new() };
+                let mut found = Found { project, jobs: Vec::new(), opened, folder, executor: None, states: HashMap::new(), runs: HashMap::new(), instances: HashMap::new() };
                 // the jobs by key: two events of one file hold one span each — the longer is laid, the shorter reads it
                 let mut jobs_at: HashMap<u64, usize> = HashMap::new();
                 let mut to_compose: HashSet<u64> = HashSet::new();
@@ -365,20 +398,86 @@ impl WandFollow {
                             // alone may not hold it (the memo's bytes drop it) — a look puts the
                             // copy back, and the span is asked no more while the build stands
                             if !held
-                                && let Some(samples) = skip.get(&key)
+                                && let Some(g) = skip.get(&key)
                             {
-                                self.paths.put(key, samples.clone().into());
+                                self.paths.put(key, g.samples.clone().into());
                                 held = self.paths.holds(key, len);
                             }
-                            let lost = held.then(|| self.paths.get(key).and_then(|p| p.iter().position(|smp| smp.lost))).flatten();
+                            let stopped = skip.contains_key(&key);
+                            let cut_idx = skip.get(&key).map(|g| g.cut);
+                            let held_path = held.then(|| self.paths.get(key)).flatten();
                             let st = found.states.entry((o.c.id, *slot, m.id)).or_insert(MaskState { laid: true, ..Default::default() });
-                            // a key of the gave-up set is "known and stopped": laid, given_up, and lost_at = the cut
-                            st.given_up |= skip.contains_key(&key);
+                            // a key of the gave-up set is "known and stopped": laid, given_up, and stopped_at = the
+                            // cut — the cut's time is the STOP's, never the tracking loss's (wand-rework D8)
+                            st.given_up |= stopped;
                             if !held {
                                 st.laid = false;
-                            } else if let Some(i) = lost {
-                                let t = Tick(to_root.root(span.at + span.dir as i64 * i as i64 * o.step));
-                                st.lost_at = Some(st.lost_at.map_or(t, |a| a.min(t)));
+                            } else if let Some(p) = held_path {
+                                // the span's lost runs (wand-rework D8, task 1.5): maximal runs of lost samples
+                                // mapped to the timeline. A gave-up span's FILL (from `cut_idx` on) is the STOP's
+                                // run; the losses of its laid part stay the tracking loss's
+                                let mut tick = |i: usize| Tick(to_root.root(span.at + span.dir as i64 * i as i64 * o.step));
+                                let cut = if stopped { cut_idx } else { None };
+                                let mut idx_runs: Vec<(usize, usize)> = Vec::new();
+                                let mut run: Option<(usize, usize)> = None;
+                                for (i, smp) in p.iter().enumerate() {
+                                    match (run, smp.lost) {
+                                        (None, true) => run = Some((i, i)),
+                                        (Some((a, _)), true) => run = Some((a, i)),
+                                        (Some((a, b)), false) => {
+                                            idx_runs.push((a, b));
+                                            run = None;
+                                        }
+                                        (None, false) => {}
+                                    }
+                                }
+                                if let Some((a, b)) = run {
+                                    idx_runs.push((a, b));
+                                }
+                                let mut runs_here: Vec<LostRun> = Vec::new();
+                                for (a, b) in idx_runs {
+                                    let mut emit = |a: usize, b: usize, is_stop: bool| {
+                                        if a > b {
+                                            return;
+                                        }
+                                        let (t0, t1) = (tick(a), tick(b));
+                                        runs_here.push(LostRun { start: Tick(t0.0.min(t1.0)), end: Tick(t0.0.max(t1.0)), stopped: is_stop });
+                                    };
+                                    match cut {
+                                        Some(c) if b >= c => {
+                                            // the laid part exists only from `a` to before the cut; a cut at
+                                            // the span's first read (cut = a = 0) has NO laid part at all — an
+                                            // empty emit would be a one-frame run at the cut's own tick, the
+                                            // stop's frame said as a tracking loss (the review of W3, MF-2)
+                                            if a < c {
+                                                emit(a, c.saturating_sub(1), false);
+                                            }
+                                            emit(c.max(a), b, true);
+                                        }
+                                        _ => emit(a, b, false),
+                                    }
+                                }
+                                if !runs_here.is_empty() {
+                                    found.runs.entry((o.c.id, *slot, m.id)).or_default().extend(runs_here);
+                                }
+                                // the cause's own time: a tracking loss from the span's first lost sample (a
+                                // gave-up span: within its laid part), the stop from the fill's first frame
+                                match cut {
+                                    Some(c) => {
+                                        let t = tick(c);
+                                        st.stopped_at = Some(st.stopped_at.map_or(t, |a| a.min(t)));
+                                        if let Some(i) = p.iter().take(c).position(|smp| smp.lost) {
+                                            let t = tick(i);
+                                            st.lost_at = Some(st.lost_at.map_or(t, |a| a.min(t)));
+                                        }
+                                    }
+                                    None => {
+                                        if let Some(i) = p.iter().position(|smp| smp.lost) {
+                                            let t = tick(i);
+                                            st.lost_at = Some(st.lost_at.map_or(t, |a| a.min(t)));
+                                        }
+                                    }
+                                }
                             }
                             if !held && !skip.contains_key(&key) {
                                 let tl = (to_root.root(span.at), to_root.root(span.end));
@@ -439,7 +538,7 @@ impl WandFollow {
         found: Found<'_>,
         keep_going: &dyn Fn(u64) -> bool,
         on: &mut dyn FnMut(u64, u64),
-        skip: &Mutex<HashMap<u64, Vec<Sample>>>,
+        skip: &Mutex<HashMap<u64, GaveUp>>,
     ) -> bool {
         let Found { project, jobs, mut opened, folder, executor, .. } = found;
         let of: u64 = jobs.iter().map(|j| j.ticks.len() as u64).sum();
@@ -472,8 +571,8 @@ impl WandFollow {
             match how {
                 Laid::Yes => {}
                 // not asked again while this build stands; the samples come back from the look
-                Laid::Cut(samples) => {
-                    skip.lock().unwrap().insert(job.key, samples);
+                Laid::Cut(samples, cut) => {
+                    skip.lock().unwrap().insert(job.key, GaveUp { samples, cut });
                 }
                 Laid::Stopped => return false,
             }
@@ -527,6 +626,8 @@ struct Found<'a> {
     executor: Option<Arc<dyn crate::VideoGpuExec>>,
     /// Each wand's row state.
     states: HashMap<MaskAt, MaskState>,
+    /// Each wand's lost runs (wand-rework D8, task 1.5).
+    runs: HashMap<MaskAt, Vec<LostRun>>,
     /// What names each composition's paths, by the content its instances share.
     instances: HashMap<u64, Instance>,
 }
@@ -1050,14 +1151,23 @@ impl Compose {
     }
 }
 
+/// A span the source cut short (found-defects 1265): the stopgap's samples, and the cut's index in them — the
+/// first FILLED (lost) sample — so `look` names the STOP's own time, apart from any tracking loss the span's
+/// laid part may carry (wand-rework D8).
+struct GaveUp {
+    samples: Vec<Sample>,
+    cut: usize,
+}
+
 /// How a span ended.
 #[derive(PartialEq)]
 enum Laid {
     Yes,
     /// The source cut the span short: laid to its cut and counted whole; the stopgap is kept in
     /// the store for THIS build and copied into the gave-up set; never in the folder — the next
-    /// build lays the span again (found-defects 1265, the change wand-follow's 4.3).
-    Cut(Vec<Sample>),
+    /// build lays the span again (found-defects 1265, the change wand-follow's 4.3). `cut` — the
+    /// index of the first filled sample.
+    Cut(Vec<Sample>, usize),
     /// Stopped by `keep_going` (a stop, a cancel, a newer build that no longer wants its key): nothing is kept of it.
     Stopped,
 }
@@ -1115,6 +1225,9 @@ fn lay(
                 // set only: the look puts the copy back for the reader, and the next build lays
                 // the span again.
                 let last = out.last().map(|s| (s.x, s.y)).unwrap_or((job.seed.x, job.seed.y));
+                // the cut's index: the first FILLED sample (wand-rework D8 — the STOP's own time, apart from
+                // any tracking loss the laid part carried)
+                let cut = out.len();
                 while out.len() < job.ticks.len() {
                     out.push(Sample { x: last.0, y: last.1, conf: 0.0, lost: true, found: false });
                     *done += 1;
@@ -1126,7 +1239,7 @@ fn lay(
                 // source cut short is laid again by the next build); the set keeps a copy for the
                 // look to put back when the store's bytes drop the span
                 f.paths.put(job.key, out.clone().into());
-                return Laid::Cut(out);
+                return Laid::Cut(out, cut);
             };
             f.read.fetch_add(1, Ordering::AcqRel);
             if f.record.load(Ordering::Acquire) {

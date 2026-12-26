@@ -1076,10 +1076,11 @@ fn t4807_a_span_the_source_cuts_short_is_not_asked_again_for_this_build() {
     // 41 = frames 0–30 of the backward span and 30–39 of the forward one
     std::thread::sleep(Duration::from_millis(400));
     assert_eq!(f.frames_read(), 41, "the pass asked the span it could not lay again while the build stood");
-    // the cut span is KNOWN AND STOPPED: held (laid), the row says given_up, lost_at is the cut
+    // the cut span is KNOWN AND STOPPED: held (laid), the row says given_up, stopped_at is the cut (wand-rework
+    // D8: the cut's time is the stop's, the tracking losses keep lost_at)
     let st = f.mask_state((ClipId(1), None, 1)).expect("the pass looked at the wand");
     assert!(st.laid && st.given_up && st.unfollowed.is_none(), "{st:?}");
-    assert_eq!(st.lost_at, Some(Tick(40 * STEP)), "lost_at is the cut's timeline frame: {st:?}");
+    assert_eq!(st.stopped_at, Some(Tick(40 * STEP)), "stopped_at is the cut's timeline frame: {st:?}");
     assert_eq!(f.progress().done, f.progress().of, "the pass counts the cut span whole");
     assert!(at(&pl, &p, 10).is_some(), "the backward span is kept");
     let s39 = at(&pl, &p, 39).expect("the last good frame answers");
@@ -1131,9 +1132,79 @@ fn t4822_a_cut_span_answers_lost_from_the_cut() {
     assert_eq!(f.frames_read(), 41, "the filled frames asked the source");
 }
 
+/// Test t4859's engine half (wand-rework D8, task 1.5): a TRACKING loss and a cut are published APART —
+/// `lost_at` names the earliest loss (the disc's left-edge exit on the backward span), `stopped_at` the cut,
+/// and the lost runs answer `state_at_frame` per frame: the frame past the cut stands in the stop's run, the
+/// frame past the left-edge exit in a loss run. Before the split the one `lost_at` carried the earliest of the
+/// two moments and the row paired it with the given-up word.
+/// - **PATH** play the event past the disc's left-edge exit and past the cut → the row says the earlier cause
+///   with its own time; the click on the frame on screen goes to the run the screen stands in
+#[test]
+fn t4859_a_loss_and_a_stop_are_published_apart() {
+    alone::own_process!();
+    // the disc leaves the picture's left edge walking backward from the key (the edge exits at ~frame 15) and
+    // the source gives no frame from 45: the forward span is laid to its cut
+    let (p, source) = wand_shown(leaves, &[30], 45);
+    let (pl, _ring) = Player::new(p.clone(), vec![(MediaId(1), source())]);
+    pl.wand_follow().set_config(Some(Config { open: Arc::new(move |_| Some(source())), root: None, executor: None }));
+    let f = pl.wand_follow();
+    let deadline = kt_time::test_deadline();
+    while f.frames_read() < 46 {
+        assert!(std::time::Instant::now() < deadline, "the pass read {} frames, not the 31 of the backward span and the 15 to the cut", f.frames_read());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    std::thread::sleep(Duration::from_millis(400));
+    let st = f.mask_state((ClipId(1), None, 1)).expect("the pass looked at the wand");
+    assert!(st.laid && st.given_up && st.unfollowed.is_none(), "{st:?}");
+    // the loss and the stop, apart
+    let lost = st.lost_at.expect("the tracking loss is said");
+    assert!((13..=20).contains(&(lost.0 / STEP)), "lost_at is the disc's left-edge exit, not the cut: {st:?}");
+    assert_eq!(st.stopped_at, Some(Tick(45 * STEP)), "stopped_at is the cut, apart from lost_at: {st:?}");
+    // the runs: the frame past the cut stands in the stop's run, a frame of the left-edge exit's tail in a loss run
+    let at_mask = (ClipId(1), None, 1);
+    let stop_run = f.state_at_frame(at_mask, Tick(48 * STEP)).expect("the frame past the cut stands in a run");
+    assert!(stop_run.stopped, "the past-cut run is the stop: {stop_run:?}");
+    let loss_run = f.state_at_frame(at_mask, Tick(8 * STEP)).expect("a frame of the left-edge tail stands in a run");
+    assert!(!loss_run.stopped, "the left-edge run is a tracking loss: {loss_run:?}");
+    // a frame the follow holds answers no run
+    assert!(f.state_at_frame(at_mask, Tick(28 * STEP)).is_none(), "frame 28 is held: no run contains it");
+}
+
+/// Test t4945 (the review of W3's MF-2): a span whose FIRST read fails — the lay's cut index is 0, the laid
+/// part empty — publishes ONLY the stop's run: the cut frame answers as a STOP, never as a one-frame tracking
+/// loss overlapping it (D8: never one cause's kind under the other's word).
+/// - **PATH** the file dies on the very frame the seed is keyed on → the row's one word is the stop's, at the
+///   key's frame → the click there goes to the stop's run
+#[test]
+fn t4945_a_span_cut_at_its_first_read_says_the_stop() {
+    alone::own_process!();
+    // the source dies from the key's own frame on: both spans fail on their first read
+    let (p, source) = wand_shown(across, &[30], 30);
+    let (pl, _ring) = Player::new(p.clone(), vec![(MediaId(1), source())]);
+    pl.wand_follow().set_config(Some(Config { open: Arc::new(move |_| Some(source())), root: None, executor: None }));
+    let f = pl.wand_follow();
+    let deadline = kt_time::test_deadline();
+    loop {
+        match f.mask_state((ClipId(1), None, 1)) {
+            Some(st) if st.laid && st.given_up => break,
+            st => assert!(std::time::Instant::now() < deadline, "the pass never said the spans stopped: {st:?}"),
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let at_mask = (ClipId(1), None, 1);
+    let st = f.mask_state(at_mask).unwrap();
+    assert_eq!(st.stopped_at, Some(Tick(30 * STEP)), "stopped_at is the cut, the key's own frame: {st:?}");
+    assert_eq!(st.lost_at, None, "no tracking loss: the laid part is empty: {st:?}");
+    let r = f.state_at_frame(at_mask, Tick(30 * STEP)).expect("the cut frame stands in a run");
+    assert!(r.stopped, "the cut frame's run is the STOP, not a tracking loss: {r:?}");
+    // the run covers the cut: each span's stop run is its lost tail, the whole span when the first read failed
+    assert!(r.start <= Tick(30 * STEP) && Tick(30 * STEP) <= r.end, "the cut is inside the stop run: {r:?}");
+}
+
 /// Test t4841 (wand-follow 4.3, the review of `a8b3fb0b`): an export's cut lands in the PASS's gave-up set, not in a
-/// map of its own — the export's next look says the span stopped (`given_up`, `lost_at` = the cut), and the stopgap
-/// answers its whole length while the build stands; with a set of its own the review found, `given_up` never came.
+/// map of its own — the export's next look says the span stopped (`given_up`, `stopped_at` = the cut since
+/// wand-rework D8), and the stopgap answers its whole length while the build stands; with a set of its own the
+/// review found, `given_up` never came.
 #[test]
 fn t4841_an_export_s_cut_lands_in_the_pass_s_gave_up_set() {
     alone::own_process!();
@@ -1164,7 +1235,7 @@ fn t4841_an_export_s_cut_lands_in_the_pass_s_gave_up_set() {
     assert_eq!(f.frames_read(), 41, "the stopgap asked the source again while the build stood");
     let st = f.mask_state((kt_model::ClipId(1), None, 1)).expect("the export looked at the wand");
     assert!(st.given_up && st.laid, "the export's look never said the span stopped: {st:?}");
-    assert_eq!(st.lost_at, Some(Tick(40 * STEP)), "lost_at is the cut: {st:?}");
+    assert_eq!(st.stopped_at, Some(Tick(40 * STEP)), "stopped_at is the cut: {st:?}");
 }
 
 /// Test t4812 (wand-follow D9.10): the pass counts its work — every frame of a file's event it follows is one

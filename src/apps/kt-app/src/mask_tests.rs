@@ -762,6 +762,98 @@ impl kt_media::MediaSource for GoneDisc {
     }
 }
 
+/// The disc of `GoneDisc` hidden over MATERIAL-tick ranges and back after each — an occlusion: the follow
+/// loses the seed over the range and re-finds it when the object comes out (wand-rework D2), so the span
+/// carries MORE than one lost run. Names itself as the file's opener does (t4625).
+struct HidingDisc {
+    info: kt_media::MediaInfo,
+    ident: Option<kt_media::SourceIdent>,
+    hide: Vec<(i64, i64)>,
+}
+
+impl kt_media::MediaSource for HidingDisc {
+    fn info(&self) -> &kt_media::MediaInfo {
+        &self.info
+    }
+    fn identity(&self) -> Option<kt_media::SourceIdent> {
+        self.ident
+    }
+    fn read_audio_burst(&mut self, idx: i64) -> Result<kt_media::AudioBurst, kt_media::MediaError> {
+        Ok(kt_media::AudioBurst::silence(idx))
+    }
+    fn read_video_frame(&mut self, pts: kt_time::Tick, q: Option<kt_media::Quality>) -> Result<kt_media::VideoFrame, kt_media::MediaError> {
+        let q = q.unwrap_or(kt_media::Quality { width: self.info.width, height: self.info.height });
+        let (cx, cy, r) = (q.width as f64 / 2.0, q.height as f64 / 2.0, q.height as f64 / 8.0);
+        let hidden = self.hide.iter().any(|(a, b)| pts.0 >= *a && pts.0 < *b);
+        let mut rgba = vec![0u8; (q.width * q.height * 4) as usize];
+        for y in 0..q.height {
+            for x in 0..q.width {
+                let (fx, fy) = (x as f64 + 0.5, y as f64 + 0.5);
+                let c = if !hidden && (fx - cx).powi(2) + (fy - cy).powi(2) <= r * r {
+                    [220, 30, 30]
+                } else {
+                    let cell = (x / 4).wrapping_mul(0x9E37_79B1) ^ (y / 4).wrapping_mul(0x85EB_CA77);
+                    let g = 80 + (cell.wrapping_mul(0xC2B2_AE3D) >> 26) as u8;
+                    [g, g, g]
+                };
+                let i = ((y * q.width + x) * 4) as usize;
+                rgba[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], 255]);
+            }
+        }
+        Ok(kt_media::VideoFrame { pts, width: q.width, height: q.height, rgba: rgba.into_boxed_slice(), has_alpha: false })
+    }
+    fn keyframe_before(&self, pts: kt_time::Tick) -> Option<kt_time::Tick> {
+        Some(kt_time::Tick(pts.0.max(0)))
+    }
+}
+
+/// The disc of `GoneDisc` that leaves at `gone` AND a source that gives no frame from `fail` on — a tracking
+/// loss on T1 and a stop on T2 in one wand (wand-rework D8's mixed case, task 1.5's app half).
+struct CutGoneDisc {
+    info: kt_media::MediaInfo,
+    ident: Option<kt_media::SourceIdent>,
+    gone: i64,
+    fail: i64,
+}
+
+impl kt_media::MediaSource for CutGoneDisc {
+    fn info(&self) -> &kt_media::MediaInfo {
+        &self.info
+    }
+    fn identity(&self) -> Option<kt_media::SourceIdent> {
+        self.ident
+    }
+    fn read_audio_burst(&mut self, idx: i64) -> Result<kt_media::AudioBurst, kt_media::MediaError> {
+        Ok(kt_media::AudioBurst::silence(idx))
+    }
+    fn read_video_frame(&mut self, pts: kt_time::Tick, q: Option<kt_media::Quality>) -> Result<kt_media::VideoFrame, kt_media::MediaError> {
+        if pts.0 >= self.fail {
+            return Err(kt_media::MediaError::Decode("cut".into()));
+        }
+        let q = q.unwrap_or(kt_media::Quality { width: self.info.width, height: self.info.height });
+        let (cx, cy, r) = (q.width as f64 / 2.0, q.height as f64 / 2.0, q.height as f64 / 8.0);
+        let mut rgba = vec![0u8; (q.width * q.height * 4) as usize];
+        for y in 0..q.height {
+            for x in 0..q.width {
+                let (fx, fy) = (x as f64 + 0.5, y as f64 + 0.5);
+                let c = if pts.0 < self.gone && (fx - cx).powi(2) + (fy - cy).powi(2) <= r * r {
+                    [220, 30, 30]
+                } else {
+                    let cell = (x / 4).wrapping_mul(0x9E37_79B1) ^ (y / 4).wrapping_mul(0x85EB_CA77);
+                    let g = 80 + (cell.wrapping_mul(0xC2B2_AE3D) >> 26) as u8;
+                    [g, g, g]
+                };
+                let i = ((y * q.width + x) * 4) as usize;
+                rgba[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], 255]);
+            }
+        }
+        Ok(kt_media::VideoFrame { pts, width: q.width, height: q.height, rgba: rgba.into_boxed_slice(), has_alpha: false })
+    }
+    fn keyframe_before(&self, pts: kt_time::Tick) -> Option<kt_time::Tick> {
+        Some(kt_time::Tick(pts.0.max(0)))
+    }
+}
+
 /// Test t4817 (wand-follow D10's 4.1, the owner's C33): the row's reserved place names the state —
 /// a stopped span's row says "Stopped at …" in the error style and the click goes to the cut's
 /// frame; a track's wand's switch is greyed and its line says "Stands still"; a wand the pass does
@@ -783,7 +875,7 @@ fn t4817_the_row_names_the_wand_s_state() {
         }
         assert!(std::time::Instant::now() < deadline, "the pass never said the span is stopped: {st:?}");
     };
-    let lost = st.lost_at.expect("the stopped span says where it stopped");
+    let lost = st.stopped_at.expect("the stopped span says where it stopped (wand-rework D8's split)");
     h.state_mut().fx_editors.clear();
     h.state_mut().open_fx_editor(scene.clip);
     if let Some(ed) = h.state_mut().fx_editors.first_mut() {
@@ -2090,4 +2182,228 @@ fn t5121_the_classic_mask_words_are_in_every_catalog() {
         let en_keys: Vec<String> = en.iter().map(|(k, _)| k.clone()).collect();
         assert_eq!(keys, en_keys, "{lang}: the masks section differs from English");
     }
+}
+
+/// The status line's notes (`status`, `error_status`) are live for `STATUS_TTL_MS` and wake once at their
+/// expiry so the line switches honestly (the program's sanctioned clock, `rest_wake`): a rest measurement
+/// waits them out first.
+fn wait_status_notes_out(h: &mut Harness<'_, KtApp>) {
+    let ttl = crate::app::STATUS_TTL_MS as u128;
+    let deadline = kt_time::test_deadline();
+    loop {
+        let live = |f: &Option<(String, std::time::Instant)>| f.as_ref().is_some_and(|(_, at)| at.elapsed().as_millis() < ttl);
+        let pending = live(&h.state().status) || live(&h.state().error_status);
+        if !pending {
+            return;
+        }
+        assert!(std::time::Instant::now() < deadline, "the status line's notes never expired");
+        std::thread::sleep(Duration::from_millis(200));
+        h.step();
+    }
+}
+
+/// Test t4857 (wand-rework D7, task 2.3): the armed tool speaks in the MODE slot — the wand's gestures stand
+/// in the status line while the pointer is off the picture and nothing is hovered, and a hover keeps its
+/// priority over the line. The idle half (task 3.3): armed and untouched, the program rests — no frame asked.
+/// - **PATH** arm the wand from the preview's menu → move the pointer off the picture, over nothing → the
+///   status line reads the wand's gestures → move it over the seed → the seed's hint takes the line
+#[test]
+fn t4857_the_armed_tool_speaks_in_the_mode_slot() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl();
+    let owner = MaskOwner::Picture(clip);
+    // the DISARMED rest of the same scene, read first: the arm must add no ask (see the idle half below)
+    h.event(egui::Event::PointerGone);
+    h.step();
+    h.step();
+    let disarmed_rest = h
+        .output()
+        .viewport_output
+        .get(&egui::ViewportId::ROOT)
+        .map(|o| o.repaint_delay)
+        .unwrap_or(std::time::Duration::MAX);
+    preview_menu(&mut h, crate::i18n::tr(crate::i18n::k::masks::WAND));
+    // the scene's sync note ("unknown synth pattern: synth:1") is live for STATUS_TTL_MS and a message wins
+    // the line — the contract's own rule: wait it out, then the mode slot speaks
+    wait_status_notes_out(&mut h);
+    // off the picture, over nothing that hints: the status bar's empty stretch (the harness window 1440x860,
+    // the status bar's 20 px at the bottom)
+    h.hover_at(egui::pos2(500.0, 850.0));
+    h.step();
+    let (text, kind) = h.state().status_line_shown.clone();
+    assert_eq!(kind, crate::app::HintKind::Mode, "off the picture the armed wand owns the mode slot: {text:?}");
+    assert_eq!(text, crate::i18n::tr(crate::i18n::k::masks::MODE_WAND), "the wand's gestures in the mode slot: {text:?}");
+    // over the seed the hover wins (the priority hover -> mode)
+    let s = at(&h, owner, (0.4, 0.5));
+    click_at(&mut h, s, egui::Modifiers::NONE);
+    h.hover_at(s);
+    h.step();
+    let (text, kind) = h.state().status_line_shown.clone();
+    assert_eq!(kind, crate::app::HintKind::Hover, "the seed's hover keeps the line: {text:?}");
+    assert_eq!(text, crate::i18n::tr(crate::i18n::k::masks::HINT_SEED), "the seed's hint: {text:?}");
+    // the idle half (task 3.3): the ARM ADDS NO ASK — the same scene at rest measures the same delay armed
+    // and disarmed, so the mode slot and the run ask cost nothing at rest. The scene's own baseline ask (0 ns
+    // on this harness, armed or not — the three-clip geom scene, pre-existing) is found-defects 1477's
+    wait_status_notes_out(&mut h);
+    h.event(egui::Event::PointerGone);
+    std::thread::sleep(Duration::from_millis(100));
+    h.step();
+    h.step();
+    let armed_rest = h
+        .output()
+        .viewport_output
+        .get(&egui::ViewportId::ROOT)
+        .map(|o| o.repaint_delay)
+        .unwrap_or(std::time::Duration::MAX);
+    assert_eq!(armed_rest, disarmed_rest, "the armed wand changes the program's rest: armed {armed_rest:?}, disarmed {disarmed_rest:?}");
+}
+
+/// Test t4858 (wand-rework D8, task 3.1): the row's click-to time names the RUN the frame on screen stands
+/// in (`state_at_frame`), not the standing word's own time — two occlusions, two runs: the playhead inside
+/// the second run clicks to ITS start, the playhead outside any run clicks to the earliest loss (the row's
+/// standing word keeps the earliest either way).
+/// - **PATH** a disc hidden twice → the row says the earliest loss → stand inside the second hiding and click
+///   the row's word → the playhead goes to the second run's start → stand past both and click → the playhead
+///   goes to the earliest loss
+#[test]
+fn t4858_the_row_s_click_takes_the_run_the_frame_stands_in() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl_file();
+    h.state_mut().set_persistent_cache();
+    h.step();
+    let owner = MaskOwner::Picture(clip);
+    let c = h.state().model.clip(clip).cloned().expect("event");
+    let step = h.state().player.video_grid().frame_step();
+    // two occlusions on the material's frame grid (the scene's event is [0, 50000) ticks, the cursor at 25000):
+    // frames 10-11 hidden, frames 12-13 visible (the re-find's two running frames), frames 14-15 hidden, frame
+    // 16 visible past them
+    let hide = vec![(10 * step, 12 * step), (14 * step, 16 * step)];
+    let Some(kt_model::Source::File(file)) = h.state().model.project().source(c.media) else {
+        panic!("scene guard: the event plays a file")
+    };
+    let opener: kt_engine::wand_follow::Open = std::sync::Arc::new(move |p| {
+        let named = kt_media::factory::open_pseudo(p)?.ok()?;
+        Some(Box::new(HidingDisc { info: named.info().clone(), ident: named.identity(), hide: hide.clone() }) as Box<dyn kt_media::MediaSource>)
+    });
+    h.state().player.wand_follow().set_config(Some(kt_engine::wand_follow::Config {
+        open: opener,
+        root: None,
+        executor: Some(std::sync::Arc::new(kt_gpu::wand_engine)),
+    }));
+    preview_menu(&mut h, crate::i18n::tr(crate::i18n::k::masks::WAND));
+    let s = at(&h, owner, (0.5, 0.5));
+    click_at(&mut h, s, egui::Modifiers::NONE);
+    let m = picture(&h, clip)[0].clone();
+    let fps = h.state().model.project().settings.fps;
+    let tl = |k: i64| kt_model::clip_timeline_at(c.source_in, c.start, c.duration, c.reversed, step, kt_time::Tick(k));
+    // the pass lays; the row's standing word is the earliest loss
+    let deadline = kt_time::test_deadline();
+    let lost = loop {
+        h.step();
+        let st = h.state().player.wand_follow().mask_state((clip, None, m.id));
+        if let Some(t) = st.filter(|s| s.laid).and_then(|s| s.lost_at) {
+            break t;
+        }
+        assert!(std::time::Instant::now() < deadline, "the wand's spans were never laid with a loss: {st:?}");
+    };
+    assert!((lost.0 - tl(10 * step).0).abs() <= step, "the earliest loss is the first hiding: {lost:?}");
+    h.state_mut().open_fx_editor(clip);
+    if let Some(ed) = h.state_mut().fx_editors.first_mut() {
+        ed.selected.insert(clip, crate::widgets::ChainSel::Lead);
+    }
+    for _ in 0..4 {
+        h.step();
+    }
+    let r = h.get_by_label(crate::i18n::tr(crate::i18n::k::masks::MODE_SUBTRACT)).rect();
+    wheel_down(&mut h, r.center() - egui::vec2(0.0, 120.0));
+    let said = crate::tf!(crate::i18n::k::masks::FOLLOW_LOST, crate::util::format_timecode(lost, fps));
+    assert!(h.query_by_label(&said).is_some(), "the row's standing word is the earliest loss: {said:?}");
+    // the playhead inside the SECOND run: the click goes to the second run's start
+    h.state_mut().player.seek(tl(15 * step));
+    h.step();
+    h.get_by_label(&said).click();
+    h.step();
+    h.step();
+    let now = h.state().player.transport.playhead();
+    assert!(
+        (now.0 - tl(14 * step).0).abs() < step / 2,
+        "the click inside the second run went to {now:?}, its start is {:?}",
+        tl(14 * step)
+    );
+    // the playhead outside any run, in the re-found gap (the re-find commits at frame 13: frames 10-12 stay
+    // lost, 13 on is found): the click goes to the standing word's own time
+    h.state_mut().player.seek(tl(13 * step));
+    h.step();
+    h.get_by_label(&said).click();
+    h.step();
+    h.step();
+    let now = h.state().player.transport.playhead();
+    assert!((now.0 - lost.0).abs() < step / 2, "the click outside the runs went to {now:?}, the word's time is {lost:?}");
+}
+
+/// Test t4859's app half (wand-rework D8, task 3.1): the mixed case names the EARLIER cause — a tracking loss
+/// on T1 and a stop on T2, T1 < T2, the row says "Lost at T1" (before the split it said the given-up word with
+/// the loss's time). The engine half is t4859 in kt-engine.
+/// - **PATH** the disc leaves the picture at T1 and the file ends at T2 past it → the row reads the loss's word
+///   with the loss's time in the error style
+#[test]
+fn t4859_the_mixed_case_names_the_earlier_cause() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl_file();
+    h.state_mut().set_persistent_cache();
+    h.step();
+    let owner = MaskOwner::Picture(clip);
+    let c = h.state().model.clip(clip).cloned().expect("event");
+    let step = h.state().player.video_grid().frame_step();
+    // the disc leaves from material frame 11 (the tracking loss T1) and the source gives no frame from frame 14
+    // (the cut T2); the scene's event is [0, 50000) ticks with the cursor at 25000
+    let (gone, fail) = (11 * step, 14 * step);
+    let opener: kt_engine::wand_follow::Open = std::sync::Arc::new(move |p| {
+        let named = kt_media::factory::open_pseudo(p)?.ok()?;
+        Some(Box::new(CutGoneDisc { info: named.info().clone(), ident: named.identity(), gone, fail }) as Box<dyn kt_media::MediaSource>)
+    });
+    h.state().player.wand_follow().set_config(Some(kt_engine::wand_follow::Config {
+        open: opener,
+        root: None,
+        executor: Some(std::sync::Arc::new(kt_gpu::wand_engine)),
+    }));
+    preview_menu(&mut h, crate::i18n::tr(crate::i18n::k::masks::WAND));
+    let s = at(&h, owner, (0.5, 0.5));
+    click_at(&mut h, s, egui::Modifiers::NONE);
+    let m = picture(&h, clip)[0].clone();
+    let fps = h.state().model.project().settings.fps;
+    let tl = |k: i64| kt_model::clip_timeline_at(c.source_in, c.start, c.duration, c.reversed, step, kt_time::Tick(k));
+    let deadline = kt_time::test_deadline();
+    let (lost, stopped) = loop {
+        h.step();
+        let st = h.state().player.wand_follow().mask_state((clip, None, m.id));
+        if let Some(s) = st.filter(|s| s.laid && s.given_up) {
+            if let (Some(a), Some(b)) = (s.lost_at, s.stopped_at) {
+                break (a, b);
+            }
+        }
+        assert!(std::time::Instant::now() < deadline, "the loss and the stop were never published apart: {st:?}");
+    };
+    assert!((lost.0 - tl(gone).0).abs() <= step, "lost_at is the disc's leaving: {lost:?}");
+    assert!((stopped.0 - tl(fail).0).abs() <= step, "stopped_at is the cut: {stopped:?}");
+    // the row says the earlier cause's word with its own time
+    h.state_mut().open_fx_editor(clip);
+    if let Some(ed) = h.state_mut().fx_editors.first_mut() {
+        ed.selected.insert(clip, crate::widgets::ChainSel::Lead);
+    }
+    for _ in 0..4 {
+        h.step();
+    }
+    let r = h.get_by_label(crate::i18n::tr(crate::i18n::k::masks::MODE_SUBTRACT)).rect();
+    wheel_down(&mut h, r.center() - egui::vec2(0.0, 120.0));
+    let lost_line = crate::tf!(crate::i18n::k::masks::FOLLOW_LOST, crate::util::format_timecode(lost, fps));
+    assert!(h.query_by_label(&lost_line).is_some(), "the row names the earlier cause, the loss: {lost_line:?}");
+    let stopped_line = crate::tf!(crate::i18n::k::masks::FOLLOW_STOPPED, crate::util::format_timecode(stopped, fps));
+    assert!(h.query_by_label(&stopped_line).is_none(), "the later cause's word stands beside the earlier one: {stopped_line:?}");
 }
