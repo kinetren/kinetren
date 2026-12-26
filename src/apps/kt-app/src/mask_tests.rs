@@ -1382,3 +1382,42 @@ fn t4856_a_seed_drag_lands_once_at_the_release() {
     let grown = f.frames_read() - f0;
     assert!(grown <= 70, "the drag laid {grown} frames - the pass looked inside the drag");
 }
+
+/// Test t4944 (the W2 review's MF-2): the pass's gesture gate is applied on EVERY exit of mask_controls. A
+/// seek that carries the playhead out of the event mid-press (the owner goes not live) leaves the function at
+/// its early return; the release over that frame must still clear the gate, or WandFollow::run parks at it and
+/// no wand lays until the playhead returns or Esc.
+/// - **PATH** arm the wand, make one, press on the seed and hold → the gate is open → a keyboard jump carries
+///   the playhead past the event, the hand still down → release → the gate is closed
+#[test]
+fn t4944_the_gesture_gate_closes_on_the_release_over_a_gone_owner() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl();
+    let owner = MaskOwner::Picture(clip);
+    preview_menu(&mut h, crate::i18n::tr(crate::i18n::k::masks::WAND));
+    let n = egui::Modifiers::NONE;
+    let s = at(&h, owner, (0.4, 0.5));
+    click_at(&mut h, s, n);
+    assert_eq!(picture(&h, clip).len(), 1, "the click made no wand");
+    // the hand takes the seed, moves a little and holds: the drag opens and the gate opens with it
+    h.event(egui::Event::ModifiersChanged(n));
+    h.hover_at(s);
+    h.step();
+    press(&mut h, s, true, n);
+    h.step();
+    h.hover_at(s + egui::vec2(8.0, 0.0));
+    h.step();
+    assert!(h.state().player.wand_follow().paths.is_gesture(), "the gate did not open under the held hand");
+    // a keyboard jump carries the playhead past the event mid-press: the owner is not live, the frame leaves
+    // mask_controls at its early return
+    h.state_mut().nav_jump(true, true, false);
+    h.step();
+    assert!(!h.state().mask_owner_live(owner), "the jump did not carry the playhead out of the event");
+    // the release over the gone owner: the gate must clear on this exit too
+    press(&mut h, s, false, n);
+    h.event(egui::Event::PointerGone);
+    h.step();
+    assert!(!h.state().player.wand_follow().paths.is_gesture(), "the release over the gone owner never reached the gate: the pass parks until the playhead returns");
+}

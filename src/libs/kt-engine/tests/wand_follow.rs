@@ -1482,3 +1482,58 @@ fn t4854_a_facts_drag_previews_on_the_held_path() {
     }
     assert!(f.frames_read() > read1, "the exact key laid at the gesture's end");
 }
+
+/// Test t4943 (the W2 review's MF-1): a STALE entry of the preview's reference index — it names a key the store
+/// does not hold (an eviction took the held path, or the reference was never laid) — leaves the frame INCOMPLETE,
+/// as without the fallback. Never a completed frame on a seed whose position the held path does not answer.
+/// - **PATH** with the path laid, open a tolerance drag and take the held path away (a concurrent export's put
+///   ran the store's eviction while the index kept naming it) → the frame under the drag goes incomplete, the
+///   Loading says what it waits for, the row does not lie
+#[test]
+fn t4943_a_stale_reference_index_leaves_the_frame_incomplete() {
+    let p = project(across, &[30]);
+    let pl = player(&p, across);
+    let f = pl.wand_follow();
+    let deadline = kt_time::test_deadline();
+    loop {
+        match f.mask_state((ClipId(1), None, 1)) {
+            Some(st) if st.laid => break,
+            _ => assert!(std::time::Instant::now() < deadline, "the tol-20 path was never laid"),
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // the reference index names a key the store does not hold: the same shape as the eviction of the held
+    // path beside a concurrent put, and as the never-laid reference
+    let m = &p.clips[0].masks.picture[0];
+    let r: Vec<(i64, f64, f64)> = refs(m, &one_seed(m)).expect("the seed follows");
+    let spans = half_spans(0, &r, 0, 60 * STEP, STEP);
+    let span10 = spans.iter().find(|s| s.covers(10 * STEP)).expect("frame 10 is in a span");
+    let core = kt_engine::wand_paths::path_key_core(0xd15c_0001, (W, H), &span10, STEP);
+    f.paths.index(core, 0);
+    // the gesture opens and the facts move (the tolerance 20 -> 40): the exact key misses, the preview
+    // falls to the reference — whose entry is stale now
+    f.set_gesture(true);
+    let mut p2 = p.clone();
+    let mut c = p2.clips.iter().next().unwrap().clone();
+    if let MaskShape::Wand { tol, .. } = &mut c.masks.picture[0].shape {
+        *tol = 40.0;
+    }
+    p2.clips = vec![c].into();
+    // frame 10 is decoded into the cache (t4852's scene): the completeness question must be answered by
+    // the follow alone, not by a cold cache
+    let cache = Arc::new(kt_cache::BurstCache::new(kt_cache::CacheConfig { max_audio_bytes: 1, max_video_bytes: 16 << 20 }));
+    let mut facts = kt_engine::video::SourceFacts::default();
+    let mut disc = Disc::new(across);
+    facts.observe(MediaId(1), disc.info());
+    let mut video = kt_engine::VideoRenderer::new_with_facts(&p2, &facts);
+    let src: &dyn MediaSource = &disc;
+    kt_engine::export::adopt_sources(&cache, &mut video, [(MediaId(1), src)]);
+    video.set_wand_paths(Some(f.paths.clone()));
+    let sid = kt_engine::fetch::source_id(MediaId(1));
+    let dq = Quality { width: W, height: H };
+    let frame = disc.read_video_frame(Tick(10 * STEP), Some(dq)).expect("the fixture's frame");
+    cache.insert_video(sid, Some(dq), kt_engine::video::video_cache_idx(Tick(10 * STEP)), frame.into());
+    let plan = video.frame_plan(&cache, Tick(10 * STEP), dq);
+    let Some(kt_engine::video_plan::PlanLayer::One { src, .. }) = plan.layers.first() else { panic!("frame 10: no layer") };
+    assert!(!src.input.frame().is_some(), "the stale reference index completed the frame: the seed stands at a position the held path does not answer");
+}

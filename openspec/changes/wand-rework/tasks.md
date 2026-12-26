@@ -112,7 +112,9 @@
 - [ ] 3.2 the five catalogues: `masks.hint_seed` reworded ("Drag a point — it becomes a key on this frame: the
   region follows from here; Backspace drops the last point"), `masks.mode_wand`/`mode_rect`/`mode_ellipse`/
   `mode_pen`/`mode_edit` new; each value at most 160 characters; t125, t100, t128, t171 over the changed and new
-  keys. The words are shown to the owner by the live scenario's screenshots (C33) — not asked
+  keys. The words are shown to the owner by the live scenario's screenshots (C33) — not asked.
+  **Bookkeeping (the review of W2):** the `hint_seed` rewording has LANDED at W2 (the five catalogues, in the
+  W2 green commit); what remains of this task is only the five `mode_*` keys and their gates
 - [ ] 3.3 the idle guard over the new asks: the mode slot and the run ask cost nothing at rest — no repaint, no
   frame, no pass wake for a wand armed and untouched; the preview fallback asked only inside a gesture; t4860 is
   NOT taken — the guard is t4857's idle half and the live `wand_flow`'s rest step (one test, not two)
@@ -179,6 +181,14 @@
   "the instance's path lies under a file's key" now skips the key frame (the other 59 guard it), t4636's "a composition
   no instance on the root shows was walked" reads frame 11 off the orphan's key (inside the span, still the store's
   answer). The WHY of each stands whole; the amendment is of the probe frame, not of the guard.
+- **The review of W2's two must-fixes (2026-12-26), each red first:** (MF-1) `seed_at_preview`'s stale/no-entry
+  lookup answered the outer None — "the seed does not follow" — and the frame COMPLETED on a position the held
+  path does not answer; the contract is `Some(None)` = incomplete, and t4943 (the index naming a key the store
+  does not hold) showed the completed frame before the let-else cure. (MF-2) the pass's gesture gate stood only
+  at the full body's end: a frame leaving early (the owner gone not live under a held hand, no view, no drag)
+  never touched the gate, and a release over such frames left WandFollow::run parked — t4944 (a held seed drag,
+  a keyboard jump past the event, the release) showed the gate left open before the cure; the gate now lives in
+  the `mask_controls` wrapper, on every exit.
 - **W2 is APPLIED on this branch** (the ring's clear offset and the band grab, the relative tolerance drag, the
   seed drag's one step/one key/one lay with the pass held, the key frame complete from the key, the gesture gate
   and the held-path preview; t4852–t4856 red first; the shas and the runs in the stage's commits and the report).
