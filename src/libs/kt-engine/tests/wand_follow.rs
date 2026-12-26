@@ -629,9 +629,11 @@ fn t4627_an_instance_follows_its_composed_picture() {
         let s = seed_at_key(&f.paths, m, &r, ident, analysis, k).unwrap_or_else(|| panic!("frame {k}: no path under the composition's key"));
         on_disc(&s, k, R, "the instance");
     }
-    // under the composition's key, not a file's: the same wand on a root event of the disc finds no path in this player
+    // under the composition's key, not a file's: the same wand on a root event of the disc finds no path in this player.
+    // The key's own frame (30) is skipped since wand-rework D3 (t4852): seed_at answers it from the key alone and asks
+    // the store for nothing, so only the frames off the key probe the keying
     let on_root = project(across, &[30]);
-    assert!((0..60).all(|k| at(&pl, &on_root, k).is_none()), "the instance's path lies under a file's key");
+    assert!((0..60).filter(|k| *k != 30).all(|k| at(&pl, &on_root, k).is_none()), "the instance's path lies under a file's key");
     // the key's frame is the key itself
     let (kx, ky) = across(30);
     let s30 = seed_at_key(&f.paths, m, &r, ident, analysis, 30).unwrap();
@@ -851,9 +853,11 @@ fn t4636_an_events_wand_inside_a_composition_follows_as_on_the_root() {
     }
     let st = f.mask_state((ClipId(2), None, 1)).expect("the pass looked at the event's wand inside the composition");
     assert!(st.laid && st.unfollowed.is_none(), "{st:?}");
-    // not walked: the composition no instance shows
+    // not walked: the composition no instance shows. The probe reads a frame OFF the key (11, inside the span) since
+    // wand-rework D3 (t4852): at the key's own frame seed_at answers from the key alone and asks the store for nothing,
+    // so an off-key frame is what probes the pass's keying
     let tenth = project(across, &[10]);
-    assert!(at(&pl, &tenth, 10).is_none(), "a composition no instance on the root shows was walked");
+    assert!(at(&pl, &tenth, 11).is_none(), "a composition no instance on the root shows was walked");
     assert_eq!(f.mask_state((ClipId(4), None, 1)), None, "the not placed composition's wand has a row state");
 }
 
@@ -1356,6 +1360,15 @@ fn t4852_the_frame_at_the_key_is_complete_at_once() {
     paths.set_active(true);
     assert_eq!(paths.generation(), 0, "scene: the store is empty");
     video.set_wand_paths(Some(paths.clone()));
+    // the frames 30 and 31 are decoded into the cache (the source frame a wand reads is the moment's own): with a
+    // cold cache EVERY frame's input is None, and the test could not tell the follow's hold from the decode's
+    let sid = kt_engine::fetch::source_id(MediaId(1));
+    let dq = Quality { width: W, height: H };
+    let mut disc = Disc::new(across);
+    for k in [30, 31] {
+        let f = disc.read_video_frame(Tick(k * STEP), Some(dq)).expect("the fixture's frame");
+        cache.insert_video(sid, Some(dq), kt_engine::video::video_cache_idx(Tick(k * STEP)), f.into());
+    }
     let seeds_at = |k: i64| {
         let plan = video.frame_plan(&cache, Tick(k * STEP), Quality { width: W, height: H });
         let Some(kt_engine::video_plan::PlanLayer::One { src, .. }) = plan.layers.first() else { panic!("frame {k}: no layer") };
@@ -1447,13 +1460,23 @@ fn t4854_a_facts_drag_previews_on_the_held_path() {
     assert_eq!(during.len(), 1, "frame 10 under the drag: no seed - the frame is incomplete");
     let (cx, _) = across(10);
     assert!((during[0].x - cx / W as f64).abs() < 0.05, "the preview seed is not on the held path: {:?}", during[0]);
-    // the gesture's end: the exact key lays once
+    // the gesture's end: the exact key lays once. The wait is on the lay's count first - the row's states hold
+    // the look BEFORE the gesture until the close's look republishes them, and a poll on them alone breaks on the
+    // stale laid
     f.set_gesture(false);
+    let deadline = kt_time::test_deadline();
+    loop {
+        if f.frames_read() > read1 {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "the tol-40 path was never laid after the gesture ended");
+        std::thread::sleep(Duration::from_millis(10));
+    }
     let deadline = kt_time::test_deadline();
     loop {
         match f.mask_state((ClipId(1), None, 1)) {
             Some(st) if st.laid => break,
-            _ => assert!(std::time::Instant::now() < deadline, "the tol-40 path was never laid"),
+            _ => assert!(std::time::Instant::now() < deadline, "the tol-40 path was never said laid"),
         }
         std::thread::sleep(Duration::from_millis(10));
     }

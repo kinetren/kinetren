@@ -1274,8 +1274,8 @@ fn t4855_the_ring_is_grabbed_from_the_circle() {
     assert_eq!(picture(&h, clip).len(), 1, "the click made no wand");
     let clear = crate::geomctl::GRAB * 2.5;
     // the handle keeps the clear offset: a drag from its place takes the tolerance and makes no seed
-    let depth = h.state().model.undo_depth();
     set_tol(&mut h, clip, 0.0);
+    let depth = h.state().model.undo_depth();
     drag(&mut h, s + egui::vec2(clear, 0.0), s + egui::vec2(clear + 30.0, 0.0), n);
     let ms = picture(&h, clip);
     assert_eq!(ms.len(), 1, "a drag from the handle's clear offset made a seed");
@@ -1289,17 +1289,28 @@ fn t4855_the_ring_is_grabbed_from_the_circle() {
     let MaskShape::Wand { seeds, tol, .. } = &ms[0].shape else { panic!("not a wand") };
     assert!((26.0..=32.0).contains(tol), "the band's drag is not relative from the press: {tol}");
     assert!((seeds[0].x - 0.4).abs() < 0.02, "the seed moved with the ring: {:?}", seeds[0]);
-    // the seed's dot core: a press within the drawn dot's reach moves the SEED
+    // the seed's dot core: a press within the drawn dot's reach moves the SEED (the drag keys the seed's row at
+    // the cursor, so the position is read EVALUATED at that cursor)
     set_tol(&mut h, clip, 0.0);
+    let at_tick = h.state().mask_curve_at(owner);
     drag(&mut h, s + egui::vec2(5.0, 0.0), s + egui::vec2(25.0, 0.0), n);
-    let MaskShape::Wand { seeds, .. } = &picture(&h, clip)[0].shape else { panic!("not a wand") };
+    let evaluated = picture(&h, clip)[0].at(at_tick);
+    let MaskShape::Wand { seeds, .. } = &evaluated.shape else { panic!("not a wand") };
     assert!(seeds[0].x > 0.42, "a press at the seed's dot took the tolerance instead: {:?}", seeds[0]);
-    // the click window: a click within GRAB of the circle adds nothing; a click beyond the band adds one
+    // the click window: a click within GRAB of the circle adds nothing; a click beyond the band adds one. The
+    // seed sits where the dot-core drag keyed it, and the handle with it: both clicks are computed from the
+    // seed's CURRENT place (the evaluated position at the cursor, where the drag keyed it)
     set_tol(&mut h, clip, 0.0);
-    click_at(&mut h, s + egui::vec2(14.0, 0.0), n);
+    let at_tick = h.state().mask_curve_at(owner);
+    let seed_now = {
+        let evaluated = picture(&h, clip)[0].at(at_tick);
+        let MaskShape::Wand { seeds, .. } = &evaluated.shape else { panic!("not a wand") };
+        at(&h, owner, (seeds[0].x, seeds[0].y))
+    };
+    click_at(&mut h, seed_now + egui::vec2(14.0, 0.0), n);
     let MaskShape::Wand { seeds, .. } = &picture(&h, clip)[0].shape else { panic!("not a wand") };
     assert_eq!(seeds.len(), 1, "a click on the band added a seed");
-    click_at(&mut h, s + egui::vec2(60.0, 0.0), n);
+    click_at(&mut h, seed_now + egui::vec2(85.0, 0.0), n);
     let MaskShape::Wand { seeds, .. } = &picture(&h, clip)[0].shape else { panic!("not a wand") };
     assert_eq!(seeds.len(), 2, "a click past the band added no seed");
 }
@@ -1313,7 +1324,12 @@ fn t4856_a_seed_drag_lands_once_at_the_release() {
     if crate::layout_tests::no_device() {
         return;
     }
-    let (mut h, clip) = crate::layout_tests::harness_geom_ctl();
+    // the FILE scene, and the pass CONFIGURED: the wand's follow rides `set_persistent_cache`
+    // (wand-follow 3.0), which the generic harness never calls - without it the pass is not
+    // active, nothing is ever laid, and the drag's one-lay assertion would wait for nothing
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl_file();
+    h.state_mut().set_persistent_cache();
+    h.step();
     let owner = MaskOwner::Picture(clip);
     preview_menu(&mut h, crate::i18n::tr(crate::i18n::k::masks::WAND));
     let n = egui::Modifiers::NONE;
@@ -1347,7 +1363,9 @@ fn t4856_a_seed_drag_lands_once_at_the_release() {
     h.step();
     assert_eq!(h.state().model.undo_depth(), depth + 1, "the drag is one history step");
     let ms = picture(&h, clip);
-    let MaskShape::Wand { seeds, .. } = &ms[0].shape else { panic!("not a wand") };
+    let at_tick = h.state().mask_curve_at(owner);
+    let evaluated = ms[0].at(at_tick);
+    let MaskShape::Wand { seeds, .. } = &evaluated.shape else { panic!("not a wand") };
     assert_eq!(seeds.len(), 1);
     assert!((seeds[0].x - 0.4).abs() > 0.02, "the seed did not move: {:?}", seeds[0]);
     let xs = ms[0].auto.iter().filter(|c| c.param == "s0.x").count();
