@@ -64,7 +64,7 @@ pub struct FxEditor {
     /// ui-frame-cost): the key is the model's (instance, revision) — rebuilt when the
     /// model edits or is replaced wholesale, never per frame at rest, and never built
     /// at all while the header stands closed.
-    pub bindings_cache: Option<((u64, u64), Vec<BindRow>, Vec<(ClipId, BindRow)>)>,
+    pub(crate) bindings_cache: Option<((u64, u64), Vec<BindRow>, Vec<(ClipId, BindRow)>)>,
     /// The same for the curves of the GENERATOR: the head has no slot index of its own.
     pub gen_views: std::collections::HashMap<ClipId, crate::automation::AutoView>,
     /// Cache of title warnings per frame (item 413).
@@ -2752,14 +2752,14 @@ fn viewer_of(c: &kt_model::ClipEvent, i: usize, lead: Option<usize>) -> crate::n
 // ---- the Bindings section (property-system, t5107) --------------------------------
 
 /// One row of the Bindings section: the driven row and its driver in words.
-struct BindRow {
+pub(crate) struct BindRow {
     /// The driver's address text (`self/...`, `12/...`).
-    addr: String,
+    pub(crate) addr: String,
     /// The driven row's caption ("Blur 2: radius").
-    words: String,
+    pub(crate) words: String,
     /// Where the curve lives.
-    owner: kt_model::ParamOwner,
-    param: String,
+    pub(crate) owner: kt_model::ParamOwner,
+    pub(crate) param: String,
 }
 
 /// What to unlink when the section's remove is pressed; applied by the window after the
