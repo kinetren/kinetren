@@ -699,6 +699,12 @@ what the model holds costs nothing. A new mutation path that writes the canon mu
 - `ClipWarp` keeps its profile's segments and the material consumed before each (`Integral`), summed in
   the loop's own order: `material_ticks` is `warp_material_ticks` bit for bit (t1910). A reader that
   asks the map many times asks the `ClipWarp`, not `source_progress` with the raw points.
+- **A per-state cache of the interface keys by the model's `(instance(), revision())`, never by the
+  revision alone** (t1914's Bindings section): a harness test or a project open REPLACES the model
+  wholesale and the fresh one starts at revision 0 — the same number the replaced one stood at, so a
+  revision-only key hands out the replaced model's lists as fresh. The instance token is a process
+  counter set in `new`, never serialized; `warp_maps`' (revision, clip count) pair carries the same
+  lesson where the clip count is the axis that matters.
 
 
 ## A per-element question never rescans the whole (builder-cost-guard)

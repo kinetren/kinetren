@@ -69,7 +69,9 @@ the address space so every consumer the tracker names is bindable the day it lan
   work, which is exactly what lets the tracker land later without a second system.
 - **The bindings of an event stand in one list.** A "Bindings" section of the event's effects window lists every
   row of the event that is driven by something and every row of the event that drives something elsewhere, each
-  with "show" (opens that curve) and "remove". No new window, no new panel (з5 prohibition, rule 22).
+  with "remove"; "show" (opens that curve) stands on the entries whose carrier opens in the block — the chain's
+  slots and the Geometry node (AS CURED, the re-review's must-fix 4: the first shape drew a dead Show on the
+  masks' entries). No new window, no new panel (з5 prohibition, rule 22).
 - **Threshold and snapshots get their door.** Where a link is set on a non-numeric target, the stops are edited
   right there: the marks of the driver's value axis and the value taken between marks, as the model has held them
   since R.61.
@@ -111,7 +113,10 @@ the address space so every consumer the tracker names is bindable the day it lan
   reconnaissance (AE's pick-whip, FCP's rigs, Resolve's macros); a done note is frozen (rule 7), so this change is
   its visible half recorded in the specs, not a second note.
 - Idle cost: the enumeration is built ON PRESS of a picker (as `link_events` is today), never per frame; the marks
-  are words of rows already drawn; nothing at rest asks a frame.
+  are words of rows already drawn; nothing at rest asks a frame. AS CURED (the re-review's must-fix 1): the
+  Bindings section's lists are cached by the model's (instance, revision) and built only while the section's
+  header stands open — the picker's once-per-press class, never per frame at rest (t1914: ten frames 344.4 ms
+  against 5.7 ms before the cure, 5.6 against 5.6 after).
 
 ## Questions to the owner
 

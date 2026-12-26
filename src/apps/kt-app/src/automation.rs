@@ -358,8 +358,13 @@ pub fn sources_menu(
     // the two headers are where "this event" ends and the reel begins (the block's door,
     // a top-level menu, keeps its submenus and its t788 form)
     // the list scrolls in its own area: the enumeration of a whole reel is longer than the
-    // screen, and a choice list that hangs past the edge is a defect (rule 32)
-    egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+    // screen, and a choice list that hangs past the edge is a defect (rule 32). The scroll
+    // reaches the room the screen gives the popup — the same bound the picker's gallery
+    // takes (`popup_list_height`); a fixed height here was the t1127 class
+    // (kkt-26.11.01 item 12: a fixed size carries its reason — this one follows the room).
+    egui::ScrollArea::vertical()
+        .max_height(crate::widgets::popup_list_height(ui))
+        .show(ui, |ui| {
         let mut said_others = false;
         for s in sources {
             let this = s.path.clip.map_or(true, |id| id == me);
@@ -978,7 +983,12 @@ fn graph(
     hover: &mut Option<String>,
 ) {
     const RULER_H: f32 = 16.0;
-    let h = 150.0;
+    // 130 (was 150, R.33 S3): the curve block's rows must fit INSIDE the effects window's fold at
+    // the default 520-high window beside the Bindings section — at 150 the formula field's bottom
+    // fell 13 points past the fold, egui scrolled the focused field into view and t750's re-aim
+    // pressed the row under the moved field (the re-review's apply; the plot keeps 114 points of
+    // key room)
+    let h = 130.0;
     let (rect, resp) =
         ui.allocate_exact_size(egui::vec2(ui.available_width(), h), egui::Sense::click_and_drag());
     let p = ui.painter_at(rect);

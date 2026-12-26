@@ -20,7 +20,6 @@ static STATE_LINE_WIDTH: std::sync::Mutex<Option<((u32, egui::FontFamily, u32, &
     std::sync::Mutex::new(None);
 
 /// The label of a mask row (the passport rows have no catalogue entries of the effects').
-
 pub fn row_label(name: &str) -> String {
     match name {
         "opacity" => tr(k::masks::OPACITY).to_string(),

@@ -47,16 +47,23 @@ The event's effects window SHALL hold a Bindings section listing the event's row
 drives (the chain's slots, the Geometry node, the event's and the slots' masks — each with
 the driver's address in words) and the rows of OTHER events whose address names this event,
 each with "remove" (one undo step); the chain's, the Geometry node's IN entries carry "show"
-(selects the carrier and opens its curve). The generator's rows keep their own door on the
+(selects the carrier and opens its curve), and "show" is DRAWN on no other IN entry — the
+masks' entries have remove without show. The generator's rows keep their own door on the
 window's head. There SHALL be no new window and no new panel for bindings, and a project
-without bindings SHALL show the section OPEN with one line ("no bindings") — the header's first frame keeps the fold in egui, so both branches open.
+without bindings SHALL show the section OPEN with one line ("no bindings") — the header's first frame keeps the fold in egui, so both branches open. The section SHALL stand with the
+anchor's own form, after its masks, and SHOW at the stand size; its lists SHALL be built
+only while the header stands open and cached by the model's (instance, revision) — never
+per frame at rest, and not built at all with the header closed (t1914).
 Why: the owner's з6 — there was no place that answers "what drives what"; rule 22 (no new
-windows), rule 24 (not a copy), the з5 prohibition (nothing thrown into a random corner).
+windows), rule 24 (not a copy), the з5 prohibition (nothing thrown into a random corner);
+rule 33 (a button that does nothing is a lie about the state — the re-review's must-fix);
+the ui-frame-cost invariant (a frame costs what is visible, not the project — the
+re-review's must-fix).
 
 #### Scenario: The section lists, shows and removes
-- **PATH** open the effects window of event A with its radius bound to #3's Geometry and A's row driving #19's Blur strength → the Bindings section lists both ("Blur: radius ← 3/geometry/zoom", the OUT line "#19: Blur: strength ← …") → "Remove" on the OUT line: one undo step, #19's strength returns to its stored value → "Show" on the IN line: the row's carrier is selected and its curve opens in the block
+- **PATH** open the effects window of event A with its radius bound to #3's Geometry and A's row driving #19's Blur strength → the Bindings section lists both ("Blur: radius ← 3/geometry/zoom", the OUT line "#19: Blur: strength ← …") → "Show" on the IN line: the row's carrier is selected and its curve opens in the block → "Remove" on the OUT line: one undo step, #19's strength returns to its stored value
 - **WHEN** the Bindings section is opened on an event with an incoming and an outgoing binding
-- **THEN** both sides are listed with their addresses in words; "remove" unlinks in one undo step; an event without bindings shows the section OPEN with one line ("no bindings") — the header's first frame keeps the fold in egui, so both branches open
+- **THEN** both sides are listed with their addresses in words, inside the window's body at the stand size; "show" selects the carrier and opens its curve in the block, and is drawn on no mask's entry; "remove" unlinks in one undo step; an event without bindings shows the section OPEN with one line ("no bindings") — the header's first frame keeps the fold in egui, so both branches open
 - **TEST** t5107 (`src/apps/kt-app/src/reach_tests.rs`); live scenario `bindings`
 
 ### Requirement: The R.61 marks of a non-numeric target stay data until the target has a home

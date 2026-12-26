@@ -2045,7 +2045,7 @@ fn row_link_menu(ui: &mut egui::Ui, bind: &mut CurveBind<'_>, param: &str, field
     let mb = egui::containers::menu::MenuButton::new(crate::icons::LINK).config(cfg);
     let (btn, popup) = ui
         .scope_builder(egui::UiBuilder::new().max_rect(zone).layout(egui::Layout::top_down_justified(egui::Align::Min)), |ui| {
-            mb.ui(ui, |ui| {
+            let (btn, popup) = mb.ui(ui, |ui| {
                 if let Some(why) = door.refused {
                     let b = ui.add_enabled(false, egui::Button::new(egui::RichText::new(tr(k::fx::DRIVE_BY)).weak()));
                     field_probe::note(&format!("row.drive_by.{param}"), b.rect);
@@ -2072,7 +2072,19 @@ fn row_link_menu(ui: &mut egui::Ui, bind: &mut CurveBind<'_>, param: &str, field
                 ui.label(egui::RichText::new(tr(k::fx::DRIVE_BY)).weak().small());
                 let sources = (door.sources)();
                 crate::automation::sources_menu(ui, door.doc, door.me, &sources, &mut pick);
-            })
+            });
+            // THE DOOR TAKES NO ROOM OF ITS OWN (the delta's own words; t786: the field is a
+            // person's click target): the scope's rect sits BEHIND the row's cursor, and egui
+            // advances the row's cursor to the child's min_rect — the cursor came back to the
+            // door's own edge and every widget drawn after it overlapped the field (the masks'
+            // narrow numbers: a click meant for the field pressed the next row's label — t5111).
+            // The child's rect reaches the field's right edge, so the cursor lands exactly
+            // where the door never stood.
+            ui.advance_cursor_after_rect(egui::Rect::from_min_size(
+                egui::pos2(field.max.x, field.min.y),
+                egui::Vec2::ZERO,
+            ));
+            (btn, popup)
         })
         .inner;
     field_probe::note(&format!("row.drive_by.{param}"), btn.rect);

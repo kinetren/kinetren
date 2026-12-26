@@ -125,20 +125,35 @@ impl Project {
   not a copy of a form). Two lists: IN — this event's rows a source drives (each: the row, the source's address in
   words, "show" opens that curve in its block, "remove" unlinks in one undo step); OUT — this event's rows that
   drive rows of OTHER events (each: the target as "#19 Blur: radius", the same two actions).
-- The lists are built from the document (a walk over `CurveSource::Link`) when the section stands open — the
-  same on-press cost class as the picker; the entries carry their probes (`bindings.in/out.<address>`). AS BUILT:
+- The lists are built from the document (a walk over `CurveSource::Link`) — AS CURED (the re-review's
+  must-fix, t1914): ONLY while the section's header stands open, and CACHED by the model's (instance,
+  revision) — rebuilt when the model edits or is replaced wholesale, never per frame at rest, and never
+  built at all with the header closed. The first shape of this section called the walk "the same on-press
+  cost class as the picker" and drew it unconditionally per frame: the picker walks once per press, the
+  section drew every frame the window stood open — with 200 000 events outside the view ten frames cost
+  344.4 ms against 5.7 ms. The cured section matches the picker's class: one walk per state of the model
+  while it is on the screen. The entries carry their probes (`bindings.in/out.<address>`). AS BUILT:
   the IN list covers the chain's slots, the Geometry node and the masks (the generator's rows keep their own door
   on the window's head); IN entries of the chain/Geometry carry "show" (selects the carrier, opens its curve),
   every entry carries "remove" — one command per click, one undo step (`SetFxAuto`/`SetGeometry`/`SetMasks`
-  applied after the shell, the window's deferred-ops path); the masks' entries have remove without show. The
-  OUT list walks other events' chains, Geometry nodes, generator rows and masks. The header's first frame keeps
-  the fold: BOTH branches open (an empty closed first frame would keep the entries hidden for ever — t5107
-  caught it), and an event without bindings shows the section OPEN with one line ("no bindings"). The section
-  stands at the body's end and is CULLED by the scroll below the fold — a person scrolls to it, and so does the
-  test (`reveal_until`).
+  applied after the shell, the window's deferred-ops path); the masks' entries have remove without show —
+  and the Show button is DRAWN only where it acts (the first shape drew it on every IN row and the
+  handler had no Mask arm: clicking Show on a mask's entry did nothing — a dead control, the re-review's
+  must-fix). The OUT list walks other events' chains, Geometry nodes, generator rows and masks. The
+  header's first frame keeps the fold: BOTH branches open (an empty closed first frame would keep the
+  entries hidden for ever — t5107 caught it), and an event without bindings shows the section OPEN with
+  one line ("no bindings"). The section stands with the anchor's own form, after its masks section and
+  before its curve block, and SHOWS at the stand size (t4606; the first shape stood at the body's end,
+  culled by the scroll below the fold). The window's default height keeps found-defects 810's 520: the
+  section's place alone brings it above the fold (a 560 default was tried and withdrawn — the pair
+  editor's fit-to-room canvas grew over the wire-drop picker's anchor and the node editor tests' branch
+  picker lost its cells). The automation graph's band gives back 20 points (150 → 130, R.33 S3's number,
+  the reason in the code): the curve block's formula field stays inside the fold beside the section, and
+  the row's focused field is never scrolled out from under a test's or a person's re-aim.
 - The section lives in the effects window because every binding of an event is visible from it today (the chains,
-  the generator's block, the masks' blocks are its sections). A mask row bound from another event appears here too;
-  "show" jumps to the mask's block.
+  the generator's block, the masks' blocks are its sections). A mask row bound from another event appears here too,
+  with its remove; "show" is the chain's and the Geometry node's consequence — a mask's carrier has no block of
+  the automation widget to open, and a button that says nothing it does is not drawn (rule 33).
 
 ## D4. The threshold/snapshot door — WITHDRAWN at the apply, with the proof
 
@@ -197,8 +212,12 @@ impl Project {
   the field shows the RESOLVED value (the door's document resolves the fresh link for display), Ctrl+Z removes
   both; a driven row's mark names the driver; Unlink from the row. The door works again after a popup of its own
   has closed (egui swallows the first click; the live form sends the second, the harness helper repeats it).
-- t5107 (kt-app, reach): the Bindings section lists an incoming and an outgoing binding of the event; "remove"
-  unlinks; "show" opens the curve; no bindings — the collapsed section.
+- t5107 (kt-app, reach): the Bindings section lists an incoming and an outgoing binding of the event, inside
+  the window's body at its own size; "remove" unlinks; "show" opens the curve — the carrier selected, its
+  curve active in the block — and is drawn on the chain's and the Geometry node's entries alone (the masks'
+  entries have remove without show); no bindings — the section OPEN with its one line. (AS CURED: the first
+  shape said "no bindings — the collapsed section" and codified the below-the-fold cull; the re-review's
+  must-fixes 2, 4, 5, 6.)
 - t5108 (kt-app, reach): a flag row bound by threshold — the stops edit in the block; the flag switches at the
   threshold; a snapshot into a numeric target is refused with its reason.
 - t5109 (kt-app, layout): the mark does not move the row's width (rule 3: nothing jumps) and the row menu opens

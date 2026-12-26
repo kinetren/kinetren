@@ -11503,11 +11503,13 @@ fn t5106_the_row_menu_binds_in_one_gesture() {
 
 
 /// Test 5107 (property-system): the Bindings section of the effects window — IN and OUT in
-/// one place, remove in one click (the owner's з6: no place answered "what drives what").
+/// one place, "show" opens the row's carrier in the block, remove in one click, and an
+/// event without bindings shows the section OPEN with one line (the owner's з6: no place
+/// answered "what drives what"). The section shows at the harness's own window size (the
+/// t4606 cure): no wheel is needed to reach it, as a person does not need one.
 #[test]
 fn t5107_the_bindings_section_lists_shows_and_removes() {
     use crate::i18n::{k, tr};
-    use egui_kittest::kittest::Queryable;
     use kt_model::*;
     let mut h = crate::layout_tests::harness_with_fx_window_two_slots();
     {
@@ -11540,23 +11542,87 @@ fn t5107_the_bindings_section_lists_shows_and_removes() {
     for _ in 0..4 {
         h.step();
     }
-    // the section stands at the body's end: below the fold it is culled by the scroll —
-    // the wheel brings it into the view, as a person does
-    crate::layout_tests::reveal_until(&mut h, tr(k::fx::BINDINGS_REMOVE));
+    // the section stands with the anchor's own form, after its masks (the t4606 cure):
+    // listed, and VISIBLE in the window's body — the person does not wheel for it
     assert!(crate::widgets::field_probe::rect_of("grp.bindings").is_some(), "no Bindings section");
-    assert!(
-        crate::widgets::field_probe::rect_of("bindings.in.3/geometry/zoom").is_some(),
-        "the IN binding is not listed"
-    );
-    assert!(
-        crate::widgets::field_probe::rect_of("bindings.out.1/fx0/radius").is_some(),
-        "the OUT binding is not listed"
-    );
+    let fx_body = |h: &egui_kittest::Harness<'_, crate::app::KtApp>, clip: ClipId| {
+        crate::widgets::fill_probe::get(
+            &h.ctx,
+            egui::LayerId::new(egui::Order::Middle, egui::Id::new(("fx", clip))),
+        )
+        .expect("no body probe of the fx window")
+    };
+    let body1 = fx_body(&h, ClipId(1));
+    let inside = |r: egui::Rect, b: egui::Rect| r.top() >= b.top() - 1.0 && r.bottom() <= b.bottom() + 1.0;
+    let in_rect = crate::widgets::field_probe::rect_of("bindings.in.3/geometry/zoom")
+        .expect("the IN binding is not listed");
+    assert!(inside(in_rect, body1), "the IN binding is listed outside the body: {in_rect:?}");
+    let out_rect = crate::widgets::field_probe::rect_of("bindings.out.1/fx0/radius")
+        .expect("the OUT binding is not listed");
+    assert!(inside(out_rect, body1), "the OUT binding is listed outside the body: {out_rect:?}");
 
-    // remove the IN binding: one click, the row's curve returns to keys
-    let removes = h.query_all_by_label_contains(tr(k::fx::BINDINGS_REMOVE)).count();
-    assert!(removes >= 2, "the section's actions are not reachable ({removes})");
-    h.query_all_by_label_contains(tr(k::fx::BINDINGS_REMOVE)).last().expect("an entry's Remove").click();
+    // --- "Show" on the IN line: the row's carrier is selected and its curve opens in
+    // the block (the delta named this consequence; it was asserted by no test). The
+    // block switches to slot 0's curves: its driven curve's caption joins the painted
+    // texts ("radius_x <- 3/geometry/zoom" — the toolbar paints the address, the
+    // section's row paints the carrier's words, so the count tells the two apart)
+    h.state_mut().fx_editors[0].selected.insert(ClipId(1), crate::widgets::ChainSel::Fx(1));
+    h.step();
+    h.step();
+    let addr = "3/geometry/zoom";
+    let with_addr = |h: &egui_kittest::Harness<'_, crate::app::KtApp>| {
+        crate::reach_tests::painted_texts(h).into_iter().filter(|t| t.src.contains(addr)).count()
+    };
+    assert_eq!(with_addr(&h), 1, "slot 1's block already names the driven curve's address");
+    // the section's buttons count by their own per-address probes ("bindings.show.<addr>",
+    // "bindings.remove.<addr>"): the lessons panel's own "Show" stands inside the window's
+    // rect here and a label query cannot tell the two apart — the probes are the section's
+    let probe_count = |prefix: &str| {
+        crate::widgets::field_probe::seen().into_iter().filter(|(n, _)| n.starts_with(prefix)).count()
+    };
+    let shows = probe_count("bindings.show.");
+    assert_eq!(shows, 1, "the chain's IN entry carries one Show ({shows})");
+    crate::reach_tests::click_at(&mut h, crate::widgets::field_probe::rect_of("bindings.show.3/geometry/zoom").expect("the Show button").center());
+    h.step();
+    h.step();
+    assert_eq!(
+        h.state().fx_editors[0].selected.get(&ClipId(1)),
+        Some(&crate::widgets::ChainSel::Fx(0)),
+        "Show did not select the row's carrier: {:?}",
+        h.state().fx_editors[0].selected.get(&ClipId(1))
+    );
+    assert!(with_addr(&h) >= 2, "Show did not open the carrier's curve in the block");
+
+    // --- the masks' IN entries carry remove WITHOUT show (the delta; the re-review's
+    // must-fix): a picture mask's row driven by the event's own slot — listed, and no
+    // Show button on its row (a button that does nothing is a lie about the state)
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        let a = p.clips.edit_where(|c| c.id == ClipId(1)).unwrap();
+        let mut m = kt_model::Mask::new(1, "probe", kt_model::MaskShape::Rect { cx: 0.5, cy: 0.5, w: 0.5, h: 0.5, rot: 0.0, round: 0.0 });
+        m.auto.push(ParamCurve {
+            param: "feather".into(),
+            keys: Vec::new(),
+            source: CurveSource::Link { path: "self/fx1/radius_y".into(), expr: None, stops: Vec::new() },
+        });
+        a.masks.picture.push(m);
+        p.validate().expect("the staged mask binding validates");
+        app.model = kt_model::TimelineModel::new(p);
+    }
+    h.step();
+    h.step();
+    let mask_rect = crate::widgets::field_probe::rect_of("bindings.in.self/fx1/radius_y")
+        .expect("the mask's IN binding is not listed");
+    assert!(inside(mask_rect, body1), "the mask's IN binding is listed outside the body: {mask_rect:?}");
+    let shows = probe_count("bindings.show.");
+    assert_eq!(shows, 1, "the masks' IN entry must have remove without show: {shows} Show buttons");
+    let removes = probe_count("bindings.remove.");
+    assert!(removes >= 3, "the mask's entry lost its remove ({removes})");
+
+    // remove the OUT binding: one click, the remote row's curve returns to keys
+    // (the LAST remove button belongs to the OUT list: the IN rows draw first)
+    crate::reach_tests::click_at(&mut h, crate::widgets::field_probe::rect_of("bindings.remove.1/fx0/radius").expect("the OUT entry's Remove").center());
     h.step();
     h.step();
     let a = &h.state().model.project().clips.iter().find(|c| c.id == ClipId(1)).unwrap().clone();
@@ -11567,5 +11633,35 @@ fn t5107_the_bindings_section_lists_shows_and_removes() {
         "the OUT remove did not return the remote row to keys: {:?}", c3.geometry_auto
     );
     let _ = a;
+
+    // --- the empty state (k::fx::bindings_none): an event with no bindings shows the
+    // section OPEN with its one line — the header's first frame keeps the fold in egui,
+    // so both branches open; the line is painted INSIDE the body, where a person reads it.
+    // A fresh event: clip 2 is a member of clip 1's window (the link partners share one),
+    // and its own window would not open
+    h.state_mut().fx_editors[0].open = false;
+    h.step();
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.clips.push(crate::layout_tests::sample_clip(ClipId(4)));
+        app.model = kt_model::TimelineModel::new(p);
+    }
+    h.step();
+    h.state_mut().open_fx_editor(ClipId(4));
+    for _ in 0..3 {
+        h.step();
+    }
+    assert!(crate::widgets::field_probe::rect_of("grp.bindings").is_some(), "no Bindings section on an event without bindings");
+    let body2 = fx_body(&h, ClipId(4));
+    let none_line = painted_texts(&h)
+        .into_iter()
+        .find(|t| t.src == tr(k::fx::BINDINGS_NONE))
+        .expect("the no-bindings line is not painted");
+    assert!(
+        inside(none_line.rect, body2),
+        "the no-bindings line stands outside the window's body: {:?} against {body2:?}",
+        none_line.rect
+    );
 }
 

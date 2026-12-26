@@ -3477,3 +3477,29 @@ with "not a default flip":
   research's hot paths with ns + allocation counts per op; the build was measured NOT lengthened (a warm dev
   rebuild of kt-app 35.7 s → 32.1 s). The rule that stays: new binaries pull libraries, they do not grow a bin
   crate; a bench of the renderer counts the renderer (the decoder's allocations are excluded, as t2684 draws it).
+
+## 2026-12-26 — the property-system re-review: six must-fixes (the orchestrator's round, against his standing rules)
+
+The re-review found six must-fixes in the built tree; every one of them is one of the owner's standing rules
+violated by the section the change added, not a new demand:
+
+- **The ui-frame-cost invariant — "a frame costs what is visible, not the project"** (his 2026-11-07 rule, the
+  program at rest costs nothing): the Bindings section walked the whole project every frame the effects window
+  stood open — ten frames 344.4 ms with 200 000 events outside the view against 5.7 ms. Cured: the lists are
+  cached by the model's (instance, revision) and built only while the section's header stands open — the
+  picker's once-per-press class (5.6 ms against 5.6 ms after the cure).
+- **Checklist 29 — a window's sections show at the stand size** (kkt-26.11.01 items 1 and 12, "опять в игольное
+  ушко"): the section stood below the fold at 1440×860 and the design had codified the violation. Cured: the
+  section stands with the anchor's form after its masks (the window's default height keeps found-defects 810's
+  520 — a 560 default tried first grew the pair editor's fit-to-room canvas over the wire-drop picker's anchor
+  and was withdrawn), the automation graph's band gives back 20 points (150 → 130) so the curve block's field
+  stays inside the fold, and t4606 passes.
+- **kkt-26.11.01 item 12 — a fixed size carries its reason**: the row door's picker menu had a fixed
+  `max_height(360.0)` with no allowance. Cured: the scroll follows the room (`popup_list_height`), as the
+  picker's gallery does.
+- **Checklist 1, rule 28 — nothing created is a dead end; a button says what it does**: the masks' IN entries
+  carried a Show button whose click did nothing (no handler arm). Cured: Show is drawn only on the chain's and
+  the Geometry node's entries — where it acts.
+- **A test asserts the CONSEQUENCE**: "Show" and the empty state were asserted by no test (the delta named
+  t5107 for both). Cured: t5107 gained the Show leg (the carrier selected, its curve in the block), the
+  masks' remove-without-show leg and the empty-state leg; all three red on the pre-cure code.

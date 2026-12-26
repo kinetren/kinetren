@@ -176,7 +176,11 @@ MIGRATED = {
 # 90 → 87 (property-system s4's live run, 2026-12-26): the scenario `bindings` clicks the
 # LINK door, its picker items, Unlink and the Bindings section — three of the door's probes
 # are touched now; the limit comes back down, three places still wait for their clicks.
-UNTOUCHED_LIMIT = 87
+# 87 → 89 (the re-review's must-fixes, 2026-12-26): the Bindings section's Show and Remove
+# buttons gained per-address probes (bindings.show.<addr>, bindings.remove.<addr>) — a
+# label query cannot tell the section's Show from the lessons panel's; the live scenario
+# clicks them and brings the limit back down.
+UNTOUCHED_LIMIT = 89
 def as_pattern(name):
     """“titlew.preset.{i}” → a regex that matches “titlew.preset.2”."""
     return re.compile("^" + re.sub(r"\{[^}]*\}", ".*", re.escape(name)
