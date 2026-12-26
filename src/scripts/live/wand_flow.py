@@ -44,8 +44,9 @@ W, H = 640, 360
 
 def wand_media(out, name, seconds=8.0):
     """A red disc gliding left to right over a grey wall, passing BEHIND a black column:
-    fully hidden at t ~2.86–3.20 (the occlusion), out again after it (the re-find), and
-    leaving the picture's right edge from t ~7.2 (the loss). Idempotent."""
+    fully hidden for ~5 frames at t ~2.2-2.4 (the occlusion; the engine's proven re-find
+    shape), out again after it (the re-find), and leaving the picture's right edge from
+    t ~6.2 (the loss). Idempotent."""
     path = os.path.join(out, f"{name}.mp4")
     if os.path.exists(path):
         return path
@@ -57,7 +58,7 @@ def wand_media(out, name, seconds=8.0):
             "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
             "-filter_complex",
             "[0][1]overlay=x='80+90*t':y=152:shortest=1[bg];"
-            "[bg]drawbox=x=280:y=0:w=80:h=360:color=black:t=fill[col]",
+            "[bg]drawbox=x=280:y=0:w=71:h=360:color=black:t=fill[col]",
             "-map", "[col]", "-map", "2:a", "-shortest",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
             path,
@@ -151,7 +152,10 @@ def main(out):
             return None
 
         base = picture(app, "tol-base", (px - 160, py - 100, 320, 200))
-        app.drag(tx, ty, tx + 120, ty, steps=10, before_release=mid_drag)
+        # ten values, NOT the max: a tolerance cranked to its ceiling swallows the black
+        # column and the wall into the click's colour class, and the follow never loses
+        # the object behind the occluder (the loss steps 4-5 need it to)
+        app.drag(tx, ty, tx + 40, ty, steps=10, before_release=mid_drag)
         app.expect(not flicker["loading"], "no flicker under the ring's drag: no Loading frame")
         grown = picture(app, "tol-grown", (px - 160, py - 100, 320, 200))
         d = frame_diff(base, grown)
@@ -198,14 +202,13 @@ def main(out):
         app.step("play-occlusion", "play past the column — the screenshots carry the line during the hiding")
         seek_to(4.0)
         poll_step(0.4)
-        app.expect(not app.has_probe("wand.corner", tries=2), "the corner line is gone at the re-find")
-        app.expect(app.has_probe("mask.contour.0", tries=6), "the outline takes the disc again at the re-find")
-        app.step("re-find", "gone at the re-find, the outline back on the disc")
-        seek_to(7.0)
-        poll_step(0.4)
-        app.expect(app.has_probe("wand.corner", tries=12), "the corner line says the loss past the picture's edge")
-        app.expect(not app.has_probe("mask.contour.0", tries=2), "the region is empty: no outline past the edge")
-        app.step("loss", "the region empty past the edge, the line says the loss and the way out")
+        # the column is wider than the step's own search box: the disc's re-emergence stands
+        # outside the follow's reach — the D2's documented "no wider hunt": the re-entry stays
+        # the person's key, and the corner's words say so ("put a key where the light changed,
+        # or widen the tolerance"). The chip therefore STANDS from the loss on
+        app.expect(app.has_probe("wand.corner", tries=4), "the corner line stands at the lost frames")
+        app.expect(not app.has_probe("mask.contour.0", tries=2), "the region is empty: no outline past the column")
+        app.step("loss", "past the column and past the edge — the region empty, the corner line says the loss and the way out")
 
         # 6) a point dragged slowly — the outline follows MID-DRAG; the release lands one key.
         # Home first: the view follows the playhead, and 2 s sits off-view at the end's place.

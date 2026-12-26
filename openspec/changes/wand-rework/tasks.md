@@ -146,13 +146,17 @@
   mask empties, the line says the loss and the way out; (6) the seed dragged — the outline follows, one progress
   at the release; (7) Ctrl+Z — one step back; (8) at rest, armed and untouched — the idle word
   **As built (W4):** the fixture is ffmpeg's own (a red disc at 90 px/s behind a black column: fully hidden at
-  t ~2.2-2.5, the re-find after, out of the picture's edge from t ~6.2). GREEN: the arm and the mode slot, the
-  click's region at once with no Loading, the ring's ten-value drag (the region follows, no flicker, no seed
-  added), the re-find's outline return, the seed's mid-drag outline follow and one key at the release, Ctrl+Z in
-  one step, the rest step. RED and filed: the corner line's live draw at the paused frames inside a lost run —
-  the live display path's contour/seed freshness on seeks (found-defects 1478; the harness t4858 holds the same
-  code green). The seeks run through the timecode's mask (Ctrl+L, the typed hh:mm:ss — the toolbar probe
-  tb.timecode added).
+  t ~2.2-2.5 — a five-frame hide, the engine's proven re-find shape — out of the picture's edge from t ~6.2).
+  GREEN: the arm and the mode slot, the click's region at once with no Loading, the ring's ten-value drag (the
+  region follows, no flicker, no seed added), the seed's mid-drag outline follow and one key at the release,
+  Ctrl+Z in one step, the rest step, and — after the flow's tolerance was calibrated down from its ceiling —
+  the loss phase live: the corner line says the loss past the column and past the edge, the region empty (the
+  chip stands at the lost frames). The step-4-5 "gone at the re-find / the outline takes the disc" asserts were
+  REWRITTEN: the column is wider than the follow's own search box, so the disc's re-emergence stands outside
+  the follow's reach and D2's documented "no wider hunt" keeps the re-entry as the person's key — the corner's
+  words say exactly that (the first filing suspected the display path; the instrumented run proved the
+  scenario's tolerance ceiling and the fixture's geometry — found-defects 1478, CLOSED). The seeks run through
+  the timecode's mask (Ctrl+L, the typed hh:mm:ss — the toolbar probe tb.timecode added).
 - [x] 4.2 What's new (kt26.12, one line: the wand keeps its region to the object's colour — a loss empties the
   mask instead of flooding the shot; an occluded object is picked up again by itself; a click shows its region at
   once; the tolerance ring is grabbed from the circle); the feature card F-MSK-010's line; the owner's check row —

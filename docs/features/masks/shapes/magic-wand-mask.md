@@ -110,8 +110,9 @@ expansion and falloff are the ones every mask has; a track and a composition ins
 
 The wand's follow now keeps the region to the OBJECT's colour: when the object is hidden or leaves the
 picture, the mask is honestly EMPTY there (the picture without the effect) instead of flooding the shot
-with a foreign colour, and the follow re-finds the object by itself when it comes back within the step's
-own reach — an occlusion no longer costs a key by hand. A click shows the region at once (the key's own
+with a foreign colour; the follow re-finds the object by itself when it re-enters the step's own search
+reach (a narrow occluder), and a re-entry beyond that reach stays the person's key by design (D2's "no
+wider hunt") — the picture's corner names the loss and the way out. A click shows the region at once (the key's own
 frame needs no store read), the tolerance ring is grabbed from the circle at any tolerance (the handle
 stands clear of the seed's zone), a seed's drag lands as one key in one Undo step, the armed tool says
 its gestures in the MODE slot, and where the region is lost the picture's corner line names the run and
