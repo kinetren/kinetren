@@ -343,7 +343,16 @@ pub enum ParamType {
     /// its ROLE in the host's own place (the track window's ducking section for the sidechain
     /// key), never in the numeric grid, never automated.
     Ref,
+    /// A value-axis curve (color-curves D2): points of the unit square (`x` and `y` 0..=1),
+    /// 2..=`MAX_CURVE_POINTS`, sorted by `x`, interpolated by the model (a monotone cubic; on the
+    /// ring when `cyclic`). Not a number: never in the numeric grid, never automated (as `Ref`);
+    /// a kernel reads it whole. The slot keeps the points under the row's name; the row's place
+    /// in `values` is unused (`Store::Ref`, 0.0).
+    Curve { cyclic: bool },
 }
+
+/// The most points a curve row carries (color-curves, the `plugins` delta: 2..=32).
+pub const MAX_CURVE_POINTS: usize = 32;
 
 impl ParamType {
     /// Whether a curve can be attached. Step types cannot have one: there is no half
@@ -381,6 +390,9 @@ enum ParamTypeRepr {
     },
     Media,
     Ref,
+    /// Only the FAMILY goes to the file (the same rule as `Choice`'s list above): `cyclic` is the
+    /// installed passport's, and a publication remembers the type by family alone.
+    Curve,
 }
 
 impl From<ParamTypeRepr> for ParamType {
@@ -395,6 +407,7 @@ impl From<ParamTypeRepr> for ParamType {
             ParamTypeRepr::Text { multiline } => ParamType::Text { multiline },
             ParamTypeRepr::Media => ParamType::Media,
             ParamTypeRepr::Ref => ParamType::Ref,
+            ParamTypeRepr::Curve => ParamType::Curve { cyclic: false },
         }
     }
 }
@@ -409,6 +422,7 @@ impl From<ParamType> for ParamTypeRepr {
             ParamType::Text { multiline } => ParamTypeRepr::Text { multiline },
             ParamType::Media => ParamTypeRepr::Media,
             ParamType::Ref => ParamTypeRepr::Ref,
+            ParamType::Curve { .. } => ParamTypeRepr::Curve,
         }
     }
 }
@@ -435,6 +449,9 @@ pub enum ParamValue {
     /// in the middle.
     Choice(String),
     Media(MediaId),
+    /// A curve row's value (color-curves D2): the points of the unit square in order. A publication's
+    /// override of a curve row carries it; a slot keeps its points in `extra`, not in a `ParamValue`.
+    Curve(Vec<[f64; 2]>),
 }
 
 impl ParamValue {
@@ -448,6 +465,7 @@ impl ParamValue {
                 ParamType::Choice { variants: std::borrow::Cow::Borrowed(&[]) }
             }
             ParamValue::Media(_) => ParamType::Media,
+            ParamValue::Curve(_) => ParamType::Curve { cyclic: false },
         }
     }
 
@@ -552,6 +570,23 @@ impl ParamSpec {
             min: 0.0,
             // model ids are u64 counters from 1; an f64 holds them exactly up to 2^53
             max: 9_007_199_254_740_992.0,
+            default: 0.0,
+            step: 1.0,
+            unit: ParamUnit::None,
+            kind: ParamKind::Structural,
+            label: std::borrow::Cow::Borrowed(""),
+        }
+    }
+
+    /// A plugin passport's CURVE row (color-curves D2): the points live in the slot's `extra`
+    /// under the row's name, the row's place in `values` is unused — the file form must say
+    /// `Store::Ref` (the registry refuses otherwise, `RowRole::Curve` routes nothing).
+    pub fn curve_row(name: &'static str, cyclic: bool) -> ParamSpec {
+        ParamSpec {
+            name: std::borrow::Cow::Borrowed(name),
+            ty: ParamType::Curve { cyclic },
+            min: 0.0,
+            max: 1.0,
             default: 0.0,
             step: 1.0,
             unit: ParamUnit::None,
@@ -1198,6 +1233,9 @@ pub fn main_rows(m: &Manifest) -> Vec<&str> {
 pub struct UiVariant {
     pub name_key: &'static str,
     pub sets: &'static [(&'static str, f64)],
+    /// The curve rows the variant sets (R.53: presets set everything; color-curves D2): the row's
+    /// name and its points. Empty — the variant sets no curve.
+    pub curves: &'static [(&'static str, &'static [[f64; 2]])],
 }
 
 /// How a passport row is STORED in the project file (D3): the field type the kind had as an enum
@@ -1231,6 +1269,9 @@ pub enum RowRole {
     /// The pinned 3D camera (R.29): none — the camera active at the frame's time. The engine
     /// resolves it per frame and hands it to the geometry step in `GeoCtx::camera`.
     Camera,
+    /// A curve row's unused value place (color-curves D2): the points live in the slot's `extra`
+    /// under the row's name; the host routes nothing for the row.
+    Curve,
 }
 
 impl Store {
@@ -1756,6 +1797,22 @@ impl Registry {
         }
         if m.media == Media::VideoFx && m.decl.pair.is_some() && m.ui.main.is_empty() {
             return refuse("a simulated device without its main rows");
+        }
+        // the curve rows (color-curves D2): the points live in the slot's `extra`, the row's place
+        // in `values` is unused — the store must be the reference one; and a cyclic curve has no
+        // black and no white, so it is never a colour channel of the tone stage
+        for (i, r) in m.passport.iter().enumerate() {
+            if !matches!(r.ty, ParamType::Curve { .. }) {
+                continue;
+            }
+            if !matches!(m.row(i).store, Store::Ref(_)) {
+                return refuse(&format!("a curve row on a store that is not Ref: {}", r.name));
+            }
+            if matches!(r.ty, ParamType::Curve { cyclic: true })
+                && matches!(&*r.name, "luma" | "red" | "green" | "blue")
+            {
+                return refuse(&format!("a cyclic curve row named as a colour channel: {}", r.name));
+            }
         }
         // the handles (preview-canvas-and-gizmos D3): rows that are smooth numbers, a ring or a dial at a centre the
         // slot declares

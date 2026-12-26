@@ -332,30 +332,30 @@ impl VideoKernel for Vignette {
 
 /// The picker's variants of Color Grade (R.54), moved from kt-app's table (plugin-api-stage1, 4.2).
 const COLOR_GRADE_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.warm", sets: &[("hue", 8.0), ("saturation", 1.15), ("brightness", 0.04)] },
-    UiVariant { name_key: "fxreg.var.cool", sets: &[("hue", -12.0), ("saturation", 0.9), ("contrast", 0.1)] },
-    UiVariant { name_key: "fxreg.var.bw", sets: &[("saturation", 0.0), ("contrast", 0.15)] },
+    UiVariant { name_key: "fxreg.var.warm", sets: &[("hue", 8.0), ("saturation", 1.15), ("brightness", 0.04)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.cool", sets: &[("hue", -12.0), ("saturation", 0.9), ("contrast", 0.1)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.bw", sets: &[("saturation", 0.0), ("contrast", 0.15)] , curves: &[] },
 ];
 
 /// The picker's variants of Duotone (R.54), moved from kt-app's table (plugin-api-stage1, 4.2).
 const DUOTONE_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.sepia", sets: &[("shadow_r", 48.0), ("shadow_g", 28.0), ("shadow_b", 12.0), ("high_r", 255.0), ("high_g", 226.0), ("high_b", 180.0)] },
-    UiVariant { name_key: "fxreg.var.blue", sets: &[("shadow_r", 8.0), ("shadow_g", 16.0), ("shadow_b", 64.0), ("high_r", 180.0), ("high_g", 220.0), ("high_b", 255.0)] },
-    UiVariant { name_key: "fxreg.var.neon", sets: &[("shadow_r", 32.0), ("shadow_g", 0.0), ("shadow_b", 64.0), ("high_r", 255.0), ("high_g", 64.0), ("high_b", 192.0)] },
+    UiVariant { name_key: "fxreg.var.sepia", sets: &[("shadow_r", 48.0), ("shadow_g", 28.0), ("shadow_b", 12.0), ("high_r", 255.0), ("high_g", 226.0), ("high_b", 180.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.blue", sets: &[("shadow_r", 8.0), ("shadow_g", 16.0), ("shadow_b", 64.0), ("high_r", 180.0), ("high_g", 220.0), ("high_b", 255.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.neon", sets: &[("shadow_r", 32.0), ("shadow_g", 0.0), ("shadow_b", 64.0), ("high_r", 255.0), ("high_g", 64.0), ("high_b", 192.0)] , curves: &[] },
 ];
 
 /// The picker's variants of Posterize (R.54), moved from kt-app's table (plugin-api-stage1, 4.2).
 const POSTERIZE_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.hard", sets: &[("levels", 3.0)] },
-    UiVariant { name_key: "fxreg.var.comic", sets: &[("levels", 4.0)] },
-    UiVariant { name_key: "fxreg.var.soft", sets: &[("levels", 12.0)] },
+    UiVariant { name_key: "fxreg.var.hard", sets: &[("levels", 3.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.comic", sets: &[("levels", 4.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.soft", sets: &[("levels", 12.0)] , curves: &[] },
 ];
 
 /// The picker's variants of Vignette (R.54), moved from kt-app's table (plugin-api-stage1, 4.2).
 const VIGNETTE_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.soft", sets: &[("strength", 0.3), ("radius", 0.9), ("softness", 0.6)] },
-    UiVariant { name_key: "fxreg.var.strong", sets: &[("strength", 0.9), ("radius", 0.55), ("softness", 0.35)] },
-    UiVariant { name_key: "fxreg.var.tight", sets: &[("strength", 0.7), ("radius", 0.4), ("softness", 0.2)] },
+    UiVariant { name_key: "fxreg.var.soft", sets: &[("strength", 0.3), ("radius", 0.9), ("softness", 0.6)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.strong", sets: &[("strength", 0.9), ("radius", 0.55), ("softness", 0.35)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.tight", sets: &[("strength", 0.7), ("radius", 0.4), ("softness", 0.2)] , curves: &[] },
 ];
 
 /// Chroma key by colour difference (chroma-key-upgrade; the owner's A22: "Все ключи на новую модель"): a
@@ -504,9 +504,9 @@ impl Greenscreen {
 }
 
 const GREENSCREEN_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.tight", sets: &[("tolerance", 40.0), ("softness", 10.0)] },
-    UiVariant { name_key: "fxreg.var.wide", sets: &[("tolerance", 120.0), ("softness", 45.0)] },
-    UiVariant { name_key: "fxreg.var.blue", sets: &[("key_g", 0.0), ("key_b", 255.0)] },
+    UiVariant { name_key: "fxreg.var.tight", sets: &[("tolerance", 40.0), ("softness", 10.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.wide", sets: &[("tolerance", 120.0), ("softness", 45.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.blue", sets: &[("key_g", 0.0), ("key_b", 255.0)] , curves: &[] },
 ];
 
 impl Default for Greenscreen {

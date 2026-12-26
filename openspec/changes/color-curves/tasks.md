@@ -28,13 +28,22 @@
 
 ### The row and the model
 
-- [ ] A.1 kt-plugin-api: `ParamType::Curve { cyclic }`, `ParamValue::Curve`, `UiVariant.curves`,
-  `register`'s refusals (a `Curve` row on a store but `Ref`)
-- [ ] A.2 kt-model: the points under the row's name in the slot's `extra`, `get_curve` / `set_curve`, the
-  Debug text of a slot without curves unchanged, the file form on one line; t4915
-  (`src/libs/kt-model/tests/plugin_format.rs`)
-- [ ] A.3 kt-model: `curve.rs` — the monotone cubic, the ends of a tone curve and of an attribute curve,
-  the ring of a cyclic curve; t4916 (`src/libs/kt-model/tests/curve_points.rs`, a new file)
+- [x] A.1 kt-plugin-api: `ParamType::Curve { cyclic }`, `ParamValue::Curve`, `UiVariant.curves`,
+  `register`'s refusals (a `Curve` row on a store but `Ref`; a cyclic row named as a colour channel).
+  `Store::Ref(RowRole)` carries a role, so the curve row's unused value place gets the neutral
+  `RowRole::Curve` — the role is only ever compared by equality, no routing reads it
+- [x] A.2 kt-model: the points under the row's name in the slot's `extra` (a flat array, the file form
+  on one line), `get_curve` / `set_curve` (sorted, deduplicated by x — the later wins, clamped,
+  2..=`MAX_CURVE_POINTS` with the ends kept; an empty list clears the field, so a reset writes
+  nothing), `set_idx` refuses a curve row, the serializer skips a curve row's unused value place,
+  the Debug text of a slot without curves unchanged; t4915
+  (`src/libs/kt-model/tests/plugin_format.rs`) — compile-red first (the APIs did not exist), 14/14
+  green with t4916
+- [x] A.3 kt-model: `curve.rs` — the monotone cubic (Fritsch–Carlson), the ends of a tone curve and of
+  an attribute curve, the ring of a cyclic curve; through collinear points the curve is the line
+  EXACTLY (the tangent-equals-secant segment is evaluated as the line — the default two-point curve
+  is the identity bit for bit); t4916 (`src/libs/kt-model/tests/curve_points.rs`, a new file).
+  Whole crates: kt-plugin-api 21/21, kt-model 322/322
 
 ### The plugin
 

@@ -83,15 +83,64 @@ impl PluginSlot {
     }
 
     /// Write by row index: clamped to the passport and cast to the row's field type (`fx_cast!`).
+    /// A CURVE row is never written here (color-curves D2): its place in `values` is unused and its
+    /// points live in `extra` under the row's name — the answer is false, the field untouched.
     pub fn set_idx(&mut self, idx: usize, v: f64) -> bool {
         let m = self.manifest();
         let Some(spec) = m.passport.get(idx) else { return false };
+        if matches!(spec.ty, kt_plugin_api::ParamType::Curve { .. }) {
+            return false;
+        }
         let Some(slot) = self.values.get_mut(idx) else { return false };
         *slot = m.row(idx).store.cast(v.clamp(spec.min, spec.max));
         // the row has a value of this build's now
         if !self.extra.is_empty() {
-            self.extra.remove(&*spec.name);
+            self.extra.shift_remove(&*spec.name);
         }
+        true
+    }
+
+    /// The points of the curve row `name` (color-curves D2): sorted, deduplicated by `x`, clamped
+    /// to the square. `None` — the row has no field in this slot (the curve is at its default) or
+    /// the field is not a flat array of numbers (a value of a newer build is kept, not read).
+    pub fn get_curve(&self, name: &str) -> Option<Vec<[f64; 2]>> {
+        let a = self.extra.get(name)?.as_array()?;
+        let mut pts = Vec::with_capacity(a.len() / 2);
+        for p in a.chunks(2) {
+            let [x, y] = p else { return None };
+            let (Some(x), Some(y)) = (x.as_f64(), y.as_f64()) else { return None };
+            pts.push([x, y]);
+        }
+        (pts.len() >= 2).then(|| crate::curve::normalize(&pts))
+    }
+
+    /// Set the points of the curve row `name` (color-curves D2): sorted, deduplicated by `x`,
+    /// clamped to the square, at most `MAX_CURVE_POINTS` with the ends kept. An EMPTY list clears
+    /// the field — the curve is at its default, and the file writes nothing. False: nothing
+    /// changed (one point cannot define a curve, a non-finite point is refused, the same points
+    /// again are no edit).
+    pub fn set_curve(&mut self, name: &str, points: &[[f64; 2]]) -> bool {
+        if points.is_empty() {
+            return self.extra.shift_remove(name).is_some();
+        }
+        if points.len() == 1 || points.iter().any(|p| !p[0].is_finite() || !p[1].is_finite()) {
+            return false;
+        }
+        let pts = crate::curve::thin_to(&crate::curve::normalize(points), kt_plugin_api::MAX_CURVE_POINTS);
+        if pts.len() < 2 {
+            return false;
+        }
+        let mut v = serde_json::Value::Array(Vec::with_capacity(pts.len() * 2));
+        for p in &pts {
+            for c in p {
+                let n = serde_json::Number::from_f64(*c).expect("clamped to the square, finite");
+                v.as_array_mut().unwrap().push(serde_json::Value::Number(n));
+            }
+        }
+        if self.extra.get(name) == Some(&v) {
+            return false;
+        }
+        self.extra.insert(name.to_string(), v);
         true
     }
 
@@ -156,6 +205,11 @@ impl Serialize for PluginSlot {
         map.serialize_entry("kind", &*m.id)?;
         for (i, spec) in m.passport.iter().enumerate() {
             let row = m.row(i);
+            // a curve row's points live in `extra` (color-curves D2); a curve at its default
+            // writes nothing at all — the value place is unused
+            if matches!(spec.ty, kt_plugin_api::ParamType::Curve { .. }) {
+                continue;
+            }
             // a value of this row that this build cannot read stands among the kept ones
             if self.extra.contains_key(&*spec.name) {
                 continue;
