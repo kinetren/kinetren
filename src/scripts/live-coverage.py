@@ -165,7 +165,14 @@ MIGRATED = {
 # attempts), `preview.restart` (the button pressed, the picture back) — `preview.device_lost`
 # was already no_device_words' negative aim; still open live: `preview.device_refused` (the
 # refused source's words) and `notices.restart_device` (the bell's own button)
-UNTOUCHED_LIMIT = 84
+# 84 → 92 (wand-rework W4, 2026-12-26): the wand's loss-state diagnostics from found-defects
+# 1478's instrumented run — `wd.st`, `wd.laid`, `wd.lost`, `wd.stop`, `wd.runs` (the pass's
+# published state and runs for the edited wand), `wd.pframes`, `wd.plost` (the overlay's laid
+# and lost sample counts), `wand.corner.diag` (the corner line's exit point) — plus
+# `tb.timecode` (the toolbar's timecode place; wand_flow seeks through the mask by Ctrl+L).
+# None is a mouse target: they are the loss-state instrument panel. wand-follow 4.7's live
+# scenario `wand_states` is planned to read them and bring the limit back down.
+UNTOUCHED_LIMIT = 92
 def as_pattern(name):
     """“titlew.preset.{i}” → a regex that matches “titlew.preset.2”."""
     return re.compile("^" + re.sub(r"\{[^}]*\}", ".*", re.escape(name)

@@ -213,6 +213,11 @@ impl WandFollow {
             .find(|r| r.start <= tick && tick <= r.end)
     }
 
+    /// The wand's published lost runs (the chip's and the line's diagnostics read the count).
+    pub fn lost_runs(&self, at: MaskAt) -> Vec<LostRun> {
+        self.runs.lock().unwrap().get(&at).cloned().unwrap_or_default()
+    }
+
     /// The paths the store knows of the following seeds of the wand `at`, over its event (a span not laid yet gives no
     /// frame). Reads only what the pass opened: a source it never opened gives nothing. For the paused preview, once
     /// per revision (no source is opened, no frame decoded). An event inside a composition: its frames' ticks are the

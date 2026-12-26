@@ -544,11 +544,52 @@ impl KtApp {
         if save_running {
             return;
         }
-        let Some(edit) = self.mask_ctl.as_ref() else { return };
-        let Some(mask) = edit.mask else { return };
-        let Some(at) = crate::masks::wand_at(edit.owner, mask) else { return };
-        let playhead = self.player.transport.playhead();
-        let Some(run) = self.player.wand_follow().state_at_frame(at, playhead) else { return };
+        let Some(edit) = self.mask_ctl.as_ref() else {
+            crate::widgets::field_probe::note("wand.corner.diag", egui::Rect::from_pos(egui::pos2(1.0, 1.0)));
+            return;
+        };
+        let Some(mask) = edit.mask else {
+            crate::widgets::field_probe::note("wand.corner.diag", egui::Rect::from_pos(egui::pos2(2.0, 1.0)));
+            return;
+        };
+        let Some(at) = crate::masks::wand_at(edit.owner, mask) else {
+            crate::widgets::field_probe::note("wand.corner.diag", egui::Rect::from_pos(egui::pos2(3.0, 1.0)));
+            return;
+        };
+        // a display consumer reads the DISPLAY playhead (the shown frame), not the raw one
+        let playhead = self.player.video_playhead();
+        let follow = self.player.wand_follow();
+        let st = follow.mask_state(at);
+        let val = |v: bool| if v { 1.0 } else { 0.0 };
+        crate::widgets::field_probe::note("wd.st", egui::Rect::from_pos(egui::pos2(val(st.is_some()), 1.0)));
+        if let Some(s) = &st {
+            crate::widgets::field_probe::note("wd.laid", egui::Rect::from_pos(egui::pos2(val(s.laid), 1.0)));
+            crate::widgets::field_probe::note("wd.lost", egui::Rect::from_pos(egui::pos2(val(s.lost_at.is_some()), 1.0)));
+            crate::widgets::field_probe::note("wd.stop", egui::Rect::from_pos(egui::pos2(val(s.stopped_at.is_some()), 1.0)));
+        }
+        let runs_n = follow.lost_runs(at).len() as f32;
+        crate::widgets::field_probe::note("wd.runs", egui::Rect::from_pos(egui::pos2(runs_n, 1.0)));
+        if let Some(memo) = self.wand_path_memo.as_ref() {
+            let mut frames = 0.0f32;
+            let mut lost = 0.0f32;
+            for (_, ps) in memo.paths.iter() {
+                for p in ps {
+                    for (tick, smp) in &p.frames {
+                        frames += 1.0;
+                        if smp.lost {
+                            lost += 1.0;
+                        }
+                        let _ = tick;
+                    }
+                }
+            }
+            crate::widgets::field_probe::note("wd.pframes", egui::Rect::from_pos(egui::pos2(frames, 1.0)));
+            crate::widgets::field_probe::note("wd.plost", egui::Rect::from_pos(egui::pos2(lost, 1.0)));
+        }
+        let Some(run) = follow.state_at_frame(at, playhead) else {
+            crate::widgets::field_probe::note("wand.corner.diag", egui::Rect::from_pos(egui::pos2(4.0, 1.0)));
+            return;
+        };
         let fps = self.model.doc().settings.fps;
         let (word, hint) = if run.stopped {
             (k::preview::WAND_STOPPED, k::masks::FOLLOW_STOPPED_HINT)
