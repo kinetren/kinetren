@@ -173,6 +173,28 @@ pub fn path_key(ident: u64, analysis: (u32, u32), span: &HalfSpan, w: WandFacts,
     h
 }
 
+/// The key of a half-span's path WITHOUT the wand's facts (wand-rework D4, door c): the media's identity, the
+/// span's reference and direction, the step and `FOLLOW_REV` — what the held paths of one reference share whatever
+/// the tolerance or the space is being dragged to. Never a path key itself (its own mixing constant).
+pub fn path_key_core(ident: u64, analysis: (u32, u32), span: &HalfSpan, step: i64) -> u64 {
+    let words: [u64; 9] = [
+        FOLLOW_REV,
+        ident,
+        analysis.0 as u64,
+        analysis.1 as u64,
+        span.at as u64,
+        span.x.to_bits(),
+        span.y.to_bits(),
+        span.dir as u64,
+        step as u64,
+    ];
+    let mut h = kt_plugin_api::stream::mix(0x0c0e_5b1e_5eed_0001, words[0]);
+    for w in &words[1..] {
+        h = kt_plugin_api::stream::mix(h, *w);
+    }
+    h
+}
+
 /// The samples of one half-span, from its reference outward.
 pub type Path = Arc<[Sample]>;
 
@@ -203,6 +225,13 @@ pub struct WandPaths {
     /// What the pass found of the compositions in use, by content; replaced as one at each look, so a reader never sees a
     /// half-looked project. A content not here yet was not looked at: its path may be coming.
     instances: Mutex<HashMap<u64, Instance>>,
+    /// The held path of each reference, by its facts-free key (wand-rework D4, door c): what a mask gesture's
+    /// preview reads while the exact key under the dragged facts is not laid. One entry per reference, the newest
+    /// put wins; a stale entry's key simply answers nothing, and the frame is incomplete as without it.
+    refs_idx: Mutex<HashMap<u64, u64>>,
+    /// A mask gesture of a wand is open (the same door b, read through the store the plan already holds): the
+    /// plan's preview may fall back to the held path of the reference.
+    gesture: std::sync::atomic::AtomicBool,
 }
 
 struct Store {
@@ -223,6 +252,8 @@ impl Default for WandPaths {
             active: Default::default(),
             generation: Default::default(),
             instances: Mutex::new(HashMap::new()),
+            refs_idx: Mutex::new(HashMap::new()),
+            gesture: Default::default(),
         }
     }
 }
@@ -234,6 +265,26 @@ impl WandPaths {
 
     pub fn is_active(&self) -> bool {
         self.active.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// A mask gesture of a wand is open (wand-rework D4): the plan's preview may read the held path of the same
+    /// reference while the exact key under the dragged facts is not laid. `WandFollow::set_gesture` drives it.
+    pub fn set_gesture(&self, open: bool) {
+        self.gesture.store(open, std::sync::atomic::Ordering::Release);
+    }
+
+    pub fn is_gesture(&self) -> bool {
+        self.gesture.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// Name the held path of a reference (door c): the newest put of the facts-free key `core`. A stale entry
+    /// names a key the store no longer holds, and the lookup answers nothing.
+    pub fn index(&self, core: u64, key: u64) {
+        self.refs_idx.lock().unwrap().insert(core, key);
+    }
+
+    pub fn same_reference(&self, core: u64) -> Option<u64> {
+        self.refs_idx.lock().unwrap().get(&core).copied()
     }
 
     /// How many paths were kept so far (see the field).
@@ -310,9 +361,30 @@ impl WandPaths {
 /// or `t` is in no span. `key` names a span's path (it carries the media and the wand's facts).
 pub fn seed_at(spans: &[HalfSpan], t: i64, step: i64, paths: &WandPaths, key: impl Fn(&HalfSpan) -> u64) -> Option<Option<Sample>> {
     let span = spans.iter().find(|s| s.covers(t))?;
+    if t == span.at {
+        // the key's own frame is complete from the key alone (wand-rework D3): the position IS the key, and a laid
+        // path's first sample is exactly it (the pass lays the key's offset in), so the store is asked for nothing
+        // at this frame and no number moves
+        return Some(Some(Sample { x: span.x, y: span.y, conf: 100.0, lost: false, found: true }));
+    }
     let Some(path) = paths.get(key(span)) else { return Some(None) };
     let i = ((t - span.at).abs() / step.max(1)) as usize;
     // a path shorter than the span is not known there (laid for a shorter span, or stopped)
+    Some(path.get(i).copied())
+}
+
+/// A following seed's position at the material tick `t` for a mask gesture's PREVIEW (wand-rework D4): the held
+/// path of the same reference — the key differing only in the facts — answers the positions, and the region is
+/// computed with the dragged tolerance on them. `None` — the seed does not follow or `t` is in no span;
+/// `Some(None)` — no held path reaches there, and the frame is incomplete as without the fallback. The export and
+/// every non-gesture read take the exact key only (`seed_at`).
+pub fn seed_at_preview(spans: &[HalfSpan], t: i64, step: i64, paths: &WandPaths, core: impl Fn(&HalfSpan) -> u64) -> Option<Option<Sample>> {
+    let span = spans.iter().find(|s| s.covers(t))?;
+    if t == span.at {
+        return Some(Some(Sample { x: span.x, y: span.y, conf: 100.0, lost: false, found: true }));
+    }
+    let path = paths.same_reference(core(span)).and_then(|k| paths.get(k))?;
+    let i = ((t - span.at).abs() / step.max(1)) as usize;
     Some(path.get(i).copied())
 }
 

@@ -629,9 +629,11 @@ fn t4627_an_instance_follows_its_composed_picture() {
         let s = seed_at_key(&f.paths, m, &r, ident, analysis, k).unwrap_or_else(|| panic!("frame {k}: no path under the composition's key"));
         on_disc(&s, k, R, "the instance");
     }
-    // under the composition's key, not a file's: the same wand on a root event of the disc finds no path in this player
+    // under the composition's key, not a file's: the same wand on a root event of the disc finds no path in this player.
+    // The key's own frame (30) is skipped since wand-rework D3 (t4852): seed_at answers it from the key alone and asks
+    // the store for nothing, so only the frames off the key probe the keying
     let on_root = project(across, &[30]);
-    assert!((0..60).all(|k| at(&pl, &on_root, k).is_none()), "the instance's path lies under a file's key");
+    assert!((0..60).filter(|k| *k != 30).all(|k| at(&pl, &on_root, k).is_none()), "the instance's path lies under a file's key");
     // the key's frame is the key itself
     let (kx, ky) = across(30);
     let s30 = seed_at_key(&f.paths, m, &r, ident, analysis, 30).unwrap();
@@ -851,9 +853,11 @@ fn t4636_an_events_wand_inside_a_composition_follows_as_on_the_root() {
     }
     let st = f.mask_state((ClipId(2), None, 1)).expect("the pass looked at the event's wand inside the composition");
     assert!(st.laid && st.unfollowed.is_none(), "{st:?}");
-    // not walked: the composition no instance shows
+    // not walked: the composition no instance shows. The probe reads a frame OFF the key (11, inside the span) since
+    // wand-rework D3 (t4852): at the key's own frame seed_at answers from the key alone and asks the store for nothing,
+    // so an off-key frame is what probes the pass's keying
     let tenth = project(across, &[10]);
-    assert!(at(&pl, &tenth, 10).is_none(), "a composition no instance on the root shows was walked");
+    assert!(at(&pl, &tenth, 11).is_none(), "a composition no instance on the root shows was walked");
     assert_eq!(f.mask_state((ClipId(4), None, 1)), None, "the not placed composition's wand has a row state");
 }
 
@@ -1334,4 +1338,147 @@ fn t4827_the_frames_a_failing_block_steps_are_counted() {
         seen, 45,
         "the meter saw {seen} of the 45 frames the pass read — a block that fails is not counted"
     );
+}
+
+/// Test t4852 (wand-rework D3): the frame at a seed's reference frame is complete from the key alone — the seed
+/// stands at its key with the store EMPTY (active, the pass has laid nothing into it), and the next frame is
+/// incomplete the way a frame not decoded is. The key answer is exact: a laid path's first sample IS the key (the
+/// pass lays the key's offset in), so the store is asked for nothing at that frame and no number moves.
+/// - **PATH** pause on the frame the wand was clicked at with the pass not yet laid → the region is there (the
+///   frame complete) → step one frame on → the preview says what it waits for where Loading is written
+#[test]
+fn t4852_the_frame_at_the_key_is_complete_at_once() {
+    let p = project(across, &[30]);
+    let disc = Disc::new(across);
+    let mut facts = kt_engine::video::SourceFacts::default();
+    facts.observe(MediaId(1), disc.info());
+    let cache = Arc::new(kt_cache::BurstCache::new(kt_cache::CacheConfig { max_audio_bytes: 1, max_video_bytes: 16 << 20 }));
+    let mut video = kt_engine::VideoRenderer::new_with_facts(&p, &facts);
+    let src: &dyn MediaSource = &disc;
+    kt_engine::export::adopt_sources(&cache, &mut video, [(MediaId(1), src)]);
+    let paths = Arc::new(kt_engine::wand_paths::WandPaths::default());
+    paths.set_active(true);
+    assert_eq!(paths.generation(), 0, "scene: the store is empty");
+    video.set_wand_paths(Some(paths.clone()));
+    // the frames 30 and 31 are decoded into the cache (the source frame a wand reads is the moment's own): with a
+    // cold cache EVERY frame's input is None, and the test could not tell the follow's hold from the decode's
+    let sid = kt_engine::fetch::source_id(MediaId(1));
+    let dq = Quality { width: W, height: H };
+    let mut disc = Disc::new(across);
+    for k in [30, 31] {
+        let f = disc.read_video_frame(Tick(k * STEP), Some(dq)).expect("the fixture's frame");
+        cache.insert_video(sid, Some(dq), kt_engine::video::video_cache_idx(Tick(k * STEP)), f.into());
+    }
+    let seeds_at = |k: i64| {
+        let plan = video.frame_plan(&cache, Tick(k * STEP), Quality { width: W, height: H });
+        let Some(kt_engine::video_plan::PlanLayer::One { src, .. }) = plan.layers.first() else { panic!("frame {k}: no layer") };
+        let complete = src.input.frame().is_some();
+        let seeds: Vec<Seed> = src
+            .masks
+            .iter()
+            .flat_map(|op| op.masks.iter())
+            .flat_map(|m| match &m.shape {
+                MaskShape::Wand { seeds, .. } => seeds.clone(),
+                _ => Vec::new(),
+            })
+            .collect();
+        (complete, seeds)
+    };
+    let (frame30, seeds30) = seeds_at(30);
+    assert!(frame30, "frame 30, the key's own: incomplete with no path in the store");
+    let (frame31, _) = seeds_at(31);
+    assert!(!frame31, "frame 31: complete with no path laid - the key answer leaked past its frame");
+    // the seed stands at its key at frame 30
+    let seeds = seeds30;
+    assert_eq!(seeds.len(), 1);
+    let (cx, cy) = across(30);
+    assert!((seeds[0].x - cx / W as f64).abs() < 0.01 && (seeds[0].y - cy / H as f64).abs() < 0.01, "the seed is not at its key: {:?}", seeds[0]);
+}
+
+/// Test t4853 (wand-rework D4, door b): a build published inside an open mask gesture starts the pass's no look —
+/// the store stays as it was; the gesture's end wakes the pass once and the exact key lays there.
+/// - **PATH** drag the wand's seed slowly across the picture → the row's progress does not appear under the hand →
+///   release → the progress appears once and goes
+#[test]
+fn t4853_no_look_inside_a_mask_gesture() {
+    let p = project(across, &[30]);
+    let (pl, _ring) = Player::new(p.clone(), vec![(MediaId(1), Box::new(Disc::new(across)) as Box<dyn MediaSource>)]);
+    // the gate before the config: no window for a look at the first build
+    pl.wand_follow().set_gesture(true);
+    pl.wand_follow().set_config(Some(Config { open: Arc::new(move |_| Some(Box::new(Disc::new(across)) as Box<dyn MediaSource>)), root: None, executor: None }));
+    std::thread::sleep(Duration::from_millis(400));
+    let f = pl.wand_follow();
+    assert_eq!(f.frames_read(), 0, "the pass looked inside the gesture");
+    f.set_gesture(false);
+    let deadline = kt_time::test_deadline();
+    loop {
+        match f.mask_state((ClipId(1), None, 1)) {
+            Some(st) if st.laid => break,
+            _ => assert!(std::time::Instant::now() < deadline, "the pass never laid after the gesture ended"),
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(f.frames_read() > 0, "the exact key laid at the gesture's end");
+}
+
+/// Test t4854 (wand-rework D4, door c): while a facts drag of a wand is live (the tolerance moved under an open
+/// gesture), the frame off the keys is COMPLETE — the seed's positions come from the held path of the same
+/// reference (differing only in the facts), the region carries the dragged tolerance — and the pass lays nothing
+/// until the gesture's end, where the exact key lays once.
+/// - **PATH** with the path laid, drag the tolerance ring slowly across ten values → the picture never flashes and
+///   the region follows the ring → release → the row's progress appears once and goes
+#[test]
+fn t4854_a_facts_drag_previews_on_the_held_path() {
+    let p = project(across, &[30]);
+    let pl = player(&p, across);
+    let f = pl.wand_follow();
+    let deadline = kt_time::test_deadline();
+    loop {
+        match f.mask_state((ClipId(1), None, 1)) {
+            Some(st) if st.laid => break,
+            _ => assert!(std::time::Instant::now() < deadline, "the tol-20 path was never laid"),
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let read1 = f.frames_read();
+    // the seed at frame 10 off the key, from the laid path
+    let before = planned(&f.paths, &p, ClipId(1), 10, false);
+    assert_eq!(before.len(), 1);
+    // the gesture opens and the facts move (the tolerance 20 -> 40, a new build)
+    f.set_gesture(true);
+    let mut p2 = p.clone();
+    let mut c = p2.clips.iter().next().unwrap().clone();
+    if let MaskShape::Wand { tol, .. } = &mut c.masks.picture[0].shape {
+        *tol = 40.0;
+    }
+    p2.clips = vec![c].into();
+    pl.set_project(p2.clone());
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(f.frames_read(), read1, "the pass laid inside the gesture");
+    // the frame off the key is complete under the drag: the positions from the held path
+    let during = planned(&f.paths, &p2, ClipId(1), 10, false);
+    assert_eq!(during.len(), 1, "frame 10 under the drag: no seed - the frame is incomplete");
+    let (cx, _) = across(10);
+    assert!((during[0].x - cx / W as f64).abs() < 0.05, "the preview seed is not on the held path: {:?}", during[0]);
+    // the gesture's end: the exact key lays once. The wait is on the lay's count first - the row's states hold
+    // the look BEFORE the gesture until the close's look republishes them, and a poll on them alone breaks on the
+    // stale laid
+    f.set_gesture(false);
+    let deadline = kt_time::test_deadline();
+    loop {
+        if f.frames_read() > read1 {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "the tol-40 path was never laid after the gesture ended");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let deadline = kt_time::test_deadline();
+    loop {
+        match f.mask_state((ClipId(1), None, 1)) {
+            Some(st) if st.laid => break,
+            _ => assert!(std::time::Instant::now() < deadline, "the tol-40 path was never said laid"),
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(f.frames_read() > read1, "the exact key laid at the gesture's end");
 }

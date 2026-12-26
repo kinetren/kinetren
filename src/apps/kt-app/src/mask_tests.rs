@@ -3,6 +3,7 @@
 //! window. A file of its own: the change's hunks stay out of the shared test files.
 
 use crate::app::KtApp;
+use std::time::Duration;
 use crate::maskctl::{MaskOwner, MaskTool};
 use eframe::egui;
 use egui_kittest::Harness;
@@ -1236,4 +1237,148 @@ pub(crate) fn wands_scene(cut: Option<i64>) -> (Harness<'static, KtApp>, WandsSc
     wheel_down(&mut h, r.center() - egui::vec2(0.0, 120.0));
     let key_tl = kt_model::clip_timeline_at(c.source_in, c.start, c.duration, c.reversed, step, key_at);
     (h, WandsScene { clip, inst, mask: wand.id, key_tl })
+}
+
+/// The file's wand tolerance set to `tol` (the row's numeric field is the paired way; the scene writes the model
+/// once, as that field's edit lands).
+fn set_tol(h: &mut Harness<'_, KtApp>, clip: kt_model::ClipId, tol: f64) {
+    let mut m = h.state().model.clip(clip).expect("the clip").masks.clone();
+    if let MaskShape::Wand { tol: t, .. } = &mut m.list_mut(None)[0].shape {
+        *t = tol;
+    }
+    m.canonicalize();
+    h.state_mut().apply_coalesced(Command::SetMasks { id: clip, masks: m }, 1);
+    h.step();
+}
+
+/// Test t4855 (wand-rework D5): the ring is grabbed clear of the seed. The HANDLE keeps the clear offset
+/// (2.5 × GRAB) at every tolerance; the press ON the circle at tolerance 0 takes the tolerance and the drag is
+/// relative from the press (a grab inside the drawn radius does not jump it); the seed keeps its dot core — a
+/// press within the drawn dot's reach moves the SEED; a click within GRAB of the circle adds no seed; a click
+/// beyond the band adds one.
+/// - **PATH** arm the wand, click an object → the tolerance 0 → the handle sits 2.5 × GRAB right of the seed → a
+///   drag from it widens the tolerance and makes no seed → a press on the circle dragged outward widens from the
+///   press, the seed stays → a press at the seed's dot dragged moves the seed → a click on the band adds nothing →
+///   a click past the band adds a seed
+#[test]
+fn t4855_the_ring_is_grabbed_from_the_circle() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl();
+    let owner = MaskOwner::Picture(clip);
+    preview_menu(&mut h, crate::i18n::tr(crate::i18n::k::masks::WAND));
+    let n = egui::Modifiers::NONE;
+    let s = at(&h, owner, (0.4, 0.5));
+    click_at(&mut h, s, n);
+    assert_eq!(picture(&h, clip).len(), 1, "the click made no wand");
+    let clear = crate::geomctl::GRAB * 2.5;
+    // the handle keeps the clear offset: a drag from its place takes the tolerance and makes no seed
+    set_tol(&mut h, clip, 0.0);
+    let depth = h.state().model.undo_depth();
+    drag(&mut h, s + egui::vec2(clear, 0.0), s + egui::vec2(clear + 30.0, 0.0), n);
+    let ms = picture(&h, clip);
+    assert_eq!(ms.len(), 1, "a drag from the handle's clear offset made a seed");
+    assert!(matches!(&ms[0].shape, MaskShape::Wand { tol, .. } if *tol > 20.0), "the handle's drag did not widen the tolerance");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the handle's drag is one step");
+    // the press inside the band, off the circle, drags RELATIVE from the press: 0 + (40 - 14) / 0.9
+    set_tol(&mut h, clip, 0.0);
+    drag(&mut h, s + egui::vec2(14.0, 0.0), s + egui::vec2(40.0, 0.0), n);
+    let ms = picture(&h, clip);
+    assert_eq!(ms.len(), 1, "the band's drag made a seed");
+    let MaskShape::Wand { seeds, tol, .. } = &ms[0].shape else { panic!("not a wand") };
+    assert!((26.0..=32.0).contains(tol), "the band's drag is not relative from the press: {tol}");
+    assert!((seeds[0].x - 0.4).abs() < 0.02, "the seed moved with the ring: {:?}", seeds[0]);
+    // the seed's dot core: a press within the drawn dot's reach moves the SEED (the drag keys the seed's row at
+    // the cursor, so the position is read EVALUATED at that cursor)
+    set_tol(&mut h, clip, 0.0);
+    let at_tick = h.state().mask_curve_at(owner);
+    drag(&mut h, s + egui::vec2(5.0, 0.0), s + egui::vec2(25.0, 0.0), n);
+    let evaluated = picture(&h, clip)[0].at(at_tick);
+    let MaskShape::Wand { seeds, .. } = &evaluated.shape else { panic!("not a wand") };
+    assert!(seeds[0].x > 0.42, "a press at the seed's dot took the tolerance instead: {:?}", seeds[0]);
+    // the click window: a click within GRAB of the circle adds nothing; a click beyond the band adds one. The
+    // seed sits where the dot-core drag keyed it, and the handle with it: both clicks are computed from the
+    // seed's CURRENT place (the evaluated position at the cursor, where the drag keyed it)
+    set_tol(&mut h, clip, 0.0);
+    let at_tick = h.state().mask_curve_at(owner);
+    let seed_now = {
+        let evaluated = picture(&h, clip)[0].at(at_tick);
+        let MaskShape::Wand { seeds, .. } = &evaluated.shape else { panic!("not a wand") };
+        at(&h, owner, (seeds[0].x, seeds[0].y))
+    };
+    click_at(&mut h, seed_now + egui::vec2(14.0, 0.0), n);
+    let MaskShape::Wand { seeds, .. } = &picture(&h, clip)[0].shape else { panic!("not a wand") };
+    assert_eq!(seeds.len(), 1, "a click on the band added a seed");
+    click_at(&mut h, seed_now + egui::vec2(85.0, 0.0), n);
+    let MaskShape::Wand { seeds, .. } = &picture(&h, clip)[0].shape else { panic!("not a wand") };
+    assert_eq!(seeds.len(), 2, "a click past the band added no seed");
+}
+
+/// Test t4856 (wand-rework D6): a seed drag shapes the preview live and lands as ONE history step with ONE key at
+/// the cursor's frame, and the pass lays once at the release — not every tick's build.
+/// - **PATH** pause on the object → drag the seed slowly across the picture → the outline follows the pointer →
+///   release → the row's progress appears once, then the outline stands at the new place → Ctrl+Z → one step back
+#[test]
+fn t4856_a_seed_drag_lands_once_at_the_release() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    // the FILE scene, and the pass CONFIGURED: the wand's follow rides `set_persistent_cache`
+    // (wand-follow 3.0), which the generic harness never calls - without it the pass is not
+    // active, nothing is ever laid, and the drag's one-lay assertion would wait for nothing
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl_file();
+    h.state_mut().set_persistent_cache();
+    h.step();
+    let owner = MaskOwner::Picture(clip);
+    preview_menu(&mut h, crate::i18n::tr(crate::i18n::k::masks::WAND));
+    let n = egui::Modifiers::NONE;
+    let s = at(&h, owner, (0.4, 0.5));
+    click_at(&mut h, s, n);
+    let deadline = kt_time::test_deadline();
+    let shape = picture(&h, clip)[0].shape.clone();
+    loop {
+        h.step();
+        if kt_fx::wand::contours_shown(&shape).is_some_and(|c| !c.is_empty()) {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "no outline of the wand over the paused frame");
+    }
+    let depth = h.state().model.undo_depth();
+    let f0 = h.state().player.wand_follow().frames_read();
+    // a hand that moves the seed through three positions before the release
+    h.event(egui::Event::ModifiersChanged(n));
+    h.hover_at(s);
+    h.step();
+    press(&mut h, s, true, n);
+    h.step();
+    h.hover_at(s + egui::vec2(12.0, 0.0));
+    h.step();
+    h.hover_at(s + egui::vec2(24.0, 0.0));
+    h.step();
+    h.hover_at(s + egui::vec2(36.0, 0.0));
+    h.step();
+    press(&mut h, s + egui::vec2(36.0, 0.0), false, n);
+    h.event(egui::Event::PointerGone);
+    h.step();
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the drag is one history step");
+    let ms = picture(&h, clip);
+    let at_tick = h.state().mask_curve_at(owner);
+    let evaluated = ms[0].at(at_tick);
+    let MaskShape::Wand { seeds, .. } = &evaluated.shape else { panic!("not a wand") };
+    assert_eq!(seeds.len(), 1);
+    assert!((seeds[0].x - 0.4).abs() > 0.02, "the seed did not move: {:?}", seeds[0]);
+    let xs = ms[0].auto.iter().filter(|c| c.param == "s0.x").count();
+    assert_eq!(xs, 1, "the drag left {xs} x-keys");
+    let f = h.state().player.wand_follow();
+    let deadline = kt_time::test_deadline();
+    loop {
+        match f.mask_state((clip, None, 1)) {
+            Some(st) if st.laid => break,
+            _ => assert!(std::time::Instant::now() < deadline, "the release's key was never laid"),
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let grown = f.frames_read() - f0;
+    assert!(grown <= 70, "the drag laid {grown} frames - the pass looked inside the drag");
 }

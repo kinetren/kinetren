@@ -26,6 +26,9 @@ use std::sync::Arc;
 /// The grab zone, as the frame's.
 pub const GRAB: f32 = crate::geomctl::GRAB;
 const DOT: f32 = 4.0;
+/// The tolerance handle's least offset from the seed (wand-rework D5): 2.5 × GRAB, so the dot is outside the
+/// seed's grab zone at every tolerance, and the nearest-handle rule cannot steal a press meant for the ring.
+const RING_CLEAR: f32 = 2.5 * crate::geomctl::GRAB;
 /// The rotation handle's distance above the box, screen px.
 const ROT_ARM: f32 = 22.0;
 
@@ -217,11 +220,6 @@ fn tol_radius(tol: f64) -> f32 {
     8.0 + 0.9 * tol as f32
 }
 
-/// The tolerance a ring of `r` screen px stands for.
-fn tol_of_radius(r: f32) -> f64 {
-    (((r - 8.0) / 0.9) as f64).clamp(0.0, 100.0)
-}
-
 /// The outlines of a mask on the screen: a shape's one outline; a wand's contours as the last composite drew them (none
 /// yet while it is being composed: its seeds are drawn alone).
 fn outlines(m: &Mask, v: &View) -> Vec<Vec<egui::Pos2>> {
@@ -348,7 +346,7 @@ fn handles(m: &Mask, v: &View, sel: Option<u32>) -> Vec<(Grab, egui::Pos2)> {
             }
             // the ring's handle: to the right of the selected seed (or the first)
             if let Some(s) = sel.and_then(|id| seeds.iter().find(|s| s.id == id)).or(seeds.first()) {
-                out.push((Grab::Tol, v.to_screen((s.x * rw, s.y * rh)) + egui::vec2(tol_radius(*tol), 0.0)));
+                out.push((Grab::Tol, v.to_screen((s.x * rw, s.y * rh)) + egui::vec2(tol_radius(*tol).max(RING_CLEAR), 0.0)));
             }
         }
         MaskShape::Path { verts } => {
@@ -408,6 +406,18 @@ fn hint_for(g: Option<Grab>, tool: MaskTool) -> &'static str {
         (_, Some(Grab::Feather)) => tr(k::masks::HINT_FEATHER),
         _ => tr(k::masks::HINT_BODY),
     }
+}
+
+/// Whether the press `p` stands on the tolerance ring's band — within GRAB of the drawn circle — and beyond the
+/// seed's dot core (wand-rework D5): the ring takes the press wherever the circle stands, for at tolerance 0
+/// there is no band between the seed's grab zone and the circle, and the press ON the circle is the tolerance's.
+/// The dot keeps the seed its own: a press within the drawn dot's reach of the seed's centre is the seed's.
+fn on_ring(cur: Option<&Mask>, sel: Option<u32>, v: &View, p: egui::Pos2) -> bool {
+    let Some(Mask { shape: MaskShape::Wand { seeds, tol, .. }, .. }) = cur else { return false };
+    let Some(s) = sel.and_then(|id| seeds.iter().find(|s| s.id == id)).or(seeds.first()) else { return false };
+    let c = v.to_screen((s.x * v.sp.ref_w, s.y * v.sp.ref_h));
+    let dist = c.distance(p);
+    dist > DOT + 2.0 && (dist - tol_radius(*tol)).abs() <= GRAB
 }
 
 /// The parameter of segment `seg` nearest to `p` (screen), and the distance.
@@ -562,6 +572,7 @@ impl KtApp {
             return true;
         }
         self.mask_ctl = None;
+        self.player.wand_follow().set_gesture(false);
         true
     }
 
@@ -796,6 +807,7 @@ impl KtApp {
         // the owner vanished (undo of its creation, the event removed) — editing ends
         if self.mask_list_of(edit.owner).is_none() {
             self.mask_ctl = None;
+            self.player.wand_follow().set_gesture(false);
             return false;
         }
         if !self.mask_owner_live(edit.owner) {
@@ -1040,19 +1052,25 @@ impl KtApp {
                         }
                     }
                 }
-                MaskTool::Wand => match near_handle(p) {
-                    Some(Grab::Seed(id)) => {
-                        if let Some(e) = self.mask_ctl.as_mut() {
-                            e.sel = Some(id);
+                MaskTool::Wand => {
+                    if on_ring(cur.as_ref(), edit.sel, &v, p) {
+                        // the ring's band: a click does nothing - the drag takes it (D5's click window)
+                    } else {
+                        match near_handle(p) {
+                            Some(Grab::Seed(id)) => {
+                                if let Some(e) = self.mask_ctl.as_mut() {
+                                    e.sel = Some(id);
+                                }
+                            }
+                            Some(_) => {}
+                            None => {
+                                let ctrl = ui.input(|i| i.modifiers.command || i.modifiers.ctrl);
+                                let q = v.norm(v.screen_to_ref(p));
+                                self.wand_click(edit.owner, q, ctrl);
+                            }
                         }
                     }
-                    Some(_) => {}
-                    None => {
-                        let ctrl = ui.input(|i| i.modifiers.command || i.modifiers.ctrl);
-                        let q = v.norm(v.screen_to_ref(p));
-                        self.wand_click(edit.owner, q, ctrl);
-                    }
-                },
+                }
                 MaskTool::Edit => {
                     let g = near_handle(p);
                     match (g, &cur) {
@@ -1099,9 +1117,15 @@ impl KtApp {
             let same = edit.drag.as_ref().is_some_and(|d| (d.press_c.0 - oc.0).abs() < 0.01 && (d.press_c.1 - oc.1).abs() < 0.01);
             if !same {
                 self.gesture_counter += 1;
+                // a mask gesture opens (wand-rework D4): the pass holds its look, and the drag's builds re-key
+                // nothing laid under the hand; the release clears it with a wake
+                self.player.wand_follow().set_gesture(true);
                 let grab = match edit.tool {
                     MaskTool::Rect | MaskTool::Ellipse => Some(Grab::Draw),
                     MaskTool::Pen => Some(Grab::PenSmooth),
+                    // the ring's band first: the press ON the circle is the tolerance's wherever the circle
+                    // stands (D5), and the nearest-handle rule cannot give it to the seed
+                    MaskTool::Wand if on_ring(cur.as_ref(), edit.sel, &v, o) => Some(Grab::Tol),
                     MaskTool::Wand => near_handle(o),
                     MaskTool::Edit => near_handle(o).or_else(|| {
                         let hit = mask_under(o);
@@ -1141,6 +1165,7 @@ impl KtApp {
             }
         }
         if resp.drag_stopped_by(egui::PointerButton::Primary) {
+            self.player.wand_follow().set_gesture(false);
             // the wand pressed on the picture, off its seeds and ring, and moved before the release: a seed at the
             // press, as a click there gives (canvas-view-and-pick D5: a drag works as a click does)
             let wand_seed = edit.tool == MaskTool::Wand && self.mask_ctl.as_ref().is_some_and(|e| e.drag.is_none());
@@ -1252,9 +1277,17 @@ impl KtApp {
                     }
                     (Grab::Tol, MaskShape::Wand { seeds, tol, .. }) => {
                         let sel = self.mask_ctl.as_ref().and_then(|e| e.sel);
+                        let tol0 = match &m0.shape {
+                            MaskShape::Wand { tol, .. } => *tol,
+                            _ => 0.0,
+                        };
                         if let Some(s) = sel.and_then(|id| seeds.iter().find(|s| s.id == id)).or(seeds.first()) {
                             let c = v.to_screen((s.x * rw, s.y * rh));
-                            *tol = tol_of_radius(ptr.distance(c));
+                            // relative from the press (wand-rework D5): a grab inside the drawn radius does not
+                            // jump the tolerance; at the handle (pressed at its drawn radius) relative equals the
+                            // absolute map
+                            let press_d = v.to_screen(drag.press).distance(c);
+                            *tol = (tol0 + ((ptr.distance(c) - press_d) as f64 / 0.9)).clamp(0.0, 100.0);
                         }
                     }
                     (Grab::Feather, _) => {
@@ -1267,6 +1300,12 @@ impl KtApp {
                 self.write_mask_gesture(edit.owner, m, drag.gesture);
             }
         }
+        // the gate's lifetime is the primary button (wand-rework D4): a release egui reports as a pointer-gone
+        // cancel never reaches the drag_stopped branch, and a recorded drag would hold the gate for as long as the
+        // program runs. `set_gesture` notifies on the true->false edge only - and the edge IS the wake the pass
+        // needs: the builds published under the gate were consumed parked, so nothing else would wake it
+        let held = ui.input(|i| i.pointer.primary_down()) && self.mask_ctl.is_some();
+        self.player.wand_follow().set_gesture(held);
         true
     }
 

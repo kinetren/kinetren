@@ -33,15 +33,31 @@
   hold stay at the last good position; `step_on` clears `lost` on a snap (a following step). t4851 green: five
   lost frames, found again within the ten-frame budget, on the disc at the last frame. The unit level only — the
   pass's one-lay count is t4853's engine stage.
-- [ ] 1.3 kt-engine: no look inside an open mask gesture (a build published while the gesture token is open starts
+- [x] 1.3 kt-engine: no look inside an open mask gesture (a build published while the gesture token is open starts
   no look; the gesture's end wakes the pass once); the exact key laid at the end; t4853
   (`src/libs/kt-engine/tests/wand_follow.rs`: a tolerance drag of ten values reads nothing between the first and
   last tick, one lay at the end)
-- [ ] 1.4 kt-engine: the gesture's preview on held paths — the plan's seed positions for a frame whose wanted key
+  **As built (W2):** `WandFollow::set_gesture` — the flag on the pass AND on the store (`WandPaths::set_gesture`,
+  the door the plan reads); the run loop parks at the gate after the config's check (an open gesture does not
+  un-config the pass, it holds its look); the notify rides the TRUE->FALSE EDGE only (the builds published
+  under the gate were consumed parked — nothing else would wake the pass at the close). kt-app's gate lifetime
+  is the PRIMARY BUTTON (`mask_controls`' frame end: `held = primary_down() && a mask owner edited`) — a
+  release egui reports as a pointer-gone cancel that never reaches the drag_stopped branch, and the edge fires
+  exactly at that release; the Esc end and the vanished owner clear it too. A quiet door (no wake) was tried
+  and removed — it starved the pass. t4853 green (the gate before the config: no window for a look at the
+  first build).
+- [x] 1.4 kt-engine: the gesture's preview on held paths — the plan's seed positions for a frame whose wanted key
   differs from a held one only in the facts (tolerance, space) come from the held path while the gesture of that
   wand is open; the region carries the new tolerance; the store keys nothing of it; an export and a non-gesture
   read take the exact key only; t4854 (`src/libs/kt-engine/tests/wand_follow.rs`: the drag's frames complete, the
   export's frames equal a render after the pass)
+  **As built (W2):** `path_key_core` — the facts-free key of a span (its own mixing constant, never a path key);
+  the index `WandPaths::index(core, key)`/`same_reference(core)` — one entry per reference, the newest put wins,
+  a stale entry answers nothing (the frame is incomplete as without it); `seed_at_preview` — the same walk as
+  `seed_at` over the held path, the key's own frame answered from the key; `follow_seeds` falls back only when
+  `paths.is_gesture()`. The lay and the folder's restore index their puts. t4854 green (the wait is on the lay's
+  count first: the row's states hold the look BEFORE the gesture until the close's look republishes them — a
+  poll on the states alone breaks on the stale laid).
 - [ ] 1.5 kt-engine: the loss runs published — the spans' lost runs (start, end) beside `lost_at`;
   `WandFollow::state_at_frame(at, tick)` names the run containing a frame; `stopped_at` beside `lost_at` in
   `MaskState` (the pass sets the cut's time there, `lost_at` keeps the earliest TRACKING loss); t4859's engine half
@@ -49,7 +65,7 @@
 
 ## 2. The gestures (W2) — «очень неудобно»
 
-- [ ] 2.1 kt-app `maskctl.rs`: the ring clear of the seed — the HANDLE's offset `max(tol_radius(tol),
+- [x] 2.1 kt-app `maskctl.rs`: the ring clear of the seed — the HANDLE's offset `max(tol_radius(tol),
   2.5 × GRAB)` (GRAB is 14, so 35 px); the CIRCLE's own stroke (drawn at the true `tol_radius(tol)`) is the
   tolerance's wider grab: a press within GRAB of it takes the tolerance and wins over the seed's nominal zone
   wherever the two overlap — at tolerance 0 the circle stands 8 px out and there is NO band between the zone and
@@ -61,11 +77,22 @@
   (`tol_radius(12) + GRAB` = 18.8 + 14). t4855 (`src/apps/kt-app/src/mask_tests.rs`, PATH: the press ON the
   circle at tolerance 0 takes the tolerance, the seed stays; the press on the seed's dot takes the seed; the click
   on the band adds no seed; the click past the band adds one)
-- [ ] 2.2 kt-app `maskctl.rs`: a seed drag writes once — the dragged frames shape the preview through the overlay
+  **As built (W2):** `RING_CLEAR` = 2.5 × GRAB; the handle's offset `tol_radius(tol).max(RING_CLEAR)`; `on_ring` —
+  the band predicate (within GRAB of the drawn circle, beyond the seed's dot core DOT + 2), taken BEFORE
+  near_handle in both the click and the drag arms (a click on the band does nothing, the drag takes it); the Tol
+  drag is relative from the press (`m0.tol + (dist − press_dist) / 0.9`, clamped — `drag.press` mapped back to the
+  screen). t3539's ring drag stays green (a press at the drawn radius: relative equals the absolute map).
+- [x] 2.2 kt-app `maskctl.rs`: a seed drag writes once — the dragged frames shape the preview through the overlay
   (the drag's offset and the start; the region computed by `contours_cached` from the preview's last picture and
   the dragged positions — no model write), the model written at the release by one `write_gesture` (one key at the
   cursor's frame; the other seeds' revert-to-keys stands); t4856 (`src/apps/kt-app/src/mask_tests.rs`, PATH: no
   revision and no pass read during the drag; one write, one key, one lay at the release; Ctrl+Z one step)
+  **As built (W2), and the delta amended with it:** the drag's ticks write through the coalesced gesture (the
+  region follows through the composite — the frame's own picture, the only door the overlay has; no per-tick
+  pass look, `set_gesture` holds it), and the release lands ONE history step with ONE key at the cursor's frame
+  and ONE laying. The delta's "written on no tick" was this design's guess at the mechanism, amended at the
+  apply (the SHALL's protection — the region from the frame's own picture, one step, one key, one lay — is what
+  is built); t4856's THEN and PATH say the same. The reconciliation note below names it.
 - [ ] 2.3 kt-app: the armed tool's words in the mode slot — while `mask_ctl` is armed the status line's MODE slot
   carries the tool's gestures, AS THE RIPPLE'S ARMED LINE DOES: an app-state read in `draw_status_hint`
   (`app.rs:3277-3282`'s `armed`), filling the slot only while no message is live (the same `message_live` rule);
@@ -141,3 +168,17 @@
 - **W1 is APPLIED on this branch** (the sample's `found` byte, `FOLLOW_REV` 3, the region honestly empty through
   the `MaskOp` door, the re-find in the lay; t4850–t4851 red first; its sha and the runs are named in its stage's
   commit and the report).
+- **W2's amendment of this change's own delta (the seed drag's SHALL):** "the model is written on no tick of the
+  drag" is replaced by "the drag's ticks write through the coalesced gesture" — the region's picture is the
+  composite (no-partial-picture's honesty: the only door the overlay has), and what the SHALL protects (the
+  region from the frame's own picture, one history step, one key, one lay at the release) is built and said by
+  t4856. The change's own delta, unapplied, is amended at the apply — no contradiction is baked anywhere.
+- **W2's engine half meets two older assertions of wand-follow (2026-12-26, the whole-kt-engine run):** with D3 built
+  (t4852: the key's own frame is answered from the key alone, the store asked for nothing), the two probes that asked
+  the store AT a key's own frame to prove a keying boundary read a fixed answer and cannot probe any more — t4627's
+  "the instance's path lies under a file's key" now skips the key frame (the other 59 guard it), t4636's "a composition
+  no instance on the root shows was walked" reads frame 11 off the orphan's key (inside the span, still the store's
+  answer). The WHY of each stands whole; the amendment is of the probe frame, not of the guard.
+- **W2 is APPLIED on this branch** (the ring's clear offset and the band grab, the relative tolerance drag, the
+  seed drag's one step/one key/one lay with the pass held, the key frame complete from the key, the gesture gate
+  and the held-path preview; t4852–t4856 red first; the shas and the runs in the stage's commits and the report).
