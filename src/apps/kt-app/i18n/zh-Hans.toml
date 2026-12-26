@@ -1124,7 +1124,7 @@ added = "已添加：{0}"
 open_a_project = "打开项目：kt-app <文件.ktproj>，或把它拖到窗口上"
 software_render = "没有图形加速（软件渲染）— 界面可能卡顿，预览辉光已关闭"
 video_device_missing = "没有视频设备，无法显示画面和渲染：{0}"
-video_fx_gpu_lost = "GPU 视频渲染器已丢失（{0}）— 重启前没有画面"
+video_fx_gpu_lost = "GPU 视频渲染器已丢失（{0}）— 正在重启"
 
 # Titles of system file dialogs.
 flight_saved = "播放日志已保存：{0}"
@@ -1211,6 +1211,8 @@ nest_one_place = "此片段只出现在一个位置"
 first_clip_set_project = "项目已从第一个片段采用 {0}×{1}、{2} fps（修改：文件 / 项目设置…）"
 first_clip_fps_kept = "项目已从第一个片段采用 {0}×{1}；{2} fps 不能整除 90000，帧率保持 {3}（文件 / 项目设置…）"
 conform_mismatch = "{0}：素材 {1}×{2} 放入 {3}×{4} 项目，按规则「{5}」适配（修改：事件几何或文件 / 项目设置…）"
+video_fx_frame_refused = "视频设备拒绝了某一帧（{0}）— 正在重启"
+video_fx_given_up = "GPU 视频渲染器已丢失（{0}）— 没有画面"
 
 [dialog]
 export_otio = "导出为 OpenTimelineIO"
@@ -1288,6 +1290,8 @@ load_uncounted = "没有工作计数器变化：程序没有统计这部分负�
 load_gpu = "该秒的显卡：{0}"
 trace_folder = "打开跟踪文件夹"
 trace_folder_hint = "本次及之前运行的结构化跟踪：反馈问题时请发送这个文件夹。在你发送之前，它只留在这台电脑上"
+video_fx_restarting = "特效：GPU 正在重启：第 {0} 次，共 {1} 次"
+video_fx_refused = "特效：GPU 拒绝了某一帧：{0}"
 
 [perf.work]
 ui_frames = "帧"
@@ -2670,8 +2674,12 @@ leveled_by = "程序已对齐"
 level_loudness = "对齐响度"
 
 [preview]
-device_lost = "视频设备已丢失 — 重启前没有画面"
+device_lost = "视频设备已丢失 — 没有画面"
 no_device = "没有视频设备 — 没有画面，也无法渲染"
+device_refused = "视频设备拒绝了某一帧 — 没有画面"
+restarting = "正在重启视频设备：第 {0} 次，共 {1} 次"
+restart_device = "重启视频设备"
+restart_hint = "设备正在重启"
 
 [preview.zoom]
 fit = "适合"

@@ -2318,21 +2318,12 @@ fn t4615_with_no_executor_the_preview_asks_nothing_and_rests() {
     still(&mut h, "no video device, after an edit");
     rest(&h, "no video device, after an edit", Duration::from_secs(h.state().autosave_secs));
     // a lost GPU: the loss is said once (t185), then the same rest
-    struct DeadGpu(kt_engine::GpuBackendInfo);
-    impl kt_engine::VideoGpuExec for DeadGpu {
-        fn execute_into(&self, _p: &kt_engine::FramePlan<'_>, _o: &mut Vec<u8>) -> Result<bool, kt_engine::GpuExecError> {
-            Err(kt_engine::GpuExecError::DeviceLost)
-        }
-        fn info(&self) -> &kt_engine::GpuBackendInfo {
-            &self.0
-        }
-    }
-    h.state_mut().player.set_video_gpu(Some(std::sync::Arc::new(DeadGpu(kt_engine::GpuBackendInfo {
+    h.state_mut().player.set_video_gpu(Some(kt_engine::testkit::LostGpu::device_lost(kt_engine::GpuBackendInfo {
         name: "lost".into(),
         backend: "Test".into(),
         software: true,
         driver: String::new(),
-    }))));
+    })));
     crate::layout_tests::step_until(&mut h, "the loss of the GPU is noticed", |a| a.gpu_fx_lost_notified);
     assert!(matches!(h.state().player.video_backend(), kt_engine::VideoBackendStatus::Poisoned { .. }), "scene: the GPU is not lost");
     assert!(!h.state().player.video_executor_ready(), "scene: a poisoned executor is not ready");
@@ -2440,15 +2431,6 @@ fn t4650_a_device_that_stands_again_takes_the_words_away() {
     let stands = |h: &Harness<'_, KtApp>, words: &str| {
         crate::reach_tests::painted_texts(h).iter().any(|t| t.src == words && t.rect.intersects(h.state().preview_rect))
     };
-    struct DeadGpu(kt_engine::GpuBackendInfo);
-    impl kt_engine::VideoGpuExec for DeadGpu {
-        fn execute_into(&self, _p: &kt_engine::FramePlan<'_>, _o: &mut Vec<u8>) -> Result<bool, kt_engine::GpuExecError> {
-            Err(kt_engine::GpuExecError::DeviceLost)
-        }
-        fn info(&self) -> &kt_engine::GpuBackendInfo {
-            &self.0
-        }
-    }
     // no video device: the words
     h.state_mut().player.set_video_gpu(None);
     h.step();
@@ -2470,12 +2452,12 @@ fn t4650_a_device_that_stands_again_takes_the_words_away() {
         // the device is lost: the words of a loss; it stands again: the words go, the picture anew
         {
             let app = h.state_mut();
-            app.player.set_video_gpu(Some(Arc::new(DeadGpu(kt_engine::GpuBackendInfo {
+            app.player.set_video_gpu(Some(kt_engine::testkit::LostGpu::device_lost(kt_engine::GpuBackendInfo {
                 name: "lost".into(),
                 backend: "Test".into(),
                 software: true,
                 driver: String::new(),
-            }))));
+            })));
             app.preview_key = None;
         }
         crate::layout_tests::step_until(&mut h, "the loss of the device is noticed", |a| a.gpu_fx_lost_notified);
@@ -2515,15 +2497,6 @@ fn t4651_the_words_ask_for_no_frame() {
     let stands = |h: &Harness<'_, KtApp>, words: &str| {
         crate::reach_tests::painted_texts(h).iter().any(|t| t.src == words && t.rect.intersects(h.state().preview_rect))
     };
-    struct DeadGpu(kt_engine::GpuBackendInfo);
-    impl kt_engine::VideoGpuExec for DeadGpu {
-        fn execute_into(&self, _p: &kt_engine::FramePlan<'_>, _o: &mut Vec<u8>) -> Result<bool, kt_engine::GpuExecError> {
-            Err(kt_engine::GpuExecError::DeviceLost)
-        }
-        fn info(&self) -> &kt_engine::GpuBackendInfo {
-            &self.0
-        }
-    }
     // no video device: the words stand, and nothing asks for a frame
     h.state_mut().player.set_video_gpu(None);
     h.step();
@@ -2544,12 +2517,12 @@ fn t4651_the_words_ask_for_no_frame() {
     let d = next_repaint(&h);
     assert!(d >= Duration::from_secs(h.state().autosave_secs), "no video device, after an edit: the program asks for a frame in {d:?}");
     // a lost GPU: the loss is said once (t185), the words of a loss stand, and the same rest
-    h.state_mut().player.set_video_gpu(Some(Arc::new(DeadGpu(kt_engine::GpuBackendInfo {
+    h.state_mut().player.set_video_gpu(Some(kt_engine::testkit::LostGpu::device_lost(kt_engine::GpuBackendInfo {
         name: "lost".into(),
         backend: "Test".into(),
         software: true,
         driver: String::new(),
-    }))));
+    })));
     crate::layout_tests::step_until(&mut h, "the loss of the GPU is noticed", |a| a.gpu_fx_lost_notified);
     for _ in 0..8 {
         h.step();
@@ -2722,5 +2695,388 @@ fn t5002_a_loss_at_rest_reaches_the_player_without_a_click() {
             assert!(!reason.contains("DeviceLost"), "never the Debug form: {reason}");
         }
         other => panic!("the backend should be poisoned: {other:?}"),
+    }
+}
+
+// ---- video-device-recovery (W2): the machine, the words, the button ----
+
+/// A fake executor's passport for the recovery tests.
+fn recovery_gpu_info(name: &str) -> kt_engine::GpuBackendInfo {
+    kt_engine::GpuBackendInfo { name: name.into(), backend: "Test".into(), software: true, driver: String::new() }
+}
+
+/// The words of the place count the attempts (D7): "Restarting the video device: attempt n of 5".
+fn restarting_words(n: u32) -> String {
+    crate::tf!(crate::i18n::k::preview::RESTARTING, n, 5u32)
+}
+
+/// The restarting words stand in the preview's place.
+fn restarting_stands(h: &Harness<'_, KtApp>, n: u32) -> bool {
+    let words = restarting_words(n);
+    crate::reach_tests::painted_texts(h)
+        .iter()
+        .any(|t| t.src == words && t.rect.intersects(h.state().preview_rect))
+}
+
+/// Step until the words stand (or [`restarting_stands`]'s n): the painted text is read from
+/// the harness's frame output, which step_until's predicate (over the app) cannot reach —
+/// step_until's own wait on the deadline, in place.
+fn step_until_words(h: &mut Harness<'static, KtApp>, what: &str, n: u32) {
+    let deadline = kt_time::test_deadline();
+    while !restarting_stands(h, n) {
+        assert!(std::time::Instant::now() < deadline, "{what}: never happened");
+        h.step();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Walk the machine's attempts to giving up: each pause is backdated (the clock's shape is
+/// t4667's business), no real second is slept through.
+fn walk_to_given_up(h: &mut Harness<'static, KtApp>, what: &str) {
+    let deadline = kt_time::test_deadline();
+    while !h.state().video_recovery.given_up() {
+        assert!(std::time::Instant::now() < deadline, "{what}: the machine never gave up");
+        if matches!(h.state().video_recovery.state(), crate::app::video_recovery::State::Pause { .. }) {
+            h.state_mut().video_recovery.backdate_pause(Duration::from_secs(10));
+        }
+        h.step();
+    }
+}
+
+/// Test t4666 (video-device-recovery D2/D7, task 1.8): the machine rebuilds a lost executor —
+/// the builder answers a lost executor twice, whole the third time — and the words of the place
+/// count the attempts 1, 2, 3; the notice of the loss is said once and carries the restart
+/// button; the picture stands again where the playhead stands and the project is as it was.
+/// - **PATH** a picture stands → the device is lost → "Restarting the video device: attempt 1
+///   of 5" → attempt 2 → attempt 3 → the picture stands again, the words are gone, one notice
+#[test]
+fn t4666_the_machine_rebuilds_a_lost_executor_and_the_words_count_the_attempts() {
+    crate::alone::own_process!();
+    crate::plugins::install();
+    let Some(whole) = kt_gpu::offline_engine() else {
+        assert!(std::env::var("KT_REQUIRE_GPU").as_deref() != Ok("1"), "KT_REQUIRE_GPU=1, but no video device: t4666's whole executor");
+        eprintln!("skipped: no video device — t4666 (the machine rebuilds the executor) did not run");
+        return;
+    };
+    let whole = whole as Arc<dyn kt_engine::VideoGpuExec>;
+    let asked = Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let builder = {
+        let (asked, whole) = (asked.clone(), whole.clone());
+        let nth = std::sync::atomic::AtomicU32::new(0);
+        Box::new(move || {
+            asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let n = nth.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Some(if n < 2 {
+                kt_engine::testkit::LostGpu::device_lost(recovery_gpu_info("lost")) as Arc<dyn kt_engine::VideoGpuExec>
+            } else {
+                whole.clone()
+            })
+        }) as Box<dyn FnMut() -> Option<Arc<dyn kt_engine::VideoGpuExec>> + Send>
+    };
+    let mut h = rest_harness();
+    h.state_mut().set_video_builder_for_tests(builder);
+    // a picture stands
+    h.state_mut().player.set_video_gpu(Some(whole));
+    crate::layout_tests::step_until(&mut h, "the picture before the loss", |a| a.preview_key.is_some_and(|k| k.2));
+    // THE LOSS: a lost executor stands; its first compose poisons it and the machine runs
+    h.state_mut().player.set_video_gpu(Some(kt_engine::testkit::LostGpu::device_lost(recovery_gpu_info("lost"))));
+    h.state_mut().preview_key = None;
+    step_until_words(&mut h, "the words of attempt 1", 1);
+    let loss_notice = crate::tf!(crate::i18n::k::msg::VIDEO_FX_GPU_LOST, "the video device is lost");
+    assert_eq!(h.state().notices.iter().filter(|n| n.text == loss_notice).count(), 1, "the loss is said once");
+    assert!(
+        h.state().notices.iter().any(|n| n.text == loss_notice && n.action == Some(crate::app::NoticeAction::RestartVideoDevice)),
+        "the loss's notice carries the restart button"
+    );
+    assert!(asked.load(std::sync::atomic::Ordering::SeqCst) >= 1, "the first attempt began at once, without a click");
+    // the attempt's executor is lost again: the pause of 1 s, then attempt 2
+    crate::layout_tests::step_until(&mut h, "the pause after attempt 1", |a| {
+        matches!(a.video_recovery.state(), crate::app::video_recovery::State::Pause { next: 2, .. })
+    });
+    h.state_mut().video_recovery.backdate_pause(Duration::from_secs(1));
+    step_until_words(&mut h, "the words of attempt 2", 2);
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 2, "attempt 2 asked the builder once");
+    // lost again: the pause of 2 s, then attempt 3 — the builder answers WHOLE
+    crate::layout_tests::step_until(&mut h, "the pause after attempt 2", |a| {
+        matches!(a.video_recovery.state(), crate::app::video_recovery::State::Pause { next: 3, .. })
+    });
+    h.state_mut().video_recovery.backdate_pause(Duration::from_secs(2));
+    crate::layout_tests::step_until(&mut h, "attempt 3 asked the builder", |a| {
+        a.video_recovery.attempt_words() == Some(3) && a.preview_key.is_some_and(|k| k.2)
+    });
+    h.step();
+    h.step();
+    // UP: the words are gone, the picture stands, no giving-up notice, the loss said once
+    assert!(!restarting_stands(&h, 1) && !restarting_stands(&h, 2) && !restarting_stands(&h, 3), "the words of the attempts stayed after the machine came back");
+    assert!(h.state().preview_key.is_some_and(|k| k.2), "the picture stands where the playhead stands");
+    let given_up_notice = crate::tf!(crate::i18n::k::msg::VIDEO_FX_GIVEN_UP, "the video device is lost");
+    assert_eq!(h.state().notices.iter().filter(|n| n.text == given_up_notice).count(), 0, "the machine came back: no words of giving up");
+    assert_eq!(h.state().notices.iter().filter(|n| n.text == loss_notice).count(), 1, "the notice once per loss");
+    assert!(!h.state().dirty_content, "the machine's run is not an edit of the project");
+}
+
+/// Test t4667 (video-device-recovery D2, task 1.9): the place's clock is the machine's —
+/// the first attempt at once, then the pauses 1, 2, 4, 8 s (one `request_repaint_after` each,
+/// no frame asked in a pause), after the fifth no clock at all, and the button pressed — the
+/// first attempt at once again. The builder answers no device: every attempt fails.
+/// - **PATH** the device is lost → attempt 1 at once, a 1 s pause → 2 s → 4 s → 8 s → the words
+///   of giving up, no clock → the button pressed: attempt 1 again, at once
+#[test]
+fn t4667_the_place_s_clock_is_the_machine_s_pauses_and_the_button_s() {
+    crate::alone::own_process!();
+    crate::plugins::install();
+    let mut h = rest_harness();
+    h.state_mut().set_video_builder_for_tests(Box::new(|| None));
+    // the loss: the machine runs attempt 1 in the frame that sees it
+    h.state_mut().player.set_video_gpu(Some(kt_engine::testkit::LostGpu::device_lost(recovery_gpu_info("lost"))));
+    h.state_mut().preview_key = None;
+    step_until_words(&mut h, "the words of attempt 1", 1);
+    // the pauses, each the place's ONE clock and no ask of a frame in it
+    for (failed, next, pause) in [(1u32, 2u32, 1u64), (2, 3, 2), (3, 4, 4), (4, 5, 8)] {
+        crate::layout_tests::step_until(&mut h, &format!("the pause after attempt {failed}"), |a| {
+            matches!(a.video_recovery.state(), crate::app::video_recovery::State::Pause { next, .. } if *next == failed + 1)
+        });
+        // the notice's status line runs its own TTL (t1833; t4615's read): expired by hand,
+        // so the pause's clock is read alone — the machine's ask, not the warn line's
+        if let Some((_, at)) = h.state_mut().status.as_mut() {
+            *at = std::time::Instant::now() - Duration::from_millis(STATUS_TTL_MS + 10);
+        }
+        h.step();
+        let d = next_repaint(&h);
+        assert!(
+            d > Duration::from_millis(pause * 1000 - 200) && d <= Duration::from_secs(pause),
+            "after attempt {failed} the place asks for a frame in {d:?}, not its pause of {pause} s"
+        );
+        assert!(h.state().preview_asked.is_none(), "a frame is asked in the pause after attempt {failed}");
+        assert!(restarting_stands(&h, failed), "the words stopped counting the attempts at {failed}");
+        let _ = next;
+        h.state_mut().video_recovery.backdate_pause(Duration::from_secs(pause));
+        h.step();
+        if failed < 4 {
+            step_until_words(&mut h, &format!("the words of attempt {next}"), next);
+        }
+    }
+    // the fifth failed: the words of giving up, and NO clock — the machine never asks again
+    walk_to_given_up(&mut h, "t4667's five attempts");
+    let lost_words = crate::i18n::tr(crate::i18n::k::preview::DEVICE_LOST).to_string();
+    {
+        let deadline = kt_time::test_deadline();
+        while !crate::reach_tests::painted_texts(&h).iter().any(|t| t.src == lost_words && t.rect.intersects(h.state().preview_rect)) {
+            assert!(std::time::Instant::now() < deadline, "the words of giving up: never happened");
+            h.step();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+    assert!(h.state().video_recovery.given_up());
+    // the given-up notice's status line runs its own TTL (t4615's read): past it, no clock
+    if let Some((_, at)) = h.state_mut().status.as_mut() {
+        *at = std::time::Instant::now() - Duration::from_millis(STATUS_TTL_MS + 10);
+    }
+    h.step();
+    let d = next_repaint(&h);
+    assert!(d >= Duration::from_secs(h.state().autosave_secs), "given up: the program asks for a frame in {d:?} — the machine's clock went");
+    // THE BUTTON: pressed — the first attempt at once, the pauses anew
+    let btn = crate::widgets::field_probe::rect_of("preview.restart").expect("the button under the words");
+    crate::reach_tests::click_at(&mut h, btn.center());
+    step_until_words(&mut h, "the words of attempt 1 after the press", 1);
+    crate::layout_tests::step_until(&mut h, "the pause after the press's attempt 1", |a| {
+        matches!(a.video_recovery.state(), crate::app::video_recovery::State::Pause { next: 2, .. })
+    });
+    // the click's own events may still be queued (a frame with queued input reports delay 0):
+    // past them, the machine's re-armed remainder is on the books
+    h.step();
+    h.step();
+    let d = next_repaint(&h);
+    assert!(d > Duration::from_millis(800) && d <= Duration::from_secs(1), "the press's pause is the 1 s one: {d:?}");
+}
+
+/// Test t4668 (video-device-recovery D3, task 1.10): the button under the words and the button
+/// in the notice are ONE body — a press on either asks the builder; disabled with its hint
+/// while an attempt runs; Tab reaches it and Enter presses it.
+/// - **PATH** the machine gave up → the notice's button pressed: the builder asked → the
+///   attempt runs: the place's button greyed, its press asks nothing, its hover says why →
+///   given up again → the place's button pressed: the builder asked → Tab until it holds the
+///   focus, Enter presses it
+#[test]
+fn t4668_the_button_s_two_doors_are_one_body_and_tab_enter_reach_it() {
+    use egui_kittest::kittest::Queryable;
+    crate::alone::own_process!();
+    crate::plugins::install();
+    let asked = Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let builder = {
+        let asked = asked.clone();
+        Box::new(move || {
+            asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            None
+        }) as Box<dyn FnMut() -> Option<Arc<dyn kt_engine::VideoGpuExec>> + Send>
+    };
+    let mut h = rest_harness();
+    h.state_mut().set_video_builder_for_tests(builder);
+    h.state_mut().player.set_video_gpu(Some(kt_engine::testkit::LostGpu::device_lost(recovery_gpu_info("lost"))));
+    h.state_mut().preview_key = None;
+    walk_to_given_up(&mut h, "t4668's first run");
+    let label = crate::i18n::tr(crate::i18n::k::preview::RESTART_DEVICE).to_string();
+    // THE NOTICE'S DOOR: the bell open, the loss's notice carries the button — a press asks
+    // the builder at once (one body)
+    h.state_mut().notices_open = true;
+    h.step();
+    let notice_btn = crate::widgets::field_probe::rect_of("notices.restart_device").expect("the button in the loss's notice");
+    crate::reach_tests::click_at(&mut h, notice_btn.center());
+    crate::layout_tests::step_until(&mut h, "the attempt the notice's button began", |a| a.video_recovery.attempt_words() == Some(1));
+    assert!(asked.load(std::sync::atomic::Ordering::SeqCst) >= 1, "the notice's button asked the builder");
+    // WHILE AN ATTEMPT RUNS the place's button is disabled: its press asks nothing, its hover
+    // says why (rule 10: the greyed control's hint is the one that says why it is greyed)
+    crate::layout_tests::step_until(&mut h, "the pause after the notice's attempt", |a| {
+        matches!(a.video_recovery.state(), crate::app::video_recovery::State::Pause { .. })
+    });
+    let btn = crate::widgets::field_probe::rect_of("preview.restart").expect("the button under the words");
+    let before = asked.load(std::sync::atomic::Ordering::SeqCst);
+    crate::reach_tests::click_at(&mut h, btn.center());
+    h.step();
+    h.step();
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), before, "the disabled button's press asked the builder");
+    h.hover_at(btn.center());
+    h.step();
+    h.step();
+    // the hint is read from the SHOWN status line (the hover hint outranks the warn's line,
+    // rule 10): the line the person sees at the bottom right
+    let hint = crate::i18n::tr(crate::i18n::k::preview::RESTART_HINT).to_string();
+    assert_eq!(h.state().status_line_shown.0, hint, "the disabled button's hover does not say why it is greyed");
+    // given up again: the PLACE'S door — a press asks the builder (one body with the notice's)
+    walk_to_given_up(&mut h, "t4668's second run");
+    crate::reach_tests::click_at(&mut h, btn.center());
+    crate::layout_tests::step_until(&mut h, "the attempt the place's button began", |a| a.video_recovery.attempt_words() == Some(1));
+    assert!(asked.load(std::sync::atomic::Ordering::SeqCst) > before, "the place's button asked the builder");
+    walk_to_given_up(&mut h, "t4668's third run");
+    // THE KEYBOARD: Tab reaches the button, Enter presses it
+    h.state_mut().notices_open = false;
+    h.step();
+    h.get_by_label(&label).focus();
+    h.step();
+    assert!(h.get_by_label(&label).is_focused(), "the keyboard's focus never took the restart button");
+    let before = asked.load(std::sync::atomic::Ordering::SeqCst);
+    h.key_press(egui::Key::Enter);
+    h.step();
+    h.step();
+    assert!(asked.load(std::sync::atomic::Ordering::SeqCst) > before, "Enter on the focused button asked the builder");
+}
+
+/// Test t4669 (video-device-recovery D6/D2, task 1.11; found-defects 1207): a loss at REST —
+/// the device's callback says its message, the wake asks the frame, the picture goes, the
+/// words stand and the FIRST ATTEMPT begins, all without a click, an edit or a play.
+/// - **PATH** a picture stands, the program rests → the device declares itself lost → the
+///   words of attempt 1 stand and the builder was asked — the harness took no input at all
+#[test]
+fn t4669_a_loss_at_rest_begins_the_first_attempt_without_a_click() {
+    crate::alone::own_process!();
+    crate::plugins::install();
+    let Some(whole) = kt_gpu::offline_engine() else {
+        assert!(std::env::var("KT_REQUIRE_GPU").as_deref() != Ok("1"), "KT_REQUIRE_GPU=1, but no video device: t4669's standing picture");
+        eprintln!("skipped: no video device — t4669 (a loss at rest) did not run");
+        return;
+    };
+    let asked = Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let builder = {
+        let asked = asked.clone();
+        Box::new(move || {
+            asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Some(kt_engine::testkit::LostGpu::device_lost(recovery_gpu_info("lost")) as Arc<dyn kt_engine::VideoGpuExec>)
+        }) as Box<dyn FnMut() -> Option<Arc<dyn kt_engine::VideoGpuExec>> + Send>
+    };
+    let mut h = rest_harness();
+    h.state_mut().set_video_builder_for_tests(builder);
+    // a picture stands, and the program rests: no frame is asked for an hour
+    h.state_mut().player.set_video_gpu(Some(whole as Arc<dyn kt_engine::VideoGpuExec>));
+    crate::layout_tests::step_until(&mut h, "the standing picture", |a| a.preview_key.is_some_and(|k| k.2));
+    let d = next_repaint(&h);
+    assert!(d >= Duration::from_secs(3600), "the program does not rest before the loss: {d:?}");
+    // THE LOSS AT REST: the callback's message — in the live program the wake asks the frame
+    // this runs on; here one step is that frame. No click, no edit, no play: no input at all
+    kt_gpu::errors::note_lost_role(0xD003, kt_gpu::errors::role::PREVIEW, "t4669: the driver reset the device");
+    h.step();
+    assert!(
+        matches!(h.state().player.video_backend(), kt_engine::VideoBackendStatus::Poisoned { .. }),
+        "the loss at rest never reached the player without a click"
+    );
+    step_until_words(&mut h, "the words of attempt 1", 1);
+    assert!(asked.load(std::sync::atomic::Ordering::SeqCst) >= 1, "the first attempt did not begin without a click");
+    let loss_notice = crate::tf!(crate::i18n::k::msg::VIDEO_FX_GPU_LOST, "t4669: the driver reset the device");
+    assert_eq!(h.state().notices.iter().filter(|n| n.text == loss_notice).count(), 1, "the loss at rest is said once");
+}
+
+/// Test t4670 (video-device-recovery D7, task 1.12): the notice and the Performance line name
+/// the source — lost, refused, validation are three texts, and each is said once per loss.
+/// No builder: the machine gives up at once (D8), so the given-up words carry the source too.
+/// - **PATH** for each of the three sources: the device is lost → the notice's text names it →
+///   the Performance line names it → eight frames more: still said once
+#[test]
+fn t4670_the_notice_and_the_performance_line_name_the_source() {
+    crate::alone::own_process!();
+    crate::plugins::install();
+    let refused_text = "t4670: the mapping did not stand".to_string();
+    let validation_text = "t4670: the frame broke a rule of the API".to_string();
+    // (the source's words in the poison, the executor, the loss notice's key, the perf line's key)
+    type SourceScene = (
+        String,
+        Box<dyn Fn() -> Arc<dyn kt_engine::VideoGpuExec>>,
+        crate::i18n::Key,
+        crate::i18n::Key,
+    );
+    let scenes: [SourceScene; 3] = [
+        (
+            "the video device is lost".into(),
+            Box::new(|| kt_engine::testkit::LostGpu::device_lost(recovery_gpu_info("lost"))),
+            crate::i18n::k::msg::VIDEO_FX_GPU_LOST,
+            crate::i18n::k::perf::VIDEO_FX_LOST,
+        ),
+        (
+            format!("the frame was refused (map): {refused_text}"),
+            Box::new(move || kt_engine::testkit::LostGpu::refusing("map", refused_text.clone(), recovery_gpu_info("refused"))),
+            crate::i18n::k::msg::VIDEO_FX_FRAME_REFUSED,
+            crate::i18n::k::perf::VIDEO_FX_REFUSED,
+        ),
+        (
+            format!("a rule of the API was broken by the frame: {validation_text}"),
+            Box::new(move || kt_engine::testkit::LostGpu::invalid(validation_text.clone(), recovery_gpu_info("validation"))),
+            crate::i18n::k::msg::VIDEO_FX_GPU_LOST,
+            crate::i18n::k::perf::VIDEO_FX_LOST,
+        ),
+    ];
+    for (source, make, loss_key, perf_key) in scenes {
+        let mut h = rest_harness();
+        h.state_mut().perf.diag_open = true;
+        h.state_mut().player.set_video_gpu(Some(make()));
+        h.state_mut().preview_key = None;
+        crate::layout_tests::step_until(&mut h, "the machine answered the loss", |a| {
+            matches!(a.player.video_backend(), kt_engine::VideoBackendStatus::Poisoned { .. })
+                && a.video_recovery.given_up()
+                && !a.notices.is_empty()
+        });
+        // the notice names the source in {0}, said once per loss
+        let loss_text = crate::tf!(loss_key, source.clone());
+        let seen: Vec<&str> = h.state().notices.iter().map(|n| n.text.as_str()).collect();
+        assert_eq!(h.state().notices.iter().filter(|n| n.text == loss_text).count(), 1, "the notice of {source} is not said once: {seen:?}");
+        // the given-up notice says the picture is off, the source in {0}, with the button
+        let given_text = crate::tf!(crate::i18n::k::msg::VIDEO_FX_GIVEN_UP, source.clone());
+        assert_eq!(h.state().notices.iter().filter(|n| n.text == given_text).count(), 1, "the given-up notice of {source}");
+        assert!(
+            h.state().notices.iter().any(|n| n.text == given_text && n.action == Some(crate::app::NoticeAction::RestartVideoDevice)),
+            "the given-up notice carries the restart button"
+        );
+        // the Performance line names the source (the Diagnostics window is open)
+        h.step();
+        let win = egui::AreaState::load(&h.ctx, egui::Id::new("kt_diag"))
+            .and_then(|a| a.rect().is_positive().then_some(a.rect()))
+            .expect("the Diagnostics window is drawn");
+        let perf_text = crate::tf!(perf_key, source.clone());
+        assert!(
+            crate::reach_tests::painted_texts(&h).iter().any(|t| t.src == perf_text && t.rect.intersects(win)),
+            "the Performance line does not name the source of {source}"
+        );
+        // said once per loss: eight frames more change nothing
+        for _ in 0..8 {
+            h.step();
+        }
+        assert_eq!(h.state().notices.iter().filter(|n| n.text == loss_text).count(), 1, "the notice of {source} repeated");
     }
 }

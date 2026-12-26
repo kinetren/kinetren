@@ -1124,7 +1124,7 @@ added = "añadido: {0}"
 open_a_project = "Abre un proyecto: kt-app <archivo.ktproj> o arrástralo a la ventana"
 software_render = "Sin aceleración gráfica (render por software) — la interfaz puede ir lenta, glow desactivado"
 video_device_missing = "No hay dispositivo de vídeo, sin imagen ni render: {0}"
-video_fx_gpu_lost = "Se perdió el renderizador de vídeo en GPU ({0}) — sin imagen hasta reiniciar"
+video_fx_gpu_lost = "Se perdió el renderizador de vídeo en GPU ({0}) — reiniciándolo"
 
 # Titles of system file dialogs.
 flight_saved = "Registro de reproducción guardado: {0}"
@@ -1211,6 +1211,8 @@ nest_one_place = "Esta bobina está en un solo lugar"
 first_clip_set_project = "El proyecto toma {0}×{1} a {2} fps del primer clip (cambiar: Archivo / Ajustes del proyecto…)"
 first_clip_fps_kept = "El proyecto toma {0}×{1} del primer clip; {2} fps no divide 90000, se mantienen {3} fps (Archivo / Ajustes del proyecto…)"
 conform_mismatch = "{0}: fuente {1}×{2} en un proyecto {3}×{4}, colocada por la regla «{5}» (cambiar: Geometría del evento o Archivo / Ajustes del proyecto…)"
+video_fx_frame_refused = "El dispositivo de vídeo rechazó un fotograma ({0}) — reiniciándolo"
+video_fx_given_up = "Se perdió el renderizador de vídeo en GPU ({0}) — no hay imagen"
 
 [dialog]
 export_otio = "Exportar a OpenTimelineIO"
@@ -1288,6 +1290,8 @@ load_uncounted = "Ningún contador de trabajo se movió: el programa no cuenta e
 load_gpu = "Tarjeta gráfica en ese segundo: {0}"
 trace_folder = "Abrir la carpeta de la traza"
 trace_folder_hint = "La traza estructurada de esta ejecución y de las anteriores: envíe esta carpeta con una queja. Se queda en este equipo hasta que usted la envíe"
+video_fx_restarting = "FX: GPU reiniciándose: intento {0} de {1}"
+video_fx_refused = "FX: GPU rechazó un fotograma: {0}"
 
 [perf.work]
 ui_frames = "fotogramas"
@@ -2670,8 +2674,12 @@ leveled_by = "Igualado por el programa"
 level_loudness = "Igualar sonoridad"
 
 [preview]
-device_lost = "Se perdió el dispositivo de vídeo — no habrá imagen hasta reiniciar"
+device_lost = "Se perdió el dispositivo de vídeo — no hay imagen"
 no_device = "Sin dispositivo de vídeo — no hay imagen ni render"
+device_refused = "El dispositivo de vídeo rechazó un fotograma — no hay imagen"
+restarting = "Reiniciando el dispositivo de vídeo: intento {0} de {1}"
+restart_device = "Reiniciar el dispositivo de vídeo"
+restart_hint = "El dispositivo se está reiniciando"
 
 [preview.zoom]
 fit = "Ajustar"

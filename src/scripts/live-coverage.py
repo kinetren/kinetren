@@ -157,7 +157,11 @@ MIGRATED = {
 # `masks.row.{i}.state_pad` (the reserved place's width, t4843) and `masks.row.{i}.track_line`
 # (the track's standing line, t4817); 4.7's live scenario `wand_states` is planned to touch the
 # line and bring the limit back down.
-UNTOUCHED_LIMIT = 82
+# 82 → 86 (video-device-recovery W2, 2026-12-26): the recovery's words and button gained four
+# probes never clicked live — `preview.restarting`, `preview.device_refused`, `preview.restart`
+# and `notices.restart_device`; 6.1's live scenario `device_recovery` is planned to touch them
+# (the picture back, the button pressed) and bring the limit back down.
+UNTOUCHED_LIMIT = 86
 def as_pattern(name):
     """“titlew.preset.{i}” → a regex that matches “titlew.preset.2”."""
     return re.compile("^" + re.sub(r"\{[^}]*\}", ".*", re.escape(name)
