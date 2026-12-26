@@ -333,6 +333,23 @@ pub fn report_summary(report: &Path) -> Option<String> {
 /// start's `app_crashed` says which session ended in the crash (telemetry D8).
 static SESSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
+/// The last loss's block and the number of losses of the session (video-device-recovery D5):
+/// the crash report carries them under their heading, after the flight recorder — the last
+/// block of the session and how many losses came before it. Set by the recovery machine's run
+/// start; the panic hook's rule holds — the block is made from facts that need no lock of the
+/// player or of the model, and this write is one `Mutex` set from the UI frame.
+static LAST_LOSS: std::sync::Mutex<Option<(String, u32)>> = std::sync::Mutex::new(None);
+
+/// The machine's run start hands the block here (D5): the crash report reads it when the
+/// process dies later — the death of a session that lost its device carries the loss's facts.
+pub fn note_video_loss(block: &str) {
+    if let Ok(mut l) = LAST_LOSS.lock() {
+        // the count rides with the block: the app bumps its own and tells the pair
+        let count = l.as_ref().map(|(_, n)| *n).unwrap_or(0);
+        *l = Some((block.to_string(), count + 1));
+    }
+}
+
 pub fn set_session(id: &str) {
     let _ = SESSION.set(id.to_string());
 }
@@ -341,7 +358,13 @@ pub fn set_session(id: &str) {
 /// replacing the global hook in a test (the replacement would affect neighboring tests).
 pub(crate) fn crash_report(panic_text: &str) -> String {
     let dump = flight_slot().lock().ok().and_then(|s| s.as_ref().map(|f| f.dump()));
-    let mut out = crash_report_with(panic_text, dump.as_deref(), SESSION.get().map(String::as_str));
+    let video = LAST_LOSS.lock().ok().and_then(|l| l.clone());
+    let mut out = crash_report_with(
+        panic_text,
+        dump.as_deref(),
+        SESSION.get().map(String::as_str),
+        video.as_ref().map(|(b, n)| (b.as_str(), *n)),
+    );
     // who is inside a device call now (gl-context-holder): a paint that could not lock the GL
     // context names the call that held it
     let holds = kt_gpu::holds::in_flight();
@@ -359,6 +382,7 @@ pub(crate) fn crash_report_with(
     panic_text: &str,
     flight: Option<&str>,
     session: Option<&str>,
+    video: Option<(&str, u32)>,
 ) -> String {
     let mut out = String::with_capacity(8 * 1024);
     // the FULL version even in a release build: "which exact build crashed"
@@ -375,6 +399,16 @@ pub(crate) fn crash_report_with(
     if let Some(f) = flight {
         out.push_str("\n--- flight recorder ---\n");
         out.push_str(f);
+    }
+    // the video device's loss (video-device-recovery D5): the last block of the session, after
+    // the flight recorder, with the number of losses beside it; with no loss — no heading
+    if let Some((block, count)) = video {
+        out.push_str("\n--- the video device ---\n");
+        out.push_str(block);
+        if !block.ends_with('\n') {
+            out.push('\n');
+        }
+        out.push_str(&format!("losses in the session: {count}\n"));
     }
     out
 }
@@ -598,7 +632,7 @@ pub(crate) fn nth_run(path: &Path, i: usize) -> PathBuf {
 
 /// Date and time without external dependencies: the program does not pull in chrono for the
 /// sake of one line. The algorithm is civil_from_days by Howard Hinnant.
-fn stamp() -> String {
+pub(crate) fn stamp() -> String {
     stamp_of(std::time::SystemTime::now())
 }
 
@@ -729,6 +763,7 @@ mod tests {
         let r = crash_report_with(
             "assertion failed: everything broke for the user",
             Some(&f.dump()),
+            None,
             None,
         );
         assert!(r.contains(kt_version::display()), "no version: a complaint without it is useless");
@@ -1228,5 +1263,39 @@ mod tests {
             }
         }
         assert!(bad.is_empty(), "go through `journal::data_dir()`: {bad:#?}");
+    }
+}
+
+#[cfg(test)]
+mod video_loss_tests {
+    //! Test t4665 (video-device-recovery D5, task 1.7): the crash report carries the last block
+    //! under its heading with the number of losses, after the flight recorder; with no loss — no
+    //! heading.
+
+    #[test]
+    fn t4665_the_crash_report_carries_the_last_loss_block_and_the_count() {
+        // with no loss — no heading
+        let plain = super::crash_report_with("t4665: a panic", Some("--- flight ---"), None, None);
+        assert!(!plain.contains("--- the video device ---"), "no loss: the report has the heading");
+        assert!(plain.contains("--- flight recorder ---"), "the flight recorder moved");
+        // the loss: the block under its heading, after the flight recorder, with the count
+        let block = "--- the video device ---\ntime: t\ntype: lost\nrole: preview\nsource: lost — the video device is lost\nattempt: 1 of 5\n";
+        let r = super::crash_report_with(
+            "t4665: a panic",
+            Some("--- flight ---"),
+            None,
+            Some((block, 2)),
+        );
+        let heading = r.find("\n--- the video device ---\n").expect("no heading in the report");
+        let flight = r.find("--- flight recorder ---").expect("no flight recorder");
+        assert!(heading > flight, "the block does not stand after the flight recorder");
+        assert!(r.contains(block), "the report does not carry the block verbatim");
+        assert!(r.contains("losses in the session: 2"), "the report does not name the count");
+        // a block without its trailing newline: the count stands on its own line
+        let r2 = super::crash_report_with("p", None, None, Some(("--- the video device ---\nx", 1)));
+        assert!(
+            r2.contains("x\nlosses in the session: 1"),
+            "the count is not on its own line after a block without the trailing newline"
+        );
     }
 }

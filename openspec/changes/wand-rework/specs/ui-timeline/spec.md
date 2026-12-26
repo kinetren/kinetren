@@ -37,9 +37,11 @@ plays and pauses.
 A wand's tolerance ring SHALL be grabbed clear of the seed: the ring's handle SHALL keep a minimum
 screen offset from the seed's grab zone at every tolerance, and the tolerance drag SHALL start from
 anywhere on the ring's circle, not only from the handle. A drag of a wand's seed SHALL shape the
-preview live — the region follows the pointer from the frame's own picture — and SHALL write the model
-ONCE, at the release: one history step, one key at the cursor's frame, one laying of the new key's
-spans; the model is written on no tick of the drag, and the pass starts no look for it.
+preview live — the region follows the pointer from the frame's own picture — and SHALL land as ONE
+history step with ONE key at the cursor's frame and ONE laying of the new key's spans at the release;
+the pass starts no look for the drag's ticks, and the exact key lays at the gesture's end (the drag's
+ticks write through the coalesced gesture, as every live drag of a mask does: the region's picture is
+the composite, and one undo step is what the person keeps).
 Why: R.64 — "editing right in the preview, convenient"; F-MSK-001's admission that a contour needs a
 third kind of editor, introduced once and shared by every owner; the owner's з1 of 2026-12-25 — «очень
 неудобно» (the ring's handle inside the seed's grab at a small tolerance; the silent per-tick keying);
@@ -77,6 +79,6 @@ wand-rework D5, D6.
 
 #### Scenario: A seed drag writes once, at the release
 - **WHEN** a following seed is dragged from its place to another point of the object over twenty dragged frames; the model's revisions and the pass's reads are counted during the drag; then the drag ends
-- **THEN** during the drag the region follows the pointer with no model write and no pass read; at the release ONE write lands — one history step, one new key at the cursor's frame (the other seeds keep theirs), and the pass lays the new key's spans once; undo removes the key in one step
+- **THEN** during the drag the region follows the pointer and the pass starts no look for the drag's ticks; at the release ONE history step lands — one new key at the cursor's frame (the other seeds keep theirs), and the pass lays the new key's spans once; undo removes the key in one step
 - **PATH** pause on the object → drag the seed slowly across the picture → the outline follows the pointer the whole way → release → the row shows the progress once, then the outline stands on the object at the new place → Ctrl+Z → the seed is back at its old key
 - **TEST** t4856 (`src/apps/kt-app/src/mask_tests.rs`)

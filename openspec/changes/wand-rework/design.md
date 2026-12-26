@@ -153,10 +153,15 @@ D5's "a path passes through its key exactly"). The plan need not ask the store t
   tolerance or space drag; the gesture token of `apply_coalesced` still open) starts no look and no lay; the
   gesture's end — the same event that closes the undo step (`TimelineModel::end_gesture`) — wakes the pass once.
   Before: every dragged frame woke it, laid intermediate keys, and blanked the frame (S3).
-  **The door (b):** the pass's thread learns it by a flag beside its config — `WandFollow::set_gesture(open)`
-  (an atomic next to `set_config`, `src/libs/kt-engine/src/wand_follow.rs:127`): kt-app sets it when a wand's
-  mask gesture opens (the drag's gesture token) and clears it at the gesture's end with `wake.notify()`; the
-  look skips while it stands.
+  **The door (b), as built (W2):** `WandFollow::set_gesture(open)` — the flag on the pass AND on the store (the
+  door the plan reads) — notifies on the TRUE->FALSE EDGE ONLY, and the edge is the wake the pass needs: the
+  builds published while the gate stood were consumed parked, so nothing else would wake it. The UI's gate
+  lifetime is the PRIMARY BUTTON (a release egui reports as a pointer-gone cancel that never reaches the
+  drag_stopped branch, and a recorded drag would hold the gate forever): `mask_controls`' frame end sets
+  `held = primary_down() && a mask owner is edited`, and `set_gesture(held)` per frame — a quiet program pays
+  an atomic store per frame and nothing else (the edge's notify fires once per release). A quiet door without
+  the wake was tried and removed: the builds under the gate notify while gated, and a close that does not
+  wake starves the pass of its laying.
 - **The preview reads the held path of the same reference.** While the gesture is live, the plan's seed
   positions may come from the held path whose key differs from the wanted one ONLY in the facts (tolerance,
   space — the same media identity, reference key, direction, step). The region is computed with the NEW
@@ -185,8 +190,10 @@ D5's "a path passes through its key exactly"). The plan need not ask the store t
   8 px out): the press ON the circle is the tolerance's. The seed keeps its own core: a press within the drawn
   dot's reach (`DOT + 2` px) of the seed's centre takes the seed, so the seed stays grabbable at its dot.
 - **The drag is relative from the press:** `tol = tol_press + (dist − press_dist) / 0.9`, clamped 0..100 — a
-  grab inside the drawn radius does not jump the tolerance, and at the handle (pressed at the drawn radius)
-  relative equals today's absolute map (`tol_of_radius`, `maskctl.rs:216-222`).
+  grab inside the drawn radius does not jump the tolerance, and at the handle (pressed at its drawn radius)
+  relative equals today's absolute map (`tol_of_radius`, `maskctl.rs:216-222`). **As built (W2):** the press's
+  distance is computed from `MaskDrag.press` mapped back to the screen, the press's tolerance from the drag's
+  start mask — no new fields.
 - **The click window.** A click (press and release without movement) within `GRAB` of the circle, or on the
   handle, adds NOTHING — no seed (the existing `Some(_) => {}` arm takes them once the circle joins
   `near_handle`). A second seed is added by a click outside the band: at the default tolerance 12 the band
@@ -199,6 +206,12 @@ D5's "a path passes through its key exactly"). The plan need not ask the store t
   the preview's picture and the drag's own offset — `MaskDrag` already carries the press and the start); the
   model is written at the RELEASE (`write_gesture` once): one build, one path lay of the new key's half-spans,
   one undo step. The other seeds' revert-to-keys before `write_gesture` (D5 of wand-follow) stands.
+  **As built (W2), and the delta amended with it:** the drag's ticks write through the coalesced gesture — the
+  region follows through the composite, the frame's own picture (the only door the overlay has: `contours_shown`
+  is the engine's, and no bytes are kept on the interface thread); the pass is HELD by `set_gesture` for the
+  drag's ticks, so no tick lays; the release lands ONE history step with ONE key at the cursor's frame and ONE
+  laying. The "written on no tick" of this design was the mechanism's guess; what it protected is built and said
+  by t4856 (the tasks' reconciliation names the amendment).
 - **The hint says the key.** `hint_seed` is reworded to say what the drag does — en: "Drag a point — it becomes
   a key on this frame: the region follows from here; Backspace drops the last point". The armed tool's words
   stand in the mode slot (D7), so both are said before the gesture, not after a mis-take.

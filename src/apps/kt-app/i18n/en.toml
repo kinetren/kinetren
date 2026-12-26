@@ -1131,7 +1131,7 @@ added = "added: {0}"
 open_a_project = "Open a project: kt-app <file.otio> or drop it on the window"
 software_render = "No graphics acceleration (software render) — the UI may lag, preview glow is off"
 video_device_missing = "No video device, the picture and the render are off: {0}"
-video_fx_gpu_lost = "GPU video renderer lost ({0}) — the picture is off until a restart"
+video_fx_gpu_lost = "GPU video renderer lost ({0}) — restarting it"
 
 # Titles of system file dialogs.
 flight_saved = "Playback journal saved: {0}"
@@ -1218,6 +1218,8 @@ nest_one_place = "This reel stands in one place only"
 first_clip_set_project = "Project takes {0}×{1} at {2} fps from the first clip (File / Project settings… to change)"
 first_clip_fps_kept = "Project takes {0}×{1} from the first clip; {2} fps is not a divisor of 90000, fps stays {3} (File / Project settings…)"
 conform_mismatch = "{0}: source {1}×{2} in a {3}×{4} project, placed by the rule «{5}» (change: event Geometry or File / Project settings…)"
+video_fx_frame_refused = "The video device refused a frame ({0}) — restarting it"
+video_fx_given_up = "GPU video renderer lost ({0}) — the picture is off"
 
 [dialog]
 export_otio = "Export to OpenTimelineIO"
@@ -1295,6 +1297,8 @@ load_uncounted = "No work counter moved: this load is work the program does not 
 load_gpu = "Video card that second: {0}"
 trace_folder = "Open the trace folder"
 trace_folder_hint = "The structured trace of this run and the previous ones: send this folder with a complaint. It stays on this computer until you send it"
+video_fx_restarting = "FX: GPU restarting: attempt {0} of {1}"
+video_fx_refused = "FX: GPU refused a frame: {0}"
 
 [perf.work]
 ui_frames = "frames"
@@ -2303,7 +2307,7 @@ wand = "Magic wand"
 wand_hint = "Select a region of one colour: click the picture — the region around that point; Ctrl+click — take a region away; drag the ring to widen the tolerance"
 wand_stem = "Wand"
 hint_wand = "Click — add the region around this point; Ctrl+click — take a region away; Backspace — drop the last point; Esc ends"
-hint_seed = "Drag the point: the region follows the colour under it"
+hint_seed = "Drag a point — it becomes a key on this frame: the region follows from here; Backspace drops the last point"
 hint_tol = "Drag the ring outward: a wider tolerance takes more colours"
 one_seed = "A magic wand keeps at least one point that adds"
 tolerance = "Tolerance"
@@ -2366,7 +2370,7 @@ hint_tangent = "Drag the handle — the curve bends"
 hint_body = "Drag to move the mask"
 hint_scale = "Drag to resize the mask"
 hint_rot = "Drag to rotate the mask; Shift — 15° steps"
-hint_feather = "Drag outward to widen the feather"
+hint_feather = "Drag outward along the edge to widen the feather; the dashed line is the soft edge's true place"
 hint_segment = "Double-click to add a point here"
 hint_pen = "Click — a corner point; drag — a smooth one; the first point or Enter closes; Esc cancels; Backspace removes the last point"
 hint_draw = "Drag to draw the mask; Shift — square or circle; Alt — from the centre"
@@ -2381,6 +2385,11 @@ label_rot = "Rotation"
 label_round = "Roundness"
 label_point = "Point {0}: {1}"
 label_curves = "Curves of the mask"
+pause_first = "Pause to edit masks: a gesture writes a key at the playhead"
+off_target_hint = "Move the playhead over this event to draw its masks"
+rename_hint = "Double-click the name to rename; Enter applies"
+rename_taken = "This name is taken"
+falloff_hint = "Smooth eases the fade at both ends of the edge; Linear fades evenly"
 
 # Layout & Controls style (control-layouts).
 [controls]
@@ -2682,8 +2691,12 @@ leveled_by = "Leveled by the program"
 level_loudness = "Level loudness"
 
 [preview]
-device_lost = "Video device lost — the picture is off until a restart"
+device_lost = "Video device lost — the picture is off"
 no_device = "No video device — the picture and the render are off"
+device_refused = "The video device refused a frame — the picture is off"
+restarting = "Restarting the video device: attempt {0} of {1}"
+restart_device = "Restart the video device"
+restart_hint = "The device is being restarted"
 
 [preview.zoom]
 fit = "Fit"

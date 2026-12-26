@@ -1,5 +1,16 @@
 //! KtApp: application state, panels, keys, drops, lifecycle.
 
+// the video device's recovery machine (video-device-recovery D2) — its own file, wired here
+// because the module list lives in main.rs and W2 does not touch that file
+#[path = "video_recovery.rs"]
+pub(crate) mod video_recovery;
+
+/// The machine's builder (video-device-recovery D2's seam, the shape its text names):
+/// answers a new executor in the frame, or `None` — the build answered no device. The test
+/// seam sets it (`set_video_builder_for_tests`); the product's field stays empty and the
+/// machine builds on the device the start kept (`video_rs`).
+type VideoBuilderForTests = Box<dyn FnMut() -> Option<Arc<dyn kt_engine::VideoGpuExec>> + Send>;
+
 use crate::audio_out;
 use crate::controls::Arrangement;
 use crate::i18n::{k, tr};
@@ -94,6 +105,9 @@ pub struct Notice {
 pub enum NoticeAction {
     /// Preferences → “Persistent cache”.
     PersistentCache,
+    /// The video device's restart (video-device-recovery D3): the same body as the button
+    /// under the words of the preview's place — `KtApp::restart_video_device`.
+    RestartVideoDevice,
 }
 
 /// Window “what to name the inserted thing” (R.35 item 4).
@@ -204,6 +218,33 @@ pub struct KtApp {
     /// D6): the per-frame read takes the newer records and tells the player — a loss at rest
     /// reaches it on the frame the wake asked, not at the first click (found-defects 1207).
     video_loss_seen: u64,
+    /// The owner's role of the last loss read from the queue (`errors::role`): the machine's
+    /// journal lines name it ("attempt 2 of 5 on display"). A poison born of a compose has no
+    /// record — the preview's executor is the one poisoned, so the role falls back to it.
+    video_loss_role: Option<&'static str>,
+    /// The recovery machine (video-device-recovery D2): five attempts, the pauses 1, 2, 4, 8 s,
+    /// given up into the words and the button. Stepped once per UI frame in `draw_all`.
+    pub(crate) video_recovery: self::video_recovery::VideoRecovery,
+    /// The machine's builder for the tests (D2's seam): the harness has no window device, so
+    /// `gpu_building` cannot be set there — a test hands the machine a builder of its own and
+    /// with none the machine gives up at once (the lost-device-words tests keep their rest).
+    video_builder: Option<VideoBuilderForTests>,
+    /// The device the start's `init_video_gpu` kept (D2): the machine's attempt builds on it —
+    /// the thread `engine-build` and `take_video_gpu` as at the start. `None` until the first
+    /// frame of `ui()` ran; the harness never runs it, and with the seam absent too there is
+    /// no builder — the machine gives up at once.
+    video_rs: Option<eframe::egui_wgpu::RenderState>,
+    /// The last loss's block (D5): the crash report carries it under its heading, with the
+    /// number of losses of the session beside it. Set at every run the machine starts.
+    last_loss_block: Option<String>,
+    /// How many losses (runs) the machine started this session (D5, the crash report's number).
+    video_loss_count: u32,
+    /// How many executors `take_video_gpu` handed out (D12): the first is the start's — the
+    /// `lost-for=K` stand-in counts the REBUILDS after it (K lost rebuilds give up; the
+    /// button's rebuilds come plain, and the picture is back).
+    video_handouts: u32,
+    /// A `KT_VIDEO_DEVICE` value that does not parse said why in the bell once (D12).
+    stand_in_bad_said: bool,
     /// Keep-alive handle of the cpal stream (Drop = stops the output).
     #[allow(dead_code)]
     pub audio: Option<audio_out::AudioOutput>,
@@ -958,7 +999,408 @@ impl KtApp {
     fn note_video_losses(&mut self) {
         for loss in kt_gpu::errors::losses_past(self.video_loss_seen) {
             self.video_loss_seen = loss.n;
+            // the owner's role rides the record (D6): the machine's journal lines name it
+            if loss.role == kt_gpu::errors::role::DISPLAY || loss.role == kt_gpu::errors::role::PREVIEW {
+                self.video_loss_role = Some(loss.role);
+            }
             self.player.note_device_lost(loss.role, &loss.message);
+            if loss.role == kt_gpu::errors::role::HEADLESS {
+                // the headless device's loss (D4/D6, task 4.7): the slow and the ahead
+                // executors are taken away by the player's door; the bases are opened again by
+                // their asks (the offline base first — the side and the wand are its siblings,
+                // their asks then see their own device flagged and build on the new one) — and
+                // the setters take the new ones, as the start's build did. While they build the
+                // slow route composes on the display's device, as before a slow device stood
+                let offline = kt_gpu::offline_engine();
+                let side = kt_gpu::side_engine();
+                let _wand = kt_gpu::wand_engine();
+                let slow = self.player.slow_gpu_setter();
+                let ahead = self.player.ahead_gpu_setter();
+                slow(offline.map(|e| {
+                    e.serve_preview();
+                    e as std::sync::Arc<dyn kt_engine::VideoGpuExec>
+                }));
+                ahead(side.map(|e| e as std::sync::Arc<dyn kt_engine::VideoGpuExec>));
+                crate::journal::log(
+                    "GPU-RESTART",
+                    &format!(
+                        "the {} base was opened again and the slow and the ahead executors take it",
+                        loss.role
+                    ),
+                );
+            }
+        }
+    }
+
+    /// The machine's builder for the tests (video-device-recovery D2's seam): the harness has
+    /// no window device and `gpu_building` cannot be set there, so the machine takes the
+    /// builder through this door. `None` from the builder means the build answered no device.
+    #[cfg(test)]
+    pub(crate) fn set_video_builder_for_tests(&mut self, b: VideoBuilderForTests) {
+        self.video_builder = Some(b);
+    }
+
+    /// The recovery machine's step, once per UI frame (video-device-recovery D2): the facts of
+    /// the frame, the acts executed — the notice said once with the button, the builder asked
+    /// at once, the pause's one clock, a journal line per attempt.
+    fn step_video_recovery(&mut self, ctx: &egui::Context) {
+        let backend = self.player.video_backend();
+        let (poisoned, missing, stands) = match &backend {
+            kt_engine::VideoBackendStatus::Poisoned { reason, .. } => (Some(reason.clone()), false, true),
+            kt_engine::VideoBackendStatus::Missing => (None, true, false),
+            kt_engine::VideoBackendStatus::Gpu(_) => (None, false, true),
+        };
+        let facts = self::video_recovery::Facts {
+            poisoned,
+            missing,
+            stands,
+            building: self.gpu_building.is_some(),
+            epoch: self.player.video_gpu_epoch(),
+            frame_landed: self.preview_key.is_some_and(|(_, _, complete)| complete),
+            now: std::time::Instant::now(),
+        };
+        let mut act = self.video_recovery.step(facts);
+        // a Loss chains into the ask, the ask into its pause or the give-up — one frame
+        for _ in 0..4 {
+            match act {
+                self::video_recovery::Act::Rest => break,
+                self::video_recovery::Act::Loss { reason } => {
+                    // the notice with the button, said ONCE per loss (D2); the source names
+                    // itself in `{0}` (D7)
+                    self.gpu_fx_lost_notified = true;
+                    let src = self::video_recovery::one_line(&reason);
+                    let text = match self::video_recovery::source_of(&reason) {
+                        self::video_recovery::Source::Refused => {
+                            crate::tf!(k::msg::VIDEO_FX_FRAME_REFUSED, src)
+                        }
+                        _ => crate::tf!(k::msg::VIDEO_FX_GPU_LOST, src),
+                    };
+                    self.warn_action(text, NoticeAction::RestartVideoDevice);
+                    // THE BLOCK (D5): what was in flight, on which device, from which source,
+                    // at which attempt — the journal's own record and the crash report's last
+                    // block, so "why did the device die" has facts to answer with
+                    let facts = self.gather_block_facts(self.recovery_role(), &reason);
+                    let block = self::video_recovery::loss_block(&facts);
+                    crate::journal::log("GPU-LOSS", &block);
+                    crate::journal::note_video_loss(&block);
+                    self.last_loss_block = Some(block.clone());
+                    self.video_loss_count += 1;
+                    // the typed event of the loss (D5, kt-time's trace): the source and the
+                    // role as fields, the loss's number as the id
+                    kt_time::trace::ev(kt_time::trace::Ev::VideoLost)
+                        .id(facts.loss_n)
+                        .aux(self::video_recovery::source_aux(&reason))
+                        .a(self::video_recovery::role_aux(self.recovery_role()))
+                        .emit();
+                    match self.recovery_attempt() {
+                        Some(a) => act = a,
+                        None => break,
+                    }
+                }
+                self::video_recovery::Act::Resume { next } => {
+                    debug_assert!((1..=self::video_recovery::ATTEMPTS).contains(&next), "the machine's attempt number");
+                    match self.recovery_attempt() {
+                        Some(a) => act = a,
+                        None => break,
+                    }
+                }
+                other => {
+                    self.follow_recovery_act(ctx, other);
+                    break;
+                }
+            }
+        }
+        // The pause's clock rides every frame the machine runs (D2: one clock, no frame asked):
+        // egui's repaint asks are PER FRAME — a frame the mouse moved or the notice's status
+        // line asked would erase the pause's wake, and the machine would sleep past its own
+        // pause. A frame that runs anyway re-arms the REMAINDER; at rest no frame runs and the
+        // ask stands alone.
+        if let self::video_recovery::State::Pause { next, since } = self.video_recovery.state() {
+            let pause = self::video_recovery::PAUSES[(*next - 2) as usize];
+            let rest = pause.saturating_sub(std::time::Instant::now().duration_since(*since));
+            if rest > std::time::Duration::ZERO {
+                ctx.request_repaint_after(rest);
+            }
+        }
+    }
+
+    /// The attempt the machine asked for (D2): the test's seam answers in the frame; the
+    /// program builds on the device the start kept — the thread `engine-build` and
+    /// `take_video_gpu` as at the start. The journal carries a line per attempt.
+    fn recovery_attempt(&mut self) -> Option<self::video_recovery::Act> {
+        use self::video_recovery::{Act, ATTEMPTS};
+        let now = std::time::Instant::now();
+        let attempt = self.video_recovery.attempt_words().unwrap_or(1);
+        let (role, total) = (self.recovery_role(), ATTEMPTS);
+        if let Some(b) = &mut self.video_builder {
+            return match b() {
+                Some(exec) => {
+                    self.player.set_video_gpu(Some(exec));
+                    let ms = self.video_recovery.built(self.player.video_gpu_epoch()).unwrap_or(0);
+                    self.recovery_journal(&format!(
+                        "attempt {attempt} of {total} on {role}: built in {ms} ms"
+                    ));
+                    None
+                }
+                None => {
+                    let act = self.video_recovery.build_failed(now, "the build answered no device");
+                    if let Some(Act::Failed { failed, .. }) = &act {
+                        self.recovery_journal(&format!(
+                            "attempt {failed} of {total} on {role}: failed: the build answered no device"
+                        ));
+                    }
+                    act
+                }
+            };
+        }
+        let Some(rs) = self.video_rs.clone() else {
+            // no device was ever kept: the machine gives up at once (D2's no builder — no
+            // attempts); the live program keeps `video_rs` at its first frame, so this is a
+            // test's shape
+            let reason = self.video_recovery.seen_reason().unwrap_or("the video device is lost").to_string();
+            return Some(self.video_recovery.gave_up_without_builder(reason));
+        };
+        let before = self.gpu_building.is_some();
+        self.build_video_gpu(&rs);
+        if self.gpu_building.is_some() && !before {
+            // the build runs: the place says Loading — the truth for a device on its way
+            // (ui-timeline); the journal's line comes when the executor lands or it fails
+            self.video_recovery.build_asked();
+            None
+        } else if self.gpu_building.is_none() {
+            let act = self.video_recovery.build_failed(now, "the builder answered no device");
+            if let Some(Act::Failed { failed, .. }) = &act {
+                self.recovery_journal(&format!(
+                    "attempt {failed} of {total} on {role}: failed: the builder answered no device"
+                ));
+            }
+            act
+        } else {
+            None
+        }
+    }
+
+    /// The acts that end a step: the journal's line and the pause's one clock, or the words
+    /// and the notice of giving up — with NO clock (D2).
+    fn follow_recovery_act(&mut self, ctx: &egui::Context, act: self::video_recovery::Act) {
+        use self::video_recovery::{Act, ATTEMPTS};
+        let (role, total) = (self.recovery_role(), ATTEMPTS);
+        // the attempt's typed event (D5): one per attempt, with its result; the id is the
+        // loss's number the read last saw (0 — a poison a compose born, no record)
+        let loss_n = self.video_loss_seen;
+        let trace_attempt = |attempt: u32, result: u64| {
+            kt_time::trace::ev(kt_time::trace::Ev::VideoRestart)
+                .id(loss_n)
+                .a(attempt as u64)
+                .b(result)
+                .aux(0)
+                .emit();
+        };
+        match act {
+            Act::Built { attempt, ms } => {
+                self.recovery_journal(&format!(
+                    "attempt {attempt} of {total} on {role}: built in {ms} ms"
+                ));
+                trace_attempt(attempt, kt_time::trace::video_restart::BUILT);
+            }
+            Act::Failed { failed, next, after, built_ms, why } => {
+                let line = match built_ms {
+                    Some(ms) => format!(
+                        "attempt {failed} of {total} on {role}: built in {ms} ms, then failed: {why}"
+                    ),
+                    None => format!("attempt {failed} of {total} on {role}: failed: {why}"),
+                };
+                self.recovery_journal(&format!("{line}; attempt {next} follows in {} s", after.as_secs()));
+                trace_attempt(failed, kt_time::trace::video_restart::FAILED);
+                // the pause is the only clock the place has while the machine runs (D2)
+                ctx.request_repaint_after(after);
+            }
+            Act::GivenUp { reason, built_ms, why, no_builder } => {
+                if no_builder {
+                    self.recovery_journal("nobody can rebuild here: no builder for a new executor");
+                } else {
+                    let line = match built_ms {
+                        Some(ms) => format!(
+                            "attempt {ATTEMPTS} of {ATTEMPTS} on {role}: built in {ms} ms, then failed: {why} — giving up"
+                        ),
+                        None => format!(
+                            "attempt {ATTEMPTS} of {ATTEMPTS} on {role}: failed: {why} — giving up"
+                        ),
+                    };
+                    self.recovery_journal(&line);
+                }
+                // the words of the place and the notice say the picture is off, the button
+                // stands, and the program rests — no clock — until the button (D2)
+                let src = self::video_recovery::one_line(&reason);
+                self.warn_action(crate::tf!(k::msg::VIDEO_FX_GIVEN_UP, src), NoticeAction::RestartVideoDevice);
+                trace_attempt(ATTEMPTS, kt_time::trace::video_restart::GAVE_UP);
+            }
+            _ => {}
+        }
+    }
+
+
+    fn recovery_role(&self) -> &'static str {
+        self.video_loss_role.unwrap_or(kt_gpu::errors::role::PREVIEW)
+    }
+
+    /// The block's facts of the frame (D5): gathered from sources that need no lock of the
+    /// player or of the model (the panic hook's rule) — the ledger's snapshot, the actors' busy
+    /// list, this struct's own small facts, the device the start kept.
+    pub(crate) fn gather_block_facts(
+        &self,
+        role: &'static str,
+        reason: &str,
+    ) -> self::video_recovery::BlockFacts {
+        // the ledger's line (D5's "memory on device"): the tenants a device holds, named
+        let snap = kt_time::mem::snapshot();
+        let gibs = |b: u64| b as f64 / (1024.0 * 1024.0 * 1024.0);
+        let mut memory = String::new();
+        for tenant in [
+            kt_time::mem::Tenant::Kept,
+            kt_time::mem::Tenant::History,
+            kt_time::mem::Tenant::Frames,
+            kt_time::mem::Tenant::Upload,
+            kt_time::mem::Tenant::Readback,
+            kt_time::mem::Tenant::Transient,
+            kt_time::mem::Tenant::Compute,
+            kt_time::mem::Tenant::Surfaces,
+            kt_time::mem::Tenant::Contours,
+        ] {
+            let used = gibs(snap.used(tenant));
+            memory.push_str(&format!("{} {used:.1} GiB, ", tenant.name()));
+        }
+        let mut used_all = 0u64;
+        for u in snap.used.iter() {
+            used_all += u;
+        }
+        memory.push_str(&format!(
+            "— budget {:.1} GiB, free {:.1} GiB",
+            gibs(snap.budget),
+            gibs(snap.budget.saturating_sub(used_all))
+        ));
+
+        // the work in flight (D5's "in flight"): the actors' own words, then the app's facts
+        let busy = kt_time::rest::busy();
+        let playing = self.player.transport.is_playing();
+        let head = self.player.video_playhead();
+        let secs = head.0 / 90_000;
+        let preview_line = if playing {
+            format!(
+                "playing at {}:{:02}:{:02}.{:03}",
+                secs / 3600,
+                secs % 3600 / 60,
+                secs % 60,
+                (head.0 % 90_000) * 1000 / 90_000
+            )
+        } else {
+            "idle".into()
+        };
+        let export_line: String = match &self.render_job {
+            Some(j) if j.is_running() => "one runs".into(),
+            _ => "none".into(),
+        };
+        let wand_line = if busy.iter().any(|b| b.name.contains("wand")) {
+            "one runs"
+        } else {
+            "none"
+        };
+        let in_flight = format!(
+            "{}; the preview: {preview_line}; an export: {export_line}; a wand pass: {wand_line}",
+            kt_time::rest::said(&busy)
+        );
+
+        // the errors before (D5's "errors before"): the roles' counts, the last words of this
+        // role
+        let mut errors = String::new();
+        for r in [
+            kt_gpu::errors::role::DISPLAY,
+            kt_gpu::errors::role::PREVIEW,
+            kt_gpu::errors::role::HEADLESS,
+        ] {
+            let n = kt_gpu::errors::errors_seen(r);
+            if n > 0 {
+                errors.push_str(&format!("{r} {n}, "));
+            }
+        }
+        if errors.is_empty() {
+            errors.push_str("none, ");
+        }
+        let errors_before = format!(
+            "{}— the last on {role}: {}",
+            errors,
+            kt_gpu::errors::last_error(role).unwrap_or_else(|| "nothing".into())
+        );
+
+        // the device the start kept: its adapter and driver, as the adapter names them
+        let (adapter, driver) = self
+            .video_rs
+            .as_ref()
+            .map(|rs| {
+                let info = rs.adapter.get_info();
+                (
+                    Some(format!(
+                        "{} ({:?}, {:?}, {:04x}:{:04x})",
+                        info.name, info.device_type, info.backend, info.vendor, info.device
+                    )),
+                    format!("{} {}", info.driver, info.driver_info),
+                )
+            })
+            .unwrap_or((None, String::new()));
+
+        self::video_recovery::BlockFacts {
+            role,
+            reason: reason.to_string(),
+            loss_n: self.video_loss_seen,
+            adapter,
+            driver,
+            memory,
+            in_flight,
+            errors_before,
+            attempt: self.video_recovery.attempt_words().unwrap_or(1),
+        }
+    }
+
+    fn recovery_journal(&self, what: &str) {
+        crate::journal::log("GPU-RESTART", what);
+    }
+
+    /// The button's one body (video-device-recovery D3): the machine's given up goes, the
+    /// attempt counter to zero, the first attempt at once. Two doors — the button under the
+    /// words of the preview's place (the docked one and the detached window draw the same
+    /// place) and the notice's button. With no device at all the press looks for a device
+    /// again as at the start: a device that stands brings the picture, none and the bell says
+    /// why again. While an attempt runs the body is the disabled button's: nothing.
+    pub(crate) fn restart_video_device(&mut self, ctx: &egui::Context) {
+        if self.video_recovery.is_running() {
+            return;
+        }
+        let backend = self.player.video_backend();
+        if matches!(backend, kt_engine::VideoBackendStatus::Missing) {
+            match self.video_rs.clone() {
+                Some(rs) => self.build_video_gpu(&rs),
+                None if std::env::var("KT_VIDEO_DEVICE").as_deref() == Ok("none") => {
+                    self.warn(crate::tf!(k::msg::VIDEO_DEVICE_MISSING, "KT_VIDEO_DEVICE=none"));
+                }
+                None => self.warn(crate::tf!(k::msg::VIDEO_DEVICE_MISSING, "no video device to build on")),
+            }
+            return;
+        }
+        let poisoned = match &backend {
+            kt_engine::VideoBackendStatus::Poisoned { reason, .. } => Some(reason.clone()),
+            _ => None,
+        };
+        let act = self
+            .video_recovery
+            .pressed(std::time::Instant::now(), poisoned, self.player.video_gpu_epoch());
+        match act {
+            self::video_recovery::Act::Rest => {}
+            self::video_recovery::Act::Resume { .. } => {
+                if let Some(next) = self.recovery_attempt() {
+                    self.follow_recovery_act(ctx, next);
+                }
+            }
+            other => self.follow_recovery_act(ctx, other),
         }
     }
 
@@ -974,6 +1416,16 @@ impl KtApp {
             self.warn(crate::tf!(k::msg::VIDEO_DEVICE_MISSING, "no wgpu render state"));
             return;
         };
+        // the recovery machine's builder (video-device-recovery D2): the device the start kept,
+        // so an attempt builds on it without the frame — the same body as here
+        self.video_rs = Some(rs.clone());
+        self.build_video_gpu(rs);
+    }
+
+    /// The body of the start's build (R.29) on a given device, shared with the recovery
+    /// machine's attempts (D2): the thread `engine-build` and `take_video_gpu` as at the
+    /// start. `rs` — the device, kept by `init_video_gpu` at the first frame.
+    fn build_video_gpu(&mut self, rs: &eframe::egui_wgpu::RenderState) {
         // built on a thread (pipeline-prewarm D3): compiling every pipeline took 0.95–1.9 s of a
         // frozen window on llvmpipe, at start and at every project open. The display device lives
         // as long as the process, so its pipelines are kept and the next project's engine takes them.
@@ -1024,6 +1476,49 @@ impl KtApp {
         let Some((_, rs)) = self.gpu_building.take() else { return };
         match built {
             Ok(engine) => {
+                // THE STAND-INS (video-device-recovery D12): `KT_VIDEO_DEVICE=lost-after=N` /
+                // `lost-for=K` — ONE read here, where the executor is handed out; the wrapper is
+                // the tests' `LostGpu`. The first handout is the start's (its executor IS the
+                // loss); `lost-for` counts the REBUILDS after it — K lost rebuilds give the
+                // machine up, and the button's rebuilds come plain, the picture back. `none` is
+                // `init_video_gpu`'s own door; a value that does not parse says why in the bell.
+                self.video_handouts += 1;
+                use kt_engine::VideoGpuExec as _;
+                // the executor the PLAYER gets: the stand-in wraps the concrete engine, the
+                // app's own handles (the display texture, the readback path) keep the concrete
+                // one — the wrapper answers for it in composes, which is what the stand-in is
+                let engine_for_player: std::sync::Arc<dyn kt_engine::VideoGpuExec> =
+                    match self::video_recovery::parse_stand_in(
+                        &std::env::var("KT_VIDEO_DEVICE").unwrap_or_default(),
+                    ) {
+                        self::video_recovery::StandIn::None => engine.clone(),
+                        self::video_recovery::StandIn::LostAfter(n) => {
+                            kt_engine::testkit::LostGpu::after(
+                                engine.clone(),
+                                n,
+                                kt_engine::testkit::LostAnswer::DeviceLost,
+                                engine.info().clone(),
+                            )
+                        }
+                        stand_in @ (self::video_recovery::StandIn::LostFor(_) | self::video_recovery::StandIn::Bad(_)) => {
+                            let rebuild_no = self.video_handouts.saturating_sub(1);
+                            match stand_in {
+                                self::video_recovery::StandIn::LostFor(k)
+                                    if rebuild_no != 0 && rebuild_no <= k =>
+                                {
+                                    kt_engine::testkit::LostGpu::device_lost(engine.info().clone())
+                                }
+                                self::video_recovery::StandIn::Bad(why) => {
+                                    if !self.stand_in_bad_said {
+                                        self.stand_in_bad_said = true;
+                                        self.warn(crate::tf!(k::msg::VIDEO_DEVICE_MISSING, why));
+                                    }
+                                    engine.clone()
+                                }
+                                _ => engine.clone(),
+                            }
+                        }
+                    };
                 // KT_PREVIEW_READBACK=1: the bytes path, to compare a picture or its cost; on GL the
                 // engine is not on the window's device, so the bytes path is the only one
                 self.display_ui_only = kt_gpu::display_is_ui_only(&rs.adapter.get_info());
@@ -1031,7 +1526,7 @@ impl KtApp {
                 let readback = std::env::var_os("KT_PREVIEW_READBACK").is_some() || self.display_ui_only;
                 self.preview_display =
                     (!readback).then(|| crate::preview_display::PreviewDisplay::new(engine.clone(), rs));
-                self.player.set_video_gpu(Some(engine));
+                self.player.set_video_gpu(Some(engine_for_player));
                 self.player.set_compose_wake(std::sync::Arc::new(crate::wake::now));
                 // the device a slow chain moves to: building it takes seconds, and until it
                 // stands everything composes on the display's device
@@ -1156,6 +1651,16 @@ impl KtApp {
             // the losses this app has already read (video-device-recovery D6): a fresh app starts
             // past the process's queue — other runs' losses in the same process are not its own
             video_loss_seen: kt_gpu::errors::last_loss_n(),
+            video_loss_role: None,
+            // the recovery machine (D2): no loss in sight, no builder until the first frame of
+            // ui() (the program) or a test's seam sets one
+            video_recovery: self::video_recovery::VideoRecovery::new(),
+            video_builder: None,
+            video_rs: None,
+            last_loss_block: None,
+            video_loss_count: 0,
+            video_handouts: 0,
+            stand_in_bad_said: false,
             audio,
             peaks,
             index,
@@ -1581,6 +2086,16 @@ impl KtApp {
             // the losses this app has already read (video-device-recovery D6): a fresh app starts
             // past the process's queue — other runs' losses in the same process are not its own
             video_loss_seen: kt_gpu::errors::last_loss_n(),
+            video_loss_role: None,
+            // the recovery machine (D2): no loss in sight, no builder until the first frame of
+            // ui() (the program) or a test's seam sets one
+            video_recovery: self::video_recovery::VideoRecovery::new(),
+            video_builder: None,
+            video_rs: None,
+            last_loss_block: None,
+            video_loss_count: 0,
+            video_handouts: 0,
+            stand_in_bad_said: false,
             audio,
             peaks,
             index,
@@ -2140,6 +2655,9 @@ impl KtApp {
         // In draw_all, not in `eframe::App::ui`: the harness draws the same body, and its
         // frames must carry the read the same way (the bench counters' own reason)
         self.note_video_losses();
+        // the machine that rebuilds (video-device-recovery D2): stepped on the same body the
+        // harness draws — a loss met here runs its first attempt at once, without a click
+        self.step_video_recovery(ui.ctx());
         // LIVE BENCH COUNTERS (R.68) sit here, not in `ui()`: a frame is
         // the drawing, and the harness draws it with the same body, bypassing
         // `eframe::App::ui`. Counting in `ui()` would mean “in the product there are frames,
@@ -2188,15 +2706,9 @@ impl KtApp {
             }
         }
         let ctx = ui.ctx().clone();
-        // Loss of the video GPU executor in the middle of a session (DeviceLost): no picture
-        // from here on, notice once (item 2 R.29, test 185)
-        if !self.gpu_fx_lost_notified
-            && let kt_engine::VideoBackendStatus::Poisoned { reason, .. } =
-                self.player.video_backend()
-        {
-            self.gpu_fx_lost_notified = true;
-            self.warn(crate::tf!(k::msg::VIDEO_FX_GPU_LOST, reason));
-        }
+        // Loss of the video GPU executor in the middle of a session (DeviceLost): the notice
+        // with the button, said once per loss by the recovery machine's step (item 2 R.29,
+        // t185; video-device-recovery D2/D3) — the step ran at the head of this frame
         // The root Ui that eframe hands out is framed by default 8 px —
         // because of them the WHOLE interface did not reach the window edges (complaint, item 3
         // round 9, about the “meters’ indent on the right” — in fact each
@@ -3061,6 +3573,7 @@ impl KtApp {
                     if self.notices.is_empty() {
                         ui.weak(tr(k::win::NOTICES_EMPTY));
                     }
+                    let mut restart_asked = false;
                     for (i, n) in self.notices.iter().enumerate().rev() {
                         let col = match n.severity {
                             Severity::Warn => egui::Color32::from_rgb(255, 190, 120),
@@ -3081,6 +3594,26 @@ impl KtApp {
                                 self.start.caches.show = true;
                             }
                         }
+                        if let Some(NoticeAction::RestartVideoDevice) = n.action {
+                            // one body with the button under the words of the preview's place
+                            // (video-device-recovery D3); disabled while an attempt runs, and
+                            // the hint then says why (rule 10). The loop borrows the notices:
+                            // the body itself is called when it is over
+                            let running = self.video_recovery.is_running();
+                            let r = ui.add_enabled(
+                                !running,
+                                egui::Button::new(tr(k::preview::RESTART_DEVICE)),
+                            );
+                            crate::widgets::field_probe::note("notices.restart_device", r.rect);
+                            if running {
+                                crate::app::hint_into(
+                                    &mut self.hover_hint,
+                                    r.clone(),
+                                    tr(k::preview::RESTART_HINT),
+                                );
+                            }
+                            restart_asked |= r.clicked();
+                        }
                         // the rest of a long notice — collapsed until asked for
                         if let Some(d) = &n.details {
                             let r = egui::CollapsingHeader::new(tr(k::win::DETAILS))
@@ -3093,6 +3626,11 @@ impl KtApp {
                                 crate::widgets::field_probe::note("notices.details_body", b.rect);
                             }
                         }
+                    }
+                    // the notices' borrow is over: the restart's body runs (one body with the
+                    // button under the words, video-device-recovery D3)
+                    if restart_asked {
+                        self.restart_video_device(ui.ctx());
                     }
                 }));
             if win.closed() {
@@ -4333,6 +4871,15 @@ impl KtApp {
         self.status = Some((text, std::time::Instant::now()));
     }
 
+    /// [`Self::warn`] for a notice with a button under it (video-device-recovery D3): the
+    /// loss's and the giving-up's notices carry `NoticeAction::RestartVideoDevice`.
+    fn warn_action(&mut self, msg: impl Into<String>, action: NoticeAction) {
+        let text = msg.into();
+        crate::journal::log("WARN", &text);
+        self.push_notice_action(Severity::Warn, text.clone(), action);
+        self.status = Some((text, std::time::Instant::now()));
+    }
+
     /// Say ONCE per session that this file system’s directory is not flushed:
     /// the file is in place, but on power loss the rename itself may be lost
     /// (exFAT, network shares, non-unix).
@@ -5417,7 +5964,23 @@ impl KtApp {
         self.push_notice_with(severity, text, None);
     }
 
+    /// [`Self::push_notice_with`] for a notice with a button under it (video-device-recovery
+    /// D3): the loss's notice and the giving-up's carry `NoticeAction::RestartVideoDevice`.
+    fn push_notice_action(&mut self, severity: Severity, text: String, action: NoticeAction) {
+        self.push_notice_action_details(severity, text, None, Some(action));
+    }
+
     fn push_notice_with(&mut self, severity: Severity, text: String, details: Option<String>) {
+        self.push_notice_action_details(severity, text, details, None);
+    }
+
+    fn push_notice_action_details(
+        &mut self,
+        severity: Severity,
+        text: String,
+        details: Option<String>,
+        action: Option<NoticeAction>,
+    ) {
         let at = chrono_like_now();
         // Consecutive duplicates collapse into “text ×N”, but the counter of
         // unread items ALWAYS grows (R.49, item 350): earlier the early return
@@ -5430,10 +5993,11 @@ impl KtApp {
             last.repeats += 1;
             last.at = at;
             last.severity = severity;
+            last.action = action;
             self.notices_unread += 1;
             return;
         }
-        self.notices.push_back(Notice { at, severity, text, repeats: 1, details, action: None });
+        self.notices.push_back(Notice { at, severity, text, repeats: 1, details, action });
         if self.notices.len() > 200 {
             self.notices.pop_front();
         }
@@ -9132,30 +9696,82 @@ impl KtApp {
                     egui::Color32::from_gray(230),
                 );
             } else if !compose && shown.is_positive() {
-                // lost-device-words (the owner's C29; found-defects 1188): no picture can come — the video device is
-                // lost, or there is none — and the place says so, as the LAST choice of this one chain: the sound
-                // device's wait is said first (a Play may wait for it with no video device), and Loading never stands
-                // under `!compose`. Where Loading is written and in its style, no scrim; one line inside the canvas,
-                // cut with an ellipsis when the whole text is wider (checklist 7: the helper is one for all places).
+                // lost-device-words (the owner's C29; found-defects 1188) + video-device-recovery
+                // D2/D3/D7: no picture can come — the device is being restarted, or it is lost
+                // and the machine gave up, or there is none — and the place says so, as the LAST
+                // choice of this one chain: the sound device's wait is said first (a Play may
+                // wait for it with no video device), and Loading never stands under `!compose`.
+                // Where Loading is written and in its style, no scrim; one line inside the
+                // canvas, cut with an ellipsis when the whole text is wider (checklist 7: the
+                // helper is one for all places) — the cause keeps its place before the dash. THE
+                // BUTTON under the words (D3), inside the canvas too: one body for the docked
+                // place, the detached window and the notice; Tab reaches it, Enter presses it.
                 // Nothing while a fresh project's canvas is not on screen yet
-                let (probe, key) =
-                    if matches!(self.player.video_backend(), kt_engine::VideoBackendStatus::Poisoned { .. }) {
-                        ("preview.device_lost", k::preview::DEVICE_LOST)
-                    } else {
-                        ("preview.no_device", k::preview::NO_DEVICE)
-                    };
                 let color = egui::Color32::from_gray(230);
+                let (probe, text) = match self.player.video_backend() {
+                    kt_engine::VideoBackendStatus::Poisoned { reason, .. } => {
+                        match self.video_recovery.attempt_words() {
+                            // an attempt runs, or its pause holds: the words count the attempts
+                            Some(n) => (
+                                "preview.restarting",
+                                crate::tf!(k::preview::RESTARTING, n, self::video_recovery::ATTEMPTS),
+                            ),
+                            // given up (or the machine has not seen it): the cause's own words
+                            None => match self::video_recovery::source_of(&reason) {
+                                self::video_recovery::Source::Refused => (
+                                    "preview.device_refused",
+                                    tr(k::preview::DEVICE_REFUSED).to_string(),
+                                ),
+                                _ => ("preview.device_lost", tr(k::preview::DEVICE_LOST).to_string()),
+                            },
+                        }
+                    }
+                    _ => ("preview.no_device", tr(k::preview::NO_DEVICE).to_string()),
+                };
                 let galley = crate::widgets::elide_galley(
                     &painter,
-                    tr(key).to_string(),
+                    text,
                     egui::FontId::proportional(16.0),
                     color,
                     shown.width() - 48.0,
                 );
                 // the probe is the text's own rect: a live scenario judges the words against the canvas by it
                 let pos = shown.center() - galley.size() / 2.0;
-                crate::widgets::field_probe::note(probe, egui::Rect::from_min_size(pos, galley.size()));
+                let words_rect = egui::Rect::from_min_size(pos, galley.size());
+                crate::widgets::field_probe::note(probe, words_rect);
                 painter.galley(pos, galley, color);
+                // THE BUTTON (D3): under the words, clamped inside the canvas — the smallest
+                // window keeps it in the canvas, though over the elided line's tail
+                let running = self.video_recovery.is_running();
+                let label = tr(k::preview::RESTART_DEVICE).to_string();
+                let font = ui
+                    .style()
+                    .text_styles
+                    .get(&egui::TextStyle::Button)
+                    .cloned()
+                    .unwrap_or_else(|| egui::FontId::proportional(14.0));
+                let measure = ui.ctx().fonts_mut(|f| f.layout_no_wrap(label.clone(), font, color));
+                let btn_size = egui::vec2((measure.size().x + 24.0).max(64.0), 26.0);
+                let btn_y = (words_rect.bottom() + 10.0).min(shown.bottom() - btn_size.y - 4.0);
+                let btn_rect =
+                    egui::Rect::from_min_size(egui::pos2(shown.center().x - btn_size.x / 2.0, btn_y), btn_size);
+                // the place's own put, with the enabled state: the greyed look and no click
+                // while an attempt runs (D3)
+                let mut b = egui::UiBuilder::new()
+                    .max_rect(btn_rect)
+                    .layout(egui::Layout::centered_and_justified(egui::Direction::TopDown));
+                if running {
+                    b = b.disabled();
+                }
+                let resp = ui.scope_builder(b, |ui| ui.add(egui::Button::new(label))).inner;
+                crate::widgets::field_probe::note("preview.restart", resp.rect);
+                if running {
+                    // the greyed control's hint is the one that says why it is greyed (rule 10)
+                    crate::app::hint_into(&mut self.hover_hint, resp.clone(), tr(k::preview::RESTART_HINT));
+                }
+                if resp.clicked() {
+                    self.restart_video_device(ui.ctx());
+                }
             }
         }
     }
@@ -9707,14 +10323,34 @@ impl KtApp {
         if let Some(g) = &self.gpu_info {
             ui.weak(format!("GPU: {g}"));
         }
-        // the video device (R.29)
+        // the video device (R.29; video-device-recovery D7): the line names the truth of the
+        // moment — the machine's attempt counts while it runs, the source when it gave up
         match self.player.video_backend() {
             kt_engine::VideoBackendStatus::Gpu(info) => {
                 ui.weak(crate::tf!(k::perf::VIDEO_FX_GPU, info.name));
             }
             // the line names WHY (morpher-event-grid-cost): a lost GPU is not "no GPU"
             kt_engine::VideoBackendStatus::Poisoned { reason, .. } => {
-                ui.weak(crate::tf!(k::perf::VIDEO_FX_LOST, reason));
+                match self.video_recovery.attempt_words() {
+                    Some(n) => {
+                        ui.weak(crate::tf!(
+                            k::perf::VIDEO_FX_RESTARTING,
+                            n,
+                            self::video_recovery::ATTEMPTS
+                        ));
+                    }
+                    None => {
+                        let src = self::video_recovery::one_line(&reason);
+                        match self::video_recovery::source_of(&reason) {
+                            self::video_recovery::Source::Refused => {
+                                ui.weak(crate::tf!(k::perf::VIDEO_FX_REFUSED, src));
+                            }
+                            _ => {
+                                ui.weak(crate::tf!(k::perf::VIDEO_FX_LOST, src));
+                            }
+                        }
+                    }
+                }
             }
             kt_engine::VideoBackendStatus::Missing => {
                 ui.weak(tr(k::perf::VIDEO_FX_NONE));
@@ -10126,7 +10762,7 @@ impl KtApp {
             }
         }
         for _ in 0..esc_n {
-            if !self.mask_escape() {
+            if !self.mask_escape(ctx) {
                 self.escape_action();
             }
         }

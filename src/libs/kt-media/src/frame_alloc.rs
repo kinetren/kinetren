@@ -32,13 +32,22 @@ pub fn return_large_frames_to_os() -> bool {
 #[cfg(test)]
 mod tests {
     /// t1458: the allocator takes the threshold on glibc, and both binaries set it before anything
-    /// else (a source guard: the call is the first statement of their entry points).
+    /// else (a source guard: the call is the first statement of their entry points). The kt-app
+    /// lib restructure (app-lib-bench) gave the launch a second door: the thin `kinetren` main
+    /// keeps the binaries' first statement AND `kt_app::run` starts with it - the lib entry is a
+    /// path of its own (other binaries pull kt_app), and the double call is idempotent. The guard
+    /// reads all three doors.
     #[test]
     fn t1458_frame_buffers_return_to_the_system() {
         let took = super::return_large_frames_to_os();
         assert_eq!(took, cfg!(all(target_os = "linux", target_env = "gnu")));
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps");
-        for (file, entry) in [("kt-cli/src/main.rs", "fn main() {"), ("kt-app/src/main.rs", "fn main() -> eframe::Result {")] {
+        for (file, entry) in [
+            ("kt-cli/src/main.rs", "fn main() {"),
+            ("kt-app/src/main.rs", "fn main() -> eframe::Result {"),
+            // the lib launch (app-lib-bench): the threshold stands at this door too
+            ("kt-app/src/lib.rs", "pub fn run() -> eframe::Result {"),
+        ] {
             let src = std::fs::read_to_string(root.join(file)).unwrap();
             let body = src.split_once(entry).unwrap_or_else(|| panic!("{file}: no `{entry}`")).1;
             let first = body.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with("//")).unwrap();

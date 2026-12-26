@@ -23,7 +23,7 @@
 
 use crate::player::{PreviewParts, Wake};
 use crate::video::VideoRenderer;
-use crate::wand_paths::{HalfSpan, Instance, WandFacts, WandPaths, half_spans, material_range, path_key, refs};
+use crate::wand_paths::{HalfSpan, Instance, WandFacts, WandPaths, half_spans, material_range, path_key, path_key_core, refs};
 use kt_fx::wand::WandPicture;
 use kt_fx::wand_follow::{Follow, Sample};
 use kt_media::cache_folder::Folder;
@@ -68,6 +68,10 @@ pub struct WandFollow {
     pub paths: Arc<WandPaths>,
     pub wake: Wake,
     progress: Mutex<Progress>,
+    /// A mask gesture of a wand is open (wand-rework D4): the pass starts no look while it stands, and its end
+    /// clears it with a wake, so the exact key lays once. (W2 red-first: stored and read by nothing until the
+    /// gate lands with the cure.)
+    gesture: AtomicBool,
     /// Frames the pass decoded or composed (tests: which spans it read).
     read: AtomicU64,
     /// The material ticks of every frame decoded, by the order they were read, while `record` is on (tests).
@@ -128,6 +132,20 @@ impl WandFollow {
         self.paths.set_active(cfg.is_some());
         *self.cfg.lock().unwrap() = cfg;
         self.wake.notify();
+    }
+
+    /// Whether a mask gesture of a wand is open (wand-rework D4, door b): while it stands the pass starts no
+    /// look — a build published inside a drag re-keys the spans and would lay them per tick; the gesture's end
+    /// clears it and wakes the pass once, and the exact key lays there.
+    pub fn set_gesture(&self, open: bool) {
+        // the notify rides the true->false edge only: a release egui reports as a pointer-gone cancel may clear
+        // the gate per frame (the UI's safety net calls this when no drag is held), and the parked pass must not
+        // wake for a no-op
+        let was = self.gesture.swap(open, Ordering::AcqRel);
+        self.paths.set_gesture(open);
+        if was && !open {
+            self.wake.notify();
+        }
     }
 
     /// The folder the paths are kept in (`Config::root`): `None` — no opener, or paths in memory only.
@@ -334,8 +352,15 @@ impl WandFollow {
                         for (facts, s, span) in spans_of(o, m, lo, hi, step) {
                             let key = path_key(ident, analysis, &span, facts, o.step);
                             let len = span.len(o.step);
-                            let mut held = self.paths.holds(key, len)
-                                || durable && found.folder.as_deref().is_some_and(|f| restore(f, &self.paths, key, len));
+                            let core = path_key_core(ident, analysis, &span, o.step);
+                            let mut held = self.paths.holds(key, len);
+                            if !held
+                                && durable
+                                && found.folder.as_deref().is_some_and(|f| restore(f, &self.paths, key, len))
+                            {
+                                self.paths.index(core, key);
+                                held = self.paths.holds(key, len);
+                            }
                             // the pass's gave-up copy: the source cut this span short, so the store
                             // alone may not hold it (the memo's bytes drop it) — a look puts the
                             // copy back, and the span is asked no more while the build stands
@@ -364,6 +389,7 @@ impl WandFollow {
                                     frames: if reel { Frames::Reel { clip: o.c.id, analysis } } else { Frames::File(o.c.media) },
                                     ticks: span_ticks(&span, o.step),
                                     key,
+                                    core: path_key_core(ident, analysis, &span, o.step),
                                     seed: kt_model::Seed { x: span.x, y: span.y, ..s },
                                     shape: m.shape.clone(),
                                     durable,
@@ -511,6 +537,8 @@ struct Job {
     frames: Frames,
     ticks: Vec<i64>,
     key: u64,
+    /// The facts-free key of the same reference (wand-rework D4, door c): the gesture's preview index names it.
+    core: u64,
     seed: kt_model::Seed,
     shape: MaskShape,
     durable: bool,
@@ -1132,6 +1160,7 @@ fn lay(
         let _ = kt_media::cache_folder::job(|| folder.write(&rel(job.key), KIND, FORMAT, &encode(&out)));
     }
     f.paths.put(job.key, out.into());
+    f.paths.index(job.core, job.key);
     if whole > 0 {
         on(*done, of);
     }
@@ -1158,6 +1187,15 @@ pub(crate) fn run(f: Arc<WandFollow>, parts: PreviewParts, stop: Arc<AtomicBool>
             me.working("a notify");
             continue;
         };
+        // a mask gesture of a wand is open (W2's D4): the builds it publishes re-key the spans, and a look per
+        // tick would lay them under the hand; the gesture's end clears the flag with a wake, and the exact key
+        // lays once there. The gate is after the config's: an open gesture does not un-config the pass, it holds
+        // its look
+        if f.gesture.load(Ordering::Acquire) {
+            f.wake.park_since(&me, seen);
+            me.working("a notify");
+            continue;
+        }
         // an export lays on its own thread: it wakes this one when it is done
         let Ok(lane) = f.lane.try_lock() else {
             f.wake.park_since(&me, seen);

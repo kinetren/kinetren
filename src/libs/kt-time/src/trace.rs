@@ -247,6 +247,14 @@ pub enum Ev {
     /// a nice value, a Windows thread priority; two's complement), `c` the tid asked for (0 — the recording thread), `id`
     /// the [`name`] of who granted it or why not.
     Priority = 130,
+    /// The video device's loss was seen by the recovery machine (video-device-recovery D5, the
+    /// owner's point 1 — why the device died). `id` the loss's number in the process's queue (0 —
+    /// a poison a compose born, no record), `aux` the [`video_lost`] source, `a` the [`role`]
+    /// code of the device's owner.
+    VideoLost = 131,
+    /// One attempt of the machine and its result (D5). `id` the loss's number as [`VideoLost`],
+    /// `a` the attempt (1..=5), `b` the [`video_restart`] result, `aux` the [`video_lost`] source.
+    VideoRestart = 132,
 }
 
 /// The shortest wait a [`Ev::GpuWait`] is written for: shorter ones are the call itself.
@@ -280,7 +288,7 @@ pub mod cross {
 }
 
 impl Ev {
-    pub const ALL: [Ev; 63] = [
+    pub const ALL: [Ev; 65] = [
         Ev::FrameAsk,
         Ev::FrameLayer,
         Ev::FrameDrop,
@@ -343,6 +351,8 @@ impl Ev {
         Ev::CacheFolder,
         Ev::GpuWait,
         Ev::DecodeOpen,
+        Ev::VideoLost,
+        Ev::VideoRestart,
         Ev::Priority,
     ];
 
@@ -415,6 +425,64 @@ impl Ev {
             Ev::GpuWait => "gpu_wait",
             Ev::DecodeOpen => "decode_open",
             Ev::Priority => "priority",
+            Ev::VideoLost => "video_lost",
+            Ev::VideoRestart => "video_restart",
+        }
+    }
+}
+
+/// [`Ev::VideoLost`]/[`Ev::VideoRestart`] fields (video-device-recovery D5).
+pub mod video_lost {
+    /// The source of the loss, read from the reason's words (D1's `Display` fixed them).
+    pub const LOST: u32 = 0;
+    /// A frame refused while the device is alive.
+    pub const REFUSED: u32 = 1;
+    /// A rule of the API was broken by the frame.
+    pub const VALIDATION: u32 = 2;
+    pub fn name(a: u32) -> &'static str {
+        match a {
+            LOST => "lost",
+            REFUSED => "refused",
+            VALIDATION => "validation",
+            _ => "?",
+        }
+    }
+}
+
+/// [`Ev::VideoLost`]/[`Ev::VideoRestart`]'s role: the device's owner, as `kt_gpu::errors::role`
+/// names it.
+pub mod vrole {
+    pub const DISPLAY: u64 = 0;
+    pub const PREVIEW: u64 = 1;
+    pub const HEADLESS: u64 = 2;
+    pub const EXPORT: u64 = 3;
+    pub const COMPUTE: u64 = 4;
+    pub fn name(a: u64) -> &'static str {
+        match a {
+            DISPLAY => "display",
+            PREVIEW => "preview",
+            HEADLESS => "headless",
+            EXPORT => "export",
+            COMPUTE => "compute",
+            _ => "?",
+        }
+    }
+}
+
+/// [`Ev::VideoRestart`] `b`: what became of the attempt (video-device-recovery D5).
+pub mod video_restart {
+    /// The executor stands (the journal's "built in N ms").
+    pub const BUILT: u64 = 0;
+    /// Failed — the pause before the next attempt.
+    pub const FAILED: u64 = 1;
+    /// The machine gave up.
+    pub const GAVE_UP: u64 = 2;
+    pub fn name(b: u64) -> &'static str {
+        match b {
+            BUILT => "built",
+            FAILED => "failed",
+            GAVE_UP => "gave_up",
+            _ => "?",
         }
     }
 }

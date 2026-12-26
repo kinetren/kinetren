@@ -1612,6 +1612,14 @@ impl Player {
     pub fn note_device_lost(&self, role: &str, message: &str) {
         if role == "display" || role == "preview" {
             self.video_gpu.lock().unwrap().poisoned = Some(message.to_string());
+        } else if role == "headless" {
+            // the offline device's loss (video-device-recovery D4, task 4.7): the slow route and
+            // the render-ahead producer are taken OFF the lost device at once — while the bases
+            // are opened again the slow route composes on the display's device, as before a slow
+            // device stood; kt-app's read sets the new ones when the bases stand
+            self.slow_gpu_setter()(None);
+            self.ahead_gpu_setter()(None);
+            let _ = message;
         }
     }
 

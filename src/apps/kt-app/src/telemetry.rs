@@ -2269,6 +2269,7 @@ mod tests {
             "panicked at src/apps/kt-app/src/timeline.rs:812:9: cannot open /home/someone/cut.kt",
             None,
             Some(session),
+            None,
         )
     }
 

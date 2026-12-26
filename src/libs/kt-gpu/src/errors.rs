@@ -162,6 +162,10 @@ pub fn note_lost(key: u64, message: &str) {
 #[doc(hidden)]
 pub fn note_lost_role(key: u64, role: &'static str, message: &str) {
     note(key, role, message);
+    LAST.lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .get_or_insert_with(HashMap::new)
+        .insert(role, format!("the device was lost: {message}"));
 }
 
 /// Where the error lines go (the editor's log and telemetry journal, kt-cli's stderr). Set once;
@@ -238,7 +242,24 @@ pub fn on_error(role: &'static str, e: &wgpu::Error) {
     if n <= FULL || n % 100 == 0 {
         emit(&format!("{role} device: {kind} error #{n}: {text}"));
     }
+    if let Ok(mut last) = LAST.lock() {
+        last.get_or_insert_with(HashMap::new)
+            .insert(role, format!("{kind} error #{n}: {text}"));
+    }
 }
+
+/// The last error's words per role (video-device-recovery D5, the block's "errors before" line):
+/// the count is `errors_seen`, the words are these — what the loss block names when it says the
+/// last error on the role before the loss.
+pub fn last_error(role: &str) -> Option<String> {
+    LAST.lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .as_ref()
+        .and_then(|m| m.get(role))
+        .cloned()
+}
+
+static LAST: std::sync::Mutex<Option<HashMap<&'static str, String>>> = std::sync::Mutex::new(None);
 
 /// Uncaptured errors seen on devices of `role` (tests, the diagnostics line).
 pub fn errors_seen(role: &str) -> usize {

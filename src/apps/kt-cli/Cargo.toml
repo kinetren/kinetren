@@ -6,6 +6,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+# the process's allocator (jemalloc by default, KINETREN_ALLOC=system the way back)
+kt-alloc = { workspace = true }
 kt-time = { workspace = true }
 kt-version = { workspace = true }
 kt-model = { workspace = true }

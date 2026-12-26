@@ -194,3 +194,19 @@ The numbers:
 - Crashes met and fixed in the shim only (the program never crashed under measurement after the shim was
   corrected: TLS recursion, init race, dump deadlock; the program's `_exit`-before-destructors path
   (`kt-time shutdown::end_before_libraries`) is why the shim dumps from a thread).
+
+## Addendum (2026-12-26, the owner's answer, kkt-26.12.25 з4 late: «все же я хотел бы попробовать по умолчанию jemalloc»)
+
+The recommendation above is OVERRIDDEN by the owner's order: the default is flipped first and the
+A/B decided the numbers after. Implemented as `src/libs/kt-alloc` (jemalloc default, Windows keeps
+the system allocator, `KINETREN_ALLOC=system` the kill-switch; commit `2e77dd400`). The A/B on this
+machine, heavy showcase, plain 720p, three runs per allocator on ONE binary:
+
+| | V-fps | process CPU over 16 s of play |
+|---|---|---|
+| jemalloc (default) | 21.9 / 22.0 / 21.9 | 27.6 / 26.8 / 26.5 s |
+| system (kill-switch) | 21.7 / 21.8 / 21.9 | 27.6 / 26.1 / 28.0 s |
+
+Parity; jemalloc marginally ahead (~0.5 % V-fps, ~1 % CPU), inside run-to-run noise. `probe --time`:
+0 % of real time both, underruns 0. The research's expectation (≤1–2 %) held. The pool proposal
+(Part 3) stands unchanged: it is where the measurable win is.

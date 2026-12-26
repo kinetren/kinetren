@@ -3456,3 +3456,24 @@ first answer did not reach him.
 - **The change that answers this is documents-first**: `property-system` (2026-12-26, base orch `7f179cd8`, orch
   merged before the apply); the tracker's propose (`point-tracker`, revision 4) names this as its ground and stays
   its own change.
+## 2026-12-25 late — the allocator by default and the benchmark binary (з4, з9 of kkt-26.12.25)
+
+Two orders on top of the memory research (`openspec/changes/memory-pools-research`), which the agent had closed
+with "not a default flip":
+
+- **з4 — the flip is HIS decision, not the research's.** Verbatim: «все же я хотел бы попробовать по умолчанию
+  jemalloc» — over the research recommendation ("not a default flip; worth a behind-a-feature experiment only").
+  The default was flipped FIRST, the numbers decided after (his instruction: "the DEFAULT flips first as he
+  ordered"). Landed: `src/libs/kt-alloc` — jemalloc by default on Linux/macOS; **Windows keeps the system
+  allocator** (jemalloc-sys has no msvc build — the order allowed: "the msvc/window target may keep the system
+  allocator"); **`KINETREN_ALLOC=system` is the way back** (an env kill-switch, chosen over a cargo feature, so
+  the A/B runs on one binary). The A/B (heavy showcase, plain 720p, x3 per allocator, one binary): parity,
+  jemalloc marginally ahead (~0.5 % V-fps, ~1 % CPU); the table in the research addendum. A limit is now set:
+  the default stands until a NEW request; `KINETREN_ALLOC=system` is the named escape hatch, not a decision.
+- **з9 — the benchmark binary and the code as a lib.** Verbatim: «нам нужен бинарник для бенчмаркинга, и я не
+  очень хочу удлинять сборку.. хотелось бы весь основной код собирать в lib и уже exe'шки которые тянут нужные
+  функции, так мы еще и сборку ускорим». Landed (`app-lib-bench`): kt-app's code is the library `kt_app` with
+  thin executables (`kinetren` a shell around `kt_app::run()`); the new `kt-bench` binary runs the memory
+  research's hot paths with ns + allocation counts per op; the build was measured NOT lengthened (a warm dev
+  rebuild of kt-app 35.7 s → 32.1 s). The rule that stays: new binaries pull libraries, they do not grow a bin
+  crate; a bench of the renderer counts the renderer (the decoder's allocations are excluded, as t2684 draws it).

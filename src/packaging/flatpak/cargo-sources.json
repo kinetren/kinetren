@@ -4903,6 +4903,32 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
+        "url": "https://static.crates.io/crates/tikv-jemalloc-sys/tikv-jemalloc-sys-0.6.1+5.3.0-1-ge13ca993e8ccb9ba9847cc330696e02839f328f7.crate",
+        "sha256": "cd8aa5b2ab86a2cefa406d889139c162cbb230092f7d1d7cbc1716405d852a3b",
+        "dest": "cargo/vendor/tikv-jemalloc-sys-0.6.1+5.3.0-1-ge13ca993e8ccb9ba9847cc330696e02839f328f7"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": \"cd8aa5b2ab86a2cefa406d889139c162cbb230092f7d1d7cbc1716405d852a3b\", \"files\": {}}",
+        "dest": "cargo/vendor/tikv-jemalloc-sys-0.6.1+5.3.0-1-ge13ca993e8ccb9ba9847cc330696e02839f328f7",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://static.crates.io/crates/tikv-jemallocator/tikv-jemallocator-0.6.1.crate",
+        "sha256": "0359b4327f954e0567e69fb191cf1436617748813819c94b8cd4a431422d053a",
+        "dest": "cargo/vendor/tikv-jemallocator-0.6.1"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": \"0359b4327f954e0567e69fb191cf1436617748813819c94b8cd4a431422d053a\", \"files\": {}}",
+        "dest": "cargo/vendor/tikv-jemallocator-0.6.1",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
         "url": "https://static.crates.io/crates/tiny-skia/tiny-skia-0.11.4.crate",
         "sha256": "83d13394d44dae3207b52a326c0c85a8bf87f1541f23b0d143811088497b09ab",
         "dest": "cargo/vendor/tiny-skia-0.11.4"

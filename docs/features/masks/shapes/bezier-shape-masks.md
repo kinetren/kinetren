@@ -155,6 +155,19 @@ were not taken (trick 1: they differ only on soft masks). Variable feather along
 (trick 2) is the next step — the vertex is a struct, it has room. The editor over the frame is the
 R.64 machinery, one call site with the transform frame, one set of handles at a time.
 
+### The editor made usable (2026-12-26, kkt round з7 — change `classic-masks-rework`)
+
+The owner's verdict on the built editor: «Сейчас это какой-то пиздец» — the mechanisms, not the
+model. The row gained the primitive's shape numbers (centre and size as pairs, rotation, roundness —
+the same passport fields), wraps so every control stays inside the window at its least size, renames
+by a double-click, and Delete with nothing finer selected removes the whole mask. On the picture: a
+draw starts past a small screen threshold (a shaky click makes nothing), Esc cancels a draw in its
+one history step, a resize floors at two screen px, the feather handle hangs below the shape (the
+rotation arm keeps the top) and pulls outward along the edge on any angle, a click on overlapping
+masks takes the top of the combine order, the selected mask's name stands at its outline, and the
+states are said (the pause refusal, the greyed tools' reason, the corner words). The wand's flow is
+`wand-rework`'s.
+
 ## Sources
 
 - https://helpx.adobe.com/after-effects/desktop/work-with-transparency-and-compositing/work-with-alpha-channels-and-masks/alpha-channels-masks-mattes.html — AE: seven mask modes, the order in the stack ("Each additional mask you create interacts with the masks above it in the stacking order… Mask modes only operate between masks on the same layer"), Mask Expansion ±32 000 px, and the paragraph about the Mask Feather tool ("…the width (extent) of the feather was the same around the mask… to let you define points along a closed mask that should have varying widths") (2026-09-07)

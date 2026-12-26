@@ -370,3 +370,51 @@ fn t5000_the_poison_says_its_source_in_words() {
         other => panic!("a lost executor poisons the player: {other:?}"),
     }
 }
+
+/// Test t5003 (video-device-recovery D6, task 3.2, the unit's own door — t5002 covers it from
+/// kt-app's side): `Player::note_device_lost` writes the poison under the video lock and
+/// nothing else, for a loss of the display's or the preview's device; another role's loss is
+/// not this poison (the slow and the ahead executors are task 4.7's); a new message replaces
+/// the old reason (the callback's words replace the compose's, D6); a new executor clears it.
+#[test]
+fn t5003_note_device_lost_poisons_the_display_s_and_the_preview_s_device_only() {
+    let info = GpuBackendInfo { name: "p".into(), backend: "Test".into(), software: true, driver: String::new() };
+    let p = player();
+    // an executor stands, not poisoned
+    p.set_video_gpu(Some(kt_engine::testkit::LostGpu::device_lost(info.clone())));
+    assert!(matches!(p.video_backend(), VideoBackendStatus::Gpu(_)), "scene: the executor stands");
+    assert!(p.video_executor_ready());
+    // a loss of the PREVIEW's device, said by the callback: the poison's words are its message
+    p.note_device_lost("preview", "t5003: the driver reset the device");
+    match p.video_backend() {
+        VideoBackendStatus::Poisoned { reason, .. } => {
+            assert_eq!(reason, "t5003: the driver reset the device", "the callback's message, whole");
+        }
+        other => panic!("a preview loss poisons the player: {other:?}"),
+    }
+    assert!(!p.video_executor_ready(), "a poisoned executor is not ready");
+    // a new message REPLACES the old reason (the callback's words replace the compose's, D6)
+    p.note_device_lost("display", "t5003: the device was pulled out");
+    match p.video_backend() {
+        VideoBackendStatus::Poisoned { reason, .. } => {
+            assert_eq!(reason, "t5003: the device was pulled out", "the newest loss's words stand");
+        }
+        other => panic!("a display loss poisons the player: {other:?}"),
+    }
+    // another role's loss is NOT this poison (the slow and the ahead executors are task 4.7's)
+    p.note_device_lost("headless", "t5003: the offline device is gone");
+    match p.video_backend() {
+        VideoBackendStatus::Poisoned { reason, .. } => {
+            assert_eq!(reason, "t5003: the device was pulled out", "a headless loss does not write the preview's poison");
+        }
+        other => panic!("the poison vanished: {other:?}"),
+    }
+    // the poison writes NOTHING else: the epoch does not move on it (the frame key stays)
+    let epoch = p.video_gpu_epoch();
+    p.note_device_lost("preview", "t5003: again");
+    assert_eq!(p.video_gpu_epoch(), epoch, "the poison's write moved the epoch");
+    // a new executor clears it: a new engine is a new attempt (found-defects 990's door)
+    p.set_video_gpu(Some(kt_engine::testkit::LostGpu::device_lost(info)));
+    assert!(matches!(p.video_backend(), VideoBackendStatus::Gpu(_)), "a new executor clears the poison");
+    assert!(p.video_executor_ready());
+}

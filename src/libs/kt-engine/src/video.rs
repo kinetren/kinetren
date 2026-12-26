@@ -3015,7 +3015,7 @@ fn follow_seeds(
     at: i64,
     paths: &crate::wand_paths::WandPaths,
 ) -> Followed {
-    use crate::wand_paths::{WandFacts, half_spans, path_key, refs, seed_at};
+    use crate::wand_paths::{WandFacts, half_spans, path_key, path_key_core, refs, seed_at, seed_at_preview};
     let Some(plan) = clip.masks.as_deref() else { return Followed::Known };
     if !plan.has_wand() {
         return Followed::Known;
@@ -3071,7 +3071,16 @@ fn follow_seeds(
                 // a key stands on the animation ruler (R.33, as every automation key); its frame is the frame the plan shows there
                 let Some(r): Option<Vec<(i64, f64, f64)>> = refs(o, k).map(|r| r.into_iter().map(|(t, x, y)| (own_tick(clip, t, ctx.grid), x, y)).collect()) else { continue };
                 let spans = half_spans(k.id, &r, lo, hi, step);
-                match seed_at(&spans, at, step, paths, |sp| path_key(ident, analysis, sp, facts, step)) {
+                // a mask gesture of the wand is open (wand-rework D4): the preview's positions come from the held
+                // path of the same reference (the key differing only in the facts), the region carrying the dragged
+                // tolerance; the export and every non-gesture read take the exact key only
+                let ans = match seed_at(&spans, at, step, paths, |sp| path_key(ident, analysis, sp, facts, step)) {
+                    Some(None) if paths.is_gesture() => {
+                        seed_at_preview(&spans, at, step, paths, |sp| path_key_core(ident, analysis, sp, step))
+                    }
+                    a => a,
+                };
+                match ans {
                     Some(Some(at)) => {
                         (s.x, s.y) = (at.x, at.y);
                         fact.push((s.id, at.found));

@@ -1,0 +1,15 @@
+[package]
+name = "kt-alloc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# The allocator lives in its own crate so every binary of ours (kinetren, kt-cli, the
+# kt-bench of the app-lib change) declares the same one line and the choice is made once.
+
+# jemalloc is the DESKTOP default (the owner, kkt-26.12.25 з4: "все же я хотел бы
+# попробовать по умолчанию jemalloc"). jemalloc-sys has no msvc build: on Windows the
+# dependency is not compiled and the system allocator stays (the order allows this).
+[target.'cfg(not(target_os = "windows"))'.dependencies]
+tikv-jemallocator = { version = "0.6", default-features = false, features = ["background_threads"] }

@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "apps/kt-app",
+    "apps/kt-bench",
     "apps/kt-cli",
     "libs/kt-text",
     "libs/kt-time",
@@ -18,6 +19,7 @@ members = [
     "libs/kt-gpu",
     "libs/kt-crash",
     "libs/kt-prio",
+    "libs/kt-alloc",
     "libs/kt-plugins-builtin",
     # the built-in plugin families (plugin-api-stage1, D6): leaves of the crate graph (t975)
     "plugins/fx-video-blur",
@@ -61,6 +63,7 @@ kt-engine = { path = "libs/kt-engine" }
 kt-gpu = { path = "libs/kt-gpu" }
 kt-crash = { path = "libs/kt-crash" }
 kt-prio = { path = "libs/kt-prio" }
+kt-alloc = { path = "libs/kt-alloc" }
 kt-plugins-builtin = { path = "libs/kt-plugins-builtin" }
 fx-video-blur = { path = "plugins/fx-video-blur" }
 fx-video-codec = { path = "plugins/fx-video-codec" }
