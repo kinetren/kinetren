@@ -456,3 +456,211 @@ fn t717_before_lead_is_source_space_after_is_canvas() {
     let corner = &rot.rgba[0..3];
     assert_ne!(corner, &[0u8, 0, 0], "corner carries source pixels");
 }
+
+// ---- t4917 / t4918 / t4924 (color-curves; capability `video-fx`) --------------------------------
+
+/// A color_curves slot carrying `rows` (the points under the row's name; a row left out is at its
+/// default — the slot keeps no field for it).
+fn curves_slot(rows: &[(&str, &[[f64; 2]])]) -> FxInstance {
+    let mut slot = kt_model::PluginSlot::new(kt_plugin_api::Family::Fx, "color_curves").expect("color_curves is built in");
+    for (name, pts) in rows {
+        assert!(slot.set_curve(name, pts), "{name}");
+    }
+    FxInstance::Plugin(slot)
+}
+
+/// The colour kernel of the installed color_curves.
+fn curves_kernel() -> &'static dyn kt_plugin_api::barrier::BarrierKernel {
+    let p = kt_plugin_api::installed().expect("the built-ins are installed").get(kt_plugin_api::Family::Fx, "color_curves").expect("color_curves is built in");
+    p.barrier().expect("a barrier kernel")
+}
+
+/// t4917 (color-curves): the table — the identity at the defaults row by row; a known curve gives
+/// its rows within one code; the 768-row layout (the four tone maps, the hue rows and their luma
+/// factor, the saturation factor); two builds of one slot are equal, and two slots that differ by
+/// one point build different tables — the kernel sees the lists as they were set.
+#[test]
+fn t4917_the_table_of_the_curves() {
+    kt_plugins_builtin::install();
+    let b = curves_kernel();
+    let g = kt_plugin_api::barrier::GpuCtx { w: 64, h: 36, res_scale: 1, alpha: Some(true), src_has_alpha: true, burst_index: 0, outputs: 0, inputs: 0 };
+    let none: kt_plugin_api::barrier::CurveRead = &|_| None;
+
+    // the defaults: the identity
+    let t = b.table(0, &[], none, &g);
+    assert_eq!(t.len(), 768, "the table's rows");
+    for (c, r) in t[..256].iter().enumerate() {
+        let want = [c as f32; 4];
+        assert_eq!(*r, want, "tone row {c}: {:?} against {:?}", r, want);
+    }
+    for (hi, r) in t[256..512].iter().enumerate() {
+        let _ = hi;
+        assert_eq!(r[0], 0.0, "the hue shift at rest");
+        assert_eq!((r[1], r[2], r[3]), (1.0, 1.0, 1.0), "the factors at rest");
+    }
+    for (si, r) in t[512..768].iter().enumerate() {
+        let _ = si;
+        assert_eq!(r[0], 1.0, "the saturation factor at rest");
+    }
+
+    // a known curve: the change's first variant on `luma`
+    const S_CURVE: &[[f64; 2]] = &[[0.0, 0.0], [0.25, 0.2], [0.75, 0.8], [1.0, 1.0]];
+    let curves: kt_plugin_api::barrier::CurveRead = &|n| (n == "luma").then(|| S_CURVE.to_vec());
+    let t2 = b.table(0, &[], curves, &g);
+    assert_eq!(t2.len(), 768);
+    let a = |i: usize| t2[i][3] as usize;
+    assert!((a(64) as i32 - 51).abs() <= 1, "row 64's luma map: {}", a(64));
+    assert!((a(191) as i32 - 204).abs() <= 1, "row 191's luma map: {}", a(191));
+    for (c, r) in t2[..256].iter().enumerate() {
+        assert_eq!((r[0] as usize, r[1] as usize, r[2] as usize), (c, c, c), "the tone maps of red, green, blue stay the identity at {c}");
+    }
+
+    // two builds of one slot are equal; one point more is another table
+    let t3 = b.table(0, &[], curves, &g);
+    assert_eq!(t2, t3, "two builds equal");
+    const S_CURVE_PLUS: &[[f64; 2]] = &[[0.0, 0.0], [0.25, 0.2], [0.5, 0.45], [0.75, 0.8], [1.0, 1.0]];
+    let curves_plus: kt_plugin_api::barrier::CurveRead = &|n| (n == "luma").then(|| S_CURVE_PLUS.to_vec());
+    let t4 = b.table(0, &[], curves_plus, &g);
+    assert_ne!(t2, t4, "a point moved re-renders");
+}
+
+/// t4918 (color-curves): the attribute stage — Hue→Sat mutes only the selected hue, with the
+/// falloff of the triple's boundaries; the stage's gate is off while the five rows are at rest,
+/// and the neutral frame is the source byte for byte.
+#[test]
+fn t4918_the_attribute_stage_and_its_gate() {
+    kt_plugins_builtin::install();
+    let b = curves_kernel();
+    let g = kt_plugin_api::barrier::GpuCtx { w: 64, h: 36, res_scale: 1, alpha: Some(true), src_has_alpha: true, burst_index: 0, outputs: 0, inputs: 0 };
+
+    // the triple at the red hue, as the eyedropper places it (D7, "wrapped around for hue"): the
+    // centre dragged down stands at BOTH ends of the closed hue domain (0 ≡ 1), the boundaries at
+    // ±0.1 are at rest — so the falloff works on each side of the seam
+    const TRIPLE: &[[f64; 2]] = &[[0.9, 0.5], [0.0, 0.1], [0.1, 0.5], [1.0, 0.1]];
+    let curves: kt_plugin_api::barrier::CurveRead = &|n| (n == "hue_sat").then(|| TRIPLE.to_vec());
+    let t = b.table(0, &[], curves, &g);
+    let fs = |hi: usize| t[256 + hi][1];
+    assert!((fs(0) - 0.2).abs() < 1e-6, "the centre mutes red: {}", fs(0));
+    assert_eq!(fs(128), 1.0, "the opposite hue is untouched");
+    assert_eq!(fs(229), 1.0, "the boundary is at rest");
+    assert!(fs(230) < 1.0 && fs(230) > 0.99, "past the boundary the falloff begins: {}", fs(230));
+    assert!(fs(250) < 1.0 && fs(250) > 0.2, "the falloff toward the seam: {}", fs(250));
+    assert!((fs(255) - 0.2).abs() < 1e-6, "the wrapped centre at the seam's other side: {}", fs(255));
+
+    // the gate: the graph's uniform has the stage off at rest, on when a row is set
+    let mut nodes = Vec::new();
+    let none: kt_plugin_api::barrier::CurveRead = &|_| None;
+    b.gpu_values_curves(&[], none, &g, &mut nodes);
+    assert_eq!(nodes.len(), 1, "one pass");
+    let stage_gate = |nodes: &[kt_plugin_api::barrier::Node]| -> (u32, kt_plugin_api::barrier::Slot) {
+        match &nodes[0] {
+            kt_plugin_api::barrier::Node::Pass { u, inputs, .. } => (u[2], inputs[1].clone()),
+            _ => panic!("one pass"),
+        }
+    };
+    assert_eq!(stage_gate(&nodes).0, 0, "the stage off at rest");
+    let mut nodes = Vec::new();
+    b.gpu_values_curves(&[], curves, &g, &mut nodes);
+    let (gate, second) = stage_gate(&nodes);
+    assert_eq!(gate, 1, "the stage on with a set row");
+    assert_eq!(second, kt_plugin_api::barrier::Slot::Table(0), "the pass reads the table");
+
+    // the frame: the neutral changes no byte; with the triple, the red pixels lose saturation and
+    // the others keep it
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    // the gradients may hold no saturated red: a patch of pure red and a patch of grey make the
+    // muted-vs-kept question decidable (the frame has no Clone — the builder is asked twice)
+    let patched = || {
+        let mut f = test_frame();
+        for y in 0..12u32 {
+            for x in 0..20u32 {
+                let i = ((y * 64 + x) * 4) as usize;
+                f.rgba[i..i + 3].copy_from_slice(&[255, 40, 30]);
+                f.rgba[i + 3] = 255;
+                let j = (((24 + y) * 64 + x) * 4) as usize;
+                f.rgba[j..j + 3].copy_from_slice(&[128, 128, 128]);
+                f.rgba[j + 3] = 255;
+            }
+        }
+        f
+    };
+    let src = patched();
+    let neutral = kt_gpu::testkit::chain(std::slice::from_ref(&curves_slot(&[])), patched(), &ctx());
+    assert_eq!(neutral.rgba, src.rgba, "the neutral is the identity byte for byte");
+    let muted = kt_gpu::testkit::chain(std::slice::from_ref(&curves_slot(&[("hue_sat", TRIPLE)])), patched(), &ctx());
+    let hsv = |f: &Frame| -> Vec<(f64, f64)> {
+        f.rgba
+            .chunks_exact(4)
+            .map(|p| {
+                let (r, g, b) = (p[0] as f64 / 255.0, p[1] as f64 / 255.0, p[2] as f64 / 255.0);
+                let mx = r.max(g).max(b);
+                let mn = r.min(g).min(b);
+                let d = mx - mn;
+                let s = if mx > 0.0 { d / mx } else { 0.0 };
+                let h = if d <= 0.0 {
+                    0.0
+                } else if mx == r {
+                    (((g - b) / d) / 6.0 + 1.0) % 1.0
+                } else if mx == g {
+                    ((b - r) / d + 2.0) / 6.0
+                } else {
+                    ((r - g) / d + 4.0) / 6.0
+                };
+                (h, s)
+            })
+            .collect()
+    };
+    let (src_hsv, muted_hsv) = (hsv(&src), hsv(&muted));
+    let (mut red_before, mut red_after, mut other_before, mut other_after) = (0.0, 0.0, 0.0, 0.0);
+    let (mut n_red, mut n_other) = (0.0, 0.0);
+    for ((h, s), (_, ms)) in src_hsv.into_iter().zip(muted_hsv) {
+        let dist = (1.0 - (h * 2.0 * std::f64::consts::PI).cos() / 2.0 * 2.0).min(1.0); // |1 − cos(2πh)|/2 ≈ hue distance to red
+        if s > 0.05 {
+            if dist < 0.15 {
+                red_before += s;
+                red_after += ms;
+                n_red += 1.0;
+            } else if h > 0.3 && h < 0.7 {
+                other_before += s;
+                other_after += ms;
+                n_other += 1.0;
+            }
+        }
+    }
+    assert!(n_red > 5.0, "the test frame holds red pixels");
+    assert!(red_after / n_red < red_before / n_red, "the red pixels lose saturation: {} against {}", red_after / n_red, red_before / n_red);
+    if n_other > 0.0 {
+        assert!((other_after / n_other - other_before / n_other).abs() < 1e-9, "the other hues keep their saturation");
+    }
+}
+
+/// t4924 (color-curves): the hue domain is closed — a selection centred at x = 0.99 with the
+/// boundaries at 0.89 and 0.09 is ONE bump across the seam, continuous at 0 ≡ 1 and monotone on
+/// each side of the centre.
+#[test]
+fn t4924_the_hue_seam_is_closed() {
+    kt_plugins_builtin::install();
+    let b = curves_kernel();
+    let g = kt_plugin_api::barrier::GpuCtx { w: 64, h: 36, res_scale: 1, alpha: Some(true), src_has_alpha: true, burst_index: 0, outputs: 0, inputs: 0 };
+    const BUMP: &[[f64; 2]] = &[[0.89, 0.5], [0.99, 0.7], [0.09, 0.5]];
+    let curves: kt_plugin_api::barrier::CurveRead = &|n| (n == "hue_hue").then(|| BUMP.to_vec());
+    let t = b.table(0, &[], curves, &g);
+    let shift = |row: usize| t[256 + row][0] as f64;
+    let top = |row: usize| t[256 + row][0] as f64 + 0.5;
+    // one bump: the rows before the seam and after it hold the same curve, continuous
+    assert!((shift(255) - shift(0)).abs() < 0.02, "continuous at the seam: {} against {}", shift(255), shift(0));
+    // monotone rising to the centre (x 0.89..0.99 = rows 227..252), monotone falling past it —
+    // over the seam — back to the boundary (rows 0..23)
+    for row in 227..251 {
+        assert!(top(row + 1) >= top(row), "the rise fell back at row {row}");
+    }
+    for row in 252..255 {
+        assert!(top(row + 1) <= top(row), "the fall rose back at row {row}");
+    }
+    for row in 0..23 {
+        assert!(top(row + 1) <= top(row), "the fall rose back at row {row}");
+    }
+    assert!(top(252) > 0.6, "the bump is high at its centre: {}", top(252));
+}

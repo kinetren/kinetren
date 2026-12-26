@@ -287,3 +287,5 @@ morpher's is, and the path is mapped through the leading node's placement.
 - Not tested live in any editor: Resolve — per the official 21st-version manual,
   FCP — per the official 12.3 help, VEGAS — per the help for the 23rd line,
   Premiere — per a review of update 26 and forum descriptions.
+
+**A note from `color-curves` (2026-12-26):** when the mask editor's point editor is built (this card's editor), its point gestures — the grab zone, the hit by the press point, the nearest-within-the-zone rule — are taken from `src/apps/kt-app/src/point_gestures.rs`, the one module the keyframe graph and the curve editor already share; a second grab constant is not written.

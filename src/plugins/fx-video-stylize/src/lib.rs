@@ -59,9 +59,9 @@ impl Default for Pixelate {
 }
 
 const PIXELATE_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.fine", sets: &[("size", 5.0)] },
-    UiVariant { name_key: "fxreg.var.coarse", sets: &[("size", 28.0)] },
-    UiVariant { name_key: "fxreg.var.censor", sets: &[("size", 64.0)] },
+    UiVariant { name_key: "fxreg.var.fine", sets: &[("size", 5.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.coarse", sets: &[("size", 28.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.censor", sets: &[("size", 64.0)] , curves: &[] },
 ];
 
 impl Plugin for Pixelate {
@@ -162,12 +162,13 @@ impl Edges {
 }
 
 const EDGES_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.ink", sets: &[("threshold", 90.0), ("color_r", 0.0), ("color_g", 0.0), ("color_b", 0.0)] },
+    UiVariant { name_key: "fxreg.var.ink", sets: &[("threshold", 90.0), ("color_r", 0.0), ("color_g", 0.0), ("color_b", 0.0)] , curves: &[] },
     UiVariant {
         name_key: "fxreg.var.neon",
         sets: &[("threshold", 36.0), ("thickness", 2.0), ("color_r", 0.0), ("color_g", 255.0), ("color_b", 160.0)],
+        curves: &[],
     },
-    UiVariant { name_key: "fxreg.var.blueprint", sets: &[("threshold", 60.0), ("color_r", 80.0), ("color_g", 160.0), ("color_b", 255.0)] },
+    UiVariant { name_key: "fxreg.var.blueprint", sets: &[("threshold", 60.0), ("color_r", 80.0), ("color_g", 160.0), ("color_b", 255.0)] , curves: &[] },
 ];
 
 plugin!(Edges);
@@ -217,9 +218,9 @@ impl Halftone {
 }
 
 const HALFTONE_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.fine", sets: &[("size", 3.0), ("angle", 0.0)] },
-    UiVariant { name_key: "fxreg.var.print", sets: &[("size", 5.0), ("angle", 15.0)] },
-    UiVariant { name_key: "fxreg.var.comic", sets: &[("size", 12.0)] },
+    UiVariant { name_key: "fxreg.var.fine", sets: &[("size", 3.0), ("angle", 0.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.print", sets: &[("size", 5.0), ("angle", 15.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.comic", sets: &[("size", 12.0)] , curves: &[] },
 ];
 
 plugin!(Halftone);
@@ -277,11 +278,11 @@ impl ChromaticAberration {
 }
 
 const CHROMA_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.subtle", sets: &[("amount", 0.004)] },
-    UiVariant { name_key: "fxreg.var.strong", sets: &[("amount", 0.028)] },
+    UiVariant { name_key: "fxreg.var.subtle", sets: &[("amount", 0.004)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.strong", sets: &[("amount", 0.028)] , curves: &[] },
     // NOT 0.05 (the spec ceiling): the row is f32, and the clamp is computed in f64 — the exact
     // ceiling written to f32 rounds UP and lands OUTSIDE the spec (found by t543)
-    UiVariant { name_key: "fxreg.var.glitch", sets: &[("amount", 0.045)] },
+    UiVariant { name_key: "fxreg.var.glitch", sets: &[("amount", 0.045)] , curves: &[] },
 ];
 
 plugin!(ChromaticAberration);
@@ -347,9 +348,9 @@ impl Noise {
 }
 
 const NOISE_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.film", sets: &[("amount", 0.05), ("size", 2.0)] },
-    UiVariant { name_key: "fxreg.var.heavy", sets: &[("amount", 0.25)] },
-    UiVariant { name_key: "fxreg.var.coarse", sets: &[("amount", 0.18), ("size", 8.0)] },
+    UiVariant { name_key: "fxreg.var.film", sets: &[("amount", 0.05), ("size", 2.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.heavy", sets: &[("amount", 0.25)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.coarse", sets: &[("amount", 0.18), ("size", 8.0)] , curves: &[] },
 ];
 
 impl Default for Noise {
@@ -442,9 +443,9 @@ impl Vhs {
 }
 
 const VHS_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.subtle", sets: &[("rgb_shift", 2.0), ("bleed", 0.2), ("scan_step", 3.0), ("jitter", 0.03)] },
-    UiVariant { name_key: "fxreg.var.classic", sets: &[("bleed", 0.5), ("jitter", 0.12)] },
-    UiVariant { name_key: "fxreg.var.trash", sets: &[("rgb_shift", 10.0), ("bleed", 0.85), ("scan_step", 6.0), ("jitter", 0.45)] },
+    UiVariant { name_key: "fxreg.var.subtle", sets: &[("rgb_shift", 2.0), ("bleed", 0.2), ("scan_step", 3.0), ("jitter", 0.03)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.classic", sets: &[("bleed", 0.5), ("jitter", 0.12)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.trash", sets: &[("rgb_shift", 10.0), ("bleed", 0.85), ("scan_step", 6.0), ("jitter", 0.45)] , curves: &[] },
 ];
 
 plugin!(Vhs);

@@ -76,6 +76,9 @@ impl GpuCtx {
     }
 }
 
+/// The most rows a table has (color-wheels D2): a project constant, not a device limit.
+pub const MAX_TABLE: usize = 4096;
+
 /// A texture a pass reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Slot {
@@ -88,6 +91,9 @@ pub enum Slot {
     /// The node's picture input `k` past its main one (fx-graph-outputs D11): 0 its second input, 1.. its further
     /// ones, as the slot's wiring names them. Read only when [`GpuCtx::inputs`] says it is wired.
     In(u8),
+    /// The plugin's 1D table `i` (color-wheels D2): `i < Decl.tables`; a float texture `L×1` read by
+    /// `textureLoad` only (no sampler: a table must not be filtered).
+    Table(u8),
     /// Nothing (a 1×1 stub).
     None,
 }
@@ -114,6 +120,12 @@ pub enum Node {
     /// was (fx-graph-outputs D2). Emitted only for an output [`GpuCtx::outputs`] names.
     Out { out: u8, shader: u8, inputs: [Slot; 3], u: [u32; 8], f: [f32; 8] },
 }
+
+/// The points of the slot's curve rows, by the row's name (color-curves D2): `None` — the row is
+/// unset, its curve is at its default, and the KERNEL maps that to its own neutral (only the
+/// kernel knows which of its rows are tone and which attribute). The host packs the slot's stored
+/// points ([`kt_plugin_api::MAX_CURVE_POINTS`] at most, sorted, deduplicated, clamped).
+pub type CurveRead<'a> = &'a dyn Fn(&str) -> Option<Vec<[f64; 2]>>;
 
 /// The kernel of a barrier plugin.
 pub trait BarrierKernel: Send + Sync {
@@ -147,27 +159,53 @@ pub trait BarrierKernel: Send + Sync {
     fn gpu_values(&self, values: &[f64], g: &GpuCtx, out: &mut Vec<Node>) {
         self.gpu(&self.cook(values), g, out)
     }
+    /// [`gpu_values`] with the slot's curve rows (color-curves D2): a kernel whose graph depends on
+    /// a curve (the curves' attribute stage is skipped while its five rows are at rest) overrides
+    /// this; the default ignores `curves` and asks [`gpu_values`](Self::gpu_values). The host calls
+    /// ONLY this form.
+    fn gpu_values_curves(&self, values: &[f64], curves: CurveRead<'_>, g: &GpuCtx, out: &mut Vec<Node>) {
+        let _ = curves;
+        self.gpu_values(values, g, out)
+    }
+    /// The table `i` (`i < Decl.tables`) for these values and curve rows (color-wheels D2): rows of
+    /// four `f32` computed in f64 over the frozen math; 1..=`MAX_TABLE` rows, the same count for
+    /// one plan. The default — no table.
+    fn table(&self, _i: u8, _values: &[f64], _curves: CurveRead<'_>, _cx: &GpuCtx) -> Vec<[f32; 4]> {
+        Vec::new()
+    }
 }
 
 /// Check a graph's shape (D5): every `Saved(n)` read after its `Save(n)`, every pass a shader the
 /// kernel has, no resample side of zero or above `max_dim`, no `Save` last, and the output at the frame size (a
 /// graph of host nodes alone is legal — blur is a mip down and up). The registry runs it on the
-/// defaults and the top of the passport; the host in debug on every frame.
-/// A pass's input slots: a `Saved` after its `Save`, an `In` only when wired.
-fn check_slots(inputs: &[Slot; 3], saved: &[bool; 256], g: &GpuCtx) -> Result<(), String> {
+/// defaults and the top; the host in debug on every frame.
+/// A pass's input slots: a `Saved` after its `Save`, an `In` only when wired, a `Table(i)` only
+/// under `Decl.tables`.
+fn check_slots(inputs: &[Slot; 3], saved: &[bool; 256], g: &GpuCtx, tables: u8) -> Result<(), String> {
     for s in inputs {
         match s {
             Slot::Saved(i) if !saved[*i as usize] => return Err(format!("a pass reads Saved({i}) before it is saved")),
             Slot::In(k) if *k >= 8 || g.inputs & (1 << k) == 0 => return Err(format!("a pass reads input {k}, which is not wired")),
+            Slot::Table(i) if *i >= tables => return Err(format!("a pass reads Table({i}), which the declaration does not count")),
             _ => {}
         }
     }
     Ok(())
 }
 
-pub fn check_graph(nodes: &[Node], shaders: usize, g: &GpuCtx, max_dim: u32) -> Result<(), String> {
+/// Which tables a graph's passes read (a declared one nobody reads is refused).
+fn mark_tables(inputs: &[Slot; 3], read: &mut [bool; 256]) {
+    for s in inputs {
+        if let Slot::Table(i) = s {
+            read[*i as usize] = true;
+        }
+    }
+}
+
+pub fn check_graph(nodes: &[Node], shaders: usize, g: &GpuCtx, max_dim: u32, tables: u8) -> Result<(), String> {
     let mut saved = [false; 256];
     let mut size = (g.w, g.h);
+    let mut table_read = [false; 256];
     for n in nodes {
         match n {
             Node::Save(i) => saved[*i as usize] = true,
@@ -188,13 +226,15 @@ pub fn check_graph(nodes: &[Node], shaders: usize, g: &GpuCtx, max_dim: u32) -> 
                 if *shader as usize >= shaders {
                     return Err(format!("a pass names shader {shader} of {shaders}"));
                 }
-                check_slots(inputs, &saved, g)?;
+                check_slots(inputs, &saved, g, tables)?;
+                mark_tables(inputs, &mut table_read);
             }
             Node::Pass { shader, inputs, .. } | Node::PassAt { shader, inputs, .. } => {
                 if *shader as usize >= shaders {
                     return Err(format!("a pass names shader {shader} of {shaders}"));
                 }
-                check_slots(inputs, &saved, g)?;
+                check_slots(inputs, &saved, g, tables)?;
+                mark_tables(inputs, &mut table_read);
                 size = match n {
                     Node::PassAt { w, h, .. } => {
                         if *w == 0 || *h == 0 || *w > max_dim || *h > max_dim {
@@ -212,6 +252,12 @@ pub fn check_graph(nodes: &[Node], shaders: usize, g: &GpuCtx, max_dim: u32) -> 
     for k in 1..=crate::MAX_OUTPUTS.min(8) as u8 {
         if g.outputs & (1 << (k - 1)) != 0 && !nodes.iter().any(|n| matches!(n, Node::Out { out, .. } if *out == k)) {
             return Err(format!("output {k} is read and the graph does not give it"));
+        }
+    }
+    // a declared table no pass reads is a texture the host would build for nothing
+    for (i, read) in table_read.iter().enumerate() {
+        if (i as u8) < tables && !read {
+            return Err(format!("Table({i}) is declared and no pass reads it"));
         }
     }
     if matches!(nodes.last(), Some(Node::Save(_))) {

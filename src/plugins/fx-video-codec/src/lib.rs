@@ -188,11 +188,12 @@ fn pass_through(input: &dyn StreamInput, n: i64, out: &mut Vec<u8>) -> Option<St
 /// the avidemux method; a `reset` curve key ends it on the beat), bloom, a melt. (The vector transplant went with
 /// `vectors_from`: a variant cannot name a source.)
 pub const VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.mosh_cut", sets: &[("before", 12.0), ("mosh", 1.0)] },
-    UiVariant { name_key: "fxreg.var.mosh_bloom", sets: &[("bloom", 1.0)] },
+    UiVariant { name_key: "fxreg.var.mosh_cut", sets: &[("before", 12.0), ("mosh", 1.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.mosh_bloom", sets: &[("bloom", 1.0)] , curves: &[] },
     UiVariant {
         name_key: "fxreg.var.mosh_melt",
         sets: &[("before", 12.0), ("mosh", 1.0), ("residual", 0.25), ("qp", 30.0)],
+        curves: &[],
     },
 ];
 

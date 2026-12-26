@@ -9,6 +9,7 @@
 
 pub mod autoplan;
 pub mod chapters;
+pub mod curve;
 pub mod demo;
 pub mod formula;
 pub mod fx_graph;

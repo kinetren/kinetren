@@ -24,10 +24,6 @@ use eframe::egui;
 use kt_model::{ClipEvent, FxInstance, HasParams, ParamCurve, ParamSpec};
 use kt_time::Tick;
 
-/// The key grab radius. Wider than the drawing (rule 1 of the checklist): one should not need
-/// to aim at a diamond with a 4.5 px radius.
-const KEY_GRAB_PX: f32 = 9.0;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AutoMode {
     #[default]
@@ -323,12 +319,12 @@ impl AutoView {
     }
 
     /// The key under the point. One probe for all channels: press, hover and
-    /// the right button ask ONE AND THE SAME thing.
+    /// the right button ask ONE AND THE SAME thing. The grab zone and the nearest-point
+    /// rule are the shared `point_gestures` (color-curves D6) — the same the curve editor uses.
     pub fn key_at(&self, pos: egui::Pos2) -> Option<(usize, usize)> {
-        self.key_marks
-            .iter()
-            .find(|(_, _, p)| (*p - pos).length() < KEY_GRAB_PX)
-            .map(|(ci, ki, _)| (*ci, *ki))
+        let marks: Vec<[f32; 2]> = self.key_marks.iter().map(|(_, _, p)| [p.x, p.y]).collect();
+        crate::point_gestures::hit(&marks, pos, |p| egui::pos2(p[0], p[1]))
+            .map(|i| (self.key_marks[i].0, self.key_marks[i].1))
     }
 
     /// Visible window of the time axis in the curve's domain.
@@ -1604,7 +1600,13 @@ fn graph(
         return;
     }
     if resp.drag_started() || resp.clicked() {
-        if let Some((ci, ki)) = hit {
+        // the press is classified once, by the shared module (color-curves D6): a point within the
+        // grab zone — by the PRESS point — or empty space
+        let marks: Vec<[f32; 2]> = view.key_marks.iter().map(|(_, _, p)| [p.x, p.y]).collect();
+        let pressed = crate::point_gestures::press(&marks, press, |p| egui::pos2(p[0], p[1]));
+        match pressed {
+            crate::point_gestures::Press::Point(i) => {
+                let (ci, ki) = (view.key_marks[i].0, view.key_marks[i].1);
             view.sel = Some((ci, ki));
             view.active = ci;
             view.drag = Some((ci, ki));
@@ -1629,7 +1631,10 @@ fn graph(
             } else {
                 view.seg_sel.clear();
             }
-        } else if resp.clicked() && view.seg_at(pos).is_none() {
+            }
+            crate::point_gestures::Press::Empty { .. }
+                if resp.clicked() && view.seg_at(pos).is_none() =>
+            {
             // a click on an empty spot — a new key on the active curve; it also drops the
             // segment selection (a plain click elsewhere deselects)
             view.seg_sel.clear();
@@ -1643,6 +1648,8 @@ fn graph(
                 view.sel = c.keys.iter().position(|k| k.t == t).map(|ki| (view.active, ki));
                 out.changed = true;
             }
+            }
+            _ => {}
         }
     }
     if resp.dragged()

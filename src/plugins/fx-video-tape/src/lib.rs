@@ -133,17 +133,19 @@ fn rows() -> Vec<RowDecl> {
 
 /// The presets: devices and tapes, not amounts.
 pub const VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.good_deck", sets: &[("tbc", 1.0), ("jitter_us", 0.02)] },
+    UiVariant { name_key: "fxreg.var.good_deck", sets: &[("tbc", 1.0), ("jitter_us", 0.02)] , curves: &[] },
     UiVariant {
         name_key: "fxreg.var.dirty_heads",
         sets: &[("rec_a_spacing", 0.45), ("rec_b_spacing", 0.55), ("cn_db", 40.0), ("dropouts_per_s", 4.0)],
+        curves: &[],
     },
-    UiVariant { name_key: "fxreg.var.clogged_head", sets: &[("rec_a_spacing", 3.0)] },
+    UiVariant { name_key: "fxreg.var.clogged_head", sets: &[("rec_a_spacing", 3.0)] , curves: &[] },
     UiVariant {
         name_key: "fxreg.var.chipped_head",
         sets: &[("rec_b_output", -6.0), ("rec_b_gap", 0.6)],
+        curves: &[],
     },
-    UiVariant { name_key: "fxreg.var.still_4head", sets: &[("heads", 1.0), ("transport", 1.0)] },
+    UiVariant { name_key: "fxreg.var.still_4head", sets: &[("heads", 1.0), ("transport", 1.0)] , curves: &[] },
     UiVariant {
         name_key: "fxreg.var.worn_tape",
         sets: &[
@@ -157,8 +159,9 @@ pub const VARIANTS: &[UiVariant] = &[
             ("play_a_spacing", 0.2),
             ("play_b_spacing", 0.25),
         ],
+        curves: &[],
     },
-    UiVariant { name_key: "fxreg.var.lp", sets: &[("speed", 1.0)] },
+    UiVariant { name_key: "fxreg.var.lp", sets: &[("speed", 1.0)] , curves: &[] },
 ];
 
 /// VHS as a simulation: write the tape, read it back.

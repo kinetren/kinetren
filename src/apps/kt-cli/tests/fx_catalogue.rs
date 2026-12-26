@@ -446,7 +446,7 @@ fn t980_every_catalogue_row_has_a_verdict_from_the_vocabulary() {
     };
     let broken = [
         (with_verdict(&note, "Masks", "maybe later"), "Masks: the verdict \"maybe later\""),
-        (with_verdict(&note, "Bump mapping", "wave W9"), "Bump mapping / relief light: the verdict names wave W9"),
+        (with_verdict(&note, "Bump mapping", "wave W99"), "Bump mapping / relief light: the verdict names wave W99"),
         (with_verdict(&note, "AI effects", "rejected ( )"), "AI effects (portrait, sky replacement, style transfer): `rejected`"),
         (with_verdict(&note, "Parallax", "deferred ()"), "Parallax / 2.5D: `deferred`"),
         (masks_unchecked, "Masks: the market cell cites no live source"),

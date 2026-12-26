@@ -58,10 +58,13 @@
   `paths.is_gesture()`. The lay and the folder's restore index their puts. t4854 green (the wait is on the lay's
   count first: the row's states hold the look BEFORE the gesture until the close's look republishes them — a
   poll on the states alone breaks on the stale laid).
-- [ ] 1.5 kt-engine: the loss runs published — the spans' lost runs (start, end) beside `lost_at`;
+- [x] 1.5 kt-engine: the loss runs published — the spans' lost runs (start, end) beside `lost_at`;
   `WandFollow::state_at_frame(at, tick)` names the run containing a frame; `stopped_at` beside `lost_at` in
   `MaskState` (the pass sets the cut's time there, `lost_at` keeps the earliest TRACKING loss); t4859's engine half
   (`src/libs/kt-engine/tests/wand_follow.rs`: a loss on T1 and a stop on T2 published apart)
+  **As built (W3):** `LostRun{start,end,stopped}` published per wand with the states; a gave-up span's time is
+  its FILL's first frame (`GaveUp.cut`, `Laid::Cut` carries it), its laid part's losses keep `lost_at`; a cut at
+  the span's first read emits no laid-part run (t4945, the review of W3's MF-2). t4859 green.
 
 ## 2. The gestures (W2) — «очень неудобно»
 
@@ -93,13 +96,17 @@
   and ONE laying. The delta's "written on no tick" was this design's guess at the mechanism, amended at the
   apply (the SHALL's protection — the region from the frame's own picture, one step, one key, one lay — is what
   is built); t4856's THEN and PATH say the same. The reconciliation note below names it.
-- [ ] 2.3 kt-app: the armed tool's words in the mode slot — while `mask_ctl` is armed the status line's MODE slot
+- [x] 2.3 kt-app: the armed tool's words in the mode slot — while `mask_ctl` is armed the status line's MODE slot
   carries the tool's gestures, AS THE RIPPLE'S ARMED LINE DOES: an app-state read in `draw_status_hint`
   (`app.rs:3277-3282`'s `armed`), filling the slot only while no message is live (the same `message_live` rule);
   `hint_sink` stays the hover path and keeps its priority; the wand's line is `masks.mode_wand`; Rect, Ellipse,
   Pen, Edit carry their own hints' facts as `masks.mode_rect`, `mode_ellipse`, `mode_pen`, `mode_edit`; t4857
   (`src/apps/kt-app/src/mask_tests.rs`, PATH: armed, the pointer on the timeline reads the wand's gestures; over a
   seed, the seed's hint)
+  **As built (W3):** the mask line wins the slot over the ripple's standing line (an active tool is the more
+  present state), both under the same `message_live` rule; the mask line is `&'static str` (no allocation), the
+  ripple's keeps its `tf!`. The harness's pointer sits on a dead stretch of the status bar (the delta's "onto
+  the timeline" minus the timeline's own per-zone hover hints, which keep their priority). t4857 green.
 
 ## 3. The states' semantics and the words (W3) — «не понятно как»
 
@@ -109,15 +116,24 @@
   the earlier one's word when both stand; the width memo takes the longer mark (the W-1 rule stands); t4858,
   t4859 (`src/apps/kt-app/src/mask_tests.rs`; t4858's PATH: the line inside the hidden run, gone past the
   re-find, back inside, the click; t4859's PATH in the delta)
-- [ ] 3.2 the five catalogues: `masks.hint_seed` reworded ("Drag a point — it becomes a key on this frame: the
+  **Row half as built (W3):** the row's word is the earlier cause's (`a <= b` → the Lost word), the click goes
+  to `state_at_frame`'s run start else the word's own time; the width memo already reserved the longer mark.
+  t4858, t4859 green. STAYS OPEN for the LINE half — the corner line is wand-follow 4.4's place, riding W4 (the
+  on-screen PATH lines and step 6's mid-drag assertion ride there too).
+- [x] 3.2 the five catalogues: `masks.hint_seed` reworded ("Drag a point — it becomes a key on this frame: the
   region follows from here; Backspace drops the last point"), `masks.mode_wand`/`mode_rect`/`mode_ellipse`/
   `mode_pen`/`mode_edit` new; each value at most 160 characters; t125, t100, t128, t171 over the changed and new
   keys. The words are shown to the owner by the live scenario's screenshots (C33) — not asked.
   **Bookkeeping (the review of W2):** the `hint_seed` rewording has LANDED at W2 (the five catalogues, in the
-  W2 green commit); what remains of this task is only the five `mode_*` keys and their gates
-- [ ] 3.3 the idle guard over the new asks: the mode slot and the run ask cost nothing at rest — no repaint, no
+  W2 green commit); what remains of this task is only the five `mode_*` keys and their gates.
+  **As built (W3):** the five `mode_*` keys in the five catalogues (the D9 wordings, the 160-char limit held —
+  build.rs enforces it); the gates green in the whole kt-app run.
+- [x] 3.3 the idle guard over the new asks: the mode slot and the run ask cost nothing at rest — no repaint, no
   frame, no pass wake for a wand armed and untouched; the preview fallback asked only inside a gesture; t4860 is
   NOT taken — the guard is t4857's idle half and the live `wand_flow`'s rest step (one test, not two)
+  **As built (W3):** t4857's idle half holds the DELTA — the arm adds no ask (armed and disarmed measure the
+  same delay); the scene's own baseline ask (0 ns at rest, armed or not, pre-existing) is found-defects 1477,
+  open. The run ask is one lookup on the pass's published runs, per click.
 
 ## 4. Live and close (W4)
 
@@ -189,6 +205,15 @@
   never touched the gate, and a release over such frames left WandFollow::run parked — t4944 (a held seed drag,
   a keyboard jump past the event, the release) showed the gate left open before the cure; the gate now lives in
   the `mask_controls` wrapper, on every exit.
+- **W3 as built (2026-12-26):** the pass publishes `stopped_at` beside `lost_at` — a gave-up span's time is its
+  FILL's first frame (`GaveUp.cut`, the lay's own record), never its laid part's tracking losses, which keep
+  `lost_at`; the spans' lost runs ride the same look (`LostRun{start,end,stopped}`, `state_at_frame(at, tick)`)
+  and the row's click goes to the run the frame on screen stands in, else to the word's own time; the row's
+  word is the EARLIER cause's (D8). Three older tests asked the cut of `lost_at` — t4807, t4841 and t4817 read
+  `stopped_at` now, their WHY whole (the row still says the cut's time in the Stopped word). The armed tool's
+  words stand in the MODE slot (`masks.mode_*`, the D9 wordings), the mask line over the ripple's, a hover over
+  both; the idle half is t4857's rest step. The corner line and the on-screen PATH lines stay wand-follow's
+  4.4 / W4.
 - **W2 is APPLIED on this branch** (the ring's clear offset and the band grab, the relative tolerance drag, the
   seed drag's one step/one key/one lay with the pass held, the key frame complete from the key, the gesture gate
   and the held-path preview; t4852–t4856 red first; the shas and the runs in the stage's commits and the report).

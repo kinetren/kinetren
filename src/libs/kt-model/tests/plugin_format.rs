@@ -1136,3 +1136,130 @@ fn t3561_the_key_model_is_written_by_content() {
     let refused = format!("{:?}", project_file::from_text(&t).expect_err("a newer format is refused"));
     assert!(refused.contains(&above.to_string()), "{refused}");
 }
+
+// ---- t4915 (color-curves, capability `plugins` and `project-format`): a curve row -----------------
+
+/// The test door of the curve row: a video plugin whose passport is nine curve rows (the shape of
+/// `color_curves`, the change's D4) and no numeric rows. A row's place in `values` is unused, so
+/// every store is the reference one.
+mod curve_door {
+    use kt_plugin_api::*;
+
+    pub const ID: &str = "curve_format_test";
+
+    pub struct Curves(Manifest);
+
+    impl Curves {
+        pub fn new() -> Curves {
+            let rows: &[(&str, bool)] = &[
+                ("luma", false),
+                ("red", false),
+                ("green", false),
+                ("blue", false),
+                ("hue_hue", true),
+                ("hue_sat", false),
+                ("hue_lum", false),
+                ("lum_sat", false),
+                ("sat_sat", false),
+            ];
+            let passport: Vec<ParamSpec> = rows.iter().map(|(n, c)| ParamSpec::curve_row(n, *c)).collect();
+            let decls =
+                passport.iter().map(|_| RowDecl { store: Store::Ref(RowRole::Curve), omit_default: true }).collect();
+            Curves(Manifest {
+                id: ID.into(),
+                media: Media::VideoFx,
+                passport,
+                rows: decls,
+                decl: Decl {
+                    video_class: Some(VideoClass::PointWise),
+                    gpu: Gpu::Wgsl(
+                        "fn tap_curve_format_test(v: vec4<f32>, a: vec4<f32>, b: vec4<f32>, c: vec2<f32>) -> vec4<f32> { return v; }",
+                    ),
+                    ..Decl::default()
+                },
+                ui: UiDecl { name: "Curve Format Test", category_key: "", keywords_key: "", ..UiDecl::default() },
+            })
+        }
+    }
+
+    impl Plugin for Curves {
+        fn manifest(&self) -> &Manifest {
+            &self.0
+        }
+        fn video(&self) -> Option<&dyn VideoKernel> {
+            Some(self)
+        }
+    }
+
+    impl VideoKernel for Curves {}
+}
+
+fn curve_slot() -> PluginSlot {
+    let reg = kt_plugins_builtin::install_with(|reg| {
+        reg.register_for_test(std::sync::Arc::new(curve_door::Curves::new())).expect("the curve door registers")
+    });
+    assert!(reg.is_test_only(curve_door::ID), "the curve door is test-only");
+    PluginSlot::new(kt_plugin_api::Family::Fx, curve_door::ID).expect("the curve door is registered")
+}
+
+/// t4915 (color-curves): a curve row's points live in `extra` under the row's name, one flat array
+/// on one line; a slot without curves prints and writes as before the type existed; `set_idx`
+/// never touches a curve row's field; `set_curve` sorts, deduplicates and clamps.
+#[test]
+fn t4915_curve_row_stored_under_its_name_on_one_line() {
+    // curve_slot() installs the builtins WITH the test door (install-once: a plain install()
+    // here would run first and leave the door out)
+    let mut slot = curve_slot();
+
+    // a slot without curves: the Debug text of the former derive, no `extra` field, a file of the kind alone
+    let debug = format!("{slot:?}");
+    assert_eq!(debug, r#"PluginSlot { id: "curve_format_test", values: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] }"#, "{debug}");
+    let plain = serde_json::to_string(&slot).unwrap();
+    assert_eq!(plain, r#"{"kind":"curve_format_test"}"#, "{plain}");
+
+    // the points go under the row's name; the row's place in `values` stays unused
+    let s_curve = [[0.0, 0.0], [0.25, 0.2], [0.75, 0.8], [1.0, 1.0]];
+    assert!(slot.set_curve("luma", &s_curve), "the first set is a change");
+    assert_eq!(slot.get_curve("luma").as_deref(), Some(&s_curve[..]), "{:?}", slot.get_curve("luma"));
+    assert!(slot.values.iter().all(|&v| v == 0.0), "a curve row's value place is unused: {:?}", slot.values);
+
+    // the file form: one field of the row's name, a flat array, on the slot's one line
+    let text = serde_json::to_string(&slot).unwrap();
+    assert_eq!(text, r#"{"kind":"curve_format_test","luma":[0.0,0.0,0.25,0.2,0.75,0.8,1.0,1.0]}"#, "{text}");
+
+    // the round trip: read, and the same text again
+    let back = PluginSlot::from_value(&serde_json::from_str::<serde_json::Value>(&text).unwrap(), kt_plugin_api::Family::Fx).unwrap();
+    assert_eq!(back.get_curve("luma").as_deref(), Some(&s_curve[..]));
+    assert_eq!(serde_json::to_string(&back).unwrap(), text);
+
+    // a build without the curve type reads the field as one it cannot read, and writes it back:
+    // the raw slot text is kept byte for byte through a read it does not understand
+    let raw = r#"{"kind":"curve_format_test","luma":[0,0,0.5,0.6,1,1]}"#;
+    let kept = PluginSlot::from_value(&serde_json::from_str::<serde_json::Value>(raw).unwrap(), kt_plugin_api::Family::Fx).unwrap();
+    assert_eq!(kept.get_curve("luma").as_deref(), Some(&[[0.0, 0.0], [0.5, 0.6], [1.0, 1.0]][..]));
+    assert_eq!(serde_json::to_string(&kept).unwrap(), raw);
+
+    // set_idx never touches a curve row's field
+    assert!(!slot.set_idx(0, 0.5), "a curve row is not settable as a number");
+    assert!(slot.get_curve("luma").is_some(), "set_idx wiped the curve");
+
+    // set_curve sorts, deduplicates by x (the later wins) and clamps to the square
+    assert!(slot.set_curve("red", &[[0.5, 1.0], [0.0, 0.0], [2.0, -1.0], [0.25, 0.5], [0.25, 0.4]]));
+    assert_eq!(slot.get_curve("red").as_deref(), Some(&[[0.0, 0.0], [0.25, 0.4], [0.5, 1.0], [1.0, 0.0]][..]));
+
+    // the same points again are no change; one point cannot define a curve; empty clears
+    assert!(!slot.set_curve("red", &[[0.0, 0.0], [0.25, 0.4], [0.5, 1.0], [1.0, 0.0]]), "the same curve is no change");
+    assert!(!slot.set_curve("blue", &[[0.5, 0.5]]), "one point is refused");
+    assert!(slot.get_curve("blue").is_none());
+    assert!(slot.set_curve("red", &[]), "an empty list clears the field");
+    assert!(!slot.set_curve("red", &[]), "clearing twice is no change");
+    assert_eq!(serde_json::to_string(&slot).unwrap(), r#"{"kind":"curve_format_test","luma":[0.0,0.0,0.25,0.2,0.75,0.8,1.0,1.0]}"#);
+
+    // more than the passport's worth of points is thinned, the ends kept
+    let many: Vec<[f64; 2]> = (0..40).map(|i| [i as f64 / 39.0, (i as f64 / 39.0) * 0.5]).collect();
+    assert!(slot.set_curve("green", &many));
+    let got = slot.get_curve("green").unwrap();
+    assert_eq!(got.len(), kt_plugin_api::MAX_CURVE_POINTS, "{} points", got.len());
+    assert_eq!(got[0], [0.0, 0.0], "the first end is kept");
+    assert_eq!(got[got.len() - 1], [1.0, 0.5], "the last end is kept");
+}

@@ -152,7 +152,7 @@ time of wand-follow's follow requirement at the archive order (its "at or past F
 - **TEST** t4858 (`src/apps/kt-app/src/mask_tests.rs`), the live scenario `wand_flow` of this change
 
 #### Scenario: A loss and a stop name their own words
-- **WHEN** one seed of a wand is lost by tracking at T1, and ANOTHER of its spans is stopped by the source at T2, T1 < T2; the row is read; then the picture's line at a frame past T2
-- **THEN** the row says «Остановилась на T2» — the stop's word with the stop's time, its hover the file's sentence and the way out, its click to T2; the line at a frame past T2 says the same; the loss at T1 is said by its own word only where no earlier stop stands — never «Остановилась на T1»
-- **PATH** open the row of the wand with both a loss and a stop → the row's one line reads "Stopped at" with the stop's time in red → hover it → the status line says the file gives no frame there → click → the playhead is at the cut
+- **WHEN** one seed of a wand is lost by tracking at T1, and ANOTHER of its spans is stopped by the source at T2, T1 < T2; the row is read; then the picture's line at a frame inside the stop's run
+- **THEN** the row says «Потеряна в T1» — the EARLIER cause's word with that one's time, its hover the colour's sentence and the way out; the stop at T2 is said by its own word only where no earlier loss stands — never «Остановилась на T1» (never one cause's time under the other's word). The line at a frame inside the stop's run says the stop's word with the stop's time, and the row's click goes to the run the frame on screen stands in — a paused frame inside the stop's run clicks to T2 — else to the word's own time
+- **PATH** open the row of the wand with both a loss and a stop → the row's one line reads "Lost at" with the loss's time in red (the earlier cause's word) → hover it → the status line says the colour takes no region there → pause inside the stop's run and click the row's word → the playhead goes to the stop run's start (T2); a paused frame the follow holds clicks to the loss's own time
 - **TEST** t4859 (`src/apps/kt-app/src/mask_tests.rs`)

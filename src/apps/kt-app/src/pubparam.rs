@@ -112,6 +112,9 @@ fn value_text(v: &ParamValue, media_name: &dyn Fn(MediaId) -> String) -> String 
         ParamValue::Flag(b) => (if *b { "1" } else { "0" }).to_string(),
         ParamValue::Choice(s) => s.clone(),
         ParamValue::Media(m) => media_name(*m),
+        // a curve row's value place is unused (the points live in the slot's extra): a published
+        // handle is a single value and never carries one, the arm is exhaustiveness only
+        ParamValue::Curve(_) => "—".to_string(),
     }
 }
 
@@ -1147,6 +1150,9 @@ fn draw_value_row(
                 changed = true;
             }
         }
+        // a curve is not a published value (the value place of its row is unused): no editor here —
+        // a curve is edited by the curve editor in the slot's own form
+        ParamValue::Curve(_) => {}
     }
     changed
 }

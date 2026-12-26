@@ -784,9 +784,12 @@ everything that is edited on the event, not in a separate window.
 
 ## Automation in the UI (R.33, item 221)
 
-- The curves are drawn by ONE widget — `automation::draw` (graph ↔ table).
-  No effect may have its own keyframe editor: this is exactly
-  how slowed (graph) and pan3d (a table row per parameter) diverged.
+- The KEYFRAME curves are drawn by ONE widget — `automation::draw` (graph ↔ table). No effect
+  may have its own KEYFRAME editor: this is exactly
+  how slowed (graph) and pan3d (a table row per parameter) diverged. A value-axis curve (a
+  colour curve) is drawn by the curve editor (`curve_editor.rs`), which takes its point
+  gestures from the same module the keyframe graph does (`point_gestures`) — one grab zone, one
+  press rule, two editors that cannot drift apart (color-curves D6).
 - The graph's time axis is the event's MATERIAL; the ruler and label format are taken
   from the project timeline (`ruler_steps`/`format_ruler_time`), and keys snap
   to the frame grid.

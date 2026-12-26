@@ -14,7 +14,11 @@ use crate::i18n::{k, tr};
 /// Height of the view: a strip, the numbers stay in the grid below.
 const H: f32 = 64.0;
 /// How near a crossover's line a press grabs it.
-const GRAB_PX: f32 = 6.0;
+/// The half width of the grab band of a crossover's handle, in px of the FREQUENCY axis only: the
+/// handles are vertical lines, dragged on x alone — a different quantity from the shared point
+/// grab radius (`point_gestures::GRAB_PX`, 9 px around a point). t4922 holds the point editors'
+/// radius to ONE definition.
+const BAND_HALF_W_PX: f32 = 6.0;
 /// The crossovers, low to high.
 const CROSS: [&str; 3] = ["low_hz", "mid_hz", "high_hz"];
 /// The bands' colours, as the outputs' dots name them: low, mid, high, top.
@@ -86,12 +90,12 @@ pub fn draw(
     // the crossovers: a line each, white while hovered or held
     let grabbed: Option<usize> = ui.ctx().memory(|m| m.data.get_temp::<usize>(id));
     let hovered = resp.hover_pos();
-    let near = |pos: egui::Pos2| (0..n).min_by(|a, b| (x_of(hz[*a]) - pos.x).abs().total_cmp(&(x_of(hz[*b]) - pos.x).abs())).filter(|i| (x_of(hz[*i]) - pos.x).abs() <= GRAB_PX);
+    let near = |pos: egui::Pos2| (0..n).min_by(|a, b| (x_of(hz[*a]) - pos.x).abs().total_cmp(&(x_of(hz[*b]) - pos.x).abs())).filter(|i| (x_of(hz[*i]) - pos.x).abs() <= BAND_HALF_W_PX);
     for (i, h) in hz.iter().enumerate() {
         let x = x_of(*h);
         let lit = grabbed == Some(i) || (grabbed.is_none() && hovered.and_then(near) == Some(i));
         p.line_segment([egui::pos2(x, plot.top()), egui::pos2(x, plot.bottom())], egui::Stroke::new(if lit { 2.0 } else { 1.5 }, if lit { egui::Color32::WHITE } else { egui::Color32::from_gray(200) }));
-        crate::widgets::field_probe::note(&format!("band_graph.cross.{i}"), egui::Rect::from_center_size(egui::pos2(x, plot.center().y), egui::vec2(2.0 * GRAB_PX, plot.height())));
+        crate::widgets::field_probe::note(&format!("band_graph.cross.{i}"), egui::Rect::from_center_size(egui::pos2(x, plot.center().y), egui::vec2(2.0 * BAND_HALF_W_PX, plot.height())));
     }
 
     // the drag: a crossover follows the pointer within its range and between its neighbours

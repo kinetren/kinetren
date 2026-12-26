@@ -9269,10 +9269,13 @@ fn t3737_a_test_does_not_count_frames_for_a_condition() {
     const STEPS_ARE_THE_GESTURE: &[(&str, &str)] = &[
         // the pointer goes down the media bin's cards, row by row, until it leaves the panel
         ("layout_tests.rs", "let p = egui::pos2(g.left() + 30.0, g.top() + 20.0 + y as f32 * 12.0);"),
-        // turns of the wheel until the row stands in the window (two helpers)
+        // turns of the wheel until the row stands in the window (three helpers)
         ("layout_tests.rs", "if r.bottom() < 470.0 {"),
         ("layout_tests.rs", "let w = win(h)?;"),
         ("layout_tests.rs", "let texts = crate::reach_tests::painted_texts(h);"),
+        // the curves editor's tab row (color-curves A.12): wheel turns until the tab
+        // stands inside the row's own clip
+        ("layout_tests.rs", "r.right() <= hi + 2.0"),
         ("reach_tests.rs", "if win(&h).shrink(24.0).contains_rect(h.get_by_label(wb).rect()) {"),
         // egui's smooth scroll comes to rest by the harness's own frame time
         ("layout_tests.rs", "&& (a.min - b.min).length() < 0.5"),
@@ -11385,4 +11388,54 @@ fn t5103_the_whole_hash_is_read_selected_and_copied() {
     h.step();
     assert_eq!(copied(&h).as_deref(), Some(PINNED_SHA256), "Copy in Arabic");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Test 4922 (color-curves; capability `ui-reach`): the base of the point gestures is ONE — the
+/// grab radius is defined once in `point_gestures`, and both editors of points take their
+/// gestures from it. The keyframe graph keeps no constant of its own, and no second grab
+/// constant exists anywhere (color-curves D6, item 221: two editors that each kept their own
+/// gestures drifted apart).
+#[test]
+fn t4922_point_gestures_are_one_module() {
+    let root = workspace_root();
+    let pg = std::fs::read_to_string(root.join("apps/kt-app/src/point_gestures.rs"))
+        .expect("the shared module exists");
+    assert!(pg.contains("pub const GRAB_PX: f32 = 9.0"), "the grab radius lives in the shared module");
+
+    let auto = std::fs::read_to_string(root.join("apps/kt-app/src/automation.rs")).expect("automation.rs");
+    assert!(
+        !auto.contains("KEY_GRAB_PX"),
+        "the keyframe graph keeps no grab constant of its own"
+    );
+    assert!(
+        auto.contains("point_gestures::hit") && auto.contains("point_gestures::press"),
+        "the keyframe graph takes its hit and press from the shared module"
+    );
+
+    let ce = std::fs::read_to_string(root.join("apps/kt-app/src/curve_editor.rs")).expect("curve_editor.rs");
+    assert!(
+        ce.contains("point_gestures::press") && ce.contains("point_gestures::hit"),
+        "the curve editor takes its gestures from the shared module"
+    );
+
+    // defined ONCE: no other source names the constant
+    let mut files: Vec<String> = Vec::new();
+    for dir in ["libs", "apps"] {
+        collect_rs(&root.join(dir), &mut files);
+    }
+    let mut defs: Vec<String> = files
+        .iter()
+        .filter(|rel| !rel.ends_with("_tests.rs") && !rel.contains("/tests/"))
+        .filter(|rel| {
+            let src = strip_comments(&std::fs::read_to_string(root.join(rel)).expect(rel));
+            src.contains("const GRAB_PX")
+        })
+        .cloned()
+        .collect();
+    defs.sort();
+    assert_eq!(
+        defs,
+        vec!["apps/kt-app/src/point_gestures.rs".to_string()],
+        "GRAB_PX is defined exactly once: {defs:?}"
+    );
 }

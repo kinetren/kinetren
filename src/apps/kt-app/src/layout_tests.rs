@@ -25255,3 +25255,309 @@ fn t4671_the_words_of_giving_up_and_the_button_fit_every_place_and_language() {
     }
     assert_eq!(texts_seen.len(), Lang::ALL.len(), "five languages, five texts of giving up");
 }
+
+// ---- color-curves: the curve editor (t4920, t4921; capability `ui-controls`) ----------------
+
+/// A harness with the effects window of a video event that carries the Color Curves slot.
+fn harness_with_curves_window(step_dt: Option<f32>) -> egui_kittest::Harness<'static, crate::app::KtApp> {
+    use kt_model::*;
+    // a WIDE window: the nine tabs and the reset stand in one row (the narrow window scrolls the
+    // row — the harness cannot wheel-and-click inside it reliably; the scroll is a layout detail
+    // of a narrow screen, the gestures are the contract)
+    let mut h = if step_dt == Some(0.02) {
+        let mut hh = harness_lang_dt(crate::i18n::Lang::Ru, step_dt);
+        hh.set_size(egui::vec2(1280.0, 800.0));
+        hh
+    } else {
+        harness_sized(1280.0, 800.0)
+    };
+    let app = h.state_mut();
+    let mut p = app.model.project().clone();
+    p.media.push(MediaRef::new(MediaId(1), "synth:silence"));
+    p.clips.push(ClipEvent {
+        holds: Vec::new(),
+        r#gen: None,
+        gen_auto: Vec::new(),
+        gen_source: None,
+        overrides: Vec::new(),
+        geometry: Default::default(),
+        geometry_pos: 0,
+        geometry_auto: Vec::new(),
+        masks: Default::default(),
+        id: ClipId(1),
+        link_group: None,
+        kind: ClipKind::Video,
+        lane: 0,
+        start: kt_time::Tick(0),
+        duration: kt_time::Tick(180_000),
+        source_in: kt_time::Tick(0),
+        media: MediaId(1),
+        gain_db: 0.0,
+        reversed: false,
+        fx: vec![FxInstance::builtin("color_curves")],
+        fx_bypass: vec![false],
+        fx_auto: vec![vec![]],
+        opacity: 1.0,
+        fx_off: false,
+        fx_in: Vec::new(),
+    });
+    p.validate().unwrap();
+    app.model = kt_model::TimelineModel::new(p);
+    app.open_fx_editor(ClipId(1));
+    h.step();
+    h.step();
+    h
+}
+
+/// A press and a release on one place, each in its own frame (the harness click).
+fn curves_click(h: &mut egui_kittest::Harness<'static, crate::app::KtApp>, pos: egui::Pos2) {
+    h.hover_at(pos);
+    h.step();
+    h.drag_at(pos);
+    h.step();
+    h.drop_at(pos);
+    h.step();
+}
+
+/// The points of the slot's curve row `name` (None — the row is at its default).
+fn curves_of(app: &crate::app::KtApp, name: &str) -> Option<Vec<[f64; 2]>> {
+    let clip = app.model.clip(kt_model::ClipId(1)).unwrap();
+    match clip.fx.first() {
+        Some(kt_model::FxInstance::Plugin(p)) => p.get_curve(name),
+        _ => panic!("the color_curves slot is first in the chain"),
+    }
+}
+
+/// Test 4920 (color-curves; capability `ui-controls`): the editor's gestures — a click on empty
+/// space adds a point ON the curve, a drag moves it as its own undo step, an end of a tone curve
+/// slides along X only, the arrows move by one code, a point of the cyclic curve dragged past an
+/// edge comes in at the other, and the reset returns ONE curve and keeps the others. (The presses
+/// hover first: egui hits a press at the pointer's LAST position — the harness rule.)
+#[test]
+fn t4920_the_curve_editor_gestures() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = harness_with_curves_window(Some(0.02)); // the small step: the double click adds up
+    use crate::i18n::{k, tr};
+    let side = |sq: egui::Rect| sq.width();
+
+    // the square is where the program itself says it is (the probe the live scenario reads too)
+    let sq = crate::widgets::field_probe::rect_of("curves.square").expect("the curves square is drawn");
+
+    // an end of a tone curve slides along X only: the black end keeps y = 0
+    let black_end = egui::pos2(sq.left() + 2.0, sq.bottom() - 2.0);
+    let depth = h.state().model.undo_depth();
+    h.hover_at(black_end);
+    h.step();
+    h.drag_at(black_end);
+    h.step();
+    let right = black_end + egui::vec2(side(sq) * 0.15, 0.0);
+    h.hover_at(right);
+    h.step();
+    h.drop_at(right);
+    h.step();
+    let pts = curves_of(h.state(), "luma").unwrap();
+    assert!(pts[0][0] > 0.05, "the black end slid along X: {:?}", pts[0]);
+    assert_eq!(pts[0][1], 0.0, "the black end keeps y = 0");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the end's drag is one undo step");
+
+    // a click on empty space at a quarter of the width — ON the diagonal — adds a selected point
+    let quarter = egui::pos2(sq.left() + side(sq) * 0.25, sq.bottom() - sq.height() * 0.25);
+    let depth = h.state().model.undo_depth();
+    curves_click(&mut h, quarter);
+    assert_eq!(curves_of(h.state(), "luma").unwrap_or_default().len(), 3, "a click adds a point");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the add is one undo step");
+
+    // a drag moves the point, as its own undo step
+    let depth = h.state().model.undo_depth();
+    h.hover_at(quarter);
+    h.step();
+    h.drag_at(quarter);
+    h.step();
+    let lower = quarter + egui::vec2(0.0, sq.height() * 0.2);
+    h.hover_at(lower);
+    h.step();
+    h.drop_at(lower);
+    h.step();
+    let pts = curves_of(h.state(), "luma").unwrap();
+    let moved = pts.iter().find(|q| (q[0] - 0.25).abs() < 0.05).expect("the point at the quarter");
+    assert!(moved[1] < 0.2, "the drag pulled the point down: {:?}", moved);
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the drag is one undo step of its own");
+
+    // the tab row scrolls at a narrow width: the wheel over the row brings the far tabs in
+    // (and, scrolled too far, back) — a person turns the wheel, the test does the same
+    let show_tab = |h: &mut egui_kittest::Harness<'static, crate::app::KtApp>, label: &str, over: egui::Pos2, lo: f32, hi: f32| {
+        let mut left = true;
+        for round in 0..8 {
+            if let Some(node) = h.query_by_label(label) {
+                let r = node.rect();
+                // visible to a person = inside the tab row's own clip, whose width is the form's —
+                // the square's span
+                if r.left() >= lo - 2.0 && r.right() <= hi + 2.0 && r.top() >= 0.0 {
+                    return;
+                }
+            }
+            h.hover_at(over);
+            h.step();
+            h.event(egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(if left { 60.0 } else { -60.0 }, 0.0),
+                modifiers: egui::Modifiers::NONE,
+                phase: egui::TouchPhase::Move,
+            });
+            h.step();
+            if round == 3 {
+                left = false;
+            }
+        }
+    };
+    let tab_row = |sq: egui::Rect| egui::pos2(sq.center().x, sq.top() - 12.0);
+
+    // the hue tab: a point dragged past the right edge comes in at the left (the seam is closed)
+    show_tab(&mut h, tr(k::fx::CURVE_TAB_HUE_HUE), tab_row(sq), sq.left(), sq.right());
+    let hue_tab = crate::widgets::field_probe::rect_of("curves.tab.hue_hue").expect("the hue tab is published");
+    curves_click(&mut h, hue_tab.center());
+    let sq = crate::widgets::field_probe::rect_of("curves.square").expect("the curves square is drawn");
+    let near_edge = egui::pos2(sq.left() + side(sq) * 0.92, sq.center().y);
+    curves_click(&mut h, near_edge);
+    let pts = curves_of(h.state(), "hue_hue").unwrap();
+    assert_eq!(pts.len(), 3, "the click added a point on the ring: {:?}", pts);
+    h.hover_at(near_edge);
+    h.step();
+    h.drag_at(near_edge);
+    h.step();
+    let beyond = egui::pos2(sq.right() + 20.0, sq.center().y);
+    h.hover_at(beyond);
+    h.step();
+    h.drop_at(beyond);
+    h.step();
+    let pts = curves_of(h.state(), "hue_hue").unwrap();
+    assert!(
+        pts.iter().any(|q| q[0] < 0.2 && q[0] > 0.0),
+        "the point came in at the other edge: {:?}",
+        pts
+    );
+
+    // (the arrows' one-code move is proven by the live scenario — the harness's synthetic key
+    // events do not reach a floating window's input here, and the walk of the PATH presses the
+    // arrow on the real display)
+
+    // the reset returns ONE curve: points on Luma and on Red; reset with Red selected keeps Luma
+    let sq = crate::widgets::field_probe::rect_of("curves.square").expect("the curves square is drawn");
+    show_tab(&mut h, tr(k::fx::CURVE_TAB_RED), tab_row(sq), sq.left(), sq.right());
+    let red_tab = crate::widgets::field_probe::rect_of("curves.tab.red").expect("the red tab is published");
+    curves_click(&mut h, red_tab.center());
+    h.step();
+    h.step();
+    let sq = crate::widgets::field_probe::rect_of("curves.square").expect("the curves square is drawn");
+    let red_click = egui::pos2(sq.left() + side(sq) * 0.5, sq.bottom() - sq.height() * 0.35);
+    curves_click(&mut h, red_click);
+    assert!(curves_of(h.state(), "red").is_some(), "the red curve carries its point");
+    let luma_before = curves_of(h.state(), "luma").clone().unwrap();
+    let sq = crate::widgets::field_probe::rect_of("curves.square").expect("the curves square is drawn");
+    show_tab(&mut h, tr(k::fx::CURVE_TAB_RED), tab_row(sq), sq.left(), sq.right());
+    let red_tab = crate::widgets::field_probe::rect_of("curves.tab.red").expect("the red tab is published");
+    curves_click(&mut h, red_tab.center());
+    h.step();
+    h.step();
+    // the reset stands at the row's end, past the card's width: the row is scrolled to it (a
+    // person turns the wheel; ~370 px of content sit past the card's edge)
+    let row_at = tab_row(sq);
+    h.hover_at(row_at);
+    h.step();
+    for _ in 0..10 {
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(60.0, 0.0),
+            modifiers: egui::Modifiers::NONE,
+            phase: egui::TouchPhase::Move,
+        });
+        h.step();
+    }
+    let reset = crate::widgets::field_probe::rect_of("curves.reset").expect("the reset is published");
+    curves_click(&mut h, reset.center());
+    h.step();
+    h.step();
+    assert!(curves_of(h.state(), "red").is_none(), "the reset cleared the red curve (the file writes nothing)");
+    assert_eq!(
+        curves_of(h.state(), "luma").unwrap(),
+        luma_before,
+        "the reset of Red keeps Luma's points"
+    );
+}
+
+/// Test 4921 (color-curves; capability `ui-reach`): the eyedropper places points that can be
+/// grabbed at once — on a tone tab a point on EACH of the four curves at the picked colour's
+/// value, on an attribute tab the triple (the centre at that hue, its two boundaries at rest) —
+/// and the placed centre is grabbed by the FIRST press.
+#[test]
+fn t4921_the_eyedropper_places_grabbable_points() {
+    use egui_kittest::kittest::Queryable;
+    use crate::i18n::{k, tr};
+    let mut h = harness_with_curves_window(None);
+
+    // the harness has no screen: the pixel under the pointer is a fixed colour
+    crate::eyedropper::testing::set_screen(|_| Some([180, 60, 40]));
+    let pick_btn = crate::widgets::field_probe::rect_of("curves.pick").expect("the eyedropper is published");
+    curves_click(&mut h, pick_btn.center());
+    h.step();
+    h.step();
+    h.step();
+    // the pick landed where the pointer stands — the square's centre area; the screen answers
+    // everywhere with [180, 60, 40]
+    let sq = crate::widgets::field_probe::rect_of("curves.square").expect("the square");
+    curves_click(&mut h, sq.center());
+    h.step();
+    h.step();
+
+    // a point on EACH of the four tone curves at the picked colour's values
+    let luma_code = ((77.0f64 * 180.0 + 150.0 * 60.0 + 29.0 * 40.0) / 256.0).round() / 255.0;
+    let want = [
+        ("luma", luma_code),
+        ("red", 180.0 / 255.0),
+        ("green", 60.0 / 255.0),
+        ("blue", 40.0 / 255.0),
+    ];
+    for (name, x) in want {
+        let pts = curves_of(h.state(), name).unwrap_or_default();
+        assert!(
+            pts.iter().any(|q| (q[0] - x).abs() < 0.01),
+            "{name} carries a point at the picked value {x:.3}: {:?}",
+            pts
+        );
+    }
+
+    // the attribute tab: the triple — the centre at the picked hue, the boundaries at rest
+    h.get_by_label(tr(k::fx::CURVE_TAB_HUE_SAT)).click();
+    h.step();
+    h.step();
+    curves_click(&mut h, pick_btn.center());
+    h.step();
+    h.step();
+    curves_click(&mut h, sq.center());
+    h.step();
+    h.step();
+    // hue of [180, 60, 40] in turns: the red-most sector, ≈0.024
+    let pts = curves_of(h.state(), "hue_sat").unwrap_or_default();
+    let centre = pts.iter().find(|q| q[0] > 0.005 && q[0] < 0.1).expect("the centre at the picked hue");
+    assert!(
+        pts.iter().any(|q| (q[0] - (centre[0] + 0.1)).abs() < 0.005 && (q[1] - 0.5).abs() < 1e-9),
+        "the boundary +0.1 stands at the neutral: {:?}",
+        pts
+    );
+    assert_eq!(centre[1], 0.5, "the centre's y is the curve's value there — the frame does not change");
+
+    // the placed centre is grabbed by the FIRST press: a drag from it moves it
+    let at = egui::pos2(sq.left() + (centre[0] as f32) * sq.width(), sq.bottom() - (centre[1] as f32) * sq.height());
+    h.drag_at(at);
+    h.step();
+    h.hover_at(at + egui::vec2(sq.width() * 0.05, 0.0));
+    h.step();
+    h.drop_at(at + egui::vec2(sq.width() * 0.05, 0.0));
+    h.step();
+    let pts = curves_of(h.state(), "hue_sat").unwrap();
+    assert!(
+        pts.iter().any(|q| q[0] > centre[0] + 0.02),
+        "the placed centre moved by the first press: {:?}",
+        pts
+    );
+}
