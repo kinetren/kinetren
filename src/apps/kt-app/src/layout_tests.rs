@@ -3306,23 +3306,10 @@ fn t176_audio_and_video_share_one_level_line() {
 /// the backend status is honest.
 #[test]
 fn t185_gpu_loss_notice_once() {
-    struct DeadGpu(kt_engine::GpuBackendInfo);
-    impl kt_engine::VideoGpuExec for DeadGpu {
-        fn execute_into(
-            &self,
-            _p: &kt_engine::FramePlan<'_>,
-            _o: &mut Vec<u8>,
-        ) -> Result<bool, kt_engine::GpuExecError> {
-            Err(kt_engine::GpuExecError::DeviceLost)
-        }
-        fn info(&self) -> &kt_engine::GpuBackendInfo {
-            &self.0
-        }
-    }
     let mut h = harness();
-    h.state_mut().player.set_video_gpu(Some(std::sync::Arc::new(DeadGpu(
+    h.state_mut().player.set_video_gpu(Some(kt_engine::testkit::LostGpu::device_lost(
         kt_engine::GpuBackendInfo { name: "test".into(), backend: "Test".into(), software: true, driver: String::new() },
-    ))));
+    )));
     // force a recomposition (the preview key has already settled on the previous
     // frames): key reset → compose calls the executor → DeviceLost →
     // poisoning; the next frame shows the notice
@@ -3351,15 +3338,6 @@ fn t185_gpu_loss_notice_once() {
 ///   one notice says so → Ctrl+S: the title loses its asterisk, the file holds the edit
 #[test]
 fn t3819_a_lost_shared_device_poisons_both_and_the_work_is_saved() {
-    struct LostGpu(kt_engine::GpuBackendInfo);
-    impl kt_engine::VideoGpuExec for LostGpu {
-        fn execute_into(&self, _p: &kt_engine::FramePlan<'_>, _o: &mut Vec<u8>) -> Result<bool, kt_engine::GpuExecError> {
-            Err(kt_engine::GpuExecError::DeviceLost)
-        }
-        fn info(&self) -> &kt_engine::GpuBackendInfo {
-            &self.0
-        }
-    }
     crate::plugins::install();
     let dir = std::env::temp_dir().join(format!("kt-t3819-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -3372,12 +3350,12 @@ fn t3819_a_lost_shared_device_poisons_both_and_the_work_is_saved() {
         app.model.apply(kt_model::Command::AddMedia { id: kt_model::MediaId(1), path: "synth:ramp".into() }).unwrap();
         app.model_rev += 1;
         app.dirty_content = true;
-        app.player.set_video_gpu(Some(std::sync::Arc::new(LostGpu(kt_engine::GpuBackendInfo {
+        app.player.set_video_gpu(Some(kt_engine::testkit::LostGpu::device_lost(kt_engine::GpuBackendInfo {
             name: "shared".into(),
             backend: "Test".into(),
             software: true,
             driver: String::new(),
-        }))));
+        })));
         // the same loss on the compute side: a job failed, the host is marked unusable
         kt_plugin_api::compute::fail("the device was lost".into());
         app.preview_key = None;
@@ -21650,23 +21628,14 @@ fn t4648_a_lost_device_takes_the_picture_and_the_place_says_so() {
     }
     let (mut h, _clip) = harness_geom_ctl();
     assert!(h.state().texture.is_some() || h.state().preview_on_display, "scene guard: a picture came");
-    struct DeadGpu(kt_engine::GpuBackendInfo);
-    impl kt_engine::VideoGpuExec for DeadGpu {
-        fn execute_into(&self, _p: &kt_engine::FramePlan<'_>, _o: &mut Vec<u8>) -> Result<bool, kt_engine::GpuExecError> {
-            Err(kt_engine::GpuExecError::DeviceLost)
-        }
-        fn info(&self) -> &kt_engine::GpuBackendInfo {
-            &self.0
-        }
-    }
     {
         let app = h.state_mut();
-        app.player.set_video_gpu(Some(std::sync::Arc::new(DeadGpu(kt_engine::GpuBackendInfo {
+        app.player.set_video_gpu(Some(kt_engine::testkit::LostGpu::device_lost(kt_engine::GpuBackendInfo {
             name: "lost".into(),
             backend: "Test".into(),
             software: true,
             driver: String::new(),
-        }))));
+        })));
         // a recomposition asks the lost executor (the key has settled on the frames before)
         app.preview_key = None;
     }
@@ -25186,4 +25155,96 @@ fn t4633_the_editor_hands_the_follow_its_opener() {
     assert_eq!(wand.folder(), None, "with the switch Off the paths went to the folder");
     h.state().player.set_render_cache(None);
     h.state().player.copies().set_config(None);
+}
+
+/// Test t4671 (video-device-recovery D7/D3, task 1.13): the words of giving up and the button
+/// in five languages, at the default size and at 640 × 640, and the same in the detached
+/// preview — the words one row inside the canvas with the cause kept before the dash, the
+/// button under the words and inside the canvas too.
+/// - **PATH** the machine gave up (no builder) in every language → the words and the button
+///   read in the place at two sizes → the preview detached: the same words, the same button
+#[test]
+fn t4671_the_words_of_giving_up_and_the_button_fit_every_place_and_language() {
+    crate::alone::own_process!();
+    crate::plugins::install();
+    // a given-up machine in a window of a size and a language (no builder: the words are the
+    // given-up ones at once, D8)
+    fn scene(lang: Lang, w: f32, hh: f32, detached: bool) -> Harness<'static, KtApp> {
+        crate::i18n::set_lang(lang);
+        let mut app = KtApp::new_empty(None);
+        app.recovery_on_drop = false;
+        app.workspace_file = Some(std::env::temp_dir().join(format!("kt-ws-{}-{:p}.json", std::process::id(), &app)));
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(w, hh))
+            .with_step_dt(0.02)
+            .build_ui_state(|ui, app: &mut KtApp| app.draw_all(ui), app);
+        crate::icons::install_fonts(&h.ctx);
+        crate::layout_tests::step_until(&mut h, "the canvas is on screen", |a| {
+            crate::layout_tests::canvas_shown(a).width() > 8.0
+        });
+        if detached {
+            h.state_mut().preview_detached = true;
+        }
+        h.state_mut().player.set_video_gpu(Some(kt_engine::testkit::LostGpu::device_lost(kt_engine::GpuBackendInfo {
+            name: "lost".into(),
+            backend: "Test".into(),
+            software: true,
+            driver: String::new(),
+        })));
+        h.state_mut().preview_key = None;
+        // the poison lands between frames (the compose thread): the machine answers on the
+        // frame after it — waited for, not counted
+        crate::layout_tests::step_until(&mut h, "the machine gave up", |a| a.video_recovery.given_up());
+        h.step();
+        h.step();
+        h
+    }
+    let mut texts_seen: std::collections::HashSet<String> = Default::default();
+    for lang in Lang::ALL {
+        // the language first: the words are read in THAT language (tr reads the thread's)
+        crate::i18n::set_lang(lang);
+        let words = tr(k::preview::DEVICE_LOST).to_string();
+        let cause = words.split(" — ").next().expect("the cause before the dash").to_string();
+        assert!(words.contains(" — "), "{lang:?}: the words hold no dash: {words}");
+        texts_seen.insert(words.clone());
+        for (w, hh) in [(1440.0, 860.0), (640.0, 640.0)] {
+            let h = scene(lang, w, hh, false);
+            let a = h.state();
+            let canvas = crate::layout_tests::canvas_shown(a);
+            assert!(canvas.is_finite() && canvas.width() > 8.0, "{lang:?} at {w}×{hh}: scene guard: the canvas");
+            let at = crate::reach_tests::painted_texts(&h)
+                .into_iter()
+                .find(|t| t.src == words && t.rect.intersects(a.preview_rect))
+                .unwrap_or_else(|| {
+                    let near: Vec<(String, egui::Rect)> = crate::reach_tests::painted_texts(&h)
+                        .into_iter()
+                        .filter(|t| t.rect.intersects(a.preview_rect))
+                        .map(|t| (t.src, t.rect))
+                        .collect();
+                    panic!("{lang:?} at {w}×{hh}: the place does not say the words of giving up: given_up={} poisoned={:?} near={near:?}", a.video_recovery.given_up(), a.player.video_backend())
+                });
+            assert!(canvas.contains_rect(at.rect), "{lang:?} at {w}×{hh}: the words leave the canvas: {:?} in {canvas:?}", at.rect);
+            assert_eq!(at.rows, 1, "{lang:?} at {w}×{hh}: the words wrapped: {at:?}");
+            // the cause before the dash survives any cut (checklist 7, design D7)
+            assert!(at.drawn.contains(&cause), "{lang:?} at {w}×{hh}: the cause is cut out of the drawn line: {:?}", at.drawn);
+            // THE BUTTON under the words, inside the canvas
+            let btn = crate::widgets::field_probe::rect_of("preview.restart")
+                .unwrap_or_else(|| panic!("{lang:?} at {w}×{hh}: the button is not in the place"));
+            assert!(canvas.contains_rect(btn), "{lang:?} at {w}×{hh}: the button leaves the canvas: {btn:?} in {canvas:?}");
+            assert!(btn.min.y >= at.rect.max.y, "{lang:?} at {w}×{hh}: the button is not under the words: {btn:?} over {:?}", at.rect);
+        }
+        // the detached preview draws the SAME place (app.rs's one body for both)
+        let h = scene(lang, 1440.0, 860.0, true);
+        let a = h.state();
+        assert!(a.preview_detached, "{lang:?}: scene guard: the preview is detached");
+        let canvas = crate::layout_tests::canvas_shown(a);
+        let at = crate::reach_tests::painted_texts(&h)
+            .into_iter()
+            .find(|t| t.src == words && t.rect.intersects(a.preview_rect))
+            .unwrap_or_else(|| panic!("{lang:?}: the detached preview does not say the words of giving up"));
+        let btn = crate::widgets::field_probe::rect_of("preview.restart")
+            .unwrap_or_else(|| panic!("{lang:?}: the button is not in the detached preview"));
+        assert!(canvas.contains_rect(btn) && btn.min.y >= at.rect.max.y, "{lang:?}: the detached preview's button is not under the words in the canvas");
+    }
+    assert_eq!(texts_seen.len(), Lang::ALL.len(), "five languages, five texts of giving up");
 }
