@@ -6,6 +6,7 @@
 //! output are the reference, and the conformance is tests/parity.rs (tolerances, t181/t182/t183).
 
 pub mod arbiter;
+pub mod base;
 mod binds;
 pub mod compute;
 pub mod errors;
@@ -194,22 +195,31 @@ pub fn export_engine() -> Result<std::sync::Arc<GpuFxEngine>, String> {
 
 /// The engine of the work that is neither the preview nor an export (effect thumbnails, reel strips,
 /// project posters), on its own device: it stays out of the preview's queue. Opened once, at the
-/// first use. `None` — no device.
+/// first use — and opened AGAIN when its device is the one the callback flagged (the base holder
+/// `base::Slot`, video-device-recovery D9). `None` — no device.
 pub fn offline_engine() -> Option<std::sync::Arc<GpuFxEngine>> {
-    OFFLINE.get_or_init(|| GpuContext::new_headless().and_then(GpuFxEngine::new).ok()).clone()
+    OFFLINE.engine()
 }
 
-static OFFLINE: std::sync::OnceLock<Option<std::sync::Arc<GpuFxEngine>>> = std::sync::OnceLock::new();
+fn build_offline() -> Option<std::sync::Arc<GpuFxEngine>> {
+    GpuContext::new_headless().and_then(GpuFxEngine::new).ok()
+}
+
+static OFFLINE: base::Slot = base::Slot::new(build_offline);
 
 /// The engine of effect cells, reel strips and project posters: the offline engine's sibling, on
 /// its device with its compiled pipelines but its own frame state and lock (scheduler-followups
 /// D6, row 290). The offline engine itself is the preview's slow-chain route, so the frame a person
 /// waits for never stands behind a cell's whole composite on a lock. `None` — no device.
 pub fn side_engine() -> Option<std::sync::Arc<GpuFxEngine>> {
-    SIDE.get_or_init(|| offline_engine().map(|e| e.sibling())).clone()
+    SIDE.engine()
 }
 
-static SIDE: std::sync::OnceLock<Option<std::sync::Arc<GpuFxEngine>>> = std::sync::OnceLock::new();
+fn build_side() -> Option<std::sync::Arc<GpuFxEngine>> {
+    offline_engine().map(|e| e.sibling())
+}
+
+static SIDE: base::Slot = base::Slot::new(build_side);
 
 /// The engine of the wand's follow pass (wand-follow D9.1): the offline engine's sibling, as the side engine's — this one's
 /// device and queue, its compiled pipelines, its own frame state and lock. Not the display engine's (its queue is the
@@ -218,17 +228,21 @@ static SIDE: std::sync::OnceLock<Option<std::sync::Arc<GpuFxEngine>>> = std::syn
 /// look that has a composition's span to lay and by nothing else, so a project without a following wand on a composition
 /// opens nothing. `None` — no device.
 pub fn wand_engine() -> Option<std::sync::Arc<dyn kt_engine::VideoGpuExec>> {
-    WAND.get_or_init(|| offline_engine().map(|e| e.sibling())).clone().map(|e| e as _)
+    WAND.engine().map(|e| e as _)
 }
 
-static WAND: std::sync::OnceLock<Option<std::sync::Arc<GpuFxEngine>>> = std::sync::OnceLock::new();
+fn build_wand() -> Option<std::sync::Arc<GpuFxEngine>> {
+    offline_engine().map(|e| e.sibling())
+}
+
+static WAND: base::Slot = base::Slot::new(build_wand);
 
 /// Whether the offline engine's device (the side engine's too: one `Compiled`) still compiles pipelines: a poster, a
 /// reel strip or an effect cell composed now may wait on a compile (found-defects 1151). An offline engine not opened
 /// yet is not warming (nothing is opened to ask).
 pub fn offline_warming() -> bool {
     HOLD_WARMING.load(std::sync::atomic::Ordering::Acquire)
-        || OFFLINE.get().and_then(|o| o.as_ref()).is_some_and(|e| e.warming())
+        || OFFLINE.peek().is_some_and(|e| e.warming())
 }
 
 static HOLD_WARMING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -265,7 +279,10 @@ pub fn front_on_compute() -> Option<std::sync::Arc<GpuFxEngine>> {
 /// start. A frame on the device at exit kills the process: libLLVM's destructors run under
 /// llvmpipe's threads (gpu-render-hardening, D6).
 pub fn park_offline_engine() {
-    for e in [SIDE.get(), FRONT.get(), OFFLINE.get(), WAND.get()].into_iter().flatten().flatten() {
+    for e in [SIDE.peek(), FRONT.get().cloned().flatten(), OFFLINE.peek(), WAND.peek()]
+        .into_iter()
+        .flatten()
+    {
         e.park();
     }
     // the preview's engine off the window's device (GL): its thread may be composing at exit too
@@ -330,19 +347,7 @@ pub fn com_slot(object: *mut core::ffi::c_void, slot: usize) -> *mut core::ffi::
 }
 
 pub fn preview_engine_off_display() -> Option<std::sync::Arc<GpuFxEngine>> {
-    let base = PREVIEW_BASE
-        // the device is the preview's: its errors, its trace description and its frames say so
-        // (gl-record-preview). The attempt counts itself (bad-gpu-is-said D7): one per process, and
-        // a failure's reason is remembered for the app's one warning
-        .get_or_init(|| {
-            refuse::DEVICE_ATTEMPTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            let built = GpuContext::new_headless_for_preview().and_then(GpuFxEngine::new);
-            if let Err(e) = &built {
-                refuse::remember_preview_refused(e.to_string());
-            }
-            built.ok()
-        })
-        .clone()?;
+    let base = PREVIEW_BASE.engine()?;
     let e = base.sibling();
     e.keep_composites_for_bytes();
     // its ring fronts the person's frame, as the slow route's does (scheduler-followups D6)
@@ -352,7 +357,19 @@ pub fn preview_engine_off_display() -> Option<std::sync::Arc<GpuFxEngine>> {
     Some(e)
 }
 
-static PREVIEW_BASE: std::sync::OnceLock<Option<std::sync::Arc<GpuFxEngine>>> = std::sync::OnceLock::new();
+fn build_preview_base() -> Option<std::sync::Arc<GpuFxEngine>> {
+    // the device is the preview's: its errors, its trace description and its frames say so
+    // (gl-record-preview). The attempt counts itself (bad-gpu-is-said D7): one per process, and
+    // a failure's reason is remembered for the app's one warning
+    refuse::DEVICE_ATTEMPTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let built = GpuContext::new_headless_for_preview().and_then(GpuFxEngine::new);
+    if let Err(e) = &built {
+        refuse::remember_preview_refused(e.to_string());
+    }
+    built.ok()
+}
+
+static PREVIEW_BASE: base::Slot = base::Slot::new(build_preview_base);
 static PREVIEW_NOW: std::sync::Mutex<Option<std::sync::Arc<GpuFxEngine>>> = std::sync::Mutex::new(None);
 
 /// The engines an export of `w`×`h` composes on (compute-kernels-render, D4): a card gets one; a
@@ -454,5 +471,53 @@ pub fn headless_or_skip() -> Option<GpuContext> {
             eprintln!("skipped: {why}");
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod video_base_tests {
+    //! Test t4662 (video-device-recovery D9, task 2.4): the offline base's device flagged lost —
+    //! the next ask opens a new device and a new engine stands; an `Arc` of the old one held by
+    //! the test is left whole; with the device alive the ask answers the same engine. Skips where
+    //! no device stands; fails under `KT_REQUIRE_GPU=1`.
+
+    #[test]
+    fn t4662_a_lost_offline_base_is_opened_again_and_the_old_arc_lives() {
+        if crate::testkit::no_gpu(|| {}) {
+            assert!(
+                std::env::var("KT_REQUIRE_GPU").as_deref() != Ok("1"),
+                "KT_REQUIRE_GPU=1, but no video device: t4662's halves need a real one"
+            );
+            eprintln!("skipped: no video device — t4662 (the base is opened again) did not run");
+            return;
+        }
+        // the loss store is process-wide: this test holds its own test lock while it drives the
+        // flag and reads the asks (t4659's idiom)
+        let _seq = crate::errors::tests::loss_state();
+        let first = crate::offline_engine().expect("no video device: the offline base did not stand");
+        let key = first.device_key();
+        // the device alive: the same engine answers, and the builder is not called again
+        let again = crate::offline_engine().expect("the base stood and vanished");
+        assert_eq!(again.device_key(), key, "the device is alive and the ask answered a different engine");
+
+        // THE FLAG: the base's device is the one the callback declared lost
+        crate::errors::note_lost(key, "t4662: the driver reset the offline device");
+        let second = crate::offline_engine()
+            .expect("the device was flagged lost and the next ask opened no new base");
+        assert_ne!(
+            second.device_key(),
+            key,
+            "the ask answered the lost engine again: no new base stood"
+        );
+        assert!(
+            crate::errors::lost_by_key(second.device_key()).is_none(),
+            "the new base stands on the lost device"
+        );
+        // the old Arc is left whole: its key still answers the loss, the holder's engine intact
+        assert_eq!(first.device_key(), key, "the old Arc's device changed under the holder");
+        // the new base's device alive: the ask answers it, and the old stays out of the way
+        let third = crate::offline_engine().expect("the new base vanished");
+        assert_eq!(third.device_key(), second.device_key(), "the new base did not answer its own ask");
+        assert_ne!(third.device_key(), key);
     }
 }

@@ -56,6 +56,156 @@ pub(crate) fn one_line(reason: &str) -> String {
     reason.lines().next().unwrap_or("").trim().to_string()
 }
 
+/// The stand-in of a live loss (D12): `KT_VIDEO_DEVICE=lost-after=N` — the executor answers
+/// `DeviceLost` once after N composes and is whole after that (the picture returns by the first
+/// attempt); `lost-for=K` — K executors in a row are lost (the machine gives up; the button's
+/// rebuilds come plain and the picture is back). One read, in `take_video_gpu`, where the
+/// executor is handed out; the wrapper is the tests' [`kt_engine::testkit::LostGpu`]. Nothing of
+/// it stands without the variable.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum StandIn {
+    /// No stand-in: the executor as it is.
+    None,
+    /// Whole for N composes, then `DeviceLost` on every ask.
+    LostAfter(u32),
+    /// The Kth and earlier REBUILDS answer `DeviceLost` on every ask (the start's executor is
+    /// the loss itself, not counted); later rebuilds are whole.
+    LostFor(u32),
+    /// A value the machine cannot read: the bell says why.
+    Bad(String),
+}
+
+/// The variable's read (D12: parsed in ONE place — `take_video_gpu` applies what this answers).
+pub(crate) fn parse_stand_in(v: &str) -> StandIn {
+    if let Some(n) = v.strip_prefix("lost-after=") {
+        return n
+            .parse::<u32>()
+            .map(StandIn::LostAfter)
+            .unwrap_or_else(|_| StandIn::Bad(format!("KT_VIDEO_DEVICE={v}: the count after 'lost-after=' is not a number")));
+    }
+    if let Some(k) = v.strip_prefix("lost-for=") {
+        return k
+            .parse::<u32>()
+            .map(StandIn::LostFor)
+            .unwrap_or_else(|_| StandIn::Bad(format!("KT_VIDEO_DEVICE={v}: the count after 'lost-for=' is not a number")));
+    }
+    match v {
+        "none" => StandIn::None,
+        other => StandIn::Bad(format!(
+            "KT_VIDEO_DEVICE={other}: the value is not 'none', 'lost-after=N' or 'lost-for=K'"
+        )),
+    }
+}
+
+/// The trace's source code (D5, `kt_time::trace::video_lost`): the reason's words decide.
+pub(crate) fn source_aux(reason: &str) -> u32 {
+    match source_of(reason) {
+        Source::Lost => kt_time::trace::video_lost::LOST,
+        Source::Refused => kt_time::trace::video_lost::REFUSED,
+        Source::Validation => kt_time::trace::video_lost::VALIDATION,
+    }
+}
+
+/// The trace's role code (D5, `kt_time::trace::vrole`): the owner's role, as `errors::role`
+/// names it.
+pub(crate) fn role_aux(role: &str) -> u64 {
+    match role {
+        kt_gpu::errors::role::DISPLAY => kt_time::trace::vrole::DISPLAY,
+        kt_gpu::errors::role::PREVIEW => kt_time::trace::vrole::PREVIEW,
+        kt_gpu::errors::role::HEADLESS => kt_time::trace::vrole::HEADLESS,
+        kt_gpu::errors::role::EXPORT => kt_time::trace::vrole::EXPORT,
+        kt_gpu::errors::role::COMPUTE => kt_time::trace::vrole::COMPUTE,
+        _ => kt_time::trace::vrole::PREVIEW,
+    }
+}
+
+/// The block's facts (D5), gathered by the frame that saw the loss from sources that need no
+/// lock of the player or of the model (the panic hook's rule): the role and the reason from the
+/// backend's poison, the adapter and the driver from the device the start kept, the memory from
+/// the ledger's snapshot, the work in flight from the actors and the app's three facts, the
+/// errors before from the counts and the last words per role, the attempt from the machine.
+pub(crate) struct BlockFacts {
+    /// `kt_gpu::errors::role` — the device's owner.
+    pub role: &'static str,
+    /// The poison's words (the reason of the loss).
+    pub reason: String,
+    /// The loss's number in the process's queue (D6); 0 — a poison a compose born, no record.
+    pub loss_n: u64,
+    /// The adapter's words ("name (DeviceType, Backend, vendor:device)"), the device the start
+    /// kept. `None` — none was kept (a loss cannot then come from a device, but the block is
+    /// built for what the poison says).
+    pub adapter: Option<String>,
+    /// The driver's words, as the adapter names them.
+    pub driver: String,
+    /// The ledger's line, made from `kt_time::mem::snapshot()` by the gatherer.
+    pub memory: String,
+    /// The work in flight, made from `kt_time::rest::busy()` and the app's facts by the gatherer.
+    pub in_flight: String,
+    /// The errors before the loss: "display 3, headless 0 — the last on display: …".
+    pub errors_before: String,
+    /// The attempt the words count, of [`ATTEMPTS`].
+    pub attempt: u32,
+}
+
+/// The kernel's release, where /proc says it (kt-time's trace reads it so): "7.0.0-44-generic".
+/// Read ONCE per process and held: the block runs on the UI frame when a loss lands, and a disk
+/// call there freezes the window for as long the disk stands (t3730's guard) — one read at the
+/// first loss is the price, and it is /proc, not a real disk.
+fn kernel() -> &'static str {
+    static KERNEL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    KERNEL.get_or_init(|| {
+        std::fs::read_to_string("/proc/sys/kernel/osrelease")
+            .map(|s| s.trim().to_string())
+            .unwrap_or_else(|_| "?".into())
+    })
+}
+
+/// One block of D5: what was in flight, on which device, from which source, at which attempt —
+/// the one who reads the journal or the crash report asks "why did the device die" and this
+/// answers with facts, not with a cause's guess. Built from [`BlockFacts`]; the gatherer
+/// (`KtApp::gather_block_facts`) feeds it from the frame's facts.
+pub(crate) fn loss_block(f: &BlockFacts) -> String {
+    let source_kind = match source_of(&f.reason) {
+        Source::Lost => "lost",
+        Source::Refused => "refused",
+        Source::Validation => "validation",
+    };
+    let mut out = String::with_capacity(2 * 1024);
+    out.push_str("--- the video device ---\n");
+    out.push_str(&format!("time: {}\n", crate::journal::stamp()));
+    out.push_str(&format!("role: {}\n", f.role));
+    out.push_str(&format!(
+        "source: {source_kind} — {}\n",
+        one_line(&f.reason)
+    ));
+    if let (Some(adapter), driver) = (&f.adapter, &f.driver) {
+        out.push_str(&format!("adapter: {adapter}\n"));
+        if !driver.is_empty() {
+            out.push_str(&format!("driver: {driver}\n"));
+        }
+    }
+    out.push_str(&format!(
+        "program: {}; os: {}, kernel {}\n",
+        kt_version::FULL,
+        std::env::consts::OS,
+        kernel()
+    ));
+    if !f.memory.is_empty() {
+        out.push_str(&format!("memory on device: {}\n", f.memory));
+    }
+    out.push_str(&format!("in flight: {}\n", f.in_flight));
+    if !f.errors_before.is_empty() {
+        out.push_str(&format!("errors before: {}\n", f.errors_before));
+    }
+    out.push_str(&format!("attempt: {} of {}\n", f.attempt, ATTEMPTS));
+    if f.loss_n != 0 {
+        out.push_str(&format!("loss n: {}\n", f.loss_n));
+    }
+    out
+}
+
+
+
 /// Where the machine stands (D2).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum State {
@@ -487,5 +637,85 @@ mod tests {
         let mut m2 = VideoRecovery::new();
         assert!(matches!(m2.pressed(t0, None, 0), Act::Rest), "no poison: no run from the press");
         assert_eq!(m2.state(), &State::Idle);
+    }
+}
+
+#[cfg(test)]
+mod block_tests {
+    //! t4663 (video-device-recovery D5, task 1.5): the block has every line for each of the
+    //! three sources; the memory comes from the ledger, the work in flight from the actors.
+    //! t4672 (D12, task 1.14): the stand-in read in one place — `lost-after`, `lost-for`, `none`,
+    //! a wrong value says why.
+
+    use super::*;
+
+    fn facts_for(reason: &str, role: &'static str) -> BlockFacts {
+        BlockFacts {
+            role,
+            reason: reason.to_string(),
+            loss_n: 4,
+            adapter: Some("NVIDIA GeForce RTX 3060 (DiscreteGpu, Vulkan, 10de:2503)".into()),
+            driver: "595.71.05".into(),
+            memory: "Kept 1.2 GiB, History 0 GiB, Frames 0.6 GiB — budget 4.0 GiB, free 1.8 GiB".into(),
+            in_flight:
+                "offline-engine (working, 118 ms); the preview: playing at 0:12:05.200; an export: none; a wand pass: none"
+                    .into(),
+            errors_before: "display 3 — the last on preview: nothing".into(),
+            attempt: 1,
+        }
+    }
+
+    #[test]
+    fn t4663_the_block_has_every_line_for_each_source() {
+        for (reason, kind) in [
+            ("the video device is lost", "lost"),
+            ("the frame was refused (map): the slot's map did not stand", "refused"),
+            ("a rule of the API was broken by the frame: the uniform was wrong", "validation"),
+        ] {
+            let b = loss_block(&facts_for(reason, kt_gpu::errors::role::PREVIEW));
+            let mut lines = b.lines();
+            assert_eq!(lines.next(), Some("--- the video device ---"), "{kind}: no heading");
+            assert!(b.contains("time: "), "{kind}: no time line");
+            assert!(b.contains("role: preview"), "{kind}: no role line");
+            let source = b.lines().find(|l| l.starts_with("source: ")).unwrap_or_else(|| panic!("{kind}: no source line"));
+            assert!(source.starts_with(&format!("source: {kind} — ")), "{kind}: the source line does not name the kind: {source}");
+            assert!(source.contains(one_line(reason).as_str()), "{kind}: the source line lost the reason's words: {source}");
+            assert!(
+                b.contains("adapter: NVIDIA GeForce RTX 3060 (DiscreteGpu, Vulkan, 10de:2503)"),
+                "{kind}: no adapter line"
+            );
+            assert!(b.contains("driver: 595.71.05"), "{kind}: no driver line");
+            assert!(b.contains("program: "), "{kind}: no program line");
+            assert!(b.contains("kernel "), "{kind}: no kernel word");
+            assert!(
+                b.contains("memory on device: Kept 1.2 GiB") && b.contains("free 1.8 GiB"),
+                "{kind}: the memory line is not the ledger's: {b}"
+            );
+            assert!(
+                b.contains("in flight: offline-engine (working, 118 ms)") && b.contains("the preview: playing at 0:12:05.200"),
+                "{kind}: the in-flight line is not the actors': {b}"
+            );
+            assert!(
+                b.contains("errors before: display 3 — the last on preview: nothing"),
+                "{kind}: no errors-before line: {b}"
+            );
+            assert!(b.contains("attempt: 1 of 5"), "{kind}: no attempt line");
+            assert!(b.contains("loss n: 4"), "{kind}: the loss's number is not named");
+        }
+    }
+
+    #[test]
+    fn t4672_the_stand_in_is_parsed_in_one_place() {
+        assert_eq!(parse_stand_in("none"), StandIn::None, "none as before");
+        assert_eq!(parse_stand_in("lost-after=120"), StandIn::LostAfter(120));
+        assert_eq!(parse_stand_in("lost-for=5"), StandIn::LostFor(5));
+        assert_eq!(parse_stand_in("lost-after=0"), StandIn::LostAfter(0));
+        for bad in ["lost=x", "lost-after=abc", "lost-for=", "always"] {
+            let parsed = parse_stand_in(bad);
+            assert!(
+                matches!(parsed, StandIn::Bad(ref why) if why.contains("KT_VIDEO_DEVICE")),
+                "{bad}: the wrong value does not say why: {parsed:?}"
+            );
+        }
     }
 }
