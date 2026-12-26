@@ -803,6 +803,27 @@ impl KtApp {
         img: egui::Rect,
         canvas: (u32, u32),
     ) -> bool {
+        let owns = self.mask_controls_inner(ui, painter, img, canvas);
+        // the gate's lifetime is the primary button (wand-rework D4): applied on EVERY exit of the body —
+        // a frame that leaves early (the owner not live, no view, no drag, the pointer gone) must release
+        // or hold the pass's look exactly as the full frame does, or a release egui reports as a
+        // pointer-gone cancel never reaches it and WandFollow::run parks at the open gate (the review of
+        // W2, MF-2). `set_gesture` notifies on the true->false edge only - and the edge IS the wake the
+        // pass needs: the builds published under the gate were consumed parked, so nothing else would
+        // wake it. A quiet program pays an atomic store per frame and nothing else.
+        let held = ui.input(|i| i.pointer.primary_down()) && self.mask_ctl.is_some();
+        self.player.wand_follow().set_gesture(held);
+        owns
+    }
+
+    /// The body of `mask_controls` — the gate on the pass's look lives in the wrapper above, on every exit.
+    fn mask_controls_inner(
+        &mut self,
+        ui: &mut egui::Ui,
+        painter: &egui::Painter,
+        img: egui::Rect,
+        canvas: (u32, u32),
+    ) -> bool {
         let Some(edit) = self.mask_ctl.clone() else { return false };
         // the owner vanished (undo of its creation, the event removed) — editing ends
         if self.mask_list_of(edit.owner).is_none() {
@@ -1300,12 +1321,6 @@ impl KtApp {
                 self.write_mask_gesture(edit.owner, m, drag.gesture);
             }
         }
-        // the gate's lifetime is the primary button (wand-rework D4): a release egui reports as a pointer-gone
-        // cancel never reaches the drag_stopped branch, and a recorded drag would hold the gate for as long as the
-        // program runs. `set_gesture` notifies on the true->false edge only - and the edge IS the wake the pass
-        // needs: the builds published under the gate were consumed parked, so nothing else would wake it
-        let held = ui.input(|i| i.pointer.primary_down()) && self.mask_ctl.is_some();
-        self.player.wand_follow().set_gesture(held);
         true
     }
 
