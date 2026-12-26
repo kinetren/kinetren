@@ -5360,7 +5360,14 @@ fn t394_panel_objects_answer_right_click() {
     // ---- preview window ------------------------------------------------------
     let prev = h.state().preview_rect;
     assert!(prev.is_finite(), "the preview is not drawn — the scene is broken");
-    right_click_at(&mut h, egui::pos2(prev.center().x, prev.center().y + 20.0));
+    // the aim is the place's own canvas ABOVE the centre: the device-loss words
+    // (video-device-recovery D2/D3) are written centred, and the Restart button stands
+    // right under them — a point below the centre is the button's rect, and the button is
+    // another object: the click is its, the menu does not open (a machine without a video
+    // device — the CI's windows runner is one; reproduced locally with no Vulkan ICD).
+    // With a device the same point is the picture's canvas: the menu opens from the place
+    // in both states.
+    right_click_at(&mut h, egui::pos2(prev.center().x, prev.center().y - prev.height() * 0.2));
     assert_eq!(h.state().ctx_panel, Some(T::Preview), "the preview window is silent on the right button");
 
     // ---- effect chain slot -------------------------------------------
