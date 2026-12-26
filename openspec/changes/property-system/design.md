@@ -63,19 +63,22 @@ impl Project {
   passport narrowed by the handle's limits — the same `addr_spec` `Nested` branch publications already use).
 - `LinkPath::parse`/`to_text` gain `pub<id>` (the rig half of F-AUT-008 — "one handle, many parameters": one
   published handle of a nested composition drives many rows of the outer reel).
-- **The resolver plumbing is named before the apply starts.** The value of `pub<id>` is the instance's EFFECTIVE
-  handle value, and both of its legs are in the tree: the override leg lives on the ClipEvent
-  (`inst.overrides`), the fallback leg is `Project::instance_value` (`project.rs`: the override first, else
-  `published_value(inst.media, id)` — the target's live value; the fallback is the COMMON case, an instance without
-  overrides). What `read_link`/`resolve_derived` miss is the way down from a `&dyn Reel` to the project, so the
-  `Reel` trait gains one door:
-  `fn instance_value(&self, inst: &ClipEvent, id: PubId) -> Option<ParamValue>` — default `None`, implemented by
-  `Project` by delegating to `Project::instance_value`; `read_at` (which holds `reel`) adds the
-  `ParamOwner::Nested` branch over it, and `resolve_derived`/`check_links` inherit through the same path. A `pub<id>`
-  therefore resolves WITH and WITHOUT an override — an apply that lands it resolving only when an override exists
-  is the failure this naming exists to avoid. A numeric handle yields `ParamValue::Num`; a non-numeric one is
-  `None` and validation refuses it loudly with the address, as for any unresolvable source. The reel boundary is
-  not crossed in either direction (the value is computed IN the reel that holds the instance) and law E stands.
+- **The resolver plumbing, AS BUILT (the review's must-fix):** the value of `pub<id>` is the instance's EFFECTIVE
+  handle value, and both of its legs are in the tree — the override leg lives on the ClipEvent (`inst.overrides`),
+  the fallback leg is `Project::instance_value`'s read (the override first, else `published_value(inst.media, id)`
+  — the target's live value; the fallback is the COMMON case, an instance without overrides). The way down from a
+  `&dyn Reel` to the project went as ONE threaded parameter (`links::NestedOf` — the resolver closure), passed
+  from the two callers that hold `&Project` (`morph_pass` and `resolve_reel`/`apply_overrides`) down to
+  `read_at_clip`'s `Nested` branch, with `Project::instance_value_at(inst, id, at_reel)` as the implementation (an
+  override's curve is sampled at the instance's material position, which IS the reel moment). `resolve_derived`,
+  `resolve_curve_in`, `derived_at`, `check_links` carry the parameter; a caller without a project passes `None`.
+  A `pub<id>` therefore resolves WITH and WITHOUT an override — the partial only-when-overridden resolution named
+  in the review is impossible by construction. The Reel-trait door sketched here was NOT built: the resolve-time
+  reel adapter (`Leaders`) has no project, and one mechanism beat two. A numeric handle yields `ParamValue::Num`;
+  a non-numeric one is `None` and validation refuses it loudly with the address, as for any unresolvable source
+  (`VanishedPub`/`NotNumericPub`; a `self/…` handle names the ASKING event, not the reel's first clip). The reel
+  boundary is not crossed in either direction (the value is computed IN the reel that holds the instance) and law
+  E stands.
   Transitions' and cameras' rows stay out of the address space (no text form, as today): their curves are carriers
   without links, which the widget already says by passing `links: None`.
 - Sorted: its own event first ("this event"), then by place — the order the picker shows today.

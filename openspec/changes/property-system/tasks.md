@@ -29,7 +29,7 @@
 
 ## 3. Interface — the list and the stops
 
-- [x] 3.1 RED t5107: the Bindings section of the effects window — IN and OUT, "show" and "remove", the collapsed empty state; built from the document when open (D3's cost class).
+- [x] 3.1 RED t5107: the Bindings section of the effects window — IN and OUT, "show" and "remove", the open empty state; built from the document when open (D3's cost class).
 - [x] 3.2 WITHDRAWN at the apply (t5108's number stays free): staging a link with marks on a real non-numeric target is refused by validation (GenAutoOrphan — a non-numeric target's curve has no home in the model); the stops table was built and taken out, the ui-reach delta carries the honest requirement (the marks stay data, still validated) and the design names the follow-up's ground (the target's automatable home first, the door after).
 - [x] 3.3 RED t5110 (idle): with bindings on the heavy showcase the rest check holds — the enumeration on press only, the marks' frames inside the play's cadence (`wake::` rules). Then the measurement, `frame_cost` before/after in the journal.
 - [x] 3.4 the class walk of design D6 re-walked on the built tree, each row answered in the report (the design's D2/D3/D4/D6 carry the built truth); commit d5c26b3ff.

@@ -37,7 +37,7 @@ Why: C33 (2026-12-20) — "a state is shown where the person looks, for as long 
 for a word a row can carry); rule 33 (the words say what the person cannot see).
 
 #### Scenario: The mark stands while the binding stands
-- **PATH** bind radius (as above) → the row reads "radius ← Это событие Blur 2" (the driver's short caption, truncated at the caption's own size), hovering names the address in words in the status line → the mouse rests elsewhere, nothing redraws → Unlink: the mark is gone, the field shows the stored value
+- **PATH** bind radius (as above) → the row reads "radius <- Это событие Blur 2" (the ASCII arrow the curve block also prints, truncated at the caption's own size), hovering names the address in words in the status line → the mouse rests elsewhere, nothing redraws → Unlink: the mark is gone, the field shows the stored value
 - **WHEN** a row is driven, hovered, and left alone; then unlinked
 - **THEN** the mark shows the driver's short caption; the hint names the address in words once per hover; at rest no frame is asked by the mark; after Unlink the row looks ordinary again
 - **TEST** t5106 (`src/apps/kt-app/src/reach_tests.rs`), t5110 (`src/apps/kt-app/src/idle_tests.rs`)
@@ -49,7 +49,7 @@ the driver's address in words) and the rows of OTHER events whose address names 
 each with "remove" (one undo step); the chain's, the Geometry node's IN entries carry "show"
 (selects the carrier and opens its curve). The generator's rows keep their own door on the
 window's head. There SHALL be no new window and no new panel for bindings, and a project
-without bindings SHALL show the section collapsed with one line.
+without bindings SHALL show the section OPEN with one line ("no bindings") — the header's first frame keeps the fold in egui, so both branches open.
 Why: the owner's з6 — there was no place that answers "what drives what"; rule 22 (no new
 windows), rule 24 (not a copy), the з5 prohibition (nothing thrown into a random corner).
 

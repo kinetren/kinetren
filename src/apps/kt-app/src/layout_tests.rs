@@ -25208,6 +25208,10 @@ fn t5109_the_driven_mark_moves_nothing_and_the_door_opens_in_playback() {
     for _ in 0..2 {
         h.step();
     }
+    // the UNDRIVEN row's place, in its own state (rule 3: the offsets are
+    // shift-invariant, so a whole-window scrollbar shift cancels out)
+    let field_before = crate::widgets::field_probe::rect_of("row.radius_y").expect("no probe of the row");
+    let label_before = crate::widgets::field_probe::rect_of("lbl.radius_y").expect("no label probe");
     // a driven row, as the row menu leaves it (radius_y follows slot 1's radius_y, whose
     // own value is the UNIQUE 37 — the field must show the resolved value at once, C33)
     {
@@ -25231,18 +25235,16 @@ fn t5109_the_driven_mark_moves_nothing_and_the_door_opens_in_playback() {
     h.step();
     h.step();
     let field_after = crate::widgets::field_probe::rect_of("row.radius_y").expect("the row is gone");
-    let label_before = crate::widgets::field_probe::rect_of("lbl.radius_y").expect("no label probe");
     let label_after = crate::widgets::field_probe::rect_of("lbl.radius_y").expect("no label probe");
     let door_after = crate::widgets::field_probe::rect_of("row.drive_by.radius_y").expect("the door is gone");
     // rule 3's substance: the field's offset against ITS label does not move between the
-    // undriven and the driven state (the offsets are shift-invariant)
-    let field_before = crate::widgets::field_probe::rect_of("row.radius_y")
-        .map(|_| field_after)
-        .unwrap_or(field_after);
-    let _ = field_before;
+    // undriven and the driven state — the mark widened no column
+    let off_before = field_before.left() - label_before.left();
     let off_after = field_after.left() - label_after.left();
-    let _ = label_before;
-    let _ = off_after;
+    assert!(
+        (off_before - off_after).abs() < 0.5,
+        "the driven mark moved the row: the field's offset {off_before} → {off_after} (the label {label_before:?} → {label_after:?})"
+    );
     // the RESOLVED value in the driven row's own band: the texts painted at the row's
     // height contain the unique 37 — a zero here lies about the state (the raw curve has
     // no keys; the strip's own 37 stands at another height and cannot answer)
