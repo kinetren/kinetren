@@ -574,6 +574,7 @@ vhs_tape = "vhs tape cassette vcr simulation 录像带 磁带 录像机 模拟 �
 vhs_tape_sound = "vhs 录像带 磁带 录像机 hifi 线性 音轨 抖晃 嘶声 模拟"
 datamosh_sound = "datamosh 故障 编解码器 aac 码流 损坏 音频包 隐藏"
 camera_isp_sound = "相机 麦克风 手机 网络摄像头 监控 自动增益 噪声抑制 风 aac g711 设备 模拟"
+color_curves = "曲线 颜色 红绿蓝 亮度 色相 饱和度 色调 对比度"
 [fxreg.var]
 soft = "柔和"
 strong = "强烈"
@@ -644,9 +645,13 @@ chipped_head = "磁头崩口"
 still_4head = "四磁头静帧"
 worn_tape = "磨损的租赁带"
 lp = "LP"
+s_curve = "S 曲线"
+brighter_midtones = "中间调更亮"
+faded = "褪色"
 
 # FX editor of the clip.
 [fx]
+
 missing_plugin = "缺失的插件"
 hint_reset = "双击标签可将参数复位"
 conform = "适配规则："

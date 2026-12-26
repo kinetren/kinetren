@@ -59,7 +59,7 @@ listed.
   `compressor`, `gate`, `limiter`, `pitch_shift`, `vhs_tape_sound`, `datamosh_sound`,
   `camera_isp_sound`.
 - **Routing (2):** `layer_mix`, `merge`.
-- **Video effects (35):** `color_grade`, `duotone`, `posterize`, `vignette`, `corner_pin`, `sharpen`,
+- **Video effects (36):** `color_grade`, `color_curves`, `duotone`, `posterize`, `vignette`, `corner_pin`, `sharpen`,
   `pixelate`, `chromatic_aberration`, `radial_blur`, `drop_shadow`, `halftone`, `camera_isp`, `lens_distort`,
   `twirl`, `ripple`, `kaleidoscope`, `cylinder3d`, `vhs_tape`, `geometry`, `cam_motion`, `mirror`, `blur`,
   `greenscreen`, `matte_view`, `channels`, `channels_merge`, `channels_ycc`, `channels_ycc_merge`, `edges`,

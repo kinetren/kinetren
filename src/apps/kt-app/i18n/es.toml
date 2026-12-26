@@ -574,6 +574,7 @@ vhs_tape = "vhs tape cassette vcr simulation cinta casete vídeo simulación cab
 vhs_tape_sound = "vhs cinta casete vídeo hifi pista de audio lineal platina trémolo siseo simulación"
 datamosh_sound = "datamosh glitch códec aac flujo paquete roto audio ocultación"
 camera_isp_sound = "cámara micrófono teléfono webcam seguridad agc supresión de ruido viento aac g711 dispositivo simulación"
+color_curves = "curvas color rgb luma tono saturación contraste"
 [fxreg.var]
 soft = "Suave"
 strong = "Fuerte"
@@ -644,9 +645,13 @@ chipped_head = "Cabeza astillada"
 still_4head = "Pausa con 4 cabezas"
 worn_tape = "Cinta de alquiler gastada"
 lp = "LP"
+s_curve = "Curva S"
+brighter_midtones = "Medios más claros"
+faded = "Desvaído"
 
 # FX editor of the clip.
 [fx]
+
 missing_plugin = "Plugin ausente"
 hint_reset = "Doble clic en la etiqueta para restablecer el parámetro"
 conform = "Regla de cuadro:"

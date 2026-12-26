@@ -134,3 +134,80 @@ fn t1187_a_pass_at_its_own_size_is_checked_like_a_resample() {
     }
     assert_eq!(reg.ids(), vec!["grid"]);
 }
+
+// ---- t4907 (color-wheels A.1 / color-curves 0.4, capability `plugins`): the table slot ----------
+
+/// A barrier that declares `tables` and reads a `Table(i)` in its pass; its `table(i, …)` answers
+/// `rows` rows (or `rows_alt` when the second call's values differ — the unstable-count case).
+struct TB {
+    m: Manifest,
+    reads: Option<u8>,
+    rows: usize,
+    rows_alt: Option<usize>,
+    kernel: bool,
+}
+
+impl Plugin for TB {
+    fn manifest(&self) -> &Manifest {
+        &self.m
+    }
+    fn barrier(&self) -> Option<&dyn BarrierKernel> {
+        if self.kernel { Some(self) } else { None }
+    }
+}
+
+impl BarrierKernel for TB {
+    fn shaders(&self) -> &'static [&'static str] {
+        &[PASS]
+    }
+    fn gpu(&self, _k: &Cooked, _g: &GpuCtx, out: &mut Vec<Node>) {
+        let t = self.reads.map(|i| Slot::Table(i)).unwrap_or(Slot::None);
+        out.push(Node::Pass { shader: 0, inputs: [Slot::Prev, t, Slot::None], u: [0; 8], f: [0.0; 8] });
+    }
+    fn table(&self, _i: u8, values: &[f64], _curves: kt_plugin_api::barrier::CurveRead<'_>, _cx: &GpuCtx) -> Vec<[f32; 4]> {
+        let rows = if values[0] > 33.0 { self.rows_alt.unwrap_or(self.rows) } else { self.rows };
+        vec![[0.0; 4]; rows]
+    }
+}
+
+fn table_barrier(id: &'static str, tables: u8, reads: Option<u8>, rows: usize, rows_alt: Option<usize>, kernel: bool) -> Arc<dyn Plugin> {
+    Arc::new(TB {
+        m: Manifest {
+            id: id.into(),
+            media: Media::VideoFx,
+            passport: vec![ParamSpec::num("size", 1.0, 64.0, 4.0, 1.0, ParamUnit::Px, ParamKind::Smooth)],
+            rows: Vec::new(),
+            decl: Decl { video_class: Some(VideoClass::Barrier), gpu: Gpu::Barrier, tables, ..Decl::default() },
+            ui: Default::default(),
+        },
+        reads,
+        rows,
+        rows_alt,
+        kernel,
+    })
+}
+
+/// t4907 (color-wheels A.1; color-curves 0.4): the table slot — a graph naming a table under its
+/// declaration registers; a table the declaration does not count, a declared table no pass reads,
+/// a kernel with no rows, more rows than the ceiling and an unstable row count are refused, by
+/// name, before any frame; tables on a kind with no barrier kernel are refused.
+#[test]
+fn t4907_the_table_slot_is_checked_at_registration() {
+    let mut reg = Registry::new();
+    reg.register(table_barrier("table_good", 1, Some(0), 256, None, true)).expect("a table the pass reads");
+    let cases: &[(&str, u8, Option<u8>, usize, Option<usize>, bool, &str)] = &[
+        ("table_over", 1, Some(1), 256, None, true, "Table(1), which the declaration does not count"),
+        ("table_unread", 1, None, 256, None, true, "declared and no pass reads it"),
+        ("table_no_kernel", 1, Some(0), 256, None, false, "tables on a kind with no barrier kernel"),
+        ("table_empty", 1, Some(0), 0, None, true, "is empty at the defaults"),
+        ("table_huge", 1, Some(0), kt_plugin_api::barrier::MAX_TABLE + 1, None, true, "rows (the ceiling is"),
+        ("table_unstable", 1, Some(0), 256, Some(512), true, "change their row count with the values"),
+    ];
+    for (id, tables, reads, rows, rows_alt, kernel, why) in cases {
+        let e = reg.register(table_barrier(id, *tables, *reads, *rows, *rows_alt, *kernel)).expect_err(*why);
+        assert!(e.reason.contains(why), "{id}: the refusal names the cause: {:?} against {why:?}", e.reason);
+    }
+    // the tables' slot survives as declared
+    let p = reg.get(Media::VideoFx.family(), "table_good").expect("registered");
+    assert_eq!(p.manifest().decl.tables, 1);
+}

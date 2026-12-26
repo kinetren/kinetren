@@ -574,6 +574,7 @@ vhs_tape = "vhs tape cassette vcr simulation heads drum tracking"
 vhs_tape_sound = "vhs tape cassette vcr hifi linear audio track deck flutter hiss simulation"
 datamosh_sound = "datamosh glitch codec aac stream broken packet audio concealment"
 camera_isp_sound = "camera microphone phone webcam security mic agc noise suppression wind aac g711 device simulation"
+color_curves = "color curves rgb luma hue saturation tone contrast"
 [fxreg.var]
 soft = "Soft"
 strong = "Strong"
@@ -644,6 +645,9 @@ chipped_head = "Chipped head"
 still_4head = "4-head still"
 worn_tape = "Worn rental tape"
 lp = "LP"
+s_curve = "S-curve"
+brighter_midtones = "Brighter midtones"
+faded = "Faded"
 
 # FX editor of the clip.
 [fx]

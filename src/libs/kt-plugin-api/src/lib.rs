@@ -10,6 +10,7 @@ pub mod audio_codec;
 pub mod audio_series;
 pub mod barrier;
 pub mod compute;
+pub mod curve;
 pub mod cpu;
 pub mod curves;
 pub mod dsp;
@@ -989,6 +990,10 @@ pub struct Decl {
     /// How the step relates to alpha (R.53, item 417; plugin-api-barriers D1): the chain's alpha
     /// fold reads it instead of matching a kind.
     pub alpha: barrier::AlphaRel,
+    /// How many 1D tables the plugin brings (color-wheels D2; the curves' one 768-row table rides
+    /// it too): 0 — none (every plugin today but the tables' owners). The kernel answers
+    /// [`BarrierKernel::table`] for each; the registry refuses a table no pass reads.
+    pub tables: u8,
     /// The AUDIO half of a simulated device (sim-audio-pairs): declared by a VIDEO kind, the id of
     /// the audio-effect kind that records the same device's sound. The two share ONE passport (one
     /// device, one set of physical rows), the model mirrors the pair across an A/V link group, and
@@ -1113,6 +1118,7 @@ impl Default for Decl {
             time_warp: None,
             legacy_fields: &[],
             alpha: barrier::AlphaRel::Preserves,
+            tables: 0,
             pair: None,
             foreign_rows: &[],
             fresh: &[],
@@ -1798,6 +1804,11 @@ impl Registry {
         if m.media == Media::VideoFx && m.decl.pair.is_some() && m.ui.main.is_empty() {
             return refuse("a simulated device without its main rows");
         }
+        // the tables (color-wheels D2): they ride a barrier's graph — a kind without one cannot
+        // read a table (a tap's WGSL that reads a texture is refused already)
+        if m.decl.tables > 0 && p.barrier().is_none() {
+            return refuse("tables on a kind with no barrier kernel");
+        }
         // the curve rows (color-curves D2): the points live in the slot's `extra`, the row's place
         // in `values` is unused — the store must be the reference one; and a cyclic curve has no
         // black and no white, so it is never a colour channel of the tone stage
@@ -1809,7 +1820,7 @@ impl Registry {
                 return refuse(&format!("a curve row on a store that is not Ref: {}", r.name));
             }
             if matches!(r.ty, ParamType::Curve { cyclic: true })
-                && matches!(&*r.name, "luma" | "red" | "green" | "blue")
+                && crate::curve::TONE_ROWS.contains(&&*r.name)
             {
                 return refuse(&format!("a cyclic curve row named as a colour channel: {}", r.name));
             }
@@ -1950,16 +1961,41 @@ impl Registry {
                                 inputs,
                             };
                             let mut nodes = Vec::new();
-                            b.gpu_values(&vals.0, &g, &mut nodes);
+                            let curves: barrier::CurveRead = &|_| None;
+                            b.gpu_values_curves(&vals.0, &curves, &g, &mut nodes);
                             // a splitter whose line output is its input (a channel split, D11) has nothing to do while no
                             // wire reads its parts; with them read its graph is checked as any
                             let splitter = outputs == 0 && !m.decl.outputs.is_empty() && m.decl.alpha == barrier::AlphaRel::Preserves;
                             if nodes.is_empty() && !splitter {
                                 return refuse("a barrier's GPU graph is empty on a frame with alpha");
                             }
-                            if let Err(e) = barrier::check_graph(&nodes, b.shaders().len(), &g, barrier::MAX_INTER_DIM) {
+                            if let Err(e) = barrier::check_graph(&nodes, b.shaders().len(), &g, barrier::MAX_INTER_DIM, m.decl.tables) {
                                 return refuse(&format!("a barrier's GPU graph: {e}"));
                             }
+                        }
+                    }
+                    // the tables (color-wheels D2): the kernel answers each declared one, 1..=MAX_TABLE
+                    // rows, the same count for one values-and-plan (asked at the defaults and the top)
+                    if m.decl.tables > 0 {
+                        let curves: barrier::CurveRead = &|_| None;
+                        let g = barrier::GpuCtx { w: 64, h: 36, res_scale: 1, alpha: Some(true), src_has_alpha: true, burst_index: 0, outputs: 0, inputs: 0 };
+                        let counts = |vals: &ParamValues| -> Vec<usize> {
+                            (0..m.decl.tables).map(|i| b.table(i, &vals.0, &curves, &g).len()).collect()
+                        };
+                        let at_defaults = counts(&ParamValues::defaults(&m.passport));
+                        let at_top = counts(&ParamValues::top(&m.passport));
+                        for (label, cs) in [("defaults", &at_defaults), ("top", &at_top)] {
+                            for (i, n) in cs.iter().enumerate() {
+                                if *n == 0 {
+                                    return refuse(&format!("a kernel whose Table({i}) is empty at the {label}"));
+                                }
+                                if *n > barrier::MAX_TABLE {
+                                    return refuse(&format!("a kernel whose Table({i}) has {n} rows (the ceiling is {})", barrier::MAX_TABLE));
+                                }
+                            }
+                        }
+                        if at_defaults != at_top {
+                            return refuse("a kernel whose tables change their row count with the values");
                         }
                     }
                 }

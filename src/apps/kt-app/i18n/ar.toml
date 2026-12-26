@@ -574,6 +574,7 @@ vhs_tape = "vhs tape cassette vcr simulation شريط كاسيت فيديو مح
 vhs_tape_sound = "vhs شريط كاسيت فيديو hifi مسار صوت خطي ارتعاش هسهسة محاكاة"
 datamosh_sound = "datamosh خلل مرمز aac تدفق حزمة صوت إخفاء"
 camera_isp_sound = "كاميرا ميكروفون هاتف كاميرا ويب مراقبة كسب تلقائي كبت ضوضاء رياح aac g711 جهاز محاكاة"
+color_curves = "منحنيات لون أحمر أخضر أزرق إضاءة تدرج تشبع درجة تباين"
 [fxreg.var]
 soft = "ناعم"
 strong = "قوي"
@@ -644,9 +645,13 @@ chipped_head = "رأس مكسور"
 still_4head = "إيقاف بأربعة رؤوس"
 worn_tape = "شريط إيجار مستهلك"
 lp = "LP"
+s_curve = "منحنى S"
+brighter_midtones = "توتة وسطية أفتح"
+faded = "بهتان"
 
 # FX editor of the clip.
 [fx]
+
 missing_plugin = "إضافة مفقودة"
 hint_reset = "انقر نقرًا مزدوجًا على التسمية لإعادة ضبط المعامل"
 conform = "قاعدة الإطار:"

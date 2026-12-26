@@ -341,6 +341,7 @@ const VIDEO_ORDER: &[&str] = &[
     "Duotone",
     "Posterize",
     "Vignette",
+    "Color Curves",
     "Corner Pin",
     "Sharpen",
     "Pixelate",

@@ -5,6 +5,7 @@
 //! the bilinear ones within tolerance (t181/t182).
 
 use std::sync::{Arc, Mutex};
+use std::collections::HashMap;
 use std::time::Instant;
 
 use kt_engine::{
@@ -29,6 +30,20 @@ pub(crate) const GEOM_UNIFORM_BYTES: usize = 1024;
 const GEOM_SLOT_UNITS: u32 = (GEOM_UNIFORM_BYTES as u64 / SLOT) as u32;
 const UPLOAD_BUDGET: u64 = 256 * 1024 * 1024;
 const TRANSIENT_BUDGET: u64 = 128 * 1024 * 1024;
+/// The plugins' tables an engine keeps (color-wheels D2): 768 rows of four f32 is 12 KB a table —
+/// a dozen of them is nothing, and the plan that made them is the one asking for them back.
+const TABLES_KEPT: usize = 32;
+
+/// The hash of a table's bytes: the key a table is uploaded under once.
+fn table_hash(rows: &[[f32; 4]]) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    for r in rows {
+        for c in r {
+            h = (h ^ (c.to_bits() as u64)).wrapping_mul(0x100_0000_01b3);
+        }
+    }
+    h
+}
 const READBACK_BUDGET: u64 = 64 * 1024 * 1024;
 /// The presented composites the preview keeps (cached-range-plays): 512 MB is 560 frames at
 /// 640×360 and 60 at 1920×1080. What it holds the bars show as playing without work.
@@ -350,6 +365,10 @@ enum FxOp {
         /// of host nodes alone, blur, has no pipe of its own to name it by).
         owner: usize,
         nodes: Vec<kt_plugin_api::barrier::Node>,
+        /// The plugin's tables (color-wheels D2), asked from the kernel when the plan is built: one
+        /// `L×1` float texture each, uploaded once per change of the bytes.
+        #[allow(clippy::vec_box)]
+        tables: Vec<Vec<[f32; 4]>>,
         /// The extra outputs its `Out` nodes give and the registers that keep them (fx-graph-outputs D2).
         keep: Vec<(u8, usize)>,
         /// The registers its further picture inputs are held in, by `Slot::In(k)` (fx-graph-outputs D11).
@@ -847,9 +866,16 @@ fn chain_ops(
                         inputs: ins.iter().enumerate().filter(|(_, r)| r.is_some()).fold(0u8, |m, (k, _)| m | 1 << k),
                     };
                     let mut nodes = Vec::new();
-                    b.gpu_values(values, &g, &mut nodes);
+                    // the slot's curve rows, by name (color-curves D2): None — the row is unset and
+                    // the kernel maps that to its own neutral
+                    let curves = |name: &str| slot.get_curve(name);
+                    let curves_ref: kt_plugin_api::barrier::CurveRead = &curves;
+                    b.gpu_values_curves(values, curves_ref, &g, &mut nodes);
+                    let tables: Vec<Vec<[f32; 4]>> = (0..slot.manifest().decl.tables)
+                        .map(|i| b.table(i as u8, values, curves_ref, &g))
+                        .collect();
                     debug_assert_eq!(
-                        kt_plugin_api::barrier::check_graph(&nodes, b.shaders().len(), &g, kt_fx::plan::MAX_INTER_DIM),
+                        kt_plugin_api::barrier::check_graph(&nodes, b.shaders().len(), &g, kt_fx::plan::MAX_INTER_DIM, slot.manifest().decl.tables),
                         Ok(()),
                         "{}: a barrier graph the registry would refuse",
                         slot.manifest().id
@@ -866,7 +892,7 @@ fn chain_ops(
                         let id = &slot.manifest().id;
                         let owner = plugin_barriers().iter().position(|(p, ..)| *p == &**id).expect("assembled at engine creation");
                         last_barrier = Some(ops.len());
-                        ops.push(FxOp::PluginBarrier { base: barrier_pipe_base(id), owner, nodes, keep: Vec::new(), ins });
+                        ops.push(FxOp::PluginBarrier { base: barrier_pipe_base(id), owner, nodes, tables, keep: Vec::new(), ins });
                     }
                     // the alpha rule (R.53, item 417): declared by the step, not matched by kind
                     match slot.manifest().decl.alpha {
@@ -1099,6 +1125,10 @@ struct Inner {
     per_pass: bool,
     pool: TexturePool,
     upload: UploadCache,
+    /// The plugins' tables by the hash of their bytes (color-wheels D2): a table whose bytes did
+    /// not change is not uploaded again; the oldest ones go when there are more than TABLES_KEPT.
+    tables: HashMap<u64, (wgpu::TextureView, u32)>,
+    table_order: Vec<u64>,
     readback: ReadbackCache,
     present_memo: PresentMemo,
     /// The preview off the window's device (GL): its bytes-path frames keep their composites in
@@ -1766,6 +1796,8 @@ impl GpuFxEngine {
                 staged: Default::default(),
                 per_pass: false,
                 pool: TexturePool::new(TRANSIENT_BUDGET),
+                tables: HashMap::new(),
+                table_order: Vec::new(),
                 // an export's device keeps what its frames in flight read (memory-ledger D7); a device of
                 // type CPU keeps the uploads of the frame being resolved and the one before (cache-audit
                 // cut 3): its textures are the process's memory, a second copy of the decoded frames, and
@@ -3751,6 +3783,78 @@ impl Inner {
     }
 
     /// An ordinary pass's bind group over three textures, kept across frames (row 138).
+    /// The float `L×1` texture of a plugin table (color-wheels D2): created and uploaded once per
+    /// change of the bytes — the hash of the bytes is the key — and kept to `TABLES_KEPT`.
+    fn table_texture(&mut self, rows: &[[f32; 4]]) -> wgpu::TextureView {
+        let hash = table_hash(rows);
+        if let Some((v, _)) = self.tables.get(&hash) {
+            return v.clone();
+        }
+        let tex = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("kt-gpu plugin table"),
+            size: wgpu::Extent3d { width: rows.len() as u32, height: 1, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba32Float,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let mut bytes = Vec::with_capacity(rows.len() * 16);
+        for r in rows {
+            for c in r {
+                bytes.extend_from_slice(&c.to_ne_bytes());
+            }
+        }
+        self.queue.write_texture(
+            wgpu::TexelCopyTextureInfo { texture: &tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+            &bytes,
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(rows.len() as u32 * 16), rows_per_image: Some(1) },
+            wgpu::Extent3d { width: rows.len() as u32, height: 1, depth_or_array_layers: 1 },
+        );
+        let view = tex.create_view(&Default::default());
+        if self.table_order.len() >= TABLES_KEPT {
+            let oldest = self.table_order.remove(0);
+            self.tables.remove(&oldest);
+        }
+        self.tables.insert(hash, (view.clone(), rows.len() as u32));
+        self.table_order.push(hash);
+        view
+    }
+
+    /// The bind group of a pipe that reads tables (color-wheels D2): the shared entries and one
+    /// float texture per declared table, the 1×1 stub where the plan has none yet.
+    fn bind_tables(
+        &self,
+        pipe: usize,
+        t0: &wgpu::TextureView,
+        t1: &wgpu::TextureView,
+        t2: &wgpu::TextureView,
+        tables: &[&wgpu::TextureView],
+    ) -> wgpu::BindGroup {
+        let n = self.c.plugin_tables[pipe];
+        let (_, layout, _) = self
+            .c
+            .table_layouts
+            .iter()
+            .find(|(k, ..)| *k == n)
+            .unwrap_or_else(|| panic!("a table pipe {pipe} of {n} without its layout"));
+        let mut entries = vec![
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &self.arena, offset: 0, size: wgpu::BufferSize::new(128) }),
+            },
+            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(t0) },
+            wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(t1) },
+            wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(t2) },
+        ];
+        for k in 0..n as usize {
+            let v = tables.get(k).copied().unwrap_or(&self.c.table_stub);
+            entries.push(wgpu::BindGroupEntry { binding: 4 + k as u32, resource: wgpu::BindingResource::TextureView(v) });
+        }
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout, entries: &entries })
+    }
+
     fn bind_main(&mut self, t0: &wgpu::TextureView, t1: &wgpu::TextureView, t2: &wgpu::TextureView) -> wgpu::BindGroup {
         let (device, layout, arena) = (&self.device, &self.c.layout, &self.arena);
         if self.per_pass {
@@ -4570,7 +4674,7 @@ impl Inner {
                     view = dst.view.clone();
                     owned = Some(dst);
                 }
-                FxOp::PluginBarrier { base, owner, nodes, keep, ins } => {
+                FxOp::PluginBarrier { base, owner, nodes, tables, keep, ins } => {
                     use kt_plugin_api::barrier::{Node, Slot};
                     self.host_owner = Some(*owner);
                     // its further picture inputs (D11), fitted to the frame here as a Merge's Foreground is
@@ -4601,6 +4705,12 @@ impl Inner {
                     let mut saved: Vec<(u8, wgpu::TextureView, Option<Tex>)> = Vec::new();
                     // the extra outputs its `Out` nodes gave (fx-graph-outputs D2)
                     let mut outs: Vec<(u8, Tex)> = Vec::new();
+                    // the plugin's tables (color-wheels D2): one float L×1 texture each, uploaded once
+                    // per change of the bytes — the hash of the bytes is the key
+                    let mut table_views: Vec<wgpu::TextureView> = Vec::with_capacity(tables.len());
+                    for rows in tables.iter() {
+                        table_views.push(self.table_texture(rows));
+                    }
                     for n in nodes.iter() {
                         let pick = |s: &Slot, prev: &wgpu::TextureView| -> wgpu::TextureView {
                             match s {
@@ -4608,6 +4718,9 @@ impl Inner {
                                 Slot::Prev => prev.clone(),
                                 Slot::Saved(i) => saved.iter().find(|(k, ..)| k == i).expect("checked graph").1.clone(),
                                 Slot::In(k) => in_views.get(*k as usize).cloned().flatten().unwrap_or_else(|| dummy.clone()),
+                                // the table rides binding 4+ (`bind_tables`), never the uint
+                                // main triple: a float view in T1/T2 is a validation error
+                                Slot::Table(_) => dummy.clone(),
                                 Slot::None => dummy.clone(),
                             }
                         };
@@ -4620,7 +4733,8 @@ impl Inner {
                                 let i = *base + *shader as usize;
                                 let dst = self.pool.acquire_as(&self.device, w, h, if self.c.plugin_word[i] { WORD_FORMAT } else { FORMAT });
                                 let (a, b, c) = (pick(&inputs[0], &prev), pick(&inputs[1], &prev), pick(&inputs[2], &prev));
-                                self.pass_which(enc, Which::Plugin(i), &dst.view, &a, &b, &c, UniformData { u: *u, f: *f, ..Default::default() });
+                                let views: Vec<&wgpu::TextureView> = table_views.iter().collect();
+                                self.pass_which_tables(enc, Which::Plugin(i), &dst.view, &a, &b, &c, UniformData { u: *u, f: *f, ..Default::default() }, &views);
                                 outs.push((*out, dst));
                                 continue;
                             }
@@ -4657,7 +4771,16 @@ impl Inner {
                         };
                         let word = matches!(which, Which::Plugin(i) if self.c.plugin_word[i]);
                         let dst = self.pool.acquire_as(&self.device, tw, th, if word { WORD_FORMAT } else { FORMAT });
-                        self.pass_which(enc, which, &dst.view, &t0, &t1, &t2, u);
+                        let which_tables = match &which {
+                            Which::Plugin(i) if self.c.plugin_tables.get(*i).copied().unwrap_or(0) > 0 => {
+                                Some(table_views.iter().collect::<Vec<&wgpu::TextureView>>())
+                            }
+                            _ => None,
+                        };
+                        match which_tables {
+                            Some(views) => self.pass_which_tables(enc, which, &dst.view, &t0, &t1, &t2, u, &views),
+                            None => self.pass_which(enc, which, &dst.view, &t0, &t1, &t2, u),
+                        }
                         if let Some(t) = prev_tex.take() {
                             self.pool.release(t);
                         }
@@ -4919,6 +5042,23 @@ impl Inner {
         t2: &wgpu::TextureView,
         u: UniformData,
     ) {
+        self.pass_which_tables(enc, which, target, t0, t1, t2, u, &[]);
+    }
+
+    /// [`Self::pass_which`] with the pipe's tables bound (color-wheels D2): a table pipe reads one
+    /// float texture per declared table, the 1×1 stub where none is handed over (the warm paths).
+    #[allow(clippy::too_many_arguments)]
+    fn pass_which_tables(
+        &mut self,
+        enc: &mut wgpu::CommandEncoder,
+        which: Which,
+        target: &wgpu::TextureView,
+        t0: &wgpu::TextureView,
+        t1: &wgpu::TextureView,
+        t2: &wgpu::TextureView,
+        u: UniformData,
+        tables: &[&wgpu::TextureView],
+    ) {
         let label = match (which, self.host_owner) {
             (Which::Fixed(pipe), Some(owner)) => PassLabel::Host(owner, pipe.name()),
             (Which::Fixed(pipe), None) => PassLabel::Fixed(pipe.name()),
@@ -4929,7 +5069,12 @@ impl Inner {
         debug_assert!(self.slot < self.arena_slots, "uniform arena overflow");
         self.slot += 1;
         self.stage(offset, &u.bytes());
-        let bg = self.bind_main(t0, t1, t2);
+        let bg = match which {
+            Which::Plugin(i) if self.c.plugin_tables.get(i).copied().unwrap_or(0) > 0 => {
+                self.bind_tables(i, t0, t1, t2, tables)
+            }
+            _ => self.bind_main(t0, t1, t2),
+        };
         let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: None,
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
