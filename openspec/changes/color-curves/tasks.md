@@ -18,11 +18,15 @@
   lines in and the copy unmoved, 6/6 green after the move). This change goes first, so the count line
   rides the plugin's commit as 35 → 36 (0.4's order; the note says 35 while `color_wheels` is not
   applied — t978 green in this commit)
-- [ ] 0.4 the table slot is `color-wheels`'s (F-CLR-001, tasks A.1–A.2): nothing here when it is applied
+- [x] 0.4 the table slot is `color-wheels`'s (F-CLR-001, tasks A.1–A.2): nothing here when it is applied
   first; when this change goes first, those two tasks come here as they stand — AND W8's three lines
   (that change's commit) come into the commit of 0.3 with the lists 35 → 36: W9's block names W8, and a
   wave may name only a wave ranked before it — without W8 in the tree t982 is red (`W9 names W8, which
-  is not a wave`; shown on a copy by the port)
+  is not a wave`; shown on a copy by the port). AS APPLIED: color-wheels is NOT applied at the orch tip
+  (its W8 catalogue lines were in the propose, its plugin and table slot were not), so A.1–A.2 landed
+  here — A.1 with t4907, A.2 on the orchestrator's authorization of the one `Slot::Table` arm in
+  `engine.rs`; W8's lines were already in the tree, so the count rides THIS change's plugin as
+  35 → 36, and color-wheels's later landing moves it 36 → 37
 
 ## A. The 8-bit path — before hdr-sources-to-sdr section 5
 
@@ -47,29 +51,56 @@
 
 ### The plugin
 
-- [ ] A.4 the passport (nine curve rows), the three variants, the table of 768 rows in f64 over the frozen
-  math; t4917 (`src/libs/kt-fx/tests/video_fx.rs`)
-- [ ] A.5 the pass `color_curves.wgsl`: the tone stage (lookups and integers), the attribute stage in `f32`
-  behind its uniform, off at rest; t4918, t4924 (`src/libs/kt-fx/tests/video_fx.rs`)
-- [ ] A.6 the registration places of `src/libs/kt-fx/CLAUDE.md`'s checklist (as color-wheels's A.4);
+- [x] A.4 the passport (nine curve rows), the three variants, the table of 768 rows in f64 over the frozen
+  math; t4917 (`src/libs/kt-fx/tests/video_fx.rs`). The kernel reads the rows by `BarrierKernel::table`'s
+  `CurveRead` (`None` — unset, the kernel maps it to its own neutral: only it knows tone from attribute);
+  the table slot itself is color-wheels A.1 (Decl.tables, MAX_TABLE, Slot::Table, BarrierKernel::table,
+  the registry's refusals) landed here per 0.4, its t4907 in `src/libs/kt-plugin-api/tests/barrier_registry.rs`
+- [x] A.5 the pass `color_curves.wgsl`: the tone stage (lookups and integers, the program's integer luma,
+  the scale `(2cy+y)/(2y)`, 0 at y 0), the attribute stage in `f32` behind its uniform `u0.z`, off at rest;
+  t4918, t4924 (`src/libs/kt-fx/tests/video_fx.rs`) — t4918 holds the table, the gate and the frame
+  saturation through `kt_gpu::testkit::chain`
+- [x] A.6 the registration places of `src/libs/kt-fx/CLAUDE.md`'s checklist (as color-wheels's A.4):
+  the family's `plugins()`, `BUILTIN_IDS`, kt-app's `VIDEO_ORDER` (`fx_registry.rs`), the `fxreg.*` keys
+  ×5 catalogs (kw + the three variant keys; the tab names ride A.11), the note's "Our catalogue"
+  35 → 36 (t978); the GPU side of the table slot (the `Rgba32Float L×1` texture, its layouts, the
+  upload keyed by the bytes' hash, the one `Slot::Table` arm in `engine.rs`'s pick) is color-wheels A.2
+  landed here per 0.4, the arm by the orchestrator's authorization of this run;
   kt-engine: the slot in a chain — one pass, the frame equals the table applied by hand, the neutral is
   today's bytes; t4919 (`src/libs/kt-engine/tests/fx.rs`)
 
 ### The editor
 
-- [ ] A.7 `src/apps/kt-app/src/point_gestures.rs` extracted from `automation.rs` in ONE commit (the
-  keyframe editor's behaviour unchanged; t691, t693 stay green); t4922
-  (`src/apps/kt-app/src/reach_tests.rs`)
-- [ ] A.8 `src/apps/kt-app/src/curve_editor.rs`: the square, the nine tabs, the points, the ends' one axis,
-  the seam, the numbers X and Y, reset per curve; t4920 (`src/apps/kt-app/src/layout_tests.rs`)
-- [ ] A.9 the eyedropper: the triple on an attribute curve, the four points on the tone curves; t4921
-  (`src/apps/kt-app/src/layout_tests.rs`)
-- [ ] A.10 the rule book's line reworded — KEYFRAME (`src/apps/kt-app/CLAUDE.md`, "Automation in the UI")
-- [ ] A.11 the words: i18n ×5 (the tab names, the buttons, the hints, `fxreg.kw.color_curves`, the three
-  variant keys); the glyphs of the new labels (t100); the distinguishability of the menu items (t171)
-- [ ] A.12 the live scenario `src/scripts/live/color_curves.py` (the `src/` prefix is taken here — the
-  delta names it without it); `scripts/live-check.sh color_curves` green; the PATH of `ui-reach` walked
-  by hand and written into the report with what was seen
+- [x] A.7 `src/apps/kt-app/src/point_gestures.rs` extracted from `automation.rs` (GRAB_PX 9 px, the
+  hit by the PRESS point, the nearest point within the zone, the Press classification; the graph's
+  `key_at` and its grab branch call the module; t691, t693 green); t4922
+  (`src/apps/kt-app/src/reach_tests.rs`) holds the base ONE — the point editors' radius defined
+  once (band_graph's x-only band half-width renamed BAND_HALF_W_PX: a different quantity, not a
+  second point radius); the test landed with the editor's commit, it reads both editors
+- [x] A.8 `src/apps/kt-app/src/curve_editor.rs`: the square (the side the lesser of the form's width
+  and 320, the axes fixed 0..1), the nine tabs inside one rectangle (a horizontal scroll at a narrow
+  width, probes curves.tab.<row>), the points, the ends' one axis, the seam (a ring point dragged
+  past an edge comes in at the other), the numbers X and Y in codes 0..255, reset per curve; the
+  probes curves.square / curves.x / curves.y / curves.reset for the harness and the live scenario;
+  t4920 (`src/apps/kt-app/src/layout_tests.rs`)
+- [x] A.9 the eyedropper (the program's `eyedropper::button` at the left of the tab row): the triple
+  on an attribute curve (the boundaries ±0.1 wrapped for hue, at the neutral, placed only where the
+  curve has no point within 0.02; a centre at a domain end carries its value at BOTH ends — the
+  closed hue domain, 0 ≡ 1, the t4918 form), the four points on the tone curves; one pick is one
+  undo step; t4921 (`src/apps/kt-app/src/layout_tests.rs`)
+- [x] A.10 the rule book's line reworded — KEYFRAME (`src/apps/kt-app/CLAUDE.md`, "Automation in the UI"):
+  the KEYFRAME curves by ONE widget, a value-axis curve by the curve editor on the shared
+  `point_gestures`
+- [x] A.11 the words: i18n ×5 (the nine tab names `›` for the arrow — no font of ours has `→`, the
+  reset, X/Y, the hint under a point and over the square, the two eyedropper hints, `fxreg.kw.color_curves`,
+  the three variant keys — the kw and the variants ride A.6's commit with the subset); the glyphs of
+  the new labels — the subsets rebuilt, byte-identical (t100 green); the distinguishability (t171 green);
+  the gesture rows added to `docs/guide/shortcuts.md` (the guide is THE key reference)
+- [ ] A.12 the live scenario `src/scripts/live/color_curves.py` is WRITTEN (the delta's PATH: from the
+  picker, the Red drag and its reset, the eyedropper's pick, the grab by the first press, the typed
+  code); `scripts/live-check.sh color_curves` NOT RUN yet — the machine's disk sat under the floor
+  and the merge rules held the heavy lock (the orchestrator's wandw2/vdrw3b); the run and the walked
+  PATH report are this change's outstanding item before the close
 - [ ] A.13 the UI checklist of `src/apps/kt-app/CLAUDE.md` (items 1–27, 28–43) on the running window
   through `scripts/live-check.sh`; `cargo test` of the touched crates, clippy; commit
 

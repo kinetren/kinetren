@@ -651,6 +651,25 @@ faded = "Faded"
 
 # FX editor of the clip.
 [fx]
+
+# Color Curves (color-curves D5): the editor's tab names, the reset, the X/Y of a point and the
+# status line's hints (the deltas of ui-controls and ui-reach).
+curve_tab_luma = "Luma"
+curve_tab_red = "R"
+curve_tab_green = "G"
+curve_tab_blue = "B"
+curve_tab_hue_hue = "Hue › Hue"
+curve_tab_hue_sat = "Hue › Sat"
+curve_tab_hue_lum = "Hue › Lum"
+curve_tab_lum_sat = "Lum › Sat"
+curve_tab_sat_sat = "Sat › Sat"
+curve_reset = "Reset this curve"
+curve_x = "X"
+curve_y = "Y"
+curve_hint_point = "Drag to move; double click deletes"
+curve_hint_square = "Click adds a point on the curve; drag moves"
+curve_hint_pick = "A point on each of the four curves at the picked colour"
+curve_hint_pick_hue = "The colour is taken from the picture as shown"
 missing_plugin = "Missing plugin"
 hint_reset = "Double-click the label to reset the parameter"
 conform = "Frame rule:"

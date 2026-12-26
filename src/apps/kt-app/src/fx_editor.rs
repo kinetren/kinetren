@@ -2390,6 +2390,11 @@ pub(crate) fn draw_video_fx_params(
     if crate::deck_face::is_deck(f) {
         ch |= crate::deck_face::draw(ui, f, bind.as_deref_mut(), pubc);
     }
+    // the curve editor of a slot with curve rows (color-curves D5): the form's content — such a
+    // slot carries no numeric rows, and the grid below skips curve rows by type
+    if crate::curve_editor::is_curves(f) {
+        ch |= crate::curve_editor::draw(ui, f, hover);
+    }
 
     // --- numeric parameters: one grid for all variants -------------------
     // linked to curves (R.38 items 15–16): for a parameter with a live curve the field edits the SELECTED KEY,

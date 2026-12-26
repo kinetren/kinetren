@@ -55,6 +55,8 @@ mod envclip;
 mod exit_watch;
 mod deck_face;
 mod band_graph;
+mod point_gestures;
+mod curve_editor;
 mod eq_graph;
 mod ffmpeg_setup;
 #[cfg(test)]
