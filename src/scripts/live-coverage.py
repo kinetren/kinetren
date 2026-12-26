@@ -159,9 +159,13 @@ MIGRATED = {
 # line and bring the limit back down.
 # 82 → 86 (video-device-recovery W2, 2026-12-26): the recovery's words and button gained four
 # probes never clicked live — `preview.restarting`, `preview.device_refused`, `preview.restart`
-# and `notices.restart_device`; 6.1's live scenario `device_recovery` is planned to touch them
-# (the picture back, the button pressed) and bring the limit back down.
-UNTOUCHED_LIMIT = 86
+# and `notices.restart_device`; 6.1's live scenario `device_recovery` was planned to touch them
+# and bring the limit back down.
+# 86 → 84 (6.1, 2026-12-26): the scenario touches `preview.restarting` (the words of the
+# attempts), `preview.restart` (the button pressed, the picture back) — `preview.device_lost`
+# was already no_device_words' negative aim; still open live: `preview.device_refused` (the
+# refused source's words) and `notices.restart_device` (the bell's own button)
+UNTOUCHED_LIMIT = 84
 def as_pattern(name):
     """“titlew.preset.{i}” → a regex that matches “titlew.preset.2”."""
     return re.compile("^" + re.sub(r"\{[^}]*\}", ".*", re.escape(name)

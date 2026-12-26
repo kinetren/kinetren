@@ -3080,3 +3080,51 @@ fn t4670_the_notice_and_the_performance_line_name_the_source() {
         assert_eq!(h.state().notices.iter().filter(|n| n.text == loss_text).count(), 1, "the notice of {source} repeated");
     }
 }
+
+/// Test t4664 (video-device-recovery D5, task 1.6): the test's journal file holds ONE `GPU-LOSS`
+/// record and one line per attempt after a loss in the harness; with no loss — no record. The
+/// builder answers no device: the five attempts each leave their line, then the words of giving
+/// up.
+/// - **PATH** a loss in the harness → the journal holds one `GPU-LOSS` record and the attempts'
+///   lines → a harness with no loss: no record
+#[test]
+fn t4664_the_journal_holds_one_gpu_loss_record_and_a_line_per_attempt() {
+    // the journal file is the test's own data dir (kt-test-data-<pid>): the count before
+    let path = crate::journal::path();
+    let count_in = |needle: &str| {
+        std::fs::read_to_string(&path)
+            .map(|t| t.lines().filter(|l| l.contains(needle)).count())
+            .unwrap_or(0)
+    };
+    let losses_before = count_in("GPU-LOSS");
+    let restarts_before = count_in("GPU-RESTART attempt");
+    let no_loss_harness = rest_harness();
+    drop(no_loss_harness);
+    assert_eq!(
+        count_in("GPU-LOSS"),
+        losses_before,
+        "a harness with no loss wrote a GPU-LOSS record"
+    );
+    // THE LOSS: the builder answers no device — the five attempts each leave a line
+    let mut h = rest_harness();
+    h.state_mut().set_video_builder_for_tests(Box::new(|| None));
+    h.state_mut().player.set_video_gpu(Some(kt_engine::testkit::LostGpu::device_lost(
+        kt_engine::GpuBackendInfo { name: "lost".into(), backend: "Test".into(), software: true, driver: String::new() },
+    )));
+    h.state_mut().preview_key = None;
+    crate::layout_tests::step_until(&mut h, "the machine gave up", |a| a.video_recovery.given_up());
+    drop(h);
+    let losses_after = count_in("GPU-LOSS");
+    assert_eq!(
+        losses_after,
+        losses_before + 1,
+        "the journal holds {} GPU-LOSS records, not exactly one for the loss",
+        losses_after - losses_before
+    );
+    let restarts_after = count_in("GPU-RESTART attempt");
+    assert!(
+        restarts_after >= restarts_before + 5,
+        "the journal holds {} attempt lines after the run, not the five attempts",
+        restarts_after - restarts_before
+    );
+}
