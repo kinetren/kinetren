@@ -2705,6 +2705,8 @@ leveled_by = "Igualado por el programa"
 level_loudness = "Igualar sonoridad"
 
 [preview]
+wand_lost = "Perdida en {0} — ponga una clave donde cambió la luz o amplíe la tolerancia"
+wand_stopped = "Detenida en {0} — el archivo no da fotogramas aquí"
 device_lost = "Se perdió el dispositivo de vídeo — no hay imagen"
 no_device = "Sin dispositivo de vídeo — no hay imagen ni render"
 device_refused = "El dispositivo de vídeo rechazó un fotograma — no hay imagen"

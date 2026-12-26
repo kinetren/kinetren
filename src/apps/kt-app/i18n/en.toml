@@ -2712,6 +2712,8 @@ leveled_by = "Leveled by the program"
 level_loudness = "Level loudness"
 
 [preview]
+wand_lost = "Lost at {0} — put a key where the light changed, or widen the tolerance"
+wand_stopped = "Stopped at {0} — the file gives no frame there"
 device_lost = "Video device lost — the picture is off"
 no_device = "No video device — the picture and the render are off"
 device_refused = "The video device refused a frame — the picture is off"

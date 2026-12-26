@@ -9685,6 +9685,10 @@ impl KtApp {
             }
             // a running "Save frame as image", over the picture it saves (save-frame, checklist 35)
             self.draw_frame_saving(ui, &painter, shown);
+            // the wand's loss line over the picture's lower corner (wand-rework 3.1's line half; wand-follow
+            // 4.4's place): the run the frame on screen stands in, its word and its start; past the re-find
+            // (no run) no line stands — the row keeps the earliest loss as its standing word
+            self.draw_wand_corner(ui, &painter, shown);
             let device_wait = self.device_wait_said();
             if show_overlay || device_wait {
                 // the README's hero waits for a frame without it (a picture mid-load is not one)
