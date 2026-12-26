@@ -118,6 +118,16 @@ def main(out):
         moved = app.pixel_settled(app.preview_center(), differs_from=still)
         app.expect(moved is not None and moved != still, "the placed point moved by the first press")
         app.step("grabbed", "the placed point dragged up: the tones near that colour rise — the point was grabbed at once")
+        # the X field of the selected point: typed with the code the drag left (a horizontal drag
+        # leaves x at the picked colour's luma — the same value re-entered, the curve unchanged)
+        if not app.click_probe("curves.x", "the X field of the selected point"):
+            return app.done()
+        app.type_text(str(round(lum * 255)))
+        app.key("Enter")
+        app.key("Enter")
+        poll_step(0.3)
+        app.expect(app.pixel_settled(app.preview_center()) == moved, "the same code re-entered: the curve unchanged")
+        app.step("x-typed", "X: the same code — the field takes the point's x")
 
         # 4b) the arrows: the placed point selected, ArrowUp moves it by one code (0..255)
         before_px = app.pixel_settled(app.preview_center())
@@ -144,4 +154,4 @@ def main(out):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "target/live-out")
+    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "target/live-out"))
