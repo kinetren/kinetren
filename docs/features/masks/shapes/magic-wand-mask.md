@@ -106,6 +106,19 @@ the same bytes on every machine, no ML runtime and weights in the program; it ma
 Design `magic-wand-mask` revision 2 (2026-11-24): the wand gives sub-pixel CONTOURS to the one mask rasterizer, so feather,
 expansion and falloff are the ones every mask has; a track and a composition instance have no pixels to read and say so.
 
+## wand-rework (2026-12-26, the owner's з1: «работает отвратительно, неудобно, не понятно как»)
+
+The wand's follow now keeps the region to the OBJECT's colour: when the object is hidden or leaves the
+picture, the mask is honestly EMPTY there (the picture without the effect) instead of flooding the shot
+with a foreign colour; the follow re-finds the object by itself when it re-enters the step's own search
+reach (a narrow occluder), and a re-entry beyond that reach stays the person's key by design (D2's "no
+wider hunt") — the picture's corner names the loss and the way out. A click shows the region at once (the key's own
+frame needs no store read), the tolerance ring is grabbed from the circle at any tolerance (the handle
+stands clear of the seed's zone), a seed's drag lands as one key in one Undo step, the armed tool says
+its gestures in the MODE slot, and where the region is lost the picture's corner line names the run and
+the way out. The wand's states (laid, lost runs, stopped) are published per wand for the row and the
+line; the neural segmentation stays aside for the reason the card already carries.
+
 ## Sources
 
 - The owner's request, `docs/ktprompts/kkt-26.11.01.txt` line 71 (registry G1).

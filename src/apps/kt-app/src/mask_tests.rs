@@ -2343,6 +2343,39 @@ fn t4858_the_row_s_click_takes_the_run_the_frame_stands_in() {
     h.step();
     let now = h.state().player.transport.playhead();
     assert!((now.0 - lost.0).abs() < step / 2, "the click outside the runs went to {now:?}, the word's time is {lost:?}");
+    // the corner line (3.1's line half): inside the hidden run it stands over the picture's lower corner with
+    // the run's start, and a click on it goes to that run's start; in the re-found gap it is gone — a frame
+    // the follow holds again carries no loss line. The Geometry node's window is closed first: it floats over
+    // the picture's corner and a floating window takes the pointer from everything under it
+    h.state_mut().fx_editors.clear();
+    h.step();
+    h.state_mut().player.seek(tl(15 * step));
+    h.step();
+    let chip = crate::widgets::field_probe::rect_of("wand.corner");
+    assert!(chip.is_some(), "the corner line stands inside the hidden run");
+    if let Some(c) = chip {
+        click_at(&mut h, c.center(), egui::Modifiers::NONE);
+        h.step();
+        h.step();
+        let now = h.state().player.transport.playhead();
+        let seeds = match &picture(&h, clip)[0].shape {
+            MaskShape::Wand { seeds, .. } => seeds.len(),
+            _ => 0,
+        };
+        eprintln!("PROBE-CORNER now={now:?} want={:?} seeds={seeds} chip={c:?}", tl(14 * step));
+        assert!(
+            (now.0 - tl(14 * step).0).abs() < step / 2,
+            "the corner's click went to {now:?}, the run's start is {:?}",
+            tl(14 * step)
+        );
+    }
+    crate::widgets::field_probe::clear_seen();
+    h.state_mut().player.seek(tl(13 * step));
+    h.step();
+    assert!(
+        crate::widgets::field_probe::rect_of("wand.corner").is_none(),
+        "the corner line stands over a frame the follow holds again"
+    );
 }
 
 /// Test t4859's app half (wand-rework D8, task 3.1): the mixed case names the EARLIER cause — a tracking loss

@@ -41,7 +41,7 @@ pub fn row_label(name: &str) -> String {
 }
 
 /// A wand's place for the follow pass: its event and list; `None` — a track's (static, nothing follows).
-fn wand_at(owner: MaskOwner, id: MaskId) -> Option<kt_engine::wand_follow::MaskAt> {
+pub(crate) fn wand_at(owner: MaskOwner, id: MaskId) -> Option<kt_engine::wand_follow::MaskAt> {
     match owner {
         MaskOwner::Picture(c) => Some((c, None, id)),
         MaskOwner::Slot(c, i) => Some((c, Some(i), id)),
