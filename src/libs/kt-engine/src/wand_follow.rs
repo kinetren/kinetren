@@ -445,7 +445,13 @@ impl WandFollow {
                                     };
                                     match cut {
                                         Some(c) if b >= c => {
-                                            emit(a, c.saturating_sub(1), false);
+                                            // the laid part exists only from `a` to before the cut; a cut at
+                                            // the span's first read (cut = a = 0) has NO laid part at all — an
+                                            // empty emit would be a one-frame run at the cut's own tick, the
+                                            // stop's frame said as a tracking loss (the review of W3, MF-2)
+                                            if a < c {
+                                                emit(a, c.saturating_sub(1), false);
+                                            }
                                             emit(c.max(a), b, true);
                                         }
                                         _ => emit(a, b, false),

@@ -1170,6 +1170,37 @@ fn t4859_a_loss_and_a_stop_are_published_apart() {
     assert!(f.state_at_frame(at_mask, Tick(28 * STEP)).is_none(), "frame 28 is held: no run contains it");
 }
 
+/// Test t4945 (the review of W3's MF-2): a span whose FIRST read fails — the lay's cut index is 0, the laid
+/// part empty — publishes ONLY the stop's run: the cut frame answers as a STOP, never as a one-frame tracking
+/// loss overlapping it (D8: never one cause's kind under the other's word).
+/// - **PATH** the file dies on the very frame the seed is keyed on → the row's one word is the stop's, at the
+///   key's frame → the click there goes to the stop's run
+#[test]
+fn t4945_a_span_cut_at_its_first_read_says_the_stop() {
+    alone::own_process!();
+    // the source dies from the key's own frame on: both spans fail on their first read
+    let (p, source) = wand_shown(across, &[30], 30);
+    let (pl, _ring) = Player::new(p.clone(), vec![(MediaId(1), source())]);
+    pl.wand_follow().set_config(Some(Config { open: Arc::new(move |_| Some(source())), root: None, executor: None }));
+    let f = pl.wand_follow();
+    let deadline = kt_time::test_deadline();
+    loop {
+        match f.mask_state((ClipId(1), None, 1)) {
+            Some(st) if st.laid && st.given_up => break,
+            st => assert!(std::time::Instant::now() < deadline, "the pass never said the spans stopped: {st:?}"),
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let at_mask = (ClipId(1), None, 1);
+    let st = f.mask_state(at_mask).unwrap();
+    assert_eq!(st.stopped_at, Some(Tick(30 * STEP)), "stopped_at is the cut, the key's own frame: {st:?}");
+    assert_eq!(st.lost_at, None, "no tracking loss: the laid part is empty: {st:?}");
+    let r = f.state_at_frame(at_mask, Tick(30 * STEP)).expect("the cut frame stands in a run");
+    assert!(r.stopped, "the cut frame's run is the STOP, not a tracking loss: {r:?}");
+    // the run covers the cut: each span's stop run is its lost tail, the whole span when the first read failed
+    assert!(r.start <= Tick(30 * STEP) && Tick(30 * STEP) <= r.end, "the cut is inside the stop run: {r:?}");
+}
+
 /// Test t4841 (wand-follow 4.3, the review of `a8b3fb0b`): an export's cut lands in the PASS's gave-up set, not in a
 /// map of its own — the export's next look says the span stopped (`given_up`, `stopped_at` = the cut since
 /// wand-rework D8), and the stopgap answers its whole length while the build stands; with a set of its own the
