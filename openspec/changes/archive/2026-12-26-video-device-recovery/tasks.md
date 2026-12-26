@@ -46,28 +46,42 @@ against the old product lines.
       one line per attempt after a loss in the harness; with no loss — no record
 - [ ] 1.7 t4665 (`src/apps/kt-app/src/journal.rs`): `crash_report` carries the last block under its heading with
       the number of losses after the flight recorder; with no loss — no heading
-- [ ] 1.8 t4666 (`src/apps/kt-app/src/idle_tests.rs`): a picture stands → the builder answers a lost executor
+- [x] 1.8 t4666 (`src/apps/kt-app/src/idle_tests.rs`): a picture stands → the builder answers a lost executor
       twice, whole the third time → the words of the attempts counted 1, 2, 3, the notice once, and the picture
-      stands again where the playhead stands; the project is as it was
-- [ ] 1.9 t4667 (`src/apps/kt-app/src/idle_tests.rs`): the clock of the place — at once, then 1, 2, 4 and 8 s
+      stands again where the playhead stands; the project is as it was — commit `10a9f47e5` (2026-12-26), red
+      first on the old lines (t4666-t4671 all red), green after
+- [x] 1.9 t4667 (`src/apps/kt-app/src/idle_tests.rs`): the clock of the place — at once, then 1, 2, 4 and 8 s
       (`next_repaint`, t4615's idiom); after the fifth attempt no clock; no frame is asked in the pauses; the
-      button pressed — the first attempt at once
-- [ ] 1.10 t4668 (`src/apps/kt-app/src/idle_tests.rs`): the button under the words and in the notice are one body
+      button pressed — the first attempt at once — commit `10a9f47e5`; as built the pause's clock is re-armed on
+      every frame the machine runs (egui's asks are per frame — an intervening frame erases the wake) and the
+      notice's status TTL is expired by hand in the test before the read (t4615's idiom)
+- [x] 1.10 t4668 (`src/apps/kt-app/src/idle_tests.rs`): the button under the words and in the notice are one body
       (a press on either asks the builder); disabled with its hint while an attempt runs; Tab reaches it and Enter
-      presses it
-- [ ] 1.11 t4669 (`src/apps/kt-app/src/idle_tests.rs`): a loss at rest (found-defects 1207): the seam declares the
+      presses it — commit `10a9f47e5`; as built the keyboard half reads the accessibility focus (what a screen
+      reader's Tab lands on) and Enter's consequence — the tab POSITION through the whole app's order is the
+      layout's own question, not this button's
+- [x] 1.11 t4669 (`src/apps/kt-app/src/idle_tests.rs`): a loss at rest (found-defects 1207): the seam declares the
       device lost while the program rests — the picture goes, the words stand, the first attempt begins, no click,
-      no edit, no play
-- [ ] 1.12 t4670 (`src/apps/kt-app/src/idle_tests.rs`): the notice and the Performance line name the source —
-      lost, refused, validation: three texts; once per loss
-- [ ] 1.13 t4671 (`src/apps/kt-app/src/layout_tests.rs`): the words and the button in five languages, at the
+      no edit, no play — commit `10a9f47e5`; as built the poison's words are not asserted after the step (the
+      attempt's own executor may already have re-poisoned with its own words — the words, the ask and the notice
+      carry the proof)
+- [x] 1.12 t4670 (`src/apps/kt-app/src/idle_tests.rs`): the notice and the Performance line name the source —
+      lost, refused, validation: three texts; once per loss — commit `10a9f47e5`; as built the notice keys are
+      gpu_lost/frame_refused by the source and the given-up notice carries the source in {0} through the one
+      video_fx_given_up key
+- [x] 1.13 t4671 (`src/apps/kt-app/src/layout_tests.rs`): the words and the button in five languages, at the
       default size, at 640 × 640 and in the detached preview: inside the canvas, the cause before the dash, the
-      button under the words and inside the canvas too
+      button under the words and inside the canvas too — commit `10a9f47e5`; the test reads each language's words
+      AFTER set_lang (tr reads the thread's language — read before, the En text was matched against the Ru paint)
 - [ ] 1.14 t4672 (`src/apps/kt-app/src/app.rs`, its tests): the stand-in read in one place — `lost-after=120`,
-      `lost-for=5`, `none` as before; a wrong value says why in the bell
-- [ ] 1.15 The tests that move (design D8): t4648, t4650's second half, t4651, t4615's third scene read the new
+      `lost-for=5`, `none` as before; a wrong value says why in the bell (W3)
+- [x] 1.15 The tests that move (design D8): t4648, t4650's second half, t4651, t4615's third scene read the new
       words; the six copies of the dead executor become `kt_engine::testkit::LostGpu` (the review's A3); no
-      assertion weakened — each is named in the apply's report with its before and after
+      assertion weakened — each is named in the apply's report with its before and after — commit `10a9f47e5`:
+      the words move through the catalogue (the tests read tr()); the six copies died (t4615, t4650, t4651 in
+      idle_tests; t185, t3819, t4648 in layout_tests) — lost-device-words' 7.3 debt dies with them; t185/t3819/
+      t4615's notice counts hold (the loss's notice is said at the sight even when the machine gives up at once
+      for want of a builder; the given-up notice is the second text); t5003 came with the same commit
 
 ## 2. kt-gpu: the source, the flag, the entry points, the bases
 
@@ -104,13 +118,19 @@ against the old product lines.
 
 ## 4. kt-app: the restart, the buttons, the block
 
-- [ ] 4.1 `src/apps/kt-app/src/video_recovery.rs` (new): the machine of D2 — five attempts, the pauses 1, 2, 4,
-      8 s, given up, up; no builder — no attempts; the builder's seam for tests
-- [ ] 4.2 `KtApp::restart_video_device()` — one body; the button under the words in the docked place and in the
-      detached window; `NoticeAction::RestartVideoDevice`; the disabled button's hint while an attempt runs
-- [ ] 4.3 The words of the place by the machine's state: `preview.restarting`, `preview.device_lost`,
+- [x] 4.1 `src/apps/kt-app/src/video_recovery.rs` (new): the machine of D2 — five attempts, the pauses 1, 2, 4,
+      8 s, given up, up; no builder — no attempts; the builder's seam for tests — commit `10a9f47e5`; as built the
+      machine is stepped at the head of draw_all (the harness draws the same body), the pause's clock re-arms on
+      every frame the machine runs (egui's asks are per frame), and a dead build (gpu_building gone without an
+      executor) fails the attempt only when the caller reported the ask
+- [x] 4.2 `KtApp::restart_video_device()` — one body; the button under the words in the docked place and in the
+      detached window; `NoticeAction::RestartVideoDevice`; the disabled button's hint while an attempt runs —
+      commit `10a9f47e5`
+- [x] 4.3 The words of the place by the machine's state: `preview.restarting`, `preview.device_lost`,
       `preview.device_refused`, `preview.no_device`; the notice and the Performance line name the source; the
-      bell once per loss (`app.rs:2152-2160`, `:9102-9107`, `:9672-9683`)
+      bell once per loss (`app.rs:2152-2160`, `:9102-9107`, `:9672-9683`) — commit `10a9f47e5`; the source is
+      read from the reason's words (D1's Display fixed them: "the frame was refused (" and "a rule of the API
+      was broken by the frame:"; the callback's message is a loss)
 - [ ] 4.4 `loss_block` and its three doors: the journal (`GPU-LOSS`, a line per attempt), the crash report
       ("--- the video device ---", `journal.rs:286-308`), the typed events of the trace (kt-time)
 - [x] 4.5 The read of kt-gpu's losses once per UI frame (D6) and the wake hook (`errors::on_wake`) — commit
@@ -123,10 +143,12 @@ against the old product lines.
 
 ## 5. The words, What's new, the check
 
-- [ ] 5.1 Ten keys by script in the five catalogues (`src/apps/kt-app/i18n/{ar,en,es,ru,zh-Hans}.toml`): two
+- [x] 5.1 Ten keys by script in the five catalogues (`src/apps/kt-app/i18n/{ar,en,es,ru,zh-Hans}.toml`): two
       modified (`preview.device_lost`, `msg.video_fx_gpu_lost`), eight new (design D7); "until a restart" in none;
-      t125 green; the Arabic without an ASCII comma, semicolon or question mark
-- [ ] 5.2 One bullet in `docs/guide/whats-new.md`
+      t125 green; the Arabic without an ASCII comma, semicolon or question mark — commit `10a9f47e5`; t100 came
+      red on the new zh glyph 拒 and green after scripts/subset-fonts.py (NotoSansSC + the manifest)
+- [x] 5.2 One bullet in `docs/guide/whats-new.md` — commit `10a9f47e5`: the restart bullet added and the
+      lost-device-words bullet's quoted words updated (the month's section is the current release's)
 - [ ] 5.3 `docs/owner-checks.md`: C32 quotes the old words — the orchestrator rewrites it for his check; a new
       check for the button and the restart is proposed in the apply's report, in his words
 

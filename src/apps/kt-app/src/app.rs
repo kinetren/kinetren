@@ -234,6 +234,17 @@ pub struct KtApp {
     /// frame of `ui()` ran; the harness never runs it, and with the seam absent too there is
     /// no builder — the machine gives up at once.
     video_rs: Option<eframe::egui_wgpu::RenderState>,
+    /// The last loss's block (D5): the crash report carries it under its heading, with the
+    /// number of losses of the session beside it. Set at every run the machine starts.
+    last_loss_block: Option<String>,
+    /// How many losses (runs) the machine started this session (D5, the crash report's number).
+    video_loss_count: u32,
+    /// How many executors `take_video_gpu` handed out (D12): the first is the start's — the
+    /// `lost-for=K` stand-in counts the REBUILDS after it (K lost rebuilds give up; the
+    /// button's rebuilds come plain, and the picture is back).
+    video_handouts: u32,
+    /// A `KT_VIDEO_DEVICE` value that does not parse said why in the bell once (D12).
+    stand_in_bad_said: bool,
     /// Keep-alive handle of the cpal stream (Drop = stops the output).
     #[allow(dead_code)]
     pub audio: Option<audio_out::AudioOutput>,
@@ -993,6 +1004,31 @@ impl KtApp {
                 self.video_loss_role = Some(loss.role);
             }
             self.player.note_device_lost(loss.role, &loss.message);
+            if loss.role == kt_gpu::errors::role::HEADLESS {
+                // the headless device's loss (D4/D6, task 4.7): the slow and the ahead
+                // executors are taken away by the player's door; the bases are opened again by
+                // their asks (the offline base first — the side and the wand are its siblings,
+                // their asks then see their own device flagged and build on the new one) — and
+                // the setters take the new ones, as the start's build did. While they build the
+                // slow route composes on the display's device, as before a slow device stood
+                let offline = kt_gpu::offline_engine();
+                let side = kt_gpu::side_engine();
+                let _wand = kt_gpu::wand_engine();
+                let slow = self.player.slow_gpu_setter();
+                let ahead = self.player.ahead_gpu_setter();
+                slow(offline.map(|e| {
+                    e.serve_preview();
+                    e as std::sync::Arc<dyn kt_engine::VideoGpuExec>
+                }));
+                ahead(side.map(|e| e as std::sync::Arc<dyn kt_engine::VideoGpuExec>));
+                crate::journal::log(
+                    "GPU-RESTART",
+                    &format!(
+                        "the {} base was opened again and the slow and the ahead executors take it",
+                        loss.role
+                    ),
+                );
+            }
         }
     }
 
@@ -1040,6 +1076,22 @@ impl KtApp {
                         _ => crate::tf!(k::msg::VIDEO_FX_GPU_LOST, src),
                     };
                     self.warn_action(text, NoticeAction::RestartVideoDevice);
+                    // THE BLOCK (D5): what was in flight, on which device, from which source,
+                    // at which attempt — the journal's own record and the crash report's last
+                    // block, so "why did the device die" has facts to answer with
+                    let facts = self.gather_block_facts(self.recovery_role(), &reason);
+                    let block = self::video_recovery::loss_block(&facts);
+                    crate::journal::log("GPU-LOSS", &block);
+                    crate::journal::note_video_loss(&block);
+                    self.last_loss_block = Some(block.clone());
+                    self.video_loss_count += 1;
+                    // the typed event of the loss (D5, kt-time's trace): the source and the
+                    // role as fields, the loss's number as the id
+                    kt_time::trace::ev(kt_time::trace::Ev::VideoLost)
+                        .id(facts.loss_n)
+                        .aux(self::video_recovery::source_aux(&reason))
+                        .a(self::video_recovery::role_aux(self.recovery_role()))
+                        .emit();
                     match self.recovery_attempt() {
                         Some(a) => act = a,
                         None => break,
@@ -1133,11 +1185,23 @@ impl KtApp {
     fn follow_recovery_act(&mut self, ctx: &egui::Context, act: self::video_recovery::Act) {
         use self::video_recovery::{Act, ATTEMPTS};
         let (role, total) = (self.recovery_role(), ATTEMPTS);
+        // the attempt's typed event (D5): one per attempt, with its result; the id is the
+        // loss's number the read last saw (0 — a poison a compose born, no record)
+        let loss_n = self.video_loss_seen;
+        let trace_attempt = |attempt: u32, result: u64| {
+            kt_time::trace::ev(kt_time::trace::Ev::VideoRestart)
+                .id(loss_n)
+                .a(attempt as u64)
+                .b(result)
+                .aux(0)
+                .emit();
+        };
         match act {
             Act::Built { attempt, ms } => {
                 self.recovery_journal(&format!(
                     "attempt {attempt} of {total} on {role}: built in {ms} ms"
                 ));
+                trace_attempt(attempt, kt_time::trace::video_restart::BUILT);
             }
             Act::Failed { failed, next, after, built_ms, why } => {
                 let line = match built_ms {
@@ -1147,6 +1211,7 @@ impl KtApp {
                     None => format!("attempt {failed} of {total} on {role}: failed: {why}"),
                 };
                 self.recovery_journal(&format!("{line}; attempt {next} follows in {} s", after.as_secs()));
+                trace_attempt(failed, kt_time::trace::video_restart::FAILED);
                 // the pause is the only clock the place has while the machine runs (D2)
                 ctx.request_repaint_after(after);
             }
@@ -1168,13 +1233,132 @@ impl KtApp {
                 // stands, and the program rests — no clock — until the button (D2)
                 let src = self::video_recovery::one_line(&reason);
                 self.warn_action(crate::tf!(k::msg::VIDEO_FX_GIVEN_UP, src), NoticeAction::RestartVideoDevice);
+                trace_attempt(ATTEMPTS, kt_time::trace::video_restart::GAVE_UP);
             }
             _ => {}
         }
     }
 
+
     fn recovery_role(&self) -> &'static str {
         self.video_loss_role.unwrap_or(kt_gpu::errors::role::PREVIEW)
+    }
+
+    /// The block's facts of the frame (D5): gathered from sources that need no lock of the
+    /// player or of the model (the panic hook's rule) — the ledger's snapshot, the actors' busy
+    /// list, this struct's own small facts, the device the start kept.
+    pub(crate) fn gather_block_facts(
+        &self,
+        role: &'static str,
+        reason: &str,
+    ) -> self::video_recovery::BlockFacts {
+        // the ledger's line (D5's "memory on device"): the tenants a device holds, named
+        let snap = kt_time::mem::snapshot();
+        let gibs = |b: u64| b as f64 / (1024.0 * 1024.0 * 1024.0);
+        let mut memory = String::new();
+        for tenant in [
+            kt_time::mem::Tenant::Kept,
+            kt_time::mem::Tenant::History,
+            kt_time::mem::Tenant::Frames,
+            kt_time::mem::Tenant::Upload,
+            kt_time::mem::Tenant::Readback,
+            kt_time::mem::Tenant::Transient,
+            kt_time::mem::Tenant::Compute,
+            kt_time::mem::Tenant::Surfaces,
+            kt_time::mem::Tenant::Contours,
+        ] {
+            let used = gibs(snap.used(tenant));
+            memory.push_str(&format!("{} {used:.1} GiB, ", tenant.name()));
+        }
+        let mut used_all = 0u64;
+        for u in snap.used.iter() {
+            used_all += u;
+        }
+        memory.push_str(&format!(
+            "— budget {:.1} GiB, free {:.1} GiB",
+            gibs(snap.budget),
+            gibs(snap.budget.saturating_sub(used_all))
+        ));
+
+        // the work in flight (D5's "in flight"): the actors' own words, then the app's facts
+        let busy = kt_time::rest::busy();
+        let playing = self.player.transport.is_playing();
+        let head = self.player.video_playhead();
+        let secs = head.0 / 90_000;
+        let preview_line = if playing {
+            format!(
+                "playing at {}:{:02}:{:02}.{:03}",
+                secs / 3600,
+                secs % 3600 / 60,
+                secs % 60,
+                (head.0 % 90_000) * 1000 / 90_000
+            )
+        } else {
+            "idle".into()
+        };
+        let export_line: String = match &self.render_job {
+            Some(j) if j.is_running() => "one runs".into(),
+            _ => "none".into(),
+        };
+        let wand_line = if busy.iter().any(|b| b.name.contains("wand")) {
+            "one runs"
+        } else {
+            "none"
+        };
+        let in_flight = format!(
+            "{}; the preview: {preview_line}; an export: {export_line}; a wand pass: {wand_line}",
+            kt_time::rest::said(&busy)
+        );
+
+        // the errors before (D5's "errors before"): the roles' counts, the last words of this
+        // role
+        let mut errors = String::new();
+        for r in [
+            kt_gpu::errors::role::DISPLAY,
+            kt_gpu::errors::role::PREVIEW,
+            kt_gpu::errors::role::HEADLESS,
+        ] {
+            let n = kt_gpu::errors::errors_seen(r);
+            if n > 0 {
+                errors.push_str(&format!("{r} {n}, "));
+            }
+        }
+        if errors.is_empty() {
+            errors.push_str("none, ");
+        }
+        let errors_before = format!(
+            "{}— the last on {role}: {}",
+            errors,
+            kt_gpu::errors::last_error(role).unwrap_or_else(|| "nothing".into())
+        );
+
+        // the device the start kept: its adapter and driver, as the adapter names them
+        let (adapter, driver) = self
+            .video_rs
+            .as_ref()
+            .map(|rs| {
+                let info = rs.adapter.get_info();
+                (
+                    Some(format!(
+                        "{} ({:?}, {:?}, {:04x}:{:04x})",
+                        info.name, info.device_type, info.backend, info.vendor, info.device
+                    )),
+                    format!("{} {}", info.driver, info.driver_info),
+                )
+            })
+            .unwrap_or((None, String::new()));
+
+        self::video_recovery::BlockFacts {
+            role,
+            reason: reason.to_string(),
+            loss_n: self.video_loss_seen,
+            adapter,
+            driver,
+            memory,
+            in_flight,
+            errors_before,
+            attempt: self.video_recovery.attempt_words().unwrap_or(1),
+        }
     }
 
     fn recovery_journal(&self, what: &str) {
@@ -1292,6 +1476,49 @@ impl KtApp {
         let Some((_, rs)) = self.gpu_building.take() else { return };
         match built {
             Ok(engine) => {
+                // THE STAND-INS (video-device-recovery D12): `KT_VIDEO_DEVICE=lost-after=N` /
+                // `lost-for=K` — ONE read here, where the executor is handed out; the wrapper is
+                // the tests' `LostGpu`. The first handout is the start's (its executor IS the
+                // loss); `lost-for` counts the REBUILDS after it — K lost rebuilds give the
+                // machine up, and the button's rebuilds come plain, the picture back. `none` is
+                // `init_video_gpu`'s own door; a value that does not parse says why in the bell.
+                self.video_handouts += 1;
+                use kt_engine::VideoGpuExec as _;
+                // the executor the PLAYER gets: the stand-in wraps the concrete engine, the
+                // app's own handles (the display texture, the readback path) keep the concrete
+                // one — the wrapper answers for it in composes, which is what the stand-in is
+                let engine_for_player: std::sync::Arc<dyn kt_engine::VideoGpuExec> =
+                    match self::video_recovery::parse_stand_in(
+                        &std::env::var("KT_VIDEO_DEVICE").unwrap_or_default(),
+                    ) {
+                        self::video_recovery::StandIn::None => engine.clone(),
+                        self::video_recovery::StandIn::LostAfter(n) => {
+                            kt_engine::testkit::LostGpu::after(
+                                engine.clone(),
+                                n,
+                                kt_engine::testkit::LostAnswer::DeviceLost,
+                                engine.info().clone(),
+                            )
+                        }
+                        stand_in @ (self::video_recovery::StandIn::LostFor(_) | self::video_recovery::StandIn::Bad(_)) => {
+                            let rebuild_no = self.video_handouts.saturating_sub(1);
+                            match stand_in {
+                                self::video_recovery::StandIn::LostFor(k)
+                                    if rebuild_no != 0 && rebuild_no <= k =>
+                                {
+                                    kt_engine::testkit::LostGpu::device_lost(engine.info().clone())
+                                }
+                                self::video_recovery::StandIn::Bad(why) => {
+                                    if !self.stand_in_bad_said {
+                                        self.stand_in_bad_said = true;
+                                        self.warn(crate::tf!(k::msg::VIDEO_DEVICE_MISSING, why));
+                                    }
+                                    engine.clone()
+                                }
+                                _ => engine.clone(),
+                            }
+                        }
+                    };
                 // KT_PREVIEW_READBACK=1: the bytes path, to compare a picture or its cost; on GL the
                 // engine is not on the window's device, so the bytes path is the only one
                 self.display_ui_only = kt_gpu::display_is_ui_only(&rs.adapter.get_info());
@@ -1299,7 +1526,7 @@ impl KtApp {
                 let readback = std::env::var_os("KT_PREVIEW_READBACK").is_some() || self.display_ui_only;
                 self.preview_display =
                     (!readback).then(|| crate::preview_display::PreviewDisplay::new(engine.clone(), rs));
-                self.player.set_video_gpu(Some(engine));
+                self.player.set_video_gpu(Some(engine_for_player));
                 self.player.set_compose_wake(std::sync::Arc::new(crate::wake::now));
                 // the device a slow chain moves to: building it takes seconds, and until it
                 // stands everything composes on the display's device
@@ -1430,6 +1657,10 @@ impl KtApp {
             video_recovery: self::video_recovery::VideoRecovery::new(),
             video_builder: None,
             video_rs: None,
+            last_loss_block: None,
+            video_loss_count: 0,
+            video_handouts: 0,
+            stand_in_bad_said: false,
             audio,
             peaks,
             index,
@@ -1861,6 +2092,10 @@ impl KtApp {
             video_recovery: self::video_recovery::VideoRecovery::new(),
             video_builder: None,
             video_rs: None,
+            last_loss_block: None,
+            video_loss_count: 0,
+            video_handouts: 0,
+            stand_in_bad_said: false,
             audio,
             peaks,
             index,

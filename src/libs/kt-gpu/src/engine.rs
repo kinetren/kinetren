@@ -1657,6 +1657,13 @@ pub(crate) fn geom_specialized(h: [u32; 4]) -> Option<String> {
 }
 
 impl GpuFxEngine {
+    /// Its device, by address: the key `errors::lost_by_key` reads (video-device-recovery D9).
+    /// A base holder asks it to learn whether the device under its engine is the one the
+    /// callback flagged. The lock is held for one field read, at a base ask's rate.
+    pub fn device_key(&self) -> u64 {
+        std::sync::Arc::as_ptr(&self.locked().device) as u64
+    }
+
     /// Builds the pipelines; a shader/device compile error → Err
     /// (the caller shows a notice).
     pub fn new(ctx: GpuContext) -> Result<Arc<GpuFxEngine>, GpuInitError> {

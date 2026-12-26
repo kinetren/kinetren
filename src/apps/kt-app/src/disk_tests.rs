@@ -25,6 +25,7 @@ const ELSEWHERE: &[(&str, &str, &str)] = &[
     ("later.rs", "", "the small files' thread; `read` at the program's start and on a file that was read before"),
     ("journal.rs", "", "the journal's thread, the program's start and a panic's report"),
     ("load_watch.rs", "", "/proc, and the rig's dump on the watch's thread"),
+    ("video_recovery.rs", "kernel", "the loss block's facts (D5): /proc/sys/kernel/osrelease read ONCE per process and held in a OnceLock — a loss block is a rare, late event on the UI frame, and the read is /proc, not a real disk"),
     ("frame_cost.rs", "", "/proc/thread-self: memory, opened once"),
     ("listen.rs", "", "the listening service's thread"),
     ("plugins.rs", "", "the crash report a test asks for"),
