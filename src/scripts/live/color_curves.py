@@ -19,7 +19,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-from kt_live import Live, poll_step, require_tools  # noqa: E402
+from kt_live import Live, geometry, poll_step, require_tools  # noqa: E402
 from kt_live import demo_otio  # noqa: E402
 
 SEC = 90000
@@ -27,6 +27,16 @@ SEC = 90000
 
 def fields(app):
     return {f["param"]: f for f in app.geom().get("fields", [])}
+
+
+def wpt(app, name, fx=0.5, fy=0.5):
+    """The SCREEN point at a fraction of a probe's rect: the dump's rects are window-local
+    (the same offset `at()` in curve_keys applies)."""
+    f = fields(app).get(name)
+    if f is None:
+        return None
+    win = geometry()
+    return (win["x"] + f["x"] + f["w"] * fx, win["y"] + f["y"] + f["h"] * fy)
 
 
 def main(out):
@@ -63,8 +73,11 @@ def main(out):
             return app.done()
         sq = fields(app).get("curves.square")
         app.expect(sq is not None, "the curve editor's square is in the dump")
-        mid_x = sq["x"] + sq["w"] * 0.5
-        mid_y = sq["y"] + sq["h"] * 0.5
+        # the spec's gesture: a CLICK on the diagonal adds the point (selected), then the drag
+        # moves it — a press-drag from empty space adds nothing (D5's letter)
+        mid_x, mid_y = wpt(app, "curves.square", 0.5, 0.5)
+        app.click(mid_x, mid_y)
+        poll_step(0.3)
         app.drag(mid_x, mid_y, mid_x, mid_y - sq["h"] * 0.25)
         red_frame = app.pixel_settled(app.preview_center(), differs_from=frame_before)
         app.expect(red_frame is not None and red_frame[0] > frame_before[0],
@@ -82,24 +95,29 @@ def main(out):
         # 4) the Luma tab: the eyedropper places a point on each of the four tone curves
         if not app.click_probe("curves.tab.luma", "the Luma tab"):
             return app.done()
+        target = app.preview_center()
+        px = app.pixel_settled(target)
+        app.expect(px is not None, "the preview gave the colour the pick will take")
+        # the colour is read BEFORE the eyedropper is armed: the armed picker's overlay draws
+        # over the screen and would sit in the sampled pixel
         if not app.click_probe("curves.pick", "the eyedropper"):
             return app.done()
         poll_step(0.3)
-        target = app.preview_center()
         app.click(*target)
         poll_step(0.3)
         app.step("picked", "a colour clicked in the preview: a point on each of the four curves")
-        # the placed point on the active curve is grabbed by the FIRST press: a small drag moves it
-        # (the point stands ON the curve at the picked colour's value — the frame does not change
-        # until it is dragged)
+        # the placed point on the active curve is grabbed by the FIRST press: a drag at ITS OWN
+        # position moves it (the point stands at the picked colour's luma ON the diagonal — the
+        # frame does not change until it is dragged)
         still = app.pixel_settled(app.preview_center())
         app.expect(still == frame_before, "the pick changed no byte until a point is dragged")
-        x = sq["x"] + sq["w"] * 0.5
-        y = sq["y"] + sq["h"] * 0.5
-        app.drag(x, y, x + sq["w"] * 0.05, y)
+        lum = round((77 * px[0] + 150 * px[1] + 29 * px[2]) / 256) / 255.0
+        # the curve's y is BOTTOM-UP; the screen fraction runs from the TOP
+        px_pt, py_pt = wpt(app, "curves.square", lum, 1.0 - lum)
+        app.drag(px_pt, py_pt, px_pt, py_pt - sq["h"] * 0.15)
         moved = app.pixel_settled(app.preview_center(), differs_from=still)
         app.expect(moved is not None and moved != still, "the placed point moved by the first press")
-        app.step("grabbed", "the placed point dragged: the tones move — the point was grabbed at once")
+        app.step("grabbed", "the placed point dragged up: the tones near that colour rise — the point was grabbed at once")
 
         # 4b) the arrows: the placed point selected, ArrowUp moves it by one code (0..255)
         before_px = app.pixel_settled(app.preview_center())
@@ -113,6 +131,9 @@ def main(out):
         if not app.click_probe("curves.y", "the Y field of the selected point"):
             return app.done()
         app.type_text("255")
+        app.key("Enter")
+        poll_step(0.3)
+        # a second Enter in case the first landed while the field was still taking the digits
         app.key("Enter")
         poll_step(0.3)
         risen = app.pixel_settled(app.preview_center(), differs_from=moved)

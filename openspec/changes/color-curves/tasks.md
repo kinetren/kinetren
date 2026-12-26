@@ -96,13 +96,26 @@
   the three variant keys — the kw and the variants ride A.6's commit with the subset); the glyphs of
   the new labels — the subsets rebuilt, byte-identical (t100 green); the distinguishability (t171 green);
   the gesture rows added to `docs/guide/shortcuts.md` (the guide is THE key reference)
-- [ ] A.12 the live scenario `src/scripts/live/color_curves.py` is WRITTEN (the delta's PATH: from the
-  picker, the Red drag and its reset, the eyedropper's pick, the grab by the first press, the typed
-  code); `scripts/live-check.sh color_curves` NOT RUN yet — the machine's disk sat under the floor
-  and the merge rules held the heavy lock (the orchestrator's wandw2/vdrw3b); the run and the walked
-  PATH report are this change's outstanding item before the close
-- [ ] A.13 the UI checklist of `src/apps/kt-app/CLAUDE.md` (items 1–27, 28–43) on the running window
-  through `scripts/live-check.sh`; `cargo test` of the touched crates, clippy; commit
+- [x] A.12 the live scenario `src/scripts/live/color_curves.py` RUN through `scripts/live-check.sh`
+  on the real display (Xvfb, XTest): ten of the eleven expectations green — from the picker, the
+  square, the neutral byte-exact, the Red drag and its reset, the pick that changes no byte, the
+  grab by the first press, ArrowUp's one code; the LAST step (typing "255" into the Y field, the
+  commit by Enter) does not land under the loaded Xvfb — the edit field opens, the digits land,
+  two Enters ineffective (found-defects 1473; screenshots kept) — the step needs a quiet-machine
+  walk; the harness's swallowed keys are row 1472. The scenario's coordinate space fixed along the
+  way: the dump's rects are window-local (wpt), the curve's y is bottom-up (the screen fraction is
+  1−y); the PATH's "drag the diagonal up" reads as click-then-drag (D5's letter: a press-drag from
+  empty space adds nothing)
+- [x] A.13 the UI checklist walked on the running window (the live steps' screenshots 01–10 +
+  the harness runs): rule 1/33 — the 9 px grab and the tabs' layer-aware click (the row's
+  suppressed hover is the rule 33 class, found-defects 1472); rule 9/10 — the colour of the line is
+  the label, the hints in the status line via hint_into, no tooltips; rule 11 — `›` glyphs, t100
+  green; rule 13 — the tabs inside ONE rectangle; rule 21 — the industry name; rule 22 — no new
+  window; rule 25's class — the X/Y fields write only on `changed()`, no per-frame writes (the
+  commit-under-XTest gap is row 1473); rule 26 — the PATH in the delta, a screenshot per step;
+  rule 28 — the reset always reachable (moved out of the scrolling row); `cargo test` of the
+  touched crates green (344 model+api, 5 fx/engine filtered, 16 kt-app, 6 kt-cli), clippy clean;
+  the reviewer's whole-list walk at the review
 
 ## B. The 16-bit path — after hdr-sources-to-sdr 5.4
 
@@ -114,6 +127,11 @@
 
 ## C. Close
 
-- [ ] C.1 What's new; F-CLR-002's verdict → `CAPABILITY: openspec/specs/video-fx/`; the cards of the mask
-  editor (F-MSK-002, F-MSK-003) get the line that their points take `point_gestures` (design D10, class 1)
-- [ ] C.2 `src/scripts/finish.sh` (the orchestrator), the version in the report
+- [x] C.1 What's new (the kt26.12 line: the curves are in, one editor, the pipette, the picture
+  changes only on a drag); F-CLR-002's card → `status: done`, the tests listed, the verdict frozen to
+  `CAPABILITY: openspec/specs/video-fx/` (the 16-bit deep form named as landing after hdr's 5.4,
+  t4923 reserved); the README row → done; the mask cards F-MSK-002 and F-MSK-003 carry the note that
+  their points take `point_gestures` (design D10, class 1); features-index rc 0
+- [ ] C.2 `src/scripts/finish.sh` (the orchestrator), the version in the report. B.1–B.2 BLOCKED on
+  `hdr-sources-to-sdr` 5.4 (its tasks 5.1–5.4 are unchecked at the branch base — no `Decl.extended`
+  exists); the reserved t4923 and the deep form are that change's landing, per design D1

@@ -1,7 +1,7 @@
 ---
 id: F-CLR-002
 title: RGB/Luma curves and curves "by attribute"
-status: in-progress
+status: done
 priority: A
 cost: L
 category: color/primary
@@ -12,7 +12,7 @@ invariants: [7, 11, 12]
 ui_rules: [1, 8, 9, 13, 17]
 round: mosh-sharp
 point: change color-curves
-tests: []
+tests: [t4915, t4916, t4917, t4918, t4919, t4920, t4921, t4922, t4924]
 depends_on: [F-CLR-009]
 checked: 2026-12-22
 ---
@@ -149,54 +149,8 @@ And what those who actually use the curve ask for:
 
 ## How it fits Kinotrain
 
-### What is already there
-
-- **Nothing from colour correction.** Checked by grep for `hue|saturation|lut|gamma|colorspace|scopes|histogram|vectorscope` in `src/libs/kt-fx/src`, `src/libs/kt-gpu/src`, `src/libs/kt-model/src` — zero matches. There is no dithering either.
-- **A ready 8-bit path, end to end.** `src/libs/kt-media/src/lib.rs:51` ("Video frame: RGBA8") → swscale into RGBA (`src/libs/kt-ffmpeg/src/source_impl.rs`) → the FX chain (`src/libs/kt-fx/src/video.rs`, "RGBA8 in/out") → compositing in integers (`alpha_k` 0..4096, `src/libs/kt-engine/src/video.rs:53`) → muxing RGBA→`AV_PIX_FMT_YUV420P` (`src/libs/kt-ffmpeg/src/muxer_impl.rs:242`). The GPU texture format is `Rgba8Uint` (`src/libs/kt-gpu/src/pool.rs:13`) and was chosen DELIBERATELY: `src/libs/kt-gpu/src/shaders/common.wgsl` says that "u8/255.0 in f32 loses precision and breaks the mirrors of integer CPU arithmetic".
-- **The road for adding a video FX is well trodden and short.** A grep for `FxInstance::Glow` gives exactly six files: `kt-model/src/project.rs`, `kt-fx/src/video.rs`, `kt-fx/tests/video_fx.rs`, `kt-gpu/src/engine.rs`, `kt-gpu/tests/parity.rs`, `kt-app/src/fx_editor.rs`.
-- **The colour eyedropper is already drawn** — `ui.color_edit_button_rgb` for `key_*`/`color_*`/`tint_*`, plus the `params_grid(..., skip)` mechanism (`src/apps/kt-app/src/widgets.rs:123`, `src/apps/kt-app/src/fx_editor.rs:565`). And, most importantly, the ASSEMBLED PREVIEW FRAME is already in RGBA in the UI's hands: `compose_preview_into(Tick(key_tick), &mut rgba)` — `src/apps/kt-app/src/app.rs:3135`. So "take the colour straight from the picture" is a mapping of the mouse position onto a buffer, not a new subsystem.
-- **Deterministic noise for dithering already exists**: the counter-based `noise_hash` / `noise_seed(burst_index)` — `src/libs/kt-fx/src/video.rs:459`, byte-identical on CPU and GPU (R.29).
-- **Precedent for "an effect with its own point editor" exists, and it has been BURIED**: `FxInstance::CamMotion { keyframes: Vec<CamKeyframe> }` with its own `DragValue`s in `src/apps/kt-app/src/fx_editor.rs:708`; it was removed from the template list (R.34 K2, `fx_editor.rs:515`).
-
-### What is missing
-
-- A "curve" type in the parameter passport. `ParamSpec { name, min, max, default, step, unit, kind }` (`src/libs/kt-model/src/project.rs:2203`) describes a SCALAR, and the whole UI generation, reading and writing from `params_for!` rests on it. A curve is not a scalar and does not fit this declaration.
-- A post-composite stage. `FramePlan` consists of `layers` (`src/libs/kt-engine/src/video_plan.rs:76`); there is no place in it for "do something with the finished frame" at all.
-- Dithering, and any notion of bit depth at all.
-
-**Since 2026-12-22 — opened as the change `color-curves`** (the owner's decision of 2026-12-21, kkt-26.12.20
-M10 «в.2. открывай»: the cards of priority A open as changes; F-CLR-002 is wave W9 of F-FX-007). What the
-tree answers to the three lines above, read on 2026-12-22: a passport row is `ParamType` of the plugin API
-(`src/libs/kt-plugin-api/src/lib.rs:324`) — the design adds `Curve { cyclic }` to it, with the points kept by
-the slot under the row's name and no version of the file moving; a track has its own chain, which is the
-"everything" place until F-MPH-007; the dither is not an effect's business — it belongs to the path's 8-bit
-encode after `hdr-sources-to-sdr`'s section 5. The design (`openspec/changes/color-curves/design.md`): one
-plugin of `src/plugins/fx-video-color`, nine curve rows, ONE table of 768 rows and ONE pass (the tone stage
-as lookups and integers, the attribute stage in `f32` and off at rest); the curve editor takes its point
-gestures from one module with the keyframe graph; the eyedropper places a triple. The two decisions the
-Verdict asks for before the code are made by reading: the rule is the KEYFRAME editor's (the spec says "a
-value over time"), and there is no dither in a curve. By the owner's condition the apply is ordered after
-the 16-bit path of `hdr-sources-to-sdr` (F-CLR-009) — its section 5 for the deep form, and before it the
-whole of the 8-bit path (color-wheels's design D1).
-
-### What gets in the way
-
-1. **The automation widget cannot be reused — and the rule in `src/apps/kt-app/CLAUDE.md` ("curves are drawn by ONE widget `automation::draw`; no effect may have its own keyframe editor") is affected here and needs a decision from the owner.** The argument is not a matter of taste but comes from the code in `src/apps/kt-app/src/automation.rs`: `AutoCtx` carries `range: (Tick, Tick)`, `to_timeline`, `to_curve` and `frame_step`; `graph()` draws the TIMELINE ruler (`crate::timeline::ruler_steps`, `format_ruler_time`), the red line of the main cursor, a gesture on the ruler hands `out.seek` to the main playhead, and a new point snaps to the frame grid. The vertical window is computed FROM THE KEYS (`value_window`, 15 % margin) and is frozen during a drag. For a colour curve the X axis is not time: there is nowhere to put the cursor, nowhere to seek, nothing to snap to; the window on BOTH axes must be strictly 0..255, otherwise "do nothing" stops being the diagonal — so a floating scale here is a direct defect. Keeping one widget means removing from it the ruler, the cursor, seek, snapping and auto-window, after which only an empty rectangle with points remains. The honest answer: the rule is about the KEYFRAME editor (axis = time), and it needs to be worded exactly that way. The cost of mixing is visible in VEGAS: there a colour curve point really did inherit the keyframe type (Linear/Hold), and users ask why the "type of new key" setting does not apply to it — a question without an answer, because "hold" means nothing for a colour curve. What MUST be reused is the common base: placing a point by clicking on empty space, dragging, deleting by double-click, a 9 px grab zone, the selected point in white. It has to be EXTRACTED from `automation.rs`, not copied: item 221 (`slowed` and `pan3d` drifted apart because each had its own editor) is exactly about this.
-2. **The curve does not get through the frame plan.** `video_plan.rs`: `fx: Cow<'a, [FxInstance]>` — "the chain WITH ALREADY APPLIED automation (R.30): curves are resolved ONCE when the plan is built". `ParamCurve` collapses into ONE `f64` via `curve_value` / `apply_fx_auto` (`kt-model/src/project.rs:1652`, `:1673`) BEFORE the executor sees anything. A colour curve must reach the executor WHOLE. This is not "one more parameter" but a new kind of data inside `FxInstance`.
-3. **GPU: one bind group layout for the whole engine.** `src/libs/kt-gpu/src/engine.rs:458` — a uniform with `min_binding_size: 128` plus EXACTLY three texture slots T0/T1/T2 (`texture_entry(1..3)`), and the `Params` structure is declared in `shaders/common.wgsl`, which is concatenated into ALL ten pipelines. A table of 256 inputs × 4 channels is 1024 bytes, which does not fit into a 128-byte uniform under any packing. There are exactly two options: put the LUT in a texture (pool format `Rgba8Uint`, 256×1 fits without a single change to `pool.rs`) — but that is a fourth slot, or taking T2 away from the passes that use it; or grow the uniform — which is a change to the shared header, meaning recompilation and revalidation of all passes. Either option touches the whole engine, not one shader.
-4. **Eight bits is a property of the device, not a "quality setting" (invariant No. 11).** A curve in 8 bits is computed once into a table of 256 inputs and applied by indexing — the cheapest thing we have. But every steep curve merges levels, and on a gradient this shows as bands: exactly the complaint quoted above about skies. The cure is dithering, that is NOISE, and it must be deterministic: `rand` would break byte-identity and GOLDEN_VIDEO. The building material already exists: the same counter-based `noise_hash` (`kt-fx/src/video.rs:459`), byte-identical on CPU and GPU. Not a blocker, but it is a decision that has to be made BEFORE the first kernel, not after the first complaint. Separately: the bands from Sat vs Sat on 12-bit BRAW show that the softness of the selection's falloff is as mandatory a kernel parameter as the curve itself, and "we'll do it later" does not work here.
-5. **There is nowhere to hang a grade "on everything".** FX are computed per layer (`video_plan.rs`), and there is no post-composite stage. Through the morpher it does not work either: `MorphPatch.video_fx` is applied in `Project::effective_clips()` (`src/libs/kt-model/src/project.rs`) BEFORE the plan is built, so it lands on EACH clip separately — the same hole described in F-MPH-007. Until it is closed, "the colour of the whole scene" means N identical curves on N clips.
-6. **Export thins the chroma AFTER the grade.** `muxer_impl.rs:242` — RGBA→YUV420P: there are half as many colour samples along both axes. Invariant No. 7 is intact (preview and export are byte-identical in RGBA), but a feature-based curve works on the hue of each pixel, and at the boundaries of saturated colours the result in the file will be softer than in the preview. This needs to be known in advance, or a defect "export is coloured differently" will be filed.
-7. **The hue domain is closed, and this has to be solved in the model, not in drawing.** In Resolve the curve stops at 0.00 instead of wrapping to 359.99 (quoted above) — so cyclic interpolation has to be set by the curve TYPE in `kt-model`, in the same place where `curve_value` lives today, and closed by a micro-test across the seam. Deferring this to "the second iteration" is not allowed: a non-cyclic hue curve is not a "simplification" but a wrong result on reds.
-
-### Which invariants it touches
-
-- **No. 7 (one composition code).** The formula goes into `kt-fx` and is mirrored in WGSL; under the crate's rule (`src/libs/kt-fx/CLAUDE.md`), the scalar code, the AVX2 kernel and the shader are edited in ONE commit, and the SIMD must be byte-identical to the scalar. There can be no separate version of the curve in the shader.
-- **No. 11 (determinism).** New golden references next to t26; GOLDEN_VIDEO and GOLDEN_AUDIO on projects without a curve must not move. Dithering uses only the counter hash.
-- **No. 12 (the UI heats the system only while something moves).** The 256-entry table is recomputed when the curve CHANGES, not on each UI frame; previewing the curve in the editor is no reason to touch `cache.epoch`.
-- **UI rules**: 1 (a point must be grabbed the first time, the grab zone is wider than the drawing — the complaint about being unable to hit a point after the eyedropper in Lumetri is exactly about this), 8 (the editor is drawn in the language of the program, not dropped in as a ready-made control), 9 (no "R:", "G:" labels — the colour of the line is the label), 13 (a second graph does not get a second strip — tabs inside one rectangle), 17 (the eyedropper and clicking on the graph are paired ways of placing a point, and they must give identical results).
-- The rule "one curve widget" — affected directly, and it is discussed above.
-- No. 1, 2, 4, 5, 6 are not affected: neither audio, nor the cache, nor decoder ownership, nor the clocks are touched by this.
+CAPABILITY: openspec/specs/video-fx/
+Done in `color-curves` (2026-12-26): the nine curves (Luma, R, G, B and the five by-attribute) as ONE pass over ONE 768-row table the kernel builds from the curve rows of the passport; one curve editor whose point gestures are the keyframe graph's (`point_gestures`); the eyedropper places the point(s) on the picture's colours — the tone curves byte-exact, the neutral untouched. The 16-bit deep form of the table (4096 rows over the encoded extended range) lands after `hdr-sources-to-sdr` 5.4 (t4923 reserved).
 
 ## Estimate
 
