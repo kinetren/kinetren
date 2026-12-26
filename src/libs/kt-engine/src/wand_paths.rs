@@ -383,7 +383,12 @@ pub fn seed_at_preview(spans: &[HalfSpan], t: i64, step: i64, paths: &WandPaths,
     if t == span.at {
         return Some(Some(Sample { x: span.x, y: span.y, conf: 100.0, lost: false, found: true }));
     }
-    let path = paths.same_reference(core(span)).and_then(|k| paths.get(k))?;
+    let Some(path) = paths.same_reference(core(span)).and_then(|k| paths.get(k)) else {
+        // a stale entry (the held path was evicted, the reference never laid) is NOT "the seed does not
+        // follow": it is the frame incomplete, as without the fallback (the review of W2, MF-1) - the outer
+        // None would complete the frame on a seed position nothing answers for
+        return Some(None);
+    };
     let i = ((t - span.at).abs() / step.max(1)) as usize;
     Some(path.get(i).copied())
 }
