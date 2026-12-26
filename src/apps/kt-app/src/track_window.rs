@@ -528,6 +528,7 @@ impl KtApp {
                     let owner = crate::maskctl::MaskOwner::Track(w.id);
                     let mut list = track.masks.clone();
                     let editing = self.mask_ctl.as_ref().filter(|e| e.owner == owner).and_then(|e| e.mask);
+                    let armed = self.mask_ctl.as_ref().filter(|e| e.owner == owner).map(|e| e.tool);
                     let lcx = crate::masks::ListCtx {
                         owner,
                         at: self.player.transport.playhead(),
@@ -537,6 +538,8 @@ impl KtApp {
                         playhead: self.player.transport.playhead(),
                         follow: None,
                         fps: self.model.project().settings.fps,
+                        armed,
+                        owner_live: true,
                     };
                     let mut view = crate::automation::AutoView::default();
                     let out = crate::masks::section(ui, !list.is_empty(), |ui| {

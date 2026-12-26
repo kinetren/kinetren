@@ -384,6 +384,7 @@ impl KtApp {
         // the slot masks after a reorder / removal in the strip: they move with their slots
         let mut slot_masks: Vec<(ClipId, Vec<Vec<kt_model::Mask>>)> = Vec::new();
         let mask_editing = self.mask_ctl.as_ref().map(|e| (e.owner, e.mask));
+        let mask_armed = self.mask_ctl.as_ref().map(|e| (e.owner, e.tool));
         // the mini-timeline of the automation widget moves the MAIN cursor
         let mut seek: Option<kt_time::Tick> = None;
         let frame_step = 90_000 / self.model.project().settings.fps.max(1) as i64;
@@ -1194,6 +1195,8 @@ impl KtApp {
                                         links: None,
                                     };
                                     let editing = mask_editing.filter(|(o, _)| *o == owner).and_then(|(_, m)| m);
+                                    let armed = mask_armed.filter(|(o, _)| *o == owner).map(|(_, t)| t);
+                                    let owner_live = self.mask_owner_live(owner);
                                     let lcx = crate::masks::ListCtx {
                                         owner,
                                         at,
@@ -1203,6 +1206,8 @@ impl KtApp {
                                         playhead,
                                         follow: Some(&wand_follow),
                                         fps: project_fps,
+                                        armed,
+                                        owner_live,
                                     };
                                     let vkey = match owner {
                                         crate::maskctl::MaskOwner::Slot(_, i) => i,

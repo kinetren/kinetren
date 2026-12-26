@@ -1421,3 +1421,673 @@ fn t4944_the_gesture_gate_closes_on_the_release_over_a_gone_owner() {
     h.step();
     assert!(!h.state().player.wand_follow().paths.is_gesture(), "the release over the gone owner never reached the gate: the pass parks until the playhead returns");
 }
+
+// ---- classic-masks-rework: t5111-t5121. Red first: these ran against the code before their
+// slices (the probes, the numbers, the rename field, the feather's bottom anchor, the pick
+// order and the said states did not exist).
+
+/// The mask row's controls, by the probes the row notes.
+fn row_probe(h: &Harness<'_, KtApp>, row: usize, what: &str) -> egui::Rect {
+    crate::widgets::field_probe::rect_of(&format!("masks.row.{row}.{what}"))
+        .unwrap_or_else(|| panic!("masks.row.{row}.{what} is not drawn"))
+}
+
+fn open_row_window(h: &mut Harness<'_, KtApp>, clip: kt_model::ClipId) {
+    h.state_mut().open_fx_editor(clip);
+    if let Some(ed) = h.state_mut().fx_editors.first_mut() {
+        ed.selected.insert(clip, crate::widgets::ChainSel::Lead);
+    }
+    h.step();
+    h.step();
+    // the group opens BY ITSELF once the event has a mask (default_open(has_masks)); the blind
+    // toggle of open_masks would close it. Click only when the row is genuinely absent THIS
+    // frame: the seen probes are cleared first, so a stale rect cannot vouch for the row
+    let has = !h.state().model.clip(clip).unwrap().masks.picture.is_empty();
+    if !has {
+        open_masks(h);
+        return;
+    }
+    crate::widgets::field_probe::clear_seen();
+    h.step();
+    if crate::widgets::field_probe::rect_of("masks.row.0.invert").is_none() {
+        h.get_by_label(crate::i18n::tr(crate::i18n::k::masks::GROUP)).click();
+        for _ in 0..15 {
+            h.step();
+        }
+    }
+}
+
+fn set_rect_masks(h: &mut Harness<'_, KtApp>, clip: kt_model::ClipId, masks: Vec<Mask>) {
+    let mut em = h.state().model.clip(clip).unwrap().masks.clone();
+    em.picture = masks;
+    h.state_mut().model.apply(Command::SetMasks { id: clip, masks: em }).unwrap();
+    h.step();
+}
+
+/// Type into the number field probed as `fld` (a click, the text, Enter), as t786 does.
+fn type_into_field(h: &mut Harness<'_, KtApp>, fld: &str, text: &str) {
+    let lr = crate::widgets::field_probe::rect_of(fld).unwrap_or_else(|| panic!("{fld} is not drawn"));
+    let field = lr.center();
+    h.hover_at(field);
+    h.step();
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton {
+            pos: field,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+    }
+    h.step();
+    h.step();
+    h.event(egui::Event::Text(text.into()));
+    h.step();
+    h.key_press(egui::Key::Enter);
+    h.step();
+    h.step();
+}
+
+fn path_verts(m: &Mask) -> usize {
+    match &m.shape {
+        MaskShape::Path { verts } => verts.len(),
+        _ => 0,
+    }
+}
+
+fn double_click_at(h: &mut Harness<'_, KtApp>, pos: egui::Pos2) {
+    h.hover_at(pos);
+    h.step();
+    for _ in 0..2 {
+        press(h, pos, true, egui::Modifiers::NONE);
+        h.step();
+        press(h, pos, false, egui::Modifiers::NONE);
+        h.step();
+    }
+    h.step();
+}
+
+/// t5111: the primitive's shape numbers stand in the row, typing resizes in one step, and a
+/// keyed shape keys the typed number at the cursor.
+/// - **PATH** draw a rectangle → the Geometry node's Masks group → the row holds Centre X/Y,
+///   Width/Height, Rotation, Roundness → type Width 0.5 → the mask half as wide, one step →
+///   stopwatch, move the playhead, type Centre X → a key at the new tick
+#[test]
+fn t5111_the_shape_numbers_stand_in_the_row() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl();
+    let owner = MaskOwner::Picture(clip);
+    preview_menu(&mut h, crate::i18n::tr(crate::i18n::k::masks::RECT));
+    let (a, b) = (at(&h, owner, (0.3, 0.3)), at(&h, owner, (0.6, 0.7)));
+    drag(&mut h, a, b, egui::Modifiers::NONE);
+    open_row_window(&mut h, clip);
+    for t in ["lbl.cx", "lbl.cy", "lbl.w", "lbl.h", "lbl.rot", "lbl.round"] {
+        assert!(
+            crate::widgets::field_probe::rect_of(t).is_some(),
+            "the row has no {t} field"
+        );
+    }
+    let depth = h.state().model.undo_depth();
+    type_into_field(&mut h, "w", "50");
+    let m = picture(&h, clip).remove(0);
+    let MaskShape::Rect { w, .. } = m.shape else { panic!("not a rectangle") };
+    assert!((w - 0.5).abs() < 0.02, "typing Width did not reach the model: {w}");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the typed width is one step");
+    // the stopwatch, the playhead moves, a typed Centre X keys at the new tick
+    h.get_by_label(crate::icons::TIMER).click();
+    h.step();
+    h.step();
+    let c = h.state().model.clip(clip).cloned().unwrap();
+    h.state_mut().player.seek(kt_time::Tick(c.start.0 + c.duration.0 / 2 + 9000));
+    h.step();
+    h.step();
+    type_into_field(&mut h, "cx", "20");
+    let m = picture(&h, clip).remove(0);
+    // a keyed row's value lives in the CURVE: the field edits its key at the cursor
+    let ticks = m.path_key_ticks();
+    assert_eq!(ticks.len(), 2, "the typed centre is not keyed at the new tick: {ticks:?}");
+    let at2 = m.at(ticks[1]);
+    assert!((at2.get("cx").unwrap() - 0.2).abs() < 0.02, "the typed centre did not reach the key: {}", at2.get("cx").unwrap_or_default());
+    assert_eq!(h.state().model.undo_depth(), depth + 3, "the stopwatch and the typed key are two more steps");
+}
+
+/// t5112: the row wraps — at the window every control of both mask rows lies inside it.
+/// - **PATH** two masks, the first with a long name → the effects window → the Masks group →
+///   the mode words, Invert, the stopwatch, the arrows, the × and every number field are
+///   inside the window's rect
+#[test]
+fn t5112_the_row_wraps_and_every_control_is_inside_the_window() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl();
+    let long = "A very long mask name that must truncate with an ellipsis";
+    set_rect_masks(
+        &mut h,
+        clip,
+        vec![
+            Mask::new(1, long, MaskShape::Rect { cx: 0.4, cy: 0.5, w: 0.3, h: 0.4, rot: 0.0, round: 0.0 }),
+            Mask::new(2, "Mask 2", MaskShape::Rect { cx: 0.6, cy: 0.5, w: 0.2, h: 0.3, rot: 0.0, round: 0.0 }),
+        ],
+    );
+    open_row_window(&mut h, clip);
+    let win = crate::widgets::field_probe::rect_of("win.fx").expect("the effects window probed");
+    for t in [
+        "lbl.cx",
+        "lbl.round",
+        "lbl.w",
+        "masks.row.0.invert",
+        "masks.row.0.key",
+        "masks.row.0.delete",
+        "masks.row.1.invert",
+        "masks.row.1.delete",
+    ] {
+        let r = crate::widgets::field_probe::rect_of(t).unwrap_or_else(|| panic!("{t} is not drawn"));
+        assert!(
+            r.right() <= win.right() + 1.0 && r.left() >= win.left() - 1.0,
+            "{t} at {r:?} leaves the window's width {win:?}"
+        );
+    }
+    let name = row_probe(&h, 0, "name");
+    assert!(name.right() < win.right(), "the long name is not truncated before the window's edge");
+}
+
+/// t5113: the row's name renames by a double-click; a taken name is refused; Esc cancels.
+/// - **PATH** double-click "Mask 1" → type "Face" → Enter → the row and the model read "Face" →
+///   the second mask's name to "Face" → the refusal → Esc from the field → the old name stands
+#[test]
+fn t5113_the_row_name_renames_by_a_double_click() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl();
+    with_path(&mut h, clip);
+    preview_menu(&mut h, crate::i18n::tr(crate::i18n::k::masks::RECT));
+    let (a, b) = (at(&h, MaskOwner::Picture(clip), (0.65, 0.65)), at(&h, MaskOwner::Picture(clip), (0.9, 0.9)));
+    drag(&mut h, a, b, egui::Modifiers::NONE);
+    open_row_window(&mut h, clip);
+    let name0 = row_probe(&h, 0, "name");
+    let name0 = row_probe(&h, 0, "name");
+    double_click_at(&mut h, name0.center());
+    assert!(
+        crate::widgets::field_probe::rect_of("masks.row.0.rename").is_some(),
+        "the double-click did not open the rename field"
+    );
+    h.event(egui::Event::Text("Face".into()));
+    h.step();
+    h.key_press(egui::Key::Enter);
+    h.step();
+    h.step();
+    assert_eq!(picture(&h, clip)[0].name, "Face", "Enter did not apply the name");
+    // a name the OTHER mask holds is refused: the field stays, the error is shown, nothing renamed
+    double_click_at(&mut h, name0.center());
+    assert!(
+        crate::widgets::field_probe::rect_of("masks.row.0.rename").is_some(),
+        "the second double-click did not open the rename field"
+    );
+    // the OTHER mask's name as it is (the stem speaks the harness's language)
+    let taken = picture(&h, clip)[1].name.clone();
+    for ch in taken.chars() {
+        h.event(egui::Event::Text(ch.to_string()));
+        h.step();
+    }
+    h.key_press(egui::Key::Enter);
+    h.step();
+    h.step();
+    let names: Vec<String> = picture(&h, clip).iter().map(|m| m.name.clone()).collect();
+    assert!(
+        h.state().error_status.is_some(),
+        "a taken name was accepted in silence: names={names:?}"
+    );
+    assert_eq!(picture(&h, clip)[0].name, "Face", "the refusal renamed anyway");
+    // Esc from the field: the old name stands, the field is gone
+    double_click_at(&mut h, name0.center());
+    h.event(egui::Event::Text("X".into()));
+    h.step();
+    key(&mut h, egui::Key::Escape);
+    // the probe memory holds the open field's rect: clear it so the check reads THIS frame
+    crate::widgets::field_probe::clear_seen();
+    h.step();
+    assert_eq!(picture(&h, clip)[0].name, "Face", "Esc did not cancel the rename");
+    assert!(
+        crate::widgets::field_probe::rect_of("masks.row.0.rename").is_none(),
+        "the field stayed open"
+    );
+}
+
+/// t5114: Delete with nothing finer selected deletes the whole mask; with a vertex selected it
+/// keeps the vertex verb and its three-points refusal.
+/// - **PATH** select a rectangle's body → Delete → the mask is gone, Ctrl+Z brings it back →
+///   a three-point path, a vertex selected → Delete → the refusal → a four-point path →
+///   Delete → the vertex is gone
+#[test]
+fn t5114_delete_removes_the_whole_mask_when_nothing_finer_is_selected() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl();
+    let owner = MaskOwner::Picture(clip);
+    preview_menu(&mut h, crate::i18n::tr(crate::i18n::k::masks::RECT));
+    let (a, b) = (at(&h, owner, (0.3, 0.3)), at(&h, owner, (0.6, 0.7)));
+    drag(&mut h, a, b, egui::Modifiers::NONE);
+    // the body selected (a point inside, away from the handles), nothing finer
+    let pt0_0 = at(&h, owner, (0.45, 0.5));
+    click_at(&mut h, pt0_0, egui::Modifiers::NONE);
+    let depth = h.state().model.undo_depth();
+    key(&mut h, egui::Key::Delete);
+    assert!(picture(&h, clip).is_empty(), "Delete did not remove the whole mask");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the delete is one step");
+    h.state_mut().undo();
+    h.step();
+    assert_eq!(picture(&h, clip).len(), 1, "undo did not bring the mask back");
+    // a vertex selected: the vertex verb; three points keep it
+    with_path(&mut h, clip);
+    h.state_mut().error_status = None;
+    let pt1_0 = at(&h, owner, (0.3, 0.3));
+    click_at(&mut h, pt1_0, egui::Modifiers::NONE);
+    key(&mut h, egui::Key::Delete);
+    assert!(h.state().error_status.is_some(), "the three-points vertex refusal is silent");
+    assert_eq!(path_verts(&picture(&h, clip)[0]), 3, "the refusal deleted anyway");
+    // a fourth point: the vertex goes
+    let m = picture(&h, clip).remove(0);
+    let mut m = m;
+    if let MaskShape::Path { verts } = &mut m.shape {
+        verts.push(Vertex::corner(3, 0.4, 0.85));
+    }
+    set_rect_masks(&mut h, clip, vec![m]);
+    h.state_mut().edit_mask(owner, Some(1));
+    h.step();
+    h.state_mut().error_status = None;
+    let pt2_0 = at(&h, owner, (0.3, 0.3));
+    click_at(&mut h, pt2_0, egui::Modifiers::NONE);
+    key(&mut h, egui::Key::Delete);
+    assert_eq!(path_verts(&picture(&h, clip)[0]), 3, "Delete did not remove the selected vertex");
+    assert!(h.state().error_status.is_none(), "a four-point vertex delete refused");
+}
+
+/// t5115: the mask's verbs, each asserted from the place a person acts (t253's spirit for a
+/// form entity — a Mask is not a `TlEntity`, the timeline's table does not hold it).
+/// - **PATH** the row's Rectangle arms the tool → the row's name click selects on the picture →
+///   the row's double-click renames → the row's × deletes
+#[test]
+fn t5115_the_mask_verbs_are_reachable_from_their_places() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl();
+    with_path(&mut h, clip);
+    open_row_window(&mut h, clip);
+    // CREATE — the row's tool arms the picture
+    h.get_by_label(crate::i18n::tr(crate::i18n::k::masks::RECT)).click();
+    h.step();
+    h.step();
+    assert_eq!(h.state().mask_ctl.as_ref().map(|e| e.tool), Some(MaskTool::Rect), "CREATE: the row's tool did not arm");
+    key(&mut h, egui::Key::Escape);
+    // EDIT ON THE PICTURE — the row's name click selects the mask there
+    let name_r = row_probe(&h, 0, "name");
+    click_at(&mut h, name_r.center(), egui::Modifiers::NONE);
+    assert_eq!(h.state().mask_ctl.as_ref().and_then(|e| e.mask), Some(1), "EDIT: the row's name did not select on the picture");
+    // RENAME — the row's double-click (the ground is t5113)
+    let name_r = row_probe(&h, 0, "name");
+    double_click_at(&mut h, name_r.center());
+    h.event(egui::Event::Text("Renamed".into()));
+    h.step();
+    h.key_press(egui::Key::Enter);
+    h.step();
+    h.step();
+    assert_eq!(picture(&h, clip)[0].name, "Renamed", "RENAME: the double-click did not rename");
+    // DELETE — the row's × (the Delete key's ground is t5114)
+    let r = row_probe(&h, 0, "delete");
+    click_at(&mut h, r.center(), egui::Modifiers::NONE);
+    h.step();
+    h.step();
+    assert!(picture(&h, clip).is_empty(), "DELETE: the row's × did not delete");
+}
+
+/// t5116: the safe creation — a shaky click makes nothing, Esc cancels a draw in its one step,
+/// a resize never makes a sliver (the mirror across the centre stays).
+/// - **PATH** press, twitch two pixels, release → no mask exists → draw a box, Esc mid-drag →
+///   no mask, one Ctrl+Z to before the draw, the tool still armed → drag a corner through the
+///   centre → the mask mirrors, no sliver
+#[test]
+fn t5116_the_creation_is_safe() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl();
+    let owner = MaskOwner::Picture(clip);
+    preview_menu(&mut h, crate::i18n::tr(crate::i18n::k::masks::RECT));
+    // (a) a jittered click: two screen pixels of drift
+    let p0 = at(&h, owner, (0.3, 0.3));
+    let depth = h.state().model.undo_depth();
+    h.hover_at(p0);
+    h.step();
+    press(&mut h, p0, true, egui::Modifiers::NONE);
+    h.hover_at(p0 + egui::vec2(1.0, 0.0));
+    h.step();
+    h.hover_at(p0 + egui::vec2(2.0, 0.0));
+    h.step();
+    press(&mut h, p0 + egui::vec2(2.0, 0.0), false, egui::Modifiers::NONE);
+    h.step();
+    h.step();
+    assert!(picture(&h, clip).is_empty(), "a jittered click made a mask");
+    assert_eq!(h.state().model.undo_depth(), depth, "a jittered click wrote a step");
+    assert_eq!(h.state().mask_ctl.as_ref().map(|e| e.tool), Some(MaskTool::Rect), "the jitter disarmed the tool");
+    // (b) Esc mid-draw: nothing made, one step to undo, the tool stays armed
+    let b = at(&h, owner, (0.6, 0.7));
+    h.hover_at(p0);
+    h.step();
+    press(&mut h, p0, true, egui::Modifiers::NONE);
+    h.hover_at(p0 + (b - p0) * 0.25);
+    h.step();
+    key(&mut h, egui::Key::Escape);
+    h.hover_at(b);
+    h.step();
+    press(&mut h, b, false, egui::Modifiers::NONE);
+    h.step();
+    h.step();
+    assert!(picture(&h, clip).is_empty(), "the Esc'd draw left a mask");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the draw and its cancel are not one step");
+    assert_eq!(h.state().mask_ctl.as_ref().map(|e| e.tool), Some(MaskTool::Rect), "the cancel disarmed the tool");
+    h.state_mut().undo();
+    h.step();
+    assert_eq!(h.state().model.undo_depth(), depth, "Ctrl+Z did not return to before the draw");
+    // (c) a corner dragged across the centre mirrors, never a sliver
+    preview_menu(&mut h, crate::i18n::tr(crate::i18n::k::masks::RECT));
+    let (a, b) = (at(&h, owner, (0.35, 0.35)), at(&h, owner, (0.65, 0.65)));
+    drag(&mut h, a, b, egui::Modifiers::NONE);
+    assert_eq!(picture(&h, clip).len(), 1, "the box did not draw");
+    let corner = at(&h, owner, (0.65, 0.65));
+    let mirror = at(&h, owner, (0.15, 0.15));
+    drag(&mut h, corner, mirror, egui::Modifiers::NONE);
+    let m = picture(&h, clip).remove(0);
+    let MaskShape::Rect { w, h: hh, .. } = m.shape else { panic!("not a rectangle") };
+    assert!(w > 0.02 && hh > 0.02, "the crossed corner made a sliver: {w}×{hh}");
+}
+
+/// t5117: the feather handle hangs BELOW the shape — clear of the corner handle, on the picture
+/// at a wide feather, and it does not move while another handle's gesture runs.
+/// - **PATH** a rectangle → the diamond hangs below the bottom corner → a press at it takes the
+///   feather (the outward-down drag widens it), the corner takes the box → feather 800 → the
+///   diamond still on the picture → rotate by the arm → the diamond does not move mid-drag
+#[test]
+fn t5117_the_feather_handle_hangs_below() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl();
+    let owner = MaskOwner::Picture(clip);
+    preview_menu(&mut h, crate::i18n::tr(crate::i18n::k::masks::RECT));
+    let (a, b) = (at(&h, owner, (0.3, 0.3)), at(&h, owner, (0.6, 0.7)));
+    drag(&mut h, a, b, egui::Modifiers::NONE);
+    let feather = |h: &Harness<'_, KtApp>| crate::widgets::field_probe::rect_of("mask.feather").expect("the feather handle is drawn");
+    let f0 = feather(&h);
+    let bottom = at(&h, owner, (0.6, 0.7));
+    assert!(f0.center().y > bottom.y, "the feather handle is not below the shape: {:?} vs {bottom:?}", f0.center());
+    // a press at it takes the feather: the outward-down drag widens it, the box keeps its size
+    let (w0, h0) = match picture(&h, clip)[0].shape {
+        MaskShape::Rect { w, h: hh, .. } => (w, hh),
+        _ => panic!("not a rectangle"),
+    };
+    drag(&mut h, f0.center(), f0.center() + egui::vec2(0.0, 10.0), egui::Modifiers::NONE);
+    let m = picture(&h, clip).remove(0);
+    assert!(m.feather > 2.0, "the outward-down drag did not widen the feather: {}", m.feather);
+    let MaskShape::Rect { w, h: hh, .. } = m.shape else { panic!("not a rectangle") };
+    assert!((w - w0).abs() < 0.01 && (hh - h0).abs() < 0.01, "the feather drag resized the box");
+    // the corner takes the box: the drag at the bottom-right corner resizes; the feather keeps
+    // the value the outward drag had set (the box drag never touches it)
+    let f_after_feather = picture(&h, clip)[0].feather;
+    let w_cur = match picture(&h, clip)[0].shape {
+        MaskShape::Rect { w, .. } => w,
+        _ => panic!("not a rectangle"),
+    };
+    drag(&mut h, bottom, bottom + egui::vec2(12.0, 12.0), egui::Modifiers::NONE);
+    let m = picture(&h, clip).remove(0);
+    let MaskShape::Rect { w, .. } = m.shape else { panic!("not a rectangle") };
+    assert!(w > w_cur, "the corner drag did not resize");
+    assert!(
+        (m.feather - f_after_feather).abs() < 0.01,
+        "the corner drag touched the feather: {} vs {}",
+        m.feather,
+        f_after_feather
+    );
+    // feather 800: the handle stays on the picture; a rotation drag does not move it mid-drag
+    let mut m = picture(&h, clip).remove(0);
+    m.feather = 800.0;
+    set_rect_masks(&mut h, clip, vec![m]);
+    h.state_mut().edit_mask(owner, Some(1));
+    h.step();
+    h.step();
+    let f1 = feather(&h);
+    let pic = crate::widgets::field_probe::rect_of("mask.picture").expect("the picture probed");
+    assert!(pic.contains(f1.center()), "the wide feather's handle left the picture: {:?}", f1.center());
+    let rot = crate::widgets::field_probe::rect_of("mask.rot").expect("the rotation arm is drawn");
+    let rp = rot.center();
+    h.hover_at(rp);
+    h.step();
+    press(&mut h, rp, true, egui::Modifiers::NONE);
+    h.hover_at(rp - egui::vec2(14.0, 0.0));
+    h.step();
+    let f2 = feather(&h);
+    h.hover_at(rp - egui::vec2(28.0, 0.0));
+    h.step();
+    let f3 = feather(&h);
+    press(&mut h, rp - egui::vec2(28.0, 0.0), false, egui::Modifiers::NONE);
+    h.step();
+    assert!(f2.intersects(f1) || f2.center().distance(f1.center()) < 1.0, "the diamond moved mid-rotation: {f1:?} -> {f2:?}");
+    assert!(f3.center().distance(f1.center()) < 1.0, "the diamond drifted mid-rotation: {f1:?} -> {f3:?}");
+}
+
+/// t5118: the feather drag reads the edge's outward normal — outward on a rotated shape too.
+/// - **PATH** a rectangle rotated 45° → drag the diamond away from the shape along its own
+///   normal → the feather widens → reset → the same-length drag across the normal → little
+#[test]
+fn t5118_the_feather_drag_reads_the_edge_normal() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl();
+    let owner = MaskOwner::Picture(clip);
+    set_rect_masks(
+        &mut h,
+        clip,
+        vec![Mask::new(1, "Mask 1", MaskShape::Rect { cx: 0.5, cy: 0.5, w: 0.4, h: 0.3, rot: 45.0, round: 0.0 })],
+    );
+    h.state_mut().edit_mask(owner, Some(1));
+    h.step();
+    h.step();
+    let feather = |h: &Harness<'_, KtApp>| crate::widgets::field_probe::rect_of("mask.feather").expect("the feather handle is drawn");
+    // the outward normal, from the handle's own two places: feather 0 and feather 200 put the
+    // diamond at anchor + normal * clamp(d, 18, 60) — 200 clears the clamp and moves it
+    let fp1 = feather(&h);
+    let mut m = picture(&h, clip).remove(0);
+    m.feather = 200.0;
+    set_rect_masks(&mut h, clip, vec![m]);
+    h.state_mut().edit_mask(owner, Some(1));
+    h.step();
+    h.step();
+    let fp2 = feather(&h);
+    let delta = fp2.center() - fp1.center();
+    let dir = delta / delta.length();
+    assert!((delta.y) > 0.0, "the handle did not move outward (down) with the feather");
+    // reset, then drag ALONG the normal: the feather widens
+    let mut m = picture(&h, clip).remove(0);
+    m.feather = 0.0;
+    set_rect_masks(&mut h, clip, vec![m]);
+    h.state_mut().edit_mask(owner, Some(1));
+    h.step();
+    h.step();
+    let fp = feather(&h);
+    drag(&mut h, fp.center(), fp.center() + dir * 25.0, egui::Modifiers::NONE);
+    let along = picture(&h, clip)[0].feather;
+    assert!(along > 8.0, "the outward drag along the normal did not widen: {along}");
+    // the same-length drag ACROSS the normal changes it little
+    let mut m = picture(&h, clip).remove(0);
+    m.feather = 0.0;
+    set_rect_masks(&mut h, clip, vec![m]);
+    h.state_mut().edit_mask(owner, Some(1));
+    h.step();
+    h.step();
+    let fp = feather(&h);
+    let perp = egui::vec2(-dir.y, dir.x);
+    drag(&mut h, fp.center(), fp.center() + perp * 25.0, egui::Modifiers::NONE);
+    let across = picture(&h, clip)[0].feather;
+    assert!(across < along / 2.0, "the drag across the normal widened as much: {across} vs {along}");
+}
+
+/// t5119: the click takes the FIRST row of the combine order; the selected mask's name stands
+/// at its outline; the pen's first point shows the closing ring.
+/// - **PATH** two overlapping rectangles, the second subtracts → a click on the overlap selects
+///   the first row, its name painted at the outline → the pen's three points → the ring at the
+///   first point, the click closes
+#[test]
+fn t5119_the_click_takes_the_first_row_and_the_name_stands_on_the_outline() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl();
+    let owner = MaskOwner::Picture(clip);
+    preview_menu(&mut h, crate::i18n::tr(crate::i18n::k::masks::RECT));
+    let (pt3_0, pt3_1) = (at(&h, owner, (0.25, 0.25)), at(&h, owner, (0.55, 0.55)));
+    drag(&mut h, pt3_0, pt3_1, egui::Modifiers::NONE);
+    preview_menu(&mut h, crate::i18n::tr(crate::i18n::k::masks::RECT));
+    let (pt4_0, pt4_1) = (at(&h, owner, (0.45, 0.45)), at(&h, owner, (0.75, 0.75)));
+    drag(&mut h, pt4_0, pt4_1, egui::Modifiers::NONE);
+    open_row_window(&mut h, clip);
+    let r0 = row_probe(&h, 0, "invert");
+    wheel_down(&mut h, r0.center());
+    // the SECOND row's word: both rows hold the same four words
+    h.get_all_by_label(crate::i18n::tr(crate::i18n::k::masks::MODE_SUBTRACT))
+        .nth(1)
+        .expect("the second row's mode words")
+        .click();
+    h.step();
+    h.step();
+    assert_eq!(picture(&h, clip)[1].mode, kt_model::MaskMode::Subtract, "the second row's mode did not set");
+    h.state_mut().fx_editors.clear();
+    h.step();
+    // the overlap click: the FIRST row (the top of the combine order)
+    let pt5_0 = at(&h, owner, (0.5, 0.5));
+    click_at(&mut h, pt5_0, egui::Modifiers::NONE);
+    assert_eq!(h.state().mask_ctl.as_ref().and_then(|e| e.mask), Some(1), "the click did not take the first row");
+    // the name painted at the outline (inside the picture, a painted text)
+    let pic = crate::widgets::field_probe::rect_of("mask.picture").expect("the picture probed");
+    // the name tag: probed where the overlay paints it (paint only)
+    let tag = crate::widgets::field_probe::rect_of("mask.tag")
+        .expect("the selected mask's name is not painted at its outline");
+    assert!(pic.intersects(tag), "the name tag left the picture: {tag:?} pic={pic:?}");
+    // the pen's closing ring
+    preview_menu(&mut h, crate::i18n::tr(crate::i18n::k::masks::PEN));
+    let n = egui::Modifiers::NONE;
+    for p in [(0.2, 0.2), (0.5, 0.15), (0.55, 0.4)] {
+        let s = at(&h, owner, p);
+        click_at(&mut h, s, n);
+    }
+    let first = at(&h, owner, (0.2, 0.2));
+    h.hover_at(first);
+    h.step();
+    assert!(crate::widgets::field_probe::rect_of("mask.pen.ring").is_some(), "the closing ring is not drawn at the first point");
+    click_at(&mut h, first, n);
+    assert_eq!(picture(&h, clip).len(), 3, "the ring's click did not close the path");
+}
+
+/// t5120: the states said — a press during playback refuses in the error style; the tools are
+/// disabled with a reason off the playhead; the corner keeps the standing words while armed.
+/// - **PATH** play → press the picture with a tool armed → the error words, nothing created →
+///   the playhead off the event → the tools grey, the hover says why, the click does not arm →
+///   armed and the playhead moved away → the corner words stand
+#[test]
+fn t5120_the_mask_states_are_said() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl();
+    let owner = MaskOwner::Picture(clip);
+    preview_menu(&mut h, crate::i18n::tr(crate::i18n::k::masks::RECT));
+    let (pt7_0, pt7_1) = (at(&h, owner, (0.3, 0.3)), at(&h, owner, (0.6, 0.7)));
+    drag(&mut h, pt7_0, pt7_1, egui::Modifiers::NONE);
+    // the pause refusal
+    h.state_mut().player.play();
+    h.step();
+    h.state_mut().error_status = None;
+    let pt8_0 = at(&h, owner, (0.8, 0.8));
+    click_at(&mut h, pt8_0, egui::Modifiers::NONE);
+    assert!(h.state().error_status.is_some(), "a press during playback was refused in silence");
+    assert_eq!(picture(&h, clip).len(), 1, "the press during playback created a mask");
+    h.state_mut().player.pause();
+    h.step();
+    // the tools off the playhead: grey, the hover says why, the click does not arm
+    let c = h.state().model.clip(clip).cloned().unwrap();
+    h.state_mut().player.seek(kt_time::Tick(c.start.0 + c.duration.0 + 90_000));
+    h.step();
+    h.step();
+    open_row_window(&mut h, clip);
+    let r = crate::widgets::field_probe::rect_of("masks.tool.rect")
+        .unwrap_or_else(|| panic!("the tools are not drawn off the playhead"));
+    let tool_was = h.state().mask_ctl.as_ref().map(|e| e.tool);
+    click_at(&mut h, r.center(), egui::Modifiers::NONE);
+    h.step();
+    h.step();
+    assert_eq!(h.state().mask_ctl.as_ref().map(|e| e.tool), tool_was, "the greyed tool armed");
+    // the pause refusal's error word still lives and outweights the hover — clear it so the
+    // greyed button's own hint is what the status line says
+    h.state_mut().error_status = None;
+    h.hover_at(r.center());
+    h.step();
+    h.step();
+    let why = crate::i18n::tr(crate::i18n::k::masks::OFF_TARGET_HINT).to_string();
+    assert!(
+        crate::reach_tests::painted_texts(&h).iter().any(|t| t.src.contains(&why)),
+        "the greyed tool's hover does not say why"
+    );
+    h.state_mut().fx_editors.clear();
+    h.step();
+    // armed and the playhead moved away: the corner words stand
+    h.state_mut().player.seek(kt_time::Tick(c.start.0 + c.duration.0 / 2));
+    h.step();
+    preview_menu(&mut h, crate::i18n::tr(crate::i18n::k::masks::ELLIPSE));
+    h.state_mut().player.seek(kt_time::Tick(c.start.0 + c.duration.0 + 90_000));
+    h.step();
+    h.step();
+    let words = crate::i18n::tr(crate::i18n::k::masks::NO_TARGET).to_string();
+    assert!(
+        crate::reach_tests::painted_texts(&h).iter().any(|t| t.src.contains(&words)),
+        "the corner does not keep the standing words while armed off the playhead"
+    );
+}
+
+/// t5121: the words of the classic masks exist in all five catalogs, each within the length rule.
+#[test]
+fn t5121_the_classic_mask_words_are_in_every_catalog() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("i18n");
+    let section = |lang: &str| -> Vec<(String, String)> {
+        let text = std::fs::read_to_string(dir.join(format!("{lang}.toml"))).unwrap();
+        let mut on = false;
+        let mut out = Vec::new();
+        for l in text.lines() {
+            if l.starts_with('[') {
+                on = l.trim() == "[masks]";
+                continue;
+            }
+            if on && let Some((k, v)) = l.split_once(" = ") {
+                out.push((k.trim().to_string(), v.trim().trim_matches('"').to_string()));
+            }
+        }
+        out
+    };
+    let en = section("en");
+    for key in ["pause_first", "off_target_hint", "rename_hint", "rename_taken", "falloff_hint"] {
+        let (k, v) = en.iter().find(|(k, _)| k == key).unwrap_or_else(|| panic!("en: masks.{key} is missing"));
+        assert!(v.len() <= 160, "en: masks.{k} is {} characters", v.len());
+    }
+    assert!(
+        en.iter().any(|(k, v)| k == "hint_feather" && v.contains("along the edge")),
+        "en: hint_feather is not the edge's word"
+    );
+    for lang in ["ru", "es", "zh-Hans", "ar"] {
+        let keys: Vec<String> = section(lang).into_iter().map(|(k, _)| k).collect();
+        let en_keys: Vec<String> = en.iter().map(|(k, _)| k.clone()).collect();
+        assert_eq!(keys, en_keys, "{lang}: the masks section differs from English");
+    }
+}
