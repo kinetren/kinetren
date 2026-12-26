@@ -841,15 +841,15 @@ fn t5104_link_sources_enumerates_every_owner_the_passport_holds() {
     let src = p.link_sources(None, Some(ClipId(1)));
     assert!(!src.is_empty(), "the enumeration is not empty");
     // its own event first
-    assert_eq!(src.first().unwrap().path.clip, Some(ClipId(1)), "the asking event stands first");
+    assert_eq!(src.first().unwrap().path.clip, None, "the asking event stands first");
     let text: Vec<String> = src.iter().map(|s| s.path.to_text()).collect();
     let has = |t: &str| text.iter().any(|x| x == t);
     // every owner the model accepts, offered by one walk
-    assert!(has("1/fx0/radius"), "a slot's row: {text:?}");
-    assert!(has("1/mask0/feather"), "a mask's row: {text:?}");
-    assert!(has("1/geometry/zoom"), "the Geometry node's row: {text:?}");
-    assert!(has("1/clip/opacity"), "the event's own attribute: {text:?}");
-    assert!(has("1/clip/gain_db"), "the event's gain: {text:?}");
+    assert!(has("self/fx0/radius"), "a slot's row: {text:?}");
+    assert!(has("self/mask0/feather"), "a mask's row: {text:?}");
+    assert!(has("self/geometry/zoom"), "the Geometry node's row: {text:?}");
+    assert!(has("self/clip/opacity"), "the event's own attribute: {text:?}");
+    assert!(has("self/clip/gain_db"), "the event's gain: {text:?}");
     assert!(has("2/gen/size"), "a generator's numeric row: {text:?}");
     assert!(has("3/pub1/radius"), "a published handle of a nested composition: {text:?}");
     // nothing outside the numeric passports: a flag of the event is not a source
@@ -859,7 +859,8 @@ fn t5104_link_sources_enumerates_every_owner_the_passport_holds() {
         let back = LinkPath::parse(&s.path.to_text()).expect("the address parses back");
         assert_eq!(back, s.path, "to_text and parse agree");
         let addr = ParamAddr {
-            clip: s.path.clip.expect("the enumeration addresses a named event"),
+            // a self row resolves through the asking event
+            clip: s.path.clip.unwrap_or(ClipId(1)),
             owner: s.path.owner.clone(),
             param: s.path.param.clone(),
         };

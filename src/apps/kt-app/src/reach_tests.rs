@@ -8528,7 +8528,7 @@ fn t1627_frame_hold_keeps_the_length_and_goes_on_from_the_frame() {
         p.clips.push(event(2, 2, 10, ClipKind::Audio, Some(GroupId(7))));
         p.clips.push(event(3, 12, 3, ClipKind::Video, None));
         p.validate().unwrap();
-        app.model = TimelineModel::new(p);
+        app.model = kt_model::TimelineModel::new(p);
         app.ticks_per_px = 900.0;
         app.view_start = 0.0;
         app.player.seek(Tick(6 * SEC));
@@ -8662,7 +8662,7 @@ fn t4425_the_hold_is_a_key_at_the_playhead_and_holds_a_composition() {
             (None, Tick(SEC), Tick(8 * SEC), Tick(0), 1);
         p.clips = vec![inst, other].into();
         p.validate().unwrap();
-        app.model = TimelineModel::new(p);
+        app.model = kt_model::TimelineModel::new(p);
         app.ticks_per_px = 900.0;
         app.view_start = 0.0;
         app.player.seek(Tick(5 * SEC));
@@ -9813,7 +9813,7 @@ fn t3901_a_tool_window_stands_outside_and_comes_back() {
     c.fx_bypass = vec![false];
     p.clips.push(c);
     p.validate().unwrap();
-    app.model = TimelineModel::new(p);
+    app.model = kt_model::TimelineModel::new(p);
     app.open_fx_editor(ClipId(1));
     h.step();
     h.step();
@@ -9921,7 +9921,7 @@ fn t3901b_a_detached_window_ends_no_gesture_of_the_main_window() {
     c.fx_bypass = vec![false];
     p.clips.push(c);
     p.validate().unwrap();
-    app.model = TimelineModel::new(p);
+    app.model = kt_model::TimelineModel::new(p);
     app.open_fx_editor(ClipId(1));
     let tid = app.model.project().track_at(LaneKind::Video, 0).unwrap().id;
     app.open_track_window(tid);
@@ -9981,7 +9981,7 @@ fn t3901c_detached_windows_keep_their_own_places_and_reset() {
     }
     p.ensure_tracks(LaneKind::Video, 2);
     p.validate().unwrap();
-    app.model = TimelineModel::new(p);
+    app.model = kt_model::TimelineModel::new(p);
     app.open_fx_editor(ClipId(1));
     app.open_fx_editor(ClipId(2));
     crate::window_shell::set_placement(&h.ctx, "fx", |p| {
@@ -10183,7 +10183,7 @@ fn t3757_findings_belong_to_the_render_and_can_be_ignored_and_cleared() {
         }
         p.region = Region::normalized(kt_time::Tick(0), kt_time::Tick(3 * 90_000));
         p.validate().unwrap();
-        app.model = TimelineModel::new(p);
+        app.model = kt_model::TimelineModel::new(p);
     }
     crate::layout_tests::render_settings_scene(&mut h);
     h.step();
@@ -10269,7 +10269,7 @@ fn t3758_esc_undoes_the_newest_state_first() {
         c.fx_bypass = vec![false];
         p.clips.push(c);
         p.validate().unwrap();
-        app.model = TimelineModel::new(p);
+        app.model = kt_model::TimelineModel::new(p);
         h.step();
         h
     };
@@ -10332,7 +10332,7 @@ fn t3901d_each_window_is_out_or_in_by_itself() {
     }
     p.ensure_tracks(LaneKind::Video, 2);
     p.validate().unwrap();
-    app.model = TimelineModel::new(p);
+    app.model = kt_model::TimelineModel::new(p);
     app.open_fx_editor(ClipId(1));
     app.open_fx_editor(ClipId(2));
     h.step();
@@ -10608,7 +10608,7 @@ fn t4538c_an_analysis_reaches_checkpoints_between_its_chunks() {
         (c.link_group, c.start, c.duration) = (None, kt_time::Tick(0), kt_time::Tick(20 * 90_000));
         p.clips.push(c);
         p.validate().unwrap();
-        app.model = TimelineModel::new(p);
+        app.model = kt_model::TimelineModel::new(p);
         app.push_project_to_player();
     }
     h.step();
@@ -10833,7 +10833,7 @@ fn t4613_a_hints_text_is_made_on_the_frame_that_shows_it() {
         c.link_group = None;
         p.clips.push(c);
         p.validate().unwrap();
-        app.model = TimelineModel::new(p);
+        app.model = kt_model::TimelineModel::new(p);
         app.open_fx_editor(ClipId(1));
     }
     for _ in 0..3 {
@@ -10902,7 +10902,7 @@ fn t5100_a_popup_hint_reaches_the_status_line() {
         c.link_group = None;
         p.clips.push(c);
         p.validate().unwrap();
-        app.model = TimelineModel::new(p);
+        app.model = kt_model::TimelineModel::new(p);
     }
     h.step();
     h.step();
@@ -11063,7 +11063,7 @@ fn t5102_a_preset_name_in_its_three_forms_and_the_morphers_source_are_read() {
         c.link_group = None;
         p.clips.push(c);
         p.validate().unwrap();
-        app.model = TimelineModel::new(p);
+        app.model = kt_model::TimelineModel::new(p);
     }
     h.step();
     h.step();
@@ -11134,7 +11134,7 @@ fn t5102_a_preset_name_in_its_three_forms_and_the_morphers_source_are_read() {
         c.link_group = None;
         p.clips.push(c);
         p.validate().unwrap();
-        app.model = TimelineModel::new(p);
+        app.model = kt_model::TimelineModel::new(p);
     }
     h.step();
     h.step();
@@ -11189,7 +11189,7 @@ fn t5102_a_preset_name_in_its_three_forms_and_the_morphers_source_are_read() {
             enabled: true,
         });
         p.validate().unwrap();
-        app.model = TimelineModel::new(p);
+        app.model = kt_model::TimelineModel::new(p);
         app.open_morph_editor(MorphId(1));
     }
     h.step();
@@ -11385,3 +11385,93 @@ fn t5103_the_whole_hash_is_read_selected_and_copied() {
     assert_eq!(copied(&h).as_deref(), Some(PINNED_SHA256), "Copy in Arabic");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+
+/// The row's door: the small LINK button beside the value, clicked at its probe rect; the
+/// menu that opens is probed the same way (egui popups carry no accessibility labels).
+pub(crate) fn open_row_menu(h: &mut egui_kittest::Harness<'static, crate::app::KtApp>, param: &str) {
+    // the harness quirk: the click right after a popup of this button has closed is
+    // swallowed by egui (the id's memory holds it) — a person clicks a second time and
+    // the door opens; the probes are cleared, a previous open would answer stale
+    let b = crate::widgets::field_probe::rect_of(&format!("row.drive_by.{param}"))
+        .unwrap_or_else(|| panic!("the {param} row has no binding door"));
+    let at = b.center();
+    crate::widgets::field_probe::clear_seen();
+    click_at(h, at);
+    let open = crate::widgets::field_probe::rect_of("row.curve").is_some()
+        || crate::widgets::field_probe::rect_of("row.unlink").is_some();
+    if !open {
+        crate::widgets::field_probe::clear_seen();
+        click_at(h, at);
+    }
+    h.step();
+    h.step();
+}
+
+/// Test 5106 (property-system): the binding door ON THE ROW — a plain numeric row gains
+/// the curve with its link in ONE gesture (one undo step), the mark names the driver at
+/// the row, "Unlink" from the row returns the keys. The block's door (t788) needed a curve
+/// created first; the owner's з6: «мы вроде пытались уже но результатов я особо не вижу».
+#[test]
+fn t5106_the_row_menu_binds_in_one_gesture() {
+    let mut h = crate::layout_tests::harness_with_fx_window_two_slots();
+    h.step();
+    let none_before = h.state().model.project().clips[0].fx_auto[0].len();
+    let probe = "auto.link.self/fx1/radius_y";
+
+    // --- the GESTURE: the LINK button beside the value; the picker names the row AND its
+    // place — the second Blur of the chain is “Blur 2”. The row had no curve: the same
+    // gesture creates the curve with its link.
+    open_row_menu(&mut h, "radius_y");
+    let src = crate::widgets::field_probe::rect_of(probe)
+        .expect("the picker does not offer the neighbour's row");
+    click_at(&mut h, src.center());
+    h.step();
+    h.step();
+    let c = &h.state().model.project().clips[0].fx_auto[0];
+    assert_eq!(c.len(), none_before + 1, "the curve with its link was not created");
+    assert!(
+        matches!(&c.last().unwrap().source, kt_model::CurveSource::Link { path, .. } if path == "self/fx1/radius_y"),
+        "the link did not land on the row's curve: {:?}", c.last().unwrap().source
+    );
+    let depth = h.state().model.undo_depth();
+    h.state_mut().undo();
+    let c = &h.state().model.project().clips[0].fx_auto[0];
+    assert_eq!(c.len(), none_before, "one undo did not remove the curve with its link");
+    assert!(h.state().model.undo_depth() < depth, "undo depth did not move");
+
+    // --- the MARK: a driven row names its driver at itself (the binding staged as the
+    // gesture above leaves it, one popup interaction per staged state)
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.clips[0].fx_auto[0].push(kt_model::ParamCurve {
+            param: "radius_y".into(),
+            keys: Vec::new(),
+            source: kt_model::CurveSource::Link { path: "self/fx1/radius_y".into(), expr: None, stops: Vec::new() },
+        });
+        app.model = kt_model::TimelineModel::new(p);
+    }
+    h.step();
+    h.step();
+    let texts: Vec<String> = painted_texts(&h).into_iter().map(|t| t.src).collect();
+    assert!(
+        texts.iter().any(|t| t.contains("<- ")),
+        "no row names its driver at itself: {texts:?}"
+    );
+
+    // --- "Unlink" from the row: the door's own item (the block keeps an Unlink of its own
+    // at another place); the row's field shows the driven value while it stands
+    open_row_menu(&mut h, "radius_y");
+    let unlink = crate::widgets::field_probe::rect_of("row.unlink")
+        .expect("the driven row's door has no Unlink");
+    click_at(&mut h, unlink.center());
+    h.step();
+    h.step();
+    let c = &h.state().model.project().clips[0].fx_auto[0];
+    assert!(c.last().map(|c| c.source.is_keys()).unwrap_or(false), "Unlink from the row did not return the keys");
+
+}
+
+
+

@@ -253,7 +253,7 @@ impl KtApp {
         }
         let at = self.geom_curve_at(clip);
         let mut curves = c.geometry_auto.clone();
-        let bind = crate::widgets::CurveBind { curves: &mut curves, sel: None, at };
+        let bind = crate::widgets::CurveBind { curves: &mut curves, sel: None, at, link: None };
         let names: Vec<String> = g.param_specs().iter().map(|s| s.name.to_string()).collect();
         for n in names {
             // a curve led by a formula or a link shows what the render resolves (found-defects 838)
@@ -522,7 +522,7 @@ impl KtApp {
         // for “where to write the value” (rule 17): otherwise the gesture
         // would erase the animation while showing its own value.
         {
-            let mut bind = crate::widgets::CurveBind { curves: &mut auto, sel: None, at };
+            let mut bind = crate::widgets::CurveBind { curves: &mut auto, sel: None, at, link: None };
             let names: Vec<String> = base.param_specs().iter().map(|s| s.name.to_string()).collect();
             for n in names {
                 let Some(v) = g.get_param(&n) else { continue };

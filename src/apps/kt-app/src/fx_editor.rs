@@ -964,10 +964,14 @@ impl KtApp {
                                 );
                                 let gen_link_doc = &pub_doc;
                                 let gen_me = *id;
+                                // the model's enumeration feeds the block's door and the
+                                // gen rows' door alike (property-system)
                                 let gen_links =
-                                    move || crate::automation::link_events(gen_link_doc, gen_me);
+                                    move || gen_link_doc.link_sources(None, Some(gen_me));
                                 let gctx = crate::gen_ui::GenCtx {
                                     links: Some(&gen_links),
+                                    doc: Some(&pub_doc),
+                                    me: *id,
                                     default_shape: dflt_shape,
                                     clip: &clip,
                                     pubc: Some(&gen_pubc),
@@ -1047,9 +1051,22 @@ impl KtApp {
                                 );
                                 let view_sel =
                                     ed.auto_views.get(&(*id, view_key)).and_then(|v| v.sel);
-                                let mut bind = auto.get_mut(sel).map(|curves| {
-                                    crate::widgets::CurveBind { curves, sel: view_sel, at }
+                                // the row's binding door (property-system): the mark, the
+                                // menu, "Curve…"; the request lands on the view at the
+                                // frame's end
+                                let mut row_open: Option<usize> = None;
+                                let pd: &kt_model::Project = &pub_doc;
+                                let door = (sel_slot.fx().is_some() || lead_sel).then(|| crate::widgets::LinkDoor {
+                                    sources: Box::new(move || pd.link_sources(None, Some(*id))),
+                                    doc: pd,
+                                    me: *id,
+                                    open: &mut row_open,
+                                    refused: None,
                                 });
+                                let mut bind =
+                                    auto.get_mut(sel).map(|curves| {
+                                        crate::widgets::CurveBind { curves, sel: view_sel, at, link: door }
+                                    });
                                 // R.43 item 291: a key edit by NUMBER goes into
                                 // `auto`, not into `fx` — and it must be committed
                                 // by the SetFxAuto command. While there was one flag,
@@ -1192,6 +1209,8 @@ impl KtApp {
                                         to_curve: &to_mat,
                                         frame_step,
                                         links: None,
+                                        doc: None,
+                                        me: kt_model::ClipId(0),
                                     };
                                     let editing = mask_editing.filter(|(o, _)| *o == owner).and_then(|(_, m)| m);
                                     let lcx = crate::masks::ListCtx {
@@ -1220,8 +1239,20 @@ impl KtApp {
                                         mask_ops.push((owner, changed.then_some(list), out));
                                     }
                                 }
+                                // a row's "Curve…" asks for its block: the request
+                                // landed on the door during the form's drawing; the bind
+                                // (and its borrows of `auto` and the request) end here
+                                let row_open_ci = bind.as_ref().and_then(|b| b.link.as_ref()).and_then(|d| *d.open);
+                                drop(bind);
                                 let mut auto_ch = false;
                                 if let Some(curves) = auto.get_mut(sel) {
+                                    if let Some(ci) = row_open_ci
+                                        && let Some(v) = ed.auto_views.get_mut(&(*id, view_key))
+                                    {
+                                        v.active = ci;
+                                        v.sel = None;
+                                        v.seg_sel.clear();
+                                    }
                                     let view = ed.auto_views.entry((*id, view_key)).or_default();
                                     // the domain of the event’s slot is the
                                     // material; the conversion accounts for REVERSE
@@ -1249,7 +1280,7 @@ impl KtApp {
                                     };
                                     let link_doc = &pub_doc;
                                     let me = *id;
-                                    let links = move || crate::automation::link_events(link_doc, me);
+                                    let links = move || link_doc.link_sources(None, Some(me));
                                     let actx = crate::automation::clip_ctx(
                                         &clip,
                                         f,
@@ -1260,6 +1291,8 @@ impl KtApp {
                                         axis_linked,
                                         dflt_shape,
                                         Some(&links),
+                                        Some(&pub_doc),
+                                        *id,
                                     );
                                     if paste_req && paste_target.is_none() && !lead_sel {
                                         paste_target = Some((*id, sel));

@@ -789,7 +789,7 @@ impl KtApp {
                             ui.label(name);
                             let mut next = cur.clone();
                             let mut bind =
-                                crate::widgets::CurveBind { curves: &mut auto, sel: view.sel, at };
+                                crate::widgets::CurveBind { curves: &mut auto, sel: view.sel, at, link: None };
                             let changed = draw_value_row(
                                 ui,
                                 p,
@@ -925,18 +925,22 @@ impl KtApp {
                                 t,
                             )
                         };
-                        // link targets — events INSIDE the instance’s strip (R.67)
-                        let inst_links = || -> Vec<crate::automation::LinkEvent> {
+                        // link targets — events INSIDE the instance’s strip (R.67); the
+                        // strip stands alone (a root of its own), so the block's captions
+                        // fall back to the enumeration's names (property-system)
+                        let inst_links = || -> Vec<kt_model::LinkSource> {
                             doc.sequence(seq)
                                 .map(|s| {
                                     let mut root = kt_model::Project::new(doc.settings.clone());
                                     root.clips = s.clips.clone();
-                                    crate::automation::link_events(&root, kt_model::ClipId(u64::MAX))
+                                    root.link_sources(None, Some(kt_model::ClipId(u64::MAX)))
                                 })
                                 .unwrap_or_default()
                         };
                         let actx = crate::automation::AutoCtx {
                             links: Some(&inst_links),
+                            doc: None,
+                            me: kt_model::ClipId(u64::MAX),
                             specs: &specs,
                             range: mat_range,
                             view: crate::automation::view_in_curve(&to_mat, tl_view),

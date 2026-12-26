@@ -1086,6 +1086,29 @@ pub struct CurveBind<'a> {
     /// Cursor position IN THE CURVE DOMAIN — the key lands here when none
     /// is selected.
     pub at: kt_time::Tick,
+    /// The row's binding door (property-system, the owner's з6): "Driven by…" ON THE ROW,
+    /// the driven mark at the row. `None` — a carrier without the door (its curves are
+    /// somebody else's: a wand-followed mask, a deck's tracking numbers).
+    pub link: Option<LinkDoor<'a>>,
+}
+
+/// The door of ONE carrier's rows: the model's source enumeration, the document snapshot
+/// for the mark's words, and the "Curve…" request. The write goes through `CurveBind::curves`
+/// itself — the window's existing command carries it in the same undo step as any other
+/// edit of the frame (the block's behaviour, now at the row).
+pub struct LinkDoor<'a> {
+    /// EVERY resolvable source (`Project::link_sources`), built ON PRESS, never per frame.
+    pub sources: Box<dyn Fn() -> Vec<kt_model::LinkSource> + 'a>,
+    /// The document snapshot: the driver in words for the mark and the hint (C33).
+    pub doc: &'a kt_model::Project,
+    /// The event this row's carrier belongs to (`self/…` addresses).
+    pub me: kt_model::ClipId,
+    /// The row asks to open its curve block: the index into `CurveBind::curves`; the
+    /// window's `AutoView` takes it at the frame's end.
+    pub open: &'a mut Option<usize>,
+    /// Why this row cannot be driven — the menu stands greyed and the hint says why
+    /// (rule 16: an impossibility is an error, not a silence).
+    pub refused: Option<&'a str>,
 }
 
 impl CurveBind<'_> {
@@ -1792,12 +1815,22 @@ pub fn pub_label(
 /// itself, so it is found in the same place as the gesture.
 fn param_label_widget(
     ui: &mut egui::Ui,
-    text: impl Into<egui::RichText>,
+    text: impl Into<egui::WidgetText>,
     pubc: Option<&PublishCtx>,
     param: &str,
     plain: &str,
+    driven: Option<&str>,
+    pinned: Option<(f32, f32)>,
 ) -> bool {
-    let r = ui.add(egui::Label::new(text.into()).sense(egui::Sense::click()));
+    let r = match pinned {
+        // the driven mark never widens the column (rule 3): the label is drawn at the
+        // plain caption's size and the mark is truncated at its edge
+        Some((w, h)) => ui.add_sized(
+            [w, h],
+            egui::Label::new(text.into()).sense(egui::Sense::click()).truncate(),
+        ),
+        None => ui.add(egui::Label::new(text.into()).sense(egui::Sense::click())),
+    };
     // The LABEL is also a gesture target (double click, right click), so its
     // rectangle MUST be exported outward: a live scenario has no way to find the
     // `Label` in the accessibility tree, and it must not guess offsets.
@@ -1806,14 +1839,18 @@ fn param_label_widget(
     // both roles (rule 10), and outside a reel it honestly says why there is no
     // item (rule 16).
     publish_menu(&r, pubc, param, plain, kt_model::ParamType::Num);
-    match pubc {
+    // the driven mark's words stand FIRST in the hint (C33: what the person cannot
+    // see at the row — the driver in words), then the roles the label carries
+    let base = match pubc {
         Some(c) if c.seq.is_none() && c.explain_outside => {
-            hint(&r, &format!("{}\n{}", tr(k::fx::HINT_RESET), tr(k::pubp::OUTSIDE_REEL)))
+            format!("{}\n{}", tr(k::fx::HINT_RESET), tr(k::pubp::OUTSIDE_REEL))
         }
-        Some(c) if c.seq.is_some() => {
-            hint(&r, &format!("{}\n{}", tr(k::fx::HINT_RESET), tr(k::pubp::HINT_LABEL)))
-        }
-        _ => hint(&r, tr(k::fx::HINT_RESET)),
+        Some(c) if c.seq.is_some() => format!("{}\n{}", tr(k::fx::HINT_RESET), tr(k::pubp::HINT_LABEL)),
+        _ => tr(k::fx::HINT_RESET).to_string(),
+    };
+    match driven {
+        Some(words) => hint(&r, &format!("{words}\n{base}")),
+        None => hint(&r, &base),
     }
     crate::clicks::double(&r)
 }
@@ -1852,20 +1889,65 @@ pub fn param_row_bound_ex<P: HasParams + ?Sized>(
     // the label — in the carrier’s OWN area (R.53, item 414): “size” of a title is
     // the font size, not the grain of the Noise effect
     let label = param_label_scoped(f.params_scope(), &spec.name);
+    // the driven mark BEFORE anything is drawn (C33: a state is shown where the person
+    // looks, for as long as it stands): the row that a source drives says so at itself
+    let driven = bind.as_deref().and_then(|b| {
+        b.curves.iter().find(|c| c.param == spec.name).and_then(|c| match &c.source {
+            kt_model::CurveSource::Link { path, .. } => Some(path.clone()),
+            kt_model::CurveSource::Formula { .. } => Some(String::new()),
+            kt_model::CurveSource::Keys => None,
+        })
+    });
+    let driven_words: Option<(String, String)> = driven.as_ref().map(|p| {
+        if p.is_empty() {
+            return (String::new(), String::new());
+        }
+        match bind.as_deref().and_then(|b| b.link.as_ref()).map(|d| (d.doc, d.me)) {
+            Some((doc, me)) => {
+                kt_model::LinkPath::parse(p).map(|path| crate::automation::link_words(doc, me, &path)).unwrap_or_else(|| (p.clone(), p.clone()))
+            }
+            None => (p.clone(), p.clone()),
+        }
+    });
     let pin = format!("{}{label}", pin_prefix(pubc, &spec.name));
+    // the driven mark is ELIDED to the strip's budget (rule 3: the row's column does not
+    // move; rule 7: a long name is truncated, and the words live in the hint)
+    let mark = driven.as_ref().map(|p| {
+        if p.is_empty() {
+            " = f".to_string()
+        } else {
+            format!(" <- {}", driven_words.as_ref().map(|(sh, _)| sh.clone()).unwrap_or_default())
+        }
+    });
+    let pin = match &mark {
+        Some(m) => format!("{pin}{m}"),
+        None => pin,
+    };
+    let driven_hint: Option<String> = driven_words.as_ref().map(|(full, _)| full.clone()).filter(|w| !w.is_empty());
+    // the label's own size: a driven mark is clipped at it, the column does not move
+    let label_size = {
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let g = ui.painter().layout_no_wrap(label.clone(), font, egui::Color32::WHITE);
+        (g.size().x, g.size().y)
+    };
     let Some(bind) = bind else {
-        let reset = param_label_widget(ui, pin, pubc, &spec.name, &label);
+        let reset = param_label_widget(ui, pin, pubc, &spec.name, &label, driven_hint.as_deref(), None);
         let mut v = if reset { spec.default } else { base };
         let r = param_edit(ui, spec, &mut v, slider);
         field_probe::note(&spec.name, r.rect);
         return write_base(f, spec, base, v, (r.changed() && edit_gesture(&r)) || reset);
     };
     let Some(ci) = bind.index_of(&spec.name) else {
-        let reset = param_label_widget(ui, pin, pubc, &spec.name, &label);
+        // no curve YET — the door creates one with its link in the same gesture
+        let reset = param_label_widget(ui, pin, pubc, &spec.name, &label, driven_hint.as_deref(), None);
         let mut v = if reset { spec.default } else { base };
         let r = param_edit(ui, spec, &mut v, slider);
         field_probe::note(&spec.name, r.rect);
-        return write_base(f, spec, base, v, (r.changed() && edit_gesture(&r)) || reset);
+        let mut ch = write_base(f, spec, base, v, (r.changed() && edit_gesture(&r)) || reset);
+        if row_link_menu(ui, bind, &spec.name, r.rect) {
+            ch = ParamsChanged::curve();
+        }
+        return ch;
     };
     // the label in the COLOR of the curve — it is visible which line the field edits
     // (and which line on the graph to look for with the eyes)
@@ -1873,12 +1955,18 @@ pub fn param_row_bound_ex<P: HasParams + ?Sized>(
         Some((c, k)) if c == ci && k < bind.curves[ci].keys.len() => Some(k),
         _ => None,
     };
+    let label_text: egui::WidgetText = match &mark {
+        Some(_) => egui::RichText::new(pin).color(crate::automation::curve_color(ci)).into(),
+        None => egui::RichText::new(pin).color(crate::automation::curve_color(ci)).into(),
+    };
     let reset = param_label_widget(
         ui,
-        egui::RichText::new(pin).color(crate::automation::curve_color(ci)),
+        label_text,
         pubc,
         &spec.name,
         &label,
+        driven_hint.as_deref(),
+        mark.as_ref().map(|_| label_size),
     );
     let c = &mut bind.curves[ci];
     // DISPLAY — already within the spec bounds (R.67): `DragValue`/`Slider` with
@@ -1892,12 +1980,129 @@ pub fn param_row_bound_ex<P: HasParams + ?Sized>(
     // A key — ONLY from a human gesture: drag, keyboard input (focus /
     // confirmation), a click on the slider or a reset; “changed” without a gesture
     // is not an edit
-    if (r.changed() && edit_gesture(&r)) || reset {
+    let edited = (r.changed() && edit_gesture(&r)) || reset;
+    if edited {
         bound_apply(c, key, bind.at, v);
+    }
+    // the row's binding door (the mark, "Driven by…", "Unlink", "Curve…") — beside the
+    // field, one door for the action (ui-reach)
+    let menu = row_link_menu(ui, bind, &spec.name, r.rect);
+    if edited {
         // the edit went to the CURVE — so the command MUST also be SetFxAuto
         return ParamsChanged::curve();
     }
+    if menu {
+        return ParamsChanged::curve();
+    }
     none
+}
+
+/// The row's binding door: a small LINK button beside the value. Visible where the person
+/// edits (C33), for the binding was invisible — the owner's з6 verdict. The menu carries
+/// the row's actions first ("Unlink", "Curve…"), then the model's enumeration; it closes
+/// on a click outside, as the effects picker's does (R.54). `true` — the curves changed:
+/// the window's command carries them.
+fn row_link_menu(ui: &mut egui::Ui, bind: &mut CurveBind<'_>, param: &str, field: egui::Rect) -> bool {
+    let Some(door) = bind.link.as_mut() else { return false };
+    // the field's rectangle: the live scenarios' and the harness's target (R.27)
+    field_probe::note(&format!("row.{param}"), field);
+    let driven = bind.curves.iter().find(|c| c.param == param).map(|c| !c.source.is_keys()).unwrap_or(false);
+    let mut pick: Option<String> = None;
+    let mut unset = false;
+    let mut open = false;
+    // THE DOOR TAKES NO ROOM OF ITS OWN (rule 3; t3598's lesson: a button on the row
+    // widened the column and moved the preview's handles; t786's lesson: the field's right
+    // edge is a person's click target): the icon sits in the GAP between the caption and
+    // the number, overlapping the field's first pixels only
+    let zone = egui::Rect::from_min_max(
+        egui::pos2(field.left() - 10.0, field.top()),
+        egui::pos2(field.left() + 4.0, field.bottom()),
+    );
+    let cfg = egui::containers::menu::MenuConfig::new()
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+    let mb = egui::containers::menu::MenuButton::new(crate::icons::LINK).config(cfg);
+    let (btn, popup) = ui
+        .scope_builder(egui::UiBuilder::new().max_rect(zone).layout(egui::Layout::top_down_justified(egui::Align::Min)), |ui| {
+            mb.ui(ui, |ui| {
+                if let Some(why) = door.refused {
+                    let b = ui.add_enabled(false, egui::Button::new(egui::RichText::new(tr(k::fx::DRIVE_BY)).weak()));
+                    field_probe::note(&format!("row.drive_by.{param}"), b.rect);
+                    ui.label(egui::RichText::new(why.to_string()).weak().small());
+                    return;
+                }
+                if driven {
+                    let b = ui.button(tr(k::fx::UNLINK));
+                    field_probe::note("row.unlink", b.rect);
+                    if b.clicked() {
+                        unset = true;
+                        ui.close();
+                        return;
+                    }
+                }
+                let b = ui.button(tr(k::fx::CURVE_OPEN));
+                field_probe::note("row.curve", b.rect);
+                if b.clicked() {
+                    open = true;
+                    ui.close();
+                    return;
+                }
+                ui.separator();
+                ui.label(egui::RichText::new(tr(k::fx::DRIVE_BY)).weak().small());
+                let sources = (door.sources)();
+                crate::automation::sources_menu(ui, door.doc, door.me, &sources, &mut pick);
+            })
+        })
+        .inner;
+    field_probe::note(&format!("row.drive_by.{param}"), btn.rect);
+    let CurveBind { curves, link, .. } = bind;
+    if let Some(path) = pick {
+        return set_link(curves, param, path);
+    }
+    if unset {
+        return unset_link(curves, param);
+    }
+    if open {
+        let door = link.as_mut().expect("the menu worked only with a door");
+        *door.open = Some(curves.iter().position(|c| c.param == param).unwrap_or(curves.len()));
+    }
+    if popup.is_none() {
+        return false;
+    }
+    false
+}
+
+/// The link is set (or replaced): the curve keeps its keys under the source and its stops,
+/// exactly as the curve block's door behaves (one behaviour for paired ways, rule 17).
+/// Creating the curve here — the same gesture, one undo step (the window's command).
+fn set_link(curves: &mut Vec<kt_model::ParamCurve>, param: &str, path: String) -> bool {
+    if let Some(c) = curves.iter_mut().find(|c| c.param == param) {
+        if c.source.link_path() == Some(path.as_str()) {
+            return false;
+        }
+        let (expr, stops) = match &c.source {
+            kt_model::CurveSource::Link { expr, stops, .. } => (expr.clone(), stops.clone()),
+            _ => (None, Vec::new()),
+        };
+        c.source = kt_model::CurveSource::Link { path, expr, stops };
+        true
+    } else {
+        curves.push(kt_model::ParamCurve {
+            param: param.to_string(),
+            keys: Vec::new(),
+            source: kt_model::CurveSource::Link { path, expr: None, stops: Vec::new() },
+        });
+        true
+    }
+}
+
+/// "Unlink": the source returns to plain keys at the resolved values (the block's wording).
+fn unset_link(curves: &mut [kt_model::ParamCurve], param: &str) -> bool {
+    let Some(c) = curves.iter_mut().find(|c| c.param == param) else { return false };
+    if c.source.is_keys() {
+        return false;
+    }
+    c.source = kt_model::CurveSource::Keys;
+    true
 }
 
 /// A human gesture on a field: a drag, keyboard input (focus / confirmation) or a click on the

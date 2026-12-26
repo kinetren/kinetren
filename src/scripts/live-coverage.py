@@ -157,7 +157,12 @@ MIGRATED = {
 # `masks.row.{i}.state_pad` (the reserved place's width, t4843) and `masks.row.{i}.track_line`
 # (the track's standing line, t4817); 4.7's live scenario `wand_states` is planned to touch the
 # line and bring the limit back down.
-UNTOUCHED_LIMIT = 82
+# 82 → 86 (property-system s2, 2026-12-26): the parameter row's binding door — the LINK
+# button, the row mark and the menu items (row.drive_by/row.unlink/row.curve/row.<param>,
+# auto.link.<address> of the model's enumeration) are published but no live scenario clicks
+# them YET; the change's own slice 4 carries the live scenario `bindings`, which clicks the
+# door, a picker item and Unlink — then the limit comes back down.
+UNTOUCHED_LIMIT = 86
 def as_pattern(name):
     """“titlew.preset.{i}” → a regex that matches “titlew.preset.2”."""
     return re.compile("^" + re.sub(r"\{[^}]*\}", ".*", re.escape(name)

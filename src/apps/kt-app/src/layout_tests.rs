@@ -8203,6 +8203,8 @@ fn t265_automation_axis_and_field_bind() {
     // the lock since R.40 lives in UiState (one per program), not in AutoView
     let mut ctx = AutoCtx {
         links: None,
+        doc: None,
+        me: kt_model::ClipId(0),
         default_shape: Default::default(),
         specs: &[],
         range: (Tick(0), Tick(90_000 * 10)),
@@ -13339,6 +13341,8 @@ fn t706_a_driven_curve_is_visible_but_not_draggable() {
     let id = |t: Tick| t;
     let ctx = AutoCtx {
         links: None,
+        doc: None,
+        me: kt_model::ClipId(0),
         default_shape: Default::default(),
         specs: &[],
         range: (Tick(0), Tick(90_000)),
@@ -16227,11 +16231,18 @@ fn t3268_the_link_menu_offers_the_geometry_rows() {
         let c = h.state().model.clip(clip).expect("event");
         (c.geometry, c.geometry_pos)
     };
-    let offered = crate::automation::link_events(&h.state().model.document(), clip);
-    let me = offered.iter().find(|e| e.this).expect("the event itself");
-    let zoom = me.params.iter().find(|(p, _)| p == "self/geometry/zoom").expect("the Geometry node's zoom is offered").0.clone();
-    for (p, _) in offered.iter().flat_map(|e| &e.params) {
-        assert!(links::LinkPath::parse(p).is_some(), "the menu offers {p}, which the model does not read");
+    let offered = h.state().model.document().link_sources(None, Some(clip));
+    let zoom = offered
+        .iter()
+        .find(|s| s.path.to_text() == "self/geometry/zoom")
+        .map(|s| s.path.to_text())
+        .expect("the Geometry node's zoom is offered");
+    for s in &offered {
+        assert!(
+            links::LinkPath::parse(&s.path.to_text()).is_some(),
+            "the menu offers {}, which the model does not read",
+            s.path.to_text()
+        );
     }
     let mut curve = ParamCurve::constant("pos_x", kt_time::Tick(0), kt_time::Tick(90_000), 0.0, SegShape::Linear);
     curve.source = CurveSource::Link { path: zoom, expr: Some("src / 10".into()), stops: Vec::new() };
@@ -25186,4 +25197,54 @@ fn t4633_the_editor_hands_the_follow_its_opener() {
     assert_eq!(wand.folder(), None, "with the switch Off the paths went to the folder");
     h.state().player.set_render_cache(None);
     h.state().player.copies().set_config(None);
+}
+
+/// Test 5109 (property-system): the driven mark does not move the row (rule 3: the
+/// elided caption keeps the field where it was), and the row's door opens DURING PLAYBACK
+/// (rule 2: no gate "only when paused" without an engine invariant behind it).
+#[test]
+fn t5109_the_driven_mark_moves_nothing_and_the_door_opens_in_playback() {
+    let mut h = harness_with_fx_window_two_slots();
+    for _ in 0..2 {
+        h.step();
+    }
+    // the UNDRIVEN row's place, in its own state
+    let field_before = crate::widgets::field_probe::rect_of("row.radius_y").expect("no probe of the row");
+    let label_before = crate::widgets::field_probe::rect_of("lbl.radius_y").expect("no label probe");
+    // a driven row, as the row menu leaves it
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.clips[0].fx_auto[0].push(kt_model::ParamCurve {
+            param: "radius_y".into(),
+            keys: Vec::new(),
+            source: kt_model::CurveSource::Link { path: "self/fx1/radius_y".into(), expr: None, stops: Vec::new() },
+        });
+        app.model = kt_model::TimelineModel::new(p);
+    }
+    h.step();
+    h.step();
+    let field_after = crate::widgets::field_probe::rect_of("row.radius_y").expect("the row is gone");
+    let label_after = crate::widgets::field_probe::rect_of("lbl.radius_y").expect("no label probe");
+    let door_after = crate::widgets::field_probe::rect_of("row.drive_by.radius_y").expect("the door is gone");
+    // rule 3's substance: the field's place against ITS label does not move (the offsets
+    // are shift-invariant; a scrollbar moves the whole window and cancels out)
+    let off_before = field_before.left() - label_before.left();
+    let off_after = field_after.left() - label_after.left();
+    assert!(
+        (off_before - off_after).abs() < 0.5,
+        "the driven mark moved the row: the offset {off_before} → {off_after} (the label {label_before:?} → {label_after:?})"
+    );
+    // DURING PLAYBACK the door opens and the menu stands
+    h.state_mut().player.transport.set_playing(true);
+    h.step();
+    h.step();
+    let at = door_after.center();
+    crate::reach_tests::click_at(&mut h, at);
+    h.step();
+    h.step();
+    let curve_item = crate::widgets::field_probe::rect_of("row.curve").expect("the door did not open in playback");
+    assert!(curve_item.width() > 0.0, "the door's menu is empty in playback");
+    h.state_mut().player.transport.set_playing(false);
+    h.step();
 }

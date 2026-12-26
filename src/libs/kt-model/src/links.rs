@@ -772,10 +772,12 @@ impl Project {
         clips.sort_by_key(|c| (Some(c.id) != me, c.start.0, c.id.0));
         let mut out = Vec::new();
         for c in clips {
-            let who = c.id;
+            // the asking event's own rows are addressed `self/…` — the spelling the whole
+            // address space uses for "this same event" (links.rs, the module header)
+            let who = if Some(c.id) == me { None } else { Some(c.id) };
             let mut push = |owner: ParamOwner, param: &str, ty: ParamType, name: &str| {
                 out.push(LinkSource {
-                    path: LinkPath { clip: Some(who), owner, param: param.to_string() },
+                    path: LinkPath { clip: who, owner, param: param.to_string() },
                     ty,
                     name: name.to_string(),
                 });

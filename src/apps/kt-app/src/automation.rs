@@ -21,7 +21,7 @@
 
 use crate::i18n::{k, tr};
 use eframe::egui;
-use kt_model::{ClipEvent, FxInstance, HasParams, ParamCurve, ParamSpec};
+use kt_model::{ClipEvent, FxInstance, ParamCurve, ParamSpec};
 use kt_time::Tick;
 
 /// The key grab radius. Wider than the drawing (rule 1 of the checklist): one should not need
@@ -297,10 +297,131 @@ pub struct ShapeDrag {
 
 /// A timeline event as a link target (R.67): the caption, “this is mine” and the
 /// properties — (`LinkPath` address, caption).
-pub struct LinkEvent {
-    pub label: String,
-    pub this: bool,
-    pub params: Vec<(String, String)>,
+///
+/// REPLACED by the model's enumeration (`Project::link_sources`, property-system): the
+/// picker offers what the model resolves, and a new owner (the tracker's outputs later)
+/// joins it with its passport alone.
+/// The driver in WORDS (property-system, C33): the mark's short caption is `#12 Geometry`,
+/// the hint's words are `#12 Geometry: position X`. The names of masks and of published
+/// handles are document content and come from the enumeration's `name`; the rest the
+/// interface names by its own catalog.
+pub fn link_words(doc: &kt_model::Project, me: kt_model::ClipId, path: &kt_model::LinkPath) -> (String, String) {
+    let who = match path.clip {
+        Some(id) => format!("#{}", id.0),
+        None => tr(k::fx::DRIVE_THIS).to_string(),
+    };
+    let clip = path.clip.or(Some(me)).and_then(|id| doc.clips.iter().find(|c| c.id == id));
+    let owner = match (&path.owner, clip) {
+        (kt_model::ParamOwner::FxSlot { slot }, Some(c)) => {
+            c.fx.get(*slot).map(|f| crate::fx_editor::fx_display_name(f).to_string()).unwrap_or_else(|| format!("fx{slot}"))
+        }
+        (kt_model::ParamOwner::Generator, Some(c)) => c
+            .r#gen
+            .as_ref()
+            .map(|g| crate::gen_ui::kind_name(g).to_string())
+            .unwrap_or_else(|| tr(k::fx::GENERATOR).to_string()),
+        (kt_model::ParamOwner::Geometry, _) => tr(k::fx::LEAD_GEOMETRY).to_string(),
+        (kt_model::ParamOwner::ClipAttr, _) => String::new(),
+        (kt_model::ParamOwner::Mask { .. }, _) => match &path.owner {
+            kt_model::ParamOwner::Mask { slot: Some(f), mask } => format!("fx{f}.mask{mask}"),
+            kt_model::ParamOwner::Mask { mask, .. } => format!("mask{mask}"),
+            _ => String::new(),
+        },
+        (kt_model::ParamOwner::Nested { pub_id }, _) => format!("pub{}", pub_id.0),
+        _ => String::new(),
+    };
+    let param = crate::widgets::param_label(&path.param);
+    let short = if owner.is_empty() { who.clone() } else { format!("{who} {owner}") };
+    let full = if owner.is_empty() { format!("{who} {param}") } else { format!("{who} {owner}: {param}") };
+    (short, full)
+}
+
+/// The picker's body over the model's enumeration: the asking event's rows under "This
+/// event", the reel's under "Other events" — one menu for the row's door and the curve
+/// block's (rule 24: not a copy). Built from the list the caller already made ON PRESS.
+pub fn sources_menu(
+    ui: &mut egui::Ui,
+    doc: &kt_model::Project,
+    me: kt_model::ClipId,
+    sources: &[kt_model::LinkSource],
+    pick: &mut Option<String>,
+) {
+    // FLAT: the row's door lives in a CONTEXT menu, and egui nests no submenus under one —
+    // the two headers are where "this event" ends and the reel begins (the block's door,
+    // a top-level menu, keeps its submenus and its t788 form)
+    let mut said_others = false;
+    for s in sources {
+        let this = s.path.clip.map_or(true, |id| id == me);
+        if !this && !said_others {
+            said_others = true;
+            ui.separator();
+            ui.label(egui::RichText::new(tr(k::fx::DRIVE_OTHERS)).weak().small());
+        }
+        let (_, full) = link_caption_with(doc, me, s);
+        let b = ui.button(full);
+        // the named note records itself in tests (the gate inside); the dump needs on()
+        crate::widgets::field_probe::note(&format!("auto.link.{}", s.path.to_text()), b.rect);
+        if b.clicked() {
+            *pick = Some(s.path.to_text());
+            ui.close();
+        }
+    }
+}
+
+/// The picker's row caption: the enumeration's document name (a mask's, a handle's) names
+/// the owner where the interface has none of its own.
+fn link_caption_with(doc: &kt_model::Project, me: kt_model::ClipId, s: &kt_model::LinkSource) -> (String, String) {
+    let param = crate::widgets::param_label(&s.path.param);
+    let at = s.path.clip.or(Some(me));
+    let owner = match (&s.path.owner, at.and_then(|id| doc.clips.iter().find(|c| c.id == id))) {
+        (kt_model::ParamOwner::FxSlot { slot }, Some(c)) => {
+            let name = c.fx.get(*slot).map(|f| crate::fx_editor::fx_display_name(f).to_string()).unwrap_or_else(|| format!("fx{slot}"));
+            // two of one kind in one chain are two rows of the picker: the occurrence
+            // stands in the caption (rule 33: the words name WHAT and WHERE)
+            match c.fx.get(*slot) {
+                Some(f) if c.fx.iter().filter(|x| x.tag() == f.tag()).count() > 1 => {
+                    let n = c.fx.iter().take(slot + 1).filter(|x| x.tag() == f.tag()).count();
+                    format!("{name} {n}")
+                }
+                _ => name,
+            }
+        }
+        (kt_model::ParamOwner::Generator, Some(c)) => c
+            .r#gen
+            .as_ref()
+            .map(|g| crate::gen_ui::kind_name(g).to_string())
+            .unwrap_or_else(|| tr(k::fx::GENERATOR).to_string()),
+        (kt_model::ParamOwner::Geometry, _) => tr(k::fx::LEAD_GEOMETRY).to_string(),
+        (kt_model::ParamOwner::ClipAttr, _) => String::new(),
+        (kt_model::ParamOwner::Mask { .. }, _) => {
+            if s.name.is_empty() {
+                match &s.path.owner {
+                    kt_model::ParamOwner::Mask { slot: Some(f), mask } => format!("fx{f}.mask{mask}"),
+                    kt_model::ParamOwner::Mask { mask, .. } => format!("mask{mask}"),
+                    _ => String::new(),
+                }
+            } else {
+                s.name.clone()
+            }
+        }
+        (kt_model::ParamOwner::Nested { .. }, _) => {
+            if s.name.is_empty() {
+                "published".to_string()
+            } else {
+                s.name.clone()
+            }
+        }
+        _ => String::new(),
+    };
+    let who = match s.path.clip {
+        Some(id) if id == me => tr(k::fx::DRIVE_THIS).to_string(),
+        Some(id) => format!("#{}", id.0),
+        None => tr(k::fx::DRIVE_THIS).to_string(),
+    };
+    let _ = me;
+    let full = if owner.is_empty() { format!("{who} {param}") } else { format!("{who} {owner}: {param}") };
+    let short = if owner.is_empty() { who } else { format!("{who} {owner}") };
+    (short, full)
 }
 
 /// The grab of the shape-parameter handle — wider than the drawing (rule 1).
@@ -443,10 +564,15 @@ pub struct AutoCtx<'a> {
     pub to_curve: &'a dyn Fn(Tick) -> Tick,
     /// Step of the project frame — the key position is aligned to it.
     pub frame_step: i64,
-    /// “Driven by…” link targets (R.67): timeline events and their properties. `None`
-    /// — a carrier of a link never exists (transition, camera, morpher patch), and there
-    /// will be no dead item in the block. Built ON PRESS, not per frame.
-    pub links: Option<&'a dyn Fn() -> Vec<LinkEvent>>,
+    /// “Driven by…” link targets: the model's enumeration (`Project::link_sources`).
+    /// `None` — a carrier of a link never exists (transition, camera, morpher patch), and
+    /// there will be no dead item in the block. Built ON PRESS, not per frame.
+    pub links: Option<&'a dyn Fn() -> Vec<kt_model::LinkSource>>,
+    /// The document and the asking event: the words of the picker's captions
+    /// (property-system). `None` — a carrier without a document at hand; the captions
+    /// fall back to the enumeration's own names.
+    pub doc: Option<&'a kt_model::Project>,
+    pub me: kt_model::ClipId,
 }
 
 impl AutoCtx<'_> {
@@ -493,7 +619,9 @@ pub fn clip_ctx<'a>(
     tl_view: (Tick, Tick),
     linked: bool,
     default_shape: kt_model::SegShape,
-    links: Option<&'a dyn Fn() -> Vec<LinkEvent>>,
+    links: Option<&'a dyn Fn() -> Vec<kt_model::LinkSource>>,
+    doc: Option<&'a kt_model::Project>,
+    me: kt_model::ClipId,
 ) -> AutoCtx<'a> {
     AutoCtx {
         default_shape,
@@ -505,54 +633,9 @@ pub fn clip_ctx<'a>(
         frame_step,
         linked,
         links,
+        doc,
+        me,
     }
-}
-
-/// Link targets for the event `me` in the document (R.67): each timeline event
-/// and its numeric properties — chain slots and the generator — by `LinkPath`
-/// addresses. Its own event — first, with the address `self/…`.
-pub fn link_events(doc: &kt_model::Project, me: kt_model::ClipId) -> Vec<LinkEvent> {
-    let mut out = Vec::new();
-    let mut clips: Vec<&ClipEvent> = doc.clips.iter().collect();
-    clips.sort_by_key(|c| (c.id != me, c.start.0, c.id.0));
-    for c in clips {
-        let this = c.id == me;
-        let who = if this { "self".to_string() } else { c.id.0.to_string() };
-        let mut params = Vec::new();
-        // the leading Geometry node: its rows have curves as an effect's
-        if c.kind == kt_model::ClipKind::Video {
-            let node = c.geometry.node();
-            let name = crate::fx_editor::fx_display_name(&node);
-            for sp in node.auto_params() {
-                let n: &str = &sp.name;
-                params.push((format!("{who}/geometry/{n}"), format!("{name}: {}", crate::widgets::param_label(n))));
-            }
-        }
-        for (i, f) in c.fx.iter().enumerate() {
-            let fx_name = crate::fx_editor::fx_display_name(f);
-            for sp in f.auto_params() {
-                let n: &str = &sp.name;
-                params.push((format!("{who}/fx{i}/{n}"), format!("{fx_name}: {}", crate::widgets::param_label(n))));
-            }
-        }
-        if let Some(g) = &c.r#gen {
-            for sp in g.param_specs() {
-                if matches!(sp.ty, kt_model::ParamType::Num) && sp.kind == kt_model::ParamKind::Smooth {
-                    let n: &str = &sp.name;
-                    params.push((
-                        format!("{who}/gen/{n}"),
-                        format!("{}: {}", crate::gen_ui::kind_name(g), crate::widgets::param_label(n)),
-                    ));
-                }
-            }
-        }
-        if params.is_empty() {
-            continue;
-        }
-        let label = format!("#{} {:.1} s", c.id.0, c.start.0 as f64 / 90_000.0);
-        out.push(LinkEvent { label, this, params });
-    }
-    out
 }
 
 #[derive(Default)]
@@ -2200,31 +2283,25 @@ fn curve_block(
     // 4. the link door and “unlink”
     ui.horizontal(|ui| {
         if let Some(links) = ctx.links {
+            let sources = links();
             let mb = ui.menu_button(tr(k::fx::DRIVE_BY), |ui| {
-                let events = links();
                 let mut pick: Option<String> = None;
-                let mut said_others = false;
-                for ev in &events {
-                    // foreign events — under their own subheading: the person sees
-                    // where “this event” ends and the reel begins
-                    if !ev.this && !said_others {
-                        said_others = true;
-                        ui.separator();
-                        ui.label(egui::RichText::new(tr(k::fx::DRIVE_OTHERS)).weak().small());
-                    }
-                    let title = if ev.this { tr(k::fx::DRIVE_THIS).to_string() } else { ev.label.clone() };
-                    ui.menu_button(title, |ui| {
-                        for (path, label) in &ev.params {
-                            let b = ui.button(label);
+                match ctx.doc {
+                    Some(doc) => sources_menu(ui, doc, ctx.me, &sources, &mut pick),
+                    None => {
+                        // no document at hand: the enumeration's own words (a mask's or a
+                        // handle's name is on the source; the rest by the address)
+                        for s in &sources {
+                            let b = ui.button(format!("{:?}: {}", s.path.owner, crate::widgets::param_label(&s.path.param)));
                             if crate::widgets::field_probe::on() {
-                                crate::widgets::field_probe::note(&format!("auto.link.{path}"), b.rect);
+                                crate::widgets::field_probe::note(&format!("auto.link.{}", s.path.to_text()), b.rect);
                             }
                             if b.clicked() {
-                                pick = Some(path.clone());
+                                pick = Some(s.path.to_text());
                                 ui.close();
                             }
                         }
-                    });
+                    }
                 }
                 if let Some(path) = pick {
                     let c = &mut curves[ci];

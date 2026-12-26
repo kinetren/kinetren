@@ -10844,6 +10844,7 @@ impl KtApp {
                 &mut cams,
                 frame_step,
                 &|m| p.default_gen_for(m),
+                None,
             );
             p.clips = clips;
             p.transitions = trans;
