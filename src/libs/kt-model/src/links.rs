@@ -231,7 +231,13 @@ fn collect(
     // both legs of the effective value live behind the resolver, and a refusal here is the
     // loud one — a silent render "by keys" would show what the file does not say
     if let ParamOwner::Nested { pub_id } = &path.owner {
-        let src = clips.iter().find(|x| Some(x.id) == path.clip || path.clip.is_none()).ok_or(LinkError::OutsideReel {
+        // `self/…` addresses THE ASKING EVENT (`c`): the asking event's own first clip must
+        // never answer for it (t5105's self leg)
+        let src = match path.clip {
+            Some(id) => clips.iter().find(|x| x.id == id),
+            None => Some(c),
+        }
+        .ok_or(LinkError::OutsideReel {
             from: c.id,
             to: path.clip.unwrap_or(c.id),
         })?;

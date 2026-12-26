@@ -872,6 +872,7 @@ pub fn draw_gen_section(
                     sources: Box::new(move || (ctx.links.expect("checked above"))()),
                     doc,
                     me,
+                    frame_step: ctx.frame_step,
                     open: &mut gen_open,
                     refused: None,
                 }),

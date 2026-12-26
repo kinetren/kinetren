@@ -805,6 +805,14 @@ fn full(id: u64, start: i64, dur: i64) -> ClipEvent {
         MaskShape::Rect { cx: 0.5, cy: 0.5, w: 0.5, h: 0.5, rot: 0.0, round: 0.0 },
     ));
     c.masks.list_mut(None)[0].set("feather", 4.0);
+    // a slot's mask too: the enumeration covers the effect slots' masks (the same legs as
+    // the event's own masks)
+    c.masks.list_mut(Some(0)).push(Mask::new(
+        1,
+        "slotmask",
+        MaskShape::Rect { cx: 0.5, cy: 0.5, w: 0.5, h: 0.5, rot: 0.0, round: 0.0 },
+    ));
+    c.masks.list_mut(Some(0))[0].set("feather", 2.0);
     c
 }
 
@@ -847,6 +855,7 @@ fn t5104_link_sources_enumerates_every_owner_the_passport_holds() {
     // every owner the model accepts, offered by one walk
     assert!(has("self/fx0/radius"), "a slot's row: {text:?}");
     assert!(has("self/mask0/feather"), "a mask's row: {text:?}");
+    assert!(has("self/fx0.mask1/feather"), "a slot mask's row: {text:?}");
     assert!(has("self/geometry/zoom"), "the Geometry node's row: {text:?}");
     assert!(has("self/clip/opacity"), "the event's own attribute: {text:?}");
     assert!(has("self/clip/gain_db"), "the event's gain: {text:?}");
@@ -925,4 +934,20 @@ fn t5105_a_published_handle_drives_from_outside_its_composition() {
     p.clips.push(bad);
     let err = p.validate().expect_err("a vanished handle is refused");
     assert!(err.to_string().contains("pub99"), "the refusal names the address: {err}");
+
+    // `self/pub1/…` on a NON-instance event names the ASKING EVENT, not the reel's first
+    // clip: clip 4 is no instance, the refusal names clip 4 (the picker produces exactly
+    // this address, and a wrong clip in the error sends the person to the wrong row).
+    // The previous bad clip leaves the project first, or its own refusal answers here.
+    p.clips.retain(|c| c.id != ClipId(3));
+    let mut selfbad = clip(4, 0, 2 * SEC, 0);
+    selfbad.fx_auto = vec![vec![ParamCurve {
+        param: "radius".into(),
+        keys: Vec::new(),
+        source: CurveSource::Link { path: "self/pub1/radius".into(), expr: None, stops: Vec::new() },
+    }]];
+    p.clips.push(selfbad);
+    let err = p.validate().expect_err("a self handle on a non-instance is refused");
+    assert!(err.to_string().contains("self/pub1/radius"), "the refusal names the address: {err}");
+    assert!(err.to_string().contains("4"), "the refusal names the ASKING event: {err}");
 }

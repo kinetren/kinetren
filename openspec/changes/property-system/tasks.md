@@ -16,20 +16,20 @@
 
 ## 1. Model — the enumeration and the completed address space
 
-- [ ] 1.1 RED t5104: `link_sources` walks the passports — the owners' set of design D1, each `LinkSource` parses back through `LinkPath::parse` and matches `addr_type`; the own event first. Then the function; the sort total.
-- [ ] 1.2 RED t5105: `pub<id>` in `LinkPath::parse`/`to_text`; `read_link` resolves the instance's effective handle value (override first, the target's live value second); the boundary and law E hold; `check_links` explains the address in its error path. Then the branch; t702/t702b/t703/t704/t705 green (the link tests untouched), t649 green (the loud refusal).
-- [ ] 1.3 the enumeration is pure and allocation-bounded (a walk, not a build): no plan, no revision bump, no format line. `cargo test -p kt-model`; commit.
+- [x] 1.1 RED t5104: `link_sources` walks the passports — the owners' set of design D1, each `LinkSource` parses back through `LinkPath::parse` and matches `addr_type`; the own event first. Then the function; the sort total.
+- [x] 1.2 RED t5105: `pub<id>` in `LinkPath::parse`/`to_text`; `read_link` resolves the instance's effective handle value (override first, the target's live value second); the boundary and law E hold; `check_links` explains the address in its error path. Then the branch; t702/t702b/t703/t704/t705 green (the link tests untouched), t649 green (the loud refusal).
+- [x] 1.3 the enumeration is pure and allocation-bounded (a walk, not a build): no plan, no revision bump, no format line. `cargo test -p kt-model`; commit.
 
 ## 2. Interface — the row speaks
 
-- [ ] 2.1 RED t5106: the row menu "Driven by…" on a plain numeric row creates curve + link in ONE undo step; the field shows the resolved value; Ctrl+Z removes both; "Unlink" from the row; "Curve…" opens the block. Then `param_edit`'s menu and the mark (D2), the picker fed by `link_sources` (the closure thrown away after the menu closes); `automation::link_events` retired behind the model walk.
-- [ ] 2.2 the mark: the caption's arrow + the driver's short caption; the hint names the address in words (rule 10's door, `hint_when` for its own words); RED t5109 (layout: the row's width does not move — rule 3; the menu opens during playback — rule 2).
-- [ ] 2.3 the carriers: `gen_ui`, `masks.rs`, `camera_editor.rs`, the transition window pass the same row door (the camera's and the transition's rows are DRIVEN never — the greyed entry with the reason, D2); the refusals keep today's words (the warp's `rate`, a track's rows, an override's curve).
-- [ ] 2.4 i18n ×5 (the menu's words, the mark's caption, the hint sentences); reach, layout, font tests green; t788 green (the block's door kept); commit.
+- [x] 2.1 RED t5106: the row menu "Driven by…" on a plain numeric row creates curve + link in ONE undo step; the field shows the resolved value; Ctrl+Z removes both; "Unlink" from the row; "Curve…" opens the block. Then `param_edit`'s menu and the mark (D2), the picker fed by `link_sources` (the closure thrown away after the menu closes); `automation::link_events` retired behind the model walk.
+- [x] 2.2 the mark: the caption's arrow + the driver's short caption; the hint names the address in words (rule 10's door, `hint_when` for its own words); RED t5109 (layout: the row's width does not move — rule 3; the menu opens during playback — rule 2).
+- [x] 2.3 the carriers: `gen_ui`, `masks.rs`, `camera_editor.rs`, the transition window pass the same row door (the camera's and the transition's rows are DRIVEN never — the greyed entry with the reason, D2); the refusals keep today's words (the warp's `rate`, a track's rows, an override's curve).
+- [x] 2.4 i18n ×5 (the menu's words, the mark's caption, the hint sentences); reach, layout, font tests green; t788 green (the block's door kept); commit.
 
 ## 3. Interface — the list and the stops
 
-- [ ] 3.1 RED t5107: the Bindings section of the effects window — IN and OUT, "show" and "remove", the collapsed empty state; built from the document when open (D3's cost class).
+- [x] 3.1 RED t5107: the Bindings section of the effects window — IN and OUT, "show" and "remove", the collapsed empty state; built from the document when open (D3's cost class).
 - [x] 3.2 WITHDRAWN at the apply (t5108's number stays free): staging a link with marks on a real non-numeric target is refused by validation (GenAutoOrphan — a non-numeric target's curve has no home in the model); the stops table was built and taken out, the ui-reach delta carries the honest requirement (the marks stay data, still validated) and the design names the follow-up's ground (the target's automatable home first, the door after).
 - [x] 3.3 RED t5110 (idle): with bindings on the heavy showcase the rest check holds — the enumeration on press only, the marks' frames inside the play's cadence (`wake::` rules). Then the measurement, `frame_cost` before/after in the journal.
 - [x] 3.4 the class walk of design D6 re-walked on the built tree, each row answered in the report (the design's D2/D3/D4/D6 carry the built truth); commit d5c26b3ff.

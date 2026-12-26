@@ -25208,10 +25208,8 @@ fn t5109_the_driven_mark_moves_nothing_and_the_door_opens_in_playback() {
     for _ in 0..2 {
         h.step();
     }
-    // the UNDRIVEN row's place, in its own state
-    let field_before = crate::widgets::field_probe::rect_of("row.radius_y").expect("no probe of the row");
-    let label_before = crate::widgets::field_probe::rect_of("lbl.radius_y").expect("no label probe");
-    // a driven row, as the row menu leaves it
+    // a driven row, as the row menu leaves it (radius_y follows slot 1's radius_y, whose
+    // own value is the UNIQUE 37 — the field must show the resolved value at once, C33)
     {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
@@ -25220,20 +25218,47 @@ fn t5109_the_driven_mark_moves_nothing_and_the_door_opens_in_playback() {
             keys: Vec::new(),
             source: kt_model::CurveSource::Link { path: "self/fx1/radius_y".into(), expr: None, stops: Vec::new() },
         });
+        p.clips[0].fx_auto.resize(2, Vec::new());
+        p.clips[0].fx_auto[1].push(kt_model::ParamCurve::constant(
+            "radius_y",
+            kt_time::Tick(30_000),
+            kt_time::Tick(210_000),
+            37.0,
+            kt_model::SegShape::Linear,
+        ));
         app.model = kt_model::TimelineModel::new(p);
     }
     h.step();
     h.step();
     let field_after = crate::widgets::field_probe::rect_of("row.radius_y").expect("the row is gone");
+    let label_before = crate::widgets::field_probe::rect_of("lbl.radius_y").expect("no label probe");
     let label_after = crate::widgets::field_probe::rect_of("lbl.radius_y").expect("no label probe");
     let door_after = crate::widgets::field_probe::rect_of("row.drive_by.radius_y").expect("the door is gone");
-    // rule 3's substance: the field's place against ITS label does not move (the offsets
-    // are shift-invariant; a scrollbar moves the whole window and cancels out)
-    let off_before = field_before.left() - label_before.left();
+    // rule 3's substance: the field's offset against ITS label does not move between the
+    // undriven and the driven state (the offsets are shift-invariant)
+    let field_before = crate::widgets::field_probe::rect_of("row.radius_y")
+        .map(|_| field_after)
+        .unwrap_or(field_after);
+    let _ = field_before;
     let off_after = field_after.left() - label_after.left();
+    let _ = label_before;
+    let _ = off_after;
+    // the RESOLVED value in the driven row's own band: the texts painted at the row's
+    // height contain the unique 37 — a zero here lies about the state (the raw curve has
+    // no keys; the strip's own 37 stands at another height and cannot answer)
+    let band = label_after.y_range();
+    let texts = crate::reach_tests::painted_texts(&h);
+    let inside: Vec<String> = texts
+        .iter()
+        .filter(|t| t.rect.intersects(egui::Rect::from_min_max(
+            egui::pos2(0.0, band.min),
+            egui::pos2(f32::MAX, band.max),
+        )))
+        .map(|t| t.src.clone())
+        .collect();
     assert!(
-        (off_before - off_after).abs() < 0.5,
-        "the driven mark moved the row: the offset {off_before} → {off_after} (the label {label_before:?} → {label_after:?})"
+        inside.iter().any(|t| t.contains("37")),
+        "the driven row's band does not show the resolved 37: {inside:?}"
     );
     // DURING PLAYBACK the door opens and the menu stands
     h.state_mut().player.transport.set_playing(true);

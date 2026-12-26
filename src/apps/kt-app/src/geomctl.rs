@@ -260,6 +260,9 @@ impl KtApp {
             let led = bind.curves.iter().find(|x| x.param == n && !x.source.is_keys());
             let p = self.model.project();
             let step = 90_000 / p.settings.fps.max(1) as i64;
+            // `None` as the resolver: a `pub<id>` leader here reads the reel-preview's own
+            // limits (the preview's sub-render, not the project) — the value shown is the
+            // leader's, whose pub resolution lives with the render, not this form
             let v = led.and_then(|x| kt_model::derived_at(&p.clips, c, x, step, at, None)).unwrap_or_else(|| bind.shown(&g, &n));
             g.set_param(&n, v);
         }

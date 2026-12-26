@@ -1062,6 +1062,7 @@ impl KtApp {
                                     sources: Box::new(move || pd.link_sources(None, Some(*id))),
                                     doc: pd,
                                     me: *id,
+                                    frame_step,
                                     open: &mut row_open,
                                     refused: None,
                                 });
@@ -2725,6 +2726,7 @@ struct BindRow {
 /// body (the same deferred path as the other ops).
 enum BindOp {
     Fx { id: kt_model::ClipId, slot: usize, param: String },
+    Generator { id: kt_model::ClipId, param: String },
     Geometry { id: kt_model::ClipId, param: String },
     Mask { id: kt_model::ClipId, slot: Option<usize>, mask: u32, param: String },
 }
@@ -2798,6 +2800,15 @@ fn bindings_of(doc: &kt_model::Project, me: kt_model::ClipId) -> (Vec<BindRow>, 
         if other.kind == kt_model::ClipKind::Video {
             theirs(&kt_model::ParamOwner::Geometry, &other.geometry_auto, &tr(k::fx::LEAD_GEOMETRY));
         }
+        // the generator's rows and the masks are legal targets as anywhere (the delta says
+        // "the rows of OTHER events" without restriction)
+        if let Some(g) = &other.r#gen {
+            theirs(&kt_model::ParamOwner::Generator, &other.gen_auto, &crate::gen_ui::kind_name(g));
+        }
+        for (slot, m) in other.masks.iter() {
+            let owner = kt_model::ParamOwner::Mask { slot, mask: m.id };
+            theirs(&owner, &m.auto, &m.name);
+        }
     }
     (ins, outs)
 }
@@ -2867,6 +2878,7 @@ fn bindings_section(
                     if ui.small_button(tr(k::fx::BINDINGS_REMOVE)).clicked() {
                         match &b.owner {
                             kt_model::ParamOwner::FxSlot { slot } => ops.push(BindOp::Fx { id: *to, slot: *slot, param: b.param.clone() }),
+                            kt_model::ParamOwner::Generator => ops.push(BindOp::Generator { id: *to, param: b.param.clone() }),
                             kt_model::ParamOwner::Geometry => ops.push(BindOp::Geometry { id: *to, param: b.param.clone() }),
                             kt_model::ParamOwner::Mask { slot, mask } => ops.push(BindOp::Mask { id: *to, slot: *slot, mask: *mask, param: b.param.clone() }),
                             _ => {}
@@ -2894,6 +2906,16 @@ fn apply_binding_ops(app: &mut KtApp, ops: Vec<BindOp>) {
                     }
                 }
                 Command::SetFxAuto { id, auto: c.fx_auto.clone() }
+            }
+            BindOp::Generator { id, param } => {
+                let mut p = app.model.project().clone();
+                let Some(c) = p.clips.edit_where(|c| c.id == id) else { continue };
+                for cur in c.gen_auto.iter_mut() {
+                    if cur.param == param && !cur.source.is_keys() {
+                        cur.source = kt_model::CurveSource::Keys;
+                    }
+                }
+                Command::SetClipGenAuto { id, auto: c.gen_auto.clone() }
             }
             BindOp::Geometry { id, param } => {
                 let mut p = app.model.project().clone();

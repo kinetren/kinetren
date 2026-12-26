@@ -4,8 +4,9 @@
 Every animatable parameter row whose carrier holds the automation widget's bind SHALL carry
 the row's binding door — a small LINK button beside the value, taking no room of its own —
 fed by the model's source enumeration; picking a source on a row without a curve SHALL create
-the curve with its link in the SAME undo step, and the row's field SHALL show the resolved
-value at once. "Unlink" and "Curve…" SHALL stand in the door's menu and behave as the curve
+the curve with its link in the SAME undo step, and the row's field SHALL show the RESOLVED
+value at once (the door's document resolves the freshly made link for display — a zero the
+render does not hold is a lie about the state). "Unlink" and "Curve…" SHALL stand in the door's menu and behave as the curve
 block's do — one behaviour for paired ways. A carrier whose rows do not carry the widget's
 bind (a track's properties, a wand-followed mask) carries no door: its refusal stays where it
 has always been — loud at validation.
@@ -55,7 +56,7 @@ windows), rule 24 (not a copy), the з5 prohibition (nothing thrown into a rando
 #### Scenario: The section lists, shows and removes
 - **PATH** open the effects window of event A with its radius bound to #3's Geometry and A's row driving #19's Blur strength → the Bindings section lists both ("Blur: radius ← 3/geometry/zoom", the OUT line "#19: Blur: strength ← …") → "Remove" on the OUT line: one undo step, #19's strength returns to its stored value → "Show" on the IN line: the row's carrier is selected and its curve opens in the block
 - **WHEN** the Bindings section is opened on an event with an incoming and an outgoing binding
-- **THEN** both sides are listed with their addresses in words; "remove" unlinks in one undo step; an event without bindings shows the section collapsed and one line when opened
+- **THEN** both sides are listed with their addresses in words; "remove" unlinks in one undo step; an event without bindings shows the section OPEN with one line ("no bindings") — the header's first frame keeps the fold in egui, so both branches open
 - **TEST** t5107 (`src/apps/kt-app/src/reach_tests.rs`); live scenario `bindings`
 
 ### Requirement: The R.61 marks of a non-numeric target stay data until the target has a home

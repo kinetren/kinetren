@@ -157,6 +157,9 @@ MIGRATED = {
 # `masks.row.{i}.state_pad` (the reserved place's width, t4843) and `masks.row.{i}.track_line`
 # (the track's standing line, t4817); 4.7's live scenario `wand_states` is planned to touch the
 # line and bring the limit back down.
+# 88 → 85 (property-system s4's live run, 2026-12-26): the scenario `bindings` clicks the
+# LINK door, its picker items, Unlink and the Bindings section — three of the door's probes
+# are touched now; the limit comes back down, three places still wait for their clicks.
 # 86 → 88 (property-system s3, 2026-12-26): the Bindings section's two entries and its header
 # (bindings.in/bindings.out per address) are published; the s4 live scenario `bindings` clicks
 # them and brings the limit back down.
@@ -165,7 +168,7 @@ MIGRATED = {
 # auto.link.<address> of the model's enumeration) are published but no live scenario clicks
 # them YET; the change's own slice 4 carries the live scenario `bindings`, which clicks the
 # door, a picker item and Unlink — then the limit comes back down.
-UNTOUCHED_LIMIT = 88
+UNTOUCHED_LIMIT = 85
 def as_pattern(name):
     """“titlew.preset.{i}” → a regex that matches “titlew.preset.2”."""
     return re.compile("^" + re.sub(r"\{[^}]*\}", ".*", re.escape(name)

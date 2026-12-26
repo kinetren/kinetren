@@ -215,6 +215,7 @@ pub fn mask_list(
                                 sources: Box::new(move || doc.link_sources(None, Some(me))),
                                 doc,
                                 me,
+                                frame_step: 90_000 / cx.fps.max(1) as i64,
                                 open: &mut open_req,
                                 refused: None,
                             }),

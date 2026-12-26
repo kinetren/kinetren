@@ -86,19 +86,31 @@ impl Project {
 
 ## D2. The row speaks (kt-app)
 
-- **The mark.** A driven row's caption carries a quiet arrow and the driver's short caption ("pos_x ← #12
-  Geometry"); the hint door (the status line, `KtApp::hint`) names the address in full. The mark stands while the
-  binding stands; nothing flashes (C33, 2026-12-20). It is a word of the row already drawn — no extra strip, no
-  extra row (rule 13).
-- **The row menu.** "Driven by…" on the row itself (the same menu the curve block has, fed by D1's enumeration).
-  On a plain row (no curve yet) picking a source creates `ParamCurve` with `CurveSource::Link` in the same command
-  batch — one undo step, and the row's field immediately shows the resolved value. On a row with a curve it
-  replaces the source (the keys stay under the source, as the block's behaviour is today). "Unlink" returns the
-  source to `Keys` at the resolved values (the block's "Unlink" wording). "Curve…" opens the curve block on this
-  row — where the formula field, the layer expression and the shape controls already live; they do not move.
-- **A row that cannot be driven** (the warp's `rate`, a track's rows, an override's curve, a choice's row) shows
-  the menu entry greyed with the reason in its hint — the same words validation refuses with (rule 16: an
-  impossibility is shown as an error, not hidden; a greyed control's hint says why it is greyed).
+- **The mark, AS BUILT.** A driven row's caption carries a quiet ASCII arrow and the driver's short caption
+  ("Радиус Y: ← Это событие Blur 2" — the occurrence stands in the words); the hint door (the status line) names
+  the address in full. The mark is TRUNCATED at the plain caption's own size: an unwound mark widened the grid's
+  column and moved the preview's handles (t5109 red before the fix). It stands while the binding stands; nothing
+  flashes (C33, 2026-12-20); no extra strip (rule 13).
+- **The row door, AS BUILT: a small LINK button beside the value** — visible where the person edits, for the
+  binding was invisible and a hidden gesture answers invisibility with invisibility. It takes NO ROOM OF ITS OWN:
+  the icon sits in the GAP between the caption and the number — an inline button widened the grid's column and
+  moved the preview's handles (t3598 red), and the field's right edge is a person's click target (t786 red); both
+  lessons stand in the code's comment. The menu carries "Unlink" and "Curve…" first, then D1's enumeration FLAT
+  (egui nests no submenus under a popup), and the list SCROLLS in its own area — the enumeration of a whole reel
+  is longer than the screen, and a choice list that hangs past the edge is a defect (rule 32; found live). On a
+  plain row (no curve yet) picking a source creates `ParamCurve` with `CurveSource::Link` in the same command
+  batch — one undo step. On a row with a curve it replaces the source (the keys stay under it). "Unlink" returns
+  the source to `Keys`; "Curve…" asks the window to open the block on this row. The field of a freshly bound row
+  shows the RESOLVED value at the cursor (the door's document resolves the fresh link for display — the
+  `derived_at` pattern the geometry form already used; a raw zero the render does not hold is a lie about the
+  state). The harness/live quirk learned here: the click right after a popup of the same button has closed is
+  swallowed by egui — a person clicks a second time; the live form sends it, the harness helper repeats it.
+- **A row that cannot be driven, THE BUILT TRUTH:** the door lives on the rows that carry the automation
+  widget's bind — carriers without it (a track's properties window, a wand-followed mask's numbers) carry NO door
+  at all, and their refusal stays where it has always been: loud at validation (the track's time domain, the
+  spec's own requirement). The LinkDoor's `refused` field exists for the day a wired carrier needs it. The
+  warp's `rate` turned out DRIVABLE (t707) — the greyed-entry refusal sketched here for it was wrong and is
+  withdrawn.
 - The carriers keep their domains: the camera's curves run from the event's start, the transition's from the
   window's start; the link's resolved keys are written on THAT domain, by the same pair of conversions the widget
   already receives (`AutoCtx::to_timeline`/`to_curve`). The widget stays ignorant of the clip (the R.34 rule,
@@ -110,20 +122,31 @@ impl Project {
   not a copy of a form). Two lists: IN — this event's rows a source drives (each: the row, the source's address in
   words, "show" opens that curve in its block, "remove" unlinks in one undo step); OUT — this event's rows that
   drive rows of OTHER events (each: the target as "#19 Blur: radius", the same two actions).
-- The lists are built from the document (a walk over `CurveSource::Link`) when the section is open — the same
-  on-press cost class as the picker. A project without bindings shows the section collapsed and one line ("no
-  bindings") when opened.
+- The lists are built from the document (a walk over `CurveSource::Link`) when the section stands open — the
+  same on-press cost class as the picker; the entries carry their probes (`bindings.in/out.<address>`). AS BUILT:
+  the IN list covers the chain's slots, the Geometry node and the masks (the generator's rows keep their own door
+  on the window's head); IN entries of the chain/Geometry carry "show" (selects the carrier, opens its curve),
+  every entry carries "remove" — one command per click, one undo step (`SetFxAuto`/`SetGeometry`/`SetMasks`
+  applied after the shell, the window's deferred-ops path); the masks' entries have remove without show. The
+  OUT list walks other events' chains, Geometry nodes, generator rows and masks. The header's first frame keeps
+  the fold: BOTH branches open (an empty closed first frame would keep the entries hidden for ever — t5107
+  caught it), and an event without bindings shows the section OPEN with one line ("no bindings"). The section
+  stands at the body's end and is CULLED by the scroll below the fold — a person scrolls to it, and so does the
+  test (`reveal_until`).
 - The section lives in the effects window because every binding of an event is visible from it today (the chains,
   the generator's block, the masks' blocks are its sections). A mask row bound from another event appears here too;
   "show" jumps to the mask's block.
 
-## D4. The threshold/snapshot door (kt-app)
+## D4. The threshold/snapshot door — WITHDRAWN at the apply, with the proof
 
-- Where the target is a flag, choice, text, media or colour (the row's passport type), the row menu says so after
-  picking a source: the stops are edited in the curve block under the link field — a small table "driver's value →
-  the value taken" (the model's `LinkStop`), a flag's target edited as its threshold. Between marks the previous
-  snapshot holds; below the first mark the first — the model's `stop_value` semantics, unchanged and now reachable.
-  A snapshot of a non-numeric type into a numeric target stays refused by validation, loudly.
+- The stops table was built and then taken out: STAGING a link with marks on a real non-numeric target (the
+  title's text row) is refused by validation — the generator's automatable set holds numeric `Smooth` rows alone
+  (`GenAutoOrphan(ClipId(1), "text")`), and a non-numeric target's curve has NO home in the model at all. R.61's
+  marks are data and round-trip (t704) — `stop_value` has no caller outside the tests; the application path was
+  never built. A door to nowhere is not a door: the ui-reach delta carries the honest requirement instead (the
+  marks stay data, still validated), and the follow-up's ground is named — the target's automatable home (a
+  per-frame readable store for choice/text values, which the generator's source could sample) comes FIRST, the
+  door after.
 
 ## D5. What does NOT change (the invariants this design rests on)
 
@@ -147,7 +170,7 @@ impl Project {
 | the Geometry node's rows | D2; the node leads links already (R.63) |
 | a generator's rows | D2; the source resolves at the generator's own tick (the frame stays a pure function) |
 | a mask's curves (event's mask, an effect slot's mask) | D2 (the block passes the door through today — `masks.rs` inherits `ctx.links`); the wand's seed rows ride links per `point-tracker` later |
-| a track's rows and its chain's rows | refused loudly today, stays (the track's time domain is reserved — F-AUT-003); the row hint names it |
+| a track's rows and its chain's rows | refused loudly today, stays (the track's time domain is reserved — F-AUT-003); the carrier carries no door — the refusal's words live in the spec and in validation |
 | a transition's, a camera's curves | carriers without link sources (no address form today, D1); their rows are DRIVEN never by text address — stated, not changed |
 | a published handle's override curve on an instance | the override replaces the curve, as it replaces keys; not touched |
 | a nested composition's published handle as a SOURCE | D1 (`pub<id>`) — the rig half |
@@ -167,8 +190,10 @@ impl Project {
   own event first.
 - t5105 (kt-model): `pub<id>` as a link source: with an override the outer row follows the overridden value,
   without it the target's live value; the reel boundary holds; law E on a reel that reads a handle inside it.
-- t5106 (kt-app, reach): a plain numeric row gains a link by the row menu in ONE undo step — the curve exists, the
-  field shows the resolved value, Ctrl+Z removes both; a driven row's mark names the driver; Unlink from the row.
+- t5106 (kt-app, reach): a plain numeric row gains a link by the row door in ONE undo step — the curve exists,
+  the field shows the RESOLVED value (the door's document resolves the fresh link for display), Ctrl+Z removes
+  both; a driven row's mark names the driver; Unlink from the row. The door works again after a popup of its own
+  has closed (egui swallows the first click; the live form sends the second, the harness helper repeats it).
 - t5107 (kt-app, reach): the Bindings section lists an incoming and an outgoing binding of the event; "remove"
   unlinks; "show" opens the curve; no bindings — the collapsed section.
 - t5108 (kt-app, reach): a flag row bound by threshold — the stops edit in the block; the flag switches at the

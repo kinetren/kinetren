@@ -1103,6 +1103,9 @@ pub struct LinkDoor<'a> {
     pub doc: &'a kt_model::Project,
     /// The event this row's carrier belongs to (`self/…` addresses).
     pub me: kt_model::ClipId,
+    /// The project's frame step: a freshly bound curve has no keys yet, and the field
+    /// shows the RESOLVED value at the cursor (C33), not a zero.
+    pub frame_step: i64,
     /// The row asks to open its curve block: the index into `CurveBind::curves`; the
     /// window's `AutoView` takes it at the frame's end.
     pub open: &'a mut Option<usize>,
@@ -1968,12 +1971,31 @@ pub fn param_row_bound_ex<P: HasParams + ?Sized>(
         driven_hint.as_deref(),
         mark.as_ref().map(|_| label_size),
     );
+    // a DERIVED curve's field shows the RESOLVED value at the cursor (C33; the
+    // geomctl pattern): a freshly bound curve has no keys yet — the raw `curve_value`
+    // would show a zero that the render does not hold. The resolver rides the door's
+    // own document snapshot; a leader not yet resolvable falls back to the keys.
+    let derived_shown = bind.link.as_ref().and_then(|door| {
+        let src = &bind.curves[ci].source;
+        if src.is_keys() {
+            return None;
+        }
+        let me_clip = door.doc.clips.iter().find(|c| c.id == door.me)?;
+        let resolver = |inst: &kt_model::ClipEvent, id: kt_model::PubId, at: kt_time::Tick| {
+            door.doc.instance_value_at(inst, id, at)
+        };
+        kt_model::derived_at(&door.doc.clips, me_clip, &bind.curves[ci], door.frame_step, bind.at, Some(&resolver))
+    });
     let c = &mut bind.curves[ci];
     // DISPLAY — already within the spec bounds (R.67): `DragValue`/`Slider` with
     // bounds clamp the incoming value and mark the answer “changed” —
     // a zigzag that left the spec under the cursor placed a key on every
     // frame of playback (“recorder keys” in the owner’s project)
-    let shown = if reset { spec.default } else { bound_value(c, key, bind.at) };
+    let shown = if reset {
+        spec.default
+    } else {
+        derived_shown.unwrap_or_else(|| bound_value(c, key, bind.at))
+    };
     let mut v = shown.clamp(spec.min.min(spec.max), spec.max.max(spec.min));
     let r = param_edit(ui, spec, &mut v, slider);
     field_probe::note(&spec.name, r.rect);

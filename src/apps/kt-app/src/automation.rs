@@ -313,7 +313,15 @@ pub fn link_words(doc: &kt_model::Project, me: kt_model::ClipId, path: &kt_model
     let clip = path.clip.or(Some(me)).and_then(|id| doc.clips.iter().find(|c| c.id == id));
     let owner = match (&path.owner, clip) {
         (kt_model::ParamOwner::FxSlot { slot }, Some(c)) => {
-            c.fx.get(*slot).map(|f| crate::fx_editor::fx_display_name(f).to_string()).unwrap_or_else(|| format!("fx{slot}"))
+            let name = c.fx.get(*slot).map(|f| crate::fx_editor::fx_display_name(f).to_string()).unwrap_or_else(|| format!("fx{slot}"));
+            // two of one kind in one chain: the occurrence stands in the words (rule 33)
+            match c.fx.get(*slot) {
+                Some(f) if c.fx.iter().filter(|x| x.tag() == f.tag()).count() > 1 => {
+                    let n = c.fx.iter().take(slot + 1).filter(|x| x.tag() == f.tag()).count();
+                    format!("{name} {n}")
+                }
+                _ => name,
+            }
         }
         (kt_model::ParamOwner::Generator, Some(c)) => c
             .r#gen

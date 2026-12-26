@@ -11416,8 +11416,20 @@ pub(crate) fn open_row_menu(h: &mut egui_kittest::Harness<'static, crate::app::K
 fn t5106_the_row_menu_binds_in_one_gesture() {
     let mut h = crate::layout_tests::harness_with_fx_window_two_slots();
     h.step();
+    // slot 1's radius gets a UNIQUE value: the freshly bound row's field must show the
+    // RESOLVED 37 at once (C33) — the raw curve has no keys, a zero lies about the state
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.clips[0].fx[1] = kt_model::FxInstance::blur(37);
+        app.model = kt_model::TimelineModel::new(p);
+    }
+    h.step();
     let none_before = h.state().model.project().clips[0].fx_auto[0].len();
-    let probe = "auto.link.self/fx1/radius_y";
+    // the door on the RADIUS_Y row (the picker's own first on-screen door), the leader slot
+    // 1's RADIUS — the unique 37 above
+    let param = "row.drive_by.radius_y";
+    let probe = "auto.link.self/fx1/radius";
 
     // --- the GESTURE: the LINK button beside the value; the picker names the row AND its
     // place — the second Blur of the chain is “Blur 2”. The row had no curve: the same
@@ -11431,8 +11443,21 @@ fn t5106_the_row_menu_binds_in_one_gesture() {
     let c = &h.state().model.project().clips[0].fx_auto[0];
     assert_eq!(c.len(), none_before + 1, "the curve with its link was not created");
     assert!(
-        matches!(&c.last().unwrap().source, kt_model::CurveSource::Link { path, .. } if path == "self/fx1/radius_y"),
+        matches!(&c.last().unwrap().source, kt_model::CurveSource::Link { path, .. } if path == "self/fx1/radius"),
         "the link did not land on the row's curve: {:?}", c.last().unwrap().source
+    );
+    // the field shows the RESOLVED value at once (C33): the leader is slot 1's radius, the
+    // unique 37 — read INSIDE the driven row's field rect, so the strip's own 37 cannot
+    // answer for it
+    let field = crate::widgets::field_probe::rect_of(param).expect("no probe of the driven field");
+    let inside: Vec<String> = painted_texts(&h)
+        .into_iter()
+        .filter(|t| t.rect.intersects(field))
+        .map(|t| t.src)
+        .collect();
+    assert!(
+        inside.iter().any(|t| t.contains("37")),
+        "the freshly bound field does not show the resolved value inside its rect: {inside:?}"
     );
     let depth = h.state().model.undo_depth();
     h.state_mut().undo();
