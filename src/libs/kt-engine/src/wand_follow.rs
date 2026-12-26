@@ -68,6 +68,10 @@ pub struct WandFollow {
     pub paths: Arc<WandPaths>,
     pub wake: Wake,
     progress: Mutex<Progress>,
+    /// A mask gesture of a wand is open (wand-rework D4): the pass starts no look while it stands, and its end
+    /// clears it with a wake, so the exact key lays once. (W2 red-first: stored and read by nothing until the
+    /// gate lands with the cure.)
+    gesture: AtomicBool,
     /// Frames the pass decoded or composed (tests: which spans it read).
     read: AtomicU64,
     /// The material ticks of every frame decoded, by the order they were read, while `record` is on (tests).
@@ -128,6 +132,16 @@ impl WandFollow {
         self.paths.set_active(cfg.is_some());
         *self.cfg.lock().unwrap() = cfg;
         self.wake.notify();
+    }
+
+    /// Whether a mask gesture of a wand is open (wand-rework D4, door b): while it stands the pass starts no
+    /// look — a build published inside a drag re-keys the spans and would lay them per tick; the gesture's end
+    /// clears it and wakes the pass once, and the exact key lays there.
+    pub fn set_gesture(&self, open: bool) {
+        self.gesture.store(open, Ordering::Release);
+        if !open {
+            self.wake.notify();
+        }
     }
 
     /// The folder the paths are kept in (`Config::root`): `None` — no opener, or paths in memory only.
