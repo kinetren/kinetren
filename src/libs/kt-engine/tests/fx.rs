@@ -1068,3 +1068,133 @@ fn t4464_slowed_sounds_as_slowed_reverb_with_the_reverb_off() {
     let peak = db.iter().enumerate().max_by(|x, y| x.1.total_cmp(y.1)).unwrap().0 as f32 * bin_hz;
     assert!((peak - 220.0).abs() < 2.0 * bin_hz, "rate 0.5 gave {peak:.1} Hz");
 }
+
+// ---- t4919 (color-curves; capability `video-fx`): the slot in a chain ---------------------------
+
+mod curves_chain {
+    use kt_engine::VideoRenderer;
+    use kt_media::synthetic::{AudioPattern, SyntheticSource};
+    use kt_media::{MediaSource, Quality};
+    use kt_model::*;
+    use kt_time::Tick;
+
+    pub const Q: Quality = Quality { width: 64, height: 36 };
+
+    pub fn project() -> Project {
+        let mut p = Project::new(ProjectSettings {
+            fps: 30,
+            width: 64,
+            height: 36,
+            sample_rate: 48000,
+            pitch_engine: Default::default(),
+            default_shape: Default::default(),
+            conform: Default::default(),
+            settings_explicit: false,
+        });
+        p.media.push(MediaRef::new(MediaId(1), "synth:silence"));
+        let c = ClipEvent {
+            holds: Vec::new(),
+            r#gen: None,
+            gen_auto: Vec::new(),
+            gen_source: None,
+            overrides: Vec::new(),
+            geometry: Default::default(),
+            geometry_pos: 0,
+            geometry_auto: Vec::new(),
+            masks: Default::default(),
+            id: ClipId(1),
+            link_group: None,
+            kind: ClipKind::Video,
+            lane: 0,
+            start: Tick(0),
+            duration: Tick(90_000),
+            source_in: Tick(0),
+            media: MediaId(1),
+            gain_db: 0.0,
+            reversed: false,
+            fx: Vec::new(),
+            fx_bypass: vec![],
+            fx_auto: vec![],
+            opacity: 1.0,
+            fx_off: false,
+            fx_in: Vec::new(),
+        };
+        p.clips = vec![c].into();
+        p.normalize();
+        p.validate().unwrap();
+        p
+    }
+
+    pub fn compose(p: &Project, fx: Vec<FxInstance>) -> Vec<u8> {
+        let mut p = p.clone();
+        p.clips[0].fx = fx;
+        let mut facts = kt_engine::SourceFacts::default();
+        facts.observe(MediaId(1), SyntheticSource::new(Tick(90_000 * 60), AudioPattern::Silence).info());
+        let video = VideoRenderer::new_with_facts(&p, &facts);
+        let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
+        let mut src: Box<dyn MediaSource> = Box::new(SyntheticSource::new(Tick(90_000 * 60), AudioPattern::Silence));
+        for (media, pts, dq) in video.layers_at(Tick(0), Q) {
+            let frame = src.read_video_frame(pts, Some(dq)).unwrap();
+            cache.insert_video(kt_engine::source_id(media), Some(dq), kt_engine::video::video_cache_idx(pts), frame.into());
+        }
+        kt_gpu::testkit::compose(&video, &cache, Tick(0), Q).0
+    }
+}
+
+/// t4919 (color-curves): the slot in a chain — the plan holds ONE op for it, the frame equals the
+/// table applied by hand, and the neutral is today's bytes (no effect at all gives the same frame).
+#[test]
+fn t4919_the_curves_slot_in_a_chain() {
+    kt_plugins_builtin::install();
+    use curves_chain::{compose, project};
+    // the composing contract: a test that composes starts with `no_gpu` (no adapter — skip)
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+
+    // one pass in the plan
+    let slot = curves_slot(&[]);
+    let plan = kt_fx::plan::plan_chain(
+        std::slice::from_ref(&slot),
+        64, 36, 1, 64, 36,
+        0.5, None, 0, &[],
+    );
+    let barriers = plan.ops.iter().filter(|o| matches!(o, kt_fx::plan::PlanOp::Barrier { .. })).count();
+    assert_eq!(barriers, 1, "the slot is one barrier op, the plan holds {} ops", plan.ops.len());
+
+    // the neutral is today's bytes
+    let plain = compose(&project(), Vec::new());
+    let neutral = compose(&project(), vec![curves_slot(&[])]);
+    assert_eq!(plain, neutral, "the neutral changes no byte");
+
+    // the frame equals the table applied by hand (the luma S-curve; stage 1 only)
+    const S_CURVE: &[[f64; 2]] = &[[0.0, 0.0], [0.25, 0.2], [0.75, 0.8], [1.0, 1.0]];
+    let curved = compose(&project(), vec![curves_slot(&[("luma", S_CURVE)])]);
+    let p = kt_plugin_api::installed().unwrap().get(kt_plugin_api::Family::Fx, "color_curves").unwrap();
+    let b = p.barrier().unwrap();
+    let g = kt_plugin_api::barrier::GpuCtx { w: 64, h: 36, res_scale: 1, alpha: Some(true), src_has_alpha: true, burst_index: 0, outputs: 0, inputs: 0 };
+    let curves: kt_plugin_api::barrier::CurveRead = &|n| (n == "luma").then(|| S_CURVE.to_vec());
+    let table = b.table(0, &[], curves, &g);
+    let mut want = plain.clone();
+    for px in want.chunks_exact_mut(4) {
+        let (r, gr, bl) = (px[0] as usize, px[1] as usize, px[2] as usize);
+        let (r0, g0, b0) = (table[r][0] as u32, table[gr][1] as u32, table[bl][2] as u32);
+        let y = (77 * r0 + 150 * g0 + 29 * b0) / 256;
+        let ly = table[y as usize][3] as u32;
+        // the uint target clamps at 255; the hand application clamps the same way
+        let scale = |c: u32| if y == 0 { 0 } else { ((2 * c * ly + y) / (2 * y)).min(255) } as u8;
+        px[0] = scale(r0);
+        px[1] = scale(g0);
+        px[2] = scale(b0);
+    }
+    assert_eq!(curved, want, "the frame is the table applied by hand");
+}
+
+/// The slot builder of the t4919 block: a color_curves slot with `rows` set.
+fn curves_slot(rows: &[(&str, &[[f64; 2]])]) -> FxInstance {
+    let mut slot = PluginSlot::new(kt_plugin_api::Family::Fx, "color_curves").expect("color_curves is built in");
+    for (name, pts) in rows {
+        assert!(slot.set_curve(name, pts), "{name}");
+    }
+    FxInstance::Plugin(slot)
+}

@@ -213,6 +213,11 @@ The mask keys work only while nothing else has the keyboard focus.
 | drag a segment's handle; <kbd>Shift</kbd>+drag sideways | the curve's tension or amplitude; the number of periods |
 | right-click a segment of the curve graph | select it and open its shape menu (on a selected segment the menu acts on the whole selection) |
 | <kbd>Ctrl</kbd>+click / <kbd>Shift</kbd>+click a segment | add it to the segment selection or take it out / select the run up to it |
+| click empty space in the Color Curves square | add a point on that curve there, selected; a click on a point selects it |
+| drag a point of a Color Curves curve | move it: a curve's end slides along its own axis, a hue point past the edge comes in at the other |
+| double-click a point of a Color Curves curve, or <kbd>Delete</kbd> / <kbd>Backspace</kbd> | remove the point (never a curve's end) |
+| <kbd>arrows</kbd> with the pointer over the Color Curves square | move the selected point by one code (0..255); <kbd>Home</kbd> / <kbd>End</kbd> select the first / last point |
+| the pipette in the Color Curves window, then a click anywhere | on a tone curve a point on each of the four, on an attribute curve the centre and its two boundaries, at the colour under the pointer; the frame changes only when a point is dragged |
 | drag across empty space in the curve graph | select the segments it covers; <kbd>Ctrl</kbd> or <kbd>Shift</kbd> adds to the selection |
 | <kbd>Shift</kbd>+click a key | take it into the selection or out of it (the ends of selected segments are selected keys) |
 | drag a selected key | move every selected key together: the same time and value shift, stopping before an unselected key |

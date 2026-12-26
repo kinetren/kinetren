@@ -334,6 +334,13 @@ the change color-wheels):
   kernel builds in f64 (the table slot this wave adds to the plugin API, designed in its change);
   the face is a puck and a ring over the same rows.
 
+**W9 — Primary colour: curves** (`src/plugins/fx-video-color`;
+capabilities `video-fx`, `plugins` and `ui-controls`; depends on F-CLR-002, F-CLR-001; opened as
+the change color-curves):
+- `color_curves` (B): Luma, R, G and B curves and the five by-attribute curves as ONE pass through one
+  1D table of 768 rows the kernel builds from the curve rows — the table slot of W8; a curve is a row of
+  the passport (a new passport type), edited by one curve editor over the keyframe graph's point gestures.
+
 ### D3. The rank
 W1 first: it is the owner's own FX item 1, and four kernels plus presets cover the lens group that
 we lack entirely. W2 next: the most CapCut tabs (Retro, Glitch, Cinematic, Blur) for six kernels. W5:

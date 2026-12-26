@@ -60,6 +60,8 @@ pub mod envclip;
 pub mod exit_watch;
 pub mod deck_face;
 pub mod band_graph;
+pub mod point_gestures;
+pub mod curve_editor;
 pub mod eq_graph;
 pub mod ffmpeg_setup;
 #[cfg(test)]

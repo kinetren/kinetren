@@ -91,10 +91,10 @@ impl Blur {
 }
 
 const BLUR_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.soft", sets: &[("radius", 3.0)] },
-    UiVariant { name_key: "fxreg.var.heavy", sets: &[("radius", 24.0)] },
+    UiVariant { name_key: "fxreg.var.soft", sets: &[("radius", 3.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.heavy", sets: &[("radius", 24.0)] , curves: &[] },
     // blur along one axis: radius_y = 1 (not 0 — zero means "as X")
-    UiVariant { name_key: "fxreg.var.horizontal", sets: &[("radius", 28.0), ("radius_y", 1.0)] },
+    UiVariant { name_key: "fxreg.var.horizontal", sets: &[("radius", 28.0), ("radius_y", 1.0)] , curves: &[] },
 ];
 
 plugin!(Blur);
@@ -165,11 +165,12 @@ impl Glow {
 }
 
 const GLOW_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.soft", sets: &[("strength", 0.4), ("radius", 8.0), ("threshold", 128.0)] },
-    UiVariant { name_key: "fxreg.var.dream", sets: &[("strength", 1.1), ("radius", 16.0), ("threshold", 96.0)] },
+    UiVariant { name_key: "fxreg.var.soft", sets: &[("strength", 0.4), ("radius", 8.0), ("threshold", 128.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.dream", sets: &[("strength", 1.1), ("radius", 16.0), ("threshold", 96.0)] , curves: &[] },
     UiVariant {
         name_key: "fxreg.var.golden",
         sets: &[("strength", 0.9), ("radius", 12.0), ("threshold", 110.0), ("tint_g", 200.0), ("tint_b", 120.0)],
+        curves: &[],
     },
 ];
 
@@ -235,9 +236,9 @@ impl Sharpen {
 }
 
 const SHARPEN_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.soft", sets: &[("amount", 0.5), ("radius", 1.0)] },
-    UiVariant { name_key: "fxreg.var.strong", sets: &[("amount", 2.0)] },
-    UiVariant { name_key: "fxreg.var.heavy", sets: &[("amount", 3.2), ("radius", 4.0)] },
+    UiVariant { name_key: "fxreg.var.soft", sets: &[("amount", 0.5), ("radius", 1.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.strong", sets: &[("amount", 2.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.heavy", sets: &[("amount", 3.2), ("radius", 4.0)] , curves: &[] },
 ];
 
 plugin!(Sharpen);
@@ -297,10 +298,10 @@ impl RadialBlur {
 }
 
 const RADIAL_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.zoom", sets: &[("amount", 0.5)] },
+    UiVariant { name_key: "fxreg.var.zoom", sets: &[("amount", 0.5)] , curves: &[] },
     // rotation instead of zoom
-    UiVariant { name_key: "fxreg.var.spin", sets: &[("amount", 0.4), ("spin", 1.0)] },
-    UiVariant { name_key: "fxreg.var.heavy", sets: &[("amount", 0.85)] },
+    UiVariant { name_key: "fxreg.var.spin", sets: &[("amount", 0.4), ("spin", 1.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.heavy", sets: &[("amount", 0.85)] , curves: &[] },
 ];
 
 plugin!(RadialBlur);
@@ -378,9 +379,9 @@ impl DropShadow {
 }
 
 const SHADOW_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.soft", sets: &[("offset_x", 6.0), ("offset_y", 6.0), ("radius", 12.0), ("opacity", 0.45)] },
-    UiVariant { name_key: "fxreg.var.hard", sets: &[("offset_x", 4.0), ("offset_y", 4.0), ("radius", 1.0), ("opacity", 0.8)] },
-    UiVariant { name_key: "fxreg.var.far", sets: &[("offset_x", 24.0), ("offset_y", 24.0), ("radius", 16.0), ("opacity", 0.5)] },
+    UiVariant { name_key: "fxreg.var.soft", sets: &[("offset_x", 6.0), ("offset_y", 6.0), ("radius", 12.0), ("opacity", 0.45)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.hard", sets: &[("offset_x", 4.0), ("offset_y", 4.0), ("radius", 1.0), ("opacity", 0.8)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.far", sets: &[("offset_x", 24.0), ("offset_y", 24.0), ("radius", 16.0), ("opacity", 0.5)] , curves: &[] },
 ];
 
 plugin!(DropShadow);

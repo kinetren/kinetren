@@ -255,3 +255,5 @@ Our stencil does not switch off silently (rule 20): it is marked on the timeline
   `src/libs/kt-cache/src/lib.rs`, `src/libs/kt-otio/src/meta.rs`
 
 None of the five editors was launched live. `helpx.adobe.com`, `reddit.com` and `forum.blackmagicdesign.com` did not open from this environment (403/unavailable), so the AE and Premiere rows rely on the official Adobe community (including posts by Adobe employees — this is the primary source on the change in 23.0), Creative COW and secondary analyses; the Vegas row relies on help 22 plus a live thread on the official Boris FX forum; the Resolve row relies on mirrors of the manual and search-result snippets, and the presence of the compositing modes `Alpha`/`Inverted Alpha` on the Edit page of Resolve 17+ is marked `[NOT VERIFIED]`. The statements "we have / we do not have" were checked by grep over `src/`.
+
+**A note from `color-curves` (2026-12-26):** the point editors this card's contours need (if a matte's shape is drawn as points) take their gestures from `src/apps/kt-app/src/point_gestures.rs` — the one module of the keyframe graph and the curve editor; a second grab constant is not written.

@@ -308,7 +308,22 @@ pub fn registry() -> &'static [FxEntry] {
                 .ui
                 .variants
                 .iter()
-                .filter_map(|uv| crate::i18n::key_by_name(uv.name_key).map(|key| var(&tmpl, key, uv.sets)))
+                .filter_map(|uv| {
+                    crate::i18n::key_by_name(uv.name_key).map(|key| {
+                        let mut v = var(&tmpl, key, uv.sets);
+                        // a variant may set a curve (color-curves D4: "a curve is set like any
+                        // value"): through the slot's own door, next to the plain sets —
+                        // otherwise the variant stays a copy of the template (t543)
+                        for (r, pts) in uv.curves {
+                            let ok = match &mut v.fx {
+                                FxInstance::Plugin(p) => p.set_curve(r, pts),
+                                _ => false,
+                            };
+                            debug_assert!(ok, "{}: the variant's curve {r} was refused", m.id);
+                        }
+                        v
+                    })
+                })
                 .collect();
             video.push(FxEntry { name: m.ui.name, category, audio: false, video: true, keywords, template: tmpl, variants });
         }
@@ -341,6 +356,7 @@ const VIDEO_ORDER: &[&str] = &[
     "Duotone",
     "Posterize",
     "Vignette",
+    "Color Curves",
     "Corner Pin",
     "Sharpen",
     "Pixelate",

@@ -59,7 +59,7 @@ listed.
   `compressor`, `gate`, `limiter`, `pitch_shift`, `vhs_tape_sound`, `datamosh_sound`,
   `camera_isp_sound`.
 - **Routing (2):** `layer_mix`, `merge`.
-- **Video effects (35):** `color_grade`, `duotone`, `posterize`, `vignette`, `corner_pin`, `sharpen`,
+- **Video effects (36):** `color_grade`, `color_curves`, `duotone`, `posterize`, `vignette`, `corner_pin`, `sharpen`,
   `pixelate`, `chromatic_aberration`, `radial_blur`, `drop_shadow`, `halftone`, `camera_isp`, `lens_distort`,
   `twirl`, `ripple`, `kaleidoscope`, `cylinder3d`, `vhs_tape`, `geometry`, `cam_motion`, `mirror`, `blur`,
   `greenscreen`, `matte_view`, `channels`, `channels_merge`, `channels_ycc`, `channels_ycc_merge`, `edges`,
@@ -97,6 +97,7 @@ that was opened live (`(src N)`) or carries `[NOT VERIFIED]`; the guard t980 che
 | Voice effects | CapCut: voice changer presets (robot, chipmunk, megaphone, telephone…) `[NOT VERIFIED]` | the nodes exist (`filter`, `eq`, `distortion`, `pitch_shift`, `chorus`), the presets do not; no ring modulator | wave W7 |
 | Transitions: trend set | CapCut 2026 trend pages: speed-ramp cuts, beat-synced cuts, glitch, cinematic fade and zoom, smooth wipes, slow motion with motion blur `[NOT VERIFIED]` | 33 kinds cover zoom, whip, glitch, flash, light leaks, film burn, volume kinds; missing: luma wipe with a user image, shape-mask reveals beyond circle/diamond/box, warp transitions (lens/ripple), motion-blurred slide/push | wave W5 |
 | Primary colour: lift / gamma / gain wheels | Resolve: the Primaries palettes — Lift, Gamma, Gain and Offset wheels, a balance puck and a level ring under each; Premiere: Lumetri Color Basic Correction wheels; FCP: Color Wheels `[NOT VERIFIED]` (the five editors' table is F-CLR-001's) | `color_grade` (brightness, contrast, saturation, hue — F-CLR-007, done), `duotone`, `posterize`; no wheels | wave W8 |
+| Primary colour: curves | Resolve: Custom Curves and Hue vs Hue / Sat / Lum, Lum vs Sat, Sat vs Sat; Premiere: Lumetri Curves; FCP: Color Curves and Hue/Saturation Curves `[NOT VERIFIED]` (the five editors' table is F-CLR-002's) | `color_grade` (brightness, contrast, saturation, hue — F-CLR-007, done); no curves | wave W9 |
 | AI effects (portrait, sky replacement, style transfer) | CapCut desktop "AI Effects" tab (src 1) | — | rejected (determinism: invariant 11 requires byte-for-byte audio and a CPU reference for video; a model download per machine makes the frame a function of the model file) |
 
 **The owner's FX items (`ktprompts_v26.10`, sections FX and the link list), each with a verdict.**
@@ -256,6 +257,9 @@ The ranked list (the guard t979 checks that every id it names exists):
    2026-12-21 that the cards of priority A open as changes; it does not wait for the waves above): Lift,
    Gamma, Gain and Offset as one plugin whose kernel builds a 1D table in f64 and whose face is a puck
    and a ring over passport rows — the plugin API's table slot. Depends on F-CLR-007, F-CLR-001.
+9. **W9 — Primary colour: curves** (appended with W8, by the same decision): Luma, R, G and B curves and
+   the five by-attribute curves as one plugin — a curve is a row of the passport, edited by one curve
+   editor. Depends on F-CLR-002, F-CLR-001.
 
 Not taken: AI effects (invariant 11). Deferred: masks (F-MSK-001), parallax and real 3D (the
 ktprompts CORE item), physics for letters (F-FX-005).

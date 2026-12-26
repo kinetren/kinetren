@@ -306,6 +306,7 @@ const VARIANTS: &[UiVariant] = &[
             ("mic_ns_strength", 0.7),
             ("mic_kbps", 1.0),
         ],
+        curves: &[],
     },
     // a cheap module: bilinear demosaic, a weak CCM, a mis-tuned WB, strong vignetting barely
     // corrected, lateral CA, a 10-bit ADC, crude sharpening, BT.601
@@ -353,6 +354,7 @@ const VARIANTS: &[UiVariant] = &[
             ("mic_aop", 112.0),
             ("mic_ns", 0.0),
         ],
+        curves: &[],
     },
     // a security camera at night: RGB-IR without the IR-cut filter under its IR illuminator,
     // the subtraction tuned for daylight, gain up
@@ -386,6 +388,7 @@ const VARIANTS: &[UiVariant] = &[
             ("mic_agc_max", 30.0),
             ("mic_ns", 0.0),
         ],
+        curves: &[],
     },
     // a large clean pixel: deep well, 14 bits, OLPF, edge-directed demosaic, no NR or sharpening, 4:4:4
     UiVariant {
@@ -407,11 +410,12 @@ const VARIANTS: &[UiVariant] = &[
             ("row_noise", 0.2),
             ("column_fpn", 0.2),
         ],
+        curves: &[],
     },
     // the ISP reads the mosaic one pixel off: RGGB developed as GRBG — green turns magenta
-    UiVariant { name_key: "fxreg.var.wrong_cfa_phase", sets: &[("isp_phase", 1.0)] },
+    UiVariant { name_key: "fxreg.var.wrong_cfa_phase", sets: &[("isp_phase", 1.0)] , curves: &[] },
     // the IR-cut filter taken out: the dyes pass the near infrared, WB amplifies it in R and B
-    UiVariant { name_key: "fxreg.var.no_ir_cut", sets: &[("ir_cut", 0.0), ("scene_ir", 1.0)] },
+    UiVariant { name_key: "fxreg.var.no_ir_cut", sets: &[("ir_cut", 0.0), ("scene_ir", 1.0)] , curves: &[] },
 ];
 
 // ---- the plan: every per-frame constant, computed ONCE in f64 and rounded to f32 (D3) ----------

@@ -25,6 +25,7 @@ pub fn plugins() -> Vec<Arc<dyn Plugin>> {
         Arc::new(ChannelsMerge::new()),
         Arc::new(Channels::ycc()),
         Arc::new(ChannelsMerge::ycc()),
+        Arc::new(ColorCurves::new()),
     ]
 }
 
@@ -332,30 +333,30 @@ impl VideoKernel for Vignette {
 
 /// The picker's variants of Color Grade (R.54), moved from kt-app's table (plugin-api-stage1, 4.2).
 const COLOR_GRADE_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.warm", sets: &[("hue", 8.0), ("saturation", 1.15), ("brightness", 0.04)] },
-    UiVariant { name_key: "fxreg.var.cool", sets: &[("hue", -12.0), ("saturation", 0.9), ("contrast", 0.1)] },
-    UiVariant { name_key: "fxreg.var.bw", sets: &[("saturation", 0.0), ("contrast", 0.15)] },
+    UiVariant { name_key: "fxreg.var.warm", sets: &[("hue", 8.0), ("saturation", 1.15), ("brightness", 0.04)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.cool", sets: &[("hue", -12.0), ("saturation", 0.9), ("contrast", 0.1)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.bw", sets: &[("saturation", 0.0), ("contrast", 0.15)] , curves: &[] },
 ];
 
 /// The picker's variants of Duotone (R.54), moved from kt-app's table (plugin-api-stage1, 4.2).
 const DUOTONE_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.sepia", sets: &[("shadow_r", 48.0), ("shadow_g", 28.0), ("shadow_b", 12.0), ("high_r", 255.0), ("high_g", 226.0), ("high_b", 180.0)] },
-    UiVariant { name_key: "fxreg.var.blue", sets: &[("shadow_r", 8.0), ("shadow_g", 16.0), ("shadow_b", 64.0), ("high_r", 180.0), ("high_g", 220.0), ("high_b", 255.0)] },
-    UiVariant { name_key: "fxreg.var.neon", sets: &[("shadow_r", 32.0), ("shadow_g", 0.0), ("shadow_b", 64.0), ("high_r", 255.0), ("high_g", 64.0), ("high_b", 192.0)] },
+    UiVariant { name_key: "fxreg.var.sepia", sets: &[("shadow_r", 48.0), ("shadow_g", 28.0), ("shadow_b", 12.0), ("high_r", 255.0), ("high_g", 226.0), ("high_b", 180.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.blue", sets: &[("shadow_r", 8.0), ("shadow_g", 16.0), ("shadow_b", 64.0), ("high_r", 180.0), ("high_g", 220.0), ("high_b", 255.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.neon", sets: &[("shadow_r", 32.0), ("shadow_g", 0.0), ("shadow_b", 64.0), ("high_r", 255.0), ("high_g", 64.0), ("high_b", 192.0)] , curves: &[] },
 ];
 
 /// The picker's variants of Posterize (R.54), moved from kt-app's table (plugin-api-stage1, 4.2).
 const POSTERIZE_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.hard", sets: &[("levels", 3.0)] },
-    UiVariant { name_key: "fxreg.var.comic", sets: &[("levels", 4.0)] },
-    UiVariant { name_key: "fxreg.var.soft", sets: &[("levels", 12.0)] },
+    UiVariant { name_key: "fxreg.var.hard", sets: &[("levels", 3.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.comic", sets: &[("levels", 4.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.soft", sets: &[("levels", 12.0)] , curves: &[] },
 ];
 
 /// The picker's variants of Vignette (R.54), moved from kt-app's table (plugin-api-stage1, 4.2).
 const VIGNETTE_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.soft", sets: &[("strength", 0.3), ("radius", 0.9), ("softness", 0.6)] },
-    UiVariant { name_key: "fxreg.var.strong", sets: &[("strength", 0.9), ("radius", 0.55), ("softness", 0.35)] },
-    UiVariant { name_key: "fxreg.var.tight", sets: &[("strength", 0.7), ("radius", 0.4), ("softness", 0.2)] },
+    UiVariant { name_key: "fxreg.var.soft", sets: &[("strength", 0.3), ("radius", 0.9), ("softness", 0.6)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.strong", sets: &[("strength", 0.9), ("radius", 0.55), ("softness", 0.35)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.tight", sets: &[("strength", 0.7), ("radius", 0.4), ("softness", 0.2)] , curves: &[] },
 ];
 
 /// Chroma key by colour difference (chroma-key-upgrade; the owner's A22: "Все ключи на новую модель"): a
@@ -504,9 +505,9 @@ impl Greenscreen {
 }
 
 const GREENSCREEN_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.tight", sets: &[("tolerance", 40.0), ("softness", 10.0)] },
-    UiVariant { name_key: "fxreg.var.wide", sets: &[("tolerance", 120.0), ("softness", 45.0)] },
-    UiVariant { name_key: "fxreg.var.blue", sets: &[("key_g", 0.0), ("key_b", 255.0)] },
+    UiVariant { name_key: "fxreg.var.tight", sets: &[("tolerance", 40.0), ("softness", 10.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.wide", sets: &[("tolerance", 120.0), ("softness", 45.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.blue", sets: &[("key_g", 0.0), ("key_b", 255.0)] , curves: &[] },
 ];
 
 impl Default for Greenscreen {
@@ -853,5 +854,167 @@ impl BarrierKernel for ChannelsMerge {
         if wired(2) {
             out.push(Node::Pass { shader: 1, inputs: [Slot::Prev, Slot::In(2), Slot::None], u: [0; 8], f: [0.0; 8] });
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// color_curves (F-CLR-002, wave W9): the nine curve rows, ONE pass over ONE table
+// ---------------------------------------------------------------------------
+
+/// The variants (R.54; design D4): named looks on the `luma` row — a curve is set like any value
+/// (`UiVariant.curves`), a variant may set one.
+const S_CURVE: &[[f64; 2]] = &[[0.0, 0.0], [0.25, 0.2], [0.75, 0.8], [1.0, 1.0]];
+const BRIGHTER_MIDTONES: &[[f64; 2]] = &[[0.0, 0.0], [0.5, 0.58], [1.0, 1.0]];
+const FADED_CURVE: &[[f64; 2]] = &[[0.0, 0.06], [1.0, 0.94]];
+const COLOR_CURVES_VARIANTS: &[UiVariant] = &[
+    UiVariant { name_key: "fxreg.var.s_curve", sets: &[], curves: &[("luma", S_CURVE)] },
+    UiVariant { name_key: "fxreg.var.brighter_midtones", sets: &[], curves: &[("luma", BRIGHTER_MIDTONES)] },
+    UiVariant { name_key: "fxreg.var.faded", sets: &[], curves: &[("luma", FADED_CURVE)] },
+];
+
+/// RGB/Luma curves and curves by attribute (color-curves D4). The tone curves are four lookups and
+/// one integer scale (byte-exact by construction); the attribute stage runs in f32 behind a gate
+/// and is skipped while the five rows are at rest. The table's row layout is the design D4's:
+/// 0..=255 the four tone maps by the input code, 256..=511 the hue functions by the hue (the A
+/// channel the Luma→Sat factor, read at the integer luma), 512..=767 the Sat→Sat factor by the
+/// saturation.
+pub struct ColorCurves {
+    m: Manifest,
+}
+
+/// The curve rows and their end shapes (design D3/D4): the four tone rows slide along `x` with the
+/// black and the white at `y` 0 and 1; `hue_hue` is on the ring; the four attribute rows stand at
+/// `x` 0 and 1 with a free `y`, the neutral the line `y = 0.5` (a factor `2y`).
+const TONE_ROWS: [&str; 4] = ["luma", "red", "green", "blue"];
+const HUE_ROW: &str = "hue_hue";
+const ATTR_ROWS: [&str; 4] = ["hue_sat", "hue_lum", "lum_sat", "sat_sat"];
+
+impl ColorCurves {
+    pub fn new() -> ColorCurves {
+        let rows: &[(&str, bool)] = &[
+            ("luma", false),
+            ("red", false),
+            ("green", false),
+            ("blue", false),
+            ("hue_hue", true),
+            ("hue_sat", false),
+            ("hue_lum", false),
+            ("lum_sat", false),
+            ("sat_sat", false),
+        ];
+        let passport: Vec<ParamSpec> = rows.iter().map(|(n, c)| ParamSpec::curve_row(n, *c)).collect();
+        let decls = passport.iter().map(|_| RowDecl { store: Store::Ref(kt_plugin_api::RowRole::Curve), omit_default: true }).collect();
+        ColorCurves {
+            m: Manifest {
+                id: "color_curves".into(),
+                media: Media::VideoFx,
+                passport,
+                rows: decls,
+                decl: Decl {
+                    video_class: Some(VideoClass::Barrier),
+                    gpu: Gpu::Barrier,
+                    tables: 1,
+                    ..Decl::default()
+                },
+                ui: UiDecl { name: "Color Curves", category_key: "fxreg.cat.color", keywords_key: "fxreg.kw.color_curves", variants: COLOR_CURVES_VARIANTS, ..UiDecl::default() },
+            },
+        }
+    }
+
+    /// The row's points: the slot's stored ones, or the shape's neutral (only the kernel knows
+    /// which of its rows are tone and which attribute).
+    fn pts<'a>(curves: &'a dyn Fn(&str) -> Option<Vec<[f64; 2]>>, name: &str, shape: kt_plugin_api::curve::CurveShape) -> Vec<[f64; 2]> {
+        curves(name).unwrap_or_else(|| shape.neutral())
+    }
+
+    /// A tone curve's code at `c`: the curve at `c/255`, rounded back to a code.
+    fn tone_code(curves: CurveRowFn<'_>, name: &str, c: usize) -> f32 {
+        let y = kt_plugin_api::curve::curve_at(
+            kt_plugin_api::curve::CurveShape::Tone,
+            &Self::pts(curves, name, kt_plugin_api::curve::CurveShape::Tone),
+            c as f64 / 255.0,
+        );
+        (y * 255.0).round() as f32
+    }
+
+    /// An attribute curve's factor `2y` at `x`, clamped.
+    fn factor(curves: CurveRowFn<'_>, name: &str, x: f64) -> f32 {
+        (2.0 * kt_plugin_api::curve::curve_at(kt_plugin_api::curve::CurveShape::Attribute, &Self::pts(curves, name, kt_plugin_api::curve::CurveShape::Attribute), x))
+            .clamp(0.0, 2.0) as f32
+    }
+}
+
+impl Default for ColorCurves {
+    fn default() -> ColorCurves {
+        ColorCurves::new()
+    }
+}
+
+/// The slot's curve rows, by name (the host packs them; color-curves D2).
+type CurveRowFn<'a> = &'a dyn Fn(&str) -> Option<Vec<[f64; 2]>>;
+
+impl Plugin for ColorCurves {
+    // a picture of its parameters only: no kernel reads the position (cached-final-render D2, t3335)
+    fn reads_time(&self) -> bool {
+        false
+    }
+    fn manifest(&self) -> &Manifest {
+        &self.m
+    }
+    fn barrier(&self) -> Option<&dyn BarrierKernel> {
+        Some(self)
+    }
+}
+
+impl BarrierKernel for ColorCurves {
+    fn shaders(&self) -> &'static [&'static str] {
+        &[include_str!("color_curves.wgsl")]
+    }
+
+    fn pass_names(&self) -> &'static [&'static str] {
+        &["curves"]
+    }
+
+    /// One pass: the picture and the table. `u0.z` — the attribute stage's gate: 1 while any of
+    /// the five rows is set, so a project without them is byte-exact.
+    fn gpu_values_curves(&self, _values: &[f64], curves: kt_plugin_api::barrier::CurveRead<'_>, g: &GpuCtx, out: &mut Vec<Node>) {
+        let gate = u32::from(ATTR_ROWS.iter().chain(std::iter::once(&HUE_ROW)).any(|n| curves(n).is_some()));
+        out.push(Node::Pass {
+            shader: 0,
+            inputs: [Slot::Src, Slot::Table(0), Slot::None],
+            u: [g.w, g.h, gate, 0, 0, 0, 0, 0],
+            f: [0.0; 8],
+        });
+    }
+
+    /// The table of 768 rows in f64 over the frozen math (design D4); a pure function of the rows.
+    fn table(&self, _i: u8, _values: &[f64], curves: kt_plugin_api::barrier::CurveRead<'_>, _cx: &GpuCtx) -> Vec<[f32; 4]> {
+        use kt_plugin_api::curve::{curve_at, CurveShape};
+        let mut rows = vec![[0.0f32; 4]; 768];
+        // the tone maps, by the input code; the identity at the defaults by construction
+        for c in 0..256usize {
+            rows[c] = [
+                Self::tone_code(curves, TONE_ROWS[1], c),
+                Self::tone_code(curves, TONE_ROWS[2], c),
+                Self::tone_code(curves, TONE_ROWS[3], c),
+                Self::tone_code(curves, TONE_ROWS[0], c),
+            ];
+        }
+        // the hue functions, by the hue; the A channel the Luma→Sat factor (read at the luma)
+        for hi in 0..256usize {
+            let h = hi as f64 / 255.0;
+            let shift = curve_at(CurveShape::Ring, &Self::pts(curves, HUE_ROW, CurveShape::Ring), h) - 0.5;
+            rows[256 + hi] = [
+                (shift.clamp(-0.5, 0.5)) as f32,
+                Self::factor(curves, ATTR_ROWS[0], h),
+                Self::factor(curves, ATTR_ROWS[1], h),
+                Self::factor(curves, ATTR_ROWS[2], h),
+            ];
+        }
+        // the Sat→Sat factor, by the saturation
+        for si in 0..256usize {
+            rows[512 + si] = [Self::factor(curves, ATTR_ROWS[3], si as f64 / 255.0), 0.0, 0.0, 0.0];
+        }
+        rows
     }
 }

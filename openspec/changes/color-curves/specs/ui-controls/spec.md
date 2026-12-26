@@ -18,7 +18,7 @@ complaint that a point placed by the eyedropper cannot be grabbed.
 
 #### Scenario: The gestures on a curve
 - **PATH** open a clip's effects → add Color Curves → the square stands with the diagonal, the nine tabs above it → click on the diagonal at a quarter of the width → a point appears there, selected → drag it down → the shadows fall, the history has one step for the drag → double-click the point → it is gone, one step → press on an end of the Luma curve and drag it right → it slides along the bottom edge only → select the point again and press an arrow → it moves by one code
-- **TEST** t4920 (`src/apps/kt-app/src/layout_tests.rs`)
+- **TEST** t4920 (`src/apps/kt-app/src/layout_tests.rs`); the arrow's one-code move is walked on the real display by `scripts/live/color_curves.py`
 
 #### Scenario: The seam of a hue curve
 - **PATH** open the Hue→Hue tab → drag a point past the right edge → it comes in at the left, the curve is one line across the seam

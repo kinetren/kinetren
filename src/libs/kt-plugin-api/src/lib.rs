@@ -10,6 +10,7 @@ pub mod audio_codec;
 pub mod audio_series;
 pub mod barrier;
 pub mod compute;
+pub mod curve;
 pub mod cpu;
 pub mod curves;
 pub mod dsp;
@@ -343,7 +344,16 @@ pub enum ParamType {
     /// its ROLE in the host's own place (the track window's ducking section for the sidechain
     /// key), never in the numeric grid, never automated.
     Ref,
+    /// A value-axis curve (color-curves D2): points of the unit square (`x` and `y` 0..=1),
+    /// 2..=`MAX_CURVE_POINTS`, sorted by `x`, interpolated by the model (a monotone cubic; on the
+    /// ring when `cyclic`). Not a number: never in the numeric grid, never automated (as `Ref`);
+    /// a kernel reads it whole. The slot keeps the points under the row's name; the row's place
+    /// in `values` is unused (`Store::Ref`, 0.0).
+    Curve { cyclic: bool },
 }
+
+/// The most points a curve row carries (color-curves, the `plugins` delta: 2..=32).
+pub const MAX_CURVE_POINTS: usize = 32;
 
 impl ParamType {
     /// Whether a curve can be attached. Step types cannot have one: there is no half
@@ -381,6 +391,9 @@ enum ParamTypeRepr {
     },
     Media,
     Ref,
+    /// Only the FAMILY goes to the file (the same rule as `Choice`'s list above): `cyclic` is the
+    /// installed passport's, and a publication remembers the type by family alone.
+    Curve,
 }
 
 impl From<ParamTypeRepr> for ParamType {
@@ -395,6 +408,7 @@ impl From<ParamTypeRepr> for ParamType {
             ParamTypeRepr::Text { multiline } => ParamType::Text { multiline },
             ParamTypeRepr::Media => ParamType::Media,
             ParamTypeRepr::Ref => ParamType::Ref,
+            ParamTypeRepr::Curve => ParamType::Curve { cyclic: false },
         }
     }
 }
@@ -409,6 +423,7 @@ impl From<ParamType> for ParamTypeRepr {
             ParamType::Text { multiline } => ParamTypeRepr::Text { multiline },
             ParamType::Media => ParamTypeRepr::Media,
             ParamType::Ref => ParamTypeRepr::Ref,
+            ParamType::Curve { .. } => ParamTypeRepr::Curve,
         }
     }
 }
@@ -435,6 +450,9 @@ pub enum ParamValue {
     /// in the middle.
     Choice(String),
     Media(MediaId),
+    /// A curve row's value (color-curves D2): the points of the unit square in order. A publication's
+    /// override of a curve row carries it; a slot keeps its points in `extra`, not in a `ParamValue`.
+    Curve(Vec<[f64; 2]>),
 }
 
 impl ParamValue {
@@ -448,6 +466,7 @@ impl ParamValue {
                 ParamType::Choice { variants: std::borrow::Cow::Borrowed(&[]) }
             }
             ParamValue::Media(_) => ParamType::Media,
+            ParamValue::Curve(_) => ParamType::Curve { cyclic: false },
         }
     }
 
@@ -552,6 +571,23 @@ impl ParamSpec {
             min: 0.0,
             // model ids are u64 counters from 1; an f64 holds them exactly up to 2^53
             max: 9_007_199_254_740_992.0,
+            default: 0.0,
+            step: 1.0,
+            unit: ParamUnit::None,
+            kind: ParamKind::Structural,
+            label: std::borrow::Cow::Borrowed(""),
+        }
+    }
+
+    /// A plugin passport's CURVE row (color-curves D2): the points live in the slot's `extra`
+    /// under the row's name, the row's place in `values` is unused — the file form must say
+    /// `Store::Ref` (the registry refuses otherwise, `RowRole::Curve` routes nothing).
+    pub fn curve_row(name: &'static str, cyclic: bool) -> ParamSpec {
+        ParamSpec {
+            name: std::borrow::Cow::Borrowed(name),
+            ty: ParamType::Curve { cyclic },
+            min: 0.0,
+            max: 1.0,
             default: 0.0,
             step: 1.0,
             unit: ParamUnit::None,
@@ -954,6 +990,10 @@ pub struct Decl {
     /// How the step relates to alpha (R.53, item 417; plugin-api-barriers D1): the chain's alpha
     /// fold reads it instead of matching a kind.
     pub alpha: barrier::AlphaRel,
+    /// How many 1D tables the plugin brings (color-wheels D2; the curves' one 768-row table rides
+    /// it too): 0 — none (every plugin today but the tables' owners). The kernel answers
+    /// [`BarrierKernel::table`] for each; the registry refuses a table no pass reads.
+    pub tables: u8,
     /// The AUDIO half of a simulated device (sim-audio-pairs): declared by a VIDEO kind, the id of
     /// the audio-effect kind that records the same device's sound. The two share ONE passport (one
     /// device, one set of physical rows), the model mirrors the pair across an A/V link group, and
@@ -1078,6 +1118,7 @@ impl Default for Decl {
             time_warp: None,
             legacy_fields: &[],
             alpha: barrier::AlphaRel::Preserves,
+            tables: 0,
             pair: None,
             foreign_rows: &[],
             fresh: &[],
@@ -1198,6 +1239,9 @@ pub fn main_rows(m: &Manifest) -> Vec<&str> {
 pub struct UiVariant {
     pub name_key: &'static str,
     pub sets: &'static [(&'static str, f64)],
+    /// The curve rows the variant sets (R.53: presets set everything; color-curves D2): the row's
+    /// name and its points. Empty — the variant sets no curve.
+    pub curves: &'static [(&'static str, &'static [[f64; 2]])],
 }
 
 /// How a passport row is STORED in the project file (D3): the field type the kind had as an enum
@@ -1231,6 +1275,9 @@ pub enum RowRole {
     /// The pinned 3D camera (R.29): none — the camera active at the frame's time. The engine
     /// resolves it per frame and hands it to the geometry step in `GeoCtx::camera`.
     Camera,
+    /// A curve row's unused value place (color-curves D2): the points live in the slot's `extra`
+    /// under the row's name; the host routes nothing for the row.
+    Curve,
 }
 
 impl Store {
@@ -1757,6 +1804,27 @@ impl Registry {
         if m.media == Media::VideoFx && m.decl.pair.is_some() && m.ui.main.is_empty() {
             return refuse("a simulated device without its main rows");
         }
+        // the tables (color-wheels D2): they ride a barrier's graph — a kind without one cannot
+        // read a table (a tap's WGSL that reads a texture is refused already)
+        if m.decl.tables > 0 && p.barrier().is_none() {
+            return refuse("tables on a kind with no barrier kernel");
+        }
+        // the curve rows (color-curves D2): the points live in the slot's `extra`, the row's place
+        // in `values` is unused — the store must be the reference one; and a cyclic curve has no
+        // black and no white, so it is never a colour channel of the tone stage
+        for (i, r) in m.passport.iter().enumerate() {
+            if !matches!(r.ty, ParamType::Curve { .. }) {
+                continue;
+            }
+            if !matches!(m.row(i).store, Store::Ref(_)) {
+                return refuse(&format!("a curve row on a store that is not Ref: {}", r.name));
+            }
+            if matches!(r.ty, ParamType::Curve { cyclic: true })
+                && crate::curve::TONE_ROWS.contains(&&*r.name)
+            {
+                return refuse(&format!("a cyclic curve row named as a colour channel: {}", r.name));
+            }
+        }
         // the handles (preview-canvas-and-gizmos D3): rows that are smooth numbers, a ring or a dial at a centre the
         // slot declares
         for h in m.ui.handles {
@@ -1893,16 +1961,41 @@ impl Registry {
                                 inputs,
                             };
                             let mut nodes = Vec::new();
-                            b.gpu_values(&vals.0, &g, &mut nodes);
+                            let curves: barrier::CurveRead = &|_| None;
+                            b.gpu_values_curves(&vals.0, &curves, &g, &mut nodes);
                             // a splitter whose line output is its input (a channel split, D11) has nothing to do while no
                             // wire reads its parts; with them read its graph is checked as any
                             let splitter = outputs == 0 && !m.decl.outputs.is_empty() && m.decl.alpha == barrier::AlphaRel::Preserves;
                             if nodes.is_empty() && !splitter {
                                 return refuse("a barrier's GPU graph is empty on a frame with alpha");
                             }
-                            if let Err(e) = barrier::check_graph(&nodes, b.shaders().len(), &g, barrier::MAX_INTER_DIM) {
+                            if let Err(e) = barrier::check_graph(&nodes, b.shaders().len(), &g, barrier::MAX_INTER_DIM, m.decl.tables) {
                                 return refuse(&format!("a barrier's GPU graph: {e}"));
                             }
+                        }
+                    }
+                    // the tables (color-wheels D2): the kernel answers each declared one, 1..=MAX_TABLE
+                    // rows, the same count for one values-and-plan (asked at the defaults and the top)
+                    if m.decl.tables > 0 {
+                        let curves: barrier::CurveRead = &|_| None;
+                        let g = barrier::GpuCtx { w: 64, h: 36, res_scale: 1, alpha: Some(true), src_has_alpha: true, burst_index: 0, outputs: 0, inputs: 0 };
+                        let counts = |vals: &ParamValues| -> Vec<usize> {
+                            (0..m.decl.tables).map(|i| b.table(i, &vals.0, &curves, &g).len()).collect()
+                        };
+                        let at_defaults = counts(&ParamValues::defaults(&m.passport));
+                        let at_top = counts(&ParamValues::top(&m.passport));
+                        for (label, cs) in [("defaults", &at_defaults), ("top", &at_top)] {
+                            for (i, n) in cs.iter().enumerate() {
+                                if *n == 0 {
+                                    return refuse(&format!("a kernel whose Table({i}) is empty at the {label}"));
+                                }
+                                if *n > barrier::MAX_TABLE {
+                                    return refuse(&format!("a kernel whose Table({i}) has {n} rows (the ceiling is {})", barrier::MAX_TABLE));
+                                }
+                            }
+                        }
+                        if at_defaults != at_top {
+                            return refuse("a kernel whose tables change their row count with the values");
                         }
                     }
                 }

@@ -514,66 +514,66 @@ fn corner_pin_inverse(c: [(f64, f64); 4], out_w: u32, out_h: u32) -> [[f64; 3]; 
 
 /// The picker's variants of Mirror (R.54), moved from kt-app's table (plugin-api-stage1, 4.2).
 const MIRROR_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.vertical", sets: &[("horizontal", 0.0), ("vertical", 1.0)] },
-    UiVariant { name_key: "fxreg.var.both", sets: &[("horizontal", 1.0), ("vertical", 1.0)] },
+    UiVariant { name_key: "fxreg.var.vertical", sets: &[("horizontal", 0.0), ("vertical", 1.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.both", sets: &[("horizontal", 1.0), ("vertical", 1.0)] , curves: &[] },
 ];
 
 /// The picker's variants of Pan 3D (R.54), moved from kt-app's table (plugin-api-stage1, 4.2).
 const PAN3D_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.tilt", sets: &[("rot_x", 15.0)] },
-    UiVariant { name_key: "fxreg.var.turn", sets: &[("rot_y", -20.0)] },
-    UiVariant { name_key: "fxreg.var.depth", sets: &[("pos_z", -200.0), ("rot_y", 10.0), ("scale", 0.85)] },
+    UiVariant { name_key: "fxreg.var.tilt", sets: &[("rot_x", 15.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.turn", sets: &[("rot_y", -20.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.depth", sets: &[("pos_z", -200.0), ("rot_y", 10.0), ("scale", 0.85)] , curves: &[] },
 ];
 
 /// The picker's variants of EventGrid (R.54), moved from kt-app's table (plugin-api-stage1, 4.2).
 const EVENT_GRID_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.grid9", sets: &[("cols", 3.0), ("rows", 3.0)] },
-    UiVariant { name_key: "fxreg.var.grid16", sets: &[("cols", 4.0), ("rows", 4.0)] },
-    UiVariant { name_key: "fxreg.var.strip", sets: &[("cols", 4.0), ("rows", 1.0)] },
+    UiVariant { name_key: "fxreg.var.grid9", sets: &[("cols", 3.0), ("rows", 3.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.grid16", sets: &[("cols", 4.0), ("rows", 4.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.strip", sets: &[("cols", 4.0), ("rows", 1.0)] , curves: &[] },
 ];
 
 /// The picker's variants of Corner Pin (R.54), moved from kt-app's table (plugin-api-stage1, 4.2).
 const CORNER_PIN_VARIANTS: &[UiVariant] = &[
     // trapezoid: the top edge is narrowed and lowered
-    UiVariant { name_key: "fxreg.var.perspective", sets: &[("x0", 0.12), ("y0", 0.06), ("x1", 0.88), ("y1", 0.06)] },
+    UiVariant { name_key: "fxreg.var.perspective", sets: &[("x0", 0.12), ("y0", 0.06), ("x1", 0.88), ("y1", 0.06)] , curves: &[] },
     // the right edge is shorter than the left
-    UiVariant { name_key: "fxreg.var.tilt", sets: &[("y1", 0.14), ("y3", 0.86)] },
-    UiVariant { name_key: "fxreg.var.skew", sets: &[("x0", 0.18), ("x3", 0.82)] },
+    UiVariant { name_key: "fxreg.var.tilt", sets: &[("y1", 0.14), ("y3", 0.86)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.skew", sets: &[("x0", 0.18), ("x3", 0.82)] , curves: &[] },
 ];
 
 /// The picker's variants of Lens Distort (R.54), moved from kt-app's table (plugin-api-stage1, 4.2).
 const LENS_DISTORT_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.barrel", sets: &[("k1", 0.6)] },
-    UiVariant { name_key: "fxreg.var.pincushion", sets: &[("k1", -0.45)] },
-    UiVariant { name_key: "fxreg.var.fisheye", sets: &[("k1", 0.9), ("k2", 0.3)] },
+    UiVariant { name_key: "fxreg.var.barrel", sets: &[("k1", 0.6)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.pincushion", sets: &[("k1", -0.45)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.fisheye", sets: &[("k1", 0.9), ("k2", 0.3)] , curves: &[] },
 ];
 
 /// The picker's variants of Twirl (R.54), moved from kt-app's table (plugin-api-stage1, 4.2).
 const TWIRL_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.subtle", sets: &[("angle", 45.0)] },
-    UiVariant { name_key: "fxreg.var.strong", sets: &[("angle", 360.0)] },
-    UiVariant { name_key: "fxreg.var.reverse", sets: &[("angle", -240.0)] },
+    UiVariant { name_key: "fxreg.var.subtle", sets: &[("angle", 45.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.strong", sets: &[("angle", 360.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.reverse", sets: &[("angle", -240.0)] , curves: &[] },
 ];
 
 /// The picker's variants of Ripple (R.54), moved from kt-app's table (plugin-api-stage1, 4.2).
 const RIPPLE_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.water", sets: &[("amount", 0.05), ("freq", 18.0)] },
-    UiVariant { name_key: "fxreg.var.rings", sets: &[("amount", 0.15), ("freq", 6.0)] },
-    UiVariant { name_key: "fxreg.var.strong", sets: &[("amount", 0.3), ("freq", 12.0)] },
+    UiVariant { name_key: "fxreg.var.water", sets: &[("amount", 0.05), ("freq", 18.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.rings", sets: &[("amount", 0.15), ("freq", 6.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.strong", sets: &[("amount", 0.3), ("freq", 12.0)] , curves: &[] },
 ];
 
 /// The picker's variants of Kaleidoscope (R.54), moved from kt-app's table (plugin-api-stage1, 4.2).
 const KALEIDOSCOPE_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.mirror", sets: &[("segments", 2.0)] },
-    UiVariant { name_key: "fxreg.var.star", sets: &[("segments", 10.0)] },
-    UiVariant { name_key: "fxreg.var.mandala", sets: &[("segments", 20.0), ("angle", 15.0)] },
+    UiVariant { name_key: "fxreg.var.mirror", sets: &[("segments", 2.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.star", sets: &[("segments", 10.0)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.mandala", sets: &[("segments", 20.0), ("angle", 15.0)] , curves: &[] },
 ];
 
 /// The picker's variants of Cylinder 3D (R.54), moved from kt-app's table (plugin-api-stage1, 4.2).
 const CYLINDER3D_VARIANTS: &[UiVariant] = &[
-    UiVariant { name_key: "fxreg.var.subtle", sets: &[("curvature", 0.2)] },
-    UiVariant { name_key: "fxreg.var.strong", sets: &[("curvature", 0.85)] },
-    UiVariant { name_key: "fxreg.var.tube", sets: &[("curvature", 1.0)] },
+    UiVariant { name_key: "fxreg.var.subtle", sets: &[("curvature", 0.2)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.strong", sets: &[("curvature", 0.85)] , curves: &[] },
+    UiVariant { name_key: "fxreg.var.tube", sets: &[("curvature", 1.0)] , curves: &[] },
 ];
 
 /// The twirl's ring and its dial over the preview (preview-canvas-and-gizmos D3): the radius is in short semi-axes

@@ -116,6 +116,14 @@ pub(crate) struct Compiled {
     pub plugin_pipes: Vec<wgpu::RenderPipeline>,
     /// The plugin pipes that target `WORD_FORMAT`, by the same index.
     pub plugin_word: Vec<bool>,
+    /// The declaration's table count per plugin pipe, by the same index (color-wheels D2): 0 — the
+    /// pipe binds as before.
+    pub plugin_tables: Vec<u8>,
+    /// One bind group layout and pipeline layout per distinct table count among the pipes.
+    pub table_layouts: Vec<(u8, wgpu::BindGroupLayout, wgpu::PipelineLayout)>,
+    /// The 1×1 float stub a table entry binds while no table is there (the warm paths, the frames
+    /// before the plan's first tables).
+    pub table_stub: wgpu::TextureView,
     /// The id of the plugin each plugin pipe belongs to.
     plugin_owner: Vec<&'static str>,
     pub geom_layout: wgpu::BindGroupLayout,
@@ -205,10 +213,12 @@ pub(crate) enum Slot {
 static KEPT: Mutex<Vec<Arc<Compiled>>> = Mutex::new(Vec::new());
 
 /// Shaders assembled for this registry: (name, WGSL, word target) of the fixed pipes then of the
-/// plugin pipes, the fused pass's text, and the owners of the plugin pipes.
+/// plugin pipes, the fused pass's text, and the owners of the plugin pipes; a plugin pipe also
+/// carries its declaration's table count (color-wheels D2) — the pipes that name a table read one
+/// more float texture per table, at bindings 4, 5, ….
 struct Sources {
     fixed: Vec<(String, String)>,
-    plugins: Vec<(String, String, bool, &'static str)>,
+    plugins: Vec<(String, String, bool, &'static str, u8)>,
     fused: String,
 }
 
@@ -219,15 +229,22 @@ fn sources() -> Sources {
         .iter()
         .map(|(n, b)| (n.to_string(), if *n == "composite" { composite.clone() } else { b.to_string() }))
         .collect();
-    let mut plugins: Vec<(String, String, bool, &'static str)> = plugin_taps()
+    let mut plugins: Vec<(String, String, bool, &'static str, u8)> = plugin_taps()
         .iter()
         .zip(&plugin_srcs)
-        .map(|((id, _), body)| (format!("plugin {id}"), body.clone(), false, *id))
+        .map(|((id, _), body)| (format!("plugin {id}"), body.clone(), false, *id, 0))
         .collect();
     // the barrier plugins' passes follow, in `plugin_barriers` order (`barrier_pipe_base`)
+    let reg = kt_plugin_api::installed();
+    let tables = |id: &str| -> u8 {
+        reg.as_ref()
+            .and_then(|r| r.plugins().find(|p| &*p.manifest().id == id))
+            .map_or(0, |p| p.manifest().decl.tables)
+    };
     for (id, shaders, words) in plugin_barriers() {
+        let t = tables(id);
         for (i, body) in shaders.iter().enumerate() {
-            plugins.push((format!("barrier {id} {i}"), body.to_string(), words >> i & 1 == 1, id));
+            plugins.push((format!("barrier {id} {i}"), body.to_string(), words >> i & 1 == 1, id, t));
         }
     }
     Sources { fixed, plugins, fused }
@@ -244,10 +261,10 @@ impl Sources {
             h.update(n.as_bytes());
             h.update(b.as_bytes());
         }
-        for (n, b, w, _) in &self.plugins {
+        for (n, b, w) in self.plugins.iter().map(|p| (&p.0, &p.1, p.2)) {
             h.update(n.as_bytes());
             h.update(b.as_bytes());
-            h.update(&[*w as u8]);
+            h.update(&[w as u8]);
         }
         h.digest()
     }
@@ -382,12 +399,64 @@ impl Compiled {
             .map(|(name, body)| (!crate::exit::exiting()).then(|| render_pipe(role, llvm_gated, device, &pipe_layout, pc, name, format!("{COMMON}\n{body}"), FORMAT)))
             .collect::<Option<_>>()
             .ok_or_else(exiting)?;
+        // a pipe whose graph names a table reads one float texture per declared table (color-wheels
+        // D2): its layout is the shared one plus those entries, one pipeline layout per count
+        let mut table_layouts: Vec<(u8, wgpu::BindGroupLayout, wgpu::PipelineLayout)> = Vec::new();
+        let mut table_layout = |count: u8| -> (wgpu::BindGroupLayout, wgpu::PipelineLayout) {
+            if let Some((_, bgl, pl)) = table_layouts.iter().find(|(k, ..)| *k == count) {
+                return (bgl.clone(), pl.clone());
+            }
+            let mut entries = vec![
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: true,
+                        min_binding_size: wgpu::BufferSize::new(128),
+                    },
+                    count: None,
+                },
+                texture_entry(1),
+                texture_entry(2),
+                texture_entry(3),
+            ];
+            for k in 0..count {
+                entries.push(wgpu::BindGroupLayoutEntry {
+                    binding: 4 + u32::from(k),
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                });
+            }
+            let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some(&format!("kt-gpu table {count} layout")),
+                entries: &entries,
+            });
+            let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some(&format!("kt-gpu table {count} pipe layout")),
+                bind_group_layouts: &[Some(&bgl)],
+                immediate_size: 0,
+            });
+            table_layouts.push((count, bgl.clone(), pl.clone()));
+            (bgl, pl)
+        };
         let plugin_pipes: Vec<wgpu::RenderPipeline> = src
             .plugins
             .iter()
-            .map(|(name, body, word, _)| {
-                (!crate::exit::exiting())
-                    .then(|| render_pipe(role, llvm_gated, device, &pipe_layout, pc, name, format!("{COMMON}\n{body}"), if *word { WORD_FORMAT } else { FORMAT }))
+            .map(|(name, body, word, _, tables)| {
+                (!crate::exit::exiting()).then(|| {
+                    if *tables > 0 {
+                        let (_, pl) = table_layout(*tables);
+                        render_pipe(role, llvm_gated, device, &pl, pc, name, format!("{COMMON}\n{body}"), if *word { WORD_FORMAT } else { FORMAT })
+                    } else {
+                        render_pipe(role, llvm_gated, device, &pipe_layout, pc, name, format!("{COMMON}\n{body}"), if *word { WORD_FORMAT } else { FORMAT })
+                    }
+                })
             })
             .collect::<Option<_>>()
             .ok_or_else(exiting)?;
@@ -432,6 +501,18 @@ impl Compiled {
             pipes,
             plugin_word: src.plugins.iter().map(|p| p.2).collect(),
             plugin_owner: src.plugins.iter().map(|p| p.3).collect(),
+            plugin_tables: src.plugins.iter().map(|p| p.4).collect(),
+            table_layouts,
+            table_stub: device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("kt-gpu table stub"),
+                size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba32Float,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            }).create_view(&Default::default()),
             plugin_pipes,
             geom_layout,
             geom_pipe_layout,
