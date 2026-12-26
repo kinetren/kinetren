@@ -921,6 +921,7 @@ impl KtApp {
                     let size = ui.painter().layout_no_wrap(full.clone(), font.clone(), bright).size()
                         + egui::vec2(6.0, 0.0);
                     let (rect, r) = ui.allocate_exact_size(size, egui::Sense::click());
+                    crate::widgets::field_probe::note("tb.timecode", rect);
                     let editing = self.tc_edit.is_some();
                     let r = if editing {
                         self.hint(r, tr(k::tb::TIMECODE_EDIT))

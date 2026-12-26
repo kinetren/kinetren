@@ -2712,6 +2712,8 @@ leveled_by = "程序已对齐"
 level_loudness = "对齐响度"
 
 [preview]
+wand_lost = "在 {0} 丢失 — 在光线变化处设关键帧，或放宽容差"
+wand_stopped = "在 {0} 停止 — 文件在此处不提供帧"
 device_lost = "视频设备已丢失 — 没有画面"
 no_device = "没有视频设备 — 没有画面，也无法渲染"
 device_refused = "视频设备拒绝了某一帧 — 没有画面"

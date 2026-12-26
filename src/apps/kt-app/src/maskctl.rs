@@ -119,7 +119,7 @@ impl MaskEdit {
 /// The followed seeds' paths of one owner's wands, as the store knew them at a model revision and store generation.
 pub(crate) struct WandPathMemo {
     key: (MaskOwner, u64, u64),
-    paths: Arc<Vec<(MaskId, Vec<kt_engine::wand_follow::SeedPath>)>>,
+    pub(crate) paths: Arc<Vec<(MaskId, Vec<kt_engine::wand_follow::SeedPath>)>>,
 }
 
 /// What the overlay's map depends on: reference px ↔ canvas px ↔ screen.

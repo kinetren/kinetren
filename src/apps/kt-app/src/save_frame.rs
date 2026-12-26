@@ -533,6 +533,85 @@ impl KtApp {
         }
     }
 
+    /// The wand's loss line over the picture's lower left corner (wand-rework task 3.1's line half;
+    /// wand-follow 4.4's place, beside the save chip): the RUN the frame on screen stands in — the loss's or
+    /// the stop's word with that run's start, a click goes to the run's start. Past the re-find (no run) no
+    /// line stands — a frame the follow holds again carries no loss line; the row keeps the earliest loss as
+    /// its standing word. The line follows the wand being edited (`mask_ctl`); a running save keeps the chip's
+    /// place (the chip replaces the line while it runs).
+    pub(crate) fn draw_wand_corner(&mut self, ui: &mut egui::Ui, painter: &egui::Painter, shown: egui::Rect) {
+        let save_running = self.frame_save.job.as_ref().is_some_and(|j| j.is_running()) || self.frame_save.update.is_some();
+        if save_running {
+            return;
+        }
+        let Some(edit) = self.mask_ctl.as_ref() else {
+            crate::widgets::field_probe::note("wand.corner.diag", egui::Rect::from_pos(egui::pos2(1.0, 1.0)));
+            return;
+        };
+        let Some(mask) = edit.mask else {
+            crate::widgets::field_probe::note("wand.corner.diag", egui::Rect::from_pos(egui::pos2(2.0, 1.0)));
+            return;
+        };
+        let Some(at) = crate::masks::wand_at(edit.owner, mask) else {
+            crate::widgets::field_probe::note("wand.corner.diag", egui::Rect::from_pos(egui::pos2(3.0, 1.0)));
+            return;
+        };
+        // a display consumer reads the DISPLAY playhead (the shown frame), not the raw one
+        let playhead = self.player.video_playhead();
+        let follow = self.player.wand_follow();
+        let st = follow.mask_state(at);
+        let val = |v: bool| if v { 1.0 } else { 0.0 };
+        crate::widgets::field_probe::note("wd.st", egui::Rect::from_pos(egui::pos2(val(st.is_some()), 1.0)));
+        if let Some(s) = &st {
+            crate::widgets::field_probe::note("wd.laid", egui::Rect::from_pos(egui::pos2(val(s.laid), 1.0)));
+            crate::widgets::field_probe::note("wd.lost", egui::Rect::from_pos(egui::pos2(val(s.lost_at.is_some()), 1.0)));
+            crate::widgets::field_probe::note("wd.stop", egui::Rect::from_pos(egui::pos2(val(s.stopped_at.is_some()), 1.0)));
+        }
+        let runs_n = follow.lost_runs(at).len() as f32;
+        crate::widgets::field_probe::note("wd.runs", egui::Rect::from_pos(egui::pos2(runs_n, 1.0)));
+        if let Some(memo) = self.wand_path_memo.as_ref() {
+            let mut frames = 0.0f32;
+            let mut lost = 0.0f32;
+            for (_, ps) in memo.paths.iter() {
+                for p in ps {
+                    for (tick, smp) in &p.frames {
+                        frames += 1.0;
+                        if smp.lost {
+                            lost += 1.0;
+                        }
+                        let _ = tick;
+                    }
+                }
+            }
+            crate::widgets::field_probe::note("wd.pframes", egui::Rect::from_pos(egui::pos2(frames, 1.0)));
+            crate::widgets::field_probe::note("wd.plost", egui::Rect::from_pos(egui::pos2(lost, 1.0)));
+        }
+        let Some(run) = follow.state_at_frame(at, playhead) else {
+            crate::widgets::field_probe::note("wand.corner.diag", egui::Rect::from_pos(egui::pos2(4.0, 1.0)));
+            return;
+        };
+        let fps = self.model.doc().settings.fps;
+        let (word, hint) = if run.stopped {
+            (k::preview::WAND_STOPPED, k::masks::FOLLOW_STOPPED_HINT)
+        } else {
+            (k::preview::WAND_LOST, k::masks::FOLLOW_LOST_HINT)
+        };
+        let text = crate::tf!(word, crate::util::format_timecode(run.start, fps));
+        let font = egui::FontId::proportional(13.0);
+        let g = painter.layout_no_wrap(text, font.clone(), crate::app::HINT_ERROR);
+        let at_pt = shown.left_bottom() + egui::vec2(10.0, -14.0 - g.size().y);
+        let text_rect = egui::Rect::from_min_size(at_pt, g.size());
+        let back = text_rect.expand(5.0);
+        painter.rect_filled(back, 3.0, egui::Color32::from_black_alpha(190));
+        painter.galley(at_pt, g, crate::app::HINT_ERROR);
+        crate::widgets::field_probe::note("wand.corner", back);
+        let r = ui.interact(back, egui::Id::new("wand-corner"), egui::Sense::click());
+        let r = self.hint(r, tr(hint));
+        if r.clicked() {
+            self.player.seek(run.start);
+        }
+    }
+
     /// Stop a running save: nothing is written (the file is written whole or not at all), nothing is added.
     pub(crate) fn cancel_frame_save(&mut self) {
         if let Some(j) = self.frame_save.job.take() {

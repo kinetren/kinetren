@@ -180,7 +180,16 @@ MIGRATED = {
 # buttons gained per-address probes (bindings.show.<addr>, bindings.remove.<addr>) — a
 # label query cannot tell the section's Show from the lessons panel's; the live scenario
 # clicks them and brings the limit back down.
-UNTOUCHED_LIMIT = 89
+# 89 → 97 (wand-rework W4, 2026-12-26): the wand's loss-state diagnostics from found-defects
+# 1486's instrumented run — `wd.st`, `wd.laid`, `wd.lost`, `wd.stop`, `wd.runs` (the pass's
+# published state and runs for the edited wand), `wd.pframes`, `wd.plost` (the overlay's laid
+# and lost sample counts) and `wand.corner.diag` (the corner line's exit point): EIGHT places
+# no scenario clicks (the branch's own ratchet row 84 → 92 names the same eight over the base
+# 84, so the union with the props' five above is 89 + 8); `tb.timecode` (the toolbar's
+# timecode place) wand_flow seeks through itself, so it is not an add. None of the eight is a
+# mouse target: they are the loss-state instrument panel — wand-follow 4.7's live scenario
+# `wand_states` is planned to read them and bring the limit back down.
+UNTOUCHED_LIMIT = 97
 def as_pattern(name):
     """“titlew.preset.{i}” → a regex that matches “titlew.preset.2”."""
     return re.compile("^" + re.sub(r"\{[^}]*\}", ".*", re.escape(name)
