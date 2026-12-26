@@ -189,6 +189,15 @@
   never touched the gate, and a release over such frames left WandFollow::run parked — t4944 (a held seed drag,
   a keyboard jump past the event, the release) showed the gate left open before the cure; the gate now lives in
   the `mask_controls` wrapper, on every exit.
+- **W3 as built (2026-12-26):** the pass publishes `stopped_at` beside `lost_at` — a gave-up span's time is its
+  FILL's first frame (`GaveUp.cut`, the lay's own record), never its laid part's tracking losses, which keep
+  `lost_at`; the spans' lost runs ride the same look (`LostRun{start,end,stopped}`, `state_at_frame(at, tick)`)
+  and the row's click goes to the run the frame on screen stands in, else to the word's own time; the row's
+  word is the EARLIER cause's (D8). Three older tests asked the cut of `lost_at` — t4807, t4841 and t4817 read
+  `stopped_at` now, their WHY whole (the row still says the cut's time in the Stopped word). The armed tool's
+  words stand in the MODE slot (`masks.mode_*`, the D9 wordings), the mask line over the ripple's, a hover over
+  both; the idle half is t4857's rest step. The corner line and the on-screen PATH lines stay wand-follow's
+  4.4 / W4.
 - **W2 is APPLIED on this branch** (the ring's clear offset and the band grab, the relative tolerance drag, the
   seed drag's one step/one key/one lay with the pass held, the key frame complete from the key, the gesture gate
   and the held-path preview; t4852–t4856 red first; the shas and the runs in the stage's commits and the report).

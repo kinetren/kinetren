@@ -1076,10 +1076,11 @@ fn t4807_a_span_the_source_cuts_short_is_not_asked_again_for_this_build() {
     // 41 = frames 0–30 of the backward span and 30–39 of the forward one
     std::thread::sleep(Duration::from_millis(400));
     assert_eq!(f.frames_read(), 41, "the pass asked the span it could not lay again while the build stood");
-    // the cut span is KNOWN AND STOPPED: held (laid), the row says given_up, lost_at is the cut
+    // the cut span is KNOWN AND STOPPED: held (laid), the row says given_up, stopped_at is the cut (wand-rework
+    // D8: the cut's time is the stop's, the tracking losses keep lost_at)
     let st = f.mask_state((ClipId(1), None, 1)).expect("the pass looked at the wand");
     assert!(st.laid && st.given_up && st.unfollowed.is_none(), "{st:?}");
-    assert_eq!(st.lost_at, Some(Tick(40 * STEP)), "lost_at is the cut's timeline frame: {st:?}");
+    assert_eq!(st.stopped_at, Some(Tick(40 * STEP)), "stopped_at is the cut's timeline frame: {st:?}");
     assert_eq!(f.progress().done, f.progress().of, "the pass counts the cut span whole");
     assert!(at(&pl, &p, 10).is_some(), "the backward span is kept");
     let s39 = at(&pl, &p, 39).expect("the last good frame answers");
@@ -1170,8 +1171,9 @@ fn t4859_a_loss_and_a_stop_are_published_apart() {
 }
 
 /// Test t4841 (wand-follow 4.3, the review of `a8b3fb0b`): an export's cut lands in the PASS's gave-up set, not in a
-/// map of its own — the export's next look says the span stopped (`given_up`, `lost_at` = the cut), and the stopgap
-/// answers its whole length while the build stands; with a set of its own the review found, `given_up` never came.
+/// map of its own — the export's next look says the span stopped (`given_up`, `stopped_at` = the cut since
+/// wand-rework D8), and the stopgap answers its whole length while the build stands; with a set of its own the
+/// review found, `given_up` never came.
 #[test]
 fn t4841_an_export_s_cut_lands_in_the_pass_s_gave_up_set() {
     alone::own_process!();
@@ -1202,7 +1204,7 @@ fn t4841_an_export_s_cut_lands_in_the_pass_s_gave_up_set() {
     assert_eq!(f.frames_read(), 41, "the stopgap asked the source again while the build stood");
     let st = f.mask_state((kt_model::ClipId(1), None, 1)).expect("the export looked at the wand");
     assert!(st.given_up && st.laid, "the export's look never said the span stopped: {st:?}");
-    assert_eq!(st.lost_at, Some(Tick(40 * STEP)), "lost_at is the cut: {st:?}");
+    assert_eq!(st.stopped_at, Some(Tick(40 * STEP)), "stopped_at is the cut: {st:?}");
 }
 
 /// Test t4812 (wand-follow D9.10): the pass counts its work — every frame of a file's event it follows is one

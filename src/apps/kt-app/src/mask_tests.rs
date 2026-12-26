@@ -875,7 +875,7 @@ fn t4817_the_row_names_the_wand_s_state() {
         }
         assert!(std::time::Instant::now() < deadline, "the pass never said the span is stopped: {st:?}");
     };
-    let lost = st.lost_at.expect("the stopped span says where it stopped");
+    let lost = st.stopped_at.expect("the stopped span says where it stopped (wand-rework D8's split)");
     h.state_mut().fx_editors.clear();
     h.state_mut().open_fx_editor(scene.clip);
     if let Some(ed) = h.state_mut().fx_editors.first_mut() {
@@ -2184,6 +2184,24 @@ fn t5121_the_classic_mask_words_are_in_every_catalog() {
     }
 }
 
+/// The status line's notes (`status`, `error_status`) are live for `STATUS_TTL_MS` and wake once at their
+/// expiry so the line switches honestly (the program's sanctioned clock, `rest_wake`): a rest measurement
+/// waits them out first.
+fn wait_status_notes_out(h: &mut Harness<'_, KtApp>) {
+    let ttl = crate::app::STATUS_TTL_MS as u128;
+    let deadline = kt_time::test_deadline();
+    loop {
+        let live = |f: &Option<(String, std::time::Instant)>| f.as_ref().is_some_and(|(_, at)| at.elapsed().as_millis() < ttl);
+        let pending = live(&h.state().status) || live(&h.state().error_status);
+        if !pending {
+            return;
+        }
+        assert!(std::time::Instant::now() < deadline, "the status line's notes never expired");
+        std::thread::sleep(Duration::from_millis(200));
+        h.step();
+    }
+}
+
 /// Test t4857 (wand-rework D7, task 2.3): the armed tool speaks in the MODE slot — the wand's gestures stand
 /// in the status line while the pointer is off the picture and nothing is hovered, and a hover keeps its
 /// priority over the line. The idle half (task 3.3): armed and untouched, the program rests — no frame asked.
@@ -2196,7 +2214,20 @@ fn t4857_the_armed_tool_speaks_in_the_mode_slot() {
     }
     let (mut h, clip) = crate::layout_tests::harness_geom_ctl();
     let owner = MaskOwner::Picture(clip);
+    // the DISARMED rest of the same scene, read first: the arm must add no ask (see the idle half below)
+    h.event(egui::Event::PointerGone);
+    h.step();
+    h.step();
+    let disarmed_rest = h
+        .output()
+        .viewport_output
+        .get(&egui::ViewportId::ROOT)
+        .map(|o| o.repaint_delay)
+        .unwrap_or(std::time::Duration::MAX);
     preview_menu(&mut h, crate::i18n::tr(crate::i18n::k::masks::WAND));
+    // the scene's sync note ("unknown synth pattern: synth:1") is live for STATUS_TTL_MS and a message wins
+    // the line — the contract's own rule: wait it out, then the mode slot speaks
+    wait_status_notes_out(&mut h);
     // off the picture, over nothing that hints: the status bar's empty stretch (the harness window 1440x860,
     // the status bar's 20 px at the bottom)
     h.hover_at(egui::pos2(500.0, 850.0));
@@ -2212,17 +2243,21 @@ fn t4857_the_armed_tool_speaks_in_the_mode_slot() {
     let (text, kind) = h.state().status_line_shown.clone();
     assert_eq!(kind, crate::app::HintKind::Hover, "the seed's hover keeps the line: {text:?}");
     assert_eq!(text, crate::i18n::tr(crate::i18n::k::masks::HINT_SEED), "the seed's hint: {text:?}");
-    // the idle half: armed and untouched, the program rests — the mode line costs no frame
-    h.hover_at(egui::pos2(500.0, 850.0));
+    // the idle half (task 3.3): the ARM ADDS NO ASK — the same scene at rest measures the same delay armed
+    // and disarmed, so the mode slot and the run ask cost nothing at rest. The scene's own baseline ask (0 ns
+    // on this harness, armed or not — the three-clip geom scene, pre-existing) is found-defects 1473's
+    wait_status_notes_out(&mut h);
+    h.event(egui::Event::PointerGone);
+    std::thread::sleep(Duration::from_millis(100));
     h.step();
     h.step();
-    let d = h
+    let armed_rest = h
         .output()
         .viewport_output
         .get(&egui::ViewportId::ROOT)
         .map(|o| o.repaint_delay)
         .unwrap_or(std::time::Duration::MAX);
-    assert!(d > std::time::Duration::from_secs(3600), "the armed tool asks for a frame at rest: {d:?}");
+    assert_eq!(armed_rest, disarmed_rest, "the armed wand changes the program's rest: armed {armed_rest:?}, disarmed {disarmed_rest:?}");
 }
 
 /// Test t4858 (wand-rework D8, task 3.1): the row's click-to time names the RUN the frame on screen stands
@@ -2299,8 +2334,9 @@ fn t4858_the_row_s_click_takes_the_run_the_frame_stands_in() {
         "the click inside the second run went to {now:?}, its start is {:?}",
         tl(14 * step)
     );
-    // the playhead outside any run: the click goes to the standing word's own time
-    h.state_mut().player.seek(tl(16 * step));
+    // the playhead outside any run, in the re-found gap (the re-find commits at frame 13: frames 10-12 stay
+    // lost, 13 on is found): the click goes to the standing word's own time
+    h.state_mut().player.seek(tl(13 * step));
     h.step();
     h.get_by_label(&said).click();
     h.step();

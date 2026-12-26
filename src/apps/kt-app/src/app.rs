@@ -3816,12 +3816,26 @@ impl KtApp {
         // is live, so a note ("Rippled events: …", the tail off the screen) wins and the line comes back when it expires
         // (spec-features B1). The gesture-bound mode lines (a drop hovering, a file being read) keep the slot over a note.
         let message_live = status.is_some_and(|(_, age)| age < STATUS_TTL_MS);
-        let armed = (self.start.ripple.on() && !message_live)
+        // a mask tool armed on the preview speaks its gestures in the same slot (wand-rework D7): the words are
+        // the program's state read where every mode line is read, and a hover keeps its priority over it. The
+        // mask line wins the slot over the ripple's standing line: an active tool is the more present state
+        let armed_mask = (!message_live)
+            .then(|| {
+                self.mask_ctl.as_ref().map(|e| match e.tool {
+                    crate::maskctl::MaskTool::Wand => tr(k::masks::MODE_WAND),
+                    crate::maskctl::MaskTool::Rect => tr(k::masks::MODE_RECT),
+                    crate::maskctl::MaskTool::Ellipse => tr(k::masks::MODE_ELLIPSE),
+                    crate::maskctl::MaskTool::Pen => tr(k::masks::MODE_PEN),
+                    crate::maskctl::MaskTool::Edit => tr(k::masks::MODE_EDIT),
+                })
+            })
+            .flatten();
+        let armed_ripple = (!message_live && armed_mask.is_none() && self.start.ripple.on())
             .then(|| crate::tf!(k::ripple::MODE_ON, tr(self.start.ripple.name())));
         let mode = if self.dnd_hover.is_some() {
             Some(tr(k::hint::DROP_HERE))
         } else {
-            opening.as_deref().or(armed.as_deref())
+            opening.as_deref().or(armed_mask).or(armed_ripple.as_deref())
         };
         let blocked = self
             .gesture_stop
