@@ -141,10 +141,9 @@ def main(out):
         if not app.click_probe("curves.y", "the Y field of the selected point"):
             return app.done()
         app.type_text("255")
-        app.key("Enter")
-        poll_step(0.3)
-        # a second Enter in case the first landed while the field was still taking the digits
-        app.key("Enter")
+        # the edit commits on focus loss: a click on the already-selected tab surrenders the
+        # field's focus (two Enters did not commit it — the field stayed open, row 1473)
+        app.click_probe("curves.tab.luma", "the Luma tab (surrenders the field's focus)")
         poll_step(0.3)
         risen = app.pixel_settled(app.preview_center(), differs_from=moved)
         app.expect(risen is not None and risen != moved, f"the tones rose with the typed code: {moved} → {risen}")
