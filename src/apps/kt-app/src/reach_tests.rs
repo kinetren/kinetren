@@ -1004,6 +1004,7 @@ fn verbs(e: crate::timeline::TlEntity) -> Vec<(Verb, Reach)> {
 /// is taken from the source text and never contains an ellipsis, so “truncated or wrapped”
 /// cannot be told apart by it.
 #[derive(Clone)]
+#[derive(Debug)]
 pub(crate) struct PaintedText {
     pub src: String,
     pub drawn: String,

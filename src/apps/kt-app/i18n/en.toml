@@ -1124,7 +1124,7 @@ added = "added: {0}"
 open_a_project = "Open a project: kt-app <file.otio> or drop it on the window"
 software_render = "No graphics acceleration (software render) — the UI may lag, preview glow is off"
 video_device_missing = "No video device, the picture and the render are off: {0}"
-video_fx_gpu_lost = "GPU video renderer lost ({0}) — the picture is off until a restart"
+video_fx_gpu_lost = "GPU video renderer lost ({0}) — restarting it"
 
 # Titles of system file dialogs.
 flight_saved = "Playback journal saved: {0}"
@@ -1211,6 +1211,8 @@ nest_one_place = "This reel stands in one place only"
 first_clip_set_project = "Project takes {0}×{1} at {2} fps from the first clip (File / Project settings… to change)"
 first_clip_fps_kept = "Project takes {0}×{1} from the first clip; {2} fps is not a divisor of 90000, fps stays {3} (File / Project settings…)"
 conform_mismatch = "{0}: source {1}×{2} in a {3}×{4} project, placed by the rule «{5}» (change: event Geometry or File / Project settings…)"
+video_fx_frame_refused = "The video device refused a frame ({0}) — restarting it"
+video_fx_given_up = "GPU video renderer lost ({0}) — the picture is off"
 
 [dialog]
 export_otio = "Export to OpenTimelineIO"
@@ -1288,6 +1290,8 @@ load_uncounted = "No work counter moved: this load is work the program does not 
 load_gpu = "Video card that second: {0}"
 trace_folder = "Open the trace folder"
 trace_folder_hint = "The structured trace of this run and the previous ones: send this folder with a complaint. It stays on this computer until you send it"
+video_fx_restarting = "FX: GPU restarting: attempt {0} of {1}"
+video_fx_refused = "FX: GPU refused a frame: {0}"
 
 [perf.work]
 ui_frames = "frames"
@@ -2656,8 +2660,12 @@ sound_changed = "The sound or its target changed while it was measured: nothing 
 program_done = "Program matched: {0} dB, measured {1} LUFS, now {2} LUFS"
 
 [preview]
-device_lost = "Video device lost — the picture is off until a restart"
+device_lost = "Video device lost — the picture is off"
 no_device = "No video device — the picture and the render are off"
+device_refused = "The video device refused a frame — the picture is off"
+restarting = "Restarting the video device: attempt {0} of {1}"
+restart_device = "Restart the video device"
+restart_hint = "The device is being restarted"
 
 [preview.zoom]
 fit = "Fit"
