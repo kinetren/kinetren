@@ -86,6 +86,10 @@ pub struct ListCtx<'a> {
     pub follow: Option<&'a kt_engine::wand_follow::WandFollow>,
     /// The project's frame rate: the row writes a time as the timecode.
     pub fps: u32,
+    /// The tool armed on the preview for this owner (`mask_ctl`): the buttons render it.
+    pub armed: Option<MaskTool>,
+    /// Is the owner on screen (its event under the playhead)? Off it the tools grey with a reason.
+    pub owner_live: bool,
 }
 
 /// What happened in the list.
@@ -111,21 +115,28 @@ pub fn mask_list(
     let mut out = ListOut::default();
     let tracked = matches!(cx.owner, MaskOwner::Track(_));
     // the tools: they arm the preview for this owner
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         for (tool, label, hint) in [
             (MaskTool::Rect, tr(k::masks::RECT), tr(k::masks::RECT_HINT)),
             (MaskTool::Ellipse, tr(k::masks::ELLIPSE), tr(k::masks::ELLIPSE_HINT)),
             (MaskTool::Pen, tr(k::masks::PEN), tr(k::masks::PEN_HINT)),
             (MaskTool::Wand, tr(k::masks::WAND), tr(k::masks::WAND_HINT)),
         ] {
-            let r = ui.button(label);
+            // the armed state on the button, from the one mask_ctl.tool (D1); the words and the
+            // place of the Wand's entry stay the sibling wand-rework's — only the state rendering
+            // is this change's. Off the playhead the tools grey, and the greyed hint says why
+            // (D6, the t4625 mechanism)
+            let armed = cx.armed == Some(tool);
+            let r = ui.add_enabled(cx.owner_live, egui::Button::selectable(armed, label));
             // the live scenario draws an effect's mask with the ellipse, the README shot with the pen
             match tool {
+                MaskTool::Rect => crate::widgets::field_probe::note("masks.tool.rect", r.rect),
                 MaskTool::Ellipse => crate::widgets::field_probe::note("masks.tool.ellipse", r.rect),
                 MaskTool::Pen => crate::widgets::field_probe::note("masks.tool.pen", r.rect),
                 MaskTool::Wand => crate::widgets::field_probe::note("masks.tool.wand", r.rect),
-                _ => {}
+                MaskTool::Edit => {}
             }
+            let hint = if cx.owner_live { hint } else { tr(k::masks::OFF_TARGET_HINT) };
             if crate::app::hint_into(hover, r, hint).clicked() {
                 out.tool = Some(tool);
             }
@@ -141,15 +152,92 @@ pub fn mask_list(
     let mut remove: Option<usize> = None;
     let mut swap: Option<(usize, usize)> = None;
     let n = list.len();
+    // the names of the OTHER masks (the rename's uniqueness check; the loop holds the list's
+    // mutable borrow, so the check reads this copy)
+    let other_names: Vec<(MaskId, String)> = list.iter().map(|o| (o.id, o.name.clone())).collect();
     for (i, m) in list.iter_mut().enumerate() {
         let on = cx.editing == Some(m.id);
         ui.push_id((salt, "mask", m.id), |ui| {
-            ui.horizontal(|ui| {
-                let short: String = m.name.chars().take(18).collect();
-                let r = ui.selectable_label(on, format!("{} {short}", crate::icons::SELECTION));
-                if crate::app::hint_into(hover, r, tr(k::masks::EDIT_HINT)).clicked() {
-                    out.edit = Some(m.id);
-                }
+            ui.horizontal_wrapped(|ui| {
+                // the name: elided by the shared helper (rule 7), click — edit on the picture,
+                // double-click — rename (D5); the field's words are the row's own
+                let rename_open_id = egui::Id::new((salt, "maskrename", m.id));
+                let renaming = ui.ctx().data(|d| d.get_temp::<bool>(rename_open_id)).unwrap_or(false);
+                let r = if renaming {
+                    let field_id = egui::Id::new((salt, "maskrename", m.id, "field"));
+                    // the field opens EMPTY with the old name as its hint: typing replaces the
+                    // name (the rename semantics), an empty apply just closes
+                    let mut buf = ui
+                        .ctx()
+                        .data(|d| d.get_temp::<String>(field_id))
+                        .unwrap_or_default();
+                    let just_opened = ui
+                        .ctx()
+                        .data(|d| d.get_temp::<bool>(field_id.with("focus")))
+                        .unwrap_or(false);
+                    let mut te = egui::TextEdit::singleline(&mut buf)
+                        .id(field_id)
+                        .hint_text(m.name.clone());
+                    te = crate::widgets::one_purpose(te);
+                    let fr = ui.add(te);
+                    if just_opened {
+                        fr.request_focus();
+                        ui.ctx().data_mut(|d| d.insert_temp(field_id.with("focus"), false));
+                    }
+                    ui.ctx().data_mut(|d| d.insert_temp(field_id, buf.clone()));
+                    crate::widgets::field_probe::note(&format!("masks.row.{i}.rename"), fr.rect);
+                    // Esc cancels (the field holds the keyboard: the app's cascade is gated);
+                    // Enter applies — a name another mask holds is refused, the field stays;
+                    // a click away cancels
+                    if ui.input(|inp| inp.key_pressed(egui::Key::Escape)) {
+                        ui.ctx().data_mut(|d| d.remove::<bool>(rename_open_id));
+                    } else if crate::widgets::enter_applies(ui, &fr) {
+                        let name = buf.trim().to_string();
+                        if !name.is_empty() && name != m.name {
+                            if other_names.iter().any(|(id, nm)| *id != m.id && nm == &name) {
+                                *hover = None;
+                                out.refused = Some(tr(k::masks::RENAME_TAKEN).to_string());
+                            } else {
+                                m.name = name;
+                                out.changed = true;
+                                ui.ctx().data_mut(|d| d.remove::<bool>(rename_open_id));
+                            }
+                        } else {
+                            ui.ctx().data_mut(|d| d.remove::<bool>(rename_open_id));
+                        }
+                    } else if fr.lost_focus() && !fr.has_focus() {
+                        ui.ctx().data_mut(|d| d.remove::<bool>(rename_open_id));
+                    }
+                    fr
+                } else {
+                    let text = crate::widgets::elided_name(
+                        ui,
+                        &format!("{} {}", crate::icons::SELECTION, m.name),
+                        ui.style().visuals.text_color(),
+                        false,
+                    );
+                    let r = ui.selectable_label(on, text);
+                    crate::widgets::field_probe::note(&format!("masks.row.{i}.name"), r.rect);
+                    if crate::clicks::double(&r) {
+                        ui.ctx().data_mut(|d| {
+                            d.insert_temp(rename_open_id, true);
+                            d.insert_temp(egui::Id::new((salt, "maskrename", m.id, "field")).with("focus"), true);
+                            // the buffer starts fresh each opening: what an earlier opening typed
+                            // is not this one's text (the hint holds the old name)
+                            d.remove::<String>(egui::Id::new((salt, "maskrename", m.id, "field")));
+                        });
+                    }
+                    // the click edits on the picture; the double-click renames — the hover says
+                    // both facts in one line of the status hint (rule 10's one place)
+                    let hr = crate::app::hint_when(hover, r.clone(), || {
+                        format!("{}\n{}", tr(k::masks::EDIT_HINT), tr(k::masks::RENAME_HINT))
+                    });
+                    if hr.clicked() {
+                        out.edit = Some(m.id);
+                    }
+                    r
+                };
+                let _ = &r;
                 // the mode — a row of four words, not a drop-down: one click, all visible (as
                 // the conform rule of the Geometry node)
                 let mut mode = m.mode;
@@ -192,15 +280,19 @@ pub fn mask_list(
                     swap = Some((i, i + 1));
                 }
                 let r = ui.button(crate::icons::CLEAR);
+                crate::widgets::field_probe::note(&format!("masks.row.{i}.delete"), r.rect);
                 if crate::app::hint_into(hover, r, tr(k::masks::DELETE_HINT)).clicked() {
                     remove = Some(i);
                 }
             });
-            // the numbers: passport fields; a row with a live curve edits its key at the cursor
-            ui.horizontal(|ui| {
+            // the numbers: passport fields; a row with a live curve edits its key at the cursor.
+            // The primitive's shape rows stand here too (D4) — Centre X/Y and Width/Height as
+            // pairs, then Rotation and Roundness; a path and a wand have no such rows and the
+            // loop skips them. The labels come from the same table the curves use
+            ui.horizontal_wrapped(|ui| {
                 let specs = m.specs();
                 let mut auto = std::mem::take(&mut m.auto);
-                for name in ["opacity", "feather", "expansion", "tol"] {
+                for name in ["opacity", "feather", "expansion", "tol", "cx", "cy", "w", "h", "rot", "round"] {
                     let Some(spec) = specs.iter().find(|s| s.name == name) else { continue };
                     let mut bind = (!tracked).then_some(crate::widgets::CurveBind { curves: &mut auto, sel: None, at: cx.at });
                     let ch = crate::widgets::param_row_bound_ex(ui, &mut m.params(), spec, bind.as_mut(), None, None);
@@ -210,12 +302,15 @@ pub fn mask_list(
                 }
                 m.auto = auto;
                 let mut fall = m.falloff;
-                egui::ComboBox::from_id_salt((salt, "falloff", m.id))
+                let fres = egui::ComboBox::from_id_salt((salt, "falloff", m.id))
                     .selected_text(if fall == Falloff::Smooth { tr(k::masks::FALLOFF_SMOOTH) } else { tr(k::masks::FALLOFF_LINEAR) })
                     .show_ui(ui, |ui| {
                         ui.selectable_value(&mut fall, Falloff::Smooth, tr(k::masks::FALLOFF_SMOOTH));
                         ui.selectable_value(&mut fall, Falloff::Linear, tr(k::masks::FALLOFF_LINEAR));
-                    });
+                    })
+                    .response;
+                // the two words differ invisibly until rendered — the hover says the difference (P2)
+                crate::app::hint_into(hover, fres, tr(k::masks::FALLOFF_HINT));
                 if fall != m.falloff {
                     m.falloff = fall;
                     out.changed = true;
