@@ -3432,6 +3432,30 @@ has no compute shaders, the engines do not run on it) — at 05:06: "Да. Да�
   interface already has: the picture, the mask row, the status line's mode slot, the bell. The follow stays ON by
   default (H23; rule 4, rule 27). A neural tracker stays out (A20: "позже сеть").
 
+## 2026-12-25, about 14:05 — the point tracker, and the property system before it (з6 of the round)
+
+«Крутой pointracker, или как это называется в AE.
+А у нас даже применить то его не куда, даже система свойств до сих пор наверное не сделана хорошая, чтобы
+привязывать одно к другому и т.д. - это отдельный запрос, нужно внедрять систему свойств, мы вроде пытались уже но
+результатов я особо не вижу.» (з6, verbatim; registry `docs/ktprompts/kkt-26.12.25-index.md`). The same sentence with
+«это отдельная история» stood at `kkt-26.11.01` T1 — he repeated it a second time, which by his own rule means the
+first answer did not reach him.
+
+- **The property system is P4, the tracker P6 — his own order** («Зарегистрируй запросы, нужно отдельно
+  расприотизировать их… очевидно что не надо лететь сразу делать pointracker»): the tracker is not started before the
+  system it binds with stands.
+- **"Мы вроде пытались уже но результатов я особо не вижу" is the R.60 class again** (2026-09-22: "I don't see
+  automation curves anywhere" — a hidden recording mode, not a single button about automation in the window): the
+  mechanism lands in the model where the person cannot see it. The link had "NOTHING to assign it to a person with"
+  until R.67 (F-AUT-008's history, his words "about view curves, I don't understand at all how to assign/insert
+  them"); R.67 put ONE door inside the curve block of the automation widget — behind the effects window, behind the
+  row, behind a curve created first. His з6 verdict says that door is not enough.
+- **HOW a binding shows is designed, not asked** (C33, 2026-12-20): a state is shown where the person looks, for as
+  long as it stands; nothing that tells a cause may flash; no new window, no new panel (з5 prohibition, rule 22) — the
+  marks and lists land in the places the interface already has.
+- **The change that answers this is documents-first**: `property-system` (2026-12-26, base orch `7f179cd8`, orch
+  merged before the apply); the tracker's propose (`point-tracker`, revision 4) names this as its ground and stays
+  its own change.
 ## 2026-12-25 late — the allocator by default and the benchmark binary (з4, з9 of kkt-26.12.25)
 
 Two orders on top of the memory research (`openspec/changes/memory-pools-research`), which the agent had closed
@@ -3453,3 +3477,29 @@ with "not a default flip":
   research's hot paths with ns + allocation counts per op; the build was measured NOT lengthened (a warm dev
   rebuild of kt-app 35.7 s → 32.1 s). The rule that stays: new binaries pull libraries, they do not grow a bin
   crate; a bench of the renderer counts the renderer (the decoder's allocations are excluded, as t2684 draws it).
+
+## 2026-12-26 — the property-system re-review: six must-fixes (the orchestrator's round, against his standing rules)
+
+The re-review found six must-fixes in the built tree; every one of them is one of the owner's standing rules
+violated by the section the change added, not a new demand:
+
+- **The ui-frame-cost invariant — "a frame costs what is visible, not the project"** (his 2026-11-07 rule, the
+  program at rest costs nothing): the Bindings section walked the whole project every frame the effects window
+  stood open — ten frames 344.4 ms with 200 000 events outside the view against 5.7 ms. Cured: the lists are
+  cached by the model's (instance, revision) and built only while the section's header stands open — the
+  picker's once-per-press class (5.6 ms against 5.6 ms after the cure).
+- **Checklist 29 — a window's sections show at the stand size** (kkt-26.11.01 items 1 and 12, "опять в игольное
+  ушко"): the section stood below the fold at 1440×860 and the design had codified the violation. Cured: the
+  section stands with the anchor's form after its masks (the window's default height keeps found-defects 810's
+  520 — a 560 default tried first grew the pair editor's fit-to-room canvas over the wire-drop picker's anchor
+  and was withdrawn), the automation graph's band gives back 20 points (150 → 130) so the curve block's field
+  stays inside the fold, and t4606 passes.
+- **kkt-26.11.01 item 12 — a fixed size carries its reason**: the row door's picker menu had a fixed
+  `max_height(360.0)` with no allowance. Cured: the scroll follows the room (`popup_list_height`), as the
+  picker's gallery does.
+- **Checklist 1, rule 28 — nothing created is a dead end; a button says what it does**: the masks' IN entries
+  carried a Show button whose click did nothing (no handler arm). Cured: Show is drawn only on the chain's and
+  the Geometry node's entries — where it acts.
+- **A test asserts the CONSEQUENCE**: "Show" and the empty state were asserted by no test (the delta named
+  t5107 for both). Cured: t5107 gained the Show leg (the carrier selected, its curve in the block), the
+  masks' remove-without-show leg and the empty-state leg; all three red on the pre-cure code.

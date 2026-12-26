@@ -635,8 +635,12 @@ pub struct GenCtx<'a> {
     pub axis_linked: bool,
     /// The segment shape of new curves — a PROJECT field (R.61).
     pub default_shape: kt_model::SegShape,
-    /// The link targets “Is driven…” (R.67) — from a window that has a document.
-    pub links: Option<&'a dyn Fn() -> Vec<crate::automation::LinkEvent>>,
+    /// The link targets “Driven by…” — the model's enumeration from a window that has a
+    /// document (property-system).
+    pub links: Option<&'a dyn Fn() -> Vec<kt_model::LinkSource>>,
+    /// The document and the asking event: the words of the picker and of the row marks.
+    pub doc: Option<&'a kt_model::Project>,
+    pub me: kt_model::ClipId,
     /// The reel a reactive kind's source is named in (second-source-input).
     pub sources: &'a crate::source_ui::ReelSources<'a>,
 }
@@ -658,6 +662,8 @@ pub fn draw_gen_section(
     mut pv: Option<&mut crate::fx_thumbs::PickerCtx<'_>>,
 ) -> GenEdit {
     let mut out = GenEdit::default();
+    // a row's "Curve…" request lives across the form's scopes (property-system)
+    let mut gen_open: Option<usize> = None;
     let clip = ctx.clip;
 
     // ---- kind: the same picker that was in both former windows -------------
@@ -854,13 +860,30 @@ pub fn draw_gen_section(
         ctx.playhead,
     );
     {
-        let mut bind = widgets::CurveBind { curves: auto, sel: view.sel, at };
+        // the rows' binding door (property-system): the same enumeration as the block's
+        let mut bind = (ctx.links.is_some() && ctx.doc.is_some()).then(|| {
+            let doc = ctx.doc.expect("checked above");
+            let me = ctx.me;
+            widgets::CurveBind {
+                curves: auto,
+                sel: view.sel,
+                at,
+                link: Some(widgets::LinkDoor {
+                    sources: Box::new(move || (ctx.links.expect("checked above"))()),
+                    doc,
+                    me,
+                    frame_step: ctx.frame_step,
+                    open: &mut gen_open,
+                    refused: None,
+                }),
+            }
+        });
         out.changed |= widgets::params_grid_bound(
             ui,
             ("genp", clip.id.0),
             kind,
             &skip,
-            Some(&mut bind),
+            bind.as_mut(),
             ctx.pubc,
         );
     }
@@ -886,6 +909,12 @@ pub fn draw_gen_section(
 
     // ---- curves: the SAME widget as the effect slots have ------------------
     let r = draw_gen_auto(ui, ctx, kind, auto, view, hover);
+    // a row's "Curve…" asks for its block: the request landed during the form's drawing
+    if let Some(ci) = gen_open.take() {
+        view.active = ci;
+        view.sel = None;
+        view.seg_sel.clear();
+    }
     out.changed.curve |= r.changed;
     out.seek = r.seek;
     out.axis = out.axis.merge(&r);
@@ -1250,6 +1279,8 @@ fn draw_gen_auto(
     };
     let actx = crate::automation::AutoCtx {
         links: ctx.links,
+        doc: ctx.doc,
+        me: ctx.me,
         specs,
         range: (src_in, kt_time::Tick(mat_end)),
         view: crate::automation::view_in_curve(&to_mat, ctx.tl_view),

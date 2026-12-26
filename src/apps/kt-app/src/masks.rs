@@ -20,7 +20,6 @@ static STATE_LINE_WIDTH: std::sync::Mutex<Option<((u32, egui::FontFamily, u32, &
     std::sync::Mutex::new(None);
 
 /// The label of a mask row (the passport rows have no catalogue entries of the effects').
-
 pub fn row_label(name: &str) -> String {
     match name {
         "opacity" => tr(k::masks::OPACITY).to_string(),
@@ -294,8 +293,33 @@ pub fn mask_list(
                 let mut auto = std::mem::take(&mut m.auto);
                 for name in ["opacity", "feather", "expansion", "tol", "cx", "cy", "w", "h", "rot", "round"] {
                     let Some(spec) = specs.iter().find(|s| s.name == name) else { continue };
-                    let mut bind = (!tracked).then_some(crate::widgets::CurveBind { curves: &mut auto, sel: None, at: cx.at });
+                    // the row's binding door (property-system): the enumeration of the
+                    // document, the mark's words; a wand-followed mask carries no door —
+                    // its rows are carried by the wand's keys
+                    let mut open_req: Option<usize> = None;
+                    let mut bind = if !tracked { cx.auto.and_then(|a| a.doc.map(|doc| (doc, a.me))) } else { None }
+                        .map(|(doc, me)| crate::widgets::CurveBind {
+                            curves: &mut auto,
+                            sel: None,
+                            at: cx.at,
+                            link: Some(crate::widgets::LinkDoor {
+                                sources: Box::new(move || doc.link_sources(None, Some(me))),
+                                doc,
+                                me,
+                                frame_step: 90_000 / cx.fps.max(1) as i64,
+                                open: &mut open_req,
+                                refused: None,
+                            }),
+                        });
                     let ch = crate::widgets::param_row_bound_ex(ui, &mut m.params(), spec, bind.as_mut(), None, None);
+                    let open_ci = bind.as_ref().and_then(|b| b.link.as_ref()).and_then(|d| *d.open);
+                    drop(bind);
+                    if let Some(ci) = open_ci {
+                        view.active = ci;
+                        view.sel = None;
+                        view.seg_sel.clear();
+                        out.changed = true;
+                    }
                     if ch.any() {
                         out.changed = true;
                     }
@@ -524,6 +548,8 @@ pub fn mask_list(
             to_curve: actx.to_curve,
             frame_step: actx.frame_step,
             links: actx.links,
+            doc: actx.doc,
+            me: actx.me,
         };
         ui.label(egui::RichText::new(tr(k::masks::LABEL_CURVES)).strong());
         let r = crate::automation::draw(ui, (salt, "maskauto", m.id), &ctx, &mut m.auto, view, cx.playhead, hover);

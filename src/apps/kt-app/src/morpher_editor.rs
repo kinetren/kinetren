@@ -619,24 +619,31 @@ impl KtApp {
                         let at = kt_time::Tick((playhead.0 - ev.start.0).clamp(0, ev.duration.0));
                         let view_sel = ed.auto_views.get(&i).and_then(|v| v.sel);
                         let mut slot_auto = auto.get(i).cloned().unwrap_or_default();
-                        let mut bind =
-                            crate::widgets::CurveBind { curves: &mut slot_auto, sel: view_sel, at };
                         let mut slot_changed = false;
                         if let Some(f) = fx.get_mut(i) {
-                            // for the morpher both edits travel in one command
-                            // SetMorpher, therefore the flags collapse
-                            let ch = crate::fx_editor::draw_video_fx_params(
-                                ui,
-                                f,
-                                Some(&mut bind),
-                                &cameras,
-                                false,
-                                &mut hover_out,
-                                // the morpher PATCH slot has no address
-                                // (`ParamOwner` does not know it),
-                                // and no dead menu item will appear here
-                                None,
-                            );
+                            // the bind's borrow ends with its own scope: the piece's block
+                            // below feeds `slot_auto` to the graph (the door's boxed closure
+                            // holds the borrow to the value's drop, never past the scope)
+                            let ch = {
+                                let mut bind = crate::widgets::CurveBind {
+                                    curves: &mut slot_auto,
+                                    sel: view_sel,
+                                    at,
+                                    link: None,
+                                };
+                                crate::fx_editor::draw_video_fx_params(
+                                    ui,
+                                    f,
+                                    Some(&mut bind),
+                                    &cameras,
+                                    false,
+                                    &mut hover_out,
+                                    // the morpher PATCH slot has no address
+                                    // (`ParamOwner` does not know it),
+                                    // and no dead menu item will appear here
+                                    None,
+                                )
+                            };
                             slot_changed |= ch.any();
                             if ch.analyze {
                                 analyze = Some(i);
@@ -652,6 +659,8 @@ impl KtApp {
                                 view,
                                 crate::automation::AutoCtx {
                                     links: None,
+                                    doc: None,
+                                    me: kt_model::ClipId(0),
                                     specs: f.param_specs(),
                                     range: (
                                         kt_time::Tick::ZERO,

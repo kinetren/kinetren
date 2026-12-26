@@ -18,7 +18,7 @@
 
 use crate::project::*;
 use crate::shared::Events;
-use crate::published::ParamOwner;
+use crate::published::{ParamOwner, PubId};
 use kt_time::Tick;
 
 /// A parsed address of the leading property.
@@ -55,6 +55,9 @@ impl LinkPath {
                 ParamOwner::Mask { slot: Some(f.parse().ok()?), mask: m.parse().ok()? }
             }
             o if o.starts_with("fx") => ParamOwner::FxSlot { slot: o[2..].parse().ok()? },
+            // a published handle of a nested composition at the instance (property-system,
+            // t5105): the rig half — one handle drives many rows of the outer reel
+            o if o.starts_with("pub") => ParamOwner::Nested { pub_id: PubId(o[3..].parse().ok()?) },
             _ => return None,
         };
         Some(LinkPath { clip, owner, param })
@@ -72,6 +75,7 @@ impl LinkPath {
             ParamOwner::FxSlot { slot } => format!("fx{slot}"),
             ParamOwner::Mask { slot: None, mask } => format!("mask{mask}"),
             ParamOwner::Mask { slot: Some(f), mask } => format!("fx{f}.mask{mask}"),
+            ParamOwner::Nested { pub_id } => format!("pub{}", pub_id.0),
             _ => "?".to_string(),
         };
         format!("{who}/{owner}/{}", self.param)
@@ -105,10 +109,18 @@ impl LinkCtx {
 /// Within ONE event no conversion is needed — the domain is shared. Between different
 /// events the common denominator is computed: its own material position → timeline tick →
 /// the source's material.
-pub fn read_link(reel: &dyn Reel, me: &LinkCtx, path: &LinkPath, at: Tick) -> Option<f64> {
+/// The resolver of a `pub<id>` leader (property-system): the effective value of the
+/// published handle at the instance at the reel moment — the override (its curve sampled,
+/// else its static value), else the template's live value. `Project::instance_value_at`
+/// is the implementation; `None` as the parameter — the caller has no project at hand,
+/// and a `pub<id>` leader does not resolve (validation refused such a project at load,
+/// so a silent render is impossible).
+pub type NestedOf<'a> = &'a (dyn Fn(&ClipEvent, PubId, Tick) -> Option<ParamValue> + 'a);
+
+pub fn read_link(reel: &dyn Reel, me: &LinkCtx, path: &LinkPath, at: Tick, nested: Option<NestedOf<'_>>) -> Option<f64> {
     let clips = reel.clips();
     let src = match path.clip {
-        None => return read_at(reel, None, path, at),
+        None => return read_at(reel, None, path, at, nested),
         Some(id) => clips.iter().find(|c| crate::same_clip(c.id, id))?,
     };
     // the common denominator — the TIMELINE
@@ -123,16 +135,16 @@ pub fn read_link(reel: &dyn Reel, me: &LinkCtx, path: &LinkPath, at: Tick) -> Op
     let tl = Tick(tl.0.clamp(lo, hi));
     let mat =
         clip_material_at(src.source_in, src.start, src.duration, src.reversed, me.frame_step, tl);
-    read_at(reel, Some(src), path, mat)
+    read_at(reel, Some(src), path, mat, nested)
 }
 
 /// The value of the owner's property at ITS material position.
-fn read_at(reel: &dyn Reel, src: Option<&ClipEvent>, path: &LinkPath, mat: Tick) -> Option<f64> {
+fn read_at(reel: &dyn Reel, src: Option<&ClipEvent>, path: &LinkPath, mat: Tick, nested: Option<NestedOf<'_>>) -> Option<f64> {
     let c = match src {
         Some(c) => c,
         None => reel.clips().iter().find(|c| c.id == path.clip.unwrap_or(c.id))?,
     };
-    read_at_clip(c, path, mat)
+    read_at_clip(c, path, mat, nested)
 }
 
 /// The value of a NON-NUMERIC target by the marks of the value axis (R.61).
@@ -162,25 +174,25 @@ pub fn stop_value(stops: &[LinkStop], driver: f64) -> Option<&ParamValue> {
 /// A cycle is searched by a traversal from ALL vertices, not from the root: a pair of properties
 /// that lead each other and are read by no one is still a cycle — a file with it would be saved,
 /// and would open with an error. The same technique as for reel cycles.
-pub fn check_links(reel: &dyn Reel) -> Result<(), LinkError> {
+pub fn check_links(reel: &dyn Reel, nested: Option<NestedOf<'_>>) -> Result<(), LinkError> {
     let clips = reel.clips();
     // a graph vertex — a “property”: (event, owner-in-text, parameter)
     let mut edges: Vec<(String, String)> = Vec::new();
     for c in clips {
         for (slot, curves) in c.fx_auto.iter().enumerate() {
             for cur in curves {
-                collect(c, &ParamOwner::FxSlot { slot }, cur, clips, &mut edges)?;
+                collect(c, &ParamOwner::FxSlot { slot }, cur, clips, nested, &mut edges)?;
             }
         }
         for cur in &c.gen_auto {
-            collect(c, &ParamOwner::Generator, cur, clips, &mut edges)?;
+            collect(c, &ParamOwner::Generator, cur, clips, nested, &mut edges)?;
         }
         for cur in &c.geometry_auto {
-            collect(c, &ParamOwner::Geometry, cur, clips, &mut edges)?;
+            collect(c, &ParamOwner::Geometry, cur, clips, nested, &mut edges)?;
         }
         for (slot, m) in c.masks.iter() {
             for cur in &m.auto {
-                collect(c, &ParamOwner::Mask { slot, mask: m.id }, cur, clips, &mut edges)?;
+                collect(c, &ParamOwner::Mask { slot, mask: m.id }, cur, clips, nested, &mut edges)?;
             }
         }
     }
@@ -199,6 +211,7 @@ fn collect(
     owner: &ParamOwner,
     cur: &ParamCurve,
     clips: &Events<ClipEvent>,
+    nested: Option<NestedOf<'_>>,
     edges: &mut Vec<(String, String)>,
 ) -> Result<(), LinkError> {
     let Some(text) = cur.source.link_path() else {
@@ -213,6 +226,27 @@ fn collect(
         && !clips.iter().any(|x| crate::same_clip(x.id, id))
     {
         return Err(LinkError::OutsideReel { from: c.id, to: id });
+    }
+    // a `pub<id>` leader must name a handle that exists and is a number (property-system):
+    // both legs of the effective value live behind the resolver, and a refusal here is the
+    // loud one — a silent render "by keys" would show what the file does not say
+    if let ParamOwner::Nested { pub_id } = &path.owner {
+        // `self/…` addresses THE ASKING EVENT (`c`): the asking event's own first clip must
+        // never answer for it (t5105's self leg)
+        let src = match path.clip {
+            Some(id) => clips.iter().find(|x| x.id == id),
+            None => Some(c),
+        }
+        .ok_or(LinkError::OutsideReel {
+            from: c.id,
+            to: path.clip.unwrap_or(c.id),
+        })?;
+        let addr = path.to_text();
+        match nested.and_then(|f| f(src, *pub_id, Tick::ZERO)) {
+            Some(ParamValue::Num(_)) => {}
+            Some(_) => return Err(LinkError::NotNumericPub { addr }),
+            None => return Err(LinkError::VanishedPub { addr, clip: src.id }),
+        }
     }
     let to = node_name(path.clip.unwrap_or(c.id), &path.owner, &path.param);
     edges.push((node_name(c.id, owner, &cur.param), to));
@@ -273,6 +307,10 @@ pub enum LinkError {
          events from outside stops being self-contained; publish a composition parameter instead"
     )]
     OutsideReel { from: ClipId, to: ClipId },
+    #[error("link address {addr} names no published handle at clip {clip:?} — the handle is gone or renumbered")]
+    VanishedPub { addr: String, clip: ClipId },
+    #[error("the published handle at {addr} is not a number; only a number can drive another row")]
+    NotNumericPub { addr: String },
     #[error("properties drive each other in a circle: {}", .0.join(" -> "))]
     Cycle(Vec<String>),
 }
@@ -299,6 +337,7 @@ pub enum LinkError {
 pub fn resolve_derived<'a>(
     clips: &'a Events<ClipEvent>,
     frame_step: i64,
+    nested: Option<NestedOf<'_>>,
 ) -> std::borrow::Cow<'a, Events<ClipEvent>> {
     // what `resolve_curve` would change: a speed curve without a link is left to
     // `rate_profile_keys`, so it alone neither clones the reel nor an event
@@ -343,11 +382,11 @@ pub fn resolve_derived<'a>(
             let mut masks = std::mem::take(&mut out[i].masks);
             let reel = Leaders { clips: &out, by_id: &by_id, own: (i, &own) };
             for cur in fx_auto.iter_mut().flatten().chain(gen_auto.iter_mut()).chain(geometry_auto.iter_mut()) {
-                moved |= resolve_with(&reel, cur, &me, id, frame_step);
+                moved |= resolve_with(&reel, cur, &me, id, frame_step, nested);
             }
             for m in masks.picture.iter_mut().chain(masks.slots.iter_mut().flatten()) {
                 for cur in &mut m.auto {
-                    moved |= resolve_with(&reel, cur, &me, id, frame_step);
+                    moved |= resolve_with(&reel, cur, &me, id, frame_step, nested);
                 }
             }
             out[i].fx_auto = fx_auto;
@@ -455,13 +494,13 @@ pub fn formula_preview(
 /// What a derived curve of `c` gives at ONE material moment, as `resolve_derived` gives it (the frame over
 /// the picture reads the Geometry node per drawn frame). `None` — a keys-only curve, or one whose leader
 /// is derived itself.
-pub fn derived_at(clips: &Events<ClipEvent>, c: &ClipEvent, cur: &ParamCurve, frame_step: i64, at: Tick) -> Option<f64> {
+pub fn derived_at(clips: &Events<ClipEvent>, c: &ClipEvent, cur: &ParamCurve, frame_step: i64, at: Tick, nested: Option<NestedOf<'_>>) -> Option<f64> {
     if !cur.needs_resolve() {
         return None;
     }
     let mut one = cur.clone();
     let me = LinkCtx::of(c, frame_step);
-    resolve_span(&mut one, &me, c.id, frame_step, (at.0, at.0), |p| link_leader(clips, p)).then(|| one.keys[0].v)
+    resolve_span(&mut one, &me, c.id, frame_step, (at.0, at.0), nested, |p| link_leader(clips, p)).then(|| one.keys[0].v)
 }
 
 /// The formula layers of a carrier with a time of its own (a transition's window, a camera's event, a layer's
@@ -489,7 +528,9 @@ pub fn resolve_layer_over(cur: &mut ParamCurve, len: Tick, window: (Tick, Tick),
     let from = window.0.0.clamp(0, end).div_euclid(step) * step;
     let to = window.1.0.clamp(0, end);
     let me = LinkCtx { source_in: Tick::ZERO, start: Tick::ZERO, duration: len, reversed: false, frame_step };
-    resolve_span(cur, &me, ClipId(0), frame_step, (from, to.max(from) + step - 1), |_| None);
+    // a carrier with no event behind it (a transition's window, a camera, a layer block) has
+    // no leader at all, and a `pub<id>` handle none the more: the resolver stays `None`
+    resolve_span(cur, &me, ClipId(0), frame_step, (from, to.max(from) + step - 1), None, |_| None);
 }
 
 /// Resolve ONE curve in the GIVEN material (R.67): overrides of a reel instance are
@@ -502,8 +543,9 @@ pub fn resolve_curve_in(
     me: &LinkCtx,
     me_id: ClipId,
     frame_step: i64,
+    nested: Option<NestedOf<'_>>,
 ) -> bool {
-    resolve_one(clips, cur, me, me_id, frame_step)
+    resolve_one(clips, cur, me, me_id, frame_step, nested)
 }
 
 /// Resolve ONE curve. `true` — something changed.
@@ -513,13 +555,14 @@ fn resolve_one(
     me: &LinkCtx,
     me_id: ClipId,
     frame_step: i64,
+    nested: Option<NestedOf<'_>>,
 ) -> bool {
-    resolve_curve(cur, me, me_id, frame_step, |p| link_leader(clips, p))
+    resolve_curve(cur, me, me_id, frame_step, nested, |p| link_leader(clips, p))
 }
 
 /// [`resolve_one`] with the leader found by the reel's index.
-fn resolve_with(reel: &Leaders, cur: &mut ParamCurve, me: &LinkCtx, me_id: ClipId, frame_step: i64) -> bool {
-    resolve_curve(cur, me, me_id, frame_step, |p| {
+fn resolve_with(reel: &Leaders, cur: &mut ParamCurve, me: &LinkCtx, me_id: ClipId, frame_step: i64, nested: Option<NestedOf<'_>>) -> bool {
+    resolve_curve(cur, me, me_id, frame_step, nested, |p| {
         let i = *reel.by_id.get(&p.clip?)?;
         leader_ready(if i == reel.own.0 { reel.own.1 } else { &reel.clips[i] }, p)
     })
@@ -530,10 +573,11 @@ fn resolve_curve<'a>(
     me: &LinkCtx,
     me_id: ClipId,
     frame_step: i64,
+    nested: Option<NestedOf<'_>>,
     leader_of: impl FnOnce(&LinkPath) -> Option<&'a ClipEvent>,
 ) -> bool {
     let from = me.source_in.0;
-    resolve_span(cur, me, me_id, frame_step, (from, from + me.duration.0.max(frame_step.max(1))), leader_of)
+    resolve_span(cur, me, me_id, frame_step, (from, from + me.duration.0.max(frame_step.max(1))), nested, leader_of)
 }
 
 /// [`resolve_curve`] over the material moments `span`, both ends in.
@@ -543,6 +587,7 @@ fn resolve_span<'a>(
     me_id: ClipId,
     frame_step: i64,
     span: (i64, i64),
+    nested: Option<NestedOf<'_>>,
     leader_of: impl FnOnce(&LinkPath) -> Option<&'a ClipEvent>,
 ) -> bool {
     if !cur.needs_resolve() {
@@ -583,7 +628,7 @@ fn resolve_span<'a>(
     while t <= span.1 {
         let at = Tick(t);
         let src = match (&path, leader) {
-            (Some(p), Some(c)) => match read_link_from(c, me, p, at) {
+            (Some(p), Some(c)) => match read_link_from(c, me, p, at, nested) {
                 Some(v) => v,
                 None => return false,
             },
@@ -641,17 +686,17 @@ fn leader_ready<'a>(src: &'a ClipEvent, path: &LinkPath) -> Option<&'a ClipEvent
 }
 
 /// The leader's value at the follower's material moment `at`.
-fn read_link_from(src: &ClipEvent, me: &LinkCtx, path: &LinkPath, at: Tick) -> Option<f64> {
+fn read_link_from(src: &ClipEvent, me: &LinkCtx, path: &LinkPath, at: Tick, nested: Option<NestedOf<'_>>) -> Option<f64> {
     let tl = clip_timeline_at(me.source_in, me.start, me.duration, me.reversed, me.frame_step, at);
     let lo = src.start.0;
     let hi = src.start.0 + src.duration.0.max(1);
     let tl = Tick(tl.0.clamp(lo, hi));
     let mat =
         clip_material_at(src.source_in, src.start, src.duration, src.reversed, me.frame_step, tl);
-    read_at_clip(src, path, mat)
+    read_at_clip(src, path, mat, nested)
 }
 
-fn read_at_clip(c: &ClipEvent, path: &LinkPath, mat: Tick) -> Option<f64> {
+fn read_at_clip(c: &ClipEvent, path: &LinkPath, mat: Tick, nested: Option<NestedOf<'_>>) -> Option<f64> {
     let curves: &[ParamCurve] = owner_curves(c, &path.owner);
     // the live curve of the leading property outranks the handle — the same semantics as
     // the rest of the program
@@ -674,6 +719,18 @@ fn read_at_clip(c: &ClipEvent, path: &LinkPath, mat: Tick) -> Option<f64> {
         }
         // a sound event has no leading node
         ParamOwner::Geometry if c.kind == ClipKind::Video => c.geometry.node().get_param(&path.param),
+        // a published handle of a nested composition (property-system): both legs of the
+        // effective value — the override on the instance and the template's live fallback —
+        // live behind the resolver (`Project::instance_value_at`); `mat` is this instance's
+        // material position, which is the reel moment the override curve lives in
+        ParamOwner::Nested { pub_id } => {
+            let v = nested?(c, *pub_id, mat)?;
+            match v {
+                ParamValue::Num(x) => Some(x),
+                // a non-numeric handle drives nobody: validation refuses it loudly
+                _ => None,
+            }
+        }
         _ => None,
     }
 }
@@ -688,5 +745,100 @@ fn owner_curves<'a>(c: &'a ClipEvent, owner: &ParamOwner) -> &'a [ParamCurve] {
             c.masks.list(*slot).iter().find(|m| m.id == *mask).map_or(&[][..], |m| &m.auto[..])
         }
         _ => &[],
+    }
+}
+
+// ---- the enumeration of sources (property-system, t5104) --------------------------
+
+/// One resolvable link source: the address, the passport's type, and the document name a
+/// mask or a published handle carries (empty for the owners the interface names itself).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LinkSource {
+    pub path: LinkPath,
+    pub ty: ParamType,
+    pub name: String,
+}
+
+impl Project {
+    /// EVERY address a link may follow, in ONE walk over the passports (the owner's з6 of
+    /// 2026-12-25: the property system good enough to bind one thing to another). The one
+    /// list the interface's picker offers and validation explains addresses with; a NEW
+    /// owner appears here with its passport and its `read_at_clip`/`addr_type` branch
+    /// alone — never a second, per-place list. Built ON PRESS of the picker: nothing per
+    /// frame, nothing at rest. The asking event stands first, then the reel by place.
+    pub fn link_sources(&self, seq: Option<MediaId>, me: Option<ClipId>) -> Vec<LinkSource> {
+        let reel: &dyn Reel = match seq {
+            None => self,
+            Some(id) => match self.sequence(id) {
+                Some(s) => s,
+                None => return Vec::new(),
+            },
+        };
+        let mut clips: Vec<&ClipEvent> = reel.clips().iter().collect();
+        clips.sort_by_key(|c| (Some(c.id) != me, c.start.0, c.id.0));
+        let mut out = Vec::new();
+        for c in clips {
+            // the asking event's own rows are addressed `self/…` — the spelling the whole
+            // address space uses for "this same event" (links.rs, the module header)
+            let who = if Some(c.id) == me { None } else { Some(c.id) };
+            let mut push = |owner: ParamOwner, param: &str, ty: ParamType, name: &str| {
+                out.push(LinkSource {
+                    path: LinkPath { clip: who, owner, param: param.to_string() },
+                    ty,
+                    name: name.to_string(),
+                });
+            };
+            // the leading Geometry node of a video event
+            if c.kind == ClipKind::Video {
+                for sp in c.geometry.node().auto_params() {
+                    push(ParamOwner::Geometry, &sp.name, sp.ty.clone(), "");
+                }
+            }
+            // the event's own numeric attributes (the passport `clip_attr_spec` reads)
+            for n in ["opacity", "gain_db"] {
+                if let Some(sp) = crate::published::clip_attr_spec(n) {
+                    push(ParamOwner::ClipAttr, n, sp.ty.clone(), "");
+                }
+            }
+            // the generator's numeric, automatable rows
+            if let Some(g) = &c.r#gen {
+                for sp in g.param_specs() {
+                    if sp.ty == ParamType::Num && sp.kind == ParamKind::Smooth {
+                        push(ParamOwner::Generator, &sp.name, sp.ty.clone(), "");
+                    }
+                }
+            }
+            // the effect slots and the masks that belong to them
+            for (i, f) in c.fx.iter().enumerate() {
+                for sp in f.auto_params() {
+                    push(ParamOwner::FxSlot { slot: i }, &sp.name, sp.ty.clone(), "");
+                }
+                for m in c.masks.list(Some(i)) {
+                    for sp in m.specs() {
+                        if sp.ty == ParamType::Num {
+                            push(ParamOwner::Mask { slot: Some(i), mask: m.id }, &sp.name, sp.ty.clone(), &m.name);
+                        }
+                    }
+                }
+            }
+            // the event's own masks
+            for m in c.masks.list(None) {
+                for sp in m.specs() {
+                    if sp.ty == ParamType::Num {
+                        push(ParamOwner::Mask { slot: None, mask: m.id }, &sp.name, sp.ty.clone(), &m.name);
+                    }
+                }
+            }
+            // a published handle of the nested composition at this instance: the rig half —
+            // one handle, many parameters (F-AUT-008), numeric handles only
+            if let Some(s) = self.sequence(c.media) {
+                for p in &s.published {
+                    if p.ty == ParamType::Num {
+                        push(ParamOwner::Nested { pub_id: p.id }, &p.target.param, p.ty.clone(), &p.name);
+                    }
+                }
+            }
+        }
+        out
     }
 }

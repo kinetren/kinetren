@@ -94,7 +94,7 @@ fn t702_a_link_reads_inside_the_event_and_across_events() {
         FRAME,
         Tick(6 * SEC),
     );
-    let v = read_link(&p, &me, &path, at_mid).expect("link reads");
+    let v = read_link(&p, &me, &path, at_mid, None).expect("link reads");
     assert!((v - 30.0).abs() < 1e-9, "past the source body the edge value is taken: {v}");
 
     // and if the led event stands INSIDE the leader, the values match on the timeline
@@ -111,7 +111,7 @@ fn t702_a_link_reads_inside_the_event_and_across_events() {
         FRAME,
         Tick(3 * SEC / 2),
     );
-    let got = read_link(&q, &me2, &path, at).expect("link reads");
+    let got = read_link(&q, &me2, &path, at, None).expect("link reads");
     let want = kt_model::curve_value(&lead.fx_auto[0][0].keys, Tick(3 * SEC / 2));
     assert!((got - want).abs() < 1e-9, "between events the denominator is not timeline: {got} vs {want}");
 
@@ -126,7 +126,7 @@ fn t702_a_link_reads_inside_the_event_and_across_events() {
     let own = LinkPath::parse("self/fx0/radius").expect("own address");
     assert_eq!(own.clip, None, "“self” does not require knowing its own number");
     let at = Tick(2 * SEC);
-    let got = read_link(&r, &me3, &own, at).expect("own link reads");
+    let got = read_link(&r, &me3, &own, at, None).expect("own link reads");
     let want = kt_model::curve_value(&solo.fx_auto[0][0].keys, at);
     assert!((got - want).abs() < 1e-9, "inside an event the conversion is superfluous: {got} vs {want}");
 
@@ -136,7 +136,7 @@ fn t702_a_link_reads_inside_the_event_and_across_events() {
     let mut t = base();
     t.clips.push(rev);
     t.clips.push(inside);
-    let mirrored = read_link(&t, &me2, &path, at).expect("reads");
+    let mirrored = read_link(&t, &me2, &path, at, None).expect("reads");
     assert!(mirrored.is_finite(), "a mirrored source does not read at all");
 
     // a round address: text → parse → text
@@ -337,7 +337,7 @@ fn t705_derived_sources_cost_nothing_when_unused() {
         plain.push(c);
     }
     let plain: shared::Events<ClipEvent> = plain.into();
-    let got = resolve_derived(&plain, FRAME);
+    let got = resolve_derived(&plain, FRAME, None);
     assert!(
         matches!(got, std::borrow::Cow::Borrowed(_)),
         "a reel without links and formulas was copied — there must be no graph at all"
@@ -355,7 +355,7 @@ fn t705_derived_sources_cost_nothing_when_unused() {
             stops: Vec::new(),
         },
     });
-    let out = resolve_derived(&mixed, FRAME);
+    let out = resolve_derived(&mixed, FRAME, None);
     assert!(matches!(out, std::borrow::Cow::Owned(_)), "the link did not resolve at all");
     for i in 0..7 {
         assert_eq!(
@@ -418,7 +418,7 @@ fn t705_derived_sources_cost_nothing_when_unused() {
         },
     });
     let chain: shared::Events<ClipEvent> = chain.into();
-    let out = resolve_derived(&chain, FRAME);
+    let out = resolve_derived(&chain, FRAME, None);
     for (i, want) in [(1usize, 3.0), (2usize, 4.0)] {
         let c = &out[i].fx_auto[0][0];
         assert!(c.source.is_keys(), "link {i} of the chain remained raw");
@@ -449,7 +449,7 @@ fn t707_a_formula_is_a_curve_without_keys() {
     c.fx_auto[0].push(formula("t * 10"));
     let only = vec![c.clone()];
     let only: shared::Events<ClipEvent> = only.into();
-    let out = resolve_derived(&only, FRAME);
+    let out = resolve_derived(&only, FRAME, None);
     let got = &out[0].fx_auto[0][0];
     assert!(got.source.is_keys(), "formula did not resolve: {:?}", got.source);
     assert!(got.keys.len() > 30, "the frame grid gave too few points: {}", got.keys.len());
@@ -480,7 +480,7 @@ fn t707_a_formula_is_a_curve_without_keys() {
     });
     let pair = vec![lead, follow];
     let pair: shared::Events<ClipEvent> = pair.into();
-    let out = resolve_derived(&pair, FRAME);
+    let out = resolve_derived(&pair, FRAME, None);
     let sq = &out[1].fx_auto[0][0];
     assert!(sq.source.is_keys(), "link with an expression did not resolve");
     assert!(
@@ -500,7 +500,7 @@ fn t707_a_formula_is_a_curve_without_keys() {
     // a formula is legitimate in itself; after resolution the keys are STRAIGHT, and therefore
     // the speed rule is not violated —
     // the sampled curve is piecewise-linear by construction
-    let out = resolve_derived(&p.clips, FRAME);
+    let out = resolve_derived(&p.clips, FRAME, None);
     assert!(
         out[0].fx_auto[0][0].keys.iter().all(|k| k.shape == SegShape::Linear),
         "a resolved formula on speed must be piecewise linear"
@@ -537,14 +537,14 @@ fn t3258_a_geometry_row_follows_its_formula_and_its_link() {
     p.clips = vec![lead, c].into();
     p.ensure_tracks(LaneKind::Video, 2);
     p.validate().unwrap();
-    let out = resolve_derived(&p.clips, FRAME);
+    let out = resolve_derived(&p.clips, FRAME, None);
     let at = Tick(3 * SEC / 2);
     let got = &out[1].geometry_auto;
     assert!(got.iter().all(|x| x.source.is_keys()), "a Geometry curve was left derived");
     let (x, y) = (curve_value(&got[0].keys, at), curve_value(&got[1].keys, at));
     assert!((x - 0.55).abs() < 1e-9 && (y - 0.15).abs() < 1e-9, "formula {x}, link {y}");
     for (cur, want) in p.clips[1].geometry_auto.iter().zip([x, y]) {
-        assert_eq!(derived_at(&p.clips, &p.clips[1], cur, FRAME, at), Some(want), "the frame over the picture reads another value");
+        assert_eq!(derived_at(&p.clips, &p.clips[1], cur, FRAME, at, None), Some(want), "the frame over the picture reads another value");
     }
     // the leader gone: refused as an effect's link, opened from a file that was written without the check
     let mut gone = p.clone();
@@ -576,7 +576,7 @@ fn t3267_the_geometry_node_leads_a_link() {
     p.clips = vec![lead, c].into();
     p.ensure_tracks(LaneKind::Video, 2);
     p.validate().unwrap();
-    let out = resolve_derived(&p.clips, FRAME);
+    let out = resolve_derived(&p.clips, FRAME, None);
     let at = Tick(3 * SEC / 2);
     let of = |v: &[ParamCurve], i: usize| {
         assert!(v[i].source.is_keys(), "row {i} was left derived");
@@ -596,7 +596,7 @@ fn t3267_the_geometry_node_leads_a_link() {
     let mut t = base();
     t.clips = vec![a].into();
     let me = LinkCtx::of(&t.clips[0], FRAME);
-    assert_eq!(read_link(&t, &me, &path, at), None);
+    assert_eq!(read_link(&t, &me, &path, at, None), None);
 }
 
 /// Test t3259 (found-defects 838's class walk; capability `automation`): what moves an event's curves
@@ -791,4 +791,163 @@ fn t3276_a_layers_formula_is_laid_out_over_each_events_own_part() {
             assert!((got - want).abs() < 1e-3, "{:?} at {t}: {got}, not {want}", c.id);
         }
     }
+}
+
+// ---- t5104, t5105 (property-system): the source enumeration and the published handle ----
+
+/// An event of the root with one blur slot, a mask, geometry and a generator — every owner
+/// the picker must offer.
+fn full(id: u64, start: i64, dur: i64) -> ClipEvent {
+    let mut c = clip(id, start, dur, 0);
+    c.masks.list_mut(None).push(Mask::new(
+        0,
+        "m",
+        MaskShape::Rect { cx: 0.5, cy: 0.5, w: 0.5, h: 0.5, rot: 0.0, round: 0.0 },
+    ));
+    c.masks.list_mut(None)[0].set("feather", 4.0);
+    // a slot's mask too: the enumeration covers the effect slots' masks (the same legs as
+    // the event's own masks)
+    c.masks.list_mut(Some(0)).push(Mask::new(
+        1,
+        "slotmask",
+        MaskShape::Rect { cx: 0.5, cy: 0.5, w: 0.5, h: 0.5, rot: 0.0, round: 0.0 },
+    ));
+    c.masks.list_mut(Some(0))[0].set("feather", 2.0);
+    c
+}
+
+#[test]
+fn t5104_link_sources_enumerates_every_owner_the_passport_holds() {
+    kt_plugins_builtin::install();
+    let mut p = base();
+    // its own event first: a blur slot, a mask row, geometry, the event's own attributes
+    let me = full(1, 0, 3 * SEC);
+    p.clips.push(me);
+    // another event, later, with a generator whose numeric row is automatable
+    let mut other = clip(2, 5 * SEC, 2 * SEC, 0);
+    let mut g = GeneratorKind::default_for_tag("text").expect("text is in the registry");
+    g.set_value("size", &ParamValue::Num(48.0));
+    other.r#gen = Some(g);
+    p.clips.push(other);
+    // an instance of a composition with a published numeric handle
+    let mut s = Sequence::new(MediaId(100), "Issue");
+    let mut inner = clip(9, 0, 2 * SEC, 0);
+    inner.media = MediaId(1);
+    s.clips.push(inner);
+    s.published.push(PublishedParam {
+        id: PubId(1),
+        name: "Strength".into(),
+        target: ParamAddr { clip: ClipId(9), owner: ParamOwner::FxSlot { slot: 0 }, param: "radius".into() },
+        ty: ParamType::Num,
+        range: Default::default(),
+    });
+    p.sequences.push(s);
+    let mut inst = clip(3, 8 * SEC, 2 * SEC, 0);
+    inst.media = MediaId(100);
+    p.clips.push(inst);
+
+    let src = p.link_sources(None, Some(ClipId(1)));
+    assert!(!src.is_empty(), "the enumeration is not empty");
+    // its own event first
+    assert_eq!(src.first().unwrap().path.clip, None, "the asking event stands first");
+    let text: Vec<String> = src.iter().map(|s| s.path.to_text()).collect();
+    let has = |t: &str| text.iter().any(|x| x == t);
+    // every owner the model accepts, offered by one walk
+    assert!(has("self/fx0/radius"), "a slot's row: {text:?}");
+    assert!(has("self/mask0/feather"), "a mask's row: {text:?}");
+    assert!(has("self/fx0.mask1/feather"), "a slot mask's row: {text:?}");
+    assert!(has("self/geometry/zoom"), "the Geometry node's row: {text:?}");
+    assert!(has("self/clip/opacity"), "the event's own attribute: {text:?}");
+    assert!(has("self/clip/gain_db"), "the event's gain: {text:?}");
+    assert!(has("2/gen/size"), "a generator's numeric row: {text:?}");
+    assert!(has("3/pub1/radius"), "a published handle of a nested composition: {text:?}");
+    // nothing outside the numeric passports: a flag of the event is not a source
+    assert!(!text.iter().any(|x| x.contains("reversed")), "a flag is not a source: {text:?}");
+    // every address parses back and matches the passport's type
+    for s in &src {
+        let back = LinkPath::parse(&s.path.to_text()).expect("the address parses back");
+        assert_eq!(back, s.path, "to_text and parse agree");
+        let addr = ParamAddr {
+            // a self row resolves through the asking event
+            clip: s.path.clip.unwrap_or(ClipId(1)),
+            owner: s.path.owner.clone(),
+            param: s.path.param.clone(),
+        };
+        assert_eq!(p.addr_type(None, &addr), Some(s.ty.clone()), "{} matches addr_type", s.path.to_text());
+    }
+}
+
+#[test]
+fn t5105_a_published_handle_drives_from_outside_its_composition() {
+    kt_plugins_builtin::install();
+    let mut p = base();
+    let mut s = Sequence::new(MediaId(100), "Issue");
+    let mut inner = clip(9, 0, 2 * SEC, 0);
+    inner.fx = vec![FxInstance::plugin_with("blur", &[8.0, 0.0]).unwrap()];
+    s.clips.push(inner);
+    s.published.push(PublishedParam {
+        id: PubId(1),
+        name: "Radius".into(),
+        target: ParamAddr { clip: ClipId(9), owner: ParamOwner::FxSlot { slot: 0 }, param: "radius".into() },
+        ty: ParamType::Num,
+        range: Default::default(),
+    });
+    p.sequences.push(s);
+    // the sequence's id is NOT a media reference: the instance reaches the reel by it
+    let mut inst = clip(1, 0, 2 * SEC, 0);
+    inst.media = MediaId(100);
+    p.clips.push(inst);
+    // the follower binds to the HANDLE, not to the row inside
+    let mut follow = clip(2, 0, 2 * SEC, 0);
+    follow.fx_auto = vec![vec![ParamCurve {
+        param: "radius".into(),
+        keys: Vec::new(),
+        source: CurveSource::Link { path: "1/pub1/radius".into(), expr: None, stops: Vec::new() },
+    }]];
+    p.clips.push(follow);
+
+    // the FALLBACK leg first — the common case: no override, the target's live value
+    let me = LinkCtx::of(p.clips.iter().find(|c| c.id == ClipId(2)).unwrap(), FRAME);
+    let path = LinkPath::parse("1/pub1/radius").expect("pub<id> parses");
+    let resolver = |inst: &ClipEvent, id: PubId, at: Tick| p.instance_value_at(inst, id, at);
+    let v = read_link(&p, &me, &path, Tick::ZERO, Some(&resolver)).expect("the handle resolves without an override");
+    assert!((v - 8.0).abs() < 1e-9, "the template's live value: {v}");
+    // the OVERRIDE leg: the instance sets the handle, the link follows the overridden value
+    p.clips[0].overrides.push(Override::value(PubId(1), ParamValue::Num(20.0)));
+    let resolver = |inst: &ClipEvent, id: PubId, at: Tick| p.instance_value_at(inst, id, at);
+    let v = read_link(&p, &me, &path, Tick::ZERO, Some(&resolver)).expect("the handle resolves with an override");
+    assert!((v - 20.0).abs() < 1e-9, "the overridden value: {v}");
+    // resolution into keys gives the same numbers (the one door)
+    let out = resolve_derived(&p.clips, FRAME, Some(&resolver));
+    let got = out.iter().find(|c| c.id == ClipId(2)).unwrap().fx_auto[0][0].clone();
+    assert!(!got.keys.is_empty() && got.source.is_keys(), "resolved into keys");
+    assert!((got.keys[0].v - 20.0).abs() < 1e-9, "the keys carry the overridden value: {}", got.keys[0].v);
+    // the document with such a link is VALID
+    p.validate().expect("a pub<id> link validates");
+    // a handle that names nothing is refused loudly
+    let mut bad = clip(3, 0, 2 * SEC, 0);
+    bad.fx_auto = vec![vec![ParamCurve {
+        param: "radius".into(),
+        keys: Vec::new(),
+        source: CurveSource::Link { path: "1/pub99/radius".into(), expr: None, stops: Vec::new() },
+    }]];
+    p.clips.push(bad);
+    let err = p.validate().expect_err("a vanished handle is refused");
+    assert!(err.to_string().contains("pub99"), "the refusal names the address: {err}");
+
+    // `self/pub1/…` on a NON-instance event names the ASKING EVENT, not the reel's first
+    // clip: clip 4 is no instance, the refusal names clip 4 (the picker produces exactly
+    // this address, and a wrong clip in the error sends the person to the wrong row).
+    // The previous bad clip leaves the project first, or its own refusal answers here.
+    p.clips.retain(|c| c.id != ClipId(3));
+    let mut selfbad = clip(4, 0, 2 * SEC, 0);
+    selfbad.fx_auto = vec![vec![ParamCurve {
+        param: "radius".into(),
+        keys: Vec::new(),
+        source: CurveSource::Link { path: "self/pub1/radius".into(), expr: None, stops: Vec::new() },
+    }]];
+    p.clips.push(selfbad);
+    let err = p.validate().expect_err("a self handle on a non-instance is refused");
+    assert!(err.to_string().contains("self/pub1/radius"), "the refusal names the address: {err}");
+    assert!(err.to_string().contains("4"), "the refusal names the ASKING event: {err}");
 }
