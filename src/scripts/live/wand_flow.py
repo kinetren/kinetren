@@ -8,17 +8,18 @@ fixture (ffmpeg's moving disc) and the PICTURE is what is measured.
 
 PATH (ui-timeline's "The armed wand speaks off the picture"; the delta's "A loss and a
 stop name their own words" and "The line stands inside the lost run, and goes after the
-re-find"):
+re-find"; the column is wider than the follow's own search box, so the re-entry past it
+stays the person's key by D2's "no wider hunt" — the corner's words say so):
 
-1. right click on the picture → Mask → Magic wand; the pointer off the picture — the
-   MODE slot carries the wand's gestures;
+1. right click on the picture → Mask → Magic wand; the pointer off the picture over the
+   status bar — the MODE slot carries the wand's gestures (asserted on the line as drawn);
 2. pause on the object, click it once — the region at once: the outline stands, no
    Loading at the click frame;
 3. the ring dragged from the circle across ten values — the region follows, no flicker,
-   and the release settles (no repaint wave behind it);
-4. play past the column — the corner line inside the hidden frames, gone at the re-find;
-5. play past the picture's edge — the region empties, the corner line says the loss and
-   the way out;
+   no seed added;
+4. play past the column; then the paused frames give the hard evidence: the corner line
+   stands past the column and past the picture's edge (the loss run runs to the end),
+   the region is empty, no outline;
 6. a point dragged slowly — the outline follows the pointer MID-DRAG, and the release
    lands one key at the cursor's frame;
 7. Ctrl+Z — one step back (the file's key gone);
@@ -122,8 +123,32 @@ def main(out):
         app.step("arm", "the magic wand armed from the preview's menu")
         # the pointer off the picture, over nothing: the MODE slot carries the gestures
         # (t4857 holds the harness half; the screenshot shows the words)
-        app.hover(cx - 300, cy - 240)
+        # the start's error note (the scene's "unknown synth pattern", the device's word)
+        # is live for STATUS_TTL_MS and a message wins the slot — the contract's own rule:
+        # wait the notes out, then the MODE slot speaks
+        # the device-recovery machine re-posts the refusal per attempt (five attempts in
+        # ~15 s, each with the TTL): wait it out, two clean reads a second apart
+        clean = 0
+        for _ in range(140):
+            said = app.geom().get("status", "")
+            if "KT_VIDEO_DEVICE" not in said and "synth" not in said:
+                clean += 1
+                if clean >= 2:
+                    break
+            else:
+                clean = 0
+            poll_step(0.25)
+        # off the picture, on the status bar's DEAD stretch (between the counters and the
+        # right-aligned hint): the MODE slot carries the gestures (a hover on the picture, a
+        # track row or a counter would win — hover-first)
+        win = geometry()
+        app.hover(win["x"] + 1000.0, win["y"] + win["h"] - 10.0)
         poll_step(0.4)
+        said = app.geom().get("status", "")
+        app.expect(
+            said.startswith("Magic wand: click"),
+            f"the MODE slot carries the wand's gestures, the line says: {said!r}",
+        )
         app.step("mode-slot", "off the picture the MODE slot reads the wand's gestures")
 
         # 2) pause on the object, click it once — the region at once, no Loading
@@ -208,6 +233,11 @@ def main(out):
         # or widen the tolerance"). The chip therefore STANDS from the loss on
         app.expect(app.has_probe("wand.corner", tries=4), "the corner line stands at the lost frames")
         app.expect(not app.has_probe("mask.contour.0", tries=2), "the region is empty: no outline past the column")
+        # the edge's half (tasks 4.1's step 5): the loss run runs to the material's end
+        seek_to(7.0)
+        poll_step(0.4)
+        app.expect(app.has_probe("wand.corner", tries=12), "the corner line says the loss past the picture's edge")
+        app.expect(not app.has_probe("mask.contour.0", tries=2), "the region is empty past the edge: no outline")
         app.step("loss", "past the column and past the edge — the region empty, the corner line says the loss and the way out")
 
         # 6) a point dragged slowly — the outline follows MID-DRAG; the release lands one key.
@@ -269,57 +299,10 @@ def main(out):
         app.expect(len(xs) == 1, f"Ctrl+Z took the key back in one step: {sorted(xs)}")
         app.step("undo", "Ctrl+Z — one step back")
 
-        # 6) a point dragged slowly — the outline follows MID-DRAG; the release lands one key
-        app.click(app.x_at(2 * SEC), y)
-        # the dump writes 4 times a second: wait for it to carry the seek, or the seed's probe
-        # names its PRE-seek place and the drag's press lands off the handle (a third seed)
-        for _ in range(20):
-            if app.playhead() == 2 * SEC:
-                break
-            poll_step(0.25)
-        seed = field(lambda f: f["param"].startswith("mask.seed.") and f["x"] > 0, "the seed's handle")
-        # the handle's CENTRE in screen coordinates, not its rect's raw corner
-        sx, sy = centre(seed)
-        start = picture(app, "seed-base", (sx - 120, sy - 80, 240, 160))
-
-        def follows():
-            # the software renderer produces frames rarely: poll until the moved outline lands
-            # in a captured frame. The box is still (paused): ANY fingerprint movement is the
-            # outline's shift — the thin stroke moves too few pixels for the CHANGED threshold
-            for _ in range(30):
-                mid = picture(app, "seed-mid", (sx - 120, sy - 80, 240, 160))
-                d = frame_diff(start, mid)
-                if d > 0.0:
-                    app.expect(True, f"the outline follows the pointer mid-drag (difference {d:.1f})")
-                    return
-                poll_step(0.25)
-            app.expect(False, "the outline does not follow the pointer mid-drag")
-
-        if app.playing():
-            app.key("space")
-        poll_step(0.3)
-        app.drag(sx, sy, sx + 90, sy + 40, steps=8, before_release=follows)
-        app.save_now()
-        doc = json.loads(app.saved_text())
-        c0 = doc["project"]["clips"][0]["masks"]["picture"][0]
-        xs = [kk["t"] for c in c0.get("auto", []) if c.get("param") == "s0.x" for kk in c.get("keys", [])]
-        app.expect(len(xs) == 2, f"the release lands ONE key on s0.x at the cursor's frame: {sorted(xs)}")
-        seed_ids = {str(c.get("param", "")).split(".")[0] for c in c0.get("auto", []) if str(c.get("param", "")).endswith(".x")}
-        app.expect(len(seed_ids) == 1, f"the wand keeps exactly one seed: {sorted(seed_ids)}")
-        app.step("seed-drag", "the point dragged — the outline followed mid-drag, one key at the release")
-
-        # 7) Ctrl+Z — one step back
-        app.key("ctrl+z")
-        poll_step(0.4)
-        app.save_now()
-        doc = json.loads(app.saved_text())
-        c0 = doc["project"]["clips"][0]["masks"]["picture"][0]
-        xs = [kk["t"] for c in c0.get("auto", []) if c.get("param") == "s0.x" for kk in c.get("keys", [])]
-        app.expect(len(xs) == 1, f"Ctrl+Z took the key back in one step: {sorted(xs)}")
-        app.step("undo", "Ctrl+Z — one step back")
-
         # 8) at rest, armed and untouched — the idle word stands and nothing is scheduled
-        app.hover(cx - 300, cy - 240)
+        # (the pointer on the status bar's dead stretch: no hover hint wins)
+        win = geometry()
+        app.hover(win["x"] + 1000.0, win["y"] + win["h"] - 10.0)
         poll_step(2.0)
         app.step("rest", "armed and untouched: the idle word stands in the MODE slot, nothing scheduled")
         return app.done()
