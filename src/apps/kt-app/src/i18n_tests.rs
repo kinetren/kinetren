@@ -285,13 +285,14 @@ fn cyrillic_in_catalog(text: &str) -> Vec<(String, String)> {
 
 /// Committed test data that carries Cyrillic ON PURPOSE, each with its reason (D4). Anything else
 /// Cyrillic in the scanned files is a word that crept in.
-const CYRILLIC_TEST_DATA: [(&str, &str); 6] = [
+const CYRILLIC_TEST_DATA: [(&str, &str); 7] = [
     ("libs/kt-engine/tests/title_golden.rs", "the frozen title golden renders a Cyrillic line (R.52)"),
     ("libs/kt-media/tests/title_raster.rs", "the title's stored raster (t480) renders a Cyrillic line: the shaper's coverage of it"),
     ("scripts/live/nestlang.py", "the live scenario reads the Russian default reel name from the saved file"),
     ("scripts/live/bindings.py", "the live scenario quotes the owner's з6 verbatim (property-system)"),
     ("libs/kt-otio/tests/format.rs", "a non-ASCII media path must survive the exchange round trip"),
     ("apps/kt-cli/tests/readme_guard.rs", "the README guard injects a Cyrillic line to prove it is red"),
+    ("apps/kt-cli/tests/dist_guard.rs", "the CI guard quotes the owner's words verbatim (the ci-shard of 2026-12-27)"),
 ];
 
 /// The first Cyrillic line of a committed text file, `None` if it has none.
