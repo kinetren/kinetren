@@ -1376,6 +1376,11 @@ pub enum CommandError {
     SequenceNotFound(MediaId),
     #[error("sequence {0:?} is still used by {1} clip(s)")]
     SequenceInUse(MediaId, usize),
+    /// multicam-convenience D1: the reserved ANGLE/SOUND handles of a multicam
+    /// composition are never published, redeclared or unpublished by a person —
+    /// the composition carries them by construction.
+    #[error("{0:?} is a reserved multicam handle: a composition carries it by construction")]
+    ReservedPub(PubId),
     #[error("row order and lane count cannot change while a reel is expanded in place")]
     BandsOpen,
     #[error("nothing to undo")]

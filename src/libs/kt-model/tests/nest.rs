@@ -310,6 +310,9 @@ fn t426_sequence_does_not_lag_behind_the_root() {
         legacy_lane_order: _,
         overlap_layers: _,
         published: _,
+        // the composition of angles (multicam-convenience D1): a property of the REEL,
+        // resolved as the instance's reserved overrides
+        multicam: _,
         // its own raster and fps (R.62): a property of the REEL; for the root their role
         // is played by `settings`
         raster: _,

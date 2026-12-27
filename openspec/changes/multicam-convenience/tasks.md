@@ -22,6 +22,17 @@
 - [ ] 1.1 `Multicam`, the reserved `ANGLE`/`SOUND` handles, `ParamOwner::Angle` in `apply_overrides`
       (before morphers, `Follow` reading the linked picture piece), validation; the resolution in the
       single output point (`resolve_reel`/`effective_clips`); t5110
+      - red committed first: `src/libs/kt-model/src/multicam.rs` (the types, the reserved
+        `PUB_ANGLE`/`PUB_SOUND` at the top of the `PubId` range, the Choice keys
+        `"<n>"` / `fixed:<n>` / `track:<id>` / `follow:<n>`), the `Sequence.multicam` field
+        (serde default, not written when `None`), the declaration-only error variants
+        (`MulticamNoAngles`/`MulticamTrackUnknown`/`MulticamTrackDuplicate`/`MulticamNested`/
+        `ReservedPubId`/`OverrideBadValue`, `CommandError::ReservedPub`), and the tests
+        `tests/multicam.rs` t5110/t5110b/t5110c — RED BY RUN on the base: kt-model 328 run,
+        325 passed, 3 failed (t5110 at :142 "the piece shows angle 1 only" — the resolve
+        returns the whole reel; t5110b at :231 "at least one angle (D1)" — validate ignores
+        the multicam; t5110c at :350 "publishing over a reserved id is refused" — the door
+        accepts it). The nest.rs exhaustiveness guard carries the new field.
 - [ ] 1.2 `ops::create_multicam`: the grouping by media, the recorder, the three methods, the granule
       rounding (the frame for the picture, the sound kept), one undo step; t5111
 - [ ] 1.3 `ops::cut_switch` + `Command::SetAngle`: the pair split with a new group, the boundary and the

@@ -1128,6 +1128,13 @@ pub struct Sequence {
     /// byte for byte.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub published: Vec<PublishedParam>,
+    /// The composition of angles (multicam-convenience D1): the angles are this
+    /// reel's video tracks, and an instance's angle and sound are values of the two
+    /// RESERVED handles (`multicam::PUB_ANGLE`/`PUB_SOUND`, resolved as overrides in
+    /// the same single output point, before the morpher layers). `None` is not
+    /// written — a project without a multicam is byte for byte as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub multicam: Option<crate::multicam::Multicam>,
     /// The reel's OWN raster (R.62, a revision of R.50 at the owner's request).
     /// `None` — the project. The instance is conformed to the parent frame by the same
     /// rule as a file, with view = the reel's raster.
@@ -1172,6 +1179,7 @@ impl Sequence {
             legacy_lane_order: Vec::new(),
             overlap_layers: true,
             published: Vec::new(),
+            multicam: None,
             raster: None,
             fps: None,
             markers: Vec::new(),
@@ -7095,6 +7103,29 @@ pub enum ProjectError {
     OverrideBadCurve(ClipId, PubId),
     #[error("clip {0:?}: duplicate override {1:?}")]
     OverrideDuplicate(ClipId, PubId),
+    /// multicam-convenience D1/D2: a reserved handle's value must name a real
+    /// angle (in range) or a real audio track of the composition — not
+    /// silently fall back to the default.
+    #[error("clip {0:?}: multicam override {1:?} names no angle or sound track of the composition")]
+    OverrideBadValue(ClipId, PubId),
+    /// multicam-convenience D1: a reserved handle in the AUTHOR's list — the
+    /// composition carries it by construction, and a hand-edited file must not
+    /// shadow it.
+    #[error("reel {0:?}: {1:?} is a reserved multicam handle, never declared in published")]
+    ReservedPubId(MediaId, PubId),
+    /// multicam-convenience D1: at least one angle.
+    #[error("reel {0:?}: a multicam composition needs at least one angle")]
+    MulticamNoAngles(MediaId),
+    /// multicam-convenience D1: an angle's track must be of the reel.
+    #[error("reel {0:?}: an angle names track {1:?} that is not of the reel")]
+    MulticamTrackUnknown(MediaId, TrackId),
+    /// multicam-convenience D1: the angles' tracks are distinct.
+    #[error("reel {0:?}: two angles name the same track {1:?}")]
+    MulticamTrackDuplicate(MediaId, TrackId),
+    /// multicam-convenience D1: at most one multicam level in a chain of nests —
+    /// an angle may hold a composition, not another multicam.
+    #[error("reel {0:?}: a multicam chain reaches another multicam in reel {1:?}")]
+    MulticamNested(MediaId, MediaId),
 }
 
 thread_local! {
