@@ -989,3 +989,41 @@ fn t3811_the_trace_names_the_path() {
         assert_eq!((r.b, r.a), (trace::name(said) as u64, peak), "{name}");
     }
 }
+
+// ---- t5117: the source timecode (multicam-convenience 2.1) ------------------
+
+/// t5117 — the cameras stand by their own timecodes: the muxer's tmcd track is
+/// read (the muxer's tag, the video stream's tag, then the tmcd stream),
+/// DROP-FRAME understood (the skipped frames are added back — the answer is
+/// the continuous frame index of the file's grid, in ticks), and a file
+/// without a timecode says None rather than zero.
+#[test]
+fn t5117_the_source_timecode_is_read() {
+    let st = std::process::Command::new("ffmpeg").arg("-version").status();
+    if st.is_err() {
+        return; // the fixtures need ffmpeg in PATH (the same gate gen.sh has)
+    }
+
+    // NDF at 25: 01:20:30:12 = (4830 s × 25) + 12 = 120762 frames; a tick is
+    // 90000/25 = 3600
+    let ndf = FfmpegSource::open(&fixture("testsrc_tc_25.mp4")).expect("the fixture opens");
+    assert_eq!(
+        ndf.info().start_tc,
+        Some(Tick(120762 * 3600)),
+        "the NDF timecode: the continuous frame index of the file's grid"
+    );
+
+    // DF at 30000/1001: 01:20:30;12 — the displayed minute total is 80, so 2
+    // frames per minute are skipped except every tenth: +2×(80−8) = +144 on
+    // top of (4830 × 30) + 12; a tick is 90000×1001/30000 = 3003
+    let df = FfmpegSource::open(&fixture("testsrc_tc_df.mov")).expect("the fixture opens");
+    assert_eq!(
+        df.info().start_tc,
+        Some(Tick(145056 * 3003)),
+        "the DF timecode: the skipped frames are added back"
+    );
+
+    // no timecode: None, never zero (a zero would silently pretend a match)
+    let plain = FfmpegSource::open(&fixture("testsrc_h264.mp4")).expect("the fixture opens");
+    assert_eq!(plain.info().start_tc, None, "no tag, no tmcd — None");
+}

@@ -32,6 +32,12 @@ pub struct MediaInfo {
     /// and no end of material. An event of any length shows it whole, and
     /// “Loading…” does not hang over it.
     pub still: bool,
+    /// The source timecode of the file's FIRST frame (multicam-convenience
+    /// 2.1): the muxer's or the video stream's `timecode` tag, then a `tmcd`
+    /// data stream's; drop-frame understood (the skipped frames are added
+    /// back, the answer is the continuous frame index). `None` — the file
+    /// carries none; the cameras are aligned by their OWN starts then.
+    pub start_tc: Option<Tick>,
 }
 
 impl MediaInfo {
