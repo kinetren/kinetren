@@ -169,12 +169,32 @@ pub fn effective_role(p: &Project, c: &ClipEvent) -> Option<String> {
     p.track_at(kind, lane).and_then(|t| t.role.clone())
 }
 
-/// The things the person marked with `role` in the working view, as (start, end) spans (D3): an
-/// event's span (its picture or its sound, whichever it has — the event's own `start`+
-/// `duration`), a marked track's events' spans, a range marker's or an area's own span. A point
-/// marker has no span. Nothing is inferred from what a thing IS: an unmarked text on screen is
-/// not a section, a marked audio sting is one.
-pub fn marked_spans(p: &Project, role: &str) -> Vec<TickRange> {
+/// The role an event plays under, of PARTS (the engine builds a reel's ducking from the
+/// reel's own scope: the resolved clips, the reel's tracks, markers and areas — one rule,
+/// two doors, with [`marked_spans`], never a second copy).
+pub fn effective_role_of(tracks: &[Track], c: &ClipEvent) -> Option<String> {
+    if c.role.is_some() {
+        return c.role.clone();
+    }
+    let (kind, lane) = crate::project::lane_key(c);
+    crate::project::track_index(tracks, kind, lane)
+        .and_then(|i| tracks.get(i))
+        .and_then(|t| t.role.clone())
+}
+
+/// The things the person marked with `role`, as (start, end) spans (D3): an event's span (its
+/// picture or its sound, whichever it has — the event's own `start`+`duration`), a marked
+/// track's events' spans, a range marker's or an area's own span. A point marker has no span.
+/// Nothing is inferred from what a thing IS: an unmarked text on screen is not a section, a
+/// marked audio sting is one. The one walk both doors use: the working view
+/// ([`marked_spans`]) and the engine's reel scope (auto-ducking-by-role 2.2).
+pub fn spans_of(
+    clips: &crate::shared::Events<ClipEvent>,
+    tracks: &[Track],
+    markers: &[crate::Marker],
+    areas: &[crate::MarkedArea],
+    role: &str,
+) -> Vec<TickRange> {
     let mut out: Vec<TickRange> = Vec::new();
     let mut push = |start: Tick, dur: Tick| {
         if dur.0 > 0 {
@@ -183,25 +203,31 @@ pub fn marked_spans(p: &Project, role: &str) -> Vec<TickRange> {
     };
     // an event answers with its EFFECTIVE role (its own, else its track's) — a marked track's
     // events' spans come through the same door (D9.1)
-    for c in p.clips.iter() {
-        if effective_role(p, c).as_deref() == Some(role) {
+    for c in clips.iter() {
+        if effective_role_of(tracks, c).as_deref() == Some(role) {
             push(c.start, c.duration);
         }
     }
-    for m in &p.markers {
+    for m in markers {
         if let crate::MarkerKind::Section { role: r } = &m.kind
             && r == role
         {
             push(m.t, m.duration);
         }
     }
-    for a in &p.areas {
+    for a in areas {
         if a.role.as_deref() == Some(role) {
             push(a.start, a.duration);
         }
     }
     out.sort_by_key(|r| (r.start.0, r.end.0));
     out
+}
+
+/// The things the person marked with `role` in the working view — the [`spans_of`] walk over
+/// `p`'s own parts.
+pub fn marked_spans(p: &Project, role: &str) -> Vec<TickRange> {
+    spans_of(&p.clips, &p.tracks, &p.markers, &p.areas, role)
 }
 
 /// How many things in the working view carry `role` as their own (D9.5: the section lists each

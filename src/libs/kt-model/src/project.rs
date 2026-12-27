@@ -3710,9 +3710,12 @@ impl Track {
     /// Does the track need a STAGE in the audio mix (sum → chain → level →
     /// muting): without it events are summed into the output in the former order —
     /// byte-for-byte (GOLDEN_AUDIO). Solo is decided by the caller (a set by kind).
+    /// Auto-ducking (auto-ducking-by-role D1) is a stage device of its own: the
+    /// compressor and the title envelopes ride the stage, so a ducked track has one
+    /// even with an empty chain.
     pub fn needs_audio_stage(&self) -> bool {
         self.kind == LaneKind::Audio
-            && (self.mute || self.gain_db != 0.0 || !self.active_fx().is_empty())
+            && (self.mute || self.gain_db != 0.0 || !self.active_fx().is_empty() || self.ducking.is_some())
     }
 
     /// Does a video track need a stage (an implicit reel in the plan): chain,
