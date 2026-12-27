@@ -86,7 +86,7 @@ impl MediaSource for Tex {
                 }
             }
         }
-        Ok(VideoFrame { pts, width: q.width, height: q.height, rgba: rgba.into_boxed_slice(), has_alpha: false })
+        Ok(VideoFrame::rgba8(pts, q.width, q.height, rgba.into_boxed_slice(), false))
     }
     fn keyframe_before(&self, pts: Tick) -> Option<Tick> {
         Some(Tick(pts.0.max(0)))
@@ -383,7 +383,7 @@ impl MediaSource for Baked {
         let plan = kt_engine::chain_plan(f.clone(), &chain, 1, 0.0, pts, None);
         let mut out = vec![];
         assert!(kt_gpu::testkit::engine().execute_once(&plan, &mut out).unwrap());
-        Ok(VideoFrame { pts, width: f.width, height: f.height, rgba: out.into_boxed_slice(), has_alpha: false })
+        Ok(VideoFrame::rgba8(pts, f.width, f.height, out.into_boxed_slice(), false))
     }
     fn keyframe_before(&self, pts: Tick) -> Option<Tick> {
         self.tex.keyframe_before(pts)
@@ -625,7 +625,7 @@ impl MediaSource for BakedWith {
         let plan = kt_engine::chain_plan(f.clone(), &self.fx, 1, 0.0, pts, None);
         let mut out = vec![];
         assert!(kt_gpu::testkit::engine().execute_once(&plan, &mut out).unwrap());
-        Ok(VideoFrame { pts, width: f.width, height: f.height, rgba: out.into_boxed_slice(), has_alpha: false })
+        Ok(VideoFrame::rgba8(pts, f.width, f.height, out.into_boxed_slice(), false))
     }
     fn keyframe_before(&self, pts: Tick) -> Option<Tick> {
         self.tex.keyframe_before(pts)

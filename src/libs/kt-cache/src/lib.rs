@@ -1133,13 +1133,7 @@ mod v12_tests {
         // w*h*4 == bytes
         let w = 4u32;
         let h = (bytes / 16) as u32;
-        Arc::new(VideoFrame {
-            pts: Tick(0),
-            width: w,
-            height: h,
-            rgba: vec![0u8; bytes].into_boxed_slice(),
-            has_alpha: false,
-        })
+        Arc::new(VideoFrame::rgba8(Tick(0), w, h, vec![0u8; bytes].into_boxed_slice(), false))
     }
 
     /// Test 27 (cache part, item 19): a contains-probe touches neither the LRU nor the epoch.
@@ -1215,13 +1209,7 @@ mod perf_counter_tests {
     use kt_time::Tick;
 
     fn frame(bytes: usize) -> Arc<VideoFrame> {
-        Arc::new(VideoFrame {
-            pts: Tick(0),
-            width: 4,
-            height: (bytes / 16) as u32,
-            rgba: vec![0u8; bytes].into_boxed_slice(),
-            has_alpha: false,
-        })
+        Arc::new(VideoFrame::rgba8(Tick(0), 4, (bytes / 16) as u32, vec![0u8; bytes].into_boxed_slice(), false))
     }
 
     /// Test 37 (performance panel): no-read drops — entries evicted OR
@@ -1382,7 +1370,7 @@ mod perf_counter_tests {
     #[test]
     fn t1574_two_caches_share_no_serial() {
         let (a, b) = (BurstCache::new(CacheConfig::default()), BurstCache::new(CacheConfig::default()));
-        let f = || Arc::new(VideoFrame { pts: kt_time::Tick(0), width: 1, height: 1, rgba: vec![0; 4].into_boxed_slice(), has_alpha: false });
+        let f = || Arc::new(VideoFrame::rgba8(kt_time::Tick(0), 1, 1, vec![0; 4].into_boxed_slice(), false));
         let id = SourceId(1);
         a.insert_video(id, None, 0, f());
         b.insert_video(id, None, 0, f());
@@ -1508,7 +1496,7 @@ mod serial_tests {
     use super::*;
 
     fn frame() -> Arc<VideoFrame> {
-        Arc::new(VideoFrame { pts: kt_time::Tick(0), width: 4, height: 4, rgba: vec![1u8; 64].into_boxed_slice(), has_alpha: false })
+        Arc::new(VideoFrame::rgba8(kt_time::Tick(0), 4, 4, vec![1u8; 64].into_boxed_slice(), false))
     }
 
     /// Test t2152 (structured-telemetry): an entry evicted and decoded again from an unchanged source
@@ -1646,13 +1634,7 @@ mod growth_tests {
     use kt_time::Tick;
 
     fn frame(bytes: usize) -> Arc<VideoFrame> {
-        Arc::new(VideoFrame {
-            pts: Tick(0),
-            width: 4,
-            height: (bytes / 16) as u32,
-            rgba: vec![0u8; bytes].into_boxed_slice(),
-            has_alpha: false,
-        })
+        Arc::new(VideoFrame::rgba8(Tick(0), 4, (bytes / 16) as u32, vec![0u8; bytes].into_boxed_slice(), false))
     }
 
     fn ledger_with(available: u64) -> &'static kt_time::mem::Ledger {

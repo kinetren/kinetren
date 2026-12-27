@@ -39,7 +39,7 @@ fn frame(alpha: bool) -> Arc<VideoFrame> {
             rgba[i + 3] = if alpha { ((x * 5 + y * 3) % 256) as u8 } else { 255 };
         }
     }
-    Arc::new(VideoFrame { pts: Tick(0), width: W, height: H, rgba: rgba.into_boxed_slice(), has_alpha: alpha })
+    Arc::new(VideoFrame::rgba8(Tick(0), W, H, rgba.into_boxed_slice(), alpha))
 }
 
 fn run(engine: &dyn VideoGpuExec, id: u64, fx: Vec<FxInstance>, alpha: bool) -> (Vec<u8>, Vec<u8>) {
@@ -163,7 +163,7 @@ fn t1430_the_frame_edges_are_picture_not_smears() {
             rgba[i..i + 4].copy_from_slice(&[v, v.saturating_sub(10), v.saturating_sub(20), 255]);
         }
     }
-    let fr = Arc::new(VideoFrame { pts: Tick(0), width: w, height: h, rgba: rgba.into_boxed_slice(), has_alpha: false });
+    let fr = Arc::new(VideoFrame::rgba8(Tick(0), w, h, rgba.into_boxed_slice(), false));
     let mut forms = vec![("defaults".to_string(), defaults.clone())];
     for v in m.ui.variants {
         let mut vals = defaults.clone();
@@ -250,7 +250,7 @@ fn camera_isp_gpu_cost_per_1080p_frame() {
     let f = FxInstance::plugin_with("camera_isp", &vals).expect("the kind");
     let run = |id: u64| {
         let rgba: Vec<u8> = (0..w * h).flat_map(|i| [(i % w) as u8, (i / w) as u8, (i / 7 + id as u32) as u8, 255]).collect();
-        let fr = Arc::new(VideoFrame { pts: Tick(0), width: w, height: h, rgba: rgba.into_boxed_slice(), has_alpha: false });
+        let fr = Arc::new(VideoFrame::rgba8(Tick(0), w, h, rgba.into_boxed_slice(), false));
         let src = LayerSrc {
             source: SourceId(id),
             cache_idx: 0,
@@ -408,7 +408,7 @@ fn t2311_the_sensor_grid_form_costs_less() {
         let (x, y) = (i as u32 % w, i as u32 / w);
         p.copy_from_slice(&[(x * 255 / w) as u8, (y * 255 / h) as u8, ((x ^ y) & 255) as u8, 255]);
     }
-    let fr = Arc::new(VideoFrame { pts: Tick(0), width: w, height: h, rgba: rgba.into_boxed_slice(), has_alpha: false });
+    let fr = Arc::new(VideoFrame::rgba8(Tick(0), w, h, rgba.into_boxed_slice(), false));
     let cam = FxInstance::plugin("camera_isp").expect("the kind");
     let (fx, k) = at_k(&cam, 2, w, h);
     assert_eq!(k, 2);

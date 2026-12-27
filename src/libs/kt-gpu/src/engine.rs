@@ -501,13 +501,7 @@ fn coverage_frame(c: &kt_fx::mask::Coverage) -> (Arc<kt_media::VideoFrame>, u64)
         px[3] = 255;
     }
     let key = xxhash_rust::xxh3::xxh3_64(&c.cov) | (1u64 << 63);
-    let f = kt_media::VideoFrame {
-        pts: Tick::ZERO,
-        width: c.w,
-        height: c.h,
-        rgba: rgba.into_boxed_slice(),
-        has_alpha: false,
-    };
+    let f = kt_media::VideoFrame::rgba8(Tick::ZERO, c.w, c.h, rgba.into_boxed_slice(), false);
     (Arc::new(f), key)
 }
 
@@ -4890,13 +4884,7 @@ impl Inner {
 
     /// An extra output's bytes as a texture, under its key (the upload cache's: an equal key is the same picture).
     fn upload_extra(&mut self, key: u64, w: u32, h: u32, rgba: Vec<u8>) -> wgpu::TextureView {
-        let frame = kt_media::VideoFrame {
-            pts: kt_time::Tick(0),
-            width: w,
-            height: h,
-            rgba: rgba.into_boxed_slice(),
-            has_alpha: true,
-        };
+        let frame = kt_media::VideoFrame::rgba8(kt_time::Tick(0), w, h, rgba.into_boxed_slice(), true);
         self.upload.get_or_upload(
             &self.device,
             &self.queue,
@@ -6023,13 +6011,7 @@ fn held_frame(h: &kt_engine::video_plan::HeldLayer) -> Option<kt_media::VideoFra
         o.h as usize,
         &mut rgba,
     );
-    Some(kt_media::VideoFrame {
-        pts: h.pts,
-        width: o.w,
-        height: o.h,
-        rgba: rgba.into_boxed_slice(),
-        has_alpha: false,
-    })
+    Some(kt_media::VideoFrame::rgba8(h.pts, o.w, o.h, rgba.into_boxed_slice(), false))
 }
 
 /// A held extra output read back through the compute host (fx-graph-outputs D14), its rows unpadded: the not-shared

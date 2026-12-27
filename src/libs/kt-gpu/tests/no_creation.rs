@@ -70,7 +70,7 @@ fn t2023_no_resource_is_created_per_frame_after_warm_up() {
         let rgba: Vec<u8> = (0..W * H)
             .flat_map(|i| [(i % W) as u8 ^ seed as u8, (i / W) as u8, (i * 7 % 251) as u8, if alpha { (i % 200) as u8 + 55 } else { 255 }])
             .collect();
-        Arc::new(VideoFrame { pts: Tick(0), width: W, height: H, rgba: rgba.into_boxed_slice(), has_alpha: alpha })
+        Arc::new(VideoFrame::rgba8(Tick(0), W, H, rgba.into_boxed_slice(), alpha))
     };
     let (a, b, c) = (frame(false, 1), frame(false, 2), frame(true, 3));
     let reg = kt_plugin_api::installed().unwrap();

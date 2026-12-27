@@ -141,7 +141,7 @@ impl GopSource {
                 rgba[i + 2] = (255 - v) as u8;
             }
         }
-        VideoFrame { pts: Tick(pts), width: q.width, height: q.height, rgba: rgba.into_boxed_slice(), has_alpha: false }
+        VideoFrame::rgba8(Tick(pts), q.width, q.height, rgba.into_boxed_slice(), false)
     }
 }
 

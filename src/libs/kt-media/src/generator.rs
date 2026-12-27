@@ -375,7 +375,7 @@ impl MediaSource for GeneratorSource {
         let q = quality.unwrap_or(DEFAULT_Q);
         let rgba = self.frame_bytes(pts, q);
         let has_alpha = kind_has_alpha(&self.state.kind);
-        Ok(VideoFrame { pts, width: q.width, height: q.height, rgba, has_alpha })
+        Ok(VideoFrame::rgba8(pts, q.width, q.height, rgba, has_alpha))
     }
 
     fn keyframe_before(&self, pts: Tick) -> Option<Tick> {

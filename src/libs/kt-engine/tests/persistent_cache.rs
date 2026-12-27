@@ -369,13 +369,7 @@ impl MediaSource for Fake {
     fn read_video_frame(&mut self, pts: Tick, q: Option<Quality>) -> Result<kt_media::VideoFrame, kt_media::MediaError> {
         self.reads.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let q = q.unwrap_or(Quality::new(self.info.width, self.info.height));
-        Ok(kt_media::VideoFrame {
-            pts,
-            width: q.width,
-            height: q.height,
-            rgba: [self.shade, self.shade, self.shade, 255].repeat((q.width * q.height) as usize).into_boxed_slice(),
-            has_alpha: false,
-        })
+        Ok(kt_media::VideoFrame::rgba8(pts, q.width, q.height, [self.shade, self.shade, self.shade, 255].repeat((q.width * q.height) as usize).into_boxed_slice(), false))
     }
     fn keyframe_before(&self, p: Tick) -> Option<Tick> {
         Some(p)

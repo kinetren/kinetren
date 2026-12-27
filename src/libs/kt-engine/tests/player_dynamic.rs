@@ -492,13 +492,7 @@ fn t500_retune_keeps_worker_and_renderer() {
         sid,
         Some(q),
         idx,
-        kt_media::VideoFrame {
-            pts: Tick(0),
-            width: q.width,
-            height: q.height,
-            rgba: vec![0u8; (q.width * q.height * 4) as usize].into_boxed_slice(),
-            has_alpha: false,
-        }
+        kt_media::VideoFrame::rgba8(Tick(0), q.width, q.height, vec![0u8; (q.width * q.height * 4) as usize].into_boxed_slice(), false)
         .into(),
     );
     // serial of the warmed record: it shows that the frame of the old

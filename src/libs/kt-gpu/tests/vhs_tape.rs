@@ -34,7 +34,7 @@ fn frame(alpha: bool) -> Arc<VideoFrame> {
             rgba[i + 3] = if alpha { (x * 255 / (W - 1)) as u8 } else { 255 };
         }
     }
-    Arc::new(VideoFrame { pts: Tick(0), width: W, height: H, rgba: rgba.into_boxed_slice(), has_alpha: alpha })
+    Arc::new(VideoFrame::rgba8(Tick(0), W, H, rgba.into_boxed_slice(), alpha))
 }
 
 struct Src {

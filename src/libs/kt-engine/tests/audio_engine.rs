@@ -290,13 +290,7 @@ fn t8_quality_does_not_cross_satisfy() {
     let src = SourceId(1);
     let q1 = Some(Quality::new(640, 360));
     let q2 = Some(Quality::new(1920, 1080));
-    let frame = Arc::new(VideoFrame {
-        pts: Tick(0),
-        width: 640,
-        height: 360,
-        rgba: vec![0u8; 16].into_boxed_slice(),
-        has_alpha: false,
-    });
+    let frame = Arc::new(VideoFrame::rgba8(Tick(0), 640, 360, vec![0u8; 16].into_boxed_slice(), false));
     cache.insert_video(src, q1, 5, frame);
     assert!(cache.get_video(src, q1, 5).is_some());
     assert!(cache.get_video(src, q2, 5).is_none(), "other quality ≠ warm");

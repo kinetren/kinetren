@@ -79,14 +79,14 @@ fn lap(vr: &VideoRenderer, cache: &Arc<BurstCache>, q: Quality, region: (i64, i6
         size_frames_cache(vr, cache, q, Some(region), 1, window, (&|_| false, 0), sizing);
         for (m, pts, dq) in missing {
             decoded += 1;
-            let frame = VideoFrame {
+            // zeroed pages are not touched: the test holds GBs of frames without the memory
+            let frame = VideoFrame::rgba8(
                 pts,
-                width: dq.width,
-                height: dq.height,
-                // zeroed pages are not touched: the test holds GBs of frames without the memory
-                rgba: vec![0u8; dq.width as usize * dq.height as usize * 4].into_boxed_slice(),
-                has_alpha: false,
-            };
+                dq.width,
+                dq.height,
+                vec![0u8; dq.width as usize * dq.height as usize * 4].into_boxed_slice(),
+                false,
+            );
             cache.insert_video_span(kt_engine::source_id(m), Some(dq), kt_engine::video_cache_idx(pts), step, Arc::new(frame));
         }
         let _ = vr.frame_plan(cache, t, q);

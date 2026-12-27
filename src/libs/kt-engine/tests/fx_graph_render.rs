@@ -23,7 +23,7 @@ fn frame() -> Arc<kt_media::VideoFrame> {
             rgba[i + 3] = 255;
         }
     }
-    Arc::new(kt_media::VideoFrame { pts: Tick(0), width: W, height: H, rgba: rgba.into_boxed_slice(), has_alpha: false })
+    Arc::new(kt_media::VideoFrame::rgba8(Tick(0), W, H, rgba.into_boxed_slice(), false))
 }
 
 fn clip(id: u64, lane: u32, fx: Vec<FxInstance>, fx_in: Vec<SlotInputs>, blend: BlendMode) -> (ClipEvent, BlendMode) {
@@ -269,7 +269,7 @@ fn frame_at(pts: Tick) -> Arc<kt_media::VideoFrame> {
         px[0] = px[0].wrapping_add(tint);
         px[2] = px[2].wrapping_sub(tint);
     }
-    Arc::new(kt_media::VideoFrame { pts: Tick(0), width: W, height: H, rgba: rgba.into_boxed_slice(), has_alpha: false })
+    Arc::new(kt_media::VideoFrame::rgba8(Tick(0), W, H, rgba.into_boxed_slice(), false))
 }
 
 fn compose_timed(p: &Project, t: Tick) -> (Vec<u8>, Vec<(MediaId, Tick, kt_media::Quality)>) {

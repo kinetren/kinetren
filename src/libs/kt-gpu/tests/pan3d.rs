@@ -31,13 +31,7 @@ fn frame_with_marker(mx: u32, my: u32) -> Arc<VideoFrame> {
             rgba[i + 3] = 255;
         }
     }
-    Arc::new(VideoFrame {
-        pts: Tick(0),
-        width: W,
-        height: H,
-        rgba: rgba.into_boxed_slice(),
-        has_alpha: false,
-    })
+    Arc::new(VideoFrame::rgba8(Tick(0), W, H, rgba.into_boxed_slice(), false))
 }
 
 fn pan3d(pos_x: f64, scale: f64) -> FxInstance {

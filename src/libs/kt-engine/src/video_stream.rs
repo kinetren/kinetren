@@ -958,7 +958,7 @@ pub(super) fn key_only(
 ) -> Option<(Option<Arc<VideoFrame>>, u64)> {
     let cs = ClipStream::new(clip, st, grid, quality, None, &|of| cache.idents(of));
     let key = st.kernel().key(&st.values, &cs, cs.pos(t))?;
-    let frame = VideoFrame { pts, width: dq.width, height: dq.height, rgba: Box::new([]), has_alpha: false };
+    let frame = VideoFrame::rgba8(pts, dq.width, dq.height, Box::new([]), false);
     Some((Some(Arc::new(frame)), key))
 }
 
@@ -1051,7 +1051,7 @@ pub(super) fn run(
         kt_fx::video::fit_into(&src, dq.width, dq.height, &mut rgba);
         rgba
     };
-    let frame = VideoFrame { pts, width: dq.width, height: dq.height, rgba: rgba.into_boxed_slice(), has_alpha: false };
+    let frame = VideoFrame::rgba8(pts, dq.width, dq.height, rgba.into_boxed_slice(), false);
     let extra = if wanted != 0 { k.render_outputs(&st.values, &cs, n, memo, wanted, false) } else { Vec::new() };
     (Some(Arc::new(frame)), out.key, None, extra)
 }

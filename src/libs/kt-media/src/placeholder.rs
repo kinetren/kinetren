@@ -120,7 +120,7 @@ impl MediaSource for PlaceholderSource {
     ) -> Result<VideoFrame, MediaError> {
         let q = quality.unwrap_or(Quality::new(DEFAULT_W, DEFAULT_H));
         let rgba = self.frame_rgba(q).to_vec().into_boxed_slice();
-        Ok(VideoFrame { pts, width: q.width, height: q.height, rgba, has_alpha: false })
+        Ok(VideoFrame::rgba8(pts, q.width, q.height, rgba, false))
     }
 
     fn keyframe_before(&self, pts: Tick) -> Option<Tick> {

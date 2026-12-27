@@ -110,13 +110,7 @@ fn t2745_a_frame_waits_out_a_stalled_call_on_its_gl_device() {
 }
 
 fn layer_plan(w: u32, h: u32) -> kt_engine::FramePlan<'static> {
-    let fr = std::sync::Arc::new(kt_media::VideoFrame {
-        pts: kt_time::Tick(0),
-        width: w,
-        height: h,
-        rgba: vec![200u8; (w * h * 4) as usize].into_boxed_slice(),
-        has_alpha: false,
-    });
+    let fr = std::sync::Arc::new(kt_media::VideoFrame::rgba8(kt_time::Tick(0), w, h, vec![200u8; (w * h * 4) as usize].into_boxed_slice(), false));
     let src = kt_engine::LayerSrc {
         source: kt_cache::SourceId(1),
         cache_idx: 0,

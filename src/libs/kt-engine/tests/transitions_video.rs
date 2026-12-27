@@ -639,13 +639,7 @@ fn t459_push_whip_bring_real_b_content() {
                 rgba[i + 3] = 255;
             }
         }
-        kt_media::VideoFrame {
-            pts: Tick(0),
-            width: W as u32,
-            height: H as u32,
-            rgba: rgba.into_boxed_slice(),
-            has_alpha: false,
-        }
+        kt_media::VideoFrame::rgba8(Tick(0), W as u32, H as u32, rgba.into_boxed_slice(), false)
     };
     let a = ramp(50);
     let b = ramp(200);
@@ -728,13 +722,7 @@ fn t459b_push_through_renderer_shows_real_b() {
     for (media, src_pts, fq) in vr.layers_at(t, q) {
         let marker =
             if kt_engine::source_id(media) == kt_engine::source_id(MediaId(1)) { 50 } else { 200 };
-        let frame = kt_media::VideoFrame {
-            pts: src_pts,
-            width: fq.width,
-            height: fq.height,
-            rgba: ramp_rgba(marker).into_boxed_slice(),
-            has_alpha: false,
-        };
+        let frame = kt_media::VideoFrame::rgba8(src_pts, fq.width, fq.height, ramp_rgba(marker).into_boxed_slice(), false);
         cache.insert_video(
             kt_engine::source_id(media),
             Some(fq),

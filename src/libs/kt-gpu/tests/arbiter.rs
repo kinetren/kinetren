@@ -40,7 +40,7 @@ fn same(ctx: &GpuContext) -> GpuContext {
 
 fn frame(seed: u32) -> Arc<VideoFrame> {
     let rgba: Vec<u8> = (0..W * H).flat_map(|i| [(i % W) as u8 ^ seed as u8, (i / W) as u8, (i * 7 % 251) as u8, 255]).collect();
-    Arc::new(VideoFrame { pts: Tick(0), width: W, height: H, rgba: rgba.into_boxed_slice(), has_alpha: false })
+    Arc::new(VideoFrame::rgba8(Tick(0), W, H, rgba.into_boxed_slice(), false))
 }
 
 fn plan<'a>(f: &Arc<VideoFrame>, fx: &'a [FxInstance], id: u64) -> FramePlan<'a> {

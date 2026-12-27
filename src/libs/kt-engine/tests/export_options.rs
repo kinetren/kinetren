@@ -1246,7 +1246,7 @@ impl MediaSource for DotSource {
         let y = if self.moves { (2 * k).rem_euclid(q.height as i64) as u32 } else { 40 };
         let at = ((y * q.width + 2) * 4) as usize;
         rgba[at..at + 3].copy_from_slice(&[255, 255, 255]);
-        Ok(kt_media::VideoFrame { pts: Tick(k * 3_000), width: q.width, height: q.height, rgba: rgba.into_boxed_slice(), has_alpha: false })
+        Ok(kt_media::VideoFrame::rgba8(Tick(k * 3_000), q.width, q.height, rgba.into_boxed_slice(), false))
     }
     fn keyframe_before(&self, pts: Tick) -> Option<Tick> {
         Some(Tick(pts.0.max(0)))

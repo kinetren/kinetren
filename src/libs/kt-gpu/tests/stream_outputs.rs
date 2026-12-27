@@ -49,7 +49,7 @@ fn t4307o_a_stream_stage_s_extra_output_stands_in_its_register() {
     let Some(engine) = kt_gpu::test_engine() else { return };
     let picture: Vec<u8> = (0..W * H).flat_map(|i| [(i * 3) as u8, 90, 30, 255]).collect();
     let extra: Vec<u8> = (0..W * H).flat_map(|i| [128, 128 + (i % 7) as u8, 0, 255]).collect();
-    let frame = || Arc::new(VideoFrame { pts: Tick(0), width: W, height: H, rgba: picture.clone().into_boxed_slice(), has_alpha: false });
+    let frame = || Arc::new(VideoFrame::rgba8(Tick(0), W, H, picture.clone().into_boxed_slice(), false));
     let mosh = FxInstance::plugin("datamosh").expect("datamosh");
     let merge = |mix: f64| FxInstance::Merge { mode: MergeMode::Blend(BlendMode::Normal), mix };
     let wired = [SlotInputs::default(), SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Out(0, 1)), ..Default::default() }];

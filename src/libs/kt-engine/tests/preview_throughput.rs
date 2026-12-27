@@ -76,13 +76,7 @@ impl GopSource {
         // a picture of its own per moment: a frame from the wrong moment does not compare equal
         let n = q.width as usize * q.height as usize;
         let v = (pts / STEP) as u8;
-        VideoFrame {
-            pts: Tick(pts),
-            width: q.width,
-            height: q.height,
-            rgba: [v, v.wrapping_mul(3), 255 - v, 255].repeat(n).into_boxed_slice(),
-            has_alpha: false,
-        }
+        VideoFrame::rgba8(Tick(pts), q.width, q.height, [v, v.wrapping_mul(3), 255 - v, 255].repeat(n).into_boxed_slice(), false)
     }
 }
 

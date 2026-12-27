@@ -42,7 +42,7 @@ fn frame(alpha: bool) -> Arc<VideoFrame> {
             [(x * 255 / W) as u8, (y * 255 / H) as u8, ((x ^ y) & 0xff) as u8, if alpha { (x % 200) as u8 + 55 } else { 255 }]
         })
         .collect();
-    Arc::new(VideoFrame { pts: Tick(0), width: W, height: H, rgba: rgba.into_boxed_slice(), has_alpha: alpha })
+    Arc::new(VideoFrame::rgba8(Tick(0), W, H, rgba.into_boxed_slice(), alpha))
 }
 
 fn plan<'a>(f: &Arc<VideoFrame>, fx: &'a [FxInstance]) -> FramePlan<'a> {

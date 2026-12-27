@@ -602,7 +602,7 @@ impl FfmpegSource {
             src.read_video_span_sizes(&sized[i..j], &mut |k, size, f| {
                 // the TRUTH about alpha (R.67): the stream format knows it, and the composite can mix it
                 let from = f.from_device;
-                let frame = VideoFrame { pts: f.pts, width: f.width, height: f.height, rgba: f.rgba.into_boxed_slice(), has_alpha };
+                let frame = VideoFrame::rgba8(f.pts, f.width, f.height, f.rgba.into_boxed_slice(), has_alpha);
                 crate::handing_over(from, || emit(k, size, frame))
             })?;
             i = j;

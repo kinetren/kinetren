@@ -755,7 +755,7 @@ impl kt_media::MediaSource for GoneDisc {
                 rgba[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], 255]);
             }
         }
-        Ok(kt_media::VideoFrame { pts, width: q.width, height: q.height, rgba: rgba.into_boxed_slice(), has_alpha: false })
+        Ok(kt_media::VideoFrame::rgba8(pts, q.width, q.height, rgba.into_boxed_slice(), false))
     }
     fn keyframe_before(&self, pts: kt_time::Tick) -> Option<kt_time::Tick> {
         Some(kt_time::Tick(pts.0.max(0)))
@@ -800,7 +800,7 @@ impl kt_media::MediaSource for HidingDisc {
                 rgba[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], 255]);
             }
         }
-        Ok(kt_media::VideoFrame { pts, width: q.width, height: q.height, rgba: rgba.into_boxed_slice(), has_alpha: false })
+        Ok(kt_media::VideoFrame::rgba8(pts, q.width, q.height, rgba.into_boxed_slice(), false))
     }
     fn keyframe_before(&self, pts: kt_time::Tick) -> Option<kt_time::Tick> {
         Some(kt_time::Tick(pts.0.max(0)))
@@ -847,7 +847,7 @@ impl kt_media::MediaSource for CutGoneDisc {
                 rgba[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], 255]);
             }
         }
-        Ok(kt_media::VideoFrame { pts, width: q.width, height: q.height, rgba: rgba.into_boxed_slice(), has_alpha: false })
+        Ok(kt_media::VideoFrame::rgba8(pts, q.width, q.height, rgba.into_boxed_slice(), false))
     }
     fn keyframe_before(&self, pts: kt_time::Tick) -> Option<kt_time::Tick> {
         Some(kt_time::Tick(pts.0.max(0)))

@@ -60,7 +60,7 @@ fn t2864_no_frame_or_job_waits_for_everything() {
     let engine = GpuFxEngine::new(ctx).expect("engine");
     engine.settle();
     let rgba: Vec<u8> = (0..64 * 36u32).flat_map(|i| [i as u8, (i / 64) as u8, 7, 255]).collect();
-    let f = Arc::new(VideoFrame { pts: Tick(0), width: 64, height: 36, rgba: rgba.into_boxed_slice(), has_alpha: false });
+    let f = Arc::new(VideoFrame::rgba8(Tick(0), 64, 36, rgba.into_boxed_slice(), false));
     let mut out = Vec::new();
     for i in 0..3 {
         engine.execute_into(&plan(&f, 10 + i), &mut out).expect("a frame");

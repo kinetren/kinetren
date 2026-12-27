@@ -140,7 +140,7 @@ fn t2981_the_durable_key_survives_a_process_and_follows_the_picture() {
     // the second cache's serials move: frames of another source inserted first
     let video = renderer(&p);
     for i in 0..5 {
-        let f = kt_media::VideoFrame { pts: Tick(i), width: 4, height: 4, rgba: vec![0; 64].into_boxed_slice(), has_alpha: false };
+        let f = kt_media::VideoFrame::rgba8(Tick(i), 4, 4, vec![0; 64].into_boxed_slice(), false);
         c2.insert_video(kt_engine::source_id(MediaId(77)), Some(Q), i, f.into());
     }
     let k = key(&p, &c1, t, Q);

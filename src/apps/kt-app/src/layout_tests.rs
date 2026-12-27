@@ -23075,7 +23075,7 @@ fn t3681_a_reversed_events_warm_material_is_drawn_where_it_is_shown() {
     let mut qs: Vec<kt_media::Quality> =
         app.player.video_decode_qualities().into_iter().filter(|(id, _)| *id == c.id).map(|(_, q)| q).collect();
     qs.push(app.player.preview_quality());
-    let frame = std::sync::Arc::new(kt_media::VideoFrame { pts: c.source_in, width: 2, height: 2, rgba: vec![0; 16].into(), has_alpha: false });
+    let frame = std::sync::Arc::new(kt_media::VideoFrame::rgba8(c.source_in, 2, 2, vec![0; 16].into(), false));
     for q in qs {
         app.player.cache.insert_video_span(src, Some(q), c.source_in.0, 30_000, frame.clone());
     }

@@ -671,13 +671,7 @@ pub(crate) fn render_job(job: &FxThumbJob) -> egui::ColorImage {
     // computation at the REFERENCE size, storage at the cell size (item 428)
     let mut rgba = vec![0u8; (REF_W * REF_H * 4) as usize];
     kt_fx::video::fit_into(&base, REF_W, REF_H, &mut rgba);
-    let frame = kt_media::VideoFrame {
-        pts: kt_time::Tick::ZERO,
-        width: REF_W,
-        height: REF_H,
-        rgba: rgba.clone().into_boxed_slice(),
-        has_alpha: base.has_alpha,
-    };
+    let frame = kt_media::VideoFrame::rgba8(kt_time::Tick::ZERO, REF_W, REF_H, rgba.clone().into_boxed_slice(), base.has_alpha);
     if let Some(engine) = kt_gpu::side_engine() {
         use kt_engine::VideoGpuExec as _;
         let hash = recipe_hash(&job.chain, job.u, job.burst_index, job.cam3d);

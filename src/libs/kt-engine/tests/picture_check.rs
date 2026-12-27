@@ -48,7 +48,7 @@ impl MediaSource for Footage {
         for c in rgba.chunks_exact_mut(4) {
             c.copy_from_slice(&[v, v, v, 255]);
         }
-        Ok(VideoFrame { pts: Tick(k * 3_000), width: q.width, height: q.height, rgba: rgba.into_boxed_slice(), has_alpha: false })
+        Ok(VideoFrame::rgba8(Tick(k * 3_000), q.width, q.height, rgba.into_boxed_slice(), false))
     }
     fn keyframe_before(&self, pts: Tick) -> Option<Tick> {
         Some(Tick(pts.0.max(0)))

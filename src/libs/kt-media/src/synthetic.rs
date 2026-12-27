@@ -283,13 +283,7 @@ impl MediaSource for SyntheticSource {
         for c in rgba.chunks_exact_mut(4) {
             c.copy_from_slice(&px);
         }
-        Ok(VideoFrame {
-            pts: out_pts,
-            width: q.width,
-            height: q.height,
-            rgba: rgba.into_boxed_slice(),
-            has_alpha: false,
-        })
+        Ok(VideoFrame::rgba8(out_pts, q.width, q.height, rgba.into_boxed_slice(), false))
     }
 
     fn keyframe_before(&self, pts: Tick) -> Option<Tick> {
@@ -377,7 +371,7 @@ impl MediaSource for CheckerSource {
                 rgba[i + 3] = 255;
             }
         }
-        Ok(VideoFrame { pts, width: w, height: h, rgba: rgba.into_boxed_slice(), has_alpha: false })
+        Ok(VideoFrame::rgba8(pts, w, h, rgba.into_boxed_slice(), false))
     }
 
     fn keyframe_before(&self, pts: Tick) -> Option<Tick> {

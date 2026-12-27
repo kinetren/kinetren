@@ -3560,13 +3560,7 @@ fn blend_frames(
     let pixels = fa.width as usize * fa.height as usize;
     let mut buf = Vec::new();
     let has_alpha = dissolve_into(&mut buf, fa, fb, k, pixels);
-    Some(Arc::new(VideoFrame {
-        width: fa.width,
-        height: fa.height,
-        rgba: buf.into(),
-        has_alpha,
-        pts: fa.pts,
-    }))
+    Some(Arc::new(VideoFrame::rgba8(fa.pts, fa.width, fa.height, buf.into(), has_alpha)))
 }
 
 fn dissolve_into(

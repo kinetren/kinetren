@@ -74,7 +74,7 @@ pub fn run(args: &[String]) -> i32 {
     let rgba: Vec<u8> = (0..w * h)
         .flat_map(|i| [(i % w * 255 / w) as u8, (i / w * 255 / h) as u8, (((i % w) ^ (i / w)) & 0xff) as u8, 255])
         .collect();
-    let frame = Arc::new(VideoFrame { pts: Tick(0), width: w, height: h, rgba: rgba.into_boxed_slice(), has_alpha: false });
+    let frame = Arc::new(VideoFrame::rgba8(Tick(0), w, h, rgba.into_boxed_slice(), false));
     let plain = plan(&frame, &[], w, h);
     let px = w as f64 * h as f64;
     let mut out = Vec::new();

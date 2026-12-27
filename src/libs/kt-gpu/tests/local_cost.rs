@@ -22,7 +22,7 @@ fn frame(w: u32, h: u32, alpha: bool) -> Arc<VideoFrame> {
         p[..3].copy_from_slice(&c);
         p[3] = if alpha { ((x * 5 + y * 3) % 256) as u8 } else { 255 };
     }
-    Arc::new(VideoFrame { pts: Tick(0), width: w, height: h, rgba: rgba.into_boxed_slice(), has_alpha: alpha })
+    Arc::new(VideoFrame::rgba8(Tick(0), w, h, rgba.into_boxed_slice(), alpha))
 }
 
 fn layer<'a>(id: u64, fx: &'a [FxInstance], fr: &Arc<VideoFrame>) -> PlanLayer<'a> {

@@ -34,7 +34,7 @@ fn t2128_a_prewarmed_gl_engine_keeps_composing() {
     engine.settle_prewarm();
     let (w, h) = (64u32, 36u32);
     let rgba: Vec<u8> = (0..w * h).flat_map(|i| [i as u8, (i / w) as u8, 99, 255]).collect();
-    let frame = Arc::new(VideoFrame { pts: Tick(0), width: w, height: h, rgba: rgba.into_boxed_slice(), has_alpha: false });
+    let frame = Arc::new(VideoFrame::rgba8(Tick(0), w, h, rgba.into_boxed_slice(), false));
     let fx = vec![FxInstance::plugin("blur").unwrap()];
     let src = LayerSrc {
         source: SourceId(3),

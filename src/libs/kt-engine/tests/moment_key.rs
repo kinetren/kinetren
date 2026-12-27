@@ -65,7 +65,7 @@ fn decode(video: &VideoRenderer, cache: &kt_cache::BurstCache, srcs: &mut [(Medi
 /// Evict all the cache holds by other frames.
 fn crowd_out(cache: &kt_cache::BurstCache, bytes: usize) {
     for i in 0..(bytes / (256 * 256 * 4) + 4) as i64 {
-        let f = kt_media::VideoFrame { pts: Tick(i), width: 256, height: 256, rgba: vec![0; 256 * 256 * 4].into_boxed_slice(), has_alpha: false };
+        let f = kt_media::VideoFrame::rgba8(Tick(i), 256, 256, vec![0; 256 * 256 * 4].into_boxed_slice(), false);
         cache.insert_video(kt_cache::SourceId(999), Some(Quality::new(256, 256)), i, f.into());
     }
 }
@@ -283,7 +283,7 @@ impl MediaSource for Tex {
                 (rgba[i], rgba[i + 1], rgba[i + 2]) = (v as u8, (v * 3 % 251) as u8, (255 - v) as u8);
             }
         }
-        Ok(kt_media::VideoFrame { pts: p, width: q.width, height: q.height, rgba: rgba.into_boxed_slice(), has_alpha: false })
+        Ok(kt_media::VideoFrame::rgba8(p, q.width, q.height, rgba.into_boxed_slice(), false))
     }
     fn keyframe_before(&self, p: Tick) -> Option<Tick> {
         Some(p)

@@ -78,7 +78,7 @@ fn t2120_after_prewarm_no_frame_compiles() {
         let rgba: Vec<u8> = (0..W * H)
             .flat_map(|i| [(i % W) as u8 ^ seed as u8, (i / W) as u8, (i * 7 % 251) as u8, if alpha { (i % 200) as u8 + 55 } else { 255 }])
             .collect();
-        Arc::new(VideoFrame { pts: Tick(0), width: W, height: H, rgba: rgba.into_boxed_slice(), has_alpha: alpha })
+        Arc::new(VideoFrame::rgba8(Tick(0), W, H, rgba.into_boxed_slice(), alpha))
     };
     let frames = [frame(false, 1), frame(false, 2), frame(true, 3)];
     let reg = kt_plugin_api::installed().unwrap();
@@ -128,7 +128,7 @@ fn t2121_a_new_geometry_shape_compiles_beside_the_frame() {
     engine.settle_prewarm();
     let f = {
         let rgba: Vec<u8> = (0..W * H).flat_map(|i| [(i % W) as u8, (i / W) as u8, (i * 3 % 251) as u8, 255]).collect();
-        Arc::new(VideoFrame { pts: Tick(0), width: W, height: H, rgba: rgba.into_boxed_slice(), has_alpha: false })
+        Arc::new(VideoFrame::rgba8(Tick(0), W, H, rgba.into_boxed_slice(), false))
     };
     let frames = [f];
     let pan3d = FxInstance::plugin_with("pan3d", &[0.07, 0.0, 0.0, 11.0, 23.0, 4.0, 0.5, 0.5, 0.8, 0.0]).unwrap();

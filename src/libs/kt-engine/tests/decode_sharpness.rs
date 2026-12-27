@@ -73,7 +73,7 @@ impl MediaSource for Checker {
                 rgba[i + 3] = 255;
             }
         }
-        Ok(VideoFrame { pts, width: w, height: h, rgba: rgba.into_boxed_slice(), has_alpha: false })
+        Ok(VideoFrame::rgba8(pts, w, h, rgba.into_boxed_slice(), false))
     }
 
     fn keyframe_before(&self, pts: Tick) -> Option<Tick> {

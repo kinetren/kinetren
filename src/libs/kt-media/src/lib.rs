@@ -90,6 +90,14 @@ pub struct VideoFrame {
     pub has_alpha: bool,
 }
 
+impl VideoFrame {
+    /// A frame at the 8-bit form — the only form a source returns today; the deep form
+    /// (`Form::Rgba16F`, hdr-sources-to-sdr D10) names itself with this constructor.
+    pub fn rgba8(pts: Tick, width: u32, height: u32, rgba: Box<[u8]>, has_alpha: bool) -> VideoFrame {
+        VideoFrame { pts, width, height, rgba, has_alpha }
+    }
+}
+
 /// Media source. Implementations: `FfmpegSource` (feature `ffmpeg`, M3),
 /// synthetic sources (tests). Exactly one MediaWorker thread owns an instance
 /// (invariant no. 5) — hence `&mut self` and only `Send`.
