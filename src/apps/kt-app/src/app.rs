@@ -992,7 +992,7 @@ impl KtApp {
 
             conform: Default::default(),
 
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         })
     }
 
@@ -15595,7 +15595,7 @@ mod repaint_tests {
 
             conform: Default::default(),
 
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         });
         p.media.push(MediaRef::new(MediaId(1), "/tmp/Interview.mp4"));
         p.markers.push(Marker::named(Tick(5000), "Intro"));
@@ -15655,7 +15655,7 @@ mod repaint_tests {
 
             conform: Default::default(),
 
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         });
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         let clip = |id: u64, start: i64, dur: i64| ClipEvent { holds: Vec::new(),
@@ -15723,7 +15723,7 @@ mod repaint_tests {
 
             conform: Default::default(),
 
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         });
         assert_eq!(stop_points(&empty, |_| true), vec![0]);
     }

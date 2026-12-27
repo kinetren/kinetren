@@ -65,7 +65,7 @@ fn t212_keys_stick_to_material_through_edits() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.clips.push(ClipEvent { holds: Vec::new(),
@@ -289,7 +289,7 @@ fn model_with_clip() -> TimelineModel {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.clips.push(clip_with_fx());
@@ -579,7 +579,7 @@ fn t248_warp_rate_is_shared_by_the_link_group() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     let mk = |id: u64, kind: ClipKind| ClipEvent { holds: Vec::new(),
@@ -955,7 +955,7 @@ fn t697_default_shape_lives_in_the_project_and_applies_to_new_keys() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.settings.default_shape = zig;
     let json = serde_json::to_string(&p.settings).expect("settings are serialized");

@@ -15,7 +15,12 @@ pub const KT_NS: &str = "kt";
 /// it is v=1, byte-stable, and opens in old builds.
 /// One Pan3d does NOT bump the version: an unknown effect
 /// degrades into foreign-passthrough.
-pub const KT_META_VERSION: u32 = 23;
+/// hdr-sources-to-sdr: the picture precision in the settings envelope (`precision`) and on a
+/// reel (`kt.precision`). An old build drops the field on its rewrite and would draw a 16-bit
+/// project in 8 bits — so it is told the version and refuses. Raised ONLY by content.
+pub const KT_META_V24: u32 = 24;
+
+pub const KT_META_VERSION: u32 = 24;
 pub const KT_META_V1: u32 = 1;
 /// Cameras and camera tracks (R.29).
 pub const KT_META_V2: u32 = 2;
@@ -426,6 +431,10 @@ pub struct KtSettings {
     /// the raster and fps. `false` is not written.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub settings_explicit: bool,
+    /// The picture precision (hdr-sources-to-sdr D8). The default (8-bit) is not
+    /// written — earlier files stay byte-stable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub precision: Option<kt_model::Precision>,
 }
 
 /// Region/loop — transport convenience outside OTIO semantics (ticks).

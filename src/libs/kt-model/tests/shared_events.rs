@@ -99,7 +99,7 @@ fn scene(n: u64) -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "a.mp4"));
     let solid = GeneratorKind::solid(1, 2, 3);

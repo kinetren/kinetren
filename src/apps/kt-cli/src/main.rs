@@ -1791,7 +1791,7 @@ fn run(args: &[String]) -> i32 {
 
                 conform: Default::default(),
 
-                settings_explicit: false,
+                settings_explicit: false, precision: Default::default(),
             });
             let out = project_text(&p, &Retained::default());
             if let Err(c) = write_project(path, &out, force) {

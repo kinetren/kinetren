@@ -22,7 +22,7 @@ fn project(secs: i64) -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     for (id, kind) in [(1u64, ClipKind::Video), (2, ClipKind::Audio)] {

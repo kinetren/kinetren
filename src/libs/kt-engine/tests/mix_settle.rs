@@ -51,7 +51,7 @@ fn project(clips: Vec<ClipEvent>) -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.media.push(MediaRef::new(MediaId(2), "synth:sine"));

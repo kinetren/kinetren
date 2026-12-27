@@ -155,7 +155,7 @@ fn t1050_a_missing_generator_kind_is_kept_and_named() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "gen:wobble_gen"));
     p.clips.push(ClipEvent { holds: Vec::new(),

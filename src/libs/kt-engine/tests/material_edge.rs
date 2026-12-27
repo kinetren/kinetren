@@ -28,7 +28,7 @@ fn project_kind(rate: Option<f64>, kind: ClipKind) -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::with_duration(
         MediaId(1),

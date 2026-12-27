@@ -19,7 +19,7 @@ fn base_project() -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     p.clips.push(ClipEvent { holds: Vec::new(),
@@ -375,7 +375,7 @@ fn t316_replace_media_updates_the_decode_stage() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "checker"));
     p.clips.push(ClipEvent { holds: Vec::new(),

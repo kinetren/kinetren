@@ -985,7 +985,7 @@ mod key_tests {
 
             conform: Default::default(),
 
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         });
         let svc = ThumbService::start(&project, None);
         let id = MediaId(99); // media is NOT in the service's map
@@ -1060,7 +1060,7 @@ mod key_tests {
             pitch_engine: Default::default(),
             default_shape: Default::default(),
             conform: Default::default(),
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         });
         let id = MediaId(1);
         project.media.push(kt_model::MediaRef::new(id, "gen:solid:c=2288ff"));
@@ -1120,7 +1120,7 @@ mod key_tests {
             pitch_engine: Default::default(),
             default_shape: Default::default(),
             conform: Default::default(),
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         });
         let id = MediaId(1);
         project.media.push(kt_model::MediaRef::new(id, file.to_string_lossy()));
@@ -1159,7 +1159,7 @@ mod key_tests {
 
             conform: Default::default(),
 
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         });
         let id = MediaId(1);
         project.media.push(kt_model::MediaRef::new(id, "gen:solid:c=ff8800"));
@@ -1230,7 +1230,7 @@ mod key_tests {
             pitch_engine: Default::default(),
             default_shape: Default::default(),
             conform: Default::default(),
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         });
         project.media.push(kt_model::MediaRef::new(id, &red));
         for project_path in [None, Some(dir.join("demo.ktren"))] {

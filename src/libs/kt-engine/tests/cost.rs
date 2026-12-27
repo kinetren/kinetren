@@ -63,7 +63,7 @@ fn base(n: u64) -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.ensure_tracks(kt_model::LaneKind::Audio, n.max(1) as u32);

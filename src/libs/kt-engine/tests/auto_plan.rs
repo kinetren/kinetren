@@ -68,7 +68,7 @@ fn project(clips: Vec<ClipEvent>, lanes: u32) -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     p.clips = clips.into();

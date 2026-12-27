@@ -31,7 +31,7 @@ fn project() -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     })
 }
 

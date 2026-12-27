@@ -52,7 +52,7 @@ fn raw_project(clips: Vec<ClipEvent>) -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     p.clips = clips.into();
@@ -173,7 +173,7 @@ fn t164_legacy_import_keeps_overlaps_and_lanes() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     p.ensure_tracks(LaneKind::Video, 2);

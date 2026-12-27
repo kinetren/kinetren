@@ -98,7 +98,7 @@ pub fn demo_project(sources: DemoSources) -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     let files = [
         (1u64, "media/drone_coast.mp4"),

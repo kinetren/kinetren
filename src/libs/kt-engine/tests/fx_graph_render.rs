@@ -67,7 +67,7 @@ fn project(clips: Vec<(ClipEvent, BlendMode)>) -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     let lanes = clips.iter().map(|(c, _)| c.lane + 1).max().unwrap_or(1);

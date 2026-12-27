@@ -35,7 +35,7 @@ fn project_with_audio_clips(clips: Vec<ClipEvent>) -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     let mut media_ids: Vec<MediaId> = clips.iter().map(|c| c.media).collect();
     media_ids.sort();
@@ -504,7 +504,7 @@ fn t84_master_gain_is_clamped() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     let (player, _rx) = kt_engine::Player::new(p, vec![]);
     player.set_master_gain(1e20);
@@ -598,7 +598,7 @@ fn t162_overlap_rejected_when_option_off() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     p.clips = vec![audio_clip(1, 0, 0, 2000, 0, 1), audio_clip(2, 0, 1000, 2000, 0, 1)].into();

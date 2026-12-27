@@ -141,12 +141,19 @@ pub const PROJECT_FILE_VERSION_STILLS: u32 = 18;
 pub const PROJECT_FILE_VERSION_WAND_FOLLOW: u32 = 19;
 /// program-loudness-levels 5.1 (D16): computed levels or the auto-level switch in the file.
 pub const PROJECT_FILE_VERSION_LEVELS: u32 = 20;
+/// The version a file is written with WHEN the project or a composition names its picture
+/// precision (hdr-sources-to-sdr D8). An older build reads the project without the field and
+/// would draw and export a 16-bit project in 8 bits, and drop a composition's 8-bit pin on
+/// its next save — so it is told the version and refuses.
+pub const PROJECT_FILE_VERSION_DEEP: u32 = 22;
 /// The highest version this build reads.
-pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_MULTICAM;
+pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_DEEP;
 
 /// The version this project needs — by its content.
 pub fn version_for(project: &Project) -> u32 {
-    if project.has_multicam() {
+    if project.has_deep() {
+        PROJECT_FILE_VERSION_DEEP
+    } else if project.has_multicam() {
         PROJECT_FILE_VERSION_MULTICAM
     } else if project.has_levels() {
         PROJECT_FILE_VERSION_LEVELS

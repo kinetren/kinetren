@@ -70,7 +70,7 @@ fn t3655b_a_video_edge_fade_looks_the_same_after_the_collapse() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     // the faded event on row 0 shows another moment of the source than the outer track on row 1 under it
@@ -128,7 +128,7 @@ fn t3657b_an_unfolded_fade_looks_and_sounds_the_same() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     // a video and an audio event in one link group at 1..3 s over an outer track

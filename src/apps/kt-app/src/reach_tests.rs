@@ -3411,7 +3411,7 @@ fn t783_older_project_goes_through_import_and_open_names_the_door() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:Ramp"));
     p.clips.push(ClipEvent { holds: Vec::new(),
@@ -4664,7 +4664,7 @@ fn r70_project() -> kt_model::Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:Ramp"));
     let mut s = Sequence::new(MediaId(100), "Intro");
@@ -5239,7 +5239,7 @@ fn t850_ffmpeg_window_from_not_found_to_playing() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(kt_model::MediaRef::new(kt_model::MediaId(1), &video));
     p.clips.push(crate::layout_tests::sample_clip(kt_model::ClipId(1)));

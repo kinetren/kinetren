@@ -589,7 +589,7 @@ fn t4100_the_checkbox_turns_card_decoding_off_and_on() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), file.to_string_lossy()));
     p.clips.push(ClipEvent { holds: Vec::new(),

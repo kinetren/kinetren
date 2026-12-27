@@ -52,7 +52,7 @@ fn scene() -> (Project, impl Fn() -> Sources) {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:dc:0.25"));
     p.media.push(MediaRef::new(MediaId(2), "gen:solid"));

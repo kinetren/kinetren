@@ -36,7 +36,7 @@ fn project(fx: Vec<FxInstance>, pattern: &str) -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), pattern));
     p.clips.push(ClipEvent { holds: Vec::new(),

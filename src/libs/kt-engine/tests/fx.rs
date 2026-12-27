@@ -35,7 +35,7 @@ fn fx_project(fx: Vec<FxInstance>, pattern_path: &str, dur_frames: i64) -> Proje
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), pattern_path));
     p.clips.push(ClipEvent { holds: Vec::new(),
@@ -1089,7 +1089,7 @@ mod curves_chain {
             pitch_engine: Default::default(),
             default_shape: Default::default(),
             conform: Default::default(),
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         });
         p.media.push(MediaRef::new(MediaId(1), "synth:silence"));
         let c = ClipEvent {

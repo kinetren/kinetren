@@ -35,7 +35,7 @@ fn golden_project() -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     for (id, path) in
         [(1, "synth:ramp"), (2, "synth:dc:0.5"), (3, "synth:impulse"), (4, "synth:ramp")]
@@ -501,7 +501,7 @@ fn generator_project() -> (Project, Sources) {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:dc:0.25"));
     // R.59, stage 2: the media path holds the KIND, the values are on the event

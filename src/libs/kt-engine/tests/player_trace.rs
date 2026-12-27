@@ -19,7 +19,7 @@ fn t2439_an_edit_names_its_revision() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     let (player, _rx) = kt_engine::Player::new(p.clone(), vec![]);
     let items = trace::testing::capture(|| {

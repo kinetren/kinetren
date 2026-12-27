@@ -27,7 +27,7 @@ fn project() -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     for id in [1u64, 2] {
         p.media.push(MediaRef::new(MediaId(id), "synth:ramp"));
@@ -225,7 +225,7 @@ fn nested_project(outer_fx: Vec<FxInstance>, outer_opacity: f32) -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     for id in [1u64, 2] {
         p.media.push(MediaRef::new(MediaId(id), "synth:ramp"));
@@ -413,7 +413,7 @@ fn t496_gpu_frame_identity_follows_content() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     let solid = |r: u8| GeneratorKind::solid(r, 0, 0);
     p.media.push(MediaRef::new(MediaId(1), kt_model::gen_kind_path(&solid(32))));

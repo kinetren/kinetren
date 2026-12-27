@@ -860,7 +860,7 @@ mod tests {
             pitch_engine: Default::default(),
             default_shape: Default::default(),
             conform: Default::default(),
-            settings_explicit: true,
+            settings_explicit: true, precision: Default::default(),
         });
         p.media.push(MediaRef::new(MediaId(1), path));
         p.clips.push(ClipEvent { holds: Vec::new(),
@@ -1065,7 +1065,7 @@ mod strip_key_tests {
             pitch_engine: Default::default(),
             default_shape: Default::default(),
             conform: Default::default(),
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         });
         let dir = std::env::temp_dir().join(format!("kt-t2519-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);

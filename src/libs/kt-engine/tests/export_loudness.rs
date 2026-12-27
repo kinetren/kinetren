@@ -17,7 +17,7 @@ fn project_with(gain_db: f32, secs: f64) -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:sine:1000"));
     p.clips.push(ClipEvent { holds: Vec::new(),

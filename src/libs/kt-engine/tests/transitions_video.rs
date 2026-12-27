@@ -22,7 +22,7 @@ fn project_pair() -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     for id in [1u64, 2] {
         p.media.push(MediaRef::new(MediaId(id), format!("synth:{id}")));
@@ -363,7 +363,7 @@ fn t174_clip_opacity_scales_the_layer() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     for id in [1u64, 2] {
         p.media.push(MediaRef::new(MediaId(id), format!("synth:{id}")));
@@ -861,7 +861,7 @@ fn t464_overlap_transition_reaches_picture() {
 
             conform: Default::default(),
 
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         });
         for id in [1u64, 2] {
             p.media.push(MediaRef::new(MediaId(id), format!("synth:{id}")));
@@ -1168,7 +1168,7 @@ fn t521_alpha_layer_under_a_chain_shows_through() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     for id in [1u64, 2] {
         p.media.push(MediaRef::new(MediaId(id), format!("synth:{id}")));

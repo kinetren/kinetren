@@ -16,7 +16,7 @@ fn project(rules: &[Conform], project_rule: ConformRule) -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: project_rule,
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "vertical"));
     for (i, r) in rules.iter().enumerate() {
@@ -146,7 +146,7 @@ fn t936_a_still_has_a_view_generators_and_the_placeholder_do_not() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     for (i, (name, info, procedural, view)) in cases.into_iter().enumerate() {
         let m = MediaId(i as u64 + 1);

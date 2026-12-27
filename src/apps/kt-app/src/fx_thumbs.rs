@@ -1346,7 +1346,7 @@ mod tests {
             pitch_engine: Default::default(),
             default_shape: Default::default(),
             conform: Default::default(),
-            settings_explicit: true,
+            settings_explicit: true, precision: Default::default(),
         });
         p.media.push(kt_model::MediaRef::new(MediaId(1), "synth:ramp"));
         p.media.push(kt_model::MediaRef::new(MediaId(2), "synth:impulse"));

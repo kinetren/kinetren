@@ -29,6 +29,7 @@ fn project(fps: u32, reversed: bool) -> Project {
         conform: Default::default(),
 
         settings_explicit: false,
+        precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     p.clips.push(ClipEvent { holds: Vec::new(),

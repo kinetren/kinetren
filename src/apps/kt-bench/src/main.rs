@@ -260,7 +260,7 @@ fn project() -> Project {
         pitch_engine: PitchEngine::Wsola,
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1".to_string()));
     let len = 48_000 * 20;

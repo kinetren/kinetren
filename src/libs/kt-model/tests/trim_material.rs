@@ -22,7 +22,7 @@ fn scene(media_len: Option<Tick>, rate: Option<f64>) -> TimelineModel {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(match media_len {
         Some(d) => MediaRef::with_duration(MediaId(1), "synth:ramp", d),

@@ -49,7 +49,7 @@ fn project(n: u64) -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:sine"));
     p.clips = (0..n).map(|i| clip(i + 1, i as i64 * SEC / 8, SEC / 4)).collect();

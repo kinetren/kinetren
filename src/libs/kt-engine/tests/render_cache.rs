@@ -27,7 +27,7 @@ fn base() -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     })
 }
 
@@ -1463,7 +1463,7 @@ fn t3635_a_mosh_moment_with_a_slow_history_is_prepared() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     let mut mosh = FxInstance::plugin("datamosh").expect("datamosh is built in");

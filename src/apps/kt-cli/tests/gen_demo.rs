@@ -21,7 +21,7 @@ fn project() -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "detail.mp4"));
     p.media.push(MediaRef::new(MediaId(2), "green.mp4"));

@@ -339,7 +339,7 @@ fn sharp_over_backdrop() -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: true,
+        settings_explicit: true, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "gop"));
     p.clips.push(clip(1, 0, Default::default()));

@@ -254,7 +254,7 @@ fn t9_prefetch_pass_is_idempotent() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.clips.push(ClipEvent { holds: Vec::new(),
@@ -343,7 +343,7 @@ fn t287_stutter_of_micro_clips_asks_for_one_burst() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     // 400 events of 90 ticks back to back, all from one point of the material

@@ -33,7 +33,7 @@ fn stack(layers: u64) -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: true,
+        settings_explicit: true, precision: Default::default(),
     });
     for i in 0..layers {
         p.media.push(MediaRef::new(MediaId(i + 1), "checker"));

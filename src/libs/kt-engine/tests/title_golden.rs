@@ -23,7 +23,7 @@ fn title_project() -> (Project, Sources) {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     let mut title = GeneratorKind::default_text();
     if let GeneratorKind::Text { text, bold, size, fill_r, fill_g, fill_b, .. } = &mut title {

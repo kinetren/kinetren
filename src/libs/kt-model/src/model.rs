@@ -935,11 +935,13 @@ pub enum Command {
         id: MediaId,
         name: String,
     },
-    /// The reel’s own raster and fps (R.62); `None` means the same as the project.
+    /// The reel’s own raster and fps (R.62) and picture precision (hdr-sources-to-sdr D8);
+    /// `None` means the same as the project.
     SetSequenceSettings {
         id: MediaId,
         raster: Option<(u32, u32)>,
         fps: Option<u32>,
+        precision: Option<crate::project::Precision>,
     },
     /// Full replacement of the reel’s CONTENT (Box, so that `Command` does not
     /// grow by size for the sake of one variant).
@@ -2664,7 +2666,7 @@ impl TimelineModel {
                     return Err(CommandError::InvalidClip(ProjectError::SequenceUnnamed(*id)));
                 }
             }
-            Command::SetSequenceSettings { id, raster, fps } => {
+            Command::SetSequenceSettings { id, raster, fps, .. } => {
                 let Some(s) = p.sequence(*id) else {
                     return Err(CommandError::SequenceNotFound(*id));
                 };
@@ -3446,10 +3448,11 @@ impl TimelineModel {
                 p.assign_track_ids();
             }
             Command::RemoveSequence { id } => p.sequences.retain(|s| s.id != id),
-            Command::SetSequenceSettings { id, raster, fps } => {
+            Command::SetSequenceSettings { id, raster, fps, precision } => {
                 if let Some(s) = p.sequence_mut(id) {
                     s.raster = raster;
                     s.fps = fps;
+                    s.precision = precision;
                 }
             }
             Command::RenameSequence { id, name } => {
