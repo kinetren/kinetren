@@ -7479,6 +7479,17 @@ impl Project {
     /// content — any of the three new carriers present: the root's or a reel's `levels`, the
     /// switch, or the stage's person's trim (`trim_db` is written only when not 0, and the old
     /// `gain_db` name is gone, so its presence alone is format 20).
+    /// A multicam composition anywhere, or a reserved choice on any piece
+    /// (multicam-convenience D6): the file's content version.
+    pub fn has_multicam(&self) -> bool {
+        self.sequences.iter().any(|s| s.multicam.is_some())
+            || self
+                .clips
+                .iter()
+                .chain(self.sequences.iter().flat_map(|s| s.clips.iter()))
+                .any(|c| c.overrides.iter().any(|o| crate::multicam::is_reserved(o.pub_id)))
+    }
+
     pub fn has_levels(&self) -> bool {
         // the stage TOO: its new form has no `gain_db` row, so a build of 19 or older fails to
         // PARSE the file instead of refusing it as a future one - the version is what tells it
