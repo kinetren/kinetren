@@ -124,6 +124,21 @@ impl Placement {
         let cs = self.corners();
         ((cs[0].0 + cs[2].0) / 2.0, (cs[0].1 + cs[2].1) / 2.0)
     }
+
+    /// A point of the INPUT frame on the canvas (point-tracker D2): the crop-relative
+    /// scale to the placed frame, then the rotation about the anchor — the same map
+    /// [`Placement::corners`] puts the frame's corners through, so a tracked point sits
+    /// where the picture it read from is drawn. A second formula would drift from the
+    /// frame's own.
+    pub fn map_point(&self, p: (f64, f64)) -> (f64, f64) {
+        let (cw, ch) = (self.crop_in.2.max(1e-6), self.crop_in.3.max(1e-6));
+        let fx = self.ox + (p.0 - self.crop_in.0) * self.dw / cw;
+        let fy = self.oy + (p.1 - self.crop_in.1) * self.dh / ch;
+        let (c, s) = (self.rot_deg.to_radians().fcos(), self.rot_deg.to_radians().fsin());
+        let (ax, ay) = self.anchor;
+        let (dx, dy) = (fx - ax, fy - ay);
+        (ax + c * dx - s * dy, ay + s * dx + c * dy)
+    }
 }
 
 /// The leading node's rule numbers (the form `LeadCtx` had): the source view (square px),

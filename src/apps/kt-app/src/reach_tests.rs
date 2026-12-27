@@ -222,6 +222,14 @@ const NOT_FROM_UI: &[(&str, &str)] = &[
     // fx-graph-dag v2a: the model, the file and the OTIO door carry a chain's wiring; the node
     // editor's branch gestures that send these arrive with v2d (task 4.2 removes both rows), and v2a
     // is merged only together with the stages that run and draw a graph
+    // point-tracker 1.1: the tracking session's ONE command — the run keeps its samples in
+    // the job and lands them at the end or at the stop (design D4). The doors are task 4.1's
+    // tracker row of the effects window and the preview's right click; the row removes
+    // itself when that stage lands, as the fx-graph-dag rows did
+    (
+        "SetTrackers",
+        "the tracking session's doors are point-tracker task 4.1 (the tracker row of the event's          effects window and the preview's right click); this model stage carries only the command          and its validation, so the session cannot be sent yet",
+    ),
 ];
 
 /// Test 252 (R.38): there are no orphaned commands.

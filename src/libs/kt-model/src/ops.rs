@@ -2175,6 +2175,7 @@ pub fn expand_instance(p: &Project, id: ClipId, n: NestIds<'_>) -> (Vec<Command>
             cameras,
             frame_step,
             &|m| p.default_gen_for(m),
+            crate::links::Canvas { size: (p.settings.width as f64, p.settings.height as f64), rule: p.settings.conform },
             Some(&nested),
             patched.multicam.as_ref(),
             &patched.tracks,

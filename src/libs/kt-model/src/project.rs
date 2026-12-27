@@ -7894,10 +7894,16 @@ impl Project {
         // no graph is built at all,
         // the bytes stay as before.
         let step = 90_000 / self.settings.fps.max(1) as i64;
+        // the canvas the tracker channels resolve on (point-tracker D2): the LOGICAL
+        // raster of the composite — the project's settings, never the preview's
+        let canvas = crate::links::Canvas {
+            size: (self.settings.width as f64, self.settings.height as f64),
+            rule: self.settings.conform,
+        };
         // the `pub<id>` resolver rides the project (property-system): the override leg lives
         // on the instance, the fallback is `instance_value_at`'s template read
         let nested = |inst: &ClipEvent, id: PubId, at: Tick| self.instance_value_at(inst, id, at);
-        let resolved = crate::links::resolve_derived(reel.clips(), step, Some(&nested));
+        let resolved = crate::links::resolve_derived(reel.clips(), step, canvas, Some(&nested));
         // synced holds are cut out BEFORE the layers (frame-hold-kinds D1): a layer's window is the timeline's, and the
         // timeline is the held one
         let resolved = if resolved.iter().any(|c| !c.holds.is_empty()) {
@@ -8150,6 +8156,10 @@ impl Project {
             let first = s.clips.iter().map(|c| c.id).next();
             published.splice(0..0, mc.handles(first));
         }
+        let canvas = crate::links::Canvas {
+            size: (self.settings.width as f64, self.settings.height as f64),
+            rule: self.settings.conform,
+        };
         let nested = |inst: &ClipEvent, id: PubId, at: Tick| self.instance_value_at(inst, id, at);
         crate::published::apply_overrides(
             &published,
@@ -8159,6 +8169,7 @@ impl Project {
             &mut s.cameras,
             frame_step,
             &|m| self.default_gen_for(m),
+            canvas,
             Some(&nested),
             s.multicam.as_ref(),
             &s.tracks,
@@ -8225,6 +8236,9 @@ impl Project {
                     // (its "target" is the whole composition, not one event;
                     // the form reads the composition's angles live, D2)
                     ParamOwner::Angle { .. } => None,
+                    // a tracker's channel is computed content (the samples): no handle
+                    // writes into it, so it has no live value here (point-tracker D8)
+                    ParamOwner::Tracker { .. } => None,
                     ParamOwner::Transition { .. } | ParamOwner::Camera { .. } => None,
                 }
             }
@@ -8272,6 +8286,9 @@ impl Project {
                     // (its "target" is the whole composition, not one event;
                     // the form reads the composition's angles live, D2)
                     ParamOwner::Angle { .. } => None,
+                    // a tracker's channels are numbers (point-tracker D2); nothing
+                    // publishes INTO one, so no live type beyond the answer above
+                    ParamOwner::Tracker { .. } => None,
                     ParamOwner::Transition { .. } | ParamOwner::Camera { .. } => None,
                 }
             }
@@ -8332,6 +8349,9 @@ impl Project {
                     // (its "target" is the whole composition, not one event;
                     // the form reads the composition's angles live, D2)
                     ParamOwner::Angle { .. } => None,
+                    // a tracker's channel has no passport to publish against: the
+                    // samples are computed content, no handle narrows them (point-tracker D8)
+                    ParamOwner::Tracker { .. } => None,
                     ParamOwner::Transition { .. } | ParamOwner::Camera { .. } => None,
                 }
             }

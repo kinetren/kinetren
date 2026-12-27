@@ -17,7 +17,8 @@
 //! pointer; equality of two trackers is by the table, not the pointer.
 
 use crate::mask::MaskId;
-use crate::project::ClipKind;
+use crate::links::Canvas;
+use crate::project::{ClipEvent, ClipKind};
 use kt_time::Tick;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -192,26 +193,348 @@ pub fn validate_on(kind: ClipKind, id: crate::ClipId, trackers: &[Tracker]) -> R
                 return Err(TrackerError::SearchSmaller(t.id, id));
             }
         }
-        if let Some(pl) = &t.plane {
-            if pl.quad.iter().any(|(x, y)| !(0.0..=t.view.0).contains(x) || !(0.0..=t.view.1).contains(y)) {
-                return Err(TrackerError::BoxOutside(t.id, id));
-            }
+        if let Some(pl) = &t.plane
+            && pl.quad.iter().any(|(x, y)| !(0.0..=t.view.0).contains(x) || !(0.0..=t.view.1).contains(y))
+        {
+            return Err(TrackerError::BoxOutside(t.id, id));
         }
     }
     Ok(())
 }
 
 impl Tracker {
-    /// The channel's value at the MATERIAL tick `at` (point-tracker D2, task 1.3).
-    ///
-    /// The channels read from the samples, linear between them, the nearest outside;
-    /// below the tracker's threshold the last good sample holds (the automation delta).
-    /// The canvas channels (`p<k>.x/.y`, `c<k>.x/.y`, the inverse ones) are the
-    /// PLACEMENT's arithmetic and read the event's geometry at the same tick — they
-    /// come with task 1.3 (`channel_on`); this door answers what the samples alone
-    /// determine and `None` for what does not exist.
-    pub fn channel(&self, param: &str, at: Tick) -> Option<f64> {
-        let _ = (param, at);
-        None
+    /// The channel NAMES this tracker answers (the property picker's list,
+    /// `Project::link_sources`; the same names `channel_on` takes).
+    pub fn channels(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        match self.kind {
+            TrackerKind::Points => {
+                for p in &self.points {
+                    out.push(format!("p{}.x", p.id));
+                    out.push(format!("p{}.y", p.id));
+                    out.push(format!("p{}.sx", p.id));
+                    out.push(format!("p{}.sy", p.id));
+                    out.push(format!("p{}.conf", p.id));
+                }
+                if self.points.len() >= 2 {
+                    out.push("rot".into());
+                    out.push("scale".into());
+                }
+                if !self.points.is_empty() {
+                    out.push("inv.x".into());
+                    out.push("inv.y".into());
+                }
+                if self.points.len() >= 2 {
+                    out.push("inv.rot".into());
+                    out.push("inv.zoom".into());
+                }
+            }
+            TrackerKind::Plane => {
+                for k in 1..=4 {
+                    out.push(format!("c{k}.x"));
+                    out.push(format!("c{k}.y"));
+                }
+                out.push("x".into());
+                out.push("y".into());
+                out.push("angle".into());
+                out.push("scale".into());
+                for i in 0..8 {
+                    out.push(format!("h{i}"));
+                }
+                out.push("conf".into());
+                out.push("inv.x".into());
+                out.push("inv.y".into());
+                out.push("inv.rot".into());
+                out.push("inv.zoom".into());
+            }
+        }
+        out
     }
+
+    /// The channel's value at the MATERIAL tick `at` (point-tracker D2).
+    ///
+    /// The source-fraction and confidence channels read from the samples alone; the
+    /// canvas ones (`p<k>.x/.y`, `c<k>.x/.y`, `inv.*`) are the PLACEMENT's arithmetic —
+    /// the event's own geometry at the same tick applied, one arithmetic
+    /// (`kt_model::placement`), resolved here because links resolve in kt-model (D2).
+    /// `None` — no such channel or no samples.
+    ///
+    /// Between samples linear, the nearest outside; below the tracker's threshold the
+    /// last good sample holds (the automation delta) — ONE selection rule for every
+    /// channel of the tracker.
+    pub fn channel_on(&self, c: &ClipEvent, param: &str, at: Tick, canvas: Canvas) -> Option<f64> {
+        match self.kind {
+            TrackerKind::Points => self.point_channel(c, param, at, canvas),
+            TrackerKind::Plane => self.plane_channel(c, param, at, canvas),
+        }
+    }
+
+    fn point_channel(&self, c: &ClipEvent, param: &str, at: Tick, canvas: Canvas) -> Option<f64> {
+        // a per-point channel?
+        if let Some(rest) = param.strip_prefix('p')
+            && let Some((k, name)) = rest.split_once('.')
+            && let Ok(k) = k.parse::<u8>()
+        {
+            let p = self.points.iter().find(|p| p.id == k)?;
+            let s = sample_at(&p.samples, self.threshold, at)?;
+            return match name {
+                "sx" => Some(s.x / self.view.0.max(1.0)),
+                "sy" => Some(s.y / self.view.1.max(1.0)),
+                "conf" => Some(s.conf as f64),
+                "x" | "y" => {
+                    let (cx, cy) = self.place(c, canvas, s.x, s.y, at)?;
+                    let (w, h) = canvas.size;
+                    Some(if name == "x" { (cx - w / 2.0) / w.max(1.0) } else { (cy - h / 2.0) / h.max(1.0) })
+                }
+                _ => None,
+            };
+        }
+        // rot/scale and their inverses are the SEGMENT p1→p2 against the earliest sample
+        // (the reference frame: where the run started)
+        match param {
+            "rot" | "scale" | "inv.rot" | "inv.zoom" => {
+                if self.points.len() < 2 {
+                    return None;
+                }
+                let sa = sample_at(&self.points[0].samples, self.threshold, at)?;
+                let sb = sample_at(&self.points[1].samples, self.threshold, at)?;
+                let ra = self.reference_sample(0)?;
+                let rb = self.reference_sample(1)?;
+                let ang = |a: &Sample, b: &Sample| (b.y - a.y).atan2(b.x - a.x);
+                let len = |a: &Sample, b: &Sample| ((b.x - a.x).powi(2) + (b.y - a.y).powi(2)).sqrt();
+                let (now, was) = (ang(&sa, &sb), ang(&ra, &rb));
+                match param {
+                    "rot" => Some(normalize_deg((now - was).to_degrees())),
+                    "scale" => Some(ratio(len(&ra, &rb), len(&sa, &sb))),
+                    "inv.rot" => Some(normalize_deg(-(now - was).to_degrees())),
+                    _ => Some(1.0 / ratio(len(&ra, &rb), len(&sa, &sb)).max(1e-9)),
+                }
+            }
+            "inv.x" | "inv.y" => {
+                // the geometry offsets that hold the feature where it stood at the
+                // reference frame: the canvas motion reversed, in the node's fraction units
+                let p0 = self.points.first()?;
+                let s = sample_at(&p0.samples, self.threshold, at)?;
+                let r = self.reference_sample(0)?;
+                let (nx, ny) = self.place(c, canvas, s.x, s.y, at)?;
+                let (rx, ry) = self.place(c, canvas, r.x, r.y, at)?;
+                let (w, h) = canvas.size;
+                Some(if param == "inv.x" { (rx - nx) / w.max(1.0) } else { (ry - ny) / h.max(1.0) })
+            }
+            _ => None,
+        }
+    }
+
+    fn plane_channel(&self, c: &ClipEvent, param: &str, at: Tick, canvas: Canvas) -> Option<f64> {
+        let pl = self.plane.as_ref()?;
+        let hs = plane_sample_at(&pl.samples, self.threshold, at)?;
+        let h = hs.h;
+        let was = reference_plane(&pl.samples)?;
+        let apply = |h: &[f64; 8], p: (f64, f64)| -> (f64, f64) {
+            let d = h[6] * p.0 + h[7] * p.1 + 1.0;
+            let d = if d.abs() < 1e-9 { 1e-9 } else { d };
+            ((h[0] * p.0 + h[1] * p.1 + h[2]) / d, (h[3] * p.0 + h[4] * p.1 + h[5]) / d)
+};
+        // a corner by its number c1..c4 (Corner Pin's rows), on the canvas 0..1
+        if let Some(rest) = param.strip_prefix('c')
+            && let Some((k, axis)) = rest.split_once('.')
+            && let Ok(k) = k.parse::<usize>()
+            && (1..=4).contains(&k)
+            && (axis == "x" || axis == "y")
+        {
+            let mapped = apply(&h, pl.quad[k - 1]);
+            let (cx, cy) = self.place(c, canvas, mapped.0, mapped.1, at)?;
+            let (w, hh) = canvas.size;
+            return Some(if axis == "x" { cx / w.max(1.0) } else { cy / hh.max(1.0) });
+        }
+        let centre = (pl.quad.iter().map(|p| p.0).sum::<f64>() / 4.0, pl.quad.iter().map(|p| p.1).sum::<f64>() / 4.0);
+        // the plane's motion numbers: the TL→TR edge of the quad through the homography
+        let edge = |h: &[f64; 8]| {
+            let a = apply(h, pl.quad[0]);
+            let b = apply(h, pl.quad[1]);
+            ((b.1 - a.1).atan2(b.0 - a.0), ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt())
+        };
+        let (ang_now, len_now) = edge(&h);
+        let (ang_was, len_was) = edge(&was);
+        match param {
+            "x" | "y" => {
+                let mapped = apply(&h, centre);
+                let (cx, cy) = self.place(c, canvas, mapped.0, mapped.1, at)?;
+                let (w, hh) = canvas.size;
+                Some(if param == "x" { (cx - w / 2.0) / w.max(1.0) } else { (cy - hh / 2.0) / hh.max(1.0) })
+            }
+            "angle" => Some(normalize_deg((ang_now - ang_was).to_degrees())),
+            "scale" => Some(ratio(len_was, len_now)),
+            "conf" => Some(hs.conf as f64),
+            "h0" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "h7" => {
+                let i = param[1..].parse::<usize>().ok()?;
+                Some(h[i])
+            }
+            "inv.x" | "inv.y" | "inv.rot" | "inv.zoom" => {
+                let mn = apply(&h, centre);
+                let (cx, cy) = self.place(c, canvas, mn.0, mn.1, at)?;
+                let mr = apply(&was, centre);
+                let (rx, ry) = self.place(c, canvas, mr.0, mr.1, at)?;
+                let (w, hh) = canvas.size;
+                match param {
+                    "inv.x" => Some((rx - cx) / w.max(1.0)),
+                    "inv.y" => Some((ry - cy) / hh.max(1.0)),
+                    "inv.rot" => Some(normalize_deg(-(ang_now - ang_was).to_degrees())),
+                    _ => Some(ratio(len_now, len_was)),
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// The event's placement at the tick, and the source point (px) on the canvas —
+    /// the ONE arithmetic (`kt_model::placement`), the node's own numbers (its curves
+    /// at the tick applied, as the engine materializes them) and the tracker's view.
+    fn place(&self, c: &ClipEvent, canvas: Canvas, x: f64, y: f64, at: Tick) -> Option<(f64, f64)> {
+        let g = geometry_at(c, at);
+        let rule = g.rule.resolve(canvas.rule);
+        let nums = crate::placement::GeometryNums {
+            crop_l: g.crop_l,
+            crop_t: g.crop_t,
+            crop_r: g.crop_r,
+            crop_b: g.crop_b,
+            pos_x: g.pos_x,
+            pos_y: g.pos_y,
+            zoom: g.zoom,
+            rot: g.rot,
+            anchor_x: g.anchor_x,
+            anchor_y: g.anchor_y,
+            lead: true,
+        };
+        let lead = crate::placement::LeadNums { view: Some(self.view), rule, raster: None };
+        let pl = crate::placement::geometry_placement_num(nums, Some(lead), self.view, canvas.size)?;
+        Some(pl.map_point((x, y)))
+    }
+
+    /// The earliest sample of point `k` — the reference frame (where the run started).
+    fn reference_sample(&self, k: usize) -> Option<Sample> {
+        let p = self.points.get(k)?;
+        p.samples.values().next().copied()
+    }
+}
+
+/// A ratio that cannot divide by zero: a flat segment reads as "unchanged".
+fn ratio(was: f64, now: f64) -> f64 {
+    if was > 1e-9 {
+        now / was
+    } else {
+        1.0
+    }
+}
+
+/// A rotation delta folded into (−180, 180]: the channel is the turn from the reference,
+/// and a turn reads once, not as 370°.
+fn normalize_deg(d: f64) -> f64 {
+    let mut d = d.rem_euclid(360.0);
+    if d > 180.0 {
+        d -= 360.0;
+    }
+    d
+}
+
+/// The event's geometry at the tick: the node's own numbers with its curves applied —
+/// the same `curve_value` the engine materializes the node's slot from.
+fn geometry_at(c: &ClipEvent, at: Tick) -> crate::project::EventGeometry {
+    let mut g = c.geometry;
+    for cur in &c.geometry_auto {
+        if cur.keys.is_empty() {
+            continue;
+        }
+        let v = crate::curve_value(&cur.keys, at);
+        match cur.param.as_str() {
+            "crop_l" => g.crop_l = v,
+            "crop_t" => g.crop_t = v,
+            "crop_r" => g.crop_r = v,
+            "crop_b" => g.crop_b = v,
+            "pos_x" => g.pos_x = v,
+            "pos_y" => g.pos_y = v,
+            "zoom" => g.zoom = v,
+            "rot" => g.rot = v,
+            "anchor_x" => g.anchor_x = v,
+            "anchor_y" => g.anchor_y = v,
+            _ => {}
+        }
+    }
+    g
+}
+
+/// The point's sample at the tick: linear between the neighbours, the nearest outside;
+/// a sample below the threshold is no good — the last good at-or-before holds, else the
+/// first good of the table (the automation delta's "the last good sample").
+fn sample_at(table: &BTreeMap<Tick, Sample>, threshold: u8, at: Tick) -> Option<Sample> {
+    lerped_at(
+        table,
+        |a: &Sample, b: &Sample, k| Sample {
+            x: a.x + (b.x - a.x) * k,
+            y: a.y + (b.y - a.y) * k,
+            conf: (a.conf as f64 + (b.conf as f64 - a.conf as f64) * k).round().clamp(0.0, 100.0) as u8,
+            manual: (k < 0.5 && a.manual) || (k >= 0.5 && b.manual),
+        },
+        |s| s.conf,
+        threshold,
+        at,
+    )
+}
+
+/// The plane's sample at the tick: the homography's components linear between the
+/// neighbours (the same selection rule as the points').
+fn plane_sample_at(table: &BTreeMap<Tick, PlaneSample>, threshold: u8, at: Tick) -> Option<PlaneSample> {
+    lerped_at(
+        table,
+        |a: &PlaneSample, b: &PlaneSample, k| PlaneSample {
+            h: std::array::from_fn(|i| a.h[i] + (b.h[i] - a.h[i]) * k),
+            conf: (a.conf as f64 + (b.conf as f64 - a.conf as f64) * k).round().clamp(0.0, 100.0) as u8,
+            manual: (k < 0.5 && a.manual) || (k >= 0.5 && b.manual),
+        },
+        |s: &PlaneSample| s.conf,
+        threshold,
+        at,
+    )
+}
+
+/// The shared selection: the value at `at`, linear between the neighbours, the nearest
+/// outside, below the threshold the last good at-or-before (else the first good).
+fn lerped_at<T: Copy, V>(
+    table: &BTreeMap<Tick, T>,
+    lerp: impl Fn(&T, &T, f64) -> V,
+    conf_of: impl Fn(&T) -> u8,
+    threshold: u8,
+    at: Tick,
+) -> Option<V> {
+    if table.is_empty() {
+        return None;
+    }
+    let good = |t: &T| conf_of(t) >= threshold;
+    let before = table.range(..=at).next_back().map(|(t, v)| (*t, *v));
+    let after = table.range(at..).next().map(|(t, v)| (*t, *v));
+    if let (Some((t0, v0)), Some((t1, v1))) = (before, after)
+        && t0 != t1
+        && good(&v0)
+        && good(&v1)
+    {
+        let k = (at.0 - t0.0) as f64 / (t1.0 - t0.0).max(1) as f64;
+        return Some(lerp(&v0, &v1, k.clamp(0.0, 1.0)));
+    }
+    if let Some((t0, v0)) = before
+        && t0 == at
+    {
+        return Some(lerp(&v0, &v0, 0.0));
+    }
+    // below the threshold (or a single-sided moment): the last good at-or-before
+    if let Some((_, v)) = table.range(..=at).next_back().filter(|(_, v)| good(v)) {
+        return Some(lerp(v, v, 0.0));
+    }
+    // nothing good before: the first good of the table
+    table.values().find(|v| good(v)).map(|v| lerp(v, v, 0.0))
+}
+
+/// The plane's reference sample — the earliest (the homography is reference → frame, so
+/// the earliest sample carries the motion the inverse channels undo).
+fn reference_plane(table: &BTreeMap<Tick, PlaneSample>) -> Option<[f64; 8]> {
+    table.values().next().map(|s| s.h)
 }

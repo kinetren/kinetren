@@ -42,8 +42,8 @@ pub use genmedia::*;
 pub use loudness::*;
 pub use mask::*;
 pub use links::{
-    LinkCtx, LinkPath, LinkSource, NestedOf, derived_at, formula_preview, read_link, resolve_derived,
-    stop_value,
+    Canvas, LinkCtx, LinkPath, LinkSource, NestedOf, derived_at, formula_preview, read_link,
+    resolve_derived, stop_value,
 };
 pub use model::*;
 pub use multicam::*;

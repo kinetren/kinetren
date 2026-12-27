@@ -7,6 +7,9 @@
 use kt_model::*;
 use kt_time::Tick;
 
+/// The tests that never read a tracker's canvas channels stand on a synthetic one.
+const CANVAS: kt_model::Canvas = kt_model::Canvas { size: (640.0, 360.0), rule: kt_model::ConformRule::Fit };
+
 fn key(t: i64, v: f64) -> AutoKey {
     AutoKey::at(Tick(t), v)
 }
@@ -1228,7 +1231,7 @@ fn t787c_layer_formula_over_keys_and_removal() {
     assert!(check_fx_auto(ClipId(1), &[vec![layered.clone()]]).is_ok(), "a layer over keyframes is legal");
     let clips = [clip(layered.clone())];
     let clips: shared::Events<ClipEvent> = clips.into();
-    let out = resolve_derived(&clips, step, None);
+    let out = resolve_derived(&clips, step, CANVAS, None);
     let res = &out[0].fx_auto[0][0];
     assert!(res.source.is_keys() && !res.keys.is_empty(), "the layer was not expanded into keyframes");
     for i in (0..=60).map(|i| i * step) {
@@ -1242,7 +1245,7 @@ fn t787c_layer_formula_over_keys_and_removal() {
     let plain = ParamCurve { source: CurveSource::Keys, ..layered.clone() };
     let plain_clips = [clip(plain)];
     let plain_clips: shared::Events<ClipEvent> = plain_clips.into();
-    let out = resolve_derived(&plain_clips, step, None);
+    let out = resolve_derived(&plain_clips, step, CANVAS, None);
     assert!(matches!(out, std::borrow::Cow::Borrowed(_)), "without a layer the resolver does nothing");
     // --- link + layer: k + src; removing the link leaves the layer -----------------
     let mut leader = clip(ParamCurve::constant("radius", Tick(0), Tick(180_000), 2.0, SegShape::Linear));
@@ -1254,7 +1257,7 @@ fn t787c_layer_formula_over_keys_and_removal() {
     };
     let both = [clip(linked), leader.clone()];
     let both: shared::Events<ClipEvent> = both.into();
-    let out = resolve_derived(&both, step, None);
+    let out = resolve_derived(&both, step, CANVAS, None);
     let res = &out[0].fx_auto[0][0];
     let got = curve_value(&res.keys, Tick(90_000));
     assert!((got - (1.0 + 2.0)).abs() < 1e-9, "k + src did not add up: {got}");
@@ -1262,7 +1265,7 @@ fn t787c_layer_formula_over_keys_and_removal() {
     let bare = ParamCurve { param: "radius".into(), keys: vec![], source: CurveSource::Formula { expr: "t * 2 + k".into() } };
     let bare_clips = [clip(bare)];
     let bare_clips: shared::Events<ClipEvent> = bare_clips.into();
-    let out = resolve_derived(&bare_clips, step, None);
+    let out = resolve_derived(&bare_clips, step, CANVAS, None);
     let v = curve_value(&out[0].fx_auto[0][0].keys, Tick(90_000));
     assert!((v - 2.0).abs() < 1e-9, "formula without keyframes: {v}");
     // --- a layer with a foreign name — a loud failure -----------------------------

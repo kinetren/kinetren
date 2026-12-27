@@ -18,14 +18,28 @@
 
 ## 1. The model (kt-model)
 
-- [ ] 1.1 `Tracker`, `TrackPoint`, `Sample`, the samples behind one pointer, validation, `SetTrackers`, split/copy rules;
-      t3521, t4904
-- [ ] 1.2 `kt_model::placement` moved from kt-fx (`src/libs/kt-fx/src/geom.rs:111-193`), kt-fx calling it — a pure
-      refactor: the Geometry tests and the goldens green before it and after it
-- [ ] 1.3 the link owner `ParamOwner::Tracker { id }` (`tracker<id>` in a path, the form `mask<id>` has) and its channels
+- [x] 1.1 `Tracker`, `TrackPoint`, `Sample`, the samples behind one pointer, validation, `SetTrackers`, split/copy rules;
+      t3521, t4904 — done (2026-12-27): the types on `ClipEvent.trackers` (serde default, byte-stable empty), the
+      samples per material tick behind `Arc<BTreeMap>`, `validate_on` (1–4 points / a plane, boxes inside `view`,
+      search ⊇ feature, ids unique, video only), `Command::SetTrackers`; split/trim/move/stretch carry the field by
+      `clip_slice`'s struct update; t3521+t3521b red on the base by run, then green; t4904 green on arrival — recorded
+      as a guard of the t3520 class (the red it answers is the old code holding no sample table at all)
+- [x] 1.2 `kt_model::placement` moved from kt-fx (`src/libs/kt-fx/src/geom.rs:111-193`), kt-fx calling it — a pure
+      refactor: the Geometry tests and the goldens green before it and after it — done (2026-12-27): `Aff`,
+      `Placement`, `geometry_placement_num` (+ `GeometryNums`/`LeadNums`) moved verbatim; kt-fx keeps the paths by
+      re-export; `conform_dest_in` moved too — see the reconciliation, point R2
+- [x] 1.3 the link owner `ParamOwner::Tracker { id }` (`tracker<id>` in a path, the form `mask<id>` has) and its channels
       — the canvas and the source, the pairs, the four corners, the inverse — read from the samples, linear between them;
-      link resolution
-- [ ] 1.4 format by content (the next free version — 20 today), one line of samples a second per point; t3525
+      link resolution — done (2026-12-27): the owner parses (`tracker<id>`), `read_at_clip` reads `Tracker::channel_on`
+      (linear between samples, the nearest outside, below the threshold the last good sample holds), the canvas channels
+      through `kt_model::placement` with the event's geometry at the tick (its curves applied, as the engine
+      materializes); `check_links` refuses a vanished tracker/channel loudly (`VanishedTracker`, the `pub<id>` class);
+      the one list of `Project::link_sources` enumerates the channels; the passport trio answers `None` (computed
+      content — nothing publishes INTO a tracker); rot/scale from the p1→p2 segment and inv.* against the EARLIEST
+      sample (the reference — see the reconciliation, point R4); the plane's angle/scale from the TL→TR edge through H
+      (R5); `LinkCtx` carries the composite's `Canvas { size, rule }` (R3)
+- [ ] 1.4 format by content (the next free version — 22 today; the design's "20" moved twice, see the reconciliation,
+      point R1), one line of samples a second per point; t3525
 
 ## 2. The run and the plane (kt-fx, kt-engine)
 
@@ -54,6 +68,45 @@
 - [ ] 4.2 the live scenario `scripts/live/tracker.py` (written with the scenario): the two PATH lines of `ui-reach`;
       t3527; the TEST lines take the form `src/scripts/live/tracker.py` once the file is on disk (`live-coverage.py`
       reads it); an `idle` scene with a tracked event and two links
+
+## Reconciliation notes — applied on today's tree (agent-tracker-1, 2026-12-27, base 5ca3fcf77)
+
+The design was written against the pre-property-system ground; where it moved, the INTENT
+(a tracker whose track drives what it points at) went through the landed machinery:
+
+- **R1 — the format's number: the ground moved twice.** The design says "20 today, for
+  `PROJECT_FILE_READS` is 19"; since then `PROJECT_FILE_VERSION_LEVELS` took 20 and the
+  multicam merge took `PROJECT_FILE_VERSION_MULTICAM` = 21, which `PROJECT_FILE_READS` now
+  names. The design's own rule stands: the apply reads `PROJECT_FILE_READS` and adds one —
+  trackers take **22**.
+- **R2 — the canvas channel cannot resolve in kt-model without the rule's dest.** Task 1.2
+  named `geom.rs:111-193` only; D2 puts the canvas channels in kt-model's link resolution,
+  and half of that arithmetic (`conform_dest_in`, the rule's frame) lived in kt-fx's
+  `conform.rs`. Moved as numbers-only beside the placement, kt-fx re-exports — one conform,
+  not a copy (R.64). No number changed.
+- **R3 — the property system landed (the owner's з6): the bindings carry the address now.**
+  The design's "one address for every consumer" walks the landed doors: `ParamOwner::Tracker`
+  joins the ONE enumeration (`Project::link_sources` — the LINK picker's list, built on
+  press, never per frame), `read_at_clip` reads the channels, `check_links` refuses a
+  vanished tracker/channel in the `pub<id>` loud-refusal class, and the passport trio
+  (`addr_value`/`addr_type`/`addr_spec`) answers `None` — a tracker's channels are computed,
+  hand-correctable content; nothing publishes INTO one. `LinkCtx` gained `Canvas { size,
+  rule }` — the composite a link resolves in (the project's settings at the one output
+  point, `morph_pass`; a carrier without an event cannot hold trackers).
+- **R4 — the reference frame of a POINT tracker.** The design defines `ref_frame` only for
+  the plane (D9); D2's "degrees from the reference frame" and "where it stood at the
+  reference frame" name no home for the point kind. Taken: the EARLIEST sample is the
+  reference (where the run started) — AE's own semantics. Named here, not guessed silently;
+  the apply gestures (section 3) will read it as such.
+- **R5 — the plane's "angle, scale".** D9 lists them among the channels without a formula.
+  Taken: the TL→TR edge of the reference quad through the homography — its angle is
+  `angle`, its length ratio against the earliest sample is `scale`; the same numbers the
+  inverse channels undo. Deterministic, and identical to the similarity part of H for
+  non-perspective planes.
+- **R6 — t4904 is a guard, recorded.** The tasks' rule allows green-on-arrival only to
+  t3520; t4904's red is trivially "the old code holds no sample table at all" — the
+  representation IS the feature. Written with the designed form and recorded as a guard of
+  the t3520 class.
 
 ## 5. Close
 

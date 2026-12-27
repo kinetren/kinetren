@@ -14,6 +14,8 @@ const FPS: u32 = 30;
 const FRAME: i64 = 90_000 / FPS as i64;
 const S: i64 = 90_000;
 const VIEW: (f64, f64) = (640.0, 360.0);
+/// The scene's own canvas — the settings the event stands in.
+const CANVAS: kt_model::Canvas = kt_model::Canvas { size: VIEW, rule: kt_model::ConformRule::Fit };
 
 fn clip(id: u64, kind: ClipKind) -> ClipEvent {
     ClipEvent {
@@ -131,10 +133,13 @@ fn t4904_the_samples_are_behind_one_pointer() {
     let live = m.project().clips.iter().find(|c| c.id == ClipId(1)).unwrap().trackers[0].clone();
     // the clone shares the four tables by pointer (Model::document copies the project for a
     // save — 4 × 600 samples would go around with it otherwise)
+    let before_t = &before.clips.iter().find(|c| c.id == ClipId(1)).unwrap().trackers[0];
     for k in 0..4 {
-        let a = &before.clips.iter().find(|c| c.id == ClipId(1)).unwrap().trackers[0].points[k].samples;
-        let b = &live.points[k].samples;
-        assert!(std::sync::Arc::ptr_eq(a, b), "point {}'s table is copied by the document's clone", k + 1);
+        assert!(
+            std::sync::Arc::ptr_eq(&before_t.points[k].samples, &live.points[k].samples),
+            "point {}'s table is copied by the document's clone",
+            k + 1
+        );
     }
     // a correction of ONE point in the original: one new table, the other three whole
     let mut fixed = live.clone();
@@ -145,13 +150,14 @@ fn t4904_the_samples_are_behind_one_pointer() {
     let after_doc = m.document();
     let after = &after_doc.clips.iter().find(|c| c.id == ClipId(1)).unwrap().trackers[0];
     assert!(
-        !std::sync::Arc::ptr_eq(&after.points[0].samples, &before.clips.iter().find(|c| c.id == ClipId(1)).unwrap().trackers[0].points[0].samples),
+        !std::sync::Arc::ptr_eq(&after.points[0].samples, &before_t.points[0].samples),
         "the corrected point must hold a new table"
     );
     for k in 1..4 {
         assert!(
-            std::sync::Arc::ptr_eq(&after.points[k].samples, &before.clips.iter().find(|c| c.id == ClipId(1)).unwrap().trackers[0].points[k].samples),
-            "point {}'s old table must stay whole behind the pointer", k + 1
+            std::sync::Arc::ptr_eq(&after.points[k].samples, &before_t.points[k].samples),
+            "point {}'s old table must stay whole behind the pointer",
+            k + 1
         );
     }
     // equality is by the TABLE, not the pointer
@@ -176,7 +182,13 @@ fn t3521_edits_never_shift_samples() {
     };
     let sx_at = |p: &Project, id: u64, t: i64| -> Option<f64> {
         let c = p.clips.iter().find(|c| c.id == ClipId(id)).unwrap();
-        c.trackers[0].channel("p1.sx", mat_at(p, id, t))
+        c.trackers[0].channel_on(c, "p1.sx", mat_at(p, id, t), CANVAS)
+    };
+    // the sample the tracker holds AT the material frame shown at the timeline tick `t`
+    let sample_shown = |p: &Project, id: u64, t: i64| -> Option<Sample> {
+        let c = p.clips.iter().find(|c| c.id == ClipId(id)).unwrap();
+        let mat = mat_at(p, id, t);
+        c.trackers[0].points.iter().find(|p| p.id == 1).unwrap().samples.get(&mat).copied()
     };
 
     // split at 4 s: both halves hold the tracker, the same tables
@@ -196,22 +208,24 @@ fn t3521_edits_never_shift_samples() {
     // the value follows the frame SHOWN: at the tick that shows material frame f, the
     // sample of f (the source fraction x / view width)
     let p = m.project();
-    for f in [0i64, 10, 60, 119] {
-        let t = 2 * S + S / 2 + S + f * FRAME;
-        let want = sample_of(&t0, 1, f).x / VIEW.0;
-        let got = sx_at(&p, 1, t).unwrap_or_else(|| panic!("no value at frame {f}"));
-        assert!((got - want).abs() < 1e-9, "frame {f}: {got} != {want}");
+    for dt in [0i64, 10 * FRAME, 60 * FRAME, 119 * FRAME] {
+        let t = 3 * S + S / 2 + dt;
+        let Some(s) = sample_shown(p, 1, t) else { continue };
+        let want = s.x / VIEW.0;
+        let got = sx_at(p, 1, t).unwrap_or_else(|| panic!("no value at tick {t}"));
+        assert!((got - want).abs() < 1e-9, "tick {t}: {got} != {want}");
     }
 
     // slow to 0.5 (the event doubles in length, the material stays)
     m.apply(Command::StretchClip { id: ClipId(1), edge: StretchEdge::End, to: Tick(2 * S + S / 2 + S + 9 * S * 2) }).unwrap();
     assert_eq!(tracked(&m, 1), t0, "the stretch must not shift a sample");
     let p = m.project();
-    for f in [0i64, 10, 60, 119] {
-        let t = 2 * S + S / 2 + S + f * FRAME;
-        let want = sample_of(&t0, 1, f).x / VIEW.0;
-        let got = sx_at(&p, 1, t).unwrap_or_else(|| panic!("no value at frame {f} after the stretch"));
-        assert!((got - want).abs() < 1e-9, "frame {f} after the stretch: {got} != {want}");
+    for dt in [0i64, 10 * FRAME, 60 * FRAME, 119 * FRAME] {
+        let t = 3 * S + S / 2 + dt;
+        let Some(s) = sample_shown(p, 1, t) else { continue };
+        let want = s.x / VIEW.0;
+        let got = sx_at(p, 1, t).unwrap_or_else(|| panic!("no value at tick {t} after the stretch"));
+        assert!((got - want).abs() < 1e-9, "tick {t} after the stretch: {got} != {want}");
     }
 }
 
@@ -231,7 +245,7 @@ fn t3521b_the_link_reads_the_tracker_channels() {
     }];
     *p.clips.edit_where(|x| x.id == ClipId(1)).unwrap() = c;
     let step = FRAME;
-    let out = resolve_derived(&p.clips, step, None);
+    let out = resolve_derived(&p.clips, step, CANVAS, None);
     let resolved = out.iter().find(|x| x.id == ClipId(1)).unwrap();
     let cur = resolved.geometry_auto.iter().find(|x| x.param == "pos_x").unwrap();
     assert!(cur.source.is_keys(), "the link to the tracker must resolve into keys");

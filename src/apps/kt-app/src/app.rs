@@ -11585,6 +11585,7 @@ impl KtApp {
                 &mut cams,
                 frame_step,
                 &|m| p.default_gen_for(m),
+                kt_model::Canvas { size: (p.settings.width as f64, p.settings.height as f64), rule: p.settings.conform },
                 None,
                 mc.as_ref(),
                 &p.tracks,

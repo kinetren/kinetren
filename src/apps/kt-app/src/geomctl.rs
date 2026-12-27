@@ -263,7 +263,8 @@ impl KtApp {
             // `None` as the resolver: a `pub<id>` leader here reads the reel-preview's own
             // limits (the preview's sub-render, not the project) — the value shown is the
             // leader's, whose pub resolution lives with the render, not this form
-            let v = led.and_then(|x| kt_model::derived_at(&p.clips, c, x, step, at, None)).unwrap_or_else(|| bind.shown(&g, &n));
+            let canvas = kt_model::links::Canvas { size: (p.settings.width as f64, p.settings.height as f64), rule: p.settings.conform };
+            let v = led.and_then(|x| kt_model::derived_at(&p.clips, c, x, step, at, canvas, None)).unwrap_or_else(|| bind.shown(&g, &n));
             g.set_param(&n, v);
         }
         Some(g)

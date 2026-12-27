@@ -55,6 +55,9 @@ impl LinkPath {
                 ParamOwner::Mask { slot: Some(f.parse().ok()?), mask: m.parse().ok()? }
             }
             o if o.starts_with("fx") => ParamOwner::FxSlot { slot: o[2..].parse().ok()? },
+            // a tracker of the event (point-tracker D2): `tracker<id>`, the form
+            // `mask<id>` has — the id is per event, the address names the event first
+            o if o.starts_with("tracker") => ParamOwner::Tracker { id: o[7..].parse().ok()? },
             // a published handle of a nested composition at the instance (property-system,
             // t5105): the rig half — one handle drives many rows of the outer reel
             o if o.starts_with("pub") => ParamOwner::Nested { pub_id: PubId(o[3..].parse().ok()?) },
@@ -75,11 +78,22 @@ impl LinkPath {
             ParamOwner::FxSlot { slot } => format!("fx{slot}"),
             ParamOwner::Mask { slot: None, mask } => format!("mask{mask}"),
             ParamOwner::Mask { slot: Some(f), mask } => format!("fx{f}.mask{mask}"),
+            ParamOwner::Tracker { id } => format!("tracker{id}"),
             ParamOwner::Nested { pub_id } => format!("pub{}", pub_id.0),
             _ => "?".to_string(),
         };
         format!("{who}/{owner}/{}", self.param)
     }
+}
+
+/// The composite a link resolves in (point-tracker D2): the canvas the placements land
+/// on and the project's default conform rule — the facts a tracker's canvas channels
+/// need (the event's own rule resolves against the default). No other reader of links
+/// reads it; the values are the LOGICAL canvas (`ProjectSettings`), never the preview's.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Canvas {
+    pub size: (f64, f64),
+    pub rule: crate::ConformRule,
 }
 
 /// Who asks: the consuming event and its geometry.
@@ -90,16 +104,18 @@ pub struct LinkCtx {
     pub duration: Tick,
     pub reversed: bool,
     pub frame_step: i64,
+    pub canvas: Canvas,
 }
 
 impl LinkCtx {
-    pub fn of(c: &ClipEvent, frame_step: i64) -> LinkCtx {
+    pub fn of(c: &ClipEvent, frame_step: i64, canvas: Canvas) -> LinkCtx {
         LinkCtx {
             source_in: c.source_in,
             start: c.start,
             duration: c.duration,
             reversed: c.reversed,
             frame_step,
+            canvas,
         }
     }
 }
@@ -120,7 +136,7 @@ pub type NestedOf<'a> = &'a (dyn Fn(&ClipEvent, PubId, Tick) -> Option<ParamValu
 pub fn read_link(reel: &dyn Reel, me: &LinkCtx, path: &LinkPath, at: Tick, nested: Option<NestedOf<'_>>) -> Option<f64> {
     let clips = reel.clips();
     let src = match path.clip {
-        None => return read_at(reel, None, path, at, nested),
+        None => return read_at(reel, None, path, at, me.canvas, nested),
         Some(id) => clips.iter().find(|c| crate::same_clip(c.id, id))?,
     };
     // the common denominator — the TIMELINE
@@ -135,16 +151,16 @@ pub fn read_link(reel: &dyn Reel, me: &LinkCtx, path: &LinkPath, at: Tick, neste
     let tl = Tick(tl.0.clamp(lo, hi));
     let mat =
         clip_material_at(src.source_in, src.start, src.duration, src.reversed, me.frame_step, tl);
-    read_at(reel, Some(src), path, mat, nested)
+    read_at(reel, Some(src), path, mat, me.canvas, nested)
 }
 
 /// The value of the owner's property at ITS material position.
-fn read_at(reel: &dyn Reel, src: Option<&ClipEvent>, path: &LinkPath, mat: Tick, nested: Option<NestedOf<'_>>) -> Option<f64> {
+fn read_at(reel: &dyn Reel, src: Option<&ClipEvent>, path: &LinkPath, mat: Tick, canvas: Canvas, nested: Option<NestedOf<'_>>) -> Option<f64> {
     let c = match src {
         Some(c) => c,
         None => reel.clips().iter().find(|c| c.id == path.clip.unwrap_or(c.id))?,
     };
-    read_at_clip(c, path, mat, nested)
+    read_at_clip(c, path, mat, canvas, nested)
 }
 
 /// The value of a NON-NUMERIC target by the marks of the value axis (R.61).
@@ -249,6 +265,21 @@ fn collect(
         }
     }
     let to = node_name(path.clip.unwrap_or(c.id), &path.owner, &path.param);
+    // a `tracker<id>` leader must name a tracker of that event AND a channel it answers
+    // (point-tracker 1.3): the refusal is the loud one, on the same class as a vanished
+    // `pub<id>` handle — a silent render "by keys" would show what the file does not say
+    if let ParamOwner::Tracker { id } = &path.owner {
+        let src = match path.clip {
+            Some(cid) => clips.iter().find(|x| x.id == cid),
+            None => Some(c),
+        };
+        let answers = src
+            .and_then(|s| s.trackers.iter().find(|t| t.id == *id))
+            .is_some_and(|t| t.channels().iter().any(|n| n == &path.param));
+        if !answers {
+            return Err(LinkError::VanishedTracker { addr: path.to_text(), clip: path.clip.unwrap_or(c.id) });
+        }
+    }
     edges.push((node_name(c.id, owner, &cur.param), to));
     Ok(())
 }
@@ -311,6 +342,8 @@ pub enum LinkError {
     VanishedPub { addr: String, clip: ClipId },
     #[error("the published handle at {addr} is not a number; only a number can drive another row")]
     NotNumericPub { addr: String },
+    #[error("link address {addr} names no tracker channel of clip {clip:?} — the tracker is gone, renumbered, or does not answer that channel")]
+    VanishedTracker { addr: String, clip: ClipId },
     #[error("properties drive each other in a circle: {}", .0.join(" -> "))]
     Cycle(Vec<String>),
 }
@@ -337,6 +370,7 @@ pub enum LinkError {
 pub fn resolve_derived<'a>(
     clips: &'a Events<ClipEvent>,
     frame_step: i64,
+    canvas: Canvas,
     nested: Option<NestedOf<'_>>,
 ) -> std::borrow::Cow<'a, Events<ClipEvent>> {
     // what `resolve_curve` would change: a speed curve without a link is left to
@@ -370,7 +404,7 @@ pub fn resolve_derived<'a>(
             if !derived(&out[i]) {
                 continue;
             }
-            let me = LinkCtx::of(&out[i], frame_step);
+            let me = LinkCtx::of(&out[i], frame_step, canvas);
             let id = out[i].id;
             // the event's curves are taken out while it resolves against the reel; a link to its
             // own other curve reads the event as it was before this step, as the former pass
@@ -494,12 +528,12 @@ pub fn formula_preview(
 /// What a derived curve of `c` gives at ONE material moment, as `resolve_derived` gives it (the frame over
 /// the picture reads the Geometry node per drawn frame). `None` — a keys-only curve, or one whose leader
 /// is derived itself.
-pub fn derived_at(clips: &Events<ClipEvent>, c: &ClipEvent, cur: &ParamCurve, frame_step: i64, at: Tick, nested: Option<NestedOf<'_>>) -> Option<f64> {
+pub fn derived_at(clips: &Events<ClipEvent>, c: &ClipEvent, cur: &ParamCurve, frame_step: i64, at: Tick, canvas: Canvas, nested: Option<NestedOf<'_>>) -> Option<f64> {
     if !cur.needs_resolve() {
         return None;
     }
     let mut one = cur.clone();
-    let me = LinkCtx::of(c, frame_step);
+    let me = LinkCtx::of(c, frame_step, canvas);
     resolve_span(&mut one, &me, c.id, frame_step, (at.0, at.0), nested, |p| link_leader(clips, p)).then(|| one.keys[0].v)
 }
 
@@ -527,7 +561,16 @@ pub fn resolve_layer_over(cur: &mut ParamCurve, len: Tick, window: (Tick, Tick),
     let (step, end) = (frame_step.max(1), len.0.max(0));
     let from = window.0.0.clamp(0, end).div_euclid(step) * step;
     let to = window.1.0.clamp(0, end);
-    let me = LinkCtx { source_in: Tick::ZERO, start: Tick::ZERO, duration: len, reversed: false, frame_step };
+    // a carrier with a time of its own (a transition's window, a camera, a layer block)
+    // holds no trackers — the canvas is never read here
+    let me = LinkCtx {
+        source_in: Tick::ZERO,
+        start: Tick::ZERO,
+        duration: len,
+        reversed: false,
+        frame_step,
+        canvas: Canvas { size: (0.0, 0.0), rule: crate::ConformRule::Stretch },
+    };
     // a carrier with no event behind it (a transition's window, a camera, a layer block) has
     // no leader at all, and a `pub<id>` handle none the more: the resolver stays `None`
     resolve_span(cur, &me, ClipId(0), frame_step, (from, to.max(from) + step - 1), None, |_| None);
@@ -693,10 +736,10 @@ fn read_link_from(src: &ClipEvent, me: &LinkCtx, path: &LinkPath, at: Tick, nest
     let tl = Tick(tl.0.clamp(lo, hi));
     let mat =
         clip_material_at(src.source_in, src.start, src.duration, src.reversed, me.frame_step, tl);
-    read_at_clip(src, path, mat, nested)
+    read_at_clip(src, path, mat, me.canvas, nested)
 }
 
-fn read_at_clip(c: &ClipEvent, path: &LinkPath, mat: Tick, nested: Option<NestedOf<'_>>) -> Option<f64> {
+fn read_at_clip(c: &ClipEvent, path: &LinkPath, mat: Tick, canvas: Canvas, nested: Option<NestedOf<'_>>) -> Option<f64> {
     let curves: &[ParamCurve] = owner_curves(c, &path.owner);
     // the live curve of the leading property outranks the handle — the same semantics as
     // the rest of the program
@@ -717,6 +760,12 @@ fn read_at_clip(c: &ClipEvent, path: &LinkPath, mat: Tick, nested: Option<Nested
         ParamOwner::Mask { slot, mask } => {
             c.masks.list(*slot).iter().find(|m| m.id == *mask)?.get(&path.param)
         }
+        // a tracker of the event (point-tracker D2): the samples at the material tick,
+        // the canvas channels through the ONE placement (`kt_model::placement`)
+        ParamOwner::Tracker { id } => {
+            let t = c.trackers.iter().find(|t| t.id == *id)?;
+            t.channel_on(c, &path.param, mat, canvas)
+        }
         // a sound event has no leading node
         ParamOwner::Geometry if c.kind == ClipKind::Video => c.geometry.node().get_param(&path.param),
         // a published handle of a nested composition (property-system): both legs of the
@@ -736,6 +785,8 @@ fn read_at_clip(c: &ClipEvent, path: &LinkPath, mat: Tick, nested: Option<Nested
 }
 
 /// The curves an owner holds on an event (the slot's, the generator's, the Geometry node's, the mask's own).
+/// A tracker holds none: its values are the samples, never keyed curves, so its leader is
+/// always ready (`leader_ready` has nothing pending to wait for).
 fn owner_curves<'a>(c: &'a ClipEvent, owner: &ParamOwner) -> &'a [ParamCurve] {
     match owner {
         ParamOwner::FxSlot { slot } => c.fx_auto.get(*slot).map(|v| &v[..]).unwrap_or(&[]),
@@ -827,6 +878,13 @@ impl Project {
                     if sp.ty == ParamType::Num {
                         push(ParamOwner::Mask { slot: None, mask: m.id }, &sp.name, sp.ty.clone(), &m.name);
                     }
+                }
+            }
+            // the event's trackers (point-tracker D2): every channel the tracker answers,
+            // named by its own name like a mask's rows are
+            for t in &c.trackers {
+                for ch in t.channels() {
+                    push(ParamOwner::Tracker { id: t.id }, &ch, ParamType::Num, &t.name);
                 }
             }
             // a published handle of the nested composition at this instance: the rig half —
