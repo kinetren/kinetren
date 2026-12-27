@@ -207,7 +207,7 @@ impl crate::app::KtApp {
                         .iter()
                         .map(|f| (f.id, f.path.clone()))
                         .collect();
-                    for row in mc.rows.iter_mut().chain(mc.recorder.iter_mut()) {
+                    for (i, row) in mc.rows.iter_mut().chain(mc.recorder.iter_mut()).enumerate() {
                         ui.horizontal(|ui| {
                             let file = names
                                 .get(&row.media)
@@ -225,12 +225,23 @@ impl crate::app::KtApp {
                                     format!("{:+.2} s", sh.0 as f64 / 90_000.0),
                                 );
                             } else if row.missing {
-                                // the not-found row: the three answers (D1), until answered
-                                if ui.button(tr(k::mc::LEAVE)).clicked() {
+                                // the not-found row: the three answers (D1), until answered;
+                                // the probes are per row (the live walk answers each)
+                                let leave_name: &'static str = Box::leak(
+                                    format!("mc.row.leave.{i}").into_boxed_str(),
+                                );
+                                let li = ui.button(tr(k::mc::LEAVE));
+                                crate::widgets::field_probe::note(leave_name, li.rect);
+                                if li.clicked() {
                                     row.shift = Some(Tick::ZERO);
                                     row.missing = false;
                                 }
-                                if ui.button(tr(k::mc::BY_HAND)).clicked() {
+                                let hand_name: &'static str = Box::leak(
+                                    format!("mc.row.by_hand.{i}").into_boxed_str(),
+                                );
+                                let bh = ui.button(tr(k::mc::BY_HAND));
+                                crate::widgets::field_probe::note(hand_name, bh.rect);
+                                if bh.clicked() {
                                     row.shift = Some(Tick::ZERO);
                                     row.missing = false;
                                 }
@@ -261,13 +272,15 @@ impl crate::app::KtApp {
                                 .replace("{1}", &mc.rows.first().map(|r| r.name.clone()).unwrap_or_default()));
                         }
                     }
-                    if ui.button(tr(k::mc::CANCEL)).clicked() {
+                    let cx = ui.button(tr(k::mc::CANCEL));
+                    crate::widgets::field_probe::note("mc.create.cancel", cx.rect);
+                    if cx.clicked() {
                         cancel = true;
                     }
                 });
             });
         });
-                if win.closed() || cancel {
+        if win.closed() || cancel {
             return; // the session is dropped: nothing was created
         }
         self.multicam_create = Some(mc);
