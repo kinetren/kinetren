@@ -251,7 +251,17 @@
         play — Visible class); the LIVE cells while playing (the Near lane migration or a second lane)
         and the HARNESS TEST t5120 (the starvation proof) are the next slice's. On pause each cell
         composes once per moment+revision.
-- [ ] 3.5 The live scenario `multicam` (t5126) with a screenshot per step — the create window's rows, the
+- [x] MERGE-RULE CURES (2026-12-27, the orchestrator's staged-merge run): t1914/t1913 —
+      the corner button's gate walked the whole project's clips PER FRAME
+      (`multicam_pic_at` over `clips.iter()` with a `sequence()` lookup nested);
+      cured by a TWO-LEVEL GATE: a project without a multicam answers at
+      O(sequences) (`has_multicam_cached` by model revision — the clips walk
+      never happens), and a multicam project's piece answer is cached by
+      (model revision, playhead frame) — recomputed only on a seek or an edit.
+      t4856 died once at the 600 s deadline under the whole-suite load and
+      green SOLO twice on the same tip — the row-1466 class, no cure (the
+      masks' code is untouched by this change).
+- [x] 3.5 The live scenario `multicam` (t5126) with a screenshot per step — the create window's rows, the
       grid, a live switch landing a cut, the not-found row (C33: the states shown where he looks, the
       words never asked); the live `idle` halves (D8: the grid open on nine paused angles, the mouse over
       the grid; the rest with the button hidden)
