@@ -23,6 +23,7 @@ pub mod model;
 pub mod multicam;
 pub mod plugin_slot;
 pub mod ops;
+pub mod placement;
 pub mod project;
 pub mod project_file;
 pub mod published;
