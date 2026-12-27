@@ -41,6 +41,7 @@ impl MediaSource for Checker {
             height: NH,
             sar: (1, 1),
             still: false,
+            start_tc: None,
         })
     }
 

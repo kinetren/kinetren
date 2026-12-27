@@ -14073,6 +14073,7 @@ fn t721_first_clip_sets_project_settings() {
         height: h,
         sar: (1, 1),
         still: false,
+        start_tc: None,
     };
     let mut h = harness();
     let width_before = h.state().model.document().settings.width;
@@ -14142,6 +14143,7 @@ fn t722_aspect_mismatch_is_reported_with_an_address() {
         height: h,
         sar: (1, 1),
         still: false,
+        start_tc: None,
     };
     let mut h = harness();
     let app = h.state_mut();

@@ -27,7 +27,7 @@ struct Footage {
 impl Footage {
     fn new(still: bool) -> Footage {
         Footage {
-            info: MediaInfo { duration: Tick(60 * SEC), has_video: true, has_audio: false, fps: Some((30, 1)), width: 128, height: 72, sar: (1, 1), still: false },
+            info: MediaInfo { duration: Tick(60 * SEC), has_video: true, has_audio: false, fps: Some((30, 1)), width: 128, height: 72, sar: (1, 1), still: false, start_tc: None },
             still,
         }
     }

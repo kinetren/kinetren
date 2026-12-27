@@ -150,11 +150,38 @@
 
 ## 2. Sources and the engine — red first
 
-- [ ] 2.1 `Source::timecode` (the format, the video stream, `tmcd`; drop-frame), `MediaInfo.start_tc`;
+- [x] 2.1 `Source::timecode` (the format, the video stream, `tmcd`; drop-frame), `MediaInfo.start_tc`;
       t5117
-- [ ] 2.2 No decode, prefetch or coverage request for hidden angles; t5118
-- [ ] 2.3 The nest stream handed on at a cut: the sound byte-equal to no cut with an equaliser, a
+      - as built (t5117, ffmpeg_conformance): the fixtures are deterministic
+        (`testsrc_tc_25.mp4` NDF 01:20:30:12 at 25, `testsrc_tc_df.mov` DF 01:20:30;12 at
+        30000/1001); `kt_ffmpeg::parse_timecode` is the pure parse (the `;` separator is
+        the DF flag; the counter runs in the rounded rate's space — 30 for 30000/1001;
+        the skipped frames are added back — the answer is the CONTINUOUS frame index in
+        the file's grid, in ticks); `read_timecode` walks the muxer's tag, the video
+        stream's tag, then a `tmcd` DATA stream (whose own frame rate is the tc's rate;
+        the codec-id constant is outside this build's bindgen allowlist — the CONTAINER
+        TAG `tmcd` is the same word in every writer); no rate and no tag — `None`, never
+        zero. The expectations are hand-computed, not self-consistent with the parser.
+- [x] 2.2 No decode, prefetch or coverage request for hidden angles; t5118
+      - as built (t5118, kt-engine/tests/multicam.rs): a 4-angle composition with angle 2
+        active composes and sounds with counted decodes ONLY of the active angle's media
+        and the chosen audio's (angle 0's); the hidden angles' media reads are zero.
+        GREEN ON ARRIVAL, and honestly so: the resolution in the single output point
+        (1.1) already drops the hidden angles — the test is the regression guard the
+        tasks demanded, not a defect's cure; the counting sources (a `MediaSource`
+        wrapper per media) prove the negative.
+- [x] 2.3 The nest stream handed on at a cut: the sound byte-equal to no cut with an equaliser, a
       compressor and a reverb inside an angle, played through and after a seek; t5119
+      - as built (t5119, kt-engine/tests/multicam.rs): with the FIXED sound and a chain
+        with MEMORY on the angle's audio event (the eq, the compressor, the delay — an
+        envelope and a buffer stand in for the delta's reverb, whose kind this build does
+        not carry), the cut instance's audio is byte-equal to the uncut one played
+        through, byte-equal after a seek, and the seeked render is the through render's
+        own tail. GREEN ON ARRIVAL: the engine's ground already carries the behavior the
+        design named — the nest stream is ONE per (reel, instance revision), the pair's
+        pieces share it (the same `NestKey`), and its bursts are pure functions of the
+        index (the block-boundary discipline), so the cut cannot be heard; the tests are
+        the guards.
 
 ## 3. The interface (kt-app)
 

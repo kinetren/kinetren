@@ -416,6 +416,7 @@ impl FakeCopies {
                 height: NATIVE.1,
                 sar: (1, 1),
                 still: false,
+                start_tc: None,
             },
             shade,
             name: name.into(),
