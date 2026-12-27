@@ -208,7 +208,7 @@ fn keep_lanes(
     clips.retain(|c| c.kind != keep.0 || c.lane == keep.1);
     let alive: std::collections::HashSet<ClipId> = clips.iter().map(|c| c.id).collect();
     transitions.retain(|t| {
-        t.a.map_or(true, |id| alive.contains(&id)) && t.b.map_or(true, |id| alive.contains(&id))
+        t.a.is_none_or(|id| alive.contains(&id)) && t.b.is_none_or(|id| alive.contains(&id))
     });
 }
 
@@ -262,7 +262,7 @@ pub fn keep_sound(
         clips.retain(|c| c.kind != ClipKind::Audio);
         let alive: std::collections::HashSet<ClipId> = clips.iter().map(|c| c.id).collect();
         transitions.retain(|t| {
-            t.a.map_or(true, |id| alive.contains(&id)) && t.b.map_or(true, |id| alive.contains(&id))
+            t.a.is_none_or(|id| alive.contains(&id)) && t.b.is_none_or(|id| alive.contains(&id))
         });
     }
 }

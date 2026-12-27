@@ -70,11 +70,51 @@
         solo green per the recorded protocol. Also cured on the way: the base's own t933
         red (found-defects 1490, the ci-shard's undeclared verbatim quotes) had fail-fast
         hiding 844 kt-app tests behind it.
-- [ ] 1.2 `ops::create_multicam`: the grouping by media, the recorder, the three methods, the granule
+- [x] 1.2 `ops::create_multicam`: the grouping by media, the recorder, the three methods, the granule
       rounding (the frame for the picture, the sound kept), one undo step; t5111
-- [ ] 1.3 `ops::cut_switch` + `Command::SetAngle`: the pair split with a new group, the boundary and the
+      - as built (t5111, t5111b): `ops::McSync` is the caller-computed plan — `Start`,
+        `Sound(Vec<(MediaId, Tick)>)` (the caller's `offset_from_pyramids` shift, the
+        granule kept; the model rounds the camera's PICTURE events to the frame,
+        `mc_round_frame`, and keeps the SOUND shift as it is), `Timecode(Vec<(MediaId,
+        Tick)>)` (an entry stands only for a file that HAS a timecode; the camera moves by
+        its timecode's distance from the reference's, frame-exact for both halves). A
+        camera whose entry is absent refuses (`OffsetMissing`/`TimecodeMissing` naming the
+        media) — never a silent zero; the window turns the refusal into the not-found row,
+        and the person's "leave at its place"/"place by hand later" answers come back as
+        an EXPLICIT 0. The angle order is the cameras' own by their earliest clip (ties by
+        media id), so "the angle = the earliest clip's" reduces to angle 0; the sound
+        value at creation is the recorder's track else `Fixed(0)` — FIXED by his Q2 answer
+        ("Audio follows the angle" is switched on later). NAMED READING: the composition's
+        axis is its OWN — the whole content is normalized so the earliest stands at zero
+        (an alignment that would run before zero is not clamped into a lie; the pair
+        sync's rule, applied to a fresh axis no mark of the person's lives on). The
+        tracks' ids come from `p.next_track_id()` so `multicam.angles` names real tracks
+        (validate's demand).
+- [x] 1.3 `ops::cut_switch` + `Command::SetAngle`: the pair split with a new group, the boundary and the
       transition window's nearest legal frame, the override of the right piece; t5112
-- [ ] 1.4 The live pass one undo step through `amend_batch`; t5113
+      - as built (t5112, t5112b): `cut_switch(p, id, at, angle, n)` resolves the piece
+        under the frame-aligned moment over the WHOLE composition (after a cut the
+        boundary belongs to the OTHER link group — the incoming piece), the pair is that
+        piece's own group; on the boundary only the override stands; strictly inside, both
+        halves split at the same tick into ONE new group. A cut strictly inside a
+        transition's window of the pair's own pieces refuses naming the window's edges
+        (the nearest legal frames; a cut ON an edge is legal — Split retargets the
+        transition). The angle the piece already shows — `Ok(vec![])`, no cut, no step
+        (and a same-value SetAngle is no edit by input-without-work). The sound moves
+        only in its FOLLOW mode (a fixed sound keeps its number). `Command::SetAngle { id,
+        what, value }` sets the reserved override and — for the PICTURE half — keeps the
+        LINKED sound piece's follow copy equal in the same command (D2; check and mutate
+        both validate the partner's landing). This closes AMBIGUITY 1 of the 1.1 notes:
+        "Follow reads the linked picture piece at resolve time" is settled as the sound
+        event's own copy (`follow:<n>`), kept equal here, so a resolve needs no partner —
+        nothing looks across the group.
+- [x] 1.4 The live pass one undo step through `amend_batch`; t5113
+      - as built (t5113): no new model code was needed — `amend_batch` (D0.2: it had
+        landed for the ripple) joins the pass: the app records the revision after each
+        switch and hands it to the next `amend_batch`; three cuts amend into ONE step, one
+        Undo removes all three, and the fourth press on the shown angle is `Ok(vec![])` —
+        no cut, no revision. The APP wiring (the Play…Stop token, `video_playhead` as the
+        cut moment) is task 3.3's.
 - [ ] 1.5 Expand; t5114; the file version by content; t5115; kt-otio (the active angle per piece, the
       `kt` metadata); t5116
 

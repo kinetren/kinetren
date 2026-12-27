@@ -6,6 +6,7 @@
 use crate::model::{Command, MIN_CLIP_DURATION};
 use crate::project::*;
 use crate::published as kt_published;
+use crate::multicam::{angle_of, picture_value, sound_of, sound_value, SoundSel, PUB_ANGLE, PUB_SOUND};
 use crate::published::PubId;
 use kt_time::{Tick, TickRange};
 
@@ -1267,6 +1268,18 @@ pub enum CutSwitchError {
     NotYetBuilt,
 }
 
+/// The nearest frame boundary, half away from zero, exact on the grid — the
+/// picture's rounding of the audio granule's remainder (D1).
+fn mc_round_frame(x: i64, step: i64) -> i64 {
+    let num = x * 2 + step;
+    let den = step * 2;
+    let mut q = num / den;
+    if num % den != 0 && num < 0 {
+        q -= 1; // floor, so the half rounds up on both sides
+    }
+    q * step
+}
+
 /// "Create multicam..." (D1): the selected camera files fold into ONE
 /// composition of angles in ONE undo step — per camera a video track and an
 /// audio track, a file without picture as the recorder's plain audio track —
@@ -1282,8 +1295,285 @@ pub fn create_multicam(
     sync: &McSync,
     n: NestIds<'_>,
 ) -> Result<(Vec<Command>, McCreated), CreateMulticamError> {
-    let _ = (p, ids, name, sync, n);
-    Err(CreateMulticamError::NotYetBuilt)
+    // 1. the selected clips, grouped by MEDIA (D1: a camera is one file's
+    // picture and sound; a file without picture is the recorder)
+    let mut groups: Vec<(MediaId, Vec<ClipEvent>)> = Vec::new();
+    for id in ids {
+        let Some(c) = p.clips.iter().find(|c| c.id == *id) else {
+            return Err(CreateMulticamError::ClipNotFound(*id));
+        };
+        match groups.iter_mut().find(|(m, _)| *m == c.media) {
+            Some((_, g)) => g.push(c.clone()),
+            None => groups.push((c.media, vec![c.clone()])),
+        }
+    }
+    let mut cameras: Vec<(MediaId, Vec<ClipEvent>)> = groups
+        .iter()
+        .filter(|(_, g)| g.iter().any(|c| c.kind == ClipKind::Video))
+        .cloned()
+        .collect();
+    let recorders: Vec<(MediaId, Vec<ClipEvent>)> = groups
+        .into_iter()
+        .filter(|(_, g)| g.iter().all(|c| c.kind == ClipKind::Audio))
+        .collect();
+    // 2. the angle order is the cameras' own order by their earliest clip
+    // (ties by media id) — the earliest clip's camera is then angle 0 by
+    // construction, which is the instance's angle (D1 step 4)
+    cameras.sort_by_key(|(m, g)| (g.iter().map(|c| c.start.0).min().unwrap_or(0), m.0));
+    if cameras.len() < 2 {
+        return Err(CreateMulticamError::TooFewCameras);
+    }
+    let reference = cameras[0].0;
+
+    // 3. the shifts: (picture, sound) per camera in the angles' order. The
+    // picture lands frame-rounded, the sound keeps the granule rest (D1).
+    let step = kt_time::FpsGrid::new(p.settings.fps).frame_step();
+    let shifts: Vec<(i64, i64)> = match sync {
+        McSync::Start => cameras.iter().map(|_| (0, 0)).collect(),
+        McSync::Sound(list) => {
+            let mut out = Vec::with_capacity(cameras.len());
+            for (m, _) in &cameras {
+                let Some((_, off)) = list.iter().find(|(mm, _)| mm == m) else {
+                    return Err(CreateMulticamError::OffsetMissing(*m));
+                };
+                out.push((mc_round_frame(off.0, step), off.0));
+            }
+            out
+        }
+        McSync::Timecode(list) => {
+            let Some((_, ref_tc)) = list.iter().find(|(mm, _)| *mm == reference) else {
+                return Err(CreateMulticamError::TimecodeMissing(reference));
+            };
+            let mut out = Vec::with_capacity(cameras.len());
+            for (m, _) in &cameras {
+                let Some((_, tc)) = list.iter().find(|(mm, _)| mm == m) else {
+                    return Err(CreateMulticamError::TimecodeMissing(*m));
+                };
+                // a file whose timecode starts later belongs later on the axis
+                let d = tc.0 - ref_tc.0;
+                out.push((d, d));
+            }
+            out
+        }
+    };
+
+    // 4. the composition's content: per camera a video track and an audio
+    // track; the recorder's plain audio track beside them. The tracks' ids
+    // come from the document's next ones (a reel has no id space of its own),
+    // and `multicam.angles` names them — validation demands the tracks exist.
+    let seq_id = MediaId(*n.media);
+    *n.media += 1;
+    let mut content = Sequence::new(seq_id, name);
+    // the default pair of `Sequence::new` gives way to the angles' own rows
+    content.tracks = Vec::new();
+    let mut next_track = p.next_track_id().0;
+    let mut vid_tracks = Vec::with_capacity(cameras.len());
+    let mut aud_tracks = Vec::with_capacity(cameras.len());
+    for _ in 0..cameras.len() {
+        let mut t = Track::new(TrackId(0), LaneKind::Video);
+        t.id = TrackId(next_track);
+        next_track += 1;
+        vid_tracks.push(t.id);
+        content.tracks.push(t);
+    }
+    for _ in 0..cameras.len() {
+        let mut t = Track::new(TrackId(0), LaneKind::Audio);
+        t.id = TrackId(next_track);
+        next_track += 1;
+        aud_tracks.push(t.id);
+        content.tracks.push(t);
+    }
+    let mut recorder_track = None;
+    for _ in 0..recorders.len() {
+        let mut t = Track::new(TrackId(0), LaneKind::Audio);
+        t.id = TrackId(next_track);
+        next_track += 1;
+        recorder_track = Some(t.id);
+        content.tracks.push(t);
+    }
+
+    // 5. the events move into their angles' lanes; the shift for a camera's
+    // picture events is the frame-rounded one, for its sound events the exact
+    // one. The composition's axis is its OWN (fresh, nobody's marks live on
+    // it): normalized so the earliest content stands at zero — an honest
+    // alignment that would otherwise run before zero is not clamped into a
+    // silent lie (the pair sync's rule), the whole axis is re-zeroed instead.
+    let mut events: Vec<ClipEvent> = Vec::new();
+    let mut min_start = i64::MAX;
+    for (i, (_, g)) in cameras.iter().enumerate() {
+        let (pic, snd) = shifts[i];
+        for c in g {
+            let mut c = c.clone();
+            c.lane = i as u32;
+            let sh = if c.kind == ClipKind::Video { pic } else { snd };
+            c.start = Tick(c.start.0 + sh);
+            min_start = min_start.min(c.start.0);
+            events.push(c);
+        }
+    }
+    for (ri, (_, g)) in recorders.iter().enumerate() {
+        for c in g {
+            let mut c = c.clone();
+            c.lane = (cameras.len() + ri) as u32;
+            min_start = min_start.min(c.start.0);
+            events.push(c);
+        }
+    }
+    if std::env::var("KT_MC_DBG").is_ok() {
+        eprintln!("DBG shifts={shifts:?} min_start={min_start}");
+        for c in &events { eprintln!("DBG raw id={} start={} lane={} kind={:?}", c.id.0, c.start.0, c.lane, c.kind); }
+    }
+    if min_start < 0 && min_start != i64::MAX {
+        for c in &mut events {
+            c.start.0 -= min_start;
+        }
+    }
+    content.clips = events.into();
+
+    // 6. the transitions, the layers and the cameras of the selection travel
+    // by the SAME rule as the fold (collapse_into_sequence): captured by
+    // `copy_clips`, a layer with its targets outside stays behind, and the
+    // moved ones leave the root in the same history step.
+    let block = copy_clips(p, ids);
+    let refs_stay = |m: &MorpherEvent| {
+        matches!(m.targets, MorphTargets::Areas { .. } | MorphTargets::Marks { .. })
+    };
+    content.transitions = block.transitions.clone().into();
+    content.morphers = block.morphers.iter().filter(|m| !refs_stay(m)).cloned().collect();
+    content.cameras = block.cameras.clone().into();
+    content.overlap_layers = p.overlap_layers;
+
+    // 7. the angles: the name is the camera file's (the same word the bin
+    // shows), the tracks the ones built above
+    content.multicam = Some(crate::Multicam {
+        angles: cameras
+            .iter()
+            .enumerate()
+            .map(|(i, (m, _))| crate::Angle {
+                video: vid_tracks[i],
+                audio: Some(aud_tracks[i]),
+                name: mc_media_label(p, *m),
+            })
+            .collect(),
+    });
+
+    // 8. one linked pair of instances over the union replaces the selection;
+    // the angle is the earliest clip's (0 of this order), the sound the
+    // recorder if there is one, else the first angle's, FIXED (Q2: one chosen
+    // sound; "Audio follows the angle" is the per-instance option)
+    let group = GroupId(*n.group);
+    *n.group += 1;
+    let pic_id = ClipId(*n.clip);
+    *n.clip += 1;
+    let snd_id = ClipId(*n.clip);
+    *n.clip += 1;
+    let base = p
+        .clips
+        .iter()
+        .filter(|c| ids.contains(&c.id))
+        .map(|c| c.start)
+        .min()
+        .unwrap_or(Tick::ZERO);
+    let len = Tick(content.clips.iter().map(|c| c.start.0 + c.duration.0).max().unwrap_or(0));
+    // the instance lands where the person was looking: the topmost folded lane
+    let lane_of = |k: ClipKind| {
+        p.clips
+            .iter()
+            .filter(|c| ids.contains(&c.id) && c.kind == k)
+            .map(|c| c.lane)
+            .min()
+            .unwrap_or(0)
+    };
+    let mk_instance = |id: ClipId, kind: ClipKind, media: MediaId, group: GroupId| ClipEvent {
+        holds: Vec::new(),
+        id,
+        link_group: Some(group),
+        kind,
+        lane: lane_of(kind),
+        start: base,
+        duration: len,
+        source_in: Tick::ZERO,
+        media,
+        gain_db: 0.0,
+        reversed: false,
+        fx: Vec::new(),
+        fx_bypass: Vec::new(),
+        fx_auto: Vec::new(),
+        opacity: 1.0,
+        fx_off: false,
+        r#gen: None,
+        gen_auto: Vec::new(),
+        gen_source: None,
+        overrides: Vec::new(),
+        geometry: Default::default(),
+        geometry_pos: 0,
+        geometry_auto: Vec::new(),
+        masks: Default::default(),
+        fx_in: Vec::new(),
+    };
+    let mut pic_inst = mk_instance(pic_id, ClipKind::Video, seq_id, group);
+    pic_inst.overrides = vec![crate::Override::value(PUB_ANGLE, picture_value(0))];
+    let mut snd_inst = mk_instance(snd_id, ClipKind::Audio, seq_id, group);
+    snd_inst.overrides = vec![crate::Override::value(
+        PUB_SOUND,
+        sound_value(recorder_track.map_or(SoundSel::Fixed(0), SoundSel::Track)),
+    )];
+
+    let mut cmds = vec![
+        Command::AddSequence { id: seq_id, name: name.to_string() },
+        Command::SetSequenceContent { id: seq_id, content: Box::new(content) },
+    ];
+    for id in ids {
+        cmds.push(Command::RemoveClip { id: *id });
+    }
+    for m in block.morphers.iter().filter(|m| !refs_stay(m)) {
+        cmds.push(Command::RemoveMorpher { id: m.id });
+    }
+    for c in &block.cameras {
+        cmds.push(Command::RemoveCamera { id: c.id });
+    }
+    // kinship, as the fold's: the instances are born of the first folded clip
+    // of their kind
+    for (k, child) in [(ClipKind::Video, pic_id), (ClipKind::Audio, snd_id)] {
+        if let Some(parent) = block
+            .clips
+            .iter()
+            .filter(|c| c.kind == k)
+            .min_by_key(|c| (c.start, c.id))
+            .map(|c| c.id)
+        {
+            cmds.push(Command::NoteBirth { child, parent });
+        }
+    }
+    cmds.push(Command::AddClip(pic_inst));
+    cmds.push(Command::AddClip(snd_inst));
+
+    let made = McCreated {
+        seq: seq_id,
+        picture: pic_id,
+        sound: snd_id,
+        group,
+        angles: cameras
+            .iter()
+            .enumerate()
+            .map(|(i, _)| (vid_tracks[i], aud_tracks[i]))
+            .collect(),
+        recorder: recorder_track,
+    };
+    Ok((cmds, made))
+}
+
+/// The angle's name at creation: the camera file's own name — the same word
+/// the bin shows for the media (a generator or a reel path falls back to the
+/// address, which the names of synth media already are).
+fn mc_media_label(p: &Project, m: MediaId) -> String {
+    match p.source(m) {
+        Some(Source::File(f)) => std::path::Path::new(&f.path)
+            .file_name()
+            .map(|x| x.to_string_lossy().into_owned())
+            .unwrap_or_else(|| f.path.clone()),
+        _ => m.0.to_string(),
+    }
 }
 
 /// Cut-and-switch (D3): the pair is split at the frame-aligned moment (the
@@ -1300,8 +1590,118 @@ pub fn cut_switch(
     angle: u32,
     n: NestIds<'_>,
 ) -> Result<Vec<Command>, CutSwitchError> {
-    let _ = (p, id, at, angle, n);
-    Err(CutSwitchError::NotYetBuilt)
+    let inst = p.clips.iter().find(|c| c.id == id).ok_or(CutSwitchError::ClipNotFound(id))?;
+    let seq = p.sequence(inst.media).ok_or(CutSwitchError::NotMulticam(id))?;
+    let Some(mc) = seq.multicam.as_ref() else { return Err(CutSwitchError::NotMulticam(id)) };
+    if angle as usize >= mc.angles.len() {
+        return Err(CutSwitchError::NoSuchAngle(angle));
+    }
+    // the frame-aligned moment (D3); the caller's displayed frame is already
+    // on the grid — the rounding is the same nearest-boundary word
+    let step = kt_time::FpsGrid::new(p.settings.fps).frame_step();
+    let at = Tick(mc_round_frame(at.0, step));
+
+    // the piece under the moment, over the WHOLE composition (after a cut the
+    // playhead may stand on a boundary — the incoming piece belongs to the
+    // OTHER link group): containing, else the one STARTING here; on a boundary
+    // only the override stands. The pair is that piece's own group.
+    let of_media: Vec<ClipEvent> =
+        p.clips.iter().filter(|c| c.media == inst.media).cloned().collect();
+    let under = |k: ClipKind| -> Option<ClipEvent> {
+        of_media
+            .iter()
+            .filter(|c| c.kind == k)
+            .find(|c| c.start <= at && at < c.start + c.duration)
+            .or_else(|| of_media.iter().filter(|c| c.kind == k).find(|c| c.start == at))
+            .cloned()
+    };
+    let video_piece = under(ClipKind::Video).ok_or(CutSwitchError::CutOutside(at))?;
+    let members: Vec<ClipEvent> = of_media
+        .iter()
+        .filter(|c| video_piece.link_group.is_some() && c.link_group == video_piece.link_group)
+        .cloned()
+        .collect();
+    let sound_piece = members.iter().find(|c| c.kind == ClipKind::Audio).cloned();
+
+    // the angle the piece already shows: nothing at all — no cut, no step (D3)
+    let current = video_piece
+        .overrides
+        .iter()
+        .find(|o| o.pub_id == PUB_ANGLE)
+        .and_then(|o| angle_of(&o.value))
+        .unwrap_or(0);
+    if current == angle {
+        return Ok(Vec::new());
+    }
+
+    // a cut strictly inside a transition's window is refused, naming the
+    // nearest legal frames — the window's edges, where Split retargets the
+    // transition legally. Only the pair's own transitions are in the way.
+    let indexed = Indexed::new(p);
+    for t in &p.transitions {
+        let touches_pair =
+            t.a.is_some_and(|a| a == video_piece.id || Some(a) == sound_piece.as_ref().map(|c| c.id))
+                || t.b.is_some_and(|b| b == video_piece.id || Some(b) == sound_piece.as_ref().map(|c| c.id));
+        if !touches_pair {
+            continue;
+        }
+        if let Some(w) = t.window(&indexed)
+            && w.start < at
+            && at < w.end
+        {
+            return Err(CutSwitchError::TransitionInTheWay {
+                at,
+                before: Some(w.start),
+                after: Some(w.end),
+            });
+        }
+    }
+
+    // the split: the pair's halves at the same moment, linked in ONE new group
+    // so a piece can be trimmed or deleted alone (D3)
+    let mut cmds = Vec::new();
+    let (video_target, sound_target) = if video_piece.start < at && at < video_piece.start + video_piece.duration {
+        let v2 = ClipId(*n.clip);
+        *n.clip += 1;
+        let mut s2 = None;
+        if sound_piece.is_some() {
+            let id = ClipId(*n.clip);
+            *n.clip += 1;
+            s2 = Some(id);
+        }
+        let g = GroupId(*n.group);
+        *n.group += 1;
+        cmds.push(Command::Split { id: video_piece.id, at, new_id: v2, new_group: Some(g) });
+        if let (Some(sp), Some(s2)) = (&sound_piece, s2) {
+            cmds.push(Command::Split { id: sp.id, at, new_id: s2, new_group: Some(g) });
+        }
+        (v2, s2)
+    } else {
+        (video_piece.id, sound_piece.as_ref().map(|sp| sp.id))
+    };
+
+    cmds.push(Command::SetAngle {
+        id: video_target,
+        what: crate::multicam::AngleWhat::Picture,
+        value: picture_value(angle),
+    });
+    // the sound moves only in its FOLLOW mode (a fixed sound keeps its
+    // number); the right piece inherited the left's override — its copy shows
+    // the new angle from the cut on
+    if let Some(st) = sound_target {
+        let follows = sound_piece
+            .as_ref()
+            .and_then(|sp| sp.overrides.iter().find(|o| o.pub_id == PUB_SOUND))
+            .and_then(|o| sound_of(&o.value));
+        if matches!(follows, Some(SoundSel::Follow(_))) {
+            cmds.push(Command::SetAngle {
+                id: st,
+                what: crate::multicam::AngleWhat::Sound,
+                value: sound_value(SoundSel::Follow(angle)),
+            });
+        }
+    }
+    Ok(cmds)
 }
 
 pub fn sync_by_audio_commands(p: &Project, a: ClipId, b: ClipId, offset_ticks: Tick) -> SyncPlan {

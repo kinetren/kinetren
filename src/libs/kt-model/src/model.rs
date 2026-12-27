@@ -2766,6 +2766,22 @@ impl TimelineModel {
                 probe.overrides.retain(|x| x.pub_id != pub_id);
                 probe.overrides.push(Override::value(pub_id, value.clone()));
                 p.validate_overrides_for(&probe).map_err(CommandError::InvalidClip)?;
+                // the picture half keeps the LINKED sound piece's follow copy
+                // equal in the same step (D2): its landing is validated too
+                if let (crate::multicam::AngleWhat::Picture, Some(copy)) =
+                    (what, crate::multicam::angle_of(value))
+                    && let Some(partner) = Self::follow_copy_partner(p, c)
+                {
+                    let mut probe = partner.clone();
+                    probe
+                        .overrides
+                        .retain(|x| x.pub_id != crate::multicam::PUB_SOUND);
+                    probe.overrides.push(Override::value(
+                        crate::multicam::PUB_SOUND,
+                        crate::multicam::sound_value(crate::multicam::SoundSel::Follow(copy)),
+                    ));
+                    p.validate_overrides_for(&probe).map_err(CommandError::InvalidClip)?;
+                }
             }
             Command::ClearOverride { id, .. } => {
                 find(*id)?;
@@ -3478,9 +3494,45 @@ impl TimelineModel {
                     crate::multicam::AngleWhat::Picture => crate::multicam::PUB_ANGLE,
                     crate::multicam::AngleWhat::Sound => crate::multicam::PUB_SOUND,
                 };
-                let c = Self::clip_mut_on(p, id);
-                c.overrides.retain(|x| x.pub_id != pub_id);
-                c.overrides.push(Override::value(pub_id, value));
+                let (group, media, copy) = {
+                    let c = Self::clip_mut_on(p, id);
+                    c.overrides.retain(|x| x.pub_id != pub_id);
+                    c.overrides.push(Override::value(pub_id, value.clone()));
+                    (c.link_group, c.media, crate::multicam::angle_of(&value))
+                };
+                // the picture half moves the LINKED sound piece's follow copy
+                // with it, in the SAME command (D2: a resolve needs no
+                // partner); a fixed sound keeps its number
+                if what == crate::multicam::AngleWhat::Picture
+                    && let (Some(group), Some(copy)) = (group, copy)
+                {
+                    let partner = p.clips.iter().find(|x| {
+                        x.id != id
+                            && x.link_group == Some(group)
+                            && x.kind == ClipKind::Audio
+                            && x.media == media
+                            && x
+                                .overrides
+                                .iter()
+                                .any(|o| o.pub_id == crate::multicam::PUB_SOUND)
+                    });
+                    let follows = partner.and_then(|x| {
+                        x.overrides
+                            .iter()
+                            .find(|o| o.pub_id == crate::multicam::PUB_SOUND)
+                            .and_then(|o| crate::multicam::sound_of(&o.value))
+                    });
+                    if matches!(follows, Some(crate::multicam::SoundSel::Follow(_))) {
+                        let pid = partner.unwrap().id;
+                        let c = Self::clip_mut_on(p, pid);
+                        c.overrides
+                            .retain(|x| x.pub_id != crate::multicam::PUB_SOUND);
+                        c.overrides.push(Override::value(
+                            crate::multicam::PUB_SOUND,
+                            crate::multicam::sound_value(crate::multicam::SoundSel::Follow(copy)),
+                        ));
+                    }
+                }
             }
             Command::ClearOverride { id, pub_id } => {
                 Self::clip_mut_on(p, id).overrides.retain(|x| x.pub_id != pub_id);
@@ -3636,6 +3688,25 @@ impl TimelineModel {
     /// A target that changed its TYPE counts as vanished: a slot whose effect kind
     /// was substituted is a different slot, and a handle on it does
     /// nothing anymore.
+    /// The linked sound piece of a multicam pair whose SOUND override FOLLOWS
+    /// the picture (D2): the piece whose copy `SetAngle` keeps equal. `None` —
+    /// no partner, or its sound does not follow.
+    fn follow_copy_partner(p: &Project, c: &ClipEvent) -> Option<ClipEvent> {
+        let partner = p.clips.iter().find(|x| {
+            x.id != c.id
+                && c.link_group.is_some()
+                && x.link_group == c.link_group
+                && x.kind == ClipKind::Audio
+                && x.media == c.media
+        })?;
+        let follows = partner
+            .overrides
+            .iter()
+            .find(|o| o.pub_id == crate::multicam::PUB_SOUND)
+            .and_then(|o| crate::multicam::sound_of(&o.value))?;
+        matches!(follows, crate::multicam::SoundSel::Follow(_)).then(|| partner.clone())
+    }
+
     fn reconcile_published(p: &mut Project, root_is: Option<MediaId>) {
         // Fast path, first line: a project without publications and without
         // overrides — the vast majority — pays one walk

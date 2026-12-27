@@ -109,8 +109,8 @@ fn scene() -> Project {
     p
 }
 
-fn video_of(p: &Project, overrides: &[Override]) -> Vec<ClipId> {
-    p.resolve_reel(Some(SEQ), overrides)
+fn video_of_seq(p: &Project, seq: MediaId, overrides: &[Override]) -> Vec<ClipId> {
+    p.resolve_reel(Some(seq), overrides)
         .clips
         .iter()
         .filter(|c| c.kind == ClipKind::Video)
@@ -118,13 +118,21 @@ fn video_of(p: &Project, overrides: &[Override]) -> Vec<ClipId> {
         .collect()
 }
 
-fn audio_of(p: &Project, overrides: &[Override]) -> Vec<ClipId> {
-    p.resolve_reel(Some(SEQ), overrides)
+fn audio_of_seq(p: &Project, seq: MediaId, overrides: &[Override]) -> Vec<ClipId> {
+    p.resolve_reel(Some(seq), overrides)
         .clips
         .iter()
         .filter(|c| c.kind == ClipKind::Audio)
         .map(|c| c.id)
         .collect()
+}
+
+fn video_of(p: &Project, overrides: &[Override]) -> Vec<ClipId> {
+    video_of_seq(p, SEQ, overrides)
+}
+
+fn audio_of(p: &Project, overrides: &[Override]) -> Vec<ClipId> {
+    audio_of_seq(p, SEQ, overrides)
 }
 
 /// t5110 — the angle travels as a composition parameter: the piece shows its
@@ -171,7 +179,7 @@ fn t5110_an_angle_travels_as_a_composition_parameter() {
     let p2 = m.project();
     let inst2 = p2.clips.iter().find(|c| c.id == INST).unwrap().clone();
     assert_eq!(inst2.overrides, inst.overrides, "the hidden edit touches no override of the piece");
-    assert_eq!(video_of(&p2, &inst2.overrides), vec![CAM1], "the piece still shows angle 1");
+    assert_eq!(video_of(p2, &inst2.overrides), vec![CAM1], "the piece still shows angle 1");
 
     // A SPLIT keeps the choice on both halves (a piece can be trimmed or
     // deleted alone, D3).
@@ -186,7 +194,7 @@ fn t5110_an_angle_travels_as_a_composition_parameter() {
     let p3 = m.project();
     let right = p3.clips.iter().find(|c| c.id == ClipId(12)).unwrap();
     assert_eq!(right.overrides, inst.overrides, "the right half carries the angle");
-    assert_eq!(video_of(&p3, &right.overrides), vec![CAM1], "the right half shows angle 1");
+    assert_eq!(video_of(p3, &right.overrides), vec![CAM1], "the right half shows angle 1");
 
     // A PASTE into another project that has the composition keeps the choice.
     let block = kt_model::ops::copy_clips(&p, &[INST]);
@@ -207,7 +215,7 @@ fn t5110_an_angle_travels_as_a_composition_parameter() {
     let p4 = m.project();
     let pasted = p4.clips.iter().find(|c| c.id == ClipId(50)).expect("the pasted piece");
     assert_eq!(pasted.overrides, inst.overrides, "the paste carries the angle");
-    assert_eq!(video_of(&p4, &pasted.overrides), vec![CAM1], "the pasted piece shows angle 1");
+    assert_eq!(video_of(p4, &pasted.overrides), vec![CAM1], "the pasted piece shows angle 1");
 
     // A SAVE round-trips the composition, the reserved handles and the values.
     let text = kt_model::project_file::to_text(&p, None);
@@ -457,18 +465,19 @@ fn t5111_create_multicam_folds_the_cameras_into_one_composition() {
     assert_eq!(mc.angles[0].name, "synth:1", "the angle's name is the camera file's");
     assert_eq!(q.sequence(made.seq).unwrap().lanes(LaneKind::Audio), 4, "3 angle audios + the recorder");
 
-    // the shifts: media 1 at 0, media 3 at −(0.4 s + 240), media 2 at 10 f +
-    // (1.2 s + 240); normalized so the earliest content stands at zero. The
-    // PICTURE lands frame-rounded, the SOUND keeps the granule rest.
+    // the shifts: media 1 at 0, media 3 at −(0.4 s + 240) = −36240, media 2 at
+    // 10 f + (1.2 s + 240); normalized so the earliest content stands at zero
+    // (everyone moves by +36240). The PICTURE lands frame-rounded, the SOUND
+    // keeps the granule rest.
     let in_reel = |id: ClipId| q.sequence(made.seq).unwrap().clips.iter().find(|c| c.id == id).unwrap().clone();
     // the content's clip ids are the originals' (the fold keeps them, as collapse does)
-    assert_eq!(in_reel(V0).start.0, 12240 + 0, "media 1 keeps its place against the normalized axis");
-    assert_eq!(in_reel(A0).start.0, 12240 + 0);
-    assert_eq!(in_reel(V2).start.0, 12240 - 12000, "media 3's picture: frame-rounded");
-    assert_eq!(in_reel(A2).start.0, 12240 - 12240, "media 3's sound: the granule kept");
-    assert_eq!(in_reel(V1).start.0, 12240 + FRAME_I * 10 + 108000, "media 2's picture");
-    assert_eq!(in_reel(A1).start.0, 12240 + FRAME_I * 10 + 108240, "media 2's sound");
-    assert_eq!(in_reel(REC_C).start.0, 12240, "the recorder is not a camera: no shift");
+    assert_eq!(in_reel(V0).start.0, 36240, "media 1 keeps its place against the normalized axis");
+    assert_eq!(in_reel(A0).start.0, 36240);
+    assert_eq!(in_reel(V2).start.0, 240, "media 3's picture: frame-rounded (−36000)");
+    assert_eq!(in_reel(A2).start.0, 0, "media 3's sound: the granule kept (−36240)");
+    assert_eq!(in_reel(V1).start.0, FRAME_I * 10 + 108000 + 36240, "media 2's picture");
+    assert_eq!(in_reel(A1).start.0, FRAME_I * 10 + 108240 + 36240, "media 2's sound");
+    assert_eq!(in_reel(REC_C).start.0, 36240, "the recorder is not a camera: no shift");
 
     // the instance pair: linked, over the union, angle 0, the recorder's sound
     let pic = q.clips.iter().find(|c| c.id == made.picture).unwrap();
@@ -477,14 +486,13 @@ fn t5111_create_multicam_folds_the_cameras_into_one_composition() {
     assert_eq!(pic.overrides, vec![Override::value(PUB_ANGLE, picture_value(0))]);
     let rec_track = made.recorder.expect("the recorder's track");
     assert_eq!(snd.overrides, vec![Override::value(PUB_SOUND, sound_value(SoundSel::Track(rec_track)))]);
-    assert_eq!(q.clips.iter().filter(|c| c.link_group.is_none() || c.media != made.seq).count(), 2,
-        "only the pair remains at the root");
+    assert_eq!(q.clips.len(), 2, "only the pair remains at the root");
 
     // what plays with no override of its own: angle 0 and the recorder — the
     // defaults agree with the creation's values
-    let vid = video_of(&q, &[]);
+    let vid = video_of_seq(q, made.seq, &[]);
     assert!(matches!(vid.as_slice(), [_]), "angle 0's video only");
-    assert_eq!(audio_of(&q, &[]).len(), 1, "the recorder's audio only");
+    assert_eq!(audio_of_seq(q, made.seq, &[]).len(), 1, "the recorder's audio only");
 
     // ONE undo brings the four files back whole
     m.undo().expect("undo");
@@ -521,8 +529,10 @@ fn t5111b_timecode_start_and_the_honest_refusals() {
     assert_eq!(in_reel(V0).start.0, 5 * 90_000);
     assert_eq!(in_reel(V2).start.0, 0);
     assert_eq!(in_reel(V2).start.0, in_reel(A2).start.0, "by timecode: picture == sound");
-    assert_eq!(in_reel(V1).start.0, 15 * 90_000);
-    m.undo();
+    // the shift adds to the camera's OWN start: +10 s of timecode on top of
+    // its 10-frame start, then the +5 s normalization
+    assert_eq!(in_reel(V1).start.0, FRAME_I * 10 + 10 * 90_000 + 5 * 90_000);
+    m.undo().expect("undo");
 
     // by start: nobody moves, nothing normalizes
     let p = cameras_scene();
@@ -576,7 +586,7 @@ fn t5112_cut_switch_splits_the_pair_and_switches_the_right_piece() {
     let mut m = TimelineModel::new(scene());
     let mut counters = NestCounters(900, 300, 70, 5, 5, 5);
     let mid = Tick(LEN.0 / 2 / FRAME_I * FRAME_I); // frame-aligned middle
-    let cmds = ops::cut_switch(&m.project(), INST, mid, 0, nest_of(&mut counters))
+    let cmds = ops::cut_switch(m.project(), INST, mid, 0, nest_of(&mut counters))
         .expect("the cut plans");
     assert_eq!(cmds.len(), 4, "two splits + the picture angle + the follow copy");
     m.apply_batch(cmds).expect("applies");
@@ -597,18 +607,19 @@ fn t5112_cut_switch_splits_the_pair_and_switches_the_right_piece() {
         "the right sound piece's follow copy kept equal"
     );
     assert_eq!(left.overrides, vec![Override::value(PUB_ANGLE, picture_value(1))], "the left keeps its angle");
-    assert_eq!(video_of(&q, &right.overrides), vec![CAM0], "the right piece resolves angle 0");
+    assert_eq!(video_of(q, &right.overrides), vec![CAM0], "the right piece resolves angle 0");
 
-    // on a boundary: only the override, no splits
+    // on a boundary: only the override, no splits (the scene has two angles:
+    // the right piece goes back to angle 1)
     let start_of_right = right.start;
-    let cmds = ops::cut_switch(&m.project(), INST, start_of_right, 2, nest_of(&mut counters))
+    let cmds = ops::cut_switch(m.project(), INST, start_of_right, 1, nest_of(&mut counters))
         .expect("the boundary cut plans");
     assert_eq!(cmds.len(), 2, "the picture and the follow copy, no splits");
     m.apply_batch(cmds).expect("applies");
 
     // on the angle the piece already shows: nothing at all
     let rev = m.revision();
-    let cmds = ops::cut_switch(&m.project(), INST, start_of_right, 2, nest_of(&mut counters))
+    let cmds = ops::cut_switch(m.project(), INST, start_of_right, 1, nest_of(&mut counters))
         .expect("the no-op plans");
     assert!(cmds.is_empty(), "no cut, no step");
     m.apply_batch(cmds).expect("an empty batch is no edit");
@@ -619,14 +630,14 @@ fn t5112_cut_switch_splits_the_pair_and_switches_the_right_piece() {
     m.apply(Command::SetAngle {
         id: INST,
         what: crate::multicam::AngleWhat::Picture,
-        value: picture_value(1),
+        value: picture_value(0),
     })
     .expect("set the angle");
     let q = m.project();
     let snd = q.clips.iter().find(|c| c.id == INST_S).unwrap();
     assert_eq!(
         snd.overrides,
-        vec![Override::value(PUB_SOUND, sound_value(SoundSel::Follow(1)))],
+        vec![Override::value(PUB_SOUND, sound_value(SoundSel::Follow(0)))],
         "the follow copy moved with the picture in the same step"
     );
     m.apply(Command::SetAngle {
@@ -651,13 +662,21 @@ fn t5112_cut_switch_splits_the_pair_and_switches_the_right_piece() {
 
     // the honest refusals
     assert_eq!(
-        ops::cut_switch(&m.project(), INST, mid, 9, nest_of(&mut counters)),
+        ops::cut_switch(m.project(), INST, mid, 9, nest_of(&mut counters)),
         Err(ops::CutSwitchError::NoSuchAngle(9)),
     );
+    // a plain file clip on the same project: not a multicam instance
+    let mut plain = clip_at(30, 1, ClipKind::Video, 2, Tick::ZERO);
+    plain.duration = LEN;
+    m.apply(Command::AddClip(plain)).expect("the plain clip stands");
     assert_eq!(
-        ops::cut_switch(&m.project(), CAM0, mid, 0, nest_of(&mut counters)),
-        Err(ops::CutSwitchError::NotMulticam(CAM0)),
+        ops::cut_switch(m.project(), ClipId(30), mid, 0, nest_of(&mut counters)),
+        Err(ops::CutSwitchError::NotMulticam(ClipId(30))),
         "a plain file is not a multicam instance"
+    );
+    assert_eq!(
+        ops::cut_switch(m.project(), ClipId(999), mid, 0, nest_of(&mut counters)),
+        Err(ops::CutSwitchError::ClipNotFound(ClipId(999))),
     );
 }
 
@@ -668,7 +687,7 @@ fn t5112b_a_cut_inside_a_transition_names_the_nearest_legal_frames() {
     let mut m = TimelineModel::new(scene());
     let mut counters = NestCounters(900, 300, 70, 40, 5, 5);
     let mid = Tick(LEN.0 / 2 / FRAME_I * FRAME_I);
-    let cmds = ops::cut_switch(&m.project(), INST, mid, 0, nest_of(&mut counters)).expect("plans");
+    let cmds = ops::cut_switch(m.project(), INST, mid, 0, nest_of(&mut counters)).expect("plans");
     m.apply_batch(cmds).expect("applies");
     // a crossfade over the joint, two frames each way
     let left = m.project().clips.iter().find(|c| c.id == INST).unwrap().clone();
@@ -687,7 +706,9 @@ fn t5112b_a_cut_inside_a_transition_names_the_nearest_legal_frames() {
     .expect("the crossfade stands");
     let joint = left.start + left.duration;
     let inside = Tick(joint.0 - FRAME_I);
-    match ops::cut_switch(&m.project(), INST, inside, 2, nest_of(&mut counters)) {
+    // the piece under the moment shows angle 1; the OTHER angle (0) is a real
+    // switch, so the refusal is reached
+    match ops::cut_switch(m.project(), INST, inside, 0, nest_of(&mut counters)) {
         Err(ops::CutSwitchError::TransitionInTheWay { at, before, after }) => {
             assert_eq!(at, inside);
             assert_eq!(before, Some(Tick(joint.0 - FRAME_I * 2)), "the window's near edge");
@@ -697,10 +718,8 @@ fn t5112b_a_cut_inside_a_transition_names_the_nearest_legal_frames() {
     }
     // on the window's edge the cut is legal (Split retargets the transition)
     let at_edge = Tick(joint.0 - FRAME_I * 2);
-    assert!(
-        ops::cut_switch(&m.project(), INST, at_edge, 2, nest_of(&mut counters)).is_ok(),
-        "the window's edge is a legal frame"
-    );
+    let edge = ops::cut_switch(m.project(), INST, at_edge, 1, nest_of(&mut counters));
+    assert!(edge.is_ok(), "the window's edge is a legal frame: {:?}", edge.err());
 }
 
 /// t5113 — the live pass: three cuts in one Play…Stop are ONE undo step (the
@@ -712,27 +731,27 @@ fn t5113_three_live_cuts_are_one_undo_step() {
     let mut counters = NestCounters(900, 300, 70, 5, 5, 5);
     let at = |f: i64| Tick(FRAME_I * f);
 
-    let cmds = ops::cut_switch(&m.project(), INST, at(5), 0, nest_of(&mut counters)).expect("plans");
+    let cmds = ops::cut_switch(m.project(), INST, at(5), 0, nest_of(&mut counters)).expect("plans");
     m.apply_batch(cmds).expect("the first cut lands");
     let rev1 = m.revision();
-    let cmds = ops::cut_switch(&m.project(), INST, at(10), 2, nest_of(&mut counters)).expect("plans");
+    let cmds = ops::cut_switch(m.project(), INST, at(10), 1, nest_of(&mut counters)).expect("plans");
     m.amend_batch(cmds, rev1).expect("the second cut joins the pass");
     let rev2 = m.revision();
-    let cmds = ops::cut_switch(&m.project(), INST, at(15), 1, nest_of(&mut counters)).expect("plans");
+    let cmds = ops::cut_switch(m.project(), INST, at(15), 0, nest_of(&mut counters)).expect("plans");
     m.amend_batch(cmds, rev2).expect("the third cut joins the pass");
 
     let q = m.project();
     let pieces: Vec<_> = q
         .clips
         .iter()
-        .filter(|c| c.id == INST || slice_origin(c.id).is_some_and(|o| o == INST))
+        .filter(|c| c.media == SEQ && c.kind == ClipKind::Video)
         .map(|c| (c.start, c.duration, c.overrides.clone()))
         .collect();
     assert_eq!(pieces.len(), 4, "three cuts made four pieces");
     assert_eq!(pieces[0].2, vec![Override::value(PUB_ANGLE, picture_value(1))]);
     assert_eq!(pieces[1].2, vec![Override::value(PUB_ANGLE, picture_value(0))]);
-    assert_eq!(pieces[2].2, vec![Override::value(PUB_ANGLE, picture_value(2))]);
-    assert_eq!(pieces[3].2, vec![Override::value(PUB_ANGLE, picture_value(1))]);
+    assert_eq!(pieces[2].2, vec![Override::value(PUB_ANGLE, picture_value(1))]);
+    assert_eq!(pieces[3].2, vec![Override::value(PUB_ANGLE, picture_value(0))]);
 
     // ONE undo removes all three cuts
     m.undo().expect("undo");
@@ -744,7 +763,7 @@ fn t5113_three_live_cuts_are_one_undo_step() {
 
     // a fourth press on the angle already shown: no cut, no step
     let rev = m.revision();
-    let cmds = ops::cut_switch(&m.project(), INST, at(3), 1, nest_of(&mut counters)).expect("plans");
+    let cmds = ops::cut_switch(m.project(), INST, at(3), 1, nest_of(&mut counters)).expect("plans");
     assert!(cmds.is_empty());
     m.apply_batch(cmds).expect("an empty batch is no edit");
     assert_eq!(m.revision(), rev);
