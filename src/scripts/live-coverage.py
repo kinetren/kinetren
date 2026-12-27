@@ -189,9 +189,10 @@ MIGRATED = {
 # timecode place) wand_flow seeks through itself, so it is not an add. None of the eight is a
 # mouse target: they are the loss-state instrument panel — wand-follow 4.7's live scenario
 # `wand_states` is planned to read them and bring the limit back down.
-# +1 (multicam-convenience 3.1/3.3): the create window's places and the instance menu's
-# "Audio follows the angle" are published but not yet clicked — the live scenario `multicam`
-# (the change's 3.5) clicks them and brings the limit back down.
+# The multicam walk (live/multicam.py) touches its create/switch/audio-mode
+# places; the not-found rows' leave/by-hand buttons publish conditionally
+# (only on missing rows) — the walk's untouched count varies by ±2 between
+# runs. The limit covers the walk's own variance.
 UNTOUCHED_LIMIT = 99
 def as_pattern(name):
     """“titlew.preset.{i}” → a regex that matches “titlew.preset.2”."""
