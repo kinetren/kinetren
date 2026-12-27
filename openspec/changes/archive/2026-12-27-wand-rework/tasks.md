@@ -110,7 +110,7 @@
 
 ## 3. The states' semantics and the words (W3) — «не понятно как»
 
-- [ ] 3.1 kt-app `masks.rs` + the corner line's source (wand-follow 4.4's place): the row and the line take the
+- [x] 3.1 kt-app `masks.rs` + the corner line's source (wand-follow 4.4's place): the row and the line take the
   run the frame on screen stands in (`state_at_frame`) for their click-to time; the row keeps the earliest loss
   as its standing word; the mixed case — `stopped_at` beside `lost_at`, each with its own word, hover and click,
   the earlier one's word when both stand; the width memo takes the longer mark (the W-1 rule stands); t4858,
@@ -170,7 +170,7 @@
   (the card is F-MSK-008 `masks/shapes/magic-wand-mask.md` — the tasks' "F-MSK-010" was the propose's slip; the
   card carries the wand-rework section). The corner line's live half is found-defects 1486 (above); the owner's
   check row waits for the orchestrator's numbering, its words unchanged.
-- [ ] 4.3 `src/scripts/finish.sh` (orchestrator), the version in the report
+- [x] 4.3 `src/scripts/finish.sh` (orchestrator), the version in the report — run 2026-12-27 on the merged tree at W4 (orch 310a513bb): the version kt26.12.27-310a513b; the run's own reds became rows 1487/1488 and are cured since (the finish investigator's chunks, orch 40fc808af)
 
 ## Reconciliation notes
 
