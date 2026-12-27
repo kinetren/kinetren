@@ -30,7 +30,8 @@ fn project(fx: Vec<FxInstance>, auto: Vec<Vec<ParamCurve>>, reversed: bool) -> P
         settings_explicit: false,
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

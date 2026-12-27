@@ -38,6 +38,7 @@ fn settings() -> ProjectSettings {
 
 fn clip(id: u64, media: u64, kind: ClipKind, lane: u32) -> ClipEvent {
     ClipEvent {
+        role: None,
         holds: Vec::new(),
         id: ClipId(id),
         link_group: None,

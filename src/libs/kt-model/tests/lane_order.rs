@@ -146,7 +146,8 @@ fn settings30() -> ProjectSettings {
 }
 
 fn vclip(id: u64, lane: u32) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -202,6 +203,7 @@ fn t588_lane_number_is_row_rank() {
     let mut p = three_video_lanes();
     // what is addressed by tracks: the area, a foreign track, the row’s name and height
     p.areas.push(MarkedArea {
+        role: None,
         name: "main".into(),
         start: kt_time::Tick(0),
         duration: kt_time::Tick(90_000),

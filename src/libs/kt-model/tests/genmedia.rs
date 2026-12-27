@@ -183,7 +183,8 @@ fn t475_set_media_path_command() {
         settings_explicit: false,
     });
     p.media.push(kt_model::MediaRef::new(MediaId(1), "gen:solid"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: Some(kt_model::GeneratorKind::solid(0, 0, 0)),
         gen_auto: Vec::new(),
         gen_source: None,
@@ -403,7 +404,8 @@ fn t656_generator_values_live_on_the_event() {
     }
 
     // empty fields of an event are not serialized: a file without a generator is byte-for-byte
-    let plain = ClipEvent { holds: Vec::new(),
+    let plain = ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -479,7 +481,8 @@ fn t657_generator_values_are_validated_against_the_media() {
         });
         p.media.push(MediaRef::new(MediaId(1), "gen:solid"));
         p.media.push(MediaRef::new(MediaId(2), "movie.mp4"));
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
             r#gen: Some(GeneratorKind::solid(0, 0, 0)),
             gen_auto: Vec::new(),
             gen_source: None,

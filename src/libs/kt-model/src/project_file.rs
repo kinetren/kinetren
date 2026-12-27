@@ -130,6 +130,12 @@ pub const PROJECT_FILE_VERSION_MATCH_MARKS: u32 = 15;
 /// on its next save — so it is told the version and refuses.
 pub const PROJECT_FILE_VERSION_MULTICAM: u32 = 21;
 
+/// Roles on things, the person's own role palette and auto-ducking rules (auto-ducking-by-role
+/// D6). An older build reads an event, a track and an area without the role and a track without
+/// the rules — it would drop them all on its next save and the sections would fall silent — so
+/// it refuses the file, naming the version.
+pub const PROJECT_FILE_VERSION_DUCKING: u32 = 22;
+
 /// A wire starts from an effect's extra output (fx-graph-outputs D6: `FxIn::Out`, a band, a matte) or a node's further
 /// input (D9). An older build would not know the address — it is told the version and refuses.
 pub const PROJECT_FILE_VERSION_OUTPUTS: u32 = 16;
@@ -142,7 +148,7 @@ pub const PROJECT_FILE_VERSION_WAND_FOLLOW: u32 = 19;
 /// program-loudness-levels 5.1 (D16): computed levels or the auto-level switch in the file.
 pub const PROJECT_FILE_VERSION_LEVELS: u32 = 20;
 /// The highest version this build reads.
-pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_MULTICAM;
+pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_DUCKING;
 
 /// The version this project needs — by its content.
 pub fn version_for(project: &Project) -> u32 {

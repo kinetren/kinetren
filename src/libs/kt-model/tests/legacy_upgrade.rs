@@ -11,7 +11,8 @@ use kt_model::*;
 use kt_time::Tick;
 
 fn clip(id: u64, kind: ClipKind, lane: u32, start: i64, dur: i64, src: i64) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -181,7 +182,8 @@ fn t164_legacy_import_keeps_overlaps_and_lanes() {
     // a mix typical of a real project: an A/V pair with an overlap, a triple zone
     // and a micro-overlap of one tick
     let mut add = |id: u64, kind: ClipKind, lane: u32, start: i64, dur: i64, group: Option<u64>| {
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

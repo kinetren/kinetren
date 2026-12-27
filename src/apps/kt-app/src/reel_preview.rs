@@ -863,7 +863,8 @@ mod tests {
             settings_explicit: true,
         });
         p.media.push(MediaRef::new(MediaId(1), path));
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

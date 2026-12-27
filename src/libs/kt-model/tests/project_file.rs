@@ -6,8 +6,9 @@
 //! this crate knows nothing about the exchange format and must not.
 
 use kt_model::project_file::{
-    EXTENSION, FileKind, MARKER, PROJECT_FILE_READS, PROJECT_FILE_VERSION, PROJECT_FILE_VERSION_LEVELS,
-    PROJECT_FILE_VERSION_MULTICAM, ProjectFileError, from_text, is_project_file, to_text, version_for,
+    EXTENSION, FileKind, MARKER, PROJECT_FILE_READS, PROJECT_FILE_VERSION, PROJECT_FILE_VERSION_DUCKING,
+    PROJECT_FILE_VERSION_LEVELS, PROJECT_FILE_VERSION_MULTICAM, ProjectFileError, from_text, is_project_file,
+    to_text, version_for,
 };
 use kt_model::*;
 use kt_time::Tick;
@@ -26,7 +27,8 @@ fn settings() -> ProjectSettings {
 }
 
 fn clip(id: u64, media: u64, start: i64, dur: i64) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -387,6 +389,7 @@ fn multicam_project() -> Project {
     p.media.push(MediaRef::new(MediaId(2), "synth:2"));
     let mut s = Sequence::new(MediaId(100), "Shot");
     let mk = |id: u64, media: u64, kind: ClipKind, lane: u32| ClipEvent {
+        role: None,
         holds: Vec::new(),
         id: ClipId(id),
         link_group: None,
@@ -461,10 +464,11 @@ fn t5115_multicam_raises_the_file_by_content() {
         &text[..text.find(MARKER).map(|i| i + 40).unwrap_or(60)]
     );
     // this build WRITES and READS the version; the previous build's ceiling
-    // was the one below (LEVELS = 20), and its refusal by the number is the
-    // TooNew mechanics t812 proves
-    assert_eq!(PROJECT_FILE_READS, PROJECT_FILE_VERSION_MULTICAM);
+    // was the one below (DUCKING = 22 raised it: auto-ducking-by-role), and its refusal by the
+    // number is the TooNew mechanics t812 proves
+    assert_eq!(PROJECT_FILE_READS, PROJECT_FILE_VERSION_DUCKING);
     assert_eq!(PROJECT_FILE_VERSION_MULTICAM, PROJECT_FILE_VERSION_LEVELS + 1);
+    assert_eq!(PROJECT_FILE_VERSION_DUCKING, PROJECT_FILE_VERSION_MULTICAM + 1);
     // the round trip reads back and validates
     let back = from_text(&text).expect("our own file reads");
     assert!(back.project.sequence(MediaId(100)).unwrap().multicam.is_some());

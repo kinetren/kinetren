@@ -12,7 +12,8 @@ use kt_otio::{Retained, import_legacy, load_project, parse_document, save_projec
 use kt_time::Tick;
 
 fn clip(id: u64, kind: ClipKind, lane: u32, start: i64, dur: i64, media: u64) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -358,7 +359,8 @@ fn t165_overlapping_lane_survives_layer_roundtrip() {
     p.media.push(MediaRef::new(MediaId(1), "media/a.mp4"));
     // three clips of one track: two overlap, the third butt-joined
     for (id, start, dur) in [(1u64, 0i64, 90_000i64), (2, 45_000, 90_000), (3, 200_000, 45_000)] {
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -1006,6 +1008,7 @@ fn t248_areas_round_trip() {
     kt_plugins_builtin::install();
     let mut p = rich_project();
     p.areas.push(kt_model::MarkedArea {
+        role: None,
         name: "final".into(),
         start: Tick(30_000),
         duration: Tick(90_000),

@@ -268,6 +268,7 @@ fn project() -> Project {
     fx.set_param("rate", 0.7);
     fx.set_param("mix", 0.3);
     p.clips.push(ClipEvent {
+        role: None,
         holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),

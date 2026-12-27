@@ -27,7 +27,8 @@ fn slowed_project() -> Project {
         settings_explicit: false,
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

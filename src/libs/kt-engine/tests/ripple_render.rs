@@ -20,6 +20,7 @@ fn project() -> Project {
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     let d = AUDIO_BURST_FRAMES as i64;
     p.clips.push(ClipEvent {
+        role: None,
         holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),

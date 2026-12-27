@@ -32,7 +32,8 @@ fn base() -> Project {
 }
 
 fn clip(id: u64, lane: u32, media: u64) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -1471,7 +1472,8 @@ fn t3635_a_mosh_moment_with_a_slow_history_is_prepared() {
         assert!(mosh.set_param(name, v), "{name}");
     }
     let sec = 90_000i64;
-    let clip = |id: u64, start: i64, fx: Vec<FxInstance>| ClipEvent { holds: Vec::new(),
+    let clip = |id: u64, start: i64, fx: Vec<FxInstance>| ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

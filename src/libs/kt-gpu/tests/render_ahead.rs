@@ -30,7 +30,8 @@ fn project() -> Project {
         p.media.push(MediaRef::new(MediaId(id), "synth:ramp"));
     }
     let sec = 90_000i64;
-    let clip = |id: u64, lane: u32, start: i64, dur: i64, media: u64, opacity: f32| ClipEvent { holds: Vec::new(),
+    let clip = |id: u64, lane: u32, start: i64, dur: i64, media: u64, opacity: f32| ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

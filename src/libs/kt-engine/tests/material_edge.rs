@@ -35,7 +35,8 @@ fn project_kind(rate: Option<f64>, kind: ClipKind) -> Project {
         "synth:1",
         Tick(MEDIA_SECS * 90_000),
     ));
-    let mut c = ClipEvent { holds: Vec::new(),
+    let mut c = ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

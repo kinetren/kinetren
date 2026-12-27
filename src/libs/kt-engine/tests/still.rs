@@ -14,6 +14,7 @@ type Sources = Vec<(MediaId, Box<dyn MediaSource>)>;
 
 fn clip(id: u64, lane: u32, start: i64, dur: i64, media: u64) -> ClipEvent {
     ClipEvent {
+        role: None,
         holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),

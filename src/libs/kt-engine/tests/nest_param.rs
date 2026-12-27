@@ -55,7 +55,8 @@ fn title(text: &str) -> GeneratorKind {
 }
 
 fn clip(id: u64, kind: ClipKind, lane: u32, start: Tick, dur: Tick, media: u64) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         id: ClipId(id),
         link_group: None,
         kind,

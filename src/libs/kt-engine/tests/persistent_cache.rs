@@ -36,7 +36,8 @@ fn project() -> Project {
 }
 
 fn clip(id: u64, lane: u32, media: u64, at: std::ops::Range<i64>) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

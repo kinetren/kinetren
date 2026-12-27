@@ -24,7 +24,8 @@ fn settings30() -> ProjectSettings {
 }
 
 fn clip_with(rate_keys: Vec<AutoKey>) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         id: ClipId(1),
         link_group: None,
         kind: ClipKind::Audio,

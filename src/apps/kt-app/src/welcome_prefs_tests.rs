@@ -592,7 +592,8 @@ fn t4100_the_checkbox_turns_card_decoding_off_and_on() {
         settings_explicit: false,
     });
     p.media.push(MediaRef::new(MediaId(1), file.to_string_lossy()));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

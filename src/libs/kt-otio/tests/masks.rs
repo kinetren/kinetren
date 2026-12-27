@@ -18,7 +18,8 @@ fn project() -> Project {
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     p.ensure_tracks(LaneKind::Video, 1);
     p.ensure_tracks(LaneKind::Audio, 1);
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         id: ClipId(1),
         link_group: None,
         kind: ClipKind::Video,

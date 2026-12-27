@@ -861,6 +861,7 @@ fn t3724_apply_to_all_brings_the_sound_to_every_reel() {
         let app = h.state_mut();
         let mut p = app.model.document();
         p.clips.push(ClipEvent {
+            role: None,
             id: ClipId(950),
             media: MediaId(900),
             r#gen: None,

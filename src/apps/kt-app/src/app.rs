@@ -8477,6 +8477,7 @@ impl KtApp {
         }
         let name = kt_model::unique_name(&p.taken_names(), "", tr(k::msg::AREA_STEM));
         let area = kt_model::MarkedArea {
+            role: None,
             name: name.clone(),
             start,
             duration: end - start,
@@ -8944,7 +8945,8 @@ impl KtApp {
             let id = ClipId(next_clip);
             next_clip += 1;
             first.get_or_insert(id);
-            cmds.push(Command::AddClip(kt_model::ClipEvent { holds: Vec::new(),
+            cmds.push(Command::AddClip(kt_model::ClipEvent {
+                role: None, holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -9129,7 +9131,8 @@ impl KtApp {
                 Some((k, l)) if k == kind => l,
                 _ => 0,
             };
-            cmds.push(Command::AddClip(ClipEvent { holds: Vec::new(),
+            cmds.push(Command::AddClip(ClipEvent {
+                role: None, holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -15658,7 +15661,8 @@ mod repaint_tests {
             settings_explicit: false,
         });
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        let clip = |id: u64, start: i64, dur: i64| ClipEvent { holds: Vec::new(),
+        let clip = |id: u64, start: i64, dur: i64| ClipEvent {
+            role: None, holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
