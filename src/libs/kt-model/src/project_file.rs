@@ -152,7 +152,9 @@ pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_DUCKING;
 
 /// The version this project needs — by its content.
 pub fn version_for(project: &Project) -> u32 {
-    if project.has_multicam() {
+    if project.has_ducking() {
+        PROJECT_FILE_VERSION_DUCKING
+    } else if project.has_multicam() {
         PROJECT_FILE_VERSION_MULTICAM
     } else if project.has_levels() {
         PROJECT_FILE_VERSION_LEVELS

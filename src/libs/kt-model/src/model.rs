@@ -2722,6 +2722,12 @@ impl TimelineModel {
                             return Err(CommandError::SidechainKeyInvalid(*k));
                         }
                     }
+                    // the key graph must stay open (D2, t3914): a listed track, or a track whose
+                    // events effectively carry a key role, is an edge; a way back to this track
+                    // is a circle the render could never resolve — refused by name
+                    if let Some(c) = crate::roles::ducking_cycle(p, *track, &d.content.key) {
+                        return Err(CommandError::SidechainCycle(c));
+                    }
                 }
             }
             // The person's palette (auto-ducking-by-role D3): names are the addresses.
