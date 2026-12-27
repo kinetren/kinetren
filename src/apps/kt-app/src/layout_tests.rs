@@ -25737,6 +25737,11 @@ fn mc_harness_scene() -> Harness<'static, crate::app::KtApp> {
 /// the viewer withdraws the angles' keys.
 #[test]
 fn t5120_the_cells_compose_once_per_revision_and_are_withdrawn() {
+    // the cells are COMPOSED reel renders: no adapter stands - nothing to prove
+    // (the no-gpu gate class; the Linux test job's llvmpipe runs it)
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
     let mut h = mc_harness_scene();
     h.state_mut().mc_viewer_open();
     h.step();
@@ -25872,6 +25877,11 @@ fn t5121_the_create_window_folds_the_cameras() {
 /// clears the session.
 #[test]
 fn t5122_the_grid_states() {
+    // the cells' composed pictures need a working adapter: no adapter stands -
+    // nothing to prove (the no-gpu gate class; the Linux job's llvmpipe runs it)
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
     let mut h = mc_harness_scene();
     h.state_mut().mc_viewer_open();
     h.step();
