@@ -63,8 +63,7 @@ impl crate::app::KtApp {
                 None => groups.push((c.media, vec![c])),
             }
         }
-        eprintln!("DBG mc: ids={} proj.clips={}", ids.len(), proj.clips.iter().count());
-        if groups.len() < 2 {
+                if groups.len() < 2 {
             self.warn(tr(k::mc::NEED_TWO));
             return;
         }
@@ -94,8 +93,7 @@ impl crate::app::KtApp {
             self.warn(tr(k::mc::NEED_TWO));
             return;
         }
-        eprintln!("DBG mc: session opened, rows={}", cameras.len());
-        self.multicam_create = Some(crate::multicam_ui::McCreate {
+                self.multicam_create = Some(crate::multicam_ui::McCreate {
             ids,
             method: crate::multicam_ui::McMethod::Sound,
             rows: cameras
@@ -211,7 +209,7 @@ impl crate::app::KtApp {
                 });
             });
         });
-        if win.closed() || cancel {
+                if win.closed() || cancel {
             return; // the session is dropped: nothing was created
         }
         self.multicam_create = Some(mc);
@@ -248,7 +246,7 @@ impl crate::app::KtApp {
                 return;
             }
         };
-        if self.apply_batch(cmds) {
+                if self.apply_batch(cmds) {
             self.note(tr(k::mc::CREATE));
         }
     }
@@ -301,11 +299,13 @@ impl crate::app::KtApp {
         }
     }
 
-    /// The DIGIT (multicam-convenience 3.3): bare d cuts-and-switches, Shift+d
-    /// switches the piece under the playhead; on the angle the piece already
-    /// shows — nothing (cut_switch answers an empty list). The moment is the
-    /// SHOWN frame's tick.
+    /// The DIGIT (multicam-convenience 3.3): the DIGIT is 1-based (the
+    /// camera's number under the cell), the ANGLE INDEX is d-1. Bare d
+    /// cuts-and-switches, Shift+d switches the piece under the playhead; on
+    /// the angle the piece already shows — nothing (cut_switch answers an
+    /// empty list). The moment is the SHOWN frame's tick.
     pub fn mc_digit(&mut self, d: u32, shift_held: bool) {
+        let angle = d.saturating_sub(1);
         let at = Tick(self.player.video_playhead().0);
         let Some(pic) = self.multicam_pic_at(at) else { return };
         let proj = self.model.project();
@@ -314,7 +314,7 @@ impl crate::app::KtApp {
             self.apply(Command::SetAngle {
                 id: pic,
                 what: AngleWhat::Picture,
-                value: kt_model::picture_value(d),
+                value: kt_model::picture_value(angle),
             });
             return;
         }
@@ -326,12 +326,10 @@ impl crate::app::KtApp {
             morph: &mut 1,
             camera: &mut 1,
         };
-        match kt_model::ops::cut_switch(proj, pic, at, d, nc) {
+        match kt_model::ops::cut_switch(proj, pic, at, angle, nc) {
             Ok(cmds) if cmds.is_empty() => {}
             Ok(cmds) => {
-                if self.apply_batch(cmds) {
-                    self.note(crate::tf!(k::mc::SWITCHED, d as i64, (at.0 as f64 / 90_000.0)));
-                }
+                self.apply_batch(cmds);
             }
             Err(e) => self.warn(e.to_string()),
         }
@@ -434,7 +432,9 @@ impl crate::app::KtApp {
     /// angle (ANGLE=i, SOUND=the pair's pick).
     pub fn mc_viewer_open(&mut self) {
         let at = Tick(self.player.video_playhead().0);
-        let Some(piece) = self.multicam_pic_at(at) else { return };
+        let Some(piece) = self.multicam_pic_at(at) else {
+            return;
+        };
         let proj = self.model.project();
         let Some(c) = proj.clips.iter().find(|c| c.id == piece) else { return };
         let Some(seq) = proj.sequence(c.media) else { return };

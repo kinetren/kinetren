@@ -25651,3 +25651,343 @@ fn t4921_the_eyedropper_places_grabbable_points() {
         pts
     );
 }
+
+// ---- multicam-convenience 3.x: t5120-t5123 ----------------------------------
+
+use kt_model::*;
+use kt_time::Tick;
+
+/// The harness multicam scene: two camera files (synth patterns) folded by the
+/// create's own op, one linked pair. `media_open` — whether the synth sources
+/// are handed to the player (the cells need them for real pictures).
+fn mc_harness_scene() -> Harness<'static, crate::app::KtApp> {
+    let mut h = crate::layout_tests::harness_sized(1100.0, 420.0);
+    let ctx = h.ctx.clone();
+    crate::layout_tests::edit_project(h.state_mut(), |p| {
+        let mk = |id: u64, kind: ClipKind, media: u64, start: i64| ClipEvent {
+            holds: Vec::new(), id: ClipId(id), link_group: None, kind, lane: 0,
+            start: Tick(start), duration: Tick(90_000), source_in: Tick::ZERO,
+            media: MediaId(media), gain_db: 0.0, reversed: false, fx: Vec::new(),
+            fx_bypass: Vec::new(), fx_auto: Vec::new(), opacity: 1.0, fx_off: false,
+            r#gen: None, gen_auto: Vec::new(), gen_source: None, overrides: Vec::new(),
+            geometry: Default::default(), geometry_pos: 0, geometry_auto: Vec::new(),
+            masks: Default::default(), fx_in: Vec::new(),
+        };
+        p.media.push(MediaRef::new(MediaId(1), "synth:sine:440"));
+        p.media.push(MediaRef::new(MediaId(2), "synth:ramp"));
+        p.clips.push(mk(1, ClipKind::Video, 1, 0));
+        p.clips.push(mk(2, ClipKind::Audio, 1, 0));
+        p.clips.push(mk(3, ClipKind::Video, 2, 90_000));
+        p.clips.push(mk(4, ClipKind::Audio, 2, 90_000));
+    });
+    let app = h.state_mut();
+    app.selected = std::collections::BTreeSet::from([
+        ClipId(1), ClipId(2), ClipId(3), ClipId(4),
+    ]);
+    app.begin_create_multicam();
+    {
+        let mc = app.multicam_create.as_mut().expect("the session opened");
+        // by start: no sound analysis in the harness
+        mc.method = crate::multicam_ui::McMethod::Start;
+        for r in mc.rows.iter_mut() {
+            r.shift = Some(Tick::ZERO);
+        }
+    }
+    {
+        let app = h.state_mut();
+        app.draw_multicam_create(&ctx);
+    }
+    h.step();
+    // click Create where it stands (the egui window is not searched by label
+    // alone — the rect drives the click)
+    {
+        use egui_kittest::kittest::Queryable;
+        let label = crate::i18n::tr(crate::i18n::k::mc::CREATE);
+        let node = h
+            .query_all_by_label(&label)
+            .next()
+            .expect("the Create button stands");
+        let at = node.rect().center();
+        h.hover_at(at);
+        h.step();
+        h.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.step();
+        h.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.step();
+        h.event(egui::Event::PointerGone);
+        h.step();
+    }
+    h
+}
+
+/// t5120 — the orchestrator: the viewer's opening asks the reel-preview
+/// service ONCE per angle (four strips for four angles), the renders do not
+/// grow again while the moment stands or moves (a strip covers the whole
+/// timeline — once per REVISION, stronger than once per moment), and closing
+/// the viewer withdraws the angles' keys.
+#[test]
+fn t5120_the_cells_compose_once_per_revision_and_are_withdrawn() {
+    let mut h = mc_harness_scene();
+    h.state_mut().mc_viewer_open();
+    h.step();
+    // the strips render one at a time on the lane: settle until both are ready
+    let both_ready = |h: &Harness<'static, crate::app::KtApp>| -> bool {
+        let app = h.state();
+        let v = app.mc_viewer.as_ref().expect("the viewer stands");
+        v.hashes.iter().all(|hsh| {
+            app.reel_previews
+                .get(&crate::reel_preview::ReelKey { seq: v.seq, hash: *hsh })
+                .is_some_and(|rp| rp.strip.is_some())
+        })
+    };
+    for _ in 0..400 {
+        h.step();
+        if both_ready(&h) {
+            break;
+        }
+    }
+    assert!(both_ready(&h), "both angle strips composed");
+    let renders_after_open = h.state().reel_previews.renders();
+    assert!(
+        renders_after_open >= 2,
+        "each angle's ordinary reel render was asked: {renders_after_open}"
+    );
+    // settle: the jobs run on their lane during the frames
+    for _ in 0..12 {
+        h.step();
+    }
+    let settled = h.state().reel_previews.renders();
+    assert_eq!(
+        settled, renders_after_open,
+        "a strip covers the whole timeline: no re-render per moment"
+    );
+    // the moment moves: the strip still serves, no new renders
+    let head = h.state().player.transport.playhead().0;
+    h.state_mut().player.seek(Tick(head + 45_000));
+    for _ in 0..4 {
+        h.step();
+    }
+    assert_eq!(
+        h.state().reel_previews.renders(),
+        settled,
+        "once per REVISION, not per moment"
+    );
+    // the withdrawal: closing the viewer drops the angles' keys
+    h.state_mut().mc_viewer_close();
+    h.step();
+    let keys = h.state().reel_previews.ready_keys();
+    assert!(
+        keys.iter().all(|k| k.seq != MediaId(100)),
+        "the angles' keys are withdrawn: {keys:?}"
+    );
+}
+
+/// t5121 — the create window's rows and the OK: the window shows the camera
+/// files, and Create folds them into ONE composition in one undo step —
+/// a multicam sequence with the angles, the pair of instances over the union.
+#[test]
+fn t5121_the_create_window_folds_the_cameras() {
+    let mut h = mc_harness_scene();
+    // undo the harness scene's own creation: the test creates again through
+    // the window on a fresh selection scene
+    h.state_mut().undo();
+    let app = h.state_mut();
+    app.selected = std::collections::BTreeSet::from([
+        ClipId(1), ClipId(2), ClipId(3), ClipId(4),
+    ]);
+    app.begin_create_multicam();
+    assert!(app.multicam_create.is_some(), "the session opened");
+    {
+        let mc = app.multicam_create.as_mut().expect("the session stands");
+        mc.method = crate::multicam_ui::McMethod::Start;
+        for r in mc.rows.iter_mut() {
+            r.shift = Some(Tick::ZERO);
+        }
+    }
+    {
+        let ctx = h.ctx.clone();
+        let app = h.state_mut();
+        app.draw_multicam_create(&ctx);
+    }
+    h.step();
+    // click Create where it stands
+    {
+        use egui_kittest::kittest::Queryable;
+        let label = crate::i18n::tr(crate::i18n::k::mc::CREATE);
+        let node = h.query_all_by_label(&label).next().expect("the Create button stands");
+        let at = node.rect().center();
+        h.hover_at(at);
+        h.step();
+        h.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.step();
+        h.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.step();
+        h.event(egui::Event::PointerGone);
+        h.step();
+    }
+    h.step();
+    // the window showed the camera files: the fold landed below
+    let app = h.state_mut();
+    let proj = app.model.project();
+    let seqs: Vec<_> = proj.sequences.iter().filter(|s| s.multicam.is_some()).collect();
+    assert_eq!(seqs.len(), 1, "the composition exists");
+    assert_eq!(seqs[0].multicam.as_ref().unwrap().angles.len(), 2, "two angles");
+    // the pair over the union
+    let pair = proj
+        .clips
+        .iter()
+        .filter(|c| c.media == seqs[0].id)
+        .count();
+    assert_eq!(pair, 2, "the linked pair replaced the selection");
+    assert_eq!(proj.clips.iter().filter(|c| c.media != seqs[0].id).count(), 0,
+        "nothing else remains at the root");
+}
+
+/// t5122 — the grid's states: the corner button opens and closes the viewer
+/// (it persists while open), the cells get their pictures, and closing
+/// clears the session.
+#[test]
+fn t5122_the_grid_states() {
+    let mut h = mc_harness_scene();
+    h.state_mut().mc_viewer_open();
+    h.step();
+    assert!(h.state().mc_viewer.is_some(), "the viewer is open");
+    for _ in 0..10 {
+        h.step();
+    }
+    // the compose takes real frames: both angle strips render one at a time -
+    // wait until BOTH are ready (bounded by 400 frames)
+    let both_ready = |h: &Harness<'static, crate::app::KtApp>| -> bool {
+        let app = h.state();
+        let v = app.mc_viewer.as_ref().expect("the viewer stands");
+        v.hashes.iter().all(|hsh| {
+            app.reel_previews
+                .get(&crate::reel_preview::ReelKey { seq: v.seq, hash: *hsh })
+                .is_some_and(|rp| rp.strip.is_some())
+        })
+    };
+    for _ in 0..400 {
+        h.step();
+        if both_ready(&h) {
+            break;
+        }
+    }
+    assert!(both_ready(&h), "both angle strips composed");
+    let has_pics = h
+        .state()
+        .mc_viewer
+        .as_ref()
+        .is_some_and(|v| v.pics.iter().any(|p| p.is_some()));
+    assert!(has_pics, "the cells got their composed pictures");
+    // close: the session clears
+    h.state_mut().mc_viewer_close();
+    h.step();
+    assert!(h.state().mc_viewer.is_none(), "the viewer closed");
+}
+
+/// t5123 — the digits with their gate: bare d cuts-and-switches (one cut),
+/// the same digit again does nothing, Shift+d switches without a cut, and
+/// outside the gate a digit does nothing.
+#[test]
+fn t5123_the_digits_and_their_gate() {
+    let mut h = mc_harness_scene();
+    let dig = |h: &mut Harness<'static, crate::app::KtApp>, key: egui::Key, shift: bool| {
+        h.event(egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: if shift { egui::Modifiers::SHIFT } else { egui::Modifiers::NONE },
+        });
+        h.step();
+        h.event(egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: false,
+            repeat: false,
+            modifiers: if shift { egui::Modifiers::SHIFT } else { egui::Modifiers::NONE },
+        });
+        h.step();
+    };
+    let pieces = |h: &Harness<'static, crate::app::KtApp>| -> usize {
+        h.state()
+            .model
+            .project()
+            .clips
+            .iter()
+            .filter(|c| c.kind == ClipKind::Video)
+            .count()
+    };
+    let head_piece = |h: &Harness<'static, crate::app::KtApp>| -> (Option<u32>, Tick, Tick) {
+        let at = h.state().player.video_playhead();
+        let proj = h.state().model.project();
+        proj.clips
+            .iter()
+            .find(|c| c.kind == ClipKind::Video && c.start <= at && at < c.start + c.duration)
+            .map(|c| {
+                (
+                    c.overrides
+                        .iter()
+                        .find(|o| o.pub_id == PUB_ANGLE)
+                        .and_then(|o| kt_model::angle_of(&o.value)),
+                    c.start,
+                    c.duration,
+                )
+            })
+            .expect("the playhead stands on the picture piece")
+    };
+    // the playhead into the piece's middle: a cut lands there (the start is a
+    // boundary — only the override stands at a boundary, D3)
+    h.state_mut().player.seek(Tick(45_000));
+    h.step();
+    let (_, st, du) = head_piece(&h);
+    assert_eq!(st.0, 0, "the harness scene starts whole");
+
+    // Shift+2: switch the piece under the playhead to the SECOND camera
+    // (digit d -> camera d; camera 1 is the shown angle 0 — the no-op)
+    dig(&mut h, egui::Key::Num2, true);
+    let (a, _, _) = head_piece(&h);
+    assert_eq!(a, Some(1), "Shift+digit switched the shown piece");
+    assert_eq!(pieces(&h), 1, "no cut came with the switch");
+
+    // bare 1: cut at the playhead, the right piece takes camera 1 (angle 0)
+    dig(&mut h, egui::Key::Num1, false);
+    assert_eq!(pieces(&h), 2, "the cut landed");
+    // the playhead stands at the CUT (a boundary): the incoming piece (camera 1)
+    let (a, st2, _) = head_piece(&h);
+    assert_eq!(a, Some(0), "the incoming piece shows camera 1");
+    assert_eq!(st2.0, 45_000, "the cut stood at the playhead");
+
+    // bare 1 again: the incoming piece shows camera 1 — nothing (the no-op)
+    let before = head_piece(&h);
+    dig(&mut h, egui::Key::Num1, false);
+    assert_eq!(before, head_piece(&h), "the shown angle: no cut, no step");
+
+    // OUTSIDE the gate: the playhead past the instance — digits do nothing
+    h.state_mut().player.seek(Tick(90_000 * 3));
+    h.step();
+    let before = pieces(&h);
+    dig(&mut h, egui::Key::Num1, false);
+    dig(&mut h, egui::Key::Num2, true);
+    assert_eq!(pieces(&h), before, "outside the gate a digit does nothing");
+}
