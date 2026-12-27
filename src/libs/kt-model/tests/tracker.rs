@@ -89,7 +89,7 @@ fn tracker_with(points: usize, frames: i64) -> Tracker {
             feature: Rect { x: base.0 - 8.0, y: base.1 - 8.0, w: 16.0, h: 16.0 },
             search: Rect { x: base.0 - 48.0, y: base.1 - 48.0, w: 96.0, h: 96.0 },
             attach: (8.0, 8.0),
-            samples: std::sync::Arc::new(samples),
+            samples: std::sync::Arc::new(SampleTable(samples)),
         });
     }
     Tracker {

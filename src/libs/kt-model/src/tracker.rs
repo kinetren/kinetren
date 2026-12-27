@@ -85,6 +85,217 @@ pub struct PlaneSample {
     pub manual: bool,
 }
 
+/// One table of POINT samples behind its pointer (point-tracker D6): the program sees
+/// the ordinary map; the FILE sees [`SampleTable::line_form`] — one string per second of
+/// one point (R.70's line rule), deterministic and git-friendly. The plane's homographies
+/// ride the same shape in [`PlaneTable`] with the eight components per entry.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SampleTable(pub BTreeMap<Tick, Sample>);
+
+/// One table of PLANE samples behind its pointer (the same line form, ten numbers an entry).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PlaneTable(pub BTreeMap<Tick, PlaneSample>);
+
+impl std::ops::Deref for SampleTable {
+    type Target = BTreeMap<Tick, Sample>;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for SampleTable {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
+
+impl std::ops::Deref for PlaneTable {
+    type Target = BTreeMap<Tick, PlaneSample>;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for PlaneTable {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
+
+impl SampleTable {
+    pub fn is_empty(t: &Self) -> bool {
+        t.0.is_empty()
+    }
+}
+
+impl PlaneTable {
+    pub fn is_empty(t: &Self) -> bool {
+        t.0.is_empty()
+    }
+}
+
+/// The SECOND the line form buckets by: the tick of exactly one second of material.
+const SECOND: i64 = 90_000;
+
+/// One entry of the line form, written by the shared writer the two tables use.
+fn line_form<T: Copy>(
+    table: &BTreeMap<Tick, T>,
+    mut entry: impl FnMut(&T) -> String,
+) -> String {
+    // the frame step is a fact of the table, not a guess: the smallest positive gap
+    // between consecutive samples (a dropped frame never shifts a neighbour)
+    let step = table
+        .keys()
+        .zip(table.keys().skip(1))
+        .map(|(a, b)| b.0 - a.0)
+        .filter(|d| *d > 0)
+        .min()
+        .unwrap_or(1);
+    let mut out = String::new();
+    let mut sec: Option<i64> = None;
+    let mut line_first = true;
+    for (t, v) in table {
+        let bucket = t.0.div_euclid(SECOND);
+        if sec != Some(bucket) {
+            if sec.is_some() {
+                out.push('\n');
+            }
+            // the line's head is the FIRST tick of its second
+            let head = table.keys().find(|k| k.0.div_euclid(SECOND) == bucket).map(|k| k.0).unwrap_or(t.0);
+            out.push_str(&format!("{head} {step}:"));
+            sec = Some(bucket);
+            line_first = true;
+        }
+        if !line_first {
+            out.push(',');
+        }
+        out.push_str(&format!(" {} {}", t.0 - head_of(sec.unwrap(), table), entry(v)));
+        line_first = false;
+    }
+    out
+}
+
+fn head_of(bucket: i64, table: &BTreeMap<Tick, impl Sized>) -> i64 {
+    table
+        .keys()
+        .find(|k| k.0.div_euclid(SECOND) == bucket)
+        .map(|k| k.0)
+        .unwrap_or_else(|| bucket * SECOND)
+}
+
+/// The line form (point-tracker D6, the shape of the design's sketch
+/// `"2700000 3000: 0.41321 0.27710 96, …"`): one SECOND of one point is one string —
+///
+/// ```text
+/// <first_tick> <step>: <dt> <x> <y> <conf>[m], <dt> <x> <y> <conf>[m], …
+/// ```
+///
+/// `dt` is the sample's offset from the line's first tick, written EXPLICITLY so a gap
+/// (the frames the run skipped below the threshold) never shifts a sample; the design's
+/// sketch shows the first entry's `dt = 0` omitted, which is the same number. `m` marks a
+/// manual correction. The coordinates keep six decimals (a thousandth of a thousandth of a
+/// pixel), the plane's homography components nine — the same bytes on every run, within
+/// the 0.01 px cross-machine class (determinism-relaxed).
+impl SampleTable {
+    pub fn line_form(&self) -> String {
+        line_form(&self.0, |s| {
+            format!(
+                "{:.6} {:.6} {}{}",
+                s.x,
+                s.y,
+                s.conf,
+                if s.manual { "m" } else { "" }
+            )
+        })
+    }
+
+    pub fn parse_line_form(text: &str) -> Result<Self, String> {
+        let mut out = BTreeMap::new();
+        for line in text.split('\n').filter(|l| !l.trim().is_empty()) {
+            let (head, rest) = line.split_once(':').ok_or_else(|| format!("no ':' in \"{line}\""))?;
+            let mut head = head.split_whitespace();
+            let start: i64 = head.next().ok_or("no start tick")?.parse().map_err(|e| format!("{e}"))?;
+            let _step: i64 = head.next().ok_or("no frame step")?.parse().map_err(|e| format!("{e}"))?;
+            for e in rest.split(',') {
+                let mut it = e.split_whitespace();
+                let dt: i64 = it.next().ok_or("no offset")?.parse().map_err(|e| format!("{e}"))?;
+                let x: f64 = it.next().ok_or("no x")?.parse().map_err(|e| format!("{e}"))?;
+                let y: f64 = it.next().ok_or("no y")?.parse().map_err(|e| format!("{e}"))?;
+                let conf_raw = it.next().ok_or("no confidence")?;
+                let (conf, manual) = match conf_raw.strip_suffix('m') {
+                    Some(n) => (n.parse::<u8>().map_err(|e| format!("{e}"))?, true),
+                    None => (conf_raw.parse::<u8>().map_err(|e| format!("{e}"))?, false),
+                };
+                out.insert(Tick(start + dt), Sample { x, y, conf, manual });
+            }
+        }
+        Ok(SampleTable(out))
+    }
+}
+
+impl PlaneTable {
+    pub fn line_form(&self) -> String {
+        line_form(&self.0, |s| {
+            let mut out = String::new();
+            for h in s.h {
+                out.push_str(&format!(" {:.9}", h));
+            }
+            format!("{} {}{}", out, s.conf, if s.manual { "m" } else { "" })
+        })
+    }
+
+    pub fn parse_line_form(text: &str) -> Result<Self, String> {
+        let mut out = BTreeMap::new();
+        for line in text.split('\n').filter(|l| !l.trim().is_empty()) {
+            let (head, rest) = line.split_once(':').ok_or_else(|| format!("no ':' in \"{line}\""))?;
+            let mut head = head.split_whitespace();
+            let start: i64 = head.next().ok_or("no start tick")?.parse().map_err(|e| format!("{e}"))?;
+            let _step: i64 = head.next().ok_or("no frame step")?.parse().map_err(|e| format!("{e}"))?;
+            for e in rest.split(',') {
+                let mut it = e.split_whitespace();
+                let dt: i64 = it.next().ok_or("no offset")?.parse().map_err(|e| format!("{e}"))?;
+                let mut h = [0.0f64; 8];
+                for k in 0..8 {
+                    h[k] = it.next().ok_or("no homography component")?.parse().map_err(|e| format!("{e}"))?;
+                }
+                let conf_raw = it.next().ok_or("no confidence")?;
+                let (conf, manual) = match conf_raw.strip_suffix('m') {
+                    Some(n) => (n.parse::<u8>().map_err(|e| format!("{e}"))?, true),
+                    None => (conf_raw.parse::<u8>().map_err(|e| format!("{e}"))?, false),
+                };
+                out.insert(Tick(start + dt), PlaneSample { h, conf, manual });
+            }
+        }
+        Ok(PlaneTable(out))
+    }
+}
+
+impl serde::Serialize for SampleTable {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&self.line_form())
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for SampleTable {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(d)?;
+        Self::parse_line_form(&text).map_err(serde::de::Error::custom)
+    }
+}
+
+impl serde::Serialize for PlaneTable {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&self.line_form())
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for PlaneTable {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(d)?;
+        Self::parse_line_form(&text).map_err(serde::de::Error::custom)
+    }
+}
+
 /// The planar kind's reference and samples (design D9): the quad in the REFERENCE frame's
 /// source pixels, the frame it was taken at, an optional mask of the event whose area the
 /// matcher leaves out, and the per-material-frame homographies behind one pointer.
@@ -94,8 +305,8 @@ pub struct Plane {
     pub ref_frame: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ignore: Option<MaskId>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub samples: Arc<BTreeMap<Tick, PlaneSample>>,
+    #[serde(default, skip_serializing_if = "PlaneTable::is_empty")]
+    pub samples: Arc<PlaneTable>,
 }
 
 /// One track point (design D1): the feature box the matcher follows, the search box it may
@@ -110,8 +321,8 @@ pub struct TrackPoint {
     /// The point's offset from the feature box's top-left, in source px: the matcher
     /// returns the box, the channel is the point.
     pub attach: (f64, f64),
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub samples: Arc<BTreeMap<Tick, Sample>>,
+    #[serde(default, skip_serializing_if = "SampleTable::is_empty")]
+    pub samples: Arc<SampleTable>,
 }
 
 /// The tracker (design D1): belongs to an event, holds up to four points — or a plane.

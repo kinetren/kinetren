@@ -38,8 +38,13 @@
       content — nothing publishes INTO a tracker); rot/scale from the p1→p2 segment and inv.* against the EARLIEST
       sample (the reference — see the reconciliation, point R4); the plane's angle/scale from the TL→TR edge through H
       (R5); `LinkCtx` carries the composite's `Canvas { size, rule }` (R3)
-- [ ] 1.4 format by content (the next free version — 22 today; the design's "20" moved twice, see the reconciliation,
-      point R1), one line of samples a second per point; t3525
+- [x] 1.4 format by content (the next free version — 22 today; the design's "20" moved twice, see the reconciliation,
+      point R1), one line of samples a second per point; t3525 — done (2026-12-28): `PROJECT_FILE_VERSION_TRACKERS` = 22
+      (`PROJECT_FILE_READS` moved with it; t5115's ceiling guard updated with the reason), `has_trackers()` first in
+      `version_for`; the samples' file form is ONE string per second per point (`SampleTable`/`PlaneTable` behind the
+      pointer, the program sees the map, the file sees the line form with the frame step and the explicit per-entry
+      offset, six decimals on a point's coordinates, nine on the plane's homography — byte-stable round trip,
+      gap-proof); t3525 red on the base by run (version_for stayed at 1), then green
 
 ## 2. The run and the plane (kt-fx, kt-engine)
 

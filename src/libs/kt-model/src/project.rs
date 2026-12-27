@@ -7490,6 +7490,15 @@ impl Project {
     /// `gain_db` name is gone, so its presence alone is format 20).
     /// A multicam composition anywhere, or a reserved choice on any piece
     /// (multicam-convenience D6): the file's content version.
+    /// A tracker on any event (point-tracker D6): the samples are content an older build
+    /// would drop on its next save, so the file raises by them.
+    pub fn has_trackers(&self) -> bool {
+        self.clips
+            .iter()
+            .chain(self.sequences.iter().flat_map(|s| s.clips.iter()))
+            .any(|c| !c.trackers.is_empty())
+    }
+
     pub fn has_multicam(&self) -> bool {
         self.sequences.iter().any(|s| s.multicam.is_some())
             || self

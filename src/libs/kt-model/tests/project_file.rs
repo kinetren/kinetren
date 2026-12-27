@@ -463,10 +463,11 @@ fn t5115_multicam_raises_the_file_by_content() {
         "a multicam project must carry version {PROJECT_FILE_VERSION_MULTICAM}: {}",
         &text[..text.find(MARKER).map(|i| i + 40).unwrap_or(60)]
     );
-    // this build WRITES and READS the version; the previous build's ceiling
-    // was the one below (LEVELS = 20), and its refusal by the number is the
-    // TooNew mechanics t812 proves
-    assert_eq!(PROJECT_FILE_READS, PROJECT_FILE_VERSION_MULTICAM);
+    // this build WRITES and READS the version; and its refusal by the number is the
+    // TooNew mechanics t812 proves. The ceiling moved since this guard was written:
+    // point-tracker took 22 (t3525 proves its own ladder), so READS no longer names
+    // the multicam's 21 — it names the highest THIS build reads, which is the point.
+    assert_eq!(PROJECT_FILE_READS, PROJECT_FILE_VERSION_TRACKERS);
     assert_eq!(PROJECT_FILE_VERSION_MULTICAM, PROJECT_FILE_VERSION_LEVELS + 1);
     // the round trip reads back and validates
     let back = from_text(&text).expect("our own file reads");
@@ -538,7 +539,7 @@ fn tracker_project() -> Project {
                 feature: Rect { x: 90.0, y: 90.0, w: 20.0, h: 20.0 },
                 search: Rect { x: 50.0, y: 50.0, w: 100.0, h: 100.0 },
                 attach: (10.0, 10.0),
-                samples: std::sync::Arc::new(samples),
+                samples: std::sync::Arc::new(SampleTable(samples)),
             },
             TrackPoint {
                 id: 2,
@@ -546,7 +547,7 @@ fn tracker_project() -> Project {
                 feature: Rect { x: 210.0, y: 90.0, w: 20.0, h: 20.0 },
                 search: Rect { x: 170.0, y: 50.0, w: 100.0, h: 100.0 },
                 attach: (10.0, 10.0),
-                samples: std::sync::Arc::new(samples2),
+                samples: std::sync::Arc::new(SampleTable(samples2)),
             },
         ],
         plane: None,
@@ -571,7 +572,11 @@ fn t3525_trackers_raise_the_file_by_content() {
     p.validate().expect("the scene validates");
     // the version by content: the tracker raises the file
     assert_eq!(version_for(&p), PROJECT_FILE_VERSION_TRACKERS);
-    assert_eq!(PROJECT_FILE_VERSION_TRACKERS, PROJECT_FILE_READS + 1, "the next free version");
+    // the next free version: the ladder's previous content version was the multicam's 21
+    // (t5115's own precedent: the new constant is the previous one plus one; READS now
+    // names the highest THIS build reads, which is the tracker's itself)
+    assert_eq!(PROJECT_FILE_VERSION_TRACKERS, PROJECT_FILE_VERSION_MULTICAM + 1, "the next free version");
+    assert_eq!(PROJECT_FILE_READS, PROJECT_FILE_VERSION_TRACKERS);
     let text = to_text(&p, None);
     assert!(
         text.contains(&format!("\"{MARKER}\": {PROJECT_FILE_VERSION_TRACKERS}")),
@@ -581,10 +586,15 @@ fn t3525_trackers_raise_the_file_by_content() {
     // of the line form "<start> <step>: <dt> <x> <y> <conf>[m], ..."
     let mut sample_lines = 0usize;
     for sec in 0..20i64 {
-        let head = format!("\\\"{} 3000:", sec * 90_000);
-        if text.contains(&head) {
-            sample_lines += 1;
-        }
+        // the line head is preceded by the string's opening quote (the first second) or by
+        // the escaped \\n of the second before (the JSON string keeps one file line); the
+        // step follows a tick only at a head, so a coordinate cannot match
+        let head = if sec == 0 {
+            "\"0 3000:".to_string()
+        } else {
+            format!("\\n{} 3000:", sec * 90_000)
+        };
+        sample_lines += text.matches(&head).count();
     }
     assert_eq!(sample_lines, 40, "one line per second per point in the line form");
     // the round trip reads back and re-saves byte-stable

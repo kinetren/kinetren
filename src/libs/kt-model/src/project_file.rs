@@ -147,11 +147,13 @@ pub const PROJECT_FILE_VERSION_LEVELS: u32 = 20;
 /// own rule stands — the apply reads `PROJECT_FILE_READS` and adds one.
 pub const PROJECT_FILE_VERSION_TRACKERS: u32 = 22;
 /// The highest version this build reads.
-pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_MULTICAM;
+pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_TRACKERS;
 
 /// The version this project needs — by its content.
 pub fn version_for(project: &Project) -> u32 {
-    if project.has_multicam() {
+    if project.has_trackers() {
+        PROJECT_FILE_VERSION_TRACKERS
+    } else if project.has_multicam() {
         PROJECT_FILE_VERSION_MULTICAM
     } else if project.has_levels() {
         PROJECT_FILE_VERSION_LEVELS
