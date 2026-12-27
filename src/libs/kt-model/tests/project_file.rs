@@ -6,8 +6,8 @@
 //! this crate knows nothing about the exchange format and must not.
 
 use kt_model::project_file::{
-    EXTENSION, FileKind, MARKER, PROJECT_FILE_READS, PROJECT_FILE_VERSION, ProjectFileError, from_text,
-    is_project_file, to_text,
+    EXTENSION, FileKind, MARKER, PROJECT_FILE_READS, PROJECT_FILE_VERSION, PROJECT_FILE_VERSION_LEVELS,
+    PROJECT_FILE_VERSION_MULTICAM, ProjectFileError, from_text, is_project_file, to_text, version_for,
 };
 use kt_model::*;
 use kt_time::Tick;
@@ -366,4 +366,139 @@ fn t3111_a_marker_note_is_kept_moved_pasted_and_written() {
     assert!(m.project().markers.iter().find(|k| k.t == Tick(400_000)).unwrap().note.is_empty());
     m.undo().expect("an undo step");
     assert_eq!(m.project().markers.iter().find(|k| k.t == Tick(400_000)).unwrap().note, note, "undo did not bring the note back");
+}
+
+// ---- t5115. multicam raises the file by content -----------------------------
+
+/// A minimal multicam: two angles and a switched piece.
+fn multicam_project() -> Project {
+    use kt_time::Tick;
+    let mut p = Project::new(ProjectSettings {
+        fps: 30,
+        width: 64,
+        height: 36,
+        sample_rate: 48000,
+        pitch_engine: Default::default(),
+        default_shape: Default::default(),
+        conform: Default::default(),
+        settings_explicit: false,
+    });
+    p.media.push(MediaRef::new(MediaId(1), "synth:1"));
+    p.media.push(MediaRef::new(MediaId(2), "synth:2"));
+    let mut s = Sequence::new(MediaId(100), "Shot");
+    let mk = |id: u64, media: u64, kind: ClipKind, lane: u32| ClipEvent {
+        holds: Vec::new(),
+        id: ClipId(id),
+        link_group: None,
+        kind,
+        lane,
+        start: Tick::ZERO,
+        duration: Tick(90_000),
+        source_in: Tick::ZERO,
+        media: MediaId(media),
+        gain_db: 0.0,
+        reversed: false,
+        fx: Vec::new(),
+        fx_bypass: Vec::new(),
+        fx_auto: Vec::new(),
+        opacity: 1.0,
+        fx_off: false,
+        r#gen: None,
+        gen_auto: Vec::new(),
+        gen_source: None,
+        overrides: Vec::new(),
+        geometry: Default::default(),
+        geometry_pos: 0,
+        geometry_auto: Vec::new(),
+        masks: Default::default(),
+        fx_in: Vec::new(),
+    };
+    s.clips.push(mk(1, 1, ClipKind::Video, 0));
+    s.clips.push(mk(2, 1, ClipKind::Audio, 0));
+    s.clips.push(mk(3, 2, ClipKind::Video, 1));
+    s.clips.push(mk(4, 2, ClipKind::Audio, 1));
+    s.ensure_tracks(LaneKind::Video, 2);
+    s.ensure_tracks(LaneKind::Audio, 2);
+    p.sequences.push(s);
+    p.assign_track_ids();
+    let sq = p.sequence_mut(MediaId(100)).unwrap();
+    let v0 = sq.track_at(LaneKind::Video, 0).unwrap().id;
+    let v1 = sq.track_at(LaneKind::Video, 1).unwrap().id;
+    let a0 = sq.track_at(LaneKind::Audio, 0).unwrap().id;
+    let a1 = sq.track_at(LaneKind::Audio, 1).unwrap().id;
+    sq.multicam = Some(Multicam {
+        angles: vec![
+            Angle { video: v0, audio: Some(a0), name: "Cam A".into() },
+            Angle { video: v1, audio: Some(a1), name: "Cam B".into() },
+        ],
+    });
+    let mut inst = mk(10, 100, ClipKind::Video, 0);
+    inst.overrides = vec![Override::value(PUB_ANGLE, picture_value(1))];
+    p.clips.push(inst);
+    let mut snd = mk(11, 100, ClipKind::Audio, 0);
+    snd.link_group = Some(GroupId(1));
+    snd.overrides = vec![Override::value(PUB_SOUND, sound_value(SoundSel::Fixed(0)))];
+    p.clips.push(snd);
+    p.clips
+        .edit_where(|c| c.id == ClipId(10))
+        .unwrap()
+        .link_group = Some(GroupId(1));
+    p
+}
+
+/// t5115 — a multicam composition or a reserved choice raises the file BY
+/// CONTENT: the version the previous build refuses; a project without them is
+/// written byte for byte as before.
+#[test]
+fn t5115_multicam_raises_the_file_by_content() {
+    let p = multicam_project();
+    p.validate().expect("the scene validates");
+    let text = to_text(&p, None);
+    // the version by content: the composition raises the file
+    assert!(
+        text.contains(&format!("\"{MARKER}\": {PROJECT_FILE_VERSION_MULTICAM}")),
+        "a multicam project must carry version {PROJECT_FILE_VERSION_MULTICAM}: {}",
+        &text[..text.find(MARKER).map(|i| i + 40).unwrap_or(60)]
+    );
+    // this build WRITES and READS the version; the previous build's ceiling
+    // was the one below (LEVELS = 20), and its refusal by the number is the
+    // TooNew mechanics t812 proves
+    assert_eq!(PROJECT_FILE_READS, PROJECT_FILE_VERSION_MULTICAM);
+    assert_eq!(PROJECT_FILE_VERSION_MULTICAM, PROJECT_FILE_VERSION_LEVELS + 1);
+    // the round trip reads back and validates
+    let back = from_text(&text).expect("our own file reads");
+    assert!(back.project.sequence(MediaId(100)).unwrap().multicam.is_some());
+    assert_eq!(
+        back.project.clips.iter().find(|c| c.id == ClipId(10)).unwrap().overrides,
+        p.clips.iter().find(|c| c.id == ClipId(10)).unwrap().overrides,
+        "the choice survives the file"
+    );
+    // and it resolves to the chosen angle after the read
+    let rinst = back.project.clips.iter().find(|c| c.id == ClipId(10)).unwrap().clone();
+    let vid: Vec<ClipId> = back
+        .project
+        .resolve_reel(Some(MediaId(100)), &rinst.overrides)
+        .clips
+        .iter()
+        .filter(|c| c.kind == ClipKind::Video)
+        .map(|c| c.id)
+        .collect();
+    assert_eq!(vid, vec![ClipId(3)], "angle 1 after the round trip");
+
+    // a project WITHOUT a multicam is written byte for byte as before: the
+    // version stays the base one
+    let plain = Project::new(ProjectSettings {
+        fps: 30,
+        width: 64,
+        height: 36,
+        sample_rate: 48000,
+        pitch_engine: Default::default(),
+        default_shape: Default::default(),
+        conform: Default::default(),
+        settings_explicit: false,
+    });
+    let plain_text = to_text(&plain, None);
+    assert!(plain_text.contains(&format!("\"{MARKER}\": {PROJECT_FILE_VERSION}")));
+    assert_eq!(version_for(&plain), PROJECT_FILE_VERSION);
+    assert_eq!(version_for(&multicam_project()), PROJECT_FILE_VERSION_MULTICAM);
 }

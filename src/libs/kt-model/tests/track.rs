@@ -79,7 +79,7 @@ fn t729_track_id_is_stable_and_name_height_are_undoable() {
     m.redo().unwrap();
 
     // inserting a track ABOVE: the number grew, the id is the same, properties with it
-    m.apply(Command::InsertTrack { kind: V, at: 0 }).unwrap();
+    m.apply(Command::InsertTrack { kind: V, at: 0 , copy_props_of: None }).unwrap();
     let p = m.project();
     assert_eq!(p.lanes(V), 3);
     assert_eq!(p.track_at(V, 2).unwrap().id, bottom, "id moved when inserting a neighbor");
@@ -112,7 +112,7 @@ fn t729_track_id_is_stable_and_name_height_are_undoable() {
         m.apply(Command::RemoveTrack { kind: A, at: 0 }),
         Err(CommandError::LastTrack(A))
     ));
-    m.apply(Command::InsertTrack { kind: M, at: 0 }).unwrap();
+    m.apply(Command::InsertTrack { kind: M, at: 0 , copy_props_of: None }).unwrap();
     m.apply(Command::RemoveTrack { kind: M, at: 0 }).unwrap();
     assert_eq!(m.project().lanes(M), 0);
 

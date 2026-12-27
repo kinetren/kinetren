@@ -32,7 +32,7 @@ struct Disc {
 impl Disc {
     fn new(centre: fn(i64) -> (f64, f64)) -> Disc {
         Disc {
-            info: MediaInfo { duration: Tick(60 * STEP), has_video: true, has_audio: false, fps: Some((30, 1)), width: W, height: H, sar: (1, 1), still: false },
+            info: MediaInfo { duration: Tick(60 * STEP), has_video: true, has_audio: false, fps: Some((30, 1)), width: W, height: H, sar: (1, 1), still: false, start_tc: None },
             centre,
         }
     }

@@ -775,6 +775,7 @@ fn t938_both_backends_place_a_still_by_the_rule() {
         height: 176,
         sar: (1, 1),
         still: true,
+        start_tc: None,
     };
     let scene = |rule: Conform| -> Project {
         let mut p = project();

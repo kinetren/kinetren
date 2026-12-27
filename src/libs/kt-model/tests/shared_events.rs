@@ -232,7 +232,7 @@ fn t3368_sharing_is_invisible_to_the_file_and_the_keys() {
     m.apply(mv(101, 9000 * S)).unwrap();
     m.apply(Command::SetFx { id: ClipId(1), fx: vec![fx("blur")] }).unwrap();
     m.undo().unwrap();
-    m.apply(Command::InsertTrack { kind: LaneKind::Video, at: 1 }).unwrap();
+    m.apply(Command::InsertTrack { kind: LaneKind::Video, at: 1 , copy_props_of: None }).unwrap();
     m.apply(Command::SetGain { id: ClipId(2), gain_db: -6.0 }).unwrap();
     m.undo().unwrap();
     m.redo().unwrap();
@@ -322,7 +322,7 @@ fn commands(n: u64) -> Vec<(&'static str, Vec<Command>)> {
         ("AddTransition", vec![Command::AddTransition(transition(3, 5, 13))]),
         ("SetTransition", vec![Command::SetTransition(set)]),
         ("RemoveTransition", vec![Command::RemoveTransition { id: TransitionId(1) }]),
-        ("InsertTrack", vec![Command::InsertTrack { kind: LaneKind::Audio, at: 3 }]),
+        ("InsertTrack", vec![Command::InsertTrack { kind: LaneKind::Audio, at: 3 , copy_props_of: None }]),
         ("RemoveTrack", vec![Command::RemoveTrack { kind: LaneKind::Morph, at: 0 }]),
         ("AddMorpher", vec![Command::AddMorpher(morpher(5, 1, &[3]))]),
         ("SetMorpher", vec![Command::SetMorpher(layer)]),

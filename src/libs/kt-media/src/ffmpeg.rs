@@ -336,6 +336,7 @@ impl FfmpegSource {
             height: p.height,
             sar: p.sar,
             still: p.still,
+            start_tc: p.start_tc,
         };
         let src_size = (p.width.max(2), p.height.max(2));
         let has_alpha = p.has_alpha;

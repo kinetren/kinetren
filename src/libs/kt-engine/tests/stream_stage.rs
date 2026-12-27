@@ -52,6 +52,7 @@ impl Tex {
                 height: 360,
                 sar: (1, 1),
                 still: false,
+                start_tc: None,
             },
             seed,
             speed,

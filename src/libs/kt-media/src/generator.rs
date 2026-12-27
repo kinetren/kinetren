@@ -114,6 +114,7 @@ impl GeneratorSource {
             height: GEN_NATIVE,
             sar: (1, 1),
             still: false,
+            start_tc: None,
         }
     }
 

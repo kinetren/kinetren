@@ -97,6 +97,7 @@ impl GopSource {
                 height: 360,
                 sar: (1, 1),
                 still: false,
+                start_tc: None,
             },
             cursor: None,
             picture,

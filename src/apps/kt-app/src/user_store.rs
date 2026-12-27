@@ -552,6 +552,9 @@ pub struct Workspace {
     /// off is the person’s decision, and it is remembered.
     /// `None` — the key is not in the file (first launch): the default is taken.
     pub geom_controls: Option<bool>,
+    /// The angle viewer's split (multicam-convenience 3.2), the grid's share of
+    /// the preview area's width. `None` — never touched: 0.32.
+    pub mc_split: Option<f32>,
     /// The marker kinds the ruler hides (marker-kinds D3), by tag; `None` — never touched: Speech hidden (a
     /// transcript makes hundreds), the rest shown.
     pub markers_hidden: Option<Vec<String>>,
@@ -636,6 +639,7 @@ pub fn load_workspace_at(path: &std::path::Path) -> Workspace {
     let mut w = Workspace { readonly: ver > WORKSPACE_VERSION, ..Default::default() };
     w.meters_w = v.get("meters_w").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32;
     w.geom_controls = v.get("geom_controls").and_then(|x| x.as_bool());
+    w.mc_split = v.get("mc_split").and_then(|x| x.as_f64()).map(|x| x as f32);
     w.markers_hidden = v
         .get("markers_hidden")
         .and_then(|x| x.as_array())
@@ -701,6 +705,9 @@ pub fn save_workspace_at(path: &std::path::Path, w: &Workspace) {
     // “default”, and it stays on
     if let Some(on) = w.geom_controls {
         doc["geom_controls"] = serde_json::json!(on);
+    if let Some(f) = w.mc_split {
+        doc["mc_split"] = serde_json::json!(f);
+    }
     }
     if let Some(size) = &w.frame_size {
         doc["frame_size"] = serde_json::json!(size);

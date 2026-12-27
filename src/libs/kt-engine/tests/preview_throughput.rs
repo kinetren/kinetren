@@ -48,6 +48,7 @@ impl GopSource {
                 height: native.1,
                 sar: (1, 1),
                 still: false,
+                start_tc: None,
             },
             cursor: None,
             picture,
@@ -473,6 +474,7 @@ fn cold_player(
         height: 0,
         sar: (1, 1),
         still: false,
+        start_tc: None,
     };
     let src = SlowAudio { info, burst, dead };
     Player::new(p, vec![(MediaId(1), Box::new(src) as Box<dyn MediaSource>)])
@@ -532,6 +534,7 @@ fn t4103_a_start_waits_for_the_stage_preroll_window() {
         height: 0,
         sar: (1, 1),
         still: false,
+        start_tc: None,
     };
     let src = SlowAudio { info, burst: Duration::from_millis(1), dead: None };
     let (player, ring) = Player::new(p, vec![(MediaId(1), Box::new(src) as Box<dyn MediaSource>)]);

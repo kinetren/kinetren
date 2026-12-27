@@ -54,6 +54,7 @@ impl PlaceholderSource {
                 // shape — `still` means "a single picture with proportions of its own", and the
                 // engine conforms such a source by the frame rule (still-image-frame-rule, D1)
                 still: false,
+                start_tc: None,
             },
             label: label.into(),
             cache: None,
