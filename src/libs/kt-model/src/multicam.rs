@@ -182,6 +182,58 @@ pub fn default_sound(mc: &Multicam, tracks: &[Track]) -> SoundSel {
     }
 }
 
+impl Multicam {
+    /// The tracks the picks DROP (multicam-convenience D6): the video rows of
+    /// the other angles, and every audio row but the picked one (the
+    /// recorder included, when the pick is an angle's; with no pick at all —
+    /// every audio row). The OTIO door disables these rows in the written
+    /// Stack — a foreign editor plays what plays here.
+    pub fn dropped_tracks(&self, tracks: &[Track], pic: u32, snd: SoundSel) -> Vec<TrackId> {
+        // the picture: the chosen angle's video row stays, the others drop
+        let pic_angle = self.angles.get(pic as usize).or_else(|| self.angles.first());
+        let mut dropped: Vec<TrackId> = self
+            .angles
+            .iter()
+            .filter_map(|a| (pic_angle.is_none_or(|x| x.video != a.video)).then_some(a.video))
+            .collect();
+        // the sound: the picked row stays, every other audio row drops
+        let picked = match snd {
+            SoundSel::Fixed(n) => self.angles.get(n as usize).and_then(|x| x.audio),
+            SoundSel::Track(id) => Some(id),
+            SoundSel::Follow(n) => self.angles.get(n as usize).and_then(|x| x.audio),
+        };
+        for t in tracks {
+            if t.kind == LaneKind::Audio && picked.is_none_or(|p| p != t.id) {
+                dropped.push(t.id);
+            }
+        }
+        dropped
+    }
+}
+
+/// The PAIR's whole choice (multicam-convenience D6): the picture pick from
+/// whichever piece of the pair carries ANGLE, the sound pick from whichever
+/// carries SOUND — defaults (angle 0, the composition's first sound)
+/// otherwise. The export door asks this for EITHER piece's Stack: a foreign
+/// editor plays what the pair plays, from either half's body.
+pub fn pair_picks(
+    mc: &Multicam,
+    tracks: &[Track],
+    pieces: &[&ClipEvent],
+) -> (u32, SoundSel) {
+    let find = |id: PubId| {
+        pieces
+            .iter()
+            .find_map(|c| c.overrides.iter().find(|o| o.pub_id == id))
+            .map(|o| o.value.clone())
+    };
+    let pic = find(PUB_ANGLE).and_then(|v| angle_of(&v)).unwrap_or(0);
+    let snd = find(PUB_SOUND)
+        .and_then(|v| sound_of(&v))
+        .unwrap_or_else(|| default_sound(mc, tracks));
+    (pic, snd)
+}
+
 /// The default overrides of the reserved handles (angle 0, the composition's
 /// first sound) — applied when the list carries a reserved handle and the
 /// instance no override of its own.

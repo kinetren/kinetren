@@ -218,6 +218,7 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
             levels: &p.levels,
             timeline_end,
             retained,
+            mc_dropped: &[],
         },
         p,
         base_dir,
@@ -809,6 +810,10 @@ struct ReelWrite<'a> {
     timeline_end: Tick,
     /// Foreign raw data. Our reels have none of it — an empty `Retained`.
     retained: &'a Retained,
+    /// The tracks a multicam instance's picks DROP (multicam-convenience D6):
+    /// the OTIO tracks of these rows are written with `enabled: false`, so a
+    /// foreign editor plays what plays here. Empty everywhere else.
+    mc_dropped: &'a [kt_model::TrackId],
 }
 
 impl ReelWrite<'_> {
@@ -1312,8 +1317,12 @@ fn reel_children(
             effects,
             markers: tx.markers.clone(),
             // `enabled = !mute` (R.62): a foreign reader sees a muted
-            // track honestly, rather than “Kinetren has no per-track mute”
-            enabled: tx.enabled && !t.is_some_and(|t| t.mute),
+            // track honestly, rather than “Kinetren has no per-track mute”.
+            // A multicam's dropped rows are disabled too (D6): the foreign
+            // editor plays what plays here
+            enabled: tx.enabled
+                && !t.is_some_and(|t| t.mute)
+                && !t.is_some_and(|t| r.mc_dropped.contains(&t.id)),
             metadata: tx.metadata.clone(),
             extra: tx.extra.clone(),
         }));
@@ -1351,6 +1360,31 @@ fn nest_to_otio(
     at: Tick,
 ) -> Stack {
     let empty = Retained::default();
+    let empty_dropped: Vec<kt_model::TrackId>;
+    let mc_dropped: &[kt_model::TrackId];
+    // the picks DROP the other angles' rows (multicam-convenience D6): the
+    // written Stack disables them, a foreign editor plays what plays here
+    let dropped;
+    if let Some(mc) = seq.multicam.as_ref() {
+        // the PAIR's whole choice (D6): either piece's Stack shows what the
+        // pair plays — the picture pick from the piece that carries ANGLE,
+        // the sound pick from the one that carries SOUND
+        let pieces: Vec<&kt_model::ClipEvent> = c
+            .link_group
+            .map(|g| {
+                p.clips
+                    .iter()
+                    .filter(|x| x.link_group == Some(g) && x.media == c.media)
+                    .collect()
+            })
+            .unwrap_or_else(|| vec![c]);
+        let (pic, snd) = kt_model::multicam::pair_picks(mc, &seq.tracks, &pieces);
+        dropped = mc.dropped_tracks(&seq.tracks, pic, snd);
+        mc_dropped = &dropped;
+    } else {
+        empty_dropped = Vec::new();
+        mc_dropped = &empty_dropped;
+    }
     let children = if depth + 1 > kt_model::MAX_NEST_DEPTH {
         // deeper than the limit we do not write AT ALL: a file we could not
         // read back is worse than a missing attachment. The model would not pass
@@ -1367,6 +1401,7 @@ fn nest_to_otio(
                 levels: &seq.levels,
                 timeline_end: Tick::ZERO,
                 retained: &empty,
+                mc_dropped,
             },
             p,
             base_dir,

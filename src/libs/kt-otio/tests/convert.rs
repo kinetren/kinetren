@@ -3527,3 +3527,120 @@ fn t4547b_the_heard_gain_in_the_exchange_file() {
         assert!((g - heard(id)).abs() < 1e-4, "clip {id}: {g} != {:#}", heard(id));
     }
 }
+
+// ---- t5116. the OTIO door keeps the active angle per piece ------------------
+
+/// A minimal multicam: two angles and a switched pair of instances.
+fn multicam_project() -> Project {
+    let mut p = Project::new(ProjectSettings {
+        fps: 30,
+        width: 1280,
+        height: 720,
+        sample_rate: 48000,
+        pitch_engine: Default::default(),
+        default_shape: Default::default(),
+        conform: Default::default(),
+        settings_explicit: false,
+    });
+    for id in [1u64, 2] {
+        p.media.push(MediaRef::new(MediaId(id), format!("media/m{id}.mp4")));
+    }
+    let mut s = Sequence::new(MediaId(100), "Shot");
+    s.clips.push(clip(1, ClipKind::Video, 0, 0, 45_000, 1));
+    s.clips.push(clip(2, ClipKind::Audio, 0, 0, 45_000, 1));
+    s.clips.push(clip(3, ClipKind::Video, 1, 0, 45_000, 2));
+    s.clips.push(clip(4, ClipKind::Audio, 1, 0, 45_000, 2));
+    s.ensure_tracks(LaneKind::Video, 2);
+    s.ensure_tracks(LaneKind::Audio, 2);
+    p.sequences.push(s);
+    p.assign_track_ids();
+    let sq = p.sequence_mut(MediaId(100)).unwrap();
+    let v0 = sq.track_at(LaneKind::Video, 0).unwrap().id;
+    let v1 = sq.track_at(LaneKind::Video, 1).unwrap().id;
+    let a0 = sq.track_at(LaneKind::Audio, 0).unwrap().id;
+    let a1 = sq.track_at(LaneKind::Audio, 1).unwrap().id;
+    sq.multicam = Some(Multicam {
+        angles: vec![
+            Angle { video: v0, audio: Some(a0), name: "Cam A".into() },
+            Angle { video: v1, audio: Some(a1), name: "Cam B".into() },
+        ],
+    });
+    let mut inst = clip(10, ClipKind::Video, 0, 0, 45_000, 100);
+    inst.overrides = vec![Override::value(PUB_ANGLE, picture_value(1))];
+    inst.link_group = Some(GroupId(1));
+    p.clips.push(inst);
+    let mut snd = clip(11, ClipKind::Audio, 0, 0, 45_000, 100);
+    snd.link_group = Some(GroupId(1));
+    snd.overrides = vec![Override::value(PUB_SOUND, sound_value(SoundSel::Follow(1)))];
+    p.clips.push(snd);
+    p
+}
+
+/// t5116 — the OTIO export writes the instance piece's nested Stack with ONLY
+/// its active angle's tracks enabled (the foreign editor plays what plays);
+/// the selection itself travels in the `kt` metadata of the Stack.
+#[test]
+fn t5116_otio_enables_only_the_active_angle() {
+    use kt_otio::Composable;
+    kt_plugins_builtin::install();
+    let p = multicam_project();
+    p.validate().expect("the scene validates");
+    let exported = save_project(&p, &Retained::default(), None);
+    let tl = parse_document(&exported).unwrap();
+
+    // the instance's Stack: its tracks carry the enabled flag per our track id
+    let mut checked = 0;
+    for c in tl.tracks.children.iter() {
+        if let Composable::Track(t) = c {
+            for ch in &t.children {
+                if let Composable::Stack(s) = ch {
+                    // the selection in the kt metadata: the reserved overrides,
+                    // matched to the piece by the clip id the envelope carries
+                    let meta = s
+                        .metadata
+                        .get("kt")
+                        .and_then(|v| v.as_object())
+                        .expect("the kt envelope");
+                    let id = meta.get("id").and_then(|v| v.as_u64()).expect("the piece's id");
+                    let overrides = meta
+                        .get("overrides")
+                        .expect("the overrides travel in the kt metadata")
+                        .to_string();
+                    if id == 10 {
+                        assert!(
+                            overrides.contains("18446744073709551614") && overrides.contains("\"v\":\"1\""),
+                            "the picture piece carries ANGLE 1: {overrides}"
+                        );
+                    } else if id == 11 {
+                        assert!(
+                            overrides.contains("follow:1"),
+                            "the sound piece carries its follow copy: {overrides}"
+                        );
+                    } else {
+                        panic!("an unexpected Stack id {id}");
+                    }
+                    // the Stack's tracks in the file's order: the VIDEO lanes
+                    // DESCENDING, then the audio lanes ascending — with two
+                    // angles that is [V1, V0, A0, A1]. The ACTIVE angle (1) is
+                    // enabled, the inactive angle's tracks are not; the sound
+                    // FOLLOWS the picture, so its audio is angle 1's too.
+                    let flags: Vec<(bool, String)> = s
+                        .children
+                        .iter()
+                        .filter_map(|k| match k {
+                            Composable::Track(tr) => Some((tr.enabled, tr.kind.clone())),
+                            _ => None,
+                        })
+                        .collect();
+                    assert_eq!(
+                        flags,
+                        vec![(true, "Video".to_string()), (false, "Video".to_string()), (false, "Audio".to_string()), (true, "Audio".to_string())],
+                        "only the active angle's tracks are enabled"
+                    );
+                    checked += 1;
+                }
+            }
+        }
+    }
+    assert!(checked >= 2, "the pair's two Stacks were walked: {checked}");
+}

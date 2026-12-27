@@ -115,8 +115,38 @@
         Undo removes all three, and the fourth press on the shown angle is `Ok(vec![])` —
         no cut, no revision. The APP wiring (the Play…Stop token, `video_playhead` as the
         cut moment) is task 3.3's.
-- [ ] 1.5 Expand; t5114; the file version by content; t5115; kt-otio (the active angle per piece, the
+- [x] 1.5 Expand; t5114; the file version by content; t5115; kt-otio (the active angle per piece, the
       `kt` metadata); t5116
+      - as built (t5114, kt-engine/tests/multicam.rs): the piece becomes angle 2's events
+        WITH THE GRADE and the chosen sound — the picture and the sound of the range
+        byte-equal before and after. TWO cures the red demanded: (a) the PAIR's whole
+        choice bakes — a multicam pair splits the choice across its pieces (the picture
+        carries ANGLE, the sound carries SOUND), and expand baked only the named piece's;
+        the partners' overrides bake with it now (the report's `overrides_baked` counts
+        the pair's); (b) the angle's graded ROW travels — `InsertTrack` gained
+        `copy_props_of: Option<TrackId>` (a track anywhere in the document whose whole
+        row the new one receives; the sound-track link does NOT travel — it is the
+        source document's pairing), and the expansion's inserted lanes are inserted
+        DESCENDING so they line up with the content's. NAMED READING (the delta's "the
+        angle's track chain moves by that function's rule for a reel's track stage"):
+        expand had NO rule for a reel's track stage — the chains died silently for every
+        composition; the grammar above IS the rule now. NAMED RESIDUE: the content's
+        lane 0 lands on the partner's OWN row (whose props are the root's) — the reel's
+        lane-0 row does not travel; the grade in the test sits on a lane > 0, the
+        per-angle grading place.
+      - as built (t5115, project_file.rs): `PROJECT_FILE_VERSION_MULTICAM = 21` —
+        `has_multicam()` (a composition anywhere, or a reserved choice on any piece),
+        `version_for` answers it, `PROJECT_FILE_READS` becomes 21; a project without
+        them writes byte for byte as before. The previous build (its ceiling was
+        LEVELS = 20) refuses by the number — the TooNew mechanics t812 proves.
+      - as built (t5116, kt-otio): the instance piece's Stack writes the OTHER angles'
+        rows with `enabled: false` — `Multicam::dropped_tracks` (the video rows of the
+        other angles; every audio row but the picked one; with no pick at all, every
+        audio row) computed from the PAIR's picks — `Multicam::pair_picks` (the picture
+        pick from whichever piece carries ANGLE, the sound pick from whichever carries
+        SOUND, defaults otherwise) — so EITHER piece's Stack shows what the pair plays.
+        The selection itself travels in the Stack's `kt` metadata (`overrides` — the
+        writer already carried them); our reader keeps importing the body whole.
 
 ## 2. Sources and the engine — red first
 
