@@ -7,7 +7,7 @@ use kt_media::{MediaSource, Quality};
 use kt_model::*;
 use kt_time::Tick;
 
-const Q: Quality = Quality { width: 64, height: 36 };
+const Q: Quality = Quality::new(64, 36);
 /// The synthetic frame is painted by the tick: the top event reads tick 3000 (r = 184).
 const TOP_IN: i64 = 3_000;
 

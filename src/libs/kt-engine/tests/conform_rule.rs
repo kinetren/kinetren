@@ -61,7 +61,7 @@ fn decodes(p: &Project) -> Vec<(u64, (u32, u32))> {
         views: std::collections::HashMap::from([(MediaId(1), (1080.0, 1920.0))]), ..Default::default() };
     let vr = VideoRenderer::new_with_facts(p, &facts);
     let mut v: Vec<(u64, (u32, u32))> = vr
-        .video_decode_qualities(Quality { width: 1920, height: 1080 })
+        .video_decode_qualities(Quality::new(1920, 1080))
         .into_iter()
         .map(|(id, q)| (id.0, (q.width, q.height)))
         .collect();

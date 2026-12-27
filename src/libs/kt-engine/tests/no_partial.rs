@@ -15,7 +15,7 @@ use kt_model::demo::{DemoSources, demo_project};
 use kt_model::*;
 use kt_time::Tick;
 
-const Q: Quality = Quality { width: 320, height: 180 };
+const Q: Quality = Quality::new(320, 180);
 
 /// t2531: `FramePlan::starved` is true exactly while a layer of the plan lacks its frame: a cold
 /// cache, a cache holding all but one frame, and a warm one.

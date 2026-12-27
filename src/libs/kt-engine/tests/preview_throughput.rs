@@ -152,8 +152,8 @@ fn near(w: &MediaWorker, pts: i64, q: Quality) {
     });
 }
 
-const SHARP: Quality = Quality { width: 640, height: 360 };
-const BACKDROP: Quality = Quality { width: 1280, height: 720 };
+const SHARP: Quality = Quality::new(640, 360);
+const BACKDROP: Quality = Quality::new(1280, 720);
 
 /// t1520: one file asked at two decode sizes at the same moments is decoded once, forward. Two
 /// spans, one per size, sent the second behind the cursor: 9 pictures decoded per frame asked on
@@ -226,8 +226,8 @@ fn t1522_a_span_fits_half_the_budget_at_each_keys_size() {
         max_video_bytes: budget,
     }));
     let w = MediaWorker::spawn(MediaId(1), Box::new(src), cache.clone());
-    let big = Quality { width: 3840, height: 2160 };
-    let tiny = Quality { width: 64, height: 36 };
+    let big = Quality::new(3840, 2160);
+    let tiny = Quality::new(64, 36);
     // the first key is tiny: the whole span was budgeted at 64×36
     near(&w, 0, tiny);
     for i in 0..12 {
@@ -371,7 +371,7 @@ impl kt_engine::VideoGpuExec for Blank {
 /// The scene played through the real player against the wall clock, on the model decoder.
 fn played(p: Project, src: GopSource) -> kt_engine::preview_bench::BenchReport {
     let (player, ring) = Player::new(p, vec![(MediaId(1), Box::new(src) as Box<dyn MediaSource>)]);
-    player.set_preview_quality(Quality { width: 640, height: 360 });
+    player.set_preview_quality(Quality::new(640, 360));
     player.set_video_gpu(Some(Arc::new(Blank(kt_engine::GpuBackendInfo {
         name: String::new(),
         backend: String::new(),
@@ -399,7 +399,7 @@ fn t1524_a_layer_over_its_backdrop_plays_in_time() {
     let mut facts = kt_engine::SourceFacts::default();
     facts.observe(MediaId(1), src.info());
     let vr = VideoRenderer::new_with_facts(&p, &facts);
-    let q = Quality { width: 640, height: 360 };
+    let q = Quality::new(640, 360);
     let sizes: BTreeSet<_> = vr.layers_at(Tick(SEC), q).iter().map(|l| l.2).collect();
     assert_eq!(sizes.len(), 2, "scene guard: one file at two decode sizes: {sizes:?}");
 

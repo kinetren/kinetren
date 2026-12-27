@@ -646,7 +646,7 @@ impl Player {
                 .expect("spawn audio render")
         };
 
-        let preview_quality = Arc::new(Mutex::new(Quality { width: 640, height: 360 }));
+        let preview_quality = Arc::new(Mutex::new(Quality::new(640, 360)));
         let shown: Shown = Arc::new(Mutex::new(std::collections::BTreeMap::new()));
         let video_cost = Arc::new(Mutex::new(VideoCost::default()));
         let preview_costs = Arc::new(Mutex::new(crate::preview_cost::PreviewCosts::default()));
@@ -5556,7 +5556,7 @@ mod forget_kept_tests {
         });
         let (player, _ring) = Player::new(p, vec![]);
         let parts = player.preview_parts();
-        let q = Quality { width: 320, height: 180 };
+        let q = Quality::new(320, 180);
         let (t, u) = (90_000, 93_000);
         parts.note_kept(Tick(t), 11, q);
         parts.note_kept(Tick(u), 21, q);

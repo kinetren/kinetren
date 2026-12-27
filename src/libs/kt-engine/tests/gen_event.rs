@@ -12,7 +12,7 @@ use kt_time::Tick;
 
 type Sources = Vec<(MediaId, Box<dyn MediaSource>)>;
 
-const Q: Quality = Quality { width: 96, height: 54 };
+const Q: Quality = Quality::new(96, 54);
 
 fn base() -> Project {
     Project::new(ProjectSettings {

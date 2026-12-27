@@ -566,7 +566,7 @@ impl MediaSource for FfmpegSource {
         emit: &mut dyn FnMut(Tick, Quality, VideoFrame),
     ) -> Result<(), MediaError> {
         let sized: Vec<(Tick, u32, u32)> = keys.iter().map(|(k, q)| (*k, q.width, q.height)).collect();
-        self.read_runs(&sized, &mut |k, (width, height), f| emit(k, Quality { width, height }, f))
+        self.read_runs(&sized, &mut |k, (width, height), f| emit(k, Quality::new(width, height), f))
     }
 }
 

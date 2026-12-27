@@ -107,7 +107,7 @@ fn t137_dissolve_blends_pair_and_is_deterministic() {
     let p = project_pair();
     let vr = VideoRenderer::new(&p);
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
-    let q = kt_media::Quality { width: 64, height: 36 };
+    let q = kt_media::Quality::new(64, 36);
     let (w0, w1) = (81_000i64, 99_000i64);
 
     for t in [78_000i64, 81_000, 90_000, 96_000, 99_000] {
@@ -141,7 +141,7 @@ fn t137_missing_pair_half_gets_full_weight_and_incomplete() {
     let p = project_pair();
     let vr = VideoRenderer::new(&p);
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
-    let q = kt_media::Quality { width: 64, height: 36 };
+    let q = kt_media::Quality::new(64, 36);
     let t = Tick(90_000);
     // warming ONLY layer A (media 1)
     let mut synth = SyntheticSource::new(Tick(90_000 * 60), AudioPattern::Silence);
@@ -162,7 +162,7 @@ fn t137_layers_include_handles_in_window() {
     kt_plugins_builtin::install();
     let p = project_pair();
     let vr = VideoRenderer::new(&p);
-    let q = kt_media::Quality { width: 64, height: 36 };
+    let q = kt_media::Quality::new(64, 36);
     // in the transition window BOTH clips are active (the handles), outside — one
     assert_eq!(vr.layers_at(Tick(84_000), q).len(), 2, "handles active inside window");
     assert_eq!(vr.layers_at(Tick(78_000), q).len(), 1);
@@ -185,7 +185,7 @@ fn t137_dissolve_survives_fx_chain_on_pair() {
     p.validate().unwrap();
     let vr = VideoRenderer::new(&p);
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
-    let q = kt_media::Quality { width: 64, height: 36 };
+    let q = kt_media::Quality::new(64, 36);
     let t = Tick(90_000);
     warm(&vr, &cache, t, q);
     let (first, c1) = kt_gpu::testkit::compose(&vr, &cache, t, q);
@@ -221,7 +221,7 @@ fn t156_solo_fade_scales_alpha_and_stays_complete() {
     p.validate().unwrap();
     let vr = VideoRenderer::new(&p);
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
-    let q = kt_media::Quality { width: 64, height: 36 };
+    let q = kt_media::Quality::new(64, 36);
 
     for t in [0i64, 9_000, 17_999, 18_000] {
         let t = Tick(t);
@@ -264,7 +264,7 @@ fn t156_fade_out_goes_dark_at_the_edge() {
     p.validate().unwrap();
     let vr = VideoRenderer::new(&p);
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
-    let q = kt_media::Quality { width: 64, height: 36 };
+    let q = kt_media::Quality::new(64, 36);
 
     let mid = Tick(81_000); // the middle of the window [72000, 90000)
     warm(&vr, &cache, mid, q);
@@ -325,7 +325,7 @@ fn t162_overlap_puts_the_later_clip_on_top() {
     p.validate().expect("overlap is legal (layering is on)");
     let vr = VideoRenderer::new(&p);
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
-    let q = kt_media::Quality { width: 64, height: 36 };
+    let q = kt_media::Quality::new(64, 36);
     let t = Tick(60_000); // inside the zone of overlap
     warm(&vr, &cache, t, q);
     let (out, complete) = kt_gpu::testkit::compose(&vr, &cache, t, q);
@@ -349,7 +349,7 @@ fn t174_clip_opacity_scales_the_layer() {
         return;
     }
     kt_plugins_builtin::install();
-    let q = kt_media::Quality { width: 64, height: 36 };
+    let q = kt_media::Quality::new(64, 36);
     let t = Tick(45_000);
     // two layers: lane 0 (top) and lane 1 (bottom), DIFFERENT sources
     let mut p = Project::new(ProjectSettings {
@@ -444,7 +444,7 @@ fn t225_transition_kind_reaches_the_picture() {
         return;
     }
     kt_plugins_builtin::install();
-    let q = kt_media::Quality { width: 64, height: 36 };
+    let q = kt_media::Quality::new(64, 36);
     let t = Tick(90_000); // the middle of the window 81_000..99_000
     let render = |kind: TransitionKind| {
         let mut p = project_pair();
@@ -514,7 +514,7 @@ fn t225_solo_fade_with_kind_shapes_alpha() {
         return;
     }
     kt_plugins_builtin::install();
-    let q = kt_media::Quality { width: 64, height: 36 };
+    let q = kt_media::Quality::new(64, 36);
     let render = |kind: TransitionKind, t: Tick| {
         let mut p = project_pair();
         // we remove the pair: clip 1 keeps a fade-out into the void
@@ -561,7 +561,7 @@ fn t232_transition_params_animate() {
         return;
     }
     kt_plugins_builtin::install();
-    let q = kt_media::Quality { width: 64, height: 36 };
+    let q = kt_media::Quality::new(64, 36);
     let render = |auto: Vec<ParamCurve>, t: Tick| {
         let mut p = project_pair();
         // a wipe without blur: the edge angle is visible from the shape of the boundary
@@ -704,7 +704,7 @@ fn t459b_push_through_renderer_shows_real_b() {
         return;
     }
     kt_plugins_builtin::install();
-    let q = kt_media::Quality { width: 64, height: 36 };
+    let q = kt_media::Quality::new(64, 36);
     let ramp_rgba = |marker: u8| -> Vec<u8> {
         let (w, h) = (64usize, 36usize);
         let mut rgba = vec![0u8; w * h * 4];
@@ -765,7 +765,7 @@ fn t461_transition_invert() {
         return;
     }
     kt_plugins_builtin::install();
-    let q = kt_media::Quality { width: 64, height: 36 };
+    let q = kt_media::Quality::new(64, 36);
     let t = Tick(90_000); // the middle of the window, k = 0.5
     let render = |kind: TransitionKind, invert: bool| {
         let mut p = project_pair();
@@ -860,7 +860,7 @@ fn t464_overlap_transition_reaches_picture() {
         return;
     }
     kt_plugins_builtin::install();
-    let q = kt_media::Quality { width: 64, height: 36 };
+    let q = kt_media::Quality::new(64, 36);
     let mk = |with: Option<TransitionKind>| {
         let mut p = Project::new(ProjectSettings {
             fps: 30,
@@ -968,7 +968,7 @@ fn t467_new_kind_families_reach_picture() {
         return;
     }
     kt_plugins_builtin::install();
-    let q = kt_media::Quality { width: 64, height: 36 };
+    let q = kt_media::Quality::new(64, 36);
     let t = Tick(90_000); // the middle of the window, k = 0.5
     let render = |kind: TransitionKind| {
         let mut p = project_pair();
@@ -1079,7 +1079,7 @@ fn t468_volume_kinds_reach_picture() {
         return;
     }
     kt_plugins_builtin::install();
-    let q = kt_media::Quality { width: 64, height: 36 };
+    let q = kt_media::Quality::new(64, 36);
     let render = |kind: TransitionKind, t: Tick| {
         let mut p = project_pair();
         p.transitions[0].kind = kind;
@@ -1167,7 +1167,7 @@ fn t521_alpha_layer_under_a_chain_shows_through() {
         return;
     }
     kt_plugins_builtin::install();
-    let q = kt_media::Quality { width: 64, height: 36 };
+    let q = kt_media::Quality::new(64, 36);
     let t = Tick(45_000);
     let mut p = Project::new(ProjectSettings {
         fps: 30,

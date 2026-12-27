@@ -10,7 +10,7 @@ use kt_time::{AUDIO_CHANNELS, TICK_HZ, Tick};
 
 const CH: usize = AUDIO_CHANNELS;
 /// the preview quality of the tests: decode scale step (R.46) on it — 1.
-const Q: kt_media::Quality = kt_media::Quality { width: 64, height: 36 };
+const Q: kt_media::Quality = kt_media::Quality::new(64, 36);
 
 fn clip(reversed: bool, fx: Vec<FxInstance>, kind: ClipKind) -> Project {
     let mut p = Project::new(ProjectSettings {
@@ -140,7 +140,7 @@ fn t26_video_fx_applied_in_compose_and_deterministic() {
     let vr = VideoRenderer::new(&p);
 
     let cache = std::sync::Arc::new(kt_cache::BurstCache::new(kt_cache::CacheConfig::default()));
-    let q = kt_media::Quality { width: 64, height: 36 };
+    let q = kt_media::Quality::new(64, 36);
     // warm the clip's frame into the cache directly (pre-FX)
     let t = Tick(90_000);
     let src_pts = vr.layers_at(t, Q)[0].1;

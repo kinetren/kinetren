@@ -57,7 +57,7 @@ fn t3636_a_players_shared_threads_are_not_lowered() {
     let sources: Vec<(MediaId, Box<dyn MediaSource>)> =
         p.media.iter().map(|m| (m.id, kt_media::factory::open_pseudo(&m.path).unwrap().unwrap())).collect();
     let (player, _ring) = Player::new(p, sources);
-    player.set_preview_quality(Quality { width: 160, height: 90 });
+    player.set_preview_quality(Quality::new(160, 90));
     player.set_video_gpu(Some(gpu));
     player.render_cache().set_heavy_for_tests(Some(1));
     player.set_render_cache(Some(Config {

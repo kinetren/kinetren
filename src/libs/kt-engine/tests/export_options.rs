@@ -105,7 +105,7 @@ fn t25_force_libx264_and_roundtrip_via_own_source() {
     let dur_s = info.duration.0 as f64 / 90_000.0;
     assert!((dur_s - 1.0).abs() < 0.15, "duration ~1 s, got {dur_s:.3}");
     let f = src
-        .read_video_frame(Tick(0), Some(Quality { width: 320, height: 180 }))
+        .read_video_frame(Tick(0), Some(Quality::new(320, 180)))
         .expect("frame 0 is read");
     assert_eq!((f.width, f.height), (320, 180));
     let b = src.read_audio_burst(0).expect("audio is read");
@@ -230,7 +230,7 @@ fn t33_exported_file_contains_every_frame() {
     let step = 90_000 / 30;
     let keys: Vec<Tick> = (0..60).map(|i| Tick(i * step)).collect();
     let mut emitted = 0usize;
-    src.read_video_span(&keys, Some(Quality { width: 320, height: 180 }), &mut |_, _| emitted += 1)
+    src.read_video_span(&keys, Some(Quality::new(320, 180)), &mut |_, _| emitted += 1)
         .expect("reading all keys");
     assert_eq!(emitted, 60, "every grid key is covered by a frame");
     let (_reopens, decoded) = src.decode_debug_stats();
@@ -800,7 +800,7 @@ fn t963_sixty_frames_through_vaapi_decode() {
     });
     eprintln!("t963: {}", way.expect("a device encoder's frames went some way"));
     // the raw frames the encoder was fed, and what our decoder reads back
-    let q = Quality { width: 1280, height: 720 };
+    let q = Quality::new(1280, 720);
     let mut raw: Vec<Vec<u8>> = Vec::new();
     kt_gpu::testkit::render(&p, sources(), q, |f| {
         raw.push(f.to_vec());
@@ -925,7 +925,7 @@ fn t1456_the_encoder_gets_its_threads() {
         assert_eq!(stats.audio_frames, 2 * 48_000);
         let mut src = kt_media::ffmpeg::FfmpegSource::open(&out).unwrap();
         let keys: Vec<Tick> = (0..60).map(|i| Tick(i * 3000)).collect();
-        src.read_video_span(&keys, Some(Quality { width: 320, height: 180 }), &mut |_, _| {}).unwrap();
+        src.read_video_span(&keys, Some(Quality::new(320, 180)), &mut |_, _| {}).unwrap();
         assert!(src.decode_debug_stats().1 >= 60, "serial={serial}: every frame is in the file");
     }
 }
@@ -1240,7 +1240,7 @@ impl MediaSource for DotSource {
         self.inner.read_audio_burst(idx)
     }
     fn read_video_frame(&mut self, pts: Tick, quality: Option<Quality>) -> Result<kt_media::VideoFrame, kt_media::MediaError> {
-        let q = quality.unwrap_or(Quality { width: 320, height: 180 });
+        let q = quality.unwrap_or(Quality::new(320, 180));
         let k = pts.0.div_euclid(3_000);
         let mut rgba = vec![128u8; (q.width * q.height * 4) as usize];
         let y = if self.moves { (2 * k).rem_euclid(q.height as i64) as u32 } else { 40 };

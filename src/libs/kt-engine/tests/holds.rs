@@ -8,7 +8,7 @@ use kt_time::{AUDIO_CHANNELS, Tick};
 
 const SEC: i64 = 90_000;
 const STEP: i64 = SEC / 30;
-const Q: kt_media::Quality = kt_media::Quality { width: 64, height: 36 };
+const Q: kt_media::Quality = kt_media::Quality::new(64, 36);
 
 fn event(id: u64, kind: ClipKind, media: MediaId) -> ClipEvent {
     ClipEvent {

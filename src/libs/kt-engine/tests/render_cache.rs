@@ -16,7 +16,7 @@ use kt_model::*;
 use kt_time::{Tick, TickRange};
 use std::time::{Duration, Instant};
 
-const Q: Quality = Quality { width: 96, height: 54 };
+const Q: Quality = Quality::new(96, 54);
 
 fn base() -> Project {
     Project::new(ProjectSettings {
@@ -166,7 +166,7 @@ fn t2981_the_durable_key_survives_a_process_and_follows_the_picture() {
     let c3 = fresh();
     adopt(&retitled, &c3);
     assert_ne!(key(&retitled, &c3, t, Q), k, "a generator's value");
-    assert_ne!(key(&p, &c1, t, Quality { width: 192, height: 108 }), k, "the quality");
+    assert_ne!(key(&p, &c1, t, Quality::new(192, 108)), k, "the quality");
     let f = std::fs::File::options().write(true).open(&file).unwrap();
     f.set_modified(std::time::SystemTime::now() - Duration::from_secs(3600)).unwrap();
     drop(f);
@@ -404,7 +404,7 @@ fn player_by(root: &std::path::Path, opacity: f32, codec: std::sync::Arc<dyn kt_
     let sources: Vec<(MediaId, Box<dyn MediaSource>)> =
         p.media.iter().map(|m| (m.id, kt_media::factory::open_pseudo(&m.path).unwrap().unwrap())).collect();
     let (player, _ring) = Player::new(p, sources);
-    player.set_preview_quality(Quality { width: 160, height: 90 });
+    player.set_preview_quality(Quality::new(160, 90));
     player.set_video_gpu(Some(gpu));
     player.render_cache().set_heavy_for_tests(Some(1));
     player.render_cache().set_read_wait_for_tests(Some(kt_time::TEST_WAIT));
@@ -1225,7 +1225,7 @@ fn t3614_a_late_read_does_not_dim_the_moment() {
         })
         .collect();
     let (b, _ring) = Player::new(p.clone(), sources);
-    b.set_preview_quality(Quality { width: 160, height: 90 });
+    b.set_preview_quality(Quality::new(160, 90));
     b.set_video_gpu(Some(kt_gpu::test_engine().unwrap()));
     b.render_cache().set_heavy_for_tests(Some(u64::MAX));
     b.render_cache().set_read_wait_for_tests(Some(Duration::from_millis(50)));
@@ -1380,7 +1380,7 @@ fn t4144_a_source_that_answers_late_is_prepared() {
             })
             .collect();
         let (b, _ring) = Player::new(p.clone(), sources);
-        b.set_preview_quality(Quality { width: 160, height: 90 });
+        b.set_preview_quality(Quality::new(160, 90));
         b.set_video_gpu(Some(kt_gpu::test_engine().unwrap()));
         b.render_cache().set_heavy_for_tests(Some(1));
         b.set_render_cache(Some(Config {
@@ -1505,7 +1505,7 @@ fn t3635_a_mosh_moment_with_a_slow_history_is_prepared() {
         Box::new(Slow(kt_media::factory::open_pseudo("synth:ramp").unwrap().unwrap(), Duration::from_millis(15))),
     )];
     let (b, _ring) = Player::new(p, sources);
-    b.set_preview_quality(Quality { width: 160, height: 90 });
+    b.set_preview_quality(Quality::new(160, 90));
     b.set_video_gpu(Some(engine));
     b.render_cache().set_heavy_for_tests(Some(1));
     b.set_render_cache(Some(Config {

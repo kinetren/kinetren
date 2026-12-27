@@ -97,7 +97,7 @@ fn t708_editing_the_formula_text_invalidates_the_frame() {
         p
     };
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
-    let q = kt_media::Quality { width: 64, height: 36 };
+    let q = kt_media::Quality::new(64, 36);
     let t = Tick(90_000 + 3000);
 
     let p1 = with_formula("0.1");

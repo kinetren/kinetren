@@ -131,7 +131,7 @@ fn software_frames(path: &std::path::Path, n: u32) -> Vec<Vec<u8>> {
     (0..n)
         .map(|i| {
             let f = src
-                .read_video_frame(kt_time::Tick(i as i64 * 3600), Some(kt_media::Quality { width: W, height: H }))
+                .read_video_frame(kt_time::Tick(i as i64 * 3600), Some(kt_media::Quality::new(W, H)))
                 .unwrap();
             f.rgba[..(W * H * 4) as usize].to_vec()
         })
@@ -391,12 +391,12 @@ fn t3300_the_device_decode_equals_the_processors() {
     let (mut dev, mut cpu) = (on_device(&path), software(&path));
     let on = dev.video_decode();
     assert!(matches!(&on, kt_ffmpeg::VideoDecode::Hardware(d) if d.starts_with("vaapi ")), "{on:?}");
-    for q in [None, Some(Quality { width: 160, height: 90 }), Some(Quality { width: W, height: H })] {
+    for q in [None, Some(Quality::new(160, 90)), Some(Quality::new(W, H))] {
         for i in [7u32, 2, 3, 11, 0, 6, 5] {
             assert!(read(&mut dev, i, q) == read(&mut cpu, i, q), "frame {i} at {q:?}");
         }
     }
-    let keys: Vec<_> = (1..9).flat_map(|i| [(160, 90), (W, H)].map(|(width, height)| (at(i), Quality { width, height }))).collect();
+    let keys: Vec<_> = (1..9).flat_map(|i| [(160, 90), (W, H)].map(|(width, height)| (at(i), Quality::new(width, height)))).collect();
     let span = |s: &mut kt_media::ffmpeg::FfmpegSource| {
         let mut out = Vec::new();
         s.read_video_span_qualities(&keys, &mut |k, q, f| out.push((k, q, f.rgba.to_vec()))).unwrap();
@@ -432,7 +432,7 @@ fn t3807_the_device_maps_as_the_processor_does() {
         assert!(st.success());
         let (mut dev, mut cpu) = (on_device(&tagged), software(&tagged));
         assert_eq!(cpu.colour().unwrap().said(), said);
-        for q in [None, Some(Quality { width: 160, height: 90 })] {
+        for q in [None, Some(Quality::new(160, 90))] {
             for i in [4u32, 1, 2, 5] {
                 let (a, b) = (read(&mut dev, i, q), read(&mut cpu, i, q));
                 assert!(a == b, "frame {i} at {q:?}");

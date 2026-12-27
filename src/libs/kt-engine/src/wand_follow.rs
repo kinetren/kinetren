@@ -674,7 +674,7 @@ fn open(cfg: &Config, path: &str) -> Option<Opened> {
     let id = src.identity()?;
     let info = src.info();
     let (w, h) = kt_fx::wand::analysis_size(info.width, info.height);
-    Some(Opened { src, ident: id.key, durable: id.durable, analysis: Quality { width: w, height: h } })
+    Some(Opened { src, ident: id.key, durable: id.durable, analysis: Quality::new(w, h) })
 }
 
 // ---- what the pass walks ------------------------------------------------------------------------------------------------
@@ -1145,7 +1145,7 @@ impl Compose {
         opened: &mut HashMap<MediaId, Option<Opened>>,
         paths: &WandPaths,
     ) -> Option<WandPicture> {
-        let q = Quality { width: analysis.0.max(1), height: analysis.1.max(1) };
+        let q = Quality::new(analysis.0.max(1), analysis.1.max(1));
         let t = Tick(t);
         let wanted = self.video.nest_layers(clip, t, q)?;
         if !self.fill(&wanted, opened) {

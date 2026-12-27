@@ -115,7 +115,7 @@ fn t184_gpu_preview_equals_gpu_export_cold_and_warm() {
     let Some(e1) = test_engine() else { return };
     kt_plugins_builtin::install();
     let Some(e2) = test_engine() else { return };
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
     let target = 17usize;
     let backends = ExportBackends { video_gpu: Some(e1.clone()), ..Default::default() };
     let export_frame = gpu_export_frames(&backends, q, &[target]).remove(0);
@@ -153,7 +153,7 @@ fn t184_gpu_preview_equals_gpu_export_cold_and_warm() {
 fn t184b_gpu_export_deterministic() {
     kt_plugins_builtin::install();
     let Some(e1) = test_engine() else { return };
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
     let grab = [0usize, 17, 40];
     let backends = ExportBackends { video_gpu: Some(e1), ..Default::default() };
     let a = gpu_export_frames(&backends, q, &grab);
@@ -175,7 +175,7 @@ fn t301_export_renders_3d_and_t1575_no_device_is_a_refusal() {
         p
     };
     let pan3d = kt_model::FxInstance::plugin_with("pan3d", &[0.0, 0.0, 0.0, 0.0, 15.0, 0.0, 0.5, 0.5, 0.8, 0.0]).unwrap();
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
     let render = |p: &kt_model::Project, backends: &ExportBackends| -> Vec<u8> {
         let mut got = Vec::new();
         let mut n = 0usize;
@@ -290,7 +290,7 @@ fn t444_nested_reel_conforms_gpu_to_cpu() {
     use kt_engine::VideoGpuExec;
     kt_plugins_builtin::install();
     let Some(e) = test_engine() else { return };
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
     let t = Tick(20 * 3000);
     // both with a chain on the embedding and without one: the chain changes the path (it is the
     // sub-composite, not the frame, that crosses the boundary), and both MUST converge
@@ -323,7 +323,7 @@ fn t445_nest_boundary_is_not_twice_as_dark_on_gpu() {
     use kt_engine::VideoGpuExec;
     kt_plugins_builtin::install();
     let Some(e) = test_engine() else { return };
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
     let t = Tick(20 * 3000);
     // Semi-transparent content: exactly where the premultiplication at the
     // boundary gives “twice as dark”. The WGSL mirror of `unpremultiply` MUST
@@ -346,7 +346,7 @@ fn t446_nested_gpu_is_deterministic_on_device() {
     let Some(e1) = test_engine() else { return };
     kt_plugins_builtin::install();
     let Some(e2) = test_engine() else { return };
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
     let t = Tick(20 * 3000);
     let p = nested_project(vec![FxInstance::glow(1.0)], 0.75);
     let (video, cache) = warm_cache(&p, q, t);
@@ -398,7 +398,7 @@ fn t496_gpu_frame_identity_follows_content() {
     use kt_engine::VideoGpuExec;
     kt_plugins_builtin::install();
     let Some(e) = test_engine() else { return };
-    let q = Quality { width: 64, height: 36 };
+    let q = Quality::new(64, 36);
     let t = Tick(0);
 
     // a project of a single generator clip; we change the colour “under the cursor”
@@ -550,7 +550,7 @@ fn cpu_and_gpu(
 fn t586_slowed_nest_conforms_and_is_deterministic_on_gpu() {
     kt_plugins_builtin::install();
     let Some(e) = test_engine() else { return };
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
     let p = animated_nested_project(vec![warp_fx(0.5, FrameMode::Nearest)]);
     let mut video = VideoRenderer::new(&p);
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
@@ -584,7 +584,7 @@ fn t586_slowed_nest_conforms_and_is_deterministic_on_gpu() {
 fn t587_blend_on_a_nest_differs_from_nearest_on_gpu() {
     kt_plugins_builtin::install();
     let Some(e) = test_engine() else { return };
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
     let t = Tick(21 * 3000); // a half-frame: the leaves have a pair
     let blend = nested_project(vec![warp_fx(0.5, FrameMode::Blend)], 1.0);
     let near = nested_project(vec![warp_fx(0.5, FrameMode::Nearest)], 1.0);
@@ -633,7 +633,7 @@ fn t632_reel_stage_and_chain_input_conform_gpu_to_cpu() {
     use kt_engine::VideoGpuExec;
     kt_plugins_builtin::install();
     let Some(e) = test_engine() else { return };
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
     let sec = 90_000i64;
     let t_twin = Tick(10 * sec + 20 * 3000);
     let cases: Vec<(&str, Vec<FxInstance>)> = vec![
@@ -680,7 +680,7 @@ fn t687_two_differently_overridden_instances_conform_gpu_to_cpu() {
     kt_plugins_builtin::install();
     let Some(e) = test_engine() else { return };
     let sec = 90_000i64;
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
 
     let mut p = nested_project(vec![], 1.0);
     // a handle: the level of the TOP event inside the reel
@@ -736,7 +736,7 @@ fn t687_two_differently_overridden_instances_conform_gpu_to_cpu() {
 fn t724b_reel_fps_holds_frames_on_gpu() {
     kt_plugins_builtin::install();
     let Some(e) = test_engine() else { return };
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
     let mut p = animated_nested_project(vec![]);
     p.sequences[0].fps = Some(15);
     p.validate().unwrap();
@@ -764,7 +764,7 @@ fn t724b_reel_fps_holds_frames_on_gpu() {
 fn t938_both_backends_place_a_still_by_the_rule() {
     kt_plugins_builtin::install();
     let Some(e) = test_engine() else { return };
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
     let t = Tick(0);
     let still_info = kt_media::MediaInfo {
         duration: Tick(90_000 * 3600),
@@ -843,7 +843,7 @@ fn t945b_strength_zero_skips_the_layer_on_gpu() {
     use kt_engine::VideoGpuExec;
     kt_plugins_builtin::install();
     let Some(e) = test_engine() else { return };
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
     let bare = project();
     let mut p = bare.clone();
     p.ensure_tracks(LaneKind::Morph, 1);
@@ -888,7 +888,7 @@ fn t3313_the_device_pass_equals_the_reference() {
     let Some(e) = test_engine() else { return };
     let t = Tick(17 * 3000);
     // an odd size is the project's own (an odd quality of a 128×72 project leaves layers unasked)
-    for q in [Quality { width: 128, height: 72 }, Quality { width: 97, height: 41 }] {
+    for q in [Quality::new(128, 72), Quality::new(97, 41)] {
         let mut p = project();
         p.settings.width = q.width;
         p.settings.height = q.height;
@@ -937,10 +937,10 @@ fn t4125_the_two_draws_equal_the_reference() {
     kt_plugins_builtin::install();
     let Some(e) = test_engine() else { return };
     for (q, t) in [
-        (Quality { width: 128, height: 72 }, Tick(17 * 3000)),
-        (Quality { width: 97, height: 41 }, Tick(17 * 3000)),
+        (Quality::new(128, 72), Tick(17 * 3000)),
+        (Quality::new(97, 41), Tick(17 * 3000)),
         // past the project's end: nothing to compose
-        (Quality { width: 128, height: 72 }, Tick(90_000 * 3600)),
+        (Quality::new(128, 72), Tick(90_000 * 3600)),
     ] {
         let mut p = project();
         p.settings.width = q.width;

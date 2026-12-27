@@ -2794,7 +2794,7 @@ mod tests {
         let store = Arc::new(DiskStore::open(folder, "warm|test", None, Arc::new(RawSegments)).unwrap());
         let rc = Arc::new(RenderCache::default());
         let dk = DiskKey { key: 5, salt: 7 };
-        let state: StateKey = (1, (1, 1), kt_media::Quality { width: w, height: h }, None);
+        let state: StateKey = (1, (1, 1), kt_media::Quality::new(w, h), None);
         rc.offers.lock().unwrap().push_back(Offer { t: 0, dk, key: 5, step: 3600, state, store: store.clone(), display, playing: true });
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let writer = {
@@ -2889,7 +2889,7 @@ mod tests {
         let folder = Folder::open(&dir.path().join("kinetren-cache")).unwrap();
         let store = Arc::new(DiskStore::open(folder, "empty|test", None, Arc::new(RawSegments)).unwrap());
         let rc = Arc::new(RenderCache::default());
-        let state: StateKey = (1, (1, 1), kt_media::Quality { width: 32, height: 16 }, None);
+        let state: StateKey = (1, (1, 1), kt_media::Quality::new(32, 16), None);
         rc.offers.lock().unwrap().push_back(Offer { t: 7200, dk: DiskKey { key: 9, salt: 7 }, key: 90, step: 3600, state, store, display, playing: true });
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let writer = {

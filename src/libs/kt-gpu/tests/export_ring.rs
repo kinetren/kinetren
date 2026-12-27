@@ -61,7 +61,7 @@ fn t1457_the_readback_ring_gives_the_executed_bytes() {
     kt_plugins_builtin::install();
     let Some(gpu) = kt_gpu::test_engine() else { return };
     let p = kt_model::demo::demo_project(kt_model::demo::DemoSources::Synth);
-    let q = Quality { width: 640, height: 360 };
+    let q = Quality::new(640, 360);
     let range = (Tick(90_000 * 3), Tick(90_000 * 5));
     let never = Arc::new(AtomicBool::new(false));
     let backends = ExportBackends { video_gpu: Some(gpu.clone() as Arc<dyn VideoGpuExec>), ..Default::default() };
@@ -124,7 +124,7 @@ fn t1573_several_engines_write_the_frames_of_one() {
     kt_plugins_builtin::install();
     let Some(one) = kt_gpu::test_engine() else { return };
     let p = kt_model::demo::demo_project(kt_model::demo::DemoSources::Synth);
-    let q = Quality { width: 640, height: 360 };
+    let q = Quality::new(640, 360);
     let range = (Tick(90_000 * 3), Tick(90_000 * 5));
     let never = Arc::new(AtomicBool::new(false));
     let single = ExportBackends { video_gpu: Some(one as Arc<dyn VideoGpuExec>), ..Default::default() };
@@ -148,7 +148,7 @@ fn t2901_a_changing_count_writes_the_frames_of_one_device() {
     kt_plugins_builtin::install();
     let Some(one) = kt_gpu::test_engine() else { return };
     let p = kt_model::demo::demo_project(kt_model::demo::DemoSources::Synth);
-    let q = Quality { width: 320, height: 180 };
+    let q = Quality::new(320, 180);
     let range = (Tick(90_000 * 3), Tick(90_000 * 5));
     let never = Arc::new(AtomicBool::new(false));
     let single = ExportBackends { video_gpu: Some(one as Arc<dyn VideoGpuExec>), ..Default::default() };
@@ -183,7 +183,7 @@ fn t2298_an_export_device_keeps_the_uploads_of_the_frames_in_flight() {
     let Some(preview) = kt_gpu::test_engine() else { return };
     let export = kt_gpu::GpuFxEngine::new_for_export(kt_gpu::GpuContext::new_headless().unwrap()).expect("engine");
     let p = kt_model::demo::demo_project(kt_model::demo::DemoSources::Synth);
-    let q = Quality { width: 320, height: 180 };
+    let q = Quality::new(320, 180);
     let ts: Vec<Tick> = (0..24).map(|i| Tick(90_000 * 3 + i * 3_000)).collect();
     let video = VideoRenderer::new(&p);
     let cache = BurstCache::new(CacheConfig { max_audio_bytes: 1, max_video_bytes: 512 << 20 });
@@ -236,7 +236,7 @@ fn t3606_a_cpu_device_keeps_two_frames_of_uploads() {
         return;
     }
     let p = kt_model::demo::demo_project(kt_model::demo::DemoSources::Synth);
-    let q = Quality { width: 320, height: 180 };
+    let q = Quality::new(320, 180);
     let ts: Vec<Tick> = (0..24).map(|i| Tick(90_000 * 3 + i * 3_000)).collect();
     let video = VideoRenderer::new(&p);
     let cache = BurstCache::new(CacheConfig { max_audio_bytes: 1, max_video_bytes: 512 << 20 });
@@ -272,7 +272,7 @@ fn t2960_the_ring_holds_its_bytes_worth_of_frames() {
     assert!(eight >= 3 && uhd >= 3, "never fewer than three: {uhd}, {eight}");
 
     let p = kt_model::demo::demo_project(kt_model::demo::DemoSources::Synth);
-    let q = Quality { width: 1920, height: 1080 };
+    let q = Quality::new(1920, 1080);
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig { max_audio_bytes: 1, max_video_bytes: 1 << 30 });
     let video = VideoRenderer::new(&p);
     let mut src = sources(&p);
@@ -411,7 +411,7 @@ fn t3314_the_export_reads_back_planes_and_stays_reproducible() {
     kt_plugins_builtin::install();
     let Some(one) = kt_gpu::test_engine() else { return };
     let p = kt_model::demo::demo_project(kt_model::demo::DemoSources::Synth);
-    let q = Quality { width: 320, height: 180 };
+    let q = Quality::new(320, 180);
     let range = (Tick(90_000 * 3), Tick(90_000 * 4));
     let never = Arc::new(AtomicBool::new(false));
     let single = ExportBackends { video_gpu: Some(one as Arc<dyn VideoGpuExec>), ..Default::default() };
@@ -493,7 +493,7 @@ fn t3318_a_path_without_the_pass_writes_the_same_bytes() {
     kt_plugins_builtin::install();
     let Some(one) = kt_gpu::test_engine() else { return };
     let p = kt_model::demo::demo_project(kt_model::demo::DemoSources::Synth);
-    let q = Quality { width: 320, height: 180 };
+    let q = Quality::new(320, 180);
     let range = (Tick(90_000 * 3), Tick(90_000 * 4));
     let never = Arc::new(AtomicBool::new(false));
     for pix in [YuvPix::Nv12, YuvPix::Yuv422p10] {

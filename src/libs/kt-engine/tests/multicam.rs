@@ -163,7 +163,7 @@ fn t5114_expand_keeps_what_plays() {
     }
     let p = scene();
     p.validate().expect("the scene validates");
-    let q = Quality { width: 64, height: 36 };
+    let q = Quality::new(64, 36);
     // the middle of the piece: the graded angle 2 on screen, its sound on
     let before_v = render_video(&p, Tick(FRAME * 15), q);
     let before_a = render_audio(&p, PART.to_audio_frames() as usize);
@@ -319,7 +319,7 @@ fn t5118_only_the_active_angle_is_decoded() {
         );
     }
 
-    let q = Quality { width: 64, height: 36 };
+    let q = Quality::new(64, 36);
     let video = VideoRenderer::new(&p);
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
     let mut srcs: std::collections::HashMap<MediaId, Box<dyn MediaSource>> = (0..4)

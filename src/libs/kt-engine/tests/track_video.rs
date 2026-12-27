@@ -11,7 +11,7 @@ use kt_model::LaneKind::Video as V;
 use kt_model::*;
 use kt_time::Tick;
 
-const Q: Quality = Quality { width: 64, height: 36 };
+const Q: Quality = Quality::new(64, 36);
 
 fn settings() -> ProjectSettings {
     ProjectSettings {

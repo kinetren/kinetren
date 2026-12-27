@@ -1021,7 +1021,7 @@ fn t3843_the_program_at_rest_after_cyclic_writing_costs_nothing() {
     let folder = Folder::open(&root).unwrap();
     folder.set_protect_for_tests(Some(Duration::ZERO));
     let app = h.state_mut();
-    app.player.set_preview_quality(kt_media::Quality { width: 160, height: 90 });
+    app.player.set_preview_quality(kt_media::Quality::new(160, 90));
     folder.set_cap(8 * 160 * 90 * 4);
     let p = kt_model::demo::demo_project(kt_model::demo::DemoSources::Generators);
     app.model = kt_model::TimelineModel::new(p);

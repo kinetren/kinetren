@@ -13,7 +13,7 @@ use kt_time::Tick;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-const Q: Quality = Quality { width: 128, height: 72 };
+const Q: Quality = Quality::new(128, 72);
 const SEC: i64 = 90_000;
 const FPS: u64 = 30;
 

@@ -408,10 +408,10 @@ fn t316_replace_media_updates_the_decode_stage() {
     let small: Box<dyn kt_media::MediaSource> =
         Box::new(SyntheticSource::new(Tick(90_000 * 60), AudioPattern::Silence));
     let (player, _consumer) = Player::new(p, vec![(MediaId(1), small)]);
-    player.set_preview_quality(kt_media::Quality { width: 128, height: 72 });
+    player.set_preview_quality(kt_media::Quality::new(128, 72));
     assert_eq!(
         player.video_decode_qualities(),
-        vec![(ClipId(1), kt_media::Quality { width: 128, height: 72 })],
+        vec![(ClipId(1), kt_media::Quality::new(128, 72))],
         "a 64x36 source has no headroom above Quality — there cannot be a step"
     );
 
@@ -423,7 +423,7 @@ fn t316_replace_media_updates_the_decode_stage() {
     let deadline = kt_time::test_deadline();
     loop {
         if player.video_decode_qualities()
-            == vec![(ClipId(1), kt_media::Quality { width: 256, height: 144 })]
+            == vec![(ClipId(1), kt_media::Quality::new(256, 144))]
         {
             break;
         }
@@ -482,7 +482,7 @@ fn t500_retune_keeps_worker_and_renderer() {
             Box::new(SyntheticSource::new(Tick(90_000 * 60), AudioPattern::Dc { value: 1.0 })),
         )],
     );
-    let q = kt_media::Quality { width: 64, height: 36 };
+    let q = kt_media::Quality::new(64, 36);
     player.set_preview_quality(q);
     let sid = kt_engine::source_id(kt_engine::gen_source_addr(ClipId(2)));
     let idx = kt_engine::video::video_cache_idx(Tick(0));

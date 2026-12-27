@@ -8,7 +8,7 @@ use kt_time::Tick;
 
 fn frame(k: &GeneratorKind, t: i64) -> Vec<u8> {
     let mut src = GeneratorSource::new(k.clone());
-    src.read_video_frame(Tick(t), Some(Quality { width: 96, height: 54 })).expect("a frame").rgba.to_vec()
+    src.read_video_frame(Tick(t), Some(Quality::new(96, 54))).expect("a frame").rgba.to_vec()
 }
 
 /// Test 3707: every moving background moves by itself and repeats its bytes at one moment; its colours

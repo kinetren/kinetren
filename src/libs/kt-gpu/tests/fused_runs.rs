@@ -271,7 +271,7 @@ fn t2197_preview_equals_export_with_a_run() {
     let _g = COUNTERS.lock().unwrap_or_else(|e| e.into_inner());
     kt_plugins_builtin::install();
     let p = project();
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
     let target = 11usize;
     let mut frames = Vec::new();
     let mut software = false;

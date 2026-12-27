@@ -93,7 +93,7 @@ pub fn owner_case() -> Project {
 fn frame(vr: &mut VideoRenderer, t: Tick) -> (Vec<u8>, kt_fx::video::FrameCost) {
     use kt_media::MediaSource;
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
-    let q = kt_media::Quality { width: W, height: H };
+    let q = kt_media::Quality::new(W, H);
     let mut synth = SyntheticSource::new(Tick(SEC * 60), AudioPattern::Silence);
     for (media, src_pts, dq) in vr.layers_at(t, q) {
         let f = synth.read_video_frame(src_pts, Some(dq)).unwrap();
@@ -236,7 +236,7 @@ fn t1939_a_frames_cost_is_read_with_the_frame() {
     kt_plugins_builtin::install();
     let p = owner_case();
     let vr = VideoRenderer::new(&p);
-    let q = kt_media::Quality { width: W, height: H };
+    let q = kt_media::Quality::new(W, H);
     let warm = |t: Tick| {
         use kt_media::MediaSource;
         let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());

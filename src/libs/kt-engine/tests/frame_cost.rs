@@ -14,7 +14,7 @@ use kt_time::{Tick, TickRange};
 use kt_time::cost::{Cost, Costs};
 
 const SEC: i64 = 90_000;
-const Q: Quality = Quality { width: 64, height: 36 };
+const Q: Quality = Quality::new(64, 36);
 
 fn project() -> Project {
     let mut p = Project::new(ProjectSettings {

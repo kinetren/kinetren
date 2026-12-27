@@ -917,7 +917,7 @@ pub(crate) fn render_scene(
     }
     let Some(sc) = slot.as_mut() else { return SceneOut::Incomplete };
     let Some(p) = with_candidate(&scene.project, scene.place, extra, swap) else { return SceneOut::Incomplete };
-    let q = kt_media::Quality { width: REF_W, height: REF_H };
+    let q = kt_media::Quality::new(REF_W, REF_H);
     let full = match compose_scene(sc, scene, &p, q, stop) {
         Ok(f) => f,
         Err(out) => return out,
@@ -1386,7 +1386,7 @@ mod tests {
         }
         let mut video = crate::reel_preview::offline_renderer(p, &facts);
         let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig { max_audio_bytes: 1, max_video_bytes: 64 << 20 });
-        let q = kt_media::Quality { width: REF_W, height: REF_H };
+        let q = kt_media::Quality::new(REF_W, REF_H);
         let t = video.grid.align_floor(kt_time::Tick(t));
         let mut buf = Vec::new();
         crate::reel_preview::compose_offline_frame(&ctl, &mut video, &mut src, &cache, t, q, &mut buf);

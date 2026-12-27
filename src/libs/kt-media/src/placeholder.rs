@@ -118,7 +118,7 @@ impl MediaSource for PlaceholderSource {
         pts: Tick,
         quality: Option<Quality>,
     ) -> Result<VideoFrame, MediaError> {
-        let q = quality.unwrap_or(Quality { width: DEFAULT_W, height: DEFAULT_H });
+        let q = quality.unwrap_or(Quality::new(DEFAULT_W, DEFAULT_H));
         let rgba = self.frame_rgba(q).to_vec().into_boxed_slice();
         Ok(VideoFrame { pts, width: q.width, height: q.height, rgba, has_alpha: false })
     }
@@ -141,7 +141,7 @@ mod tests {
     /// contains the caption, and does not depend on system fonts.
     #[test]
     fn t208_placeholder_frame_is_deterministic_and_labeled() {
-        let q = Quality { width: 320, height: 180 };
+        let q = Quality::new(320, 180);
         let a = frame("clip-01.mp4", q);
         let b = frame("clip-01.mp4", q);
         assert_eq!(a.rgba, b.rgba, "the frame must be the same on every request");
@@ -165,7 +165,7 @@ mod tests {
     /// deterministic and does not depend on installed fonts.
     #[test]
     fn t208_non_ascii_label_falls_back_to_question_marks() {
-        let q = Quality { width: 320, height: 180 };
+        let q = Quality::new(320, 180);
         let cyr = frame("Ролик.mp4", q);
         let subs = frame("?????.mp4", q);
         assert_eq!(cyr.rgba, subs.rgba, "non-ASCII must be replaced by “?”");

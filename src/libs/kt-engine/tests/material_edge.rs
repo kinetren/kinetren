@@ -229,7 +229,7 @@ fn t748e_video_holds_the_last_frame_past_the_material_end() {
         facts.observe(MediaId(1), src.info());
     }
     let vr = VideoRenderer::new_with_facts(&p, &facts);
-    let q = Quality { width: 640, height: 360 };
+    let q = Quality::new(640, 360);
     let last_inside = Tick(MEDIA_SECS * 90_000 - 3_000);
     let inside: Vec<Tick> =
         vr.layers_at(last_inside, q).into_iter().map(|(_, pts, _)| pts).collect();

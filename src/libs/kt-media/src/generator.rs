@@ -36,7 +36,7 @@ pub const GEN_NATIVE: u32 = 4096;
 /// The frame size for `quality = None` (“the full resolution of the source”:
 /// a generator has none of it). The product always sends `Some`; the branch is
 /// needed only so that the trait contract has no hole.
-const DEFAULT_Q: Quality = Quality { width: 1920, height: 1080 };
+const DEFAULT_Q: Quality = Quality::new(1920, 1080);
 
 /// Generator source: the frame is computed from `GenState`.
 pub struct GeneratorSource {
@@ -434,7 +434,7 @@ mod tests {
     /// the requested size, does not depend on time, color is the given one.
     #[test]
     fn t471_generator_frame_is_deterministic_and_exact() {
-        let q = Quality { width: 320, height: 180 };
+        let q = Quality::new(320, 180);
         let mut s = solid(255, 136, 0);
         let f1 = s.read_video_frame(Tick(0), Some(q)).unwrap();
         let f2 = s.read_video_frame(Tick(90_000), Some(q)).unwrap();
@@ -445,7 +445,7 @@ mod tests {
         assert!(f1.rgba.chunks_exact(4).all(|p| p == [255, 136, 0, 255]), "wrong colour");
 
         // a different size — a different buffer, also exact
-        let q2 = Quality { width: 64, height: 36 };
+        let q2 = Quality::new(64, 36);
         let f3 = s.read_video_frame(Tick(0), Some(q2)).unwrap();
         assert_eq!((f3.width, f3.height), (64, 36));
         assert_eq!(f3.rgba.len(), 64 * 36 * 4);
@@ -478,7 +478,7 @@ mod tests {
     #[test]
     fn t498_generator_retunes_in_place() {
         kt_plugins_builtin::install();
-        let q = Quality { width: 64, height: 36 };
+        let q = Quality::new(64, 36);
         let orange = GeneratorKind::solid(255, 136, 0);
         let mut s =
             GeneratorSource::new(GeneratorKind::solid(0, 0, 0));
@@ -519,8 +519,8 @@ mod tests {
             return;
         }
         kt_plugins_builtin::install();
-        let q1 = Quality { width: 64, height: 36 };
-        let q2 = Quality { width: 32, height: 18 };
+        let q1 = Quality::new(64, 36);
+        let q2 = Quality::new(32, 18);
         let mut s =
             GeneratorSource::new(GeneratorKind::solid(9, 9, 9));
         let a = s.read_video_frame(Tick(0), Some(q1)).unwrap();
@@ -555,7 +555,7 @@ mod tests {
         let mk = |amount: f64, mono: bool| {
             GeneratorKind::plugin_with("noise", &[("amount", amount), ("mono", if mono { 1.0 } else { 0.0 })]).unwrap()
         };
-        let q = Quality { width: 1920, height: 1080 };
+        let q = Quality::new(1920, 1080);
         let mut s = GeneratorSource::new(mk(1.0, true));
         let a = s.read_video_frame(Tick(3000), Some(q)).unwrap();
         let b = s.read_video_frame(Tick(3000), Some(q)).unwrap();
@@ -573,7 +573,7 @@ mod tests {
 
         // independence from Quality: the half frame has the same cells
         let half =
-            s.read_video_frame(Tick(3000), Some(Quality { width: 960, height: 540 })).unwrap();
+            s.read_video_frame(Tick(3000), Some(Quality::new(960, 540))).unwrap();
         for (hx, hy) in [(10usize, 7usize), (123, 400), (900, 100)] {
             let hpx = &half.rgba[(hy * 960 + hx) * 4];
             let fpx = &a.rgba[((hy * 2) * 1920 + hx * 2) * 4];
@@ -602,7 +602,7 @@ mod tests {
         assert!(hpeak > peak * 3.0, "the level obeys the parameter");
 
         let f = GeneratorSource::new(GeneratorKind::plugin_with("smpte", &[("tone", 0.0), ("tone_db", -20.0)]).unwrap())
-            .read_video_frame(Tick(0), Some(Quality { width: 700, height: 300 }))
+            .read_video_frame(Tick(0), Some(Quality::new(700, 300)))
             .unwrap();
         assert_eq!(&f.rgba[..4], &[191, 191, 191, 255], "first bar — 75 % grey");
     }
@@ -611,7 +611,7 @@ mod tests {
     #[test]
     fn t493_timecode_frames_follow_material() {
         kt_plugins_builtin::install();
-        let q = Quality { width: 640, height: 360 };
+        let q = Quality::new(640, 360);
         let mut s = GeneratorSource::new(GeneratorKind::plugin_with("timecode", &[("fps", 30.0)]).unwrap());
         let a = s.read_video_frame(Tick(0), Some(q)).unwrap();
         let a2 = s.read_video_frame(Tick(0), Some(q)).unwrap();
@@ -641,7 +641,7 @@ mod tests {
             }
             GeneratorSource::new(k)
         };
-        let q = Quality { width: 320, height: 180 };
+        let q = Quality::new(320, 180);
         let mut s = title(false);
         let f1 = s.read_video_frame(Tick(0), Some(q)).unwrap();
         let f2 = s.read_video_frame(Tick(90_000), Some(q)).unwrap();
@@ -670,7 +670,7 @@ mod tests {
     #[test]
     fn t526_new_kinds_are_deterministic_and_exact() {
         kt_plugins_builtin::install();
-        let q = Quality { width: 96, height: 54 };
+        let q = Quality::new(96, 54);
         for k in GeneratorKind::all() {
             let mut a = GeneratorSource::new(k.clone());
             let mut b = GeneratorSource::new(k.clone());
@@ -688,7 +688,7 @@ mod tests {
     #[test]
     fn t527_alpha_is_declared_by_every_kind() {
         kt_plugins_builtin::install();
-        let q = Quality { width: 64, height: 36 };
+        let q = Quality::new(64, 36);
         for k in GeneratorKind::all() {
             let want = kind_has_alpha(&k);
             let mut s = GeneratorSource::new(k.clone());
@@ -710,7 +710,7 @@ mod tests {
             return;
         }
         kt_plugins_builtin::install();
-        let q = Quality { width: 200, height: 100 };
+        let q = Quality::new(200, 100);
         let k = kt_model::parse_gen_path("gen:rect:cx=0.5:cy=0.5:w=0.5:h=0.5:c=ff8800ff")
             .expect("shape path");
         let mut s = GeneratorSource::new(k);
@@ -735,7 +735,7 @@ mod tests {
             return;
         }
         kt_plugins_builtin::install();
-        let q = Quality { width: 200, height: 100 };
+        let q = Quality::new(200, 100);
         let k = kt_model::parse_gen_path("gen:line:x1=0.25:y1=0.5:x2=0.75:y2=0.5:th=0.1")
             .expect("segment path");
         let mut s = GeneratorSource::new(k);
@@ -753,7 +753,7 @@ mod tests {
     #[test]
     fn t530_leader_counts_down_and_pops() {
         kt_plugins_builtin::install();
-        let q = Quality { width: 120, height: 90 };
+        let q = Quality::new(120, 90);
         let k = kt_model::parse_gen_path("gen:leader:n=3:fps=30").expect("countdown path");
         let mut s = GeneratorSource::new(k);
         let mean = |f: &VideoFrame| {
@@ -779,7 +779,7 @@ mod tests {
         // the five tables are the five creation-menu rows of `table`, in their order
         let tables = GeneratorKind::menu_rows("table");
         let (ebu75, ebu100, grey, steps) = (0, 1, 2, 3);
-        let q = Quality { width: 160, height: 40 };
+        let q = Quality::new(160, 40);
         // the middle of band number `i` of `n` is the pad center, not the edge
         let band = |t: usize, i: u32, n: u32| {
             let mut s = GeneratorSource::new(tables[t].clone());
@@ -815,7 +815,7 @@ mod tests {
     #[test]
     fn t532_level_window_covers_the_declared_area() {
         kt_plugins_builtin::install();
-        let q = Quality { width: 400, height: 200 };
+        let q = Quality::new(400, 200);
         for (area, tol) in [(0.1_f64, 0.01), (0.25, 0.01), (1.0, 0.01)] {
             let path = format!("gen:window:ar={area}");
             let k = kt_model::parse_gen_path(&path).expect("window path");
@@ -863,7 +863,7 @@ mod tests {
     fn t539_title_animation_follows_material_time() {
         kt_plugins_builtin::install();
         use kt_model::{GenState, TextAnim, text_anim_curves, text_anim_values};
-        let q = Quality { width: 240, height: 120 };
+        let q = Quality::new(240, 120);
         let ink = |f: &VideoFrame| f.rgba.chunks_exact(4).map(|p| p[3] as u64).sum::<u64>();
         let titled = |anim: TextAnim| {
             let mut kind = kt_model::parse_gen_path("gen:text:t=ABCD:s=0.3").expect("title path");

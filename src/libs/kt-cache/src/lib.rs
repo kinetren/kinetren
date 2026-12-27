@@ -1518,7 +1518,7 @@ mod serial_tests {
     #[test]
     fn t2152_a_redecoded_entry_keeps_its_serial() {
         let c = BurstCache::new(CacheConfig { max_audio_bytes: 1 << 20, max_video_bytes: 64 * 2 });
-        let (s, q) = (SourceId(5), Some(Quality { width: 4, height: 4 }));
+        let (s, q) = (SourceId(5), Some(Quality::new(4, 4)));
         c.insert_video(s, q, 0, frame());
         let first = c.get_video_stamped(s, q, 0).unwrap().1;
         c.insert_video(s, q, 1, frame());
@@ -1543,7 +1543,7 @@ mod serial_tests {
     #[test]
     fn t4162_a_serial_is_forgotten_by_its_last_eviction() {
         let c = BurstCache::new(CacheConfig { max_audio_bytes: 1 << 20, max_video_bytes: 64 * 2 });
-        let (s, q) = (SourceId(5), Some(Quality { width: 4, height: 4 }));
+        let (s, q) = (SourceId(5), Some(Quality::new(4, 4)));
         let f = frame();
         let mut next = 1;
         let mut turn = |n: usize| {
@@ -1581,7 +1581,7 @@ mod serial_tests {
     #[test]
     fn t4110_the_identity_and_the_entries_move_together() {
         let c = BurstCache::new(CacheConfig { max_audio_bytes: 1 << 20, max_video_bytes: 1 << 20 });
-        let (s, other, q) = (SourceId(5), SourceId(6), Some(Quality { width: 4, height: 4 }));
+        let (s, other, q) = (SourceId(5), SourceId(6), Some(Quality::new(4, 4)));
         let (a, b) = (SourceIdent::of("a"), SourceIdent::of("b"));
         assert_eq!(c.ident(s), None);
         assert!(!c.insert_video_from(s, a, q, 0, 1, frame()), "nothing is known of the source yet");
@@ -1618,7 +1618,7 @@ mod serial_tests {
     #[test]
     fn t3612_a_swapped_picture_keeps_the_sound() {
         let c = BurstCache::new(CacheConfig { max_audio_bytes: 1 << 20, max_video_bytes: 1 << 20 });
-        let (s, q) = (SourceId(7), Some(Quality { width: 4, height: 4 }));
+        let (s, q) = (SourceId(7), Some(Quality::new(4, 4)));
         let (file, copy) = (SourceIdent::of("file"), SourceIdent::of("copy"));
         c.adopt(s, file);
         assert!(c.insert_video_from(s, file, q, 0, 1, frame()) && c.insert_audio_from(s, file, Arc::new(AudioBurst::silence(0))));

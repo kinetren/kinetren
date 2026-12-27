@@ -13,7 +13,7 @@ use std::sync::Arc;
 const SEC: i64 = 90_000;
 /// One frame at 25 fps.
 const FRAME: i64 = SEC / 25;
-const Q: Quality = Quality { width: 64, height: 36 };
+const Q: Quality = Quality::new(64, 36);
 
 fn project() -> Project {
     let mut p = Project::new(ProjectSettings {
@@ -537,7 +537,7 @@ fn t3322_the_index_lists_what_the_file_holds() {
     // the frames' keys as the export's renderer names them
     let srcs = sources(&p);
     let (video, cache) = renderer(&p, &srcs);
-    let q = Quality { width: 160, height: 90 };
+    let q = Quality::new(160, 90);
     let made = kt_engine::render_cache::Made::of(kt_media::ffmpeg::backend_info().unwrap().avcodec_version.0);
     let mut listed = Vec::new();
     for (k, &s) in keys.iter().enumerate() {

@@ -103,7 +103,7 @@ fn lap(vr: &VideoRenderer, cache: &Arc<BurstCache>, q: Quality, region: (i64, i6
 fn t2393_a_loop_past_the_base_is_held_whole_when_the_memory_is_there() {
     let p = stack(3);
     let vr = VideoRenderer::new(&p);
-    let q = Quality { width: 640, height: 360 };
+    let q = Quality::new(640, 360);
     let region = (2 * SEC, 14 * SEC);
     let frame = 640 * 360 * 4;
     let loop_bytes = kt_engine::loop_frame_bytes(&vr, q, region, usize::MAX);
@@ -140,7 +140,7 @@ fn t2393_a_loop_past_the_base_is_held_whole_when_the_memory_is_there() {
     drop(claim);
     assert_eq!(cache.max_video_bytes(), cap, "the claim gone, the grant is back");
 
-    let small = Quality { width: 320, height: 180 };
+    let small = Quality::new(320, 180);
     lap(&vr, &cache, small, region, &mut sizing);
     assert!(cache.max_video_bytes() < cap, "a lower quality wants less: {} MB", cache.max_video_bytes() >> 20);
     assert!(cache.video_bytes() <= cache.max_video_bytes());
@@ -155,7 +155,7 @@ fn t2393_a_loop_past_the_base_is_held_whole_when_the_memory_is_there() {
 fn t2606_a_loop_past_the_bound_keeps_a_part_when_the_memory_is_not_there() {
     let p = stack(3);
     let vr = VideoRenderer::new(&p);
-    let q = Quality { width: 640, height: 360 };
+    let q = Quality::new(640, 360);
     let region = (2 * SEC, 14 * SEC);
     let frames = 3 * 300;
     let blind: &'static kt_time::mem::Ledger = Box::leak(Box::new(kt_time::mem::Ledger::new()));
@@ -209,7 +209,7 @@ fn t2394_the_stream_pacing_reads_the_cap_it_has_now() {
 fn t3605_held_moments_neither_decode_nor_count() {
     let p = stack(3);
     let vr = VideoRenderer::new(&p);
-    let q = Quality { width: 640, height: 360 };
+    let q = Quality::new(640, 360);
     let region = (2 * SEC, 14 * SEC);
     let frame = 640 * 360 * 4;
     let half = 8 * SEC;
@@ -245,7 +245,7 @@ fn t3605_held_moments_neither_decode_nor_count() {
 fn t4114_the_held_moments_are_not_counted_on_every_pass() {
     let p = stack(1);
     let vr = VideoRenderer::new(&p);
-    let q = Quality { width: 640, height: 360 };
+    let q = Quality::new(640, 360);
     let step = vr.grid.frame_step();
     let moments = 500i64;
     let region = (0, moments * step);

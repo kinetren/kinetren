@@ -2434,7 +2434,7 @@ impl KtApp {
             .ok()
             .and_then(|s| Some((s.split_once('x')?.0.parse().ok()?, s.split_once('x')?.1.parse().ok()?)))
         {
-            app.player.set_preview_quality(kt_media::Quality { width: w, height: h });
+            app.player.set_preview_quality(kt_media::Quality::new(w, h));
         }
         // KT_AUTOPLAY=1 — play at once (perf debugging without input)
         if std::env::var_os("KT_AUTOPLAY").is_some() {
@@ -12667,7 +12667,7 @@ pub fn preview_quality_for(w: u32, h: u32, f: f32) -> kt_media::Quality {
             }
         }
     }
-    kt_media::Quality { width: best.0, height: best.1 }
+    kt_media::Quality::new(best.0, best.1)
 }
 
 pub fn preview_key_tick(grid: kt_time::FpsGrid, t: Tick) -> i64 {

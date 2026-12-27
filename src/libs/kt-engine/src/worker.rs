@@ -786,7 +786,7 @@ fn key_bytes(quality: Option<(u32, u32)>) -> usize {
 }
 
 fn into_q((width, height): (u32, u32)) -> Quality {
-    Quality { width, height }
+    Quality::new(width, height)
 }
 
 enum Pick {

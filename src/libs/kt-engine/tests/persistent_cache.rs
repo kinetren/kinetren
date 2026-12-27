@@ -16,8 +16,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-const SMALL: Quality = Quality { width: 96, height: 54 };
-const LARGE: Quality = Quality { width: 192, height: 108 };
+const SMALL: Quality = Quality::new(96, 54);
+const LARGE: Quality = Quality::new(192, 108);
 const STEP: i64 = 3000;
 const SHOW: PresentOptions = PresentOptions { glow: false };
 
@@ -368,7 +368,7 @@ impl MediaSource for Fake {
     }
     fn read_video_frame(&mut self, pts: Tick, q: Option<Quality>) -> Result<kt_media::VideoFrame, kt_media::MediaError> {
         self.reads.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let q = q.unwrap_or(Quality { width: self.info.width, height: self.info.height });
+        let q = q.unwrap_or(Quality::new(self.info.width, self.info.height));
         Ok(kt_media::VideoFrame {
             pts,
             width: q.width,
@@ -484,7 +484,7 @@ fn copied(root: &Path, maker: &Arc<FakeCopies>, q: Quality) -> Option<Player> {
 }
 
 fn at_part(n: u32) -> Quality {
-    Quality { width: NATIVE.0 / n, height: NATIVE.1 / n }
+    Quality::new(NATIVE.0 / n, NATIVE.1 / n)
 }
 
 fn card(p: &Player) -> Option<copies::Card> {

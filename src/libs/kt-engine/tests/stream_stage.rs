@@ -68,7 +68,7 @@ impl MediaSource for Tex {
         Ok(AudioBurst::silence(idx))
     }
     fn read_video_frame(&mut self, pts: Tick, quality: Option<Quality>) -> Result<VideoFrame, MediaError> {
-        let q = quality.unwrap_or(Quality { width: 64, height: 36 });
+        let q = quality.unwrap_or(Quality::new(64, 36));
         let dx = self.speed * (pts.0 / STEP) as i32;
         let seed = self.seed;
         let lat = |x: i32, y: i32, c: u32| -> i32 {
@@ -175,7 +175,7 @@ fn sources() -> Vec<(MediaId, Box<dyn MediaSource>)> {
     vec![(MediaId(1), Box::new(Tex::new(1, 0))), (MediaId(2), Box::new(Tex::new(2, 2)))]
 }
 
-const Q: Quality = Quality { width: 160, height: 90 };
+const Q: Quality = Quality::new(160, 90);
 
 fn renderer(p: &Project) -> VideoRenderer {
     let mut vr = VideoRenderer::new(p);

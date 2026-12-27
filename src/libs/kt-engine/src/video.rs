@@ -1013,7 +1013,7 @@ fn shift_runs(v: Vec<std::ops::Range<i64>>, d: i64) -> Vec<std::ops::Range<i64>>
 }
 
 fn scaled(q: Quality, s: u32) -> Quality {
-    if s <= 1 { q } else { Quality { width: q.width * s, height: q.height * s } }
+    if s <= 1 { q } else { Quality::new(q.width * s, q.height * s) }
 }
 
 /// Conform size of the clip (R.62): the size to which the decoder pulls the FULL
@@ -1034,7 +1034,7 @@ fn clip_base_quality(clip: &VideoClip, quality: Quality) -> Quality {
         clip.crop,
         lead.raster,
     );
-    Quality { width: g.decode.0, height: g.decode.1 }
+    Quality::new(g.decode.0, g.decode.1)
 }
 
 /// Decode quality of the clip. The ONLY place of decision: the prefetch order,

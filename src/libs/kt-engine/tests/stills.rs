@@ -22,7 +22,7 @@ fn fp(bytes: &[u8]) -> u64 {
 use kt_model::*;
 use kt_time::Tick;
 
-const Q: Quality = Quality { width: 320, height: 180 };
+const Q: Quality = Quality::new(320, 180);
 
 static GEN: std::sync::OnceLock<()> = std::sync::OnceLock::new();
 
@@ -295,7 +295,7 @@ fn t941_the_placeholder_still_fills_the_canvas() {
     p.clips.push(clip(1, 1, 0, 0.5));
     p.ensure_tracks(LaneKind::Video, 1);
     p.validate().unwrap();
-    let q = Quality { width: 240, height: 180 };
+    let q = Quality::new(240, 180);
     let (bytes, complete) = compose_facts(&p, Tick(0), q);
     assert!(complete);
     let (first, last) = picture_columns(&bytes, q);

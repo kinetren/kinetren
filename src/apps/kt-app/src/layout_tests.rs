@@ -4373,7 +4373,7 @@ fn t210_render_with_missing_sources_warns_and_runs() {
     let mut sources = sources;
     let (_, src) = sources.iter_mut().find(|(id, _)| *id == MediaId(2)).unwrap();
     let f = src
-        .read_video_frame(Tick(0), Some(kt_media::Quality { width: 320, height: 180 }))
+        .read_video_frame(Tick(0), Some(kt_media::Quality::new(320, 180)))
         .expect("the placeholder must return a frame");
     assert!(f.rgba.iter().any(|b| *b != 0), "the placeholder frame is empty");
 
@@ -6544,7 +6544,7 @@ pub(crate) fn generator_pixel_after(
     after: u64,
 ) -> Option<([u8; 3], u64)> {
     let app = h.state();
-    let q = kt_media::Quality { width: 64, height: 36 };
+    let q = kt_media::Quality::new(64, 36);
     let idx = kt_engine::video::video_cache_idx(kt_time::Tick(0));
     let sid = kt_engine::source_id(id);
     let deadline = kt_time::test_deadline();
@@ -14327,7 +14327,7 @@ fn t722b_project_rule_change_repaints_the_paused_preview() {
         app.player.add_media(MediaId(1), src);
         // the preview canvas is in the PROJECT proportions (the settings window does this
         // itself; here the settings are substituted around it)
-        app.player.set_preview_quality(kt_media::Quality { width: 36, height: 64 });
+        app.player.set_preview_quality(kt_media::Quality::new(36, 64));
         app.player.seek(Tick(30_000));
     }
     step_until(&mut h, "the preview's picture", |a| a.preview_key.is_some_and(|k| k.2));
@@ -21863,7 +21863,7 @@ fn t2903_the_window_states_the_size_and_the_prediction() {
     p.timeline_end = Some(kt_time::Tick(from + 4 * 90_000));
     p.region = Some(kt_model::Region { start: kt_time::Tick(from), end: kt_time::Tick(from + 4 * 90_000) });
     h.state_mut().model = kt_model::TimelineModel::new(p);
-    h.state().player.set_preview_quality(kt_media::Quality { width: 640, height: 360 });
+    h.state().player.set_preview_quality(kt_media::Quality::new(640, 360));
     render_settings_scene(&mut h);
     h.state_mut().render_setup.resolution = Some((1920, 1080));
     h.state_mut().render_setup.fps = Some(25);

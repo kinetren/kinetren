@@ -6,7 +6,7 @@ use kt_media::{AudioBurst, MediaError, MediaInfo, MediaSource, Quality, VideoFra
 use kt_model::*;
 use kt_time::Tick;
 
-const Q: Quality = Quality { width: 128, height: 72 };
+const Q: Quality = Quality::new(128, 72);
 const FRAME: i64 = 3_000;
 const WALL: u8 = 140;
 const BALL: [u8; 3] = [220, 30, 30];
@@ -264,7 +264,7 @@ fn t3542_a_wand_in_a_list_at_two_decode_sizes() {
     let p = project(vec![wand, ell.clone()], vec![]);
     let t = Tick(30 * FRAME);
     let one = compose_at(&p, Q, t);
-    let two = compose_at(&p, Quality { width: Q.width * 2, height: Q.height * 2 }, t);
+    let two = compose_at(&p, Quality::new(Q.width * 2, Q.height * 2), t);
     let a1 = |x: u32, y: u32| one[((y * Q.width + x) * 4 + 3) as usize] as i32;
     // the larger size, box-reduced to the smaller
     let a2 = |x: u32, y: u32| {

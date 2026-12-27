@@ -57,6 +57,14 @@ pub struct Quality {
     pub height: u32,
 }
 
+impl Quality {
+    /// A quality of the size given, at the form every source decodes today (the 8-bit one;
+    /// hdr-sources-to-sdr D8 gives the struct its deep form with the 16-bit path).
+    pub const fn new(width: u32, height: u32) -> Quality {
+        Quality { width, height }
+    }
+}
+
 /// Audio burst: exactly `AUDIO_BURST_FRAMES` frames, 48 kHz stereo f32 interleaved.
 /// Engine invariant no. 1: after decoding, audio in another format does not exist.
 #[derive(Debug, Clone, PartialEq)]

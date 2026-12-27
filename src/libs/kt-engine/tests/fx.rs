@@ -1078,7 +1078,7 @@ mod curves_chain {
     use kt_model::*;
     use kt_time::Tick;
 
-    pub const Q: Quality = Quality { width: 64, height: 36 };
+    pub const Q: Quality = Quality::new(64, 36);
 
     pub fn project() -> Project {
         let mut p = Project::new(ProjectSettings {

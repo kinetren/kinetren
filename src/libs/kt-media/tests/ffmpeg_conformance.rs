@@ -113,7 +113,7 @@ fn t10_h264_backward_seek_is_deterministic() {
     assert_eq!(a.info().fps, Some((30, 1)));
 
     let frame_tick = |n: i64| Tick(n * 3000); // 30 fps → 3000 ticks/frame
-    let q = Some(Quality { width: 320, height: 180 });
+    let q = Some(Quality::new(320, 180));
 
     // direct access to frame 5 from a fresh source
     let direct = a.read_video_frame(frame_tick(5), q).unwrap();
@@ -130,7 +130,7 @@ fn t10_h264_backward_seek_is_deterministic() {
 fn t10_vp9_decodes_and_seeks() {
     let path = fixture("testsrc_vp9.webm");
     let mut src = FfmpegSource::open(&path).unwrap();
-    let q = Some(Quality { width: 160, height: 90 });
+    let q = Some(Quality::new(160, 90));
     let f10 = src.read_video_frame(Tick(10 * 3000), q).unwrap();
     let f2 = src.read_video_frame(Tick(2 * 3000), q).unwrap();
     let f10b = src.read_video_frame(Tick(10 * 3000), q).unwrap();
@@ -150,9 +150,9 @@ fn t10_keyframe_index_and_quality_ladder() {
 
     // quality ladder: one pts, different sizes
     let big =
-        src.read_video_frame(Tick(30 * 3000), Some(Quality { width: 320, height: 180 })).unwrap();
+        src.read_video_frame(Tick(30 * 3000), Some(Quality::new(320, 180))).unwrap();
     let small =
-        src.read_video_frame(Tick(30 * 3000), Some(Quality { width: 160, height: 90 })).unwrap();
+        src.read_video_frame(Tick(30 * 3000), Some(Quality::new(160, 90))).unwrap();
     assert_eq!((big.width, big.height), (320, 180));
     assert_eq!((small.width, small.height), (160, 90));
 
@@ -188,7 +188,7 @@ fn t10_ogg_cover_art_no_abort_and_decodes() {
 
     // A video frame request on an audio file is an error, not a crash.
     assert!(
-        src.read_video_frame(Tick(0), Some(Quality { width: 64, height: 64 })).is_err(),
+        src.read_video_frame(Tick(0), Some(Quality::new(64, 64))).is_err(),
         "read_video_frame on a file without video must return an error"
     );
     let _ = CH;
@@ -202,7 +202,7 @@ fn t21_ffmpeg_span_equals_per_frame_and_no_reopen() {
     let path = fixture("testsrc_h264.mp4");
     let step = TICK_HZ / 30;
     let keys: Vec<kt_time::Tick> = (0..60).map(|i| kt_time::Tick(i * step)).collect();
-    let q = Some(Quality { width: 160, height: 90 });
+    let q = Some(Quality::new(160, 90));
 
     // reference: per-frame calls
     let mut per_frame = FfmpegSource::open(&path).unwrap();
@@ -237,7 +237,7 @@ fn t1453_a_far_forward_span_seeks() {
     use kt_time::{TICK_HZ, Tick};
     let path = fixture("testsrc_12s.mp4");
     let step = TICK_HZ / 30;
-    let q = Some(Quality { width: 160, height: 90 });
+    let q = Some(Quality::new(160, 90));
     let near: Vec<Tick> = (0..10).map(|i| Tick(i * step)).collect();
     let far: Vec<Tick> = (0..10).map(|i| Tick(10 * TICK_HZ + i * step)).collect();
     let mut src = FfmpegSource::open(&path).unwrap();
@@ -260,7 +260,7 @@ fn t1453_a_far_forward_span_seeks() {
 fn t1765_threaded_conversion_changes_no_frame() {
     use kt_time::{TICK_HZ, Tick};
     let path = fixture("testsrc_12s.mp4");
-    let (a, b) = (Quality { width: 320, height: 180 }, Quality { width: 138, height: 78 });
+    let (a, b) = (Quality::new(320, 180), Quality::new(138, 78));
     let step = TICK_HZ / 30;
     let mut keys = Vec::new();
     for i in (0..40).chain(240..270) {
@@ -299,7 +299,7 @@ fn t1760_the_end_of_a_cut_file_is_met_once() {
     use kt_time::{TICK_HZ, Tick};
     let dir = tempfile::tempdir().unwrap();
     let path = cut_in_half("testsrc_12s.webm", dir.path());
-    let q = Quality { width: 160, height: 90 };
+    let q = Quality::new(160, 90);
     let step = TICK_HZ / 30;
     let mut src = FfmpegSource::open(&path).unwrap();
     assert_eq!(src.info().duration.0 / TICK_HZ, 12, "the header must keep its promise for the test to mean anything");
@@ -326,7 +326,7 @@ fn t1761_a_seek_past_the_cut_lands_on_what_the_file_holds() {
     use kt_time::{TICK_HZ, Tick};
     let dir = tempfile::tempdir().unwrap();
     let path = cut_in_half("testsrc_12s_head.mp4", dir.path());
-    let q = Some(Quality { width: 160, height: 90 });
+    let q = Some(Quality::new(160, 90));
     let mut src = FfmpegSource::open(&path).unwrap();
     assert_eq!(src.info().duration.0 / TICK_HZ, 12, "the header must keep its promise for the test to mean anything");
     let first = src.read_video_frame(Tick(11 * TICK_HZ), q).expect("far past the cut");
@@ -365,7 +365,7 @@ fn t1454_a_span_at_two_qualities_decodes_once() {
     use kt_time::{TICK_HZ, Tick};
     let path = fixture("testsrc_12s.mp4");
     let step = TICK_HZ / 25; // the project's grid ≠ the source's: frames repeat
-    let (qa, qb) = (Quality { width: 160, height: 90 }, Quality { width: 96, height: 54 });
+    let (qa, qb) = (Quality::new(160, 90), Quality::new(96, 54));
     let keys: Vec<Tick> = (0..40).map(|i| Tick(2 * TICK_HZ + i * step)).collect();
     let mut both: Vec<(Tick, Quality)> = keys.iter().flat_map(|k| [(*k, qa), (*k, qb)]).collect();
     both.sort();
@@ -396,7 +396,7 @@ fn t1455_two_places_of_one_file_get_two_decoders() {
     use kt_time::{TICK_HZ, Tick};
     let path = fixture("testsrc_12s.mp4");
     let step = TICK_HZ / 30;
-    let q = Quality { width: 160, height: 90 };
+    let q = Quality::new(160, 90);
     let mut src = FfmpegSource::open(&path).unwrap();
     let mut got = Vec::new();
     // 30 chunks of one frame, each asking 1.0 s + n and 8.0 s + n
@@ -420,7 +420,7 @@ fn t1455_two_places_of_one_file_get_two_decoders() {
 fn read_places(path: &str, places: &[f64], chunks: i64, extra: impl Fn(i64) -> Vec<f64>) -> (u64, u64) {
     use kt_time::{TICK_HZ, Tick};
     let step = TICK_HZ / 30;
-    let q = Quality { width: 160, height: 90 };
+    let q = Quality::new(160, 90);
     let mut src = FfmpegSource::open(path).unwrap();
     let mut got = Vec::new();
     for n in 0..chunks {
@@ -491,7 +491,7 @@ fn t2882_a_decoder_wanted_later_in_the_request_stays() {
 fn t2883_a_one_size_span_seeks_per_key() {
     use kt_time::{TICK_HZ, Tick};
     let path = fixture("testsrc_12s.mp4");
-    let q = Quality { width: 160, height: 90 };
+    let q = Quality::new(160, 90);
     let mut src = FfmpegSource::open(&path).unwrap();
     let keys = [Tick(TICK_HZ), Tick(10 * TICK_HZ)];
     let mut got = Vec::new();
@@ -512,7 +512,7 @@ fn t2883_a_one_size_span_seeks_per_key() {
 #[test]
 fn t2884_a_forward_sweep_keeps_one_decoder() {
     use kt_time::{TICK_HZ, Tick};
-    let q = Quality { width: 160, height: 90 };
+    let q = Quality::new(160, 90);
     let mut src = FfmpegSource::open(&fixture("testsrc_12s.mp4")).unwrap();
     for s in [0.2, 4.5, 9.0, 11.5] {
         src.read_video_frame(Tick((s * TICK_HZ as f64) as i64), Some(q)).unwrap();
@@ -606,7 +606,7 @@ fn t112_video_frame_selection_is_floor_on_mismatched_fps() {
     let path = fixture("testsrc_25fps.mp4");
     let step = TICK_HZ / 60; // the PROJECT grid is finer than the source's grid
     let keys: Vec<kt_time::Tick> = (0..90).map(|i| kt_time::Tick(i * step)).collect();
-    let q = Some(Quality { width: 160, height: 90 });
+    let q = Some(Quality::new(160, 90));
 
     let mut span_src = FfmpegSource::open(&path).unwrap();
     let mut expected: Vec<kt_media::VideoFrame> = Vec::new();
@@ -678,7 +678,7 @@ fn t711_sar_reaches_the_view_and_only_the_view() {
     assert_eq!(a.info().view_size(), (640.0, 480.0), "4:3 view");
     assert_eq!(b.info().view_size(), (1280.0, 480.0), "8:3 view: width × SAR");
     // the pixels are the same: SAR does not touch the decode, it touches only the FORM
-    let q = Some(Quality { width: 320, height: 240 });
+    let q = Some(Quality::new(320, 240));
     let fa = a.read_video_frame(Tick(3600 * 5), q).unwrap();
     let fb = b.read_video_frame(Tick(3600 * 5), q).unwrap();
     assert_eq!((fa.width, fa.height), (320, 240));
@@ -713,7 +713,7 @@ fn t796_a_single_image_is_a_source_with_one_frame_at_any_tick() {
         assert_eq!((info.width, info.height), (320, 180), "{name}: wrong size");
 
         // the frame arrives at ANY tick and it is ONE AND THE SAME
-        let q = Quality { width: 320, height: 180 };
+        let q = Quality::new(320, 180);
         let a = src.read_video_frame(Tick(0), Some(q)).unwrap_or_else(|e| panic!("{name} @0: {e}"));
         for t in [1_i64, 3 * 90_000, 9 * 90_000 + 7, 600 * 90_000] {
             let f = src
@@ -730,7 +730,7 @@ fn t796_a_single_image_is_a_source_with_one_frame_at_any_tick() {
 
     // PNG WITH ALPHA: the transparency reaches the frame
     let mut png = FfmpegSource::open(&fixture("still_alpha.png")).unwrap();
-    let f = png.read_video_frame(Tick(0), Some(Quality { width: 320, height: 180 })).unwrap();
+    let f = png.read_video_frame(Tick(0), Some(Quality::new(320, 180))).unwrap();
     let alphas: Vec<u8> = f.rgba.chunks_exact(4).map(|p| p[3]).collect();
     assert!(
         alphas.iter().any(|&a| a < 250),
@@ -777,9 +777,9 @@ fn t2892_bt709_source_decodes_to_its_colour() {
             assert_eq!((p.colour_tags.matrix, p.colour_tags.range, p.colour_tags.primaries), (1, 1, 1), "{name}");
         }
         let mut src = FfmpegSource::open(&path).unwrap();
-        let f = src.read_video_frame(Tick(3000), Some(Quality { width: w, height: h })).unwrap();
+        let f = src.read_video_frame(Tick(3000), Some(Quality::new(w, h))).unwrap();
         near(centre(&f.rgba, f.width, f.height), name);
-        let small = src.read_video_frame(Tick(3000), Some(Quality { width: w / 2, height: h / 2 })).unwrap();
+        let small = src.read_video_frame(Tick(3000), Some(Quality::new(w / 2, h / 2))).unwrap();
         near(centre(&small.rgba, small.width, small.height), &format!("{name} at half size"));
         let mut raw = kt_ffmpeg::Source::open(&path).unwrap();
         let mut seen = 0;
@@ -802,7 +802,7 @@ fn t2893_untagged_sd_keeps_the_former_conversion() {
         let raw = kt_ffmpeg::Source::open(&path).unwrap();
         let p = raw.probe();
         assert_eq!(p.colour.matrix, kt_ffmpeg::colour::SourceMatrix::Bt601, "{name}");
-        let q = Some(Quality { width: 320, height: 180 });
+        let q = Some(Quality::new(320, 180));
         let a = FfmpegSource::open(&path).unwrap().read_video_frame(Tick(3000), q).unwrap();
         let b = FfmpegSource::open(&path).unwrap().read_video_frame(Tick(3000), q).unwrap();
         assert_eq!(a.rgba, b.rgba, "{name}: the same bytes on every decode");
@@ -910,7 +910,7 @@ fn t3803_pq_and_hlg_map_to_their_stored_frames() {
     let mut other = std::collections::BTreeSet::new();
     for (name, w, stored) in [("hdr_pq.mp4", 256, STORED_PQ), ("hdr_pq_cll.mp4", 256, STORED_PQ_4000), ("hdr_hlg.mp4", 128, STORED_HLG)] {
         let keys: Vec<_> = (0..4)
-            .flat_map(|i| [(w, 64), (w / 2, 32)].map(|(width, height)| (Tick(i * 9000), Quality { width, height })))
+            .flat_map(|i| [(w, 64), (w / 2, 32)].map(|(width, height)| (Tick(i * 9000), Quality::new(width, height))))
             .collect();
         for threads in [1, 4] {
             let settings = kt_ffmpeg::DecodeSettings { decode_threads: 1, rgba_threads: threads, device: false, claim: false };

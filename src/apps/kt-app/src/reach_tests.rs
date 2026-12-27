@@ -8996,7 +8996,7 @@ fn t3447_a_heavy_range_survives_an_edit_beside_it_and_the_store_says_so() {
     let app = h.state_mut();
     app.project_path = Some(dir.join("film.ktren"));
     let root = app.cache_folder().unwrap();
-    app.player.set_preview_quality(kt_media::Quality { width: 160, height: 90 });
+    app.player.set_preview_quality(kt_media::Quality::new(160, 90));
     let mut p = kt_model::demo::demo_project(kt_model::demo::DemoSources::Generators);
     // the heavy event, and a title two seconds after it, on one row
     let mut heavy = p.clips.iter().find(|c| c.kind == kt_model::ClipKind::Video).expect("a picture").clone();

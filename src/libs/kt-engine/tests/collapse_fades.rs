@@ -46,7 +46,7 @@ fn frame(p: &Project, t: Tick) -> Vec<u8> {
     use kt_media::MediaSource;
     let vr = VideoRenderer::new(p);
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
-    let q = kt_media::Quality { width: W, height: H };
+    let q = kt_media::Quality::new(W, H);
     let mut synth = SyntheticSource::new(Tick(SEC * 120), AudioPattern::Silence);
     for (media, src_pts, dq) in vr.layers_at(t, q) {
         let f = synth.read_video_frame(src_pts, Some(dq)).unwrap();

@@ -126,7 +126,7 @@ fn decode_frames(args: &[String]) {
     let (w, h) = arg_size(args, (1280, 720));
     let fps = 30.0;
     let step = Tick((kt_time::TICK_HZ as f64 / fps) as i64);
-    let quality = Quality { width: w, height: h };
+    let quality = Quality::new(w, h);
     let file = arg_str(args, "--file").map(|p| p.to_string());
 
     let mut source: Box<dyn MediaSource> = match &file {
