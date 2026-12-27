@@ -473,18 +473,19 @@ impl crate::app::KtApp {
     /// (paused — the corner controls' rule) and ALWAYS while the grid is open
     /// (a thing that can be opened never loses its off switch).
     pub fn mc_corner_button(&mut self, ui: &mut egui::Ui, img: egui::Rect) {
-        let on_piece = |app: &Self| app.multicam_pic_at(app.player.video_playhead()).is_some();
         let playing = self.player.transport.is_playing();
         let open = self.mc_viewer.is_some();
-        // while the grid is open the button stands in the SPLIT LAYOUT's corner
-        // (draw_multicam_viewer), not over the picture
         // while the grid is open the button stands in the SPLIT LAYOUT's own
         // corner (draw_multicam_viewer draws it beside the grid, through
-        // playback); closed, the geomctl rule: paused and on a piece only
-        if !open && (playing || !on_piece(self)) {
+        // playback); closed, the geomctl rule: paused and on a piece only.
+        // THE GATE IS TWO-LEVEL (a frame costs what is visible): a project
+        // without a multicam composition answers at O(sequences) — the clips
+        // walk never happens; a multicam project's piece walk is cached by
+        // (model revision, playhead frame) — recomputed only when either moves
+        if !open && !self.has_multicam_cached() {
             return;
         }
-        let on_piece = on_piece(self);
+        let on_piece = self.multicam_pic_at_cached();
         let size = egui::vec2(46.0, 22.0);
         let rect = egui::Rect::from_min_size(egui::pos2(img.left() + 6.0, img.top() + 6.0), size);
         let on = self.mc_viewer.is_some();
@@ -753,5 +754,38 @@ impl crate::app::KtApp {
 fn bytemuck_bytes(p: &egui::ColorImage) -> &[u8] {
     unsafe {
         std::slice::from_raw_parts(p.pixels.as_ptr() as *const u8, p.pixels.len() * 4)
+    }
+}
+
+
+impl crate::app::KtApp {
+    /// The multicam-anywhere answer, cached by the model revision: the gate of
+    /// the corner button (a project without a multicam pays no clips walk).
+    pub(crate) fn has_multicam_cached(&mut self) -> bool {
+        let rev = self.model_rev;
+        if self.mc_any_cache.0 != Some(rev) {
+            let any = self
+                .model
+                .project()
+                .sequences
+                .iter()
+                .any(|s| s.multicam.is_some());
+            self.mc_any_cache = (Some(rev), any);
+        }
+        self.mc_any_cache.1
+    }
+
+    /// The picture piece under the playhead, cached by (model revision,
+    /// playhead frame): the corner button's visibility reads it per frame, and
+    /// while paused the answer changes only on a seek or an edit.
+    pub(crate) fn multicam_pic_at_cached(&mut self) -> bool {
+        let rev = self.model_rev;
+        let head = self.player.transport.playhead().0;
+        if self.mc_piece_cache.0 != Some((rev, head)) {
+            let at = Tick::from_audio_frames(head);
+            let on = self.multicam_pic_at(at).is_some();
+            self.mc_piece_cache = (Some((rev, head)), on);
+        }
+        self.mc_piece_cache.1
     }
 }

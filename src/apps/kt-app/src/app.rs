@@ -796,6 +796,11 @@ pub struct KtApp {
     pub multicam_create: Option<crate::multicam_ui::McCreate>,
     /// The angle viewer's session (multicam-convenience 3.2/3.4).
     pub mc_viewer: Option<crate::multicam_ui::McViewer>,
+    /// The corner button's caches (a frame costs what is visible): the
+    /// multicam-anywhere answer by model revision, and the piece-at-playhead
+    /// answer by (revision, playhead frame).
+    pub mc_any_cache: (Option<u64>, bool),
+    pub mc_piece_cache: (Option<(u64, i64)>, bool),
     /// Dialog for the name of the published handle (R.59, stage 3).
     pub publish_dialog: Option<crate::pubparam::PublishDialog>,
     /// “Public parameters” window of a reel — the AUTHOR side. One per
@@ -1899,6 +1904,8 @@ impl KtApp {
             seq_name: None,
             multicam_create: None,
             mc_viewer: None,
+            mc_any_cache: (None, false),
+            mc_piece_cache: (None, false),
             publish_dialog: None,
             published_win: None,
             nest_path: Vec::new(),
@@ -2336,6 +2343,8 @@ impl KtApp {
             seq_name: None,
             multicam_create: None,
             mc_viewer: None,
+            mc_any_cache: (None, false),
+            mc_piece_cache: (None, false),
             publish_dialog: None,
             published_win: None,
             nest_path: Vec::new(),
