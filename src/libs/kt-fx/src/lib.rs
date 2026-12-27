@@ -37,6 +37,7 @@ pub mod mask;
 pub mod wand;
 pub mod wand_follow;
 pub mod track;
+pub mod plane;
 pub mod plan;
 pub mod simd;
 pub mod video;

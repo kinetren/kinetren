@@ -263,3 +263,212 @@ fn t3520_the_matcher_follows_a_sub_pixel_path_in_the_trackers_form() {
     };
     assert_eq!(bytes(&forward), bytes(&again), "two runs identical");
 }
+
+// ---- t3528. the plane under a known perspective path, partly covered ----------
+
+/// The plane's reference quad: 96×96 inside the frame.
+const PQ: [(f64, f64); 4] = [(40.0, 40.0), (136.0, 40.0), (136.0, 136.0), (40.0, 136.0)];
+/// The plane's frames are its own scene, larger than the point guard's.
+const PW: usize = 280;
+const PH: usize = 240;
+
+/// The 3×3 of the frame's homography REFERENCE → frame: a translate, a small rotation
+/// and zoom about the quad's centre, and a mild keystone — smooth, exact, deterministic.
+fn plane_h(f: i32) -> [f64; 9] {
+    let rad = std::f64::consts::PI / 180.0;
+    let (th, s) = (0.05 * f as f64 * rad, 1.0 + 0.0006 * f as f64);
+    let (tx, ty) = (1.2 * f as f64, 0.8 * f as f64);
+    let (p, q) = (
+        0.00012 * (2.0 * std::f64::consts::PI * f as f64 / 120.0).sin(),
+        0.00008 * (2.0 * std::f64::consts::PI * f as f64 / 120.0).cos(),
+    );
+    let (c, sn) = (th.cos(), th.sin());
+    // T(88+tx, 88+ty) · R · S · P · T(−88, −88), multiplied out
+    let m_rot_s = [s * c, -s * sn, 0.0, s * sn, s * c, 0.0, 0.0, 0.0, 1.0];
+    let m_p = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, p, q, 1.0];
+    let m_t_off = [1.0, 0.0, -88.0, 0.0, 1.0, -88.0, 0.0, 0.0, 1.0];
+    let m_t_on = [1.0, 0.0, 88.0 + tx, 0.0, 1.0, 88.0 + ty, 0.0, 0.0, 1.0];
+    let mul = |a: &[f64; 9], b: &[f64; 9]| -> [f64; 9] {
+        let mut o = [0.0; 9];
+        for r in 0..3 {
+            for cc in 0..3 {
+                o[r * 3 + cc] = a[r * 3] * b[cc] + a[r * 3 + 1] * b[3 + cc] + a[r * 3 + 2] * b[6 + cc];
+            }
+        }
+        o
+    };
+    mul(&m_t_on, &mul(&m_rot_s, &mul(&m_p, &m_t_off)))
+}
+
+fn plane_apply(m: &[f64; 9], u: f64, v: f64) -> (f64, f64) {
+    let d = m[6] * u + m[7] * v + m[8];
+    ((m[0] * u + m[1] * v + m[2]) / d, (m[3] * u + m[4] * v + m[5]) / d)
+}
+
+/// The plane's fixture: the reference texture (a smooth band-limited field, the t3520
+/// recipe) warped by the known homography, area-sampled; the noise as the point guard's.
+/// `disc_from` — the frames the cover stands (a disc of radius 24 fixed to the plane,
+/// ~20% of the quad); `None` — no cover.
+fn plane_frames(disc_from: Option<i32>) -> Vec<Luma> {
+    let mut seed = Lcg(0x5EED_BEEF);
+    // the texture over the REFERENCE coordinates (precomputed, bilinear later)
+    let tex_w = PW;
+    let mut tex = vec![0.0f64; tex_w * PH];
+    let waves: [(f64, f64, f64, f64); 7] = (0..7)
+        .map(|i| {
+            let mut fr = || (seed.next() >> 11) as f64 / (1u64 << 53) as f64;
+            let lambda = 10.0 + 18.0 * (i as f64 / 6.0) + fr();
+            let dir = fr() * std::f64::consts::TAU;
+            let phase = fr() * std::f64::consts::TAU;
+            let amp = 12.0 + fr() * 10.0;
+            (amp, std::f64::consts::TAU / lambda * dir.cos(), std::f64::consts::TAU / lambda * dir.sin(), phase)
+        })
+        .collect::<Vec<_>>()
+        .try_into()
+        .expect("seven waves");
+    let mut max = 0.0f64;
+    for y in 0..PH {
+        for x in 0..tex_w {
+            let mut v = 0.0;
+            for &(a, kx, ky, ph) in &waves {
+                v += a * (kx * x as f64 + ky * y as f64 + ph).cos();
+            }
+            max = max.max(v.abs());
+            tex[y * tex_w + x] = v;
+        }
+    }
+    let k = 40.0 / max;
+    for v in tex.iter_mut() {
+        *v *= k;
+    }
+    let static_field: Vec<i32> = (0..PW * PH).map(|_| seed.tiny()).collect();
+    let tex_at = |x: f64, y: f64| -> f64 {
+        let (x0, y0) = (x.floor() as isize, y.floor() as isize);
+        let (fx, fy) = (x - x0 as f64, y - y0 as f64);
+        let g = |i: isize, j: isize| -> f64 {
+            let (xi, yi) = (i.clamp(0, tex_w as isize - 1), j.clamp(0, PH as isize - 1));
+            tex[(yi as usize) * tex_w + (xi as usize)]
+        };
+        let a = g(x0, y0) * (1.0 - fx) + g(x0 + 1, y0) * fx;
+        let b = g(x0, y0 + 1) * (1.0 - fx) + g(x0 + 1, y0 + 1) * fx;
+        a * (1.0 - fy) + b * fy
+    };
+    let mut frames = Vec::with_capacity(120);
+    for f in 0..120i32 {
+        let mut flick = Lcg(3_000 + f as u64);
+        let m = plane_h(f);
+        let minv = {
+            let (a00, a01, a02, a10, a11, a12, a20, a21, a22) = (m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8]);
+            let det = a00 * (a11 * a22 - a12 * a21) - a01 * (a10 * a22 - a12 * a20) + a02 * (a10 * a21 - a11 * a20);
+            [
+                (a11 * a22 - a12 * a21) / det,
+                (a02 * a21 - a01 * a22) / det,
+                (a01 * a12 - a02 * a11) / det,
+                (a12 * a20 - a10 * a22) / det,
+                (a00 * a22 - a02 * a20) / det,
+                (a02 * a10 - a00 * a12) / det,
+                (a10 * a21 - a11 * a20) / det,
+                (a01 * a20 - a00 * a21) / det,
+                (a00 * a11 - a01 * a10) / det,
+            ]
+        };
+        let (dcx, dcy) = plane_apply(&m, 76.0, 78.0);
+        let mut px_buf = vec![0u8; PW * PH];
+        for y in 0..PH {
+            for x in 0..PW {
+                let mut v = 70.0;
+                // the plane: the pixel mapped back into the reference, area-sampled 2×2
+                let mut acc = 0.0;
+                let mut n = 0.0;
+                for dy in 0..2 {
+                    for dx in 0..2 {
+                        let sx = x as f64 + (dx as f64 + 0.5) / 2.0;
+                        let sy = y as f64 + (dy as f64 + 0.5) / 2.0;
+                        let d = minv[6] * sx + minv[7] * sy + minv[8];
+                        let (u, vv) = (
+                            (minv[0] * sx + minv[1] * sy + minv[2]) / d,
+                            (minv[3] * sx + minv[4] * sy + minv[5]) / d,
+                        );
+                        if u >= 41.0 && u <= 135.0 && vv >= 41.0 && vv <= 135.0 {
+                            acc += tex_at(u, vv);
+                            n += 1.0;
+                        }
+                    }
+                }
+                if n > 0.0 {
+                    v = 70.0 + acc / n;
+                }
+                let covered = disc_from.is_some_and(|from| f >= from && f < from + 30)
+                    && ((x as f64 - dcx).powi(2) + (y as f64 - dcy).powi(2)).sqrt() <= 24.0;
+                let v: i32 = if covered {
+                    160
+                } else {
+                    v.round() as i32 + static_field[y * PW + x] + flick.tiny()
+                };
+                px_buf[y * PW + x] = v.clamp(0, 255) as u8;
+            }
+        }
+        frames.push(Luma { w: PW, h: PH, px: px_buf });
+    }
+    frames
+}
+
+/// The ignore mask: the cover's area in the REFERENCE coordinates (the disc fixed to the
+/// plane at (76, 78), radius 24 — ~20% of the quad).
+fn plane_ignore() -> kt_fx::plane::IgnoreMask {
+    let mut px = vec![false; PW * PH];
+    for y in 0..PH {
+        for x in 0..PW {
+            if ((x as f64 - 76.0).powi(2) + (y as f64 - 78.0).powi(2)).sqrt() <= 24.0 {
+                px[y * PW + x] = true;
+            }
+        }
+    }
+    kt_fx::plane::IgnoreMask { w: PW, px }
+}
+
+/// One leg: track the plane through the frames, answer (max corner error, min conf).
+fn plane_track(frames: &[Luma], ignore: bool) -> (f64, u8, Vec<[u8; 64]>) {
+    let mut s = kt_fx::plane::PlaneSession::start(&frames[0], PQ, ignore.then(plane_ignore));
+    let mut max_err = 0.0f64;
+    let mut min_conf = 100u8;
+    let mut bytes = Vec::new();
+    for f in 1..120i32 {
+        let found = s
+            .step(&frames[(f - 1) as usize], &frames[f as usize], f as u32)
+            .unwrap_or_else(|| panic!("the plane is lost at frame {f}"));
+        let m = plane_h(f);
+        for k in 0..4 {
+            let (tx, ty) = plane_apply(&m, PQ[k].0, PQ[k].1);
+            let err = ((found.corners[k].0 - tx).powi(2) + (found.corners[k].1 - ty).powi(2)).sqrt();
+            max_err = max_err.max(err);
+        }
+        min_conf = min_conf.min(found.conf);
+        let mut hb = [0u8; 64];
+        for (i, v) in found.h.iter().enumerate() {
+            hb[i * 8..i * 8 + 8].copy_from_slice(&v.to_le_bytes());
+        }
+        bytes.push(hb);
+    }
+    (max_err, min_conf, bytes)
+}
+
+#[test]
+fn t3528_the_plane_under_a_known_perspective_path_partly_covered() {
+    // leg A: no cover — every corner within 0.2 px of the known path
+    let frames = plane_frames(None);
+    let (err_a, conf_a, bytes_a) = plane_track(&frames, false);
+    assert!(err_a < 0.2, "the uncovered plane's corners miss by {err_a:.3} px");
+    assert!(conf_a >= 70, "the uncovered plane's confidence dropped to {conf_a}");
+    // two runs byte-identical
+    let (err_a2, _, bytes_a2) = plane_track(&frames, false);
+    assert!(err_a2 < 0.2);
+    assert_eq!(bytes_a, bytes_a2, "two runs identical");
+
+    // leg B: the disc covers ~20% of the plane for 30 frames, the mask names the area —
+    // every corner within 0.5 px, the confidence stays >= 70
+    let frames_b = plane_frames(Some(40));
+    let (err_b, conf_b, _bytes) = plane_track(&frames_b, true);
+    assert!(err_b < 0.5, "the covered plane's corners miss by {err_b:.3} px");
+    assert!(conf_b >= 70, "the covered plane's confidence dropped to {conf_b}");
+}
