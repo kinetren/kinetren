@@ -219,6 +219,14 @@ fn production_corpus() -> Vec<(String, String)> {
 /// word “TODO”. Once it is wired to the UI, it must be removed from here (otherwise the list will
 /// cover everything within a year and stop meaning anything).
 const NOT_FROM_UI: &[(&str, &str)] = &[
+    // auto-ducking-by-role: the model and the file format landed in section 1 (tasks 1.1/1.2);
+    // the lines of the application that send these arrive with the section's interface half —
+    // 3.1a's marking gestures build SetRole (the header chip, the selection's Role menu, "Mark
+    // the region as", the brush), 3.1's Auto-ducking section builds SetDucking and the palette
+    // window SetRoles. All three rows die when those gestures land, as SetAngle's row did.
+    ("SetRole", "the marking gestures of task 3.1a (the header chip, the Role menu, the ruler's Mark-the-region-as, the role brush) send it; the model half of the change landed first"),
+    ("SetDucking", "the Auto-ducking section of the background track's window (task 3.1) sends it; the model half of the change landed first"),
+    ("SetRoles", "the person's role palette editor (task 3.1's section) sends it; the model half of the change landed first"),
     // fx-graph-dag v2a: the model, the file and the OTIO door carry a chain's wiring; the node
     // editor's branch gestures that send these arrive with v2d (task 4.2 removes both rows), and v2a
     // is merged only together with the stages that run and draw a graph
