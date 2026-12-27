@@ -1955,14 +1955,17 @@ fn t3686_the_cis_configuration_differs_from_the_stage_only_by_named_reasons() {
     );
 }
 
-// The steps of the picture job by name (t4645 takes them out and moves them by these).
+// The steps of the picture job by name (t4645 takes them out and moves them by these), and the
+// windows-build step that fetches FFmpeg for Windows into the artifact (the pin's place since the
+// CDN fetch left the windows-latest jobs, the 2026-12-27 survey).
 const WP_REGISTRATION: &str = "Lavapipe's manifest where the loader looks for an administrator";
 const WP_VULKANINFO: &str = "The loader's own words (lavapipe is listed)";
 const WP_UNPACK: &str = "Unpack the archive where the guard and the tests read it";
 const WP_LOADER: &str = "The loader the tests will load, beside their executables";
 const WP_TESTS: &str = "The picture tests on Vulkan";
-const WP_FFMPEG: &str = "The pinned FFmpeg build for Windows (gyan.dev 9.0.2, hash checked, as windows-test takes it)";
+const WP_FFMPEG: &str = "The pinned FFmpeg build from the artifact (sums checked, as windows-test takes it)";
 const WP_UPLOAD: &str = "Upload the logs";
+const WB_FFMPEG: &str = "The pinned FFmpeg build for Windows (gyan.dev 9.0.2, hash checked)";
 /// A drift of the workflow, the edit that makes it and the words with which the guard names it.
 type Drift = (&'static str, fn(&Path), &'static str);
 
@@ -2031,8 +2034,9 @@ fn edit_after(dir: &Path, file: &str, anchor: &str, from: &str, to: &str) {
 }
 
 /// t4645 (windows-picture-icd-registry, distribution): the picture job of Windows names lavapipe
-/// to the loader where an administrator's process reads it, and takes FFmpeg for Windows as the
-/// `windows-test` job does. GitHub's runner runs the job with an administrator's token, and the
+/// to the loader where an administrator's process reads it, and takes FFmpeg for Windows from the
+/// windows-tests artifact, checked by the sums it travels with. GitHub's runner runs the job with
+/// an administrator's token, and the
 /// loader of the pin gives such a process none of `VK_DRIVER_FILES`; and the job's filter takes
 /// `package(kt-media)`, whose tests need FFmpeg (found-defects 855: the job's first run was red by
 /// both — 155 tests on the adapter, 32 on `FFmpeg not found`). Each class of drift is red on a copy
@@ -2053,7 +2057,7 @@ fn t4645_guard_catches_the_windows_picture_drift() {
     // in the whole file, so a head line that occurs twice would silently bind the wrong job's step — every
     // name these cases anchor on must occur in `ci.yml` exactly once.
     let ci = std::fs::read_to_string(repo().join(".github/workflows/ci.yml")).unwrap();
-    const ANCHORS: [&str; 11] = [
+    const ANCHORS: [&str; 12] = [
         WP_REGISTRATION,
         WP_VULKANINFO,
         WP_UNPACK,
@@ -2061,6 +2065,7 @@ fn t4645_guard_catches_the_windows_picture_drift() {
         WP_TESTS,
         WP_FFMPEG,
         WP_UPLOAD,
+        WB_FFMPEG,
         WT_DUMPS,
         WT_TESTS,
         WT_SEEN,
@@ -2076,12 +2081,11 @@ fn t4645_guard_catches_the_windows_picture_drift() {
     const WORDS: &str = "the windows-picture job runs `vulkaninfo.exe --summary` with \
         `VK_LOADER_DEBUG=error,warn` before its tests";
     const BESIDE_THEIRS: &str = "the windows-picture job moves the junction up (`mklink /J D:\\kt`, what `--workspace-remap` names — its root manifest must exist), unpacks the archive BEFORE its loader guard (`mkdir -p bin/extracted` — nextest makes no destination folder — then `nextest list --archive-file … --extract-to bin/extracted --extract-overwrite --workspace-remap`), copies its `vulkan-1.dll` beside the tests' executables there (`src\\bin\\extracted\\target\\x86_64-pc-windows-gnu\\debug\\deps`), loads it by its FULL path before its tests, red unless the module loaded is that copy; the tests step re-extracts with `--extract-to bin/extracted --extract-overwrite` (an existing destination without it is an error, and with it the archive's files are rewritten and the copy — which the archive does not hold — stays)";
-    const TAKES_FFMPEG: &str = "the windows-picture job takes FFmpeg for Windows as the `windows-test` job does, \
-        before its tests";
+    const TAKES_FFMPEG: &str = "the windows-picture job takes FFmpeg for Windows from the windows-tests artifact, \
+        checked by its sums (`sha256sum -c`) before its tests";
     const NAMES_FFMPEG: &str = "the windows-picture job's tests name FFmpeg's folder by `KT_FFMPEG_WIN_DIR` and \
         `KINETREN_FFMPEG_DIR`";
-    const FFMPEG_PIN: &str =
-        ".github/workflows/ci.yml (the windows-picture job): the Windows FFmpeg pin must be";
+    const FFMPEG_PIN: &str = ".github/workflows/ci.yml: the Windows FFmpeg pin must be";
     const FFMPEG_WIN_DIR_LINE: &str =
         "          KT_FFMPEG_WIN_DIR: ${{ github.workspace }}\\src\\target\\ffmpeg-win\\9.0.2\n";
     const KINETREN_FFMPEG_DIR_LINE: &str =
@@ -2249,8 +2253,8 @@ fn t4645_guard_catches_the_windows_picture_drift() {
                 edit(
                     d,
                     CI,
-                    "cargo nextest run --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --extract-overwrite --workspace-remap /d/kt/src \\\n            --no-fail-fast -E 'package(kt-gpu)",
-                    "cargo nextest list --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --workspace-remap /d/kt/src \\\n            --no-fail-fast -E 'package(kt-gpu)",
+                    "cargo nextest run --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --extract-overwrite --workspace-remap /d/kt/src",
+                    "cargo nextest list --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --extract-overwrite --workspace-remap /d/kt/src",
                 )
             },
             "the windows-picture job runs `cargo nextest run`",
@@ -2283,12 +2287,14 @@ fn t4645_guard_catches_the_windows_picture_drift() {
             NAMES_FFMPEG,
         ),
         (
+            // the pin lives where the fetch is: windows-build's step (the 2026-12-27 survey moved
+            // the CDN fetch out of the windows-latest jobs)
             "ffmpeg-pin",
             |d| {
                 edit_after(
                     d,
                     CI,
-                    &step_head(WP_FFMPEG),
+                    &step_head(WB_FFMPEG),
                     "packages/ffmpeg-9.0.2-full_build",
                     "packages/ffmpeg-9.0.1-full_build",
                 )
@@ -2301,7 +2307,7 @@ fn t4645_guard_catches_the_windows_picture_drift() {
                 edit_after(
                     d,
                     CI,
-                    &step_head(WP_FFMPEG),
+                    &step_head(WB_FFMPEG),
                     "echo \"4d2060a8b34a940a",
                     "echo \"5d2060a8b34a940a",
                 )
@@ -2314,12 +2320,12 @@ fn t4645_guard_catches_the_windows_picture_drift() {
                 edit_after(
                     d,
                     CI,
-                    &step_head(WP_FFMPEG),
+                    &step_head(WB_FFMPEG),
                     "-osrc/target/ffmpeg-win/9.0.2 ffmpeg.7z",
                     "-osrc/target/ffmpeg-win/other ffmpeg.7z",
                 )
             },
-            "the windows-picture job unpacks FFmpeg into `src/target/ffmpeg-win/<the pinned version>`",
+            "windows-build unpacks the pinned build into `src/target/ffmpeg-win/<the pinned version>`",
         ),
         // The logs the steps write are the logs the upload takes: the step of `vulkaninfo` has no
         // working directory, and `tee ../vulkaninfo.log` wrote one above the workspace

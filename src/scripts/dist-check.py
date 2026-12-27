@@ -17,8 +17,9 @@ tarball (the same pin as the vendored headers), `make ffmpeg-test` and the `ffmp
 CI job with the expected major, and no release taking from that stage. The Windows picture job (change
 windows-picture-icd-registry, found-defects 855): the runner is an administrator and the Vulkan loader ignores a
 driver named by a variable, so the job registers lavapipe's manifest in the registry and, before its tests, makes
-the loader say what it found; its first run fetched no FFmpeg for Windows either, so the job takes the pinned
-build as the `windows-test` job does and names its folder to its tests. The caches (change
+the loader say what it found; its first run fetched no FFmpeg for Windows either, so the pinned build is fetched
+once in `windows-build`, checked by its SHA-256 and put into the windows-tests artifact, and the windows-latest
+jobs check the folder they receive by the sums it travels with and name its folder to their tests. The caches (change
 ci-speedup): every job that compiles restores one before it compiles, only the default branch
 writes one, a key names what decides the content, and the test-order profile names real tests.
 
@@ -46,8 +47,6 @@ INSTRUMENTS = {"src/packaging/Dockerfile.aarch64": "src/scripts/aarch64-test.sh"
 RELEASE_BUILD = "src/scripts/release-build.sh"
 MAKEFILE = "Makefile"
 CI = ".github/workflows/ci.yml"
-# the picture job's copy of the Windows FFmpeg pin (found-defects 855), named apart in the guard's words
-PICTURE_PIN = f"{CI} (the windows-picture job)"
 RELEASE = ".github/workflows/release.yml"
 README = "README.md"
 APP_MANIFEST = "src/apps/kt-app/Cargo.toml"
@@ -400,24 +399,29 @@ def check_windows(r):
                 r.err(CI, "nothing is compiled on the Windows runner (one toolchain: the cross-build)")
             if "sha256sum -c" not in body:
                 r.err(CI, "the Windows job checks the pinned FFmpeg's SHA-256")
-            check_windows_pin(r, body)
+        wb = re.search(r"^  windows-build:\s*\n((?:    .*\n|\s*\n)*)", ci, re.M)
+        if not wb:
+            r.err(CI, "no `windows-build` job (the cross-built archive and the FFmpeg folder "
+                      "for the windows-latest jobs)")
+        else:
+            # the pin is read where the fetch is: windows-build's step (the jobs that take the
+            # folder check it by the sums it travels with — check_windows_picture's word)
+            check_windows_pin(r, wb.group(1))
 
 
 def check_windows_pin(r, ci_job):
     """One Windows FFmpeg pin (ffmpeg-9, t860): the version and SHA-256 of the program's
     Download button (`ffmpeg_setup.rs`, the folder name in kt-dirs), of the tests' fetch script
-    and of the windows-latest jobs are one — the tests must load the build people download. The
-    picture job's copy is read when it names FFmpeg at all; that it names it is
-    `check_windows_picture`'s word (found-defects 855, its second cause)."""
+    and of CI's windows-build fetch are one — the tests must load the build people download.
+    windows-build checks the archive and unpacks it into `src/target/ffmpeg-win/<the pinned
+    version>`, the folder that rides in the windows-tests artifact; the windows-latest jobs
+    check the folder they receive by the sums that travel with it (their own CDN fetch was the
+    red-cancel outlier — the 2026-12-27 survey), which is `check_windows_picture`'s word
+    (found-defects 855, its second cause)."""
     pins = {}
     v = re.search(r"ffmpeg-(\d+\.\d+(?:\.\d+)?)-full_build-shared\.7z", ci_job)
     h = re.search(r'echo "([0-9a-f]{64})  ffmpeg\.7z"', ci_job)
     pins[CI] = (v.group(1) if v else None, h.group(1) if h else None)
-    picture = ci_jobs(r.read(CI) or "").get("windows-picture", "")
-    v = re.search(r"ffmpeg-(\d+\.\d+(?:\.\d+)?)-full_build-shared\.7z", picture)
-    if v:
-        h = re.search(r'echo "([0-9a-f]{64})  ffmpeg\.7z"', picture)
-        pins[PICTURE_PIN] = (v.group(1), h.group(1) if h else None)
     fetch = r.read(FETCH_WIN)
     if fetch is not None:
         v = re.search(r"^VERSION=(\S+)\s*$", fetch, re.M)
@@ -436,6 +440,10 @@ def check_windows_pin(r, ci_job):
     if not want or None in want:
         r.err(FFMPEG_SETUP, "no `PINNED_ARCHIVE`/`PINNED_SHA256` of the Download button")
         return
+    if f"-osrc/target/ffmpeg-win/{want[0]}" not in ci_job:
+        r.err(CI, "windows-build unpacks the pinned build into `src/target/ffmpeg-win/<the pinned version>` "
+                  "— the folder that rides in the windows-tests artifact and that the windows-latest jobs "
+                  "check by the sums beside it")
     for rel, (ver, sha) in pins.items():
         if ver != want[0] or (sha is not None and sha != want[1]) or (rel != KT_DIRS and sha is None):
             r.err(rel, f"the Windows FFmpeg pin must be {want[0]} / {want[1][:12]}… (the Download button's), found {ver} / {(sha or '-')[:12]}")
@@ -515,10 +523,10 @@ def check_windows_picture(r):
     of `VK_DRIVER_FILES`, `VK_ICD_FILENAMES` or `VK_ADD_DRIVER_FILES`: the job's first run on the real runner found
     no driver. The manifest is registered in `HKLM\\SOFTWARE\\Khronos\\Vulkan\\Drivers` — a `REG_DWORD` 0 whose
     name is its path, by a `shell: cmd` step (in bash Git's MSYS rewrites `/v`) — and two steps before the tests
-    make the next red name itself. The job also takes FFmpeg for Windows as the `windows-test` job does — its first
-    run fetched none, and 32 of its tests said `FFmpeg not found` — and names the folder to its tests by the same
-    two variables. The logs its steps write are the ones its upload step takes. Comments are not read: a key or a
-    call quoted in one is not a check met."""
+    make the next red name itself. The job also takes FFmpeg for Windows from the windows-tests artifact,
+    checked by the sums it travels with — its first run fetched none, and 32 of its tests said `FFmpeg not
+    found` — and names the folder to its tests by the same two variables. The logs its steps write are the
+    ones its upload step takes. Comments are not read: a key or a call quoted in one is not a check met."""
     ci = r.read(CI)
     if ci is None:
         return
@@ -551,19 +559,24 @@ def check_windows_picture(r):
         if not re.search(r"^\s*shell:\s*cmd\s*$", s, re.M):
             r.err(CI, "the windows-picture job registers the manifest in a `shell: cmd` step (in bash Git's MSYS "
                       "rewrites `/v`)")
-    # FFmpeg for Windows, as the `windows-test` job takes it: the job's filter takes `package(kt-media)`, whose
-    # tests need it (found-defects 855, the second cause: 32 tests of its first run said `FFmpeg not found`)
-    ffmpeg = [s for s in before if "full_build-shared.7z" in s and "7z e" in s]
+    # FFmpeg for Windows rides in the windows-tests artifact: windows-build fetches the pinned build, checks its
+    # SHA-256 and uploads the unpacked folder with the sums (the CDN fetch was the red-cancel outlier — run
+    # 52002762601); the job checks the folder it received by those sums before its tests and names it to them by
+    # the two variables checked below (found-defects 855, the second cause: 32 tests of its first run said
+    # `FFmpeg not found`)
+    ffmpeg = [s for s in before if "sha256sum -c" in s and "ffmpeg-win" in s]
     version = None
     if not ffmpeg:
-        r.err(CI, "the windows-picture job takes FFmpeg for Windows as the `windows-test` job does, before its tests "
-                  "(the pinned build, hash checked, unpacked): its filter takes `package(kt-media)`, whose tests "
-                  "said `FFmpeg not found` (found-defects 855)")
+        r.err(CI, "the windows-picture job takes FFmpeg for Windows from the windows-tests artifact, checked by "
+                  "its sums (`sha256sum -c`) before its tests: its filter takes `package(kt-media)`, whose "
+                  "tests said `FFmpeg not found` (found-defects 855; the CDN fetch was the red-cancel outlier "
+                  "the 2026-12-27 survey killed)")
     else:
-        m = re.search(r"ffmpeg-(\d+\.\d+(?:\.\d+)?)-full_build-shared\.7z", ffmpeg[0])
+        m = re.search(r"ffmpeg-win/(\d+\.\d+(?:\.\d+)?)", ffmpeg[0])
         version = m.group(1) if m else None
-        if version is None or f"-osrc/target/ffmpeg-win/{version}" not in ffmpeg[0]:
-            r.err(CI, "the windows-picture job unpacks FFmpeg into `src/target/ffmpeg-win/<the pinned version>`")
+        if version is None:
+            r.err(CI, "the windows-picture job's FFmpeg check names the folder "
+                      "`src/target/ffmpeg-win/<the pinned version>` it received")
     if tests:
         folder = re.escape(version or "")
         named = [re.search(rf"^\s*{var}:\s*.*ffmpeg-win\\{folder}\s*$", steps[tests[0]], re.M)

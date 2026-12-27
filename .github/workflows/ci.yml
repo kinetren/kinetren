@@ -269,8 +269,10 @@ jobs:
 
   windows-build:
     # The Windows test binaries are cross-built in the `windows-cross` stage of the build
-    # container (one toolchain: the owner's choice), with the fixtures generated on
-    # Linux; both travel to the windows-latest job and expire after a day.
+    # container (one toolchain: the owner's choice), with the fixtures generated on Linux;
+    # they and the pinned FFmpeg build for Windows — fetched and hash checked HERE, once,
+    # for both windows-latest jobs (the 2026-12-27 survey: their own CDN fetch was the
+    # 0–10-min red-cancel outlier) — travel to them in one artifact and expire after a day.
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -329,13 +331,33 @@ jobs:
             cargo nextest archive --target x86_64-pc-windows-gnu --workspace \
               --archive-file /kt/src/target/windows-tests.tar.zst
 
-      - name: Upload the archive and the fixtures for the Windows job
+      - name: The pinned FFmpeg build for Windows (gyan.dev 9.0.2, hash checked)
+        # the same pin as the program's Download button and scripts/fetch-ffmpeg-win.sh
+        # (dist-check.py, t860, keeps them equal); FFmpeg 6/7/8 on Windows are covered by the
+        # pure search-plan tests (owner, ffmpeg-9: "CI tests 9 only"). Fetched here, once, and
+        # put into the windows-tests artifact: the 0–10-min CDN fetch of the two windows-latest
+        # jobs red-cancelled `windows-picture` exactly so (run 52002762601 — timeout 60 under a
+        # 53.5-min wall, 0 headroom), and the folder rides the download the jobs already make
+        # (+~100 MB). `7z e` drops the archive's paths, so the DLLs lie in `9.0.2` itself, where
+        # the tests look for them (found-defects 1350) — the last line lists what was unpacked;
+        # the sums written beside the folder are what the taking jobs check it by.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends p7zip-full
+          curl -fsSL --retry 3 -o ffmpeg.7z https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.0.2-full_build-shared.7z
+          echo "4d2060a8b34a940aa47d785142055bb92a63053781e55f2ace4546edd519a8f5  ffmpeg.7z" | sha256sum -c
+          7z e -y -bd -osrc/target/ffmpeg-win/9.0.2 ffmpeg.7z '*/bin/*.dll' '*/LICENSE' > /dev/null
+          (cd src/target/ffmpeg-win && sha256sum 9.0.2/* > SHA256SUMS)
+          ls src/target/ffmpeg-win/9.0.2
+
+      - name: Upload the archive, the fixtures and the FFmpeg folder for the Windows jobs
         uses: actions/upload-artifact@v4
         with:
           name: windows-tests
           path: |
             src/target/windows-tests.tar.zst
             src/fixtures/out
+            src/target/ffmpeg-win
           retention-days: 1
 
       - name: Keep only the third-party artifacts
@@ -374,14 +396,15 @@ jobs:
           name: windows-tests
           path: src
 
-      - name: The pinned FFmpeg build (gyan.dev 9.0.2, hash checked)
-        # the same pin as the program's Download button and scripts/fetch-ffmpeg-win.sh
-        # (dist-check.py, t860, keeps the three equal); FFmpeg 6/7/8 on Windows are covered
-        # by the pure search-plan tests (owner, ffmpeg-9: "CI tests 9 only")
+      - name: The pinned FFmpeg build from the artifact (sums checked)
+        # windows-build fetches the pinned gyan.dev 9.0.2 build, checks its SHA-256 and puts
+        # the unpacked folder into the windows-tests artifact — the CDN fetch here was the
+        # 2026-12-27 survey's 0–10-min outlier. The sums written beside the folder are checked
+        # on arrival: the tree the tests load is the tree windows-build verified (dist-check.py,
+        # t860, keeps the pin equal in its places; FFmpeg 6/7/8 on Windows are covered by the
+        # pure search-plan tests, owner, ffmpeg-9: "CI tests 9 only").
         run: |
-          curl -fsSL --retry 3 -o ffmpeg.7z https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.0.2-full_build-shared.7z
-          echo "4d2060a8b34a940aa47d785142055bb92a63053781e55f2ace4546edd519a8f5  ffmpeg.7z" | sha256sum -c
-          7z e -y -bd -osrc/target/ffmpeg-win/9.0.2 ffmpeg.7z '*/bin/*.dll' '*/LICENSE' > /dev/null
+          (cd src/target/ffmpeg-win && sha256sum -c SHA256SUMS)
           ls src/target/ffmpeg-win/9.0.2
 
       - name: The checkout where the tests' compile-time paths point
@@ -497,14 +520,24 @@ jobs:
     # until its first green run on the real runner: it could not be tried from outside GitHub, and its
     # first run was red by two causes (found-defects 855: the driver named by a variable the loader
     # ignores, and no FFmpeg for Windows; the FFmpeg step and the registry step below are their fix,
-    # change windows-picture-icd-registry).
+    # change windows-picture-icd-registry). Sharded ×2 (owner, 2026-12-27, the CI pipeline's length —
+    # the survey: the suite is CPU-saturated, kt-gpu 77 % of its test-sum, the job's wall 53.5 min):
+    # the tests are split by nextest's hash partition (`hash:1/2` / `hash:2/2` — one shard's red says
+    # its own tests), the shards are independently green/red, each runs the whole setup. The timeout
+    # is 90, not 60: the old 60 gave the 53.5-min wall no headroom, and a CDN outlier cancelled the
+    # run red instead of finishing (run 52002762601).
     needs: windows-build
     runs-on: windows-latest
     continue-on-error: true
-    timeout-minutes: 60
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash
+    strategy:
+      # a shard's red must not cancel its sibling: the jobs are independently green/red
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v4
 
@@ -518,17 +551,17 @@ jobs:
           name: windows-tests
           path: src
 
-      - name: The pinned FFmpeg build for Windows (gyan.dev 9.0.2, hash checked, as windows-test takes it)
-        # The step of the `windows-test` job, copied: this job's filter takes `package(kt-media)`, whose
-        # tests need FFmpeg, and its first run fetched none — 32 tests said `FFmpeg not found` (found-defects
-        # 855, the second cause). The pin is read here too (dist-check.py, t860 and t4645 keep the copies
-        # equal). The last line lists what was unpacked — flat, without `bin`: `7z e` drops the archive's
-        # paths, so the DLLs lie in 9.0.2 itself, where the tests look for them (found-defects 1350: the
-        # copy's last line once named a `bin` that is never there, and `ls` ended the step with exit code 2).
+      - name: The pinned FFmpeg build from the artifact (sums checked, as windows-test takes it)
+        # The folder windows-build fetched and hash checked rides the windows-tests artifact: this
+        # job's own CDN fetch was its first run's second cause (found-defects 855: 32 tests said
+        # `FFmpeg not found`) and later the red-cancel outlier (run 52002762601). The pin is read
+        # where the fetch is — windows-build's step (dist-check.py, t860 and t4645 keep the copies
+        # equal) — and the sums are checked on arrival. The last line lists what arrived — flat,
+        # without `bin`: `7z e` drops the archive's paths, so the DLLs lie in 9.0.2 itself, where
+        # the tests look for them (found-defects 1350: a last line once named a `bin` that is never
+        # there, and `ls` ended the step with exit code 2).
         run: |
-          curl -fsSL --retry 3 -o ffmpeg.7z https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.0.2-full_build-shared.7z
-          echo "4d2060a8b34a940aa47d785142055bb92a63053781e55f2ace4546edd519a8f5  ffmpeg.7z" | sha256sum -c
-          7z e -y -bd -osrc/target/ffmpeg-win/9.0.2 ffmpeg.7z '*/bin/*.dll' '*/LICENSE' > /dev/null
+          (cd src/target/ffmpeg-win && sha256sum -c SHA256SUMS)
           ls src/target/ffmpeg-win/9.0.2
 
       - name: Mesa lavapipe and the Vulkan loader (pinned)
@@ -650,11 +683,13 @@ jobs:
         # against itself (opaque, carries its label; no stored reference) — platform-proof.
         # The job is the Vulkan surface's; the test's own `no_gpu` gate skips it only where NO
         # adapter stands (the windows-test job), and must not fire here — the job's other 450
-        # tests run green on this adapter.
+        # tests run green on this adapter. The shard takes its half by nextest's hash partition
+        # (`hash:<shard>/2`: a hash of binary id and test name, stable within a nextest version
+        # series), applied after the filter — the same tests in the same shard every run.
         run: |
           set -o pipefail
           cargo nextest run --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --extract-overwrite --workspace-remap /d/kt/src \
-            --no-fail-fast -E 'package(kt-gpu) | package(kt-fx) | (package(kt-media) & not test(t1048_a_moved_generator_kind_keeps_its_frames_sound_and_text)) | package(fx-video-tape) | package(fx-video-camera)' \
+            --no-fail-fast --partition hash:${{ matrix.shard }}/2 -E 'package(kt-gpu) | package(kt-fx) | (package(kt-media) & not test(t1048_a_moved_generator_kind_keeps_its_frames_sound_and_text)) | package(fx-video-tape) | package(fx-video-camera)' \
             2>&1 | tee ../nextest-picture.log
 
       - name: The copy outlived the tests' unpack
@@ -677,7 +712,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: nextest-picture-log
+          # per shard: the two shards upload the same file names, and one artifact name is one upload
+          name: nextest-picture-log-shard-${{ matrix.shard }}
           path: |
             nextest-picture.log
             vulkaninfo.log
