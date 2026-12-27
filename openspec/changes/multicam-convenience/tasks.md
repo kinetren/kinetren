@@ -271,4 +271,4 @@
 - [x] 4.1 What's new (kt26.12), one line: "multicam: cameras matched by their sound, cut on the fly with
       a click or a digit while it plays, and the sound does not hear the cuts"; the row in "What OTIO
       export loses" (`docs/ktprompts/v26.10-index.md`); the registry rows moved (0.2)
-- [ ] 4.2 The class walk's places re-checked on the merged tree; `finish.sh` (the orchestrator)
+- [x] 4.2 The class walk's places re-checked on the merged tree; `finish.sh` (the orchestrator) — RUN 2026-12-27 on the merged tree: the version kt26.12.27-6eddbe22, the workshop stage's 1065 tests green, the guards green, zero FAILURE lines (rows 1487/1488/1489's cures held)
