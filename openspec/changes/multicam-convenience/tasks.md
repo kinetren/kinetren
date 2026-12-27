@@ -210,7 +210,7 @@
         active stroked at full strength (checklist 38), no picture — the grey placeholder with the
         number (C33, no flash), while playing the last picture dimmed (the compose lane pauses with
         the play — the program frame never waits). t5120/t5121/t5122/t5123 LANDED (layout_tests.rs,
-        the frame loops through  — t3737's rule): the compose settles once per REVISION
+        the frame loops through `step_until` — t3737's rule): the compose settles once per REVISION
         while the moment stands, a seek re-composes at most once per cell for the new moment (the
         delta's own "once per moment+revision"), the withdrawal, the create's one-undo fold through
         the window's own click, the grid's states, the digits with their gate (the boundary truth: at
