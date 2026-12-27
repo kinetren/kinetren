@@ -482,7 +482,7 @@ impl KtApp {
                         // the salt carries no dots: the coverage guard reads dotted literals as
                         // the program's places, and a salt is an egui Id, not a place
                         let salt = format!("loud_aim_{}", tid.0);
-                        egui::ComboBox::from_id_salt(if tid.0 == 1 { "loud.aim.combo" } else { salt.as_str() })
+                        let cr = egui::ComboBox::from_id_salt(if row == 0 { "loud.aim.combo" } else { salt.as_str() })
                             .selected_text(match preset {
                                 0 => tr(k::loudness::AIM_DIALOGUE).to_string(),
                                 1 => tr(k::loudness::AIM_MUSIC).to_string(),
@@ -517,6 +517,16 @@ impl KtApp {
                                     }
                                 }
                             });
+                        // the combo's own place: the items' probes stand only while the popup is
+                        // open, and the popup opens by a click on the combo — a salt is an egui
+                        // Id, not a probe (the walk of found-defects 1489: the scenario's click
+                        // on the combo never landed, and the four items' probes never stood).
+                        // The FIRST AUDIO ROW is the probed one — the row of the items' own
+                        // notes below, not a hard track id: a live project's audio track need
+                        // not carry id 1 (the walk's track was id 2)
+                        if row == 0 {
+                            crate::widgets::field_probe::note("loud.aim.combo", cr.response.rect);
+                        }
                         let r = ui.label(if *off {
                             tr(k::loudness::AIM_OFF).to_string()
                         } else {

@@ -28,6 +28,15 @@ NOT_ON_HOVER = (
     "composites", "device_submits", "decode_requests", "decoded", "thumb_orders", "fx_thumbs",
     "reel_jobs", "prefetch_passes", "model_edits", "project_swaps", "engine_builds", "sched_jobs",
 )
+# a live instrument's own sampling frames (t4602: it moves only with what it shows): the watch
+# samples twice a second and its shown values' jitter asks those frames — they are the
+# instrument's design, not the program's rest cost. The WORK rows (decode, compose, edit,
+# orders) stay judged; only these stand aside while the instrument's window is open.
+INSTRUMENT_FRAMES = (
+    "ui_frames", "event_passes", "frames_compared", "compare_ns", "painted_late", "painted_partial",
+    "painted_quad", "painted_differs", "painted_other", "painted_delta", "painted_touched",
+    "damage_px", "damage_rects",
+)
 # input-without-work: a thread holding this share of a core while no counter moves is work nobody
 # counts (the owner's report: "at rest" at 196 %, prefetch and the audio render rebuilding the
 # engine on every mouse move). Processor ticks, not counters, are the measure here.
@@ -553,12 +562,40 @@ def main(out):
             app.click_probe("track.close", "close the track window")
             app.settle()
         # the class walk of found-defects 847 (hover-rest-2): the other places that stand open at rest — the media
+        # the parked pointer's pending looks converge (found-defects 1488b's instrument): the
+        # floating bar's hover fade runs on the FIRST frame after the pointer arrives — a
+        # teleport parks it in a frameless gap and the watch's next sample starts the ease
+        # late, in whatever window comes next. Two pixels of motion start it now; the waits
+        # below hold until a second passes with no asker, and the zero measure reads true rest.
+        def wait_train_done(label):
+            for _ in range(30):
+                a = meter.read()
+                kt_live._poll(1.0)
+                b = meter.read()
+                c0, c1 = a.get("ui_causes", {}), b.get("ui_causes", {})
+                causes = sorted(((k, v - c0.get(k, 0)) for k, v in c1.items() if v > c0.get(k, 0)), key=lambda kv: -kv[1])
+                if not causes:
+                    return
+                print(f"   {label}: the park's looks still converge, asked by {causes[:6]}")
+
         # bin, the render dialog, Diagnostics — on the same heavy project, at rest and under a slow hover
         def rest_and_hover(name, r, allowed=()):
+            park_causes = meter.read().get("ui_causes", {})
+            sweep(app, (win["x"] + 300, win["y"] + 300), (win["x"] + 302, win["y"] + 300))
+            wait_train_done(f"with {name}")
             wait_quiet(meter, f"with {name}")
             work, cpu = meter.over(3.0)
             print(f"   {name}, pause: {work}, {cpu:.0f} % of a core, threads {meter.threads}")
-            app.expect(not work, f"{name} at rest runs nothing, ran {work}")
+            # the open instrument's own sampling frames stand aside (t4602); the work rows are judged
+            judged = {k: v for k, v in work.items() if k not in INSTRUMENT_FRAMES} if name == "Diagnostics" else work
+            app.expect(not judged, f"{name} at rest runs nothing, ran {work}")
+            # the park train's askers, named (found-defects 1488b's instrument): two load-watch
+            # dumps from the park's start to the measure's end, their ui_causes diffed — the call
+            # sites that asked the frames of a window the zero budget called empty
+            now_causes = meter.read().get("ui_causes", {})
+            causes = sorted(((k, v - park_causes.get(k, 0)) for k, v in now_causes.items() if v > park_causes.get(k, 0)),
+                            key=lambda kv: -kv[1])
+            print(f"   the park train's askers so far: {causes[:8]}")
             x0, y0 = win["x"] + int(r["x"] + 20), win["y"] + int(r["y"] + 30)
             x1, y1 = win["x"] + int(r["x"] + r["w"] - 20), win["y"] + int(r["y"] + r["h"] - 20)
             work, cpu = meter.over(4.0, sweep(app, (x0, y0), (x1, y1)))
@@ -615,22 +652,39 @@ def main(out):
         app.until(lambda: os.path.join(data, "trace") in asked(), timeout=30.0)
         app.expect(os.path.join(data, "trace") in asked(), f"the button asked to open the trace folder: {asked()}")
         app.step("trace-folder", "Diagnostics shows the load; its button opens the trace folder, whose run names the machine")
+        # Diagnostics closes before the selection's rest measures: it is a LIVE instrument (t4602,
+        # its 2 Hz samples ask a frame when a shown value moves) and its open window would drip
+        # into every zero budget that follows — the selection's rest is judged without it (the
+        # walk of found-defects 1488b: 9 frames of the drip inside a 5 s measure)
+        app.key("Escape")
+        app.expect(app.wait_gone("win.diag"), "Esc ended Diagnostics")
+        app.settle()
         # a large selection (mass-edge-edits 5.5): a click on the first video row and a Shift+click far along it select
         # a run of the dense edit; a pause runs nothing, and a hover over the selection causes nothing a hover must not
         g = app.geom()
         tl, v0, tpp = g["timeline"], int(g["view_start"]), g["ticks_per_px"]
         vy = app.lane_y("video", 0, frac=0.6)
         t_a, t_b = v0 + int(60 * tpp), v0 + int((tl["right"] - tl["left"] - 60) * tpp)
+        park_causes = meter.read().get("ui_causes", {})
         app.click(app.x_at(t_a), vy)
         app.click(app.x_at(t_b), vy, mods=("shift",))
         app.until(lambda: app.geom().get("selected", 0) >= 5, timeout=20.0)
         n = app.geom().get("selected", 0)
         app.expect(n >= 5, f"the Shift+click selected a run of the first row in view: {n}")
+        # the parked pointer's pending looks get their frame now (the floating bar's fade runs on
+        # the first frame after a teleport — found-defects 1488b), and the quiet absorbs it
+        sweep(app, (app.x_at(t_b) - 4, vy), (app.x_at(t_b) - 2, vy))
         wait_quiet(meter, "after the selection")
         app.step("selected", f"a run of {n} events selected by a click and a Shift+click")
         wait_quiet(meter, "after the selection's screenshot")
         work, cpu = meter.over(5.0)
         print(f"   pause, {n} events selected: {work}, {cpu:.0f} % of a core")
+        # the park train's askers, named (found-defects 1488b's instrument): the ui_causes from
+        # the park's start to the measure's end, diffed — the call sites that asked the frames
+        now_causes = meter.read().get("ui_causes", {})
+        causes = sorted(((k, v - park_causes.get(k, 0)) for k, v in now_causes.items() if v > park_causes.get(k, 0)),
+                        key=lambda kv: -kv[1])
+        print(f"   the park train's askers: {causes[:8]}")
         app.expect(not work, f"a pause with a large selection runs nothing, ran {work}")
         a, b = (app.x_at(t_a + int(150 * tpp)), vy), (app.x_at(t_a + int(350 * tpp)), vy)
         work, cpu = meter.over(3.0, sweep(app, a, b))
