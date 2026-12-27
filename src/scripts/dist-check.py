@@ -19,7 +19,10 @@ windows-picture-icd-registry, found-defects 855): the runner is an administrator
 driver named by a variable, so the job registers lavapipe's manifest in the registry and, before its tests, makes
 the loader say what it found; its first run fetched no FFmpeg for Windows either, so the pinned build is fetched
 once in `windows-build`, checked by its SHA-256 and put into the windows-tests artifact, and the windows-latest
-jobs check the folder they receive by the sums it travels with and name its folder to their tests. The caches (change
+jobs check the folder they receive by the sums it travels with and name its folder to their tests. And it is off
+the push pipeline (owner, 2026-12-27: «давай переносить»): the nightly (`schedule`, 03:00 UTC) and a manual
+`workflow_dispatch` run windows-build — no gate, both pipelines need its artifact — and the picture's shards
+alone, while every other job skips those events. The caches (change
 ci-speedup): every job that compiles restores one before it compiles, only the default branch
 writes one, a key names what decides the content, and the test-order profile names real tests.
 
@@ -233,6 +236,23 @@ def check_ci(r, pinned):
         r.err(CI, "no write permission in CI")
     if not re.search(r"^concurrency:", ci, re.M) or not re.search(r"cancel-in-progress:\s*true", ci):
         r.err(CI, "a concurrency group with `cancel-in-progress: true` is required")
+    # the picture job left the push pipeline (owner, 2026-12-27: «давай переносить»): the nightly
+    # (03:00 UTC) and a manual dispatch run windows-build and windows-picture alone — every job
+    # that is not the picture's feeder must skip those events; windows-build must skip none of
+    # them (a gate there would leave the nightly without its artifact, and a skipped `needs`
+    # would skip the picture's shards with it)
+    jobs = ci_jobs(ci)
+    for name in ("test", "flatpak", "ffmpeg9", "windows-test"):
+        job = jobs.get(name, "")
+        if not re.search(r"^    if: github\.event_name == 'push' \|\| github\.event_name == 'pull_request'\s*$",
+                         job, re.M):
+            r.err(CI, f"the `{name}` job must skip the nightly and a manual dispatch "
+                      "(`if: github.event_name == 'push' || github.event_name == 'pull_request'`): "
+                      "those events run windows-build and windows-picture alone")
+    wb = jobs.get("windows-build", "")
+    if wb and re.search(r"^    if:", wb, re.M):
+        r.err(CI, "windows-build carries an `if` of its own: both pipelines need its artifact — the push's "
+                  "`windows-test` and the nightly's picture shards alike — so it runs on every event")
     m = re.search(r"RUST_TOOLCHAIN:\s*\"?(\d+\.\d+\.\d+)\"?", ci)
     if not m:
         r.err(CI, "no `RUST_TOOLCHAIN: x.y.z` in env")
@@ -525,7 +545,12 @@ def check_windows_picture(r):
     name is its path, by a `shell: cmd` step (in bash Git's MSYS rewrites `/v`) — and two steps before the tests
     make the next red name itself. The job also takes FFmpeg for Windows from the windows-tests artifact,
     checked by the sums it travels with — its first run fetched none, and 32 of its tests said `FFmpeg not
-    found` — and names the folder to its tests by the same two variables. The logs its steps write are the
+    found` — and names the folder to its tests by the same two variables. And the job is off the push pipeline
+    (owner, 2026-12-27: «давай переносить», the survey's lever — its wall held every push back): the workflow's
+    `on:` carries `schedule:` (a nightly cron, 03:00 UTC) and `workflow_dispatch:`, and the job's own `if` admits
+    those two events alone — a push or a pull request does not wait for the picture (check_ci holds the other
+    side: every job that is not windows-build must skip those events, and windows-build must carry no gate).
+    The logs its steps write are the
     ones its upload step takes. Comments are not read: a key or a call quoted in one is not a check met."""
     ci = r.read(CI)
     if ci is None:
@@ -534,6 +559,19 @@ def check_windows_picture(r):
     if job is None:
         r.err(CI, "no `windows-picture` job")
         return
+    on = re.search(r"^on:\s*\n((?:[ \t]+.*\n|\s*\n)*)", ci, re.M)
+    on_block = on.group(1) if on else ""
+    if not (re.search(r"^\s+schedule:\s*$", on_block, re.M) and re.search(r"^\s+- cron: ", on_block, re.M)):
+        r.err(CI, "the workflow's `on:` carries `schedule:` with a cron: the picture job's nightly home "
+                  "(owner, 2026-12-27: «давай переносить» — it left the push pipeline)")
+    if not re.search(r"^\s+workflow_dispatch:\s*$", on_block, re.M):
+        r.err(CI, "the workflow's `on:` carries `workflow_dispatch:`: the picture job runs on demand from the UI "
+                  "(owner, 2026-12-27: «давай переносить»)")
+    if not re.search(r"^    if: github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_dispatch'\s*$",
+                     job, re.M):
+        r.err(CI, "the windows-picture job runs on the nightly (`schedule`) and a manual dispatch only, not on "
+                  "`push` or `pull_request` (owner, 2026-12-27: «давай переносить» — a push does not wait for "
+                  "the picture)")
     code = uncommented(job)
     for var in DRIVER_VARIABLES:
         if re.search(rf"\b{var}\s*[=:]", code):

@@ -133,7 +133,7 @@ fn t835_guard_catches_each_class_of_drift() {
     let _ = std::fs::remove_dir_all(&dir);
 
     type Break = fn(&Path);
-    let cases: [(&str, Break, &str); 13] = [
+    let cases: [(&str, Break, &str); 14] = [
         (
             "toolchain",
             |d| edit(d, ".github/workflows/ci.yml", "RUST_TOOLCHAIN: \"", "RUST_TOOLCHAIN: \"9"),
@@ -198,8 +198,20 @@ fn t835_guard_catches_each_class_of_drift() {
             // the GUI compiles in docs/guide/*.md: a container that sees src/ alone fails every
             // release build (2026-10-31)
             "src-only-mount",
-            |d| edit(d, "src/scripts/release-build.sh", "-v \"$PWD/..:/work\" -w /work/src", "-v \"$PWD:/work\" -w /work"),
+            |d| edit(d, "src/scripts/release-build.sh", "-v \"$PWD:/kt\" -w /kt/src", "-v \"$PWD:/kt\" -w /kt"),
             "src/scripts/release-build.sh: the build container must mount the repository root",
+        ),
+        (
+            // the picture job left the push pipeline (owner, 2026-12-27: «давай переносить»): a
+            // gate gone, the job would run on the nightly and on a dispatch again
+            "test-on-nightly",
+            |d| edit(
+                d,
+                ".github/workflows/ci.yml",
+                "    if: github.event_name == 'push' || github.event_name == 'pull_request'\n",
+                "",
+            ),
+            "the `test` job must skip the nightly",
         ),
     ];
     for (tag, brk, want) in cases {
@@ -2043,7 +2055,9 @@ fn edit_after(dir: &Path, file: &str, anchor: &str, from: &str, to: &str) {
 /// — a driver named by a variable again, the registration gone, of another shape, in another shell
 /// or after the tests, either probe gone, weakened or after the tests, the FFmpeg step gone, after
 /// the tests, of another pin or another folder, its folder not named to the tests — and the job as
-/// its first run had it is red. The logs the steps write are the logs the upload step takes: a
+/// its first run had it is red. And the job is off the push pipeline (owner, 2026-12-27: «давай
+/// переносить»): the nightly (`schedule`, 03:00 UTC) and a manual `workflow_dispatch` are its only
+/// two doors — the gate back on the job, the cron or the dispatch gone from `on:` is red. The logs the steps write are the logs the upload step takes: a
 /// step with no working directory writes `../x.log` one above the workspace, where nothing reads
 /// it. A comment's words are not a check met: `registration-not-cmd` leaves `shell: cmd` quoted in
 /// the step's comment, `copy-removed` leaves the step's own words about the copy.
@@ -2085,6 +2099,10 @@ fn t4645_guard_catches_the_windows_picture_drift() {
         checked by its sums (`sha256sum -c`) before its tests";
     const NAMES_FFMPEG: &str = "the windows-picture job's tests name FFmpeg's folder by `KT_FFMPEG_WIN_DIR` and \
         `KINETREN_FFMPEG_DIR`";
+    const NIGHTLY_ONLY: &str = "the windows-picture job runs on the nightly (`schedule`) and a manual dispatch only, \
+        not on `push` or `pull_request`";
+    const ON_SCHEDULE: &str = "the workflow's `on:` carries `schedule:` with a cron";
+    const ON_DISPATCH: &str = "the workflow's `on:` carries `workflow_dispatch:`";
     const FFMPEG_PIN: &str = ".github/workflows/ci.yml: the Windows FFmpeg pin must be";
     const FFMPEG_WIN_DIR_LINE: &str =
         "          KT_FFMPEG_WIN_DIR: ${{ github.workspace }}\\src\\target\\ffmpeg-win\\9.0.2\n";
@@ -2096,7 +2114,7 @@ fn t4645_guard_catches_the_windows_picture_drift() {
     const TEST_LOG_NOT_TAKEN: &str =
         "`nextest-picture.log` is written by a step and not taken by the upload step";
     const LOG_OF_ANOTHER_FOLDER: &str = "`vk/vulkaninfo.log` is written by a step and not taken by the upload step";
-    let cases: [Drift; 39] = [
+    let cases: [Drift; 42] = [
         (
             "job",
             |d| edit(d, CI, "\n  windows-picture:\n", "\n  win-picture:\n"),
@@ -2375,6 +2393,29 @@ fn t4645_guard_catches_the_windows_picture_drift() {
             "no-upload-step",
             |d| remove_step(d, WP_UPLOAD),
             "the windows-picture job uploads its logs: no `actions/upload-artifact` step",
+        ),
+        // Off the push pipeline (owner, 2026-12-27: «давай переносить»): the gate back on the job
+        // would run it on every push and PR again; the nightly cron and the dispatch button are
+        // its only two doors
+        (
+            "on-push",
+            |d| edit(
+                d,
+                CI,
+                "    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'\n",
+                "",
+            ),
+            NIGHTLY_ONLY,
+        ),
+        (
+            "no-cron",
+            |d| edit(d, CI, "    - cron: \"0 3 * * *\"\n", ""),
+            ON_SCHEDULE,
+        ),
+        (
+            "no-dispatch",
+            |d| edit(d, CI, "  workflow_dispatch:\n", ""),
+            ON_DISPATCH,
         ),
     ];
     assert_each_is_caught("t4645", &cases);

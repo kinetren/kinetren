@@ -4,15 +4,25 @@
 # real windows-latest runner — nothing is compiled there; and the FFmpeg tests
 # against FFmpeg 9 built from source in Docker (change ffmpeg-9).
 #
+# Two pipelines in one file (owner, 2026-12-27: «давай переносить» — the survey's lever: the
+# picture's wall held every push back): the push/pull-request pipeline — test, flatpak, ffmpeg9,
+# windows-build, windows-test — and the picture's own, on the nightly (03:00 UTC) and a manual
+# `workflow_dispatch`: those two events run windows-build and the sharded windows-picture alone,
+# so a push does not wait for the picture (push wall ≈ max(test, windows-build + windows-test)),
+# and a dispatch on any ref tests that ref's picture on demand. windows-build carries no gate:
+# both pipelines need its artifact, and a skipped `needs` would skip the nightly's shards with it.
+#
 # The picture has one executor, the GPU (compute-kernels-render): the Linux job installs llvmpipe's
 # Vulkan driver and requires it, so a composite test cannot skip itself green there. The Windows
 # runner has only WARP, which the engine refuses: `windows-test` compiles every shader through FXC
 # on it (t1650) and runs no frame, `windows-picture` runs the picture on Mesa's lavapipe.
 #
-# Not here, on purpose: the live Xvfb scenarios, they stay in finish.sh on a real
-# machine. Nothing is uploaded except the test log of a failed run and, of the Windows
-# job, WER's dumps of it (found-defects 860), kept for 3 days: on GitHub only releases
-# are kept.
+# Not here, on purpose: the live Xvfb scenarios, they stay in finish.sh on a real machine.
+# Uploads, kept 3 days or less (on GitHub only releases are kept): the test log of a failed run
+# (the `test`, `ffmpeg9` and `windows-test` jobs), WER's dumps of a failed `windows-test`
+# (found-defects 860), the picture job's logs on every nightly and dispatch run, named per shard —
+# and `windows-build`'s windows-tests archive, fixtures and FFmpeg folder, kept 1 day: the feed of
+# the windows-latest jobs.
 #
 # Caches (change ci-speedup): every job that compiles restores one, and only a run on the
 # default branch writes one, so side branches cannot evict master's from the repository's
@@ -22,12 +32,19 @@ name: CI
 on:
   push:
   pull_request:
+  schedule:
+    # the picture's nightly: after the merge of the day, before the owner's morning
+    - cron: "0 3 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # the group names the event: the nightly and a manual dispatch must neither cancel a push run of
+  # master nor be cancelled by one — the picture left the push pipeline, and the 03:00 UTC cron
+  # would otherwise kill a push run still going at that hour
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -47,6 +64,9 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    # push and pull requests only: the nightly (03:00 UTC) and a manual dispatch run
+    # windows-build and windows-picture alone (owner, 2026-12-27: «давай переносить»)
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     steps:
       - uses: actions/checkout@v4
 
@@ -135,6 +155,9 @@ jobs:
     # no GPU: hardware encoding stays a manual check. Nothing is uploaded.
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    # push and pull requests only, as the `test` job: the nightly runs windows-build and
+    # windows-picture alone
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     steps:
       - uses: actions/checkout@v4
 
@@ -186,6 +209,9 @@ jobs:
     # when the recipe changes.
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    # push and pull requests only, as the `test` job: the nightly runs windows-build and
+    # windows-picture alone
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     env:
       KT_EXPECT_FFMPEG_MAJOR: "9"
       # the image carries a software Vulkan (mesa-vulkan-drivers): the FFmpeg 9 job runs the
@@ -273,6 +299,8 @@ jobs:
     # they and the pinned FFmpeg build for Windows — fetched and hash checked HERE, once,
     # for both windows-latest jobs (the 2026-12-27 survey: their own CDN fetch was the
     # 0–10-min red-cancel outlier) — travel to them in one artifact and expire after a day.
+    # No gate of its own: every pipeline needs its artifact — the push's `windows-test` and
+    # the nightly's picture shards alike (a gate here would skip the whole nightly).
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -380,6 +408,9 @@ jobs:
     needs: windows-build
     runs-on: windows-latest
     timeout-minutes: 90
+    # push and pull requests only, as the `test` job: the nightly runs windows-build and
+    # windows-picture alone
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     defaults:
       run:
         shell: bash
@@ -525,9 +556,12 @@ jobs:
     # the tests are split by nextest's hash partition (`hash:1/2` / `hash:2/2` — one shard's red says
     # its own tests), the shards are independently green/red, each runs the whole setup. The timeout
     # is 90, not 60: the old 60 gave the 53.5-min wall no headroom, and a CDN outlier cancelled the
-    # run red instead of finishing (run 52002762601).
+    # run red instead of finishing (run 52002762601). Off the push pipeline (owner, 2026-12-27:
+    # «давай переносить»): the nightly — 03:00 UTC — and a manual dispatch run it; a push or a
+    # pull request does not wait for the picture.
     needs: windows-build
     runs-on: windows-latest
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     continue-on-error: true
     timeout-minutes: 90
     defaults:
