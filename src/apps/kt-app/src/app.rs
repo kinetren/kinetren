@@ -4773,7 +4773,7 @@ impl KtApp {
     /// its adjacent ones existed and were covered by t90, but were not called
     /// from the app — after insertion the label ended up on someone else’s track.
     pub fn insert_lane_at(&mut self, kind: LaneKind, at: u32) -> bool {
-        let ok = self.apply(Command::InsertTrack { kind, at });
+        let ok = self.apply(Command::InsertTrack { kind, at, copy_props_of: None });
         ok
     }
 
@@ -4795,7 +4795,7 @@ impl KtApp {
             Some(pos) => rows[..=pos].iter().filter(|e| e.0 == kind).count() as u32,
             None => rows.iter().filter(|e| e.0 == kind).count() as u32,
         };
-        let insert = Command::InsertTrack { kind, at };
+        let insert = Command::InsertTrack { kind, at, copy_props_of: None };
         // The order is computed OURSELVES and put into the same batch: `lane_order_insert`
         // places the row before the next track OF ITS OWN kind, and if there is none —
         // at the very end of the list. Live check: a click on V2 with the order
@@ -7605,7 +7605,7 @@ impl KtApp {
             };
             for i in have.get(k)..need.get(k) {
                 let at = tail + (i - have.get(k));
-                grow.push(Command::InsertTrack { kind: k, at });
+                grow.push(Command::InsertTrack { kind: k, at, copy_props_of: None });
             }
         }
         if let Some((base, _)) = target {
@@ -8254,7 +8254,7 @@ impl KtApp {
         // the other camera rows. We do not compute our own layout here —
         // it would diverge from the row’s menu, which calls the same command.
         let lane = self.model.project().lanes(kt_model::LaneKind::Camera);
-        if self.apply(Command::InsertTrack { kind: LaneKind::Camera, at: lane }) {
+        if self.apply(Command::InsertTrack { kind: LaneKind::Camera, at: lane , copy_props_of: None }) {
             self.add_camera_at_playhead(lane);
         }
     }
@@ -8402,7 +8402,7 @@ impl KtApp {
             return;
         }
         let id = MorphId(self.next_morph_id());
-        let mut cmds = vec![Command::InsertTrack { kind: LaneKind::Morph, at: 0 }];
+        let mut cmds = vec![Command::InsertTrack { kind: LaneKind::Morph, at: 0 , copy_props_of: None }];
         // order of rows: the new morph row goes to the top, the others stay as they were
         let mut order: Vec<(LaneKind, u32)> = self
             .model

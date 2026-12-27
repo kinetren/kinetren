@@ -5300,7 +5300,7 @@ fn t393_menu_accelerator_promises_only_what_the_key_does() {
     let (mut h2, _) = harness_three_clips();
     {
         let app = h2.state_mut();
-        assert!(app.apply(Command::InsertTrack { kind: kt_model::LaneKind::Camera, at: 0 }));
+        assert!(app.apply(Command::InsertTrack { kind: kt_model::LaneKind::Camera, at: 0 , copy_props_of: None }));
         app.player.seek(Tick(320_000));
         app.add_camera_at_playhead(0);
         app.camera_editors.clear();
@@ -8032,7 +8032,7 @@ fn t260_camera_and_marker_left_edge_are_reachable() {
     let (mut h, _) = harness_three_clips();
     {
         let app = h.state_mut();
-        assert!(app.apply(Command::InsertTrack { kind: kt_model::LaneKind::Camera, at: 0 }));
+        assert!(app.apply(Command::InsertTrack { kind: kt_model::LaneKind::Camera, at: 0 , copy_props_of: None }));
         app.player.seek(Tick(90_000));
         app.add_camera_at_playhead(0);
         assert!(app.apply(Command::AddMarker { at: Tick(45_000), duration: Tick(30_000) }));
@@ -8585,8 +8585,8 @@ fn t276_service_blocks_move_between_lanes() {
         app.add_morph_layer();
         app.add_morph_layer(); // the second row (place taken) — there is somewhere to move it to
         app.morph_editors.clear();
-        assert!(app.apply(Command::InsertTrack { kind: kt_model::LaneKind::Camera, at: 0 }));
-        assert!(app.apply(Command::InsertTrack { kind: kt_model::LaneKind::Camera, at: 1 }));
+        assert!(app.apply(Command::InsertTrack { kind: kt_model::LaneKind::Camera, at: 0 , copy_props_of: None }));
+        assert!(app.apply(Command::InsertTrack { kind: kt_model::LaneKind::Camera, at: 1 , copy_props_of: None }));
         app.player.seek(Tick(300_000));
         app.add_camera_at_playhead(0);
     }
@@ -8654,7 +8654,7 @@ fn t277_rubber_band_catches_service_blocks() {
         app.player.seek(Tick(100_000));
         app.add_morph_layer();
         app.morph_editors.clear();
-        assert!(app.apply(Command::InsertTrack { kind: kt_model::LaneKind::Camera, at: 0 }));
+        assert!(app.apply(Command::InsertTrack { kind: kt_model::LaneKind::Camera, at: 0 , copy_props_of: None }));
         app.player.seek(Tick(100_000));
         app.add_camera_at_playhead(0);
         app.sel_tool = true; // a plain drag of the frame
@@ -14419,7 +14419,7 @@ fn t742_track_badges_take_a_human_click_and_never_move() {
     }
 
     let (mut h, _) = harness_three_clips_dt(None);
-    h.state_mut().model.apply(kt_model::Command::InsertTrack { kind: Morph, at: 0 }).unwrap();
+    h.state_mut().model.apply(kt_model::Command::InsertTrack { kind: Morph, at: 0 , copy_props_of: None }).unwrap();
     h.step();
 
     // the row of the track’s badges is a PURE function of geometry, exactly the same as
@@ -24578,7 +24578,7 @@ fn selection_over_event_and_blocks() -> Harness<'static, KtApp> {
         app.player.seek(Tick(110_000));
         app.add_morph_layer();
         app.morph_editors.clear();
-        assert!(app.apply(Command::InsertTrack { kind: LaneKind::Camera, at: 0 }));
+        assert!(app.apply(Command::InsertTrack { kind: LaneKind::Camera, at: 0 , copy_props_of: None }));
         app.player.seek(Tick(110_000));
         app.add_camera_at_playhead(0);
         app.sel_tool = true;

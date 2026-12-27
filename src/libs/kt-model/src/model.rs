@@ -815,9 +815,14 @@ pub enum Command {
     /// Insert an empty track of the kind `kind` with rank `at` (R.62: one
     /// command for all four kinds); the content numbers of the kind ≥ at shift
     /// by +1, the row is placed right above the former `at` (at the end, if there is none).
+    /// `copy_props_of` — a track ANYWHERE in the document whose whole row (the
+    /// props, the chain, the masks) the new track receives (multicam-convenience
+    /// 1.5: the expansion carries the angle's graded track over). The link to a
+    /// sound track does NOT travel: it is the source document's row pairing.
     InsertTrack {
         kind: LaneKind,
         at: u32,
+        copy_props_of: Option<TrackId>,
     },
     /// Delete a track together with its content; the numbers above shift by −1.
     /// The last video or audio track is not deleted (`LastTrack`).
@@ -1485,7 +1490,7 @@ impl Band {
     pub fn after_batch(&mut self, cmds: &[Command]) {
         for cmd in cmds {
             match cmd {
-                Command::InsertTrack { kind, at } => self.lane_inserted(*kind, *at),
+                Command::InsertTrack { kind, at, .. } => self.lane_inserted(*kind, *at),
                 Command::SetLevels { .. } => {}
                 // `SetLanes` does NOT MOVE THE BAND.
                 // This is a decision, not an oversight.
@@ -3391,8 +3396,21 @@ impl TimelineModel {
                     p.markers.insert(i, m);
                 }
             }
-            Command::InsertTrack { kind, at } => {
+            Command::InsertTrack { kind, at, copy_props_of } => {
                 p.insert_track(kind, at);
+                if let Some(tpl) = copy_props_of
+                    && let Some(src) = p.find_track(tpl)
+                {
+                    let src = src.clone();
+                    // the new track stands at rank `at` right after the insert
+                    if let Some(dst) = p.track_at_mut(kind, at) {
+                        let id = dst.id;
+                        *dst = src;
+                        dst.id = id;
+                        dst.kind = kind;
+                        dst.sound = None; // the row pairing is the source document's
+                    }
+                }
             }
             Command::RemoveTrack { kind, at } => p.remove_track(kind, at),
             Command::SetTrackProps { id, props } => {

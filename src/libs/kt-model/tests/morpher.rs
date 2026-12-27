@@ -241,7 +241,7 @@ fn t35_lanes_and_roundtrip() {
     m.apply(Command::AddMorpher(ev)).unwrap();
     assert_eq!(m.project().lanes(LaneKind::Morph), 1);
 
-    m.apply(Command::InsertTrack { kind: LaneKind::Morph, at: 0 }).unwrap();
+    m.apply(Command::InsertTrack { kind: LaneKind::Morph, at: 0 , copy_props_of: None }).unwrap();
     assert_eq!(m.project().morphers[0].lane, 1, "insertion shifted the event");
 
     let json = serde_json::to_string(m.project()).unwrap();

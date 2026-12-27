@@ -178,7 +178,7 @@ fn t595c_paste_grows_lanes_in_one_step() {
     ] {
         let have = m.project().lanes(k);
         for at in have..n {
-            cmds.push(Command::InsertTrack { kind: k, at });
+            cmds.push(Command::InsertTrack { kind: k, at, copy_props_of: None });
         }
     }
     let (mut c, mut g, mut t, mut mo, mut ca) = (100u64, 100u64, 100u64, 100u64, 100u64);

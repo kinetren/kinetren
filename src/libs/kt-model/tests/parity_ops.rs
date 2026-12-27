@@ -170,7 +170,7 @@ fn markers_sorted_and_region_survives_undo() {
 #[test]
 fn insert_lane_shifts_only_same_kind() {
     let mut m = TimelineModel::new(base());
-    m.apply(Command::InsertTrack { kind: LaneKind::Audio, at: 0 }).unwrap();
+    m.apply(Command::InsertTrack { kind: LaneKind::Audio, at: 0 , copy_props_of: None }).unwrap();
     assert_eq!(m.project().lanes(LaneKind::Audio), 2);
     assert_eq!(m.project().lanes(LaneKind::Video), 1, "video untouched");
     for c in &m.project().clips {

@@ -2111,14 +2111,25 @@ pub fn expand_instance(p: &Project, id: ClipId, n: NestIds<'_>) -> (Vec<Command>
         reverse_dropped: inst.reversed,
         warp_dropped: crate::clip_warps_time(inst),
         lanes_inserted: 0,
-        overrides_baked: inst
-            .overrides
-            .iter()
-            .filter(|o| {
-                crate::multicam::is_reserved(o.pub_id)
-                    || seq.published.iter().any(|x| x.id == o.pub_id)
-            })
-            .count(),
+        overrides_baked: {
+            // a multicam pair splits the choice across its pieces (the picture
+            // carries ANGLE, the sound carries SOUND) — the PARTNERS' overrides
+            // bake with the named piece's
+            let mut all = inst.overrides.clone();
+            if let Some(g) = inst.link_group {
+                for c in p.clips.iter().filter(|x| {
+                    x.id != inst.id && x.link_group == Some(g) && x.media == inst.media
+                }) {
+                    all.extend(c.overrides.iter().cloned());
+                }
+            }
+            all.iter()
+                .filter(|o| {
+                    crate::multicam::is_reserved(o.pub_id)
+                        || seq.published.iter().any(|x| x.id == o.pub_id)
+                })
+                .count()
+        },
         fade_dropped: false,
         fades_carried: 0,
         crossfades_changed: 0,
@@ -2140,13 +2151,23 @@ pub fn expand_instance(p: &Project, id: ClipId, n: NestIds<'_>) -> (Vec<Command>
             let first = patched.clips.iter().map(|c| c.id).next();
             published.splice(0..0, mc.handles(first));
         }
+        // the PAIR's whole choice bakes (see the report's note): the picture
+        // piece's ANGLE and the sound piece's SOUND
+        let mut pair_overrides = inst.overrides.clone();
+        if let Some(g) = inst.link_group {
+            for c in p.clips.iter().filter(|x| {
+                x.id != inst.id && x.link_group == Some(g) && x.media == inst.media
+            }) {
+                pair_overrides.extend(c.overrides.iter().cloned());
+            }
+        }
         let frame_step = 90_000 / p.settings.fps.max(1) as i64;
         let nested = |inst: &ClipEvent, id: PubId, at: Tick| p.instance_value_at(inst, id, at);
         let (clips, transitions, cameras) =
             (&mut patched.clips, &mut patched.transitions, &mut patched.cameras);
         kt_published::apply_overrides(
             &published,
-            &inst.overrides,
+            &pair_overrides,
             clips,
             transitions,
             cameras,
@@ -2202,8 +2223,21 @@ pub fn expand_instance(p: &Project, id: ClipId, n: NestIds<'_>) -> (Vec<Command>
     for k in [ClipKind::Video, ClipKind::Audio] {
         let need = block.clips.iter().filter(|c| c.kind == k).map(|c| c.lane + 1).max();
         let (Some(need), Some(&at)) = (need, lane_of.get(&k)) else { continue };
-        for _ in 1..need {
-            cmds.push(Command::InsertTrack { kind: lane_key_of(k), at: at + 1 });
+        // the rows come over WITH the reel's: the inserted lane `off` receives
+        // the reel track (kind, off)'s whole row — the per-angle grading of a
+        // multicam travels with its events (multicam-convenience D5). The
+        // ranks are inserted DESCENDING so the inserted lanes line up with the
+        // content's; the content's lane 0 lands on the partner's own row,
+        // whose props are the root's — the reel's lane-0 row does not travel.
+        for off in (1..need).rev() {
+            let lk = if k == ClipKind::Video { LaneKind::Video } else { LaneKind::Audio };
+            let tpl = crate::project::track_index(&seq.tracks, lk, off)
+                .map(|i| seq.tracks[i].id);
+            cmds.push(Command::InsertTrack {
+                kind: lane_key_of(k),
+                at: at + off,
+                copy_props_of: tpl,
+            });
             report.lanes_inserted += 1;
         }
         for c in block.clips.iter_mut().filter(|c| c.kind == k) {
