@@ -1331,6 +1331,15 @@ class Live:
             batch.clear()
 
         for ch in text:
+            if ch.isupper() and ch not in self.KEYSYM:
+                # A CAPITAL travels with the shift, as the signs do (the map's rule below):
+                # XTest sends a KEY, not a character — the bare `F` keysym presses the `f`
+                # keycode with no modifier, and the field reads the lowercase (`face` typed
+                # for `Face`, the masks walk of found-defects 1488). The modifier goes in
+                # its own frames, the same separate gesture as `*` and `+` above.
+                flush()
+                self.key(f"shift+{ch.lower()}")
+                continue
             spec = self.KEYSYM.get(ch, ch)
             if "+" in spec:
                 flush()

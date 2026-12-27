@@ -132,6 +132,6 @@
   `CAPABILITY: openspec/specs/video-fx/` (the 16-bit deep form named as landing after hdr's 5.4,
   t4923 reserved); the README row → done; the mask cards F-MSK-002 and F-MSK-003 carry the note that
   their points take `point_gestures` (design D10, class 1); features-index rc 0
-- [ ] C.2 `src/scripts/finish.sh` (the orchestrator), the version in the report. B.1–B.2 BLOCKED on
+- [x] C.2 `src/scripts/finish.sh` (the orchestrator, 2026-12-27 on the merged tree): the version captured **kt26.12.27-310a513b**; the run itself red - rows 1487 (the libtest deadlock cluster SIGTERMed) and 1488 (the stage failures) filed, the cure is their own work item. B.1–B.2 BLOCKED on B.1–B.2 BLOCKED on
   `hdr-sources-to-sdr` 5.4 (its tasks 5.1–5.4 are unchecked at the branch base — no `Decl.extended`
   exists); the reserved t4923 and the deep form are that change's landing, per design D1
