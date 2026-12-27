@@ -268,7 +268,7 @@
 
 ## 4. Close
 
-- [ ] 4.1 What's new (kt26.12), one line: "multicam: cameras matched by their sound, cut on the fly with
+- [x] 4.1 What's new (kt26.12), one line: "multicam: cameras matched by their sound, cut on the fly with
       a click or a digit while it plays, and the sound does not hear the cuts"; the row in "What OTIO
       export loses" (`docs/ktprompts/v26.10-index.md`); the registry rows moved (0.2)
 - [ ] 4.2 The class walk's places re-checked on the merged tree; `finish.sh` (the orchestrator)
