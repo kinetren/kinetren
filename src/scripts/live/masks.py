@@ -128,11 +128,15 @@ def main(out):
         app.step("pen-points", "four points, the last one smooth with its handles")
         first = field(app, lambda f: f["param"] == "mask.pen.0", "the first pen point")
         if first:
+            # the first point rings while the pointer is over it — the closing click's place.
+            # The ring stands on the OPEN path only: a click closes at once and there is no
+            # pen left to ring after it, so the affordance is read BEFORE the click (the
+            # walk of found-defects 1488: the old order expected a ring that no longer
+            # existed, red on a quiet machine twice in the finish run)
+            app.hover(*centre(first))
+            app.expect(app.has_probe("mask.pen.ring", tries=8), "the first point rings for the closing click")
             app.click(*centre(first))
         app.expect(app.has_probe("mask.contour.0"), "the path closed into a mask")
-        # the first point rings while the pointer is over it — the closing click's place
-        poll_step(0.3)
-        app.expect(app.has_probe("mask.pen.ring", tries=8), "the first point rings for the closing click")
         masked = wait_change(app, box, base, "outside the path the picture is gone")
         app.step("bezier", "a closed Bézier path cuts the picture")
 
@@ -255,7 +259,12 @@ def main(out):
         app.step("row-delete", "the row's x deleted the mask")
 
         app.expect(open_effects(app, app.x_at(5 * SEC), y), "the effects window opened for the tools")
-        app.click_probe("grp.masks", "open the Masks group")
+        # the group's open state survives the window's re-open (egui's collapsing memory):
+        # the header is a TOGGLE, and a blind click closes an open group — the walk of
+        # found-defects 1488: the click closed it, the stale notes said "in the group",
+        # and the Rectangle's rectangle never came again
+        if not app.has_probe("masks.tool.rect", tries=2):
+            app.click_probe("grp.masks", "open the Masks group")
         app.expect(app.has_probe("masks.tool.rect", tries=8), "the tools are in the group")
         app.scroll_probe_into_view("masks.tool.rect", "grp.masks", "the row's tools", below="fx.done")
         app.click_probe("masks.tool.rect", "the row's Rectangle")
