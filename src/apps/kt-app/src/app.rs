@@ -11481,6 +11481,15 @@ impl KtApp {
             for s in &doc.sequences {
                 live.entry(s.id).or_default();
             }
+            // the angle viewer's cells are what the view SHOWS (R.67's own rule):
+            // their keys are live while the viewer is open — a placement's
+            // reel_keys pass must not evict them (multicam-convenience 3.4)
+            if let Some(v) = &self.mc_viewer {
+                let set = live.entry(v.seq).or_default();
+                for h in &v.hashes {
+                    set.insert(*h);
+                }
+            }
             // one revision per reel, not per placement (builder-cost-guard): each placement
             // hashed its whole reel's text again
             kt_engine::revisions_scope(|| {
