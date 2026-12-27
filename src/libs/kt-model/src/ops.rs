@@ -1190,6 +1190,120 @@ pub fn rebase_masks(list: &[crate::mask::Mask], from: Tick, to: Tick) -> Vec<cra
 /// **The translation “material → timeline” — only through `clip_timeline_at`**
 /// (the rule of the single home, t273): its own arithmetic on `source_in` here
 /// would drift on reverse and on a trimmed start.
+// ---- multicam (multicam-convenience D1/D3) ----------------------------------
+
+/// The alignment plan of "Create multicam..." (D1): the caller computes it —
+/// the sound offsets from `kt_media::sync::offset_from_pyramids`, the
+/// timecodes from the files (`MediaInfo.start_tc`) — and hands the model the
+/// numbers. The MODEL never applies a silent zero: a camera whose entry is
+/// absent is an honest refusal naming it, and the window turns it into the
+/// not-found row.
+#[derive(Debug, Clone, PartialEq)]
+pub enum McSync {
+    /// By start: every camera stands where it stands.
+    Start,
+    /// By sound: the SHIFT per camera media (the caller's offset answer, the
+    /// granule kept): the camera's PICTURE events move by the shift rounded to
+    /// the frame, its SOUND events by the shift as it is (D1: the granule's
+    /// one-frame difference is rounded for the picture, kept for the sound).
+    /// The reference carries 0 like everyone.
+    Sound(Vec<(MediaId, Tick)>),
+    /// By timecode: the source timecode per camera media (the caller's
+    /// `MediaInfo.start_tc`; an entry stands only for a file that HAS one —
+    /// an absent entry refuses the choice naming the file). The camera moves
+    /// by its timecode's distance from the reference's.
+    Timecode(Vec<(MediaId, Tick)>),
+}
+
+/// What "Create multicam..." built, for the window's follow-ups and the tests.
+#[derive(Debug, Clone, PartialEq)]
+pub struct McCreated {
+    pub seq: MediaId,
+    /// The linked pair of instances over the union (the picture piece first).
+    pub picture: ClipId,
+    pub sound: ClipId,
+    pub group: GroupId,
+    /// The angles in order: the video track and the audio track of each.
+    pub angles: Vec<(TrackId, TrackId)>,
+    /// The recorder's audio track, when a file without picture came in.
+    pub recorder: Option<TrackId>,
+}
+
+/// Why "Create multicam..." refused. Never a silent zero: the missing-data
+/// refusals name the media, and the window asks the person.
+#[derive(Debug, thiserror::Error, PartialEq)]
+pub enum CreateMulticamError {
+    #[error("a multicam needs at least two camera angles")]
+    TooFewCameras,
+    #[error("media {0:?}: its sound was not matched against the reference")]
+    OffsetMissing(MediaId),
+    #[error("media {0:?}: carries no source timecode")]
+    TimecodeMissing(MediaId),
+    #[error("clip {0:?} is not of this project")]
+    ClipNotFound(ClipId),
+    #[error("the builder is not written yet (red first)")]
+    NotYetBuilt,
+}
+
+/// Why a cut-and-switch refused. The transition case names the nearest legal
+/// frames (rule 16: what is in the way, and where to look).
+#[derive(Debug, thiserror::Error, PartialEq)]
+pub enum CutSwitchError {
+    #[error("clip {0:?} not found")]
+    ClipNotFound(ClipId),
+    #[error("clip {0:?} sits on no multicam composition")]
+    NotMulticam(ClipId),
+    #[error("no camera angle {0}")]
+    NoSuchAngle(u32),
+    #[error("the cut at {0:?} stands outside the multicam instance")]
+    CutOutside(Tick),
+    #[error("the cut at {at:?} lands inside a transition's window: the nearest legal frames are {before:?} and {after:?}")]
+    TransitionInTheWay {
+        at: Tick,
+        before: Option<Tick>,
+        after: Option<Tick>,
+    },
+    #[error("the builder is not written yet (red first)")]
+    NotYetBuilt,
+}
+
+/// "Create multicam..." (D1): the selected camera files fold into ONE
+/// composition of angles in ONE undo step — per camera a video track and an
+/// audio track, a file without picture as the recorder's plain audio track —
+/// and one linked pair of instances replaces the selection. The angle order is
+/// the cameras' own order by their earliest clip; the instance's angle is the
+/// earliest clip's (angle 0 of that order), its sound the recorder if there is
+/// one, else the first angle's, FIXED (his Q2 answer: one chosen sound; the
+/// per-instance "Audio follows the angle" is switched on later).
+pub fn create_multicam(
+    p: &Project,
+    ids: &[ClipId],
+    name: &str,
+    sync: &McSync,
+    n: NestIds<'_>,
+) -> Result<(Vec<Command>, McCreated), CreateMulticamError> {
+    let _ = (p, ids, name, sync, n);
+    Err(CreateMulticamError::NotYetBuilt)
+}
+
+/// Cut-and-switch (D3): the pair is split at the frame-aligned moment (the
+/// right halves stay linked in ONE new group, so a piece can be trimmed or
+/// deleted alone), and the RIGHT picture piece switches to `angle` — the
+/// right sound piece with it when it follows the angle. On a piece's boundary
+/// only the override stands; on the angle the piece already shows — nothing
+/// at all (no cut, no step); inside a transition's window the refusal names
+/// the nearest legal frames.
+pub fn cut_switch(
+    p: &Project,
+    id: ClipId,
+    at: Tick,
+    angle: u32,
+    n: NestIds<'_>,
+) -> Result<Vec<Command>, CutSwitchError> {
+    let _ = (p, id, at, angle, n);
+    Err(CutSwitchError::NotYetBuilt)
+}
+
 pub fn sync_by_audio_commands(p: &Project, a: ClipId, b: ClipId, offset_ticks: Tick) -> SyncPlan {
     let Some(ca) = p.clips.iter().find(|c| c.id == a) else { return SyncPlan::AlreadyAligned };
     let Some(cb) = p.clips.iter().find(|c| c.id == b) else { return SyncPlan::AlreadyAligned };

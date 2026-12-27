@@ -985,6 +985,17 @@ pub enum Command {
         id: ClipId,
         ov: Box<Override>,
     },
+    /// The reserved handle of a multicam composition (multicam-convenience
+    /// D2/D3): the angle the piece shows (`Picture`) or the sound it plays
+    /// (`Sound`). `value` is the handle's Choice value
+    /// (`multicam::picture_value`/`sound_value`). The picture half ALSO keeps
+    /// the linked sound piece's FOLLOW copy equal in the same step (D2: a
+    /// resolve needs no partner) — one command, one history step.
+    SetAngle {
+        id: ClipId,
+        what: crate::multicam::AngleWhat,
+        value: ParamValue,
+    },
     ClearOverride {
         id: ClipId,
         pub_id: PubId,
@@ -1035,6 +1046,7 @@ impl Command {
             | Command::SetClipGenSource { id, .. }
             | Command::UnlinkClip { id }
             | Command::SetOverride { id, .. }
+            | Command::SetAngle { id, .. }
             | Command::ClearOverride { id, .. }
             | Command::SetClipMedia { id, .. } => Some(*id),
             _ => None,
@@ -1103,6 +1115,7 @@ impl Command {
             | Command::SetClipGenSource { id, .. }
             | Command::UnlinkClip { id }
             | Command::SetOverride { id, .. }
+            | Command::SetAngle { id, .. }
             | Command::ClearOverride { id, .. }
             | Command::SetClipMedia { id, .. } => add(of_clip(*id)),
             Command::LinkClips { ids, .. } => {
@@ -1283,6 +1296,7 @@ impl Command {
             | Command::SetPublished { .. }
             | Command::ReorderPublished { .. }
             | Command::SetOverride { .. }
+            | Command::SetAngle { .. }
             | Command::ClearOverride { .. }
             | Command::SetClipMedia { .. } => true,
         }
@@ -1574,6 +1588,7 @@ impl Band {
                 | Command::SetPublished { .. }
                 | Command::ReorderPublished { .. }
                 | Command::SetOverride { .. }
+                | Command::SetAngle { .. }
                 | Command::ClearOverride { .. }
                 | Command::SetClipMedia { .. } => {}
             }
@@ -2739,6 +2754,19 @@ impl TimelineModel {
                 probe.overrides.push((**ov).clone());
                 p.validate_overrides_for(&probe).map_err(CommandError::InvalidClip)?;
             }
+            Command::SetAngle { id, what, value } => {
+                // the SAME code the file validates with: the reserved handle's
+                // value must name a real angle/track of the composition
+                let pub_id = match what {
+                    crate::multicam::AngleWhat::Picture => crate::multicam::PUB_ANGLE,
+                    crate::multicam::AngleWhat::Sound => crate::multicam::PUB_SOUND,
+                };
+                let c = find(*id)?;
+                let mut probe = c.clone();
+                probe.overrides.retain(|x| x.pub_id != pub_id);
+                probe.overrides.push(Override::value(pub_id, value.clone()));
+                p.validate_overrides_for(&probe).map_err(CommandError::InvalidClip)?;
+            }
             Command::ClearOverride { id, .. } => {
                 find(*id)?;
             }
@@ -3444,6 +3472,15 @@ impl TimelineModel {
                 let c = Self::clip_mut_on(p, id);
                 c.overrides.retain(|x| x.pub_id != ov.pub_id);
                 c.overrides.push(*ov);
+            }
+            Command::SetAngle { id, what, value } => {
+                let pub_id = match what {
+                    crate::multicam::AngleWhat::Picture => crate::multicam::PUB_ANGLE,
+                    crate::multicam::AngleWhat::Sound => crate::multicam::PUB_SOUND,
+                };
+                let c = Self::clip_mut_on(p, id);
+                c.overrides.retain(|x| x.pub_id != pub_id);
+                c.overrides.push(Override::value(pub_id, value));
             }
             Command::ClearOverride { id, pub_id } => {
                 Self::clip_mut_on(p, id).overrides.retain(|x| x.pub_id != pub_id);
