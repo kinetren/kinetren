@@ -222,7 +222,6 @@ const NOT_FROM_UI: &[(&str, &str)] = &[
     // fx-graph-dag v2a: the model, the file and the OTIO door carry a chain's wiring; the node
     // editor's branch gestures that send these arrive with v2d (task 4.2 removes both rows), and v2a
     // is merged only together with the stages that run and draw a graph
-    ("SetAngle", "the multicam switch's application lines are task 3.3's (the corner grid's cells, the digits      and the instance's menu); the model side already consumes it — cut_switch batches it for the live pass,      the resolution reads it, and the file carries it — so the command is reachable the moment 3.3 lands"),
 ];
 
 /// Test 252 (R.38): there are no orphaned commands.
@@ -2753,6 +2752,7 @@ const WINDOWS: &[(&str, &str)] = &[
     ("kt_search", "search through the edit: the list of finds lives as long as one walks through it"),
     ("kt_diag", "diagnostics and counters: the developer window, lives alongside the work"),
     ("seq_name", "name of the new reel: asked once when the selection is collapsed"),
+    ("mc_create", "Create multicam: the cameras' match by sound or start, the not-found rows answered before the composition exists (multicam-convenience 3.1)"),
     ("paste_names", "prefix for the names of the pasted items — asked before the paste"),
     ("preset_save", "name of the saved preset — asked once on save"),
     ("pub_name", "name of the published handle — asked once"),
@@ -3050,6 +3050,10 @@ fn action_labels() -> Vec<String> {
         tr(k::ffmpeg::RESCAN).to_string(),
         tr(k::welcome::CLOSE).to_string(),
         tr(k::prefs::CLOSE).to_string(),
+        tr(k::mc::CREATE).to_string(),
+        tr(k::mc::CANCEL).to_string(),
+        tr(k::mc::LEAVE).to_string(),
+        tr(k::mc::BY_HAND).to_string(),
     ]
 }
 
@@ -3062,6 +3066,33 @@ pub(crate) const PROGRESS_WINDOWS: &[&str] = &["kt_render_progress"];
 pub(crate) fn window_openers() -> Vec<(&'static str, OpenWin, Closes)> {
     use kt_model::*;
     vec![
+        ("mc_create", OpenWin::By(|h| {
+            let app = h.state_mut();
+            crate::layout_tests::edit_project(app, |p| {
+                use kt_model::*;
+                let mk = |id: u64, kind: ClipKind, media: u64, start: i64| ClipEvent {
+                    holds: Vec::new(), id: ClipId(id), link_group: None, kind, lane: 0,
+                    start: Tick(start), duration: Tick(90_000), source_in: Tick::ZERO,
+                    media: MediaId(media), gain_db: 0.0, reversed: false, fx: Vec::new(),
+                    fx_bypass: Vec::new(), fx_auto: Vec::new(), opacity: 1.0, fx_off: false,
+                    r#gen: None, gen_auto: Vec::new(), gen_source: None, overrides: Vec::new(),
+                    geometry: Default::default(), geometry_pos: 0, geometry_auto: Vec::new(),
+                    masks: Default::default(), fx_in: Vec::new(),
+                };
+                p.media.push(MediaRef::new(MediaId(1), "synth:1"));
+                p.media.push(MediaRef::new(MediaId(2), "synth:2"));
+                p.clips.push(mk(1, ClipKind::Video, 1, 0));
+                p.clips.push(mk(2, ClipKind::Audio, 1, 0));
+                p.clips.push(mk(3, ClipKind::Video, 2, 90_000));
+                p.clips.push(mk(4, ClipKind::Audio, 2, 90_000));
+            });
+            let app = h.state_mut();
+            app.selected = std::collections::BTreeSet::from([
+                kt_model::ClipId(1), kt_model::ClipId(2), kt_model::ClipId(3), kt_model::ClipId(4),
+            ]);
+            app.begin_create_multicam();
+            h.step();
+        }), Closes::Action),
         ("fx", OpenWin::By(|h| {
             // the scene is a generator: the event is raised by the same path as in the
             // program, and it requires no file on disk.

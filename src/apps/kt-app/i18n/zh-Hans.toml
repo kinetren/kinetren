@@ -2929,3 +2929,18 @@ no_dx12 = "Kinetren 需要支持 DirectX 12 或 Vulkan 的显卡。程序无法�
 no_adapter = "未找到支持 DirectX 12 或 Vulkan 的视频适配器。程序无法在此计算机上运行。"
 no_driver = "驱动：未知"
 journals = "日志位于文件夹：\n{0}"
+
+[mc]
+create = "创建多机位…"
+title = "创建多机位"
+method = "对齐方式"
+method_sound = "按声音"
+method_start = "按开头"
+cameras = "机位"
+not_found = "{0}：未找到它与 {1} 的声音匹配"
+leave = "留在原位"
+by_hand = "稍后手动对齐（在您对齐之前偏移保持为零）"
+cancel = "取消创建"
+switched = "机位 {0} — 在 {1} 秒处剪切"
+audio_follows = "声音跟随角度"
+need_two = "请先选择两个或更多机位片段"

@@ -2936,3 +2936,18 @@ no_dx12 = "Kinetren needs a video card with DirectX 12 or Vulkan support. This c
 no_adapter = "No video adapter with DirectX 12 or Vulkan support was found. The program cannot run on this machine."
 no_driver = "the driver: unknown"
 journals = "The journals are in the folder:\n{0}"
+
+[mc]
+create = "Create multicam…"
+title = "Create multicam"
+method = "Match by"
+method_sound = "By sound"
+method_start = "By start"
+cameras = "Cameras"
+not_found = "{0}: its sound was not found against {1}"
+leave = "Leave at its place"
+by_hand = "Place by hand later (the shift stays zero until you align it)"
+cancel = "Cancel the creation"
+switched = "Camera {0} — cut at {1} s"
+audio_follows = "Audio follows the angle"
+need_two = "Select two or more camera clips first"

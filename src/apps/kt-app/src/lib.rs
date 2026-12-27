@@ -16,6 +16,7 @@
 pub mod alone;
 pub mod analysis;
 pub mod app;
+pub mod multicam_ui;
 pub mod mass_edges;
 pub mod stretch_ui;
 pub mod place_ui;

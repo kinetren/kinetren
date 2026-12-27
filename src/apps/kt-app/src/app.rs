@@ -792,6 +792,8 @@ pub struct KtApp {
     pub track_win: Option<crate::track_window::TrackWindow>,
     /// Rename window of a nested reel (R.50).
     pub seq_name: Option<SeqNameDialog>,
+    /// The "Create multicam…" session (multicam-convenience 3.1): one at a time.
+    pub multicam_create: Option<crate::multicam_ui::McCreate>,
     /// Dialog for the name of the published handle (R.59, stage 3).
     pub publish_dialog: Option<crate::pubparam::PublishDialog>,
     /// “Public parameters” window of a reel — the AUTHOR side. One per
@@ -1893,6 +1895,7 @@ impl KtApp {
             loud: Default::default(),
             track_win: None,
             seq_name: None,
+            multicam_create: None,
             publish_dialog: None,
             published_win: None,
             nest_path: Vec::new(),
@@ -2328,6 +2331,7 @@ impl KtApp {
             loud: Default::default(),
             track_win: None,
             seq_name: None,
+            multicam_create: None,
             publish_dialog: None,
             published_win: None,
             nest_path: Vec::new(),
@@ -3463,6 +3467,7 @@ impl KtApp {
         self.draw_controls_window(ctx);
         self.draw_track_window(ctx);
         self.draw_seq_name(ctx);
+        self.draw_multicam_create(ctx);
         // Public parameters of the composition (R.59, stage 3): name dialog,
         // the author window and the consumer windows.
         self.draw_publish_dialog(ctx);
@@ -10621,6 +10626,44 @@ impl KtApp {
             || self.start.controls_ui.capture.is_some();
         if self.key_clock.gated {
             return;
+        }
+        // THE MULTICAM DIGITS (multicam-convenience 3.3): bare d cuts-and-switches,
+        // Shift+d switches the piece under the playhead; INSIDE the gate the switch
+        // wins over a style's Shift+digit binding (the AE style's Shift+8 Marker,
+        // controls.rs:771), outside the gate every style binding stands. The
+        // physical digit, the numpad included (kkt-26.12.05 line 26's rule).
+        {
+            let mut mc_dig: Option<(u32, bool)> = None;
+            ctx.input(|i| {
+                for e in &i.events {
+                    if let egui::Event::Key { key, physical_key, pressed: true, modifiers, .. } = e
+                    {
+                        let k = crate::controls::numpad_digit(*key, *physical_key);
+                        let d = match k {
+                            egui::Key::Num1 => Some(1),
+                            egui::Key::Num2 => Some(2),
+                            egui::Key::Num3 => Some(3),
+                            egui::Key::Num4 => Some(4),
+                            egui::Key::Num5 => Some(5),
+                            egui::Key::Num6 => Some(6),
+                            egui::Key::Num7 => Some(7),
+                            egui::Key::Num8 => Some(8),
+                            egui::Key::Num9 => Some(9),
+                            _ => None,
+                        };
+                        if let Some(d) = d {
+                            mc_dig = Some((d, modifiers.shift));
+                        }
+                    }
+                }
+            });
+            if let Some((d, shift)) = mc_dig {
+                let at = kt_time::Tick(self.player.video_playhead().0);
+                if self.multicam_pic_at(at).is_some() {
+                    self.mc_digit(d, shift);
+                    return;
+                }
+            }
         }
         // We read SPACE from EVENTS, not key_pressed: the latter turns on
         // keyboard auto-repeat, and a held space sent a series of play/pause

@@ -47,6 +47,10 @@ With the loop on, it starts from the region start when the playhead is outside t
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> | save the frame the preview shows as a picture, at the size last picked in Save frame as image (in our style and the Premiere style) |
 | <kbd>Alt</kbd>+<kbd>M</kbd> / <kbd>Alt</kbd>+<kbd>S</kbd> | mute / solo the track of the selected event, or the track under the mouse |
 | <kbd>Ctrl</kbd>+<kbd>F</kbd> | search events, markers, tracks, media and bin groups by name: <kbd>↑</kbd> / <kbd>↓</kbd> choose, <kbd>Enter</kbd> jumps, <kbd>Esc</kbd> closes |
+| <kbd>1</kbd>…<kbd>9</kbd> with the playhead on a multicam piece | cut at the shown frame and switch the piece to that camera; the sound stays as its mode holds; on the angle the piece already shows — nothing happens. Cameras past nine are click-only in the angle viewer (multicam) |
+| <kbd>Shift</kbd>+<kbd>1</kbd>…<kbd>Shift</kbd>+<kbd>9</kbd> with the playhead on a multicam piece | switch the piece to that camera without a cut; inside this gate the digits win over a style's own Shift+digit binding (the After Effects style's <kbd>Shift</kbd>+<kbd>8</kbd> Marker keeps its binding everywhere else) |
+| right-click a multicam piece › **Audio follows the angle** | the sound switches with the picture at every cut; unchecked, the sound stays on its chosen angle through the cuts (multicam) |
+| **Create multicam…** (right-click the selection / the Edit menu) | fold the selected camera files into one composition, matched by sound or by start; a camera whose sound is not matched is a row you answer: leave at its place or align by hand later (multicam) |
 | <kbd>Esc</kbd> | step back, one thing per press: while a mask is edited on the preview, drop the unfinished pen path, then leave the drawing tool, then stop editing the mask; otherwise close the speed field, search or the top window, cancel a drag, clear the region and the selection (the loop stays on), then collapse an expanded reel, then leave the reel |
 
 Pasting events that have names first asks for a name prefix: <kbd>Enter</kbd> pastes,
