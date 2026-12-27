@@ -192,7 +192,7 @@ MIGRATED = {
 # +1 (multicam-convenience 3.1/3.3): the create window's places and the instance menu's
 # "Audio follows the angle" are published but not yet clicked — the live scenario `multicam`
 # (the change's 3.5) clicks them and brings the limit back down.
-UNTOUCHED_LIMIT = 98
+UNTOUCHED_LIMIT = 99
 def as_pattern(name):
     """“titlew.preset.{i}” → a regex that matches “titlew.preset.2”."""
     return re.compile("^" + re.sub(r"\{[^}]*\}", ".*", re.escape(name)

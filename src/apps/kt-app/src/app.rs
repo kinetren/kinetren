@@ -794,6 +794,8 @@ pub struct KtApp {
     pub seq_name: Option<SeqNameDialog>,
     /// The "Create multicam…" session (multicam-convenience 3.1): one at a time.
     pub multicam_create: Option<crate::multicam_ui::McCreate>,
+    /// The angle viewer's session (multicam-convenience 3.2/3.4).
+    pub mc_viewer: Option<crate::multicam_ui::McViewer>,
     /// Dialog for the name of the published handle (R.59, stage 3).
     pub publish_dialog: Option<crate::pubparam::PublishDialog>,
     /// “Public parameters” window of a reel — the AUTHOR side. One per
@@ -1896,6 +1898,7 @@ impl KtApp {
             track_win: None,
             seq_name: None,
             multicam_create: None,
+            mc_viewer: None,
             publish_dialog: None,
             published_win: None,
             nest_path: Vec::new(),
@@ -2332,6 +2335,7 @@ impl KtApp {
             track_win: None,
             seq_name: None,
             multicam_create: None,
+            mc_viewer: None,
             publish_dialog: None,
             published_win: None,
             nest_path: Vec::new(),
@@ -9632,6 +9636,8 @@ impl KtApp {
             // register the button earlier, and a click on it would go to the move
             // (caught by the live scenario `geomctl`)
             self.geom_toggle_button(ui, img_rect.intersect(rect));
+            self.mc_corner_button(ui, img_rect.intersect(rect));
+            self.draw_multicam_viewer(ui, img_rect.intersect(rect));
             self.title_drag_in_preview(ui, &painter, img_rect, view_frame.fit());
         }
         self.viewer_corner(ui, &view_frame, zoomed);

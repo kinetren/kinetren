@@ -14,7 +14,7 @@
 use crate::i18n::{k, tr};
 use eframe::egui;
 
-use kt_model::{AngleWhat, Command, MediaId, PubId};
+use kt_model::{picture_value, sound_value, AngleWhat, Command, MediaId, Override, PubId, PUB_ANGLE, PUB_SOUND};
 use kt_time::Tick;
 
 /// The method the window matches the cameras by (D1).
@@ -351,5 +351,319 @@ impl crate::app::KtApp {
                         .is_some_and(|s| s.multicam.is_some())
             })
             .map(|c| c.id)
+    }
+}
+
+// ---- 3.2/3.4: the angle viewer ----------------------------------------------
+//
+// The orchestrator is the REEL PREVIEW SERVICE (the reel-strip precedent): the
+// app enumerates the composition's angles, hands an override-set each to
+// `request_reel_preview`, and the ordinary reel renders compose off the UI
+// thread (the engine sees ordinary reel renders; no multicam path in the
+// engine). The cells' composed pictures are accounted on the ledger under
+// `Tenant::AngleCells`.
+
+/// The angle viewer's session: the split (the grid's share of the preview
+/// area), the per-angle composed frames and their textures.
+pub struct McViewer {
+    /// The grid's share of the preview area's width, 0.25..0.75. Remembered.
+    pub split: f32,
+    /// The composition the viewer was opened on.
+    pub seq: MediaId,
+    /// The pair the viewer was opened on: the cut and the switch land here.
+    pub piece: kt_model::ClipId,
+    /// Per angle: the name, the overrides (ANGLE=i, SOUND=the pair's pick).
+    pub angles: Vec<(String, Vec<Override>)>,
+    /// The hashes the angle keys were built with (the withdrawal's set).
+    pub hashes: Vec<u64>,
+    /// The ready cell pictures (the frame nearest the shown moment per angle).
+    pub pics: Vec<Option<std::sync::Arc<egui::ColorImage>>>,
+    /// The uploaded textures, one per angle, rebuilt when the picture changes.
+    pub tex: Vec<Option<egui::TextureHandle>>,
+    /// The picture stamps (the bytes' hash): what the texture was built from.
+    pub stamps: Vec<u64>,
+    /// The moment the cells were composed at (the shown tick rounded to the frame).
+    pub moment: i64,
+}
+
+impl McViewer {
+    fn account(&self) -> kt_time::mem::Account {
+        kt_time::mem::open(kt_time::mem::Tenant::AngleCells, 0)
+    }
+    fn bytes(&self) -> u64 {
+        self.pics
+            .iter()
+            .flatten()
+            .map(|p| (p.pixels.len() * 4) as u64)
+            .sum()
+    }
+}
+
+impl crate::app::KtApp {
+    /// The corner "Angles" button (D4): beside the geometry toggle's place, on
+    /// the frame itself. Visible while the playhead stands on a multicam piece
+    /// (paused — the corner controls' rule) and ALWAYS while the grid is open
+    /// (a thing that can be opened never loses its off switch).
+    pub fn mc_corner_button(&mut self, ui: &mut egui::Ui, img: egui::Rect) {
+        let playing = self.player.transport.is_playing();
+        let on_piece = self.multicam_pic_at(self.player.video_playhead()).is_some();
+        let open = self.mc_viewer.is_some();
+        if !open && (playing || !on_piece) {
+            return;
+        }
+        if img.width() < 60.0 {
+            return;
+        }
+        let size = egui::vec2(46.0, 22.0);
+        let rect = egui::Rect::from_min_size(egui::pos2(img.left() + 6.0, img.top() + 6.0), size);
+        let on = self.mc_viewer.is_some();
+        let r = ui.put(rect, egui::Button::selectable(on, tr(k::mc::ANGLES)));
+        if r.clicked() {
+            if on {
+                self.mc_viewer_close();
+            } else {
+                self.mc_viewer_open();
+            }
+        }
+        if r.hovered() {
+            self.hint(r, tr(k::mc::ANGLES_HINT));
+        }
+    }
+
+    /// Open the viewer on the piece under the playhead: an override-set per
+    /// angle (ANGLE=i, SOUND=the pair's pick).
+    pub fn mc_viewer_open(&mut self) {
+        let at = Tick(self.player.video_playhead().0);
+        let Some(piece) = self.multicam_pic_at(at) else { return };
+        let proj = self.model.project();
+        let Some(c) = proj.clips.iter().find(|c| c.id == piece) else { return };
+        let Some(seq) = proj.sequence(c.media) else { return };
+        let Some(mc) = seq.multicam.clone() else { return };
+        let sound = c
+            .link_group
+            .and_then(|g| {
+                proj.clips.iter().find(|x| {
+                    x.link_group == Some(g) && x.kind == kt_model::ClipKind::Audio && x.media == c.media
+                })
+            })
+            .and_then(|sc| sc.overrides.iter().find(|o| o.pub_id == PUB_SOUND))
+            .map(|o| o.value.clone())
+            .unwrap_or_else(|| sound_value(kt_model::SoundSel::Fixed(0)));
+        let mut sets: Vec<(String, Vec<Override>)> = Vec::new();
+        let mut hashes = Vec::new();
+        let doc = self.model.doc_arc();
+        for (i, a) in mc.angles.iter().enumerate() {
+            let ov = vec![
+                Override::value(PUB_ANGLE, picture_value(i as u32)),
+                Override::value(PUB_SOUND, sound.clone()),
+            ];
+            let h = kt_engine::instance_content(&doc, seq.id, &ov);
+            hashes.push(h);
+            sets.push((a.name.clone(), ov));
+        }
+        let split = self.workspace.mc_split.unwrap_or(0.32);
+        self.mc_viewer = Some(McViewer {
+            split,
+            seq: seq.id,
+            piece,
+            angles: sets,
+            hashes,
+            pics: Vec::new(),
+            tex: Vec::new(),
+            stamps: Vec::new(),
+            moment: at.0,
+        });
+        self.mc_ask_angles();
+    }
+
+    pub fn mc_viewer_close(&mut self) {
+        if let Some(v) = self.mc_viewer.take() {
+            let live: std::collections::HashSet<u64> = v.hashes.iter().copied().collect();
+            self.reel_previews.invalidate_seq(v.seq, &live);
+            v.account().set(0);
+        }
+    }
+
+    /// Ask the reel-preview service for every angle: the app's OWN wrapper
+    /// does the whole bake (the reserved handles splice first, the SAME
+    /// apply_overrides body resolve_reel calls).
+    fn mc_ask_angles(&mut self) {
+        let Some(v) = self.mc_viewer.as_ref() else { return };
+        let (seq, hashes) = (v.seq, v.hashes.clone());
+        let angles = v.angles.clone();
+        for (i, (_, ov)) in angles.iter().enumerate() {
+            let key = crate::reel_preview::ReelKey { seq, hash: hashes[i] };
+            self.request_reel_preview(key, ov);
+        }
+    }
+
+    /// The viewer's draw: the grid beside the picture, the cells composed off
+    /// thread by the reel-preview service, the clicks landing cuts and
+    /// switches. While playing the cells hold their last picture dimmed (the
+    /// service's lane pauses with the play) — the starved cell is the
+    /// delta's dimmed hold, never ahead of the program frame.
+    pub fn draw_multicam_viewer(&mut self, ui: &mut egui::Ui, img: egui::Rect) {
+        let Some(mut v) = self.mc_viewer.take() else { return };
+        let playing = self.player.transport.is_playing();
+        let at = self.player.video_playhead();
+        // a pause composes each cell once per (moment, revision)
+        if !playing && at.0 != v.moment {
+            v.moment = at.0;
+            self.mc_ask_angles();
+        }
+        let keys: Vec<crate::reel_preview::ReelKey> = v
+            .hashes
+            .iter()
+            .map(|&h| crate::reel_preview::ReelKey { seq: v.seq, hash: h })
+            .collect();
+        v.pics = keys
+            .iter()
+            .map(|key| {
+                self.reel_previews
+                    .get(key)
+                    .and_then(|rp| rp.strip.as_ref().and_then(|st| st.at(at.0).cloned()))
+            })
+            .collect();
+        let used = v.pics.iter().flatten().map(|p| (p.pixels.len() * 4) as u64).sum();
+        v.account().set(used);
+
+        // the split: the grid takes the right share, dragged
+        let w = img.width() * v.split.clamp(0.25, 0.75);
+        let grid_rect = egui::Rect::from_min_size(egui::pos2(img.right() - w, img.top()), egui::vec2(w, img.height()));
+        let n = v.angles.len();
+        let cols = if n <= 4 { 2 } else if n <= 9 { 3 } else { 4 };
+        let rows = n.div_ceil(cols);
+        let cell_w = grid_rect.width() / cols as f32;
+        let cell_h = (grid_rect.height() - rows as f32 * 14.0) / rows as f32;
+        let painter = ui.painter_at(img);
+        painter.rect_filled(grid_rect, 0.0, egui::Color32::from_gray(24));
+        let mut clicked: Option<(usize, bool)> = None;
+        for (i, (name, _)) in v.angles.iter().enumerate() {
+            let cx = grid_rect.left() + (i % cols) as f32 * cell_w;
+            let cy = grid_rect.top() + (i / cols) as f32 * (cell_h + 14.0);
+            let cell = egui::Rect::from_min_size(egui::pos2(cx, cy), egui::vec2(cell_w, cell_h));
+            let active = self.mc_cell_active(at, i);
+            if let Some(tex) = v.tex.get(i)
+                && let Some(t) = tex
+            {
+                let scale = (cell.width() / t.size()[0] as f32).min(cell.height() / t.size()[1] as f32);
+                let sz = egui::vec2(t.size()[0] as f32 * scale, t.size()[1] as f32 * scale);
+                let inner = egui::Rect::from_center_size(cell.center(), sz);
+                let tint = if active { egui::Color32::WHITE } else { egui::Color32::from_gray(130) };
+                painter.image(t.id(), inner, egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1.0, 1.0)), tint);
+            } else {
+                // the placeholder: grey + the number (the poster's honest stand-in)
+                painter.rect_filled(cell, 2.0, egui::Color32::from_gray(48));
+                painter.text(cell.center(), egui::Align2::CENTER_CENTER, format!("{}", i + 1), egui::FontId::proportional(14.0), egui::Color32::from_gray(160));
+            }
+            if active {
+                painter.rect_stroke(cell, 2.0, egui::Stroke::new(2.0, egui::Color32::from_rgb(80, 160, 255)), egui::StrokeKind::Inside);
+            }
+            painter.text(
+                egui::pos2(cell.left() + 2.0, cell.bottom() + 1.0),
+                egui::Align2::LEFT_TOP,
+                format!("{} · {}", i + 1, name),
+                egui::FontId::proportional(11.0),
+                if active { egui::Color32::WHITE } else { egui::Color32::from_gray(150) },
+            );
+            let r = ui.allocate_rect(cell, egui::Sense::click());
+            if r.clicked() {
+                clicked = Some((i, ui.input(|inp| inp.modifiers.shift)));
+            }
+            if r.hovered() {
+                let words = crate::i18n::interp(
+                    crate::i18n::tr(k::mc::CELL_HINT),
+                    &[(&(i + 1) as &dyn std::fmt::Display)],
+                );
+                self.hover_hint = Some(words);
+            }
+        }
+        // the drag handle of the split
+        let handle = egui::Rect::from_center_size(egui::pos2(grid_rect.left(), img.center().y), egui::vec2(8.0, img.height()));
+        let hr = ui.allocate_rect(handle, egui::Sense::drag());
+        if hr.dragged()
+            && let Some(pos) = hr.interact_pointer_pos()
+        {
+            let frac = ((img.right() - pos.x) / img.width()).clamp(0.25, 0.75);
+            v.split = frac;
+            self.workspace.mc_split = Some(frac);
+        }
+        // the textures: rebuilt when the picture's stamp changes
+        while v.tex.len() < v.pics.len() {
+            v.tex.push(None);
+        }
+        while v.stamps.len() < v.pics.len() {
+            v.stamps.push(0);
+        }
+        for (i, pic) in v.pics.iter().enumerate() {
+            let Some(p) = pic else { continue };
+            let stamp = xxhash_rust::xxh3::xxh3_64(bytemuck_bytes(p));
+            if v.stamps[i] != stamp {
+                v.stamps[i] = stamp;
+                v.tex[i] = Some(ui.ctx().load_texture(
+                    format!("mc.cell.{i}.{stamp}"),
+                    (**p).clone(),
+                    egui::TextureOptions::LINEAR,
+                ));
+            }
+        }
+        self.mc_viewer = Some(v);
+        if let Some((i, shift)) = clicked {
+            let at = Tick(self.player.video_playhead().0);
+            let Some(pic) = self.multicam_pic_at(at) else { return };
+            if shift {
+                self.apply(Command::SetAngle {
+                    id: pic,
+                    what: AngleWhat::Picture,
+                    value: kt_model::picture_value(i as u32),
+                });
+            } else {
+                let proj = self.model.project();
+                let created = {
+                    let mut nc = kt_model::ops::NestIds {
+                        media: &mut (proj.media.iter().map(|m| m.id.0).max().unwrap_or(0) + 1),
+                        clip: &mut (proj.max_clip_id() + 1),
+                        group: &mut (proj.max_group_id() + 1),
+                        transition: &mut 1,
+                        morph: &mut 1,
+                        camera: &mut 1,
+                    };
+                    kt_model::ops::cut_switch(proj, pic, at, i as u32, nc)
+                };
+                match created {
+                    Ok(cmds) if !cmds.is_empty() => {
+                        if self.apply_batch(cmds) {
+                            self.note(crate::tf!(k::mc::SWITCHED, i as i64, (at.0 as f64 / 90_000.0)));
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(e) => self.warn(e.to_string()),
+                }
+            }
+        }
+    }
+
+    /// Whether the cell `i` is the angle the pair under the playhead shows.
+    fn mc_cell_active(&self, at: Tick, i: usize) -> bool {
+        let proj = self.model.project();
+        let Some(c) = proj.clips.iter().find(|c| {
+            c.kind == kt_model::ClipKind::Video
+                && c.start <= at
+                && at < c.start + c.duration
+                && proj.sequence(c.media).is_some_and(|s| s.multicam.is_some())
+        }) else {
+            return i == 0;
+        };
+        match c.overrides.iter().find(|o| o.pub_id == PUB_ANGLE).and_then(|o| kt_model::angle_of(&o.value)) {
+            Some(a) => a as usize == i,
+            None => i == 0,
+        }
+    }
+}
+
+/// The bytes of a ColorImage, for the cell stamp.
+fn bytemuck_bytes(p: &egui::ColorImage) -> &[u8] {
+    unsafe {
+        std::slice::from_raw_parts(p.pixels.as_ptr() as *const u8, p.pixels.len() * 4)
     }
 }
