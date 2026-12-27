@@ -70,6 +70,7 @@ fn direct() -> DirectFetcher {
 
 fn ev(id: u64, kind: ClipKind, lane: u32, start: Tick, dur: Tick, media: u64) -> ClipEvent {
     ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

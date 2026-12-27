@@ -32,6 +32,7 @@ pub mod stretch;
 pub mod shared;
 pub mod sources;
 pub mod slot_addr;
+pub mod tracker;
 pub mod warp;
 
 pub use autoplan::*;
@@ -51,4 +52,5 @@ pub use project::*;
 pub use stretch::StretchEdge;
 pub use ripple::{RipplePlan, RippleRefusal, RippleScope, RippleTracks, close_gaps, moves_row, ripple_plan, rippled_delete, rippled_spans, rippled_region_cut, roll_batch, slide_batch};
 pub use published::*;
+pub use tracker::*;
 pub use warp::*;

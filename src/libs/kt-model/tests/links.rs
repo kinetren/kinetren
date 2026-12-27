@@ -13,6 +13,7 @@ const FRAME: i64 = SEC / 30;
 
 fn clip(id: u64, start: i64, dur: i64, src_in: i64) -> ClipEvent {
     ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         id: ClipId(id),
         link_group: None,
         kind: ClipKind::Video,

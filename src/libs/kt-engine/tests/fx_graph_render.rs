@@ -29,6 +29,7 @@ fn frame() -> Arc<kt_media::VideoFrame> {
 fn clip(id: u64, lane: u32, fx: Vec<FxInstance>, fx_in: Vec<SlotInputs>, blend: BlendMode) -> (ClipEvent, BlendMode) {
     (
         ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

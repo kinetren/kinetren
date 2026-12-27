@@ -30,6 +30,7 @@ fn settings() -> ProjectSettings {
 
 fn clip(id: u64, media: u64, start: Tick, dur: Tick) -> ClipEvent {
     ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

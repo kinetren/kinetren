@@ -249,6 +249,7 @@ fn t649_formula_curves_are_refused_loudly() {
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     let mut c = ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

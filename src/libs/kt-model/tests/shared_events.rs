@@ -12,6 +12,7 @@ const BIG: u64 = 13_357;
 
 fn clip(id: u64, kind: ClipKind, lane: u32, at: i64) -> ClipEvent {
     ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

@@ -21,6 +21,7 @@ fn project() -> Project {
     let d = AUDIO_BURST_FRAMES as i64;
     p.clips.push(ClipEvent {
         holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

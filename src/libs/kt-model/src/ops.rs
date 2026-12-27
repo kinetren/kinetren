@@ -1486,6 +1486,7 @@ pub fn create_multicam(
     };
     let mk_instance = |id: ClipId, kind: ClipKind, media: MediaId, group: GroupId| ClipEvent {
         holds: Vec::new(),
+        trackers: Vec::new(),
         id,
         link_group: Some(group),
         kind,
@@ -1986,6 +1987,7 @@ pub fn collapse_into_sequence(
             cmds.push(Command::NoteBirth { child: id, parent });
         }
         cmds.push(Command::AddClip(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -2563,6 +2565,7 @@ pub fn import_as_sequences(
         let id = ClipId(*n.clip);
         *n.clip += 1;
         cmds.push(Command::AddClip(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

@@ -26,6 +26,7 @@ fn player() -> (Player, rtrb::Consumer<f32>) {
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:sine"));
     p.clips.push(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

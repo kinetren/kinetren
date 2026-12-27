@@ -46,6 +46,7 @@ fn golden_project() -> Project {
     p.clips = vec![
         // concatenation end-to-end (the ramp continues the source)
         ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -75,6 +76,7 @@ fn golden_project() -> Project {
         // a transition (the window is the same) — the render bytes must match the old
         // GOLDEN (the cornerstone check of the conversion, t136)
         ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -102,6 +104,7 @@ fn golden_project() -> Project {
         },
         // crossfade: DC through the transition with the second ramp clip
         ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -129,6 +132,7 @@ fn golden_project() -> Project {
         },
         // slowed with automation + reverb on a separate track
         ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -179,6 +183,7 @@ fn golden_project() -> Project {
         },
         // video: two layers with overlap (z-composite)
         ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -205,6 +210,7 @@ fn golden_project() -> Project {
             fx_in: Vec::new(),
         },
         ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -507,6 +513,7 @@ fn generator_project() -> (Project, Sources) {
     // R.59, stage 2: the media path holds the KIND, the values are on the event
     p.media.push(MediaRef::new(MediaId(2), "gen:solid"));
     let clip = |id: u64, lane: u32, start: i64, dur: i64, media: u64| ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

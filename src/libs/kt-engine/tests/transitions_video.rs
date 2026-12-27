@@ -29,6 +29,7 @@ fn project_pair() -> Project {
     }
     for (id, start, src_in, media) in [(1u64, 0i64, 0i64, 1u64), (2, 90_000, 30_000, 2)] {
         p.clips.push(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -370,6 +371,7 @@ fn t174_clip_opacity_scales_the_layer() {
     }
     for (id, lane, media) in [(1u64, 0u32, 1u64), (2, 1, 2)] {
         p.clips.push(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -881,6 +883,7 @@ fn t464_overlap_transition_reaches_picture() {
         // staircase: [0..120k) and [60k..180k), overlap [60k..120k)
         for (id, start, media) in [(1u64, 0i64, 1u64), (2, 60_000, 2)] {
             p.clips.push(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -1187,6 +1190,7 @@ fn t521_alpha_layer_under_a_chain_shows_through() {
     }
     for (id, lane, media) in [(1u64, 0u32, 1u64), (2, 1, 2)] {
         p.clips.push(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

@@ -14,6 +14,7 @@ const S: i64 = 90_000;
 
 fn clip(id: u64, lane: u32, start: i64, dur: i64, media: u64, gain_db: f32) -> ClipEvent {
     ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

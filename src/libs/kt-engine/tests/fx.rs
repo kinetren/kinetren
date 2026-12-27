@@ -39,6 +39,7 @@ fn fx_project(fx: Vec<FxInstance>, pattern_path: &str, dur_frames: i64) -> Proje
     });
     p.media.push(MediaRef::new(MediaId(1), pattern_path));
     p.clips.push(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -291,6 +292,7 @@ fn t6_graph_rebuild_mid_tail_preserves_state() {
     let mut p2 = p1.clone();
     p2.media.push(MediaRef::new(MediaId(2), "synth:silence"));
     p2.clips.push(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -1094,6 +1096,7 @@ mod curves_chain {
         p.media.push(MediaRef::new(MediaId(1), "synth:silence"));
         let c = ClipEvent {
             holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

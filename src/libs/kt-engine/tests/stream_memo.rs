@@ -102,6 +102,7 @@ const Q: kt_media::Quality = kt_media::Quality { width: 160, height: 90 };
 
 fn clip(id: u64, media: u64, start: i64, dur: i64, fx: Vec<FxInstance>) -> ClipEvent {
     ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

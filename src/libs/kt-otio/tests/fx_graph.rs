@@ -22,6 +22,7 @@ fn project() -> Project {
     p.ensure_tracks(LaneKind::Video, 1);
     p.ensure_tracks(LaneKind::Audio, 1);
     p.clips.push(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         id: ClipId(1),
         link_group: None,
         kind: ClipKind::Video,

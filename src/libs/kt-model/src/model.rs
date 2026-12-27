@@ -696,6 +696,13 @@ pub enum Command {
         id: ClipId,
         masks: crate::mask::EventMasks,
     },
+    /// The event's trackers (point-tracker D1): a full replacement. A tracking run keeps
+    /// its samples in the job and sends them ONCE — at the end or at the stop (design D4) —
+    /// so a run is one undo step; a manual correction is one command of its own.
+    SetTrackers {
+        id: ClipId,
+        trackers: Vec<crate::tracker::Tracker>,
+    },
     /// The event's effect slots moved (found-defects 906): `to[old]` — the new number of each slot of the
     /// chain as it stands, `None` — gone. Moves every ADDRESS of them (published parameters, links) and
     /// nothing else. It stands LAST in its batch when the lists sent with it were taken before the move (they
@@ -1044,6 +1051,7 @@ impl Command {
             | Command::SetFx { id, .. }
             | Command::SetFxAuto { id, .. }
             | Command::SetMasks { id, .. }
+            | Command::SetTrackers { id, .. }
             | Command::SetFxIn { id, .. }
             | Command::MapFxSlots { id, .. }
             | Command::SetClipGen { id, .. }
@@ -1113,6 +1121,7 @@ impl Command {
             | Command::SetFx { id, .. }
             | Command::SetFxAuto { id, .. }
             | Command::SetMasks { id, .. }
+            | Command::SetTrackers { id, .. }
             | Command::SetFxIn { id, .. }
             | Command::MapFxSlots { id, .. }
             | Command::SetClipGen { id, .. }
@@ -1246,6 +1255,7 @@ impl Command {
             | Command::SetFx { .. }
             | Command::SetFxAuto { .. }
             | Command::SetMasks { .. }
+            | Command::SetTrackers { .. }
             | Command::SetFxIn { .. }
             | Command::MapFxSlots { .. }
             | Command::ApplyGenToAll { .. }
@@ -1542,6 +1552,7 @@ impl Band {
                 | Command::SetFx { .. }
                 | Command::SetFxAuto { .. }
                 | Command::SetMasks { .. }
+                | Command::SetTrackers { .. }
                 | Command::SetFxIn { .. }
                 | Command::MapFxSlots { .. }
                 | Command::SetClipGen { .. }
@@ -2351,6 +2362,10 @@ impl TimelineModel {
                 let c = find(*id)?;
                 crate::check_event_masks(*id, c.kind, c.fx.len(), masks)
                     .map_err(CommandError::InvalidClip)?;
+            }
+            Command::SetTrackers { id, trackers } => {
+                let c = find(*id)?;
+                crate::tracker::validate_on(c.kind, *id, trackers).map_err(|e| CommandError::InvalidClip(ProjectError::Trackers(e)))?;
             }
             Command::MapFxSlots { id, .. } => {
                 find(*id)?;
@@ -3274,6 +3289,9 @@ impl TimelineModel {
             Command::SetMasks { id, mut masks } => {
                 masks.canonicalize();
                 Self::clip_mut_on(p, id).masks = masks;
+            }
+            Command::SetTrackers { id, trackers } => {
+                Self::clip_mut_on(p, id).trackers = trackers;
             }
             Command::SetTrackMasks { id, masks } => {
                 if let Some(t) = p.track_mut(id) {

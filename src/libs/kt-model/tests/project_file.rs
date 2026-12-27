@@ -27,6 +27,7 @@ fn settings() -> ProjectSettings {
 
 fn clip(id: u64, media: u64, start: i64, dur: i64) -> ClipEvent {
     ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -388,6 +389,7 @@ fn multicam_project() -> Project {
     let mut s = Sequence::new(MediaId(100), "Shot");
     let mk = |id: u64, media: u64, kind: ClipKind, lane: u32| ClipEvent {
         holds: Vec::new(),
+        trackers: Vec::new(),
         id: ClipId(id),
         link_group: None,
         kind,

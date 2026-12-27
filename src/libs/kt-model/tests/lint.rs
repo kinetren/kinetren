@@ -23,6 +23,7 @@ const F: i64 = 3_000; // a frame at 30 fps
 
 fn clip(id: u64, media: u64, lane: u32, start: i64, dur: i64) -> ClipEvent {
     ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

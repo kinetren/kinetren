@@ -28,6 +28,7 @@ fn clip(reversed: bool, fx: Vec<FxInstance>, kind: ClipKind) -> Project {
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     p.clips.push(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -365,6 +366,7 @@ fn signed_clip(rate: f64, source_in_frames: i64, reversed: bool) -> Project {
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     p.clips.push(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

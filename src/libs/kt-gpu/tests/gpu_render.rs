@@ -34,6 +34,7 @@ fn project() -> Project {
     }
     let sec = 90_000i64;
     let clip = |id: u64, lane: u32, start: i64, dur: i64, media: u64, opacity: f32| ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -231,6 +232,7 @@ fn nested_project(outer_fx: Vec<FxInstance>, outer_opacity: f32) -> Project {
         p.media.push(MediaRef::new(MediaId(id), "synth:ramp"));
     }
     let ev = |id: u64, lane: u32, start: i64, dur: i64, media: u64, opacity: f32| ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -418,6 +420,7 @@ fn t496_gpu_frame_identity_follows_content() {
     let solid = |r: u8| GeneratorKind::solid(r, 0, 0);
     p.media.push(MediaRef::new(MediaId(1), kt_model::gen_kind_path(&solid(32))));
     p.clips.push(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         // R.59, stage 2: the values are ON THE EVENT
         r#gen: Some(solid(32)),
         gen_auto: Vec::new(),

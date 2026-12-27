@@ -159,6 +159,7 @@ fn t1050_a_missing_generator_kind_is_kept_and_named() {
     });
     p.media.push(MediaRef::new(MediaId(1), "gen:wobble_gen"));
     p.clips.push(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: Some(missing.clone()),
         gen_auto: Vec::new(),
         gen_source: None,

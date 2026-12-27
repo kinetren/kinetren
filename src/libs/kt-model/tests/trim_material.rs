@@ -29,6 +29,7 @@ fn scene(media_len: Option<Tick>, rate: Option<f64>) -> TimelineModel {
         None => MediaRef::new(MediaId(1), "synth:ramp"),
     });
     let mut c = ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

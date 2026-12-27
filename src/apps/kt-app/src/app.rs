@@ -8945,6 +8945,7 @@ impl KtApp {
             next_clip += 1;
             first.get_or_insert(id);
             cmds.push(Command::AddClip(kt_model::ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -9130,6 +9131,7 @@ impl KtApp {
                 _ => 0,
             };
             cmds.push(Command::AddClip(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -15659,6 +15661,7 @@ mod repaint_tests {
         });
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         let clip = |id: u64, start: i64, dur: i64| ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

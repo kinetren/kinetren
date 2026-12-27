@@ -336,6 +336,7 @@ fn alone(p: &mut kt_model::Project, video: ClipId) {
 fn still_event(id: ClipId, media: MediaId, lane: u32, start: Tick, len: Tick, link_group: Option<GroupId>) -> ClipEvent {
     ClipEvent {
         holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

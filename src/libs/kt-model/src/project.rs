@@ -4506,6 +4506,12 @@ pub struct ClipEvent {
     /// stand, not overlapping; empty — not written (format 17 by content).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub holds: Vec<Hold>,
+    /// The event's trackers (point-tracker D1): points or a plane that follow the picture,
+    /// their samples per material frame project content behind one pointer. Empty — not
+    /// written: an untracked event is byte for byte as before. Split gives both halves the
+    /// tracker (`clip_slice` carries it), a pasted event brings it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trackers: Vec<crate::tracker::Tracker>,
 }
 
 fn is_zero_usize(v: &usize) -> bool {
@@ -7060,6 +7066,9 @@ pub enum ProjectError {
     MasksOnAudio(ClipId),
     #[error("clip {0:?}: masks name an effect slot past the end of the chain")]
     MasksPastChain(ClipId),
+    // --- trackers (point-tracker) ---
+    #[error("{0}")]
+    Trackers(crate::tracker::TrackerError),
     #[error("clip {0:?}: the effect graph is refused at slot {1}: {2:?}")]
     BadGraph(ClipId, usize, crate::fx_graph::GraphWhy),
     #[error("track {0:?}: the effect graph is refused at slot {1}: {2:?}")]

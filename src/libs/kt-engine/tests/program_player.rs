@@ -38,6 +38,7 @@ fn project(program: Option<ProgramStage>) -> Project {
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:sine"));
     p.clips = vec![ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

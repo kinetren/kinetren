@@ -14,6 +14,7 @@ fn fx(id: &str) -> FxInstance {
 
 fn event(id: u64, kind: ClipKind, media: MediaId, fx: Vec<FxInstance>) -> ClipEvent {
     ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

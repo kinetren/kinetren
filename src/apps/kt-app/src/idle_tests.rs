@@ -449,6 +449,7 @@ fn t2813_an_open_render_settings_window_costs_nothing_at_rest() {
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     let fx = vec![FxInstance::plugin("datamosh").expect("datamosh"), FxInstance::plugin("vhs_tape").expect("vhs_tape")];
     p.clips.push(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -537,6 +538,7 @@ fn t3003_an_open_node_editor_costs_nothing_at_rest() {
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     let fx = ["datamosh", "vhs_tape", "camera_isp"].iter().map(|id| FxInstance::plugin(id).expect(id)).collect::<Vec<_>>();
     p.clips.push(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -677,6 +679,7 @@ fn t3221_an_open_branched_graph_costs_nothing_at_rest() {
     let onto = |main: FxIn| SlotInputs { main, second: Some(FxIn::Prev), matte: None, ..Default::default() };
     let fx_in = vec![from(FxIn::Prev), from(FxIn::Source), onto(FxIn::Slot(0)), from(FxIn::Source), onto(FxIn::Slot(2)), from(FxIn::Prev)];
     p.clips.push(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -859,6 +862,7 @@ fn mosh_scene(mut p: kt_model::Project) -> kt_model::Project {
         assert!(mosh.set_param(name, v), "{name}");
     }
     let clip = |id: u64, start: i64, fx: Vec<FxInstance>| ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -919,6 +923,7 @@ fn t3822_a_paused_mosh_on_one_device_costs_nothing() {
         assert!(mosh.set_param(name, v), "{name}");
     }
     let clip = |id: u64, start: i64, fx: Vec<FxInstance>| ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -1364,6 +1369,7 @@ fn t4447_four_canvases_open_cost_nothing_at_rest() {
     let mut fx = vec![FxInstance::blur(8)];
     fx.extend(["datamosh", "vhs_tape", "camera_isp"].iter().map(|id| FxInstance::plugin(id).expect(id)));
     p.clips.push(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

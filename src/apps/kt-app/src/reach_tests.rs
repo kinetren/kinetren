@@ -338,6 +338,7 @@ fn scene(
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         p.clips.push(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -658,6 +659,7 @@ fn t254_click_is_a_click() {
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.clips.push(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -750,6 +752,7 @@ fn t547_gallery_click_reaches_the_model() {
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.clips.push(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -1075,6 +1078,7 @@ fn picker_harness(
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.clips.push(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -1332,6 +1336,7 @@ fn strip_metrics(file: &str) -> (f32, Vec<PaintedText>) {
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.media.push(MediaRef::new(MediaId(2), format!("/tmp/{file}")));
     p.clips.push(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -3071,7 +3076,8 @@ pub(crate) fn window_openers() -> Vec<(&'static str, OpenWin, Closes)> {
             crate::layout_tests::edit_project(app, |p| {
                 use kt_model::*;
                 let mk = |id: u64, kind: ClipKind, media: u64, start: i64| ClipEvent {
-                    holds: Vec::new(), id: ClipId(id), link_group: None, kind, lane: 0,
+                    holds: Vec::new(),
+        trackers: Vec::new(), id: ClipId(id), link_group: None, kind, lane: 0,
                     start: Tick(start), duration: Tick(90_000), source_in: Tick::ZERO,
                     media: MediaId(media), gain_db: 0.0, reversed: false, fx: Vec::new(),
                     fx_bypass: Vec::new(), fx_auto: Vec::new(), opacity: 1.0, fx_off: false,
@@ -3415,6 +3421,7 @@ fn t783_older_project_goes_through_import_and_open_names_the_door() {
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:Ramp"));
     p.clips.push(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -4631,6 +4638,7 @@ fn r70_project() -> kt_model::Project {
     use kt_model::*;
     use kt_time::Tick;
     let clip = |id: u64, media: u64, start: i64, dur: i64| ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -5849,6 +5857,7 @@ fn t917_slowed_event_copies_pastes_and_splits() {
             p.ensure_tracks(LaneKind::Audio, 1);
             for (id, kind) in [(1u64, ClipKind::Video), (2, ClipKind::Audio)] {
                 p.clips.push(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
                     r#gen: None,
                     gen_auto: Vec::new(),
                     gen_source: None,
@@ -6026,6 +6035,7 @@ fn t912_morpher_picker_offers_audio_effects() {
             p.ensure_tracks(LaneKind::Morph, 1);
             for (id, kind) in [(1u64, ClipKind::Video), (2, ClipKind::Audio)] {
                 p.clips.push(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
                     r#gen: None,
                     gen_auto: Vec::new(),
                     gen_source: None,
@@ -6675,6 +6685,7 @@ fn t976_a_test_door_plugin_reaches_the_picker_and_no_reference_list() {
         crate::layout_tests::edit_project(app, |p| {
             p.media.push(MediaRef::new(MediaId(1), "synth:1"));
             p.clips.push(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -9366,6 +9377,7 @@ fn handle_scene(fx: kt_model::FxInstance) -> egui_kittest::Harness<'static, crat
     crate::layout_tests::edit_project(app, |p| {
         p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
         p.clips.push(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

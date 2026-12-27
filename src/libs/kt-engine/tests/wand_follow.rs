@@ -394,6 +394,7 @@ const DISC: u64 = 0xd15c_0001;
 fn event(id: u64, lane: u32, media: MediaId, start: i64, source_in: i64, frames: i64) -> ClipEvent {
     ClipEvent {
         holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

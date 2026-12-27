@@ -69,6 +69,7 @@ fn t212_keys_stick_to_material_through_edits() {
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.clips.push(ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -250,6 +251,7 @@ fn t190_apply_fx_auto() {
 
 fn clip_with_fx() -> ClipEvent {
     ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -583,6 +585,7 @@ fn t248_warp_rate_is_shared_by_the_link_group() {
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     let mk = |id: u64, kind: ClipKind| ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -1076,6 +1079,7 @@ fn t747b_rate_curve_from_old_file_sounds_piecewise_linear() {
 
     // the warp map: the profile and the position along it are computed from the STRAIGHT one
     let mut clip = ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -1189,6 +1193,7 @@ fn t787c_layer_formula_over_keys_and_removal() {
         AutoKey::shaped(Tick(180_000), 0.5, SegShape::Linear),
     ];
     let clip = |curve: ParamCurve| ClipEvent { holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
