@@ -7523,9 +7523,13 @@ impl KtApp {
                 // Create multicam (multicam-convenience 3.1): visible where the
                 // person works — on the events themselves; ONE body with the
                 // Edit menu's item (rule 17)
-                if self.selected.len() >= 2 && ui.button(tr(k::mc::CREATE)).clicked() {
-                    self.begin_create_multicam();
-                    ui.close();
+                if self.selected.len() >= 2 {
+                    let r = ui.button(tr(k::mc::CREATE));
+                    crate::widgets::field_probe::note("menu.sel.mc_create", r.rect);
+                    if r.clicked() {
+                        self.begin_create_multicam();
+                        ui.close();
+                    }
                 }
                 // nested reels (R.50). Collapse can be applied to anything —
                 // the item sits on the event; enter, expand, unlink and
@@ -7550,7 +7554,7 @@ impl KtApp {
                     // the multicam's sound mode (multicam-convenience 3.3):
                     // the checkable item on a multicam piece; a generic expand
                     // item already covers the expansion (rule 9 - no duplicate)
-                    self.multicam_menu_items(ui, id);
+                    self.multicam_menu_items(ui, id, "nest.mc.audio_follows");
                     // EXPAND HERE is listed higher: this is the default mode, and
                     // the order of the items must match it
                     let open = self.model.bands().iter().any(|b| b.inst == id);

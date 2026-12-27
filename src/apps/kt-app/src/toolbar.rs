@@ -609,7 +609,9 @@ impl KtApp {
                 self.sync_selected_by_audio();
                 ui.close();
             }
-            if ui.button(tr(k::mc::CREATE)).clicked() {
+            let r = ui.button(tr(k::mc::CREATE));
+            crate::widgets::field_probe::note("menu.edit.mc_create", r.rect);
+            if r.clicked() {
                 // one body for both paths (rule 17): the selection menu's
                 // item and the Edit menu's item do exactly the same thing
                 self.begin_create_multicam();

@@ -93,12 +93,68 @@ impl crate::app::KtApp {
             self.warn(tr(k::mc::NEED_TWO));
             return;
         }
-                self.multicam_create = Some(crate::multicam_ui::McCreate {
+            // By sound (the preselected method): the offsets compute HERE, synchronously —
+            // the SAME door the pair sync uses (the peaks lock, `offset_from_pyramids` on
+            // the UI thread); a camera whose peaks are absent or whose sound does not
+            // match goes to the not-found row, never a silent zero
+            let mut shifts: std::collections::HashMap<MediaId, Option<Tick>> =
+                std::collections::HashMap::new();
+            {
+                let peaks = self.peaks.lock().unwrap();
+                let levels = |m: &MediaId| {
+                    peaks.get(m).map(|py| {
+                        py.iter().map(|(l, _)| l.clone()).collect::<Vec<Vec<(i16, i16)>>>()
+                    })
+                };
+                let (ref_media, ref_group) = &cameras[0];
+                let ref_levels = levels(ref_media);
+                let step = kt_media::PEAK_BLOCK_FRAMES;
+                let fps = 90_000 / self.model.project().settings.fps.max(1) as i64;
+                for (m, g) in &cameras {
+                    if m == ref_media {
+                        shifts.insert(*m, Some(Tick::ZERO));
+                        continue;
+                    }
+                    let (Some(la), Some(lb)) = (ref_levels.as_ref(), levels(m)) else {
+                        shifts.insert(*m, None);
+                        continue;
+                    };
+                    match kt_media::sync::offset_from_pyramids(&la, &lb, step) {
+                        Some(off) => {
+                            // the SAME direction the pair sync moves: the camera's start
+                            // adjusts so its sound aligns with the reference's
+                            let a = ref_group.iter().find(|c| c.kind == kt_model::ClipKind::Video);
+                            let b = g.iter().find(|c| c.kind == kt_model::ClipKind::Video);
+                            let (Some(a), Some(b)) = (a, b) else {
+                                shifts.insert(*m, None);
+                                continue;
+                            };
+                            let mat_a = kt_model::clip_material_at(
+                                a.source_in, a.start, a.duration, a.reversed, fps, a.start,
+                            );
+                            let mat_b = Tick(mat_a.0 + off.ticks.0);
+                            let now = kt_model::clip_timeline_at(
+                                b.source_in, b.start, b.duration, b.reversed, fps, mat_b,
+                            );
+                            shifts.insert(*m, Some(Tick(a.start.0 - now.0)));
+                        }
+                        None => {
+                            shifts.insert(*m, None);
+                        }
+                    }
+                }
+            }
+            self.multicam_create = Some(crate::multicam_ui::McCreate {
             ids,
             method: crate::multicam_ui::McMethod::Sound,
             rows: cameras
                 .into_iter()
-                .map(|(m, g)| row(m, &g))
+                .map(|(m, g)| {
+                    let mut r = row(m, &g);
+                    r.shift = shifts.get(&m).copied().flatten();
+                    r.missing = r.shift.is_none();
+                    r
+                })
                 .collect(),
             recorder: recorders.into_iter().map(|(m, g)| row(m, &g)).collect(),
         });
@@ -187,7 +243,9 @@ impl crate::app::KtApp {
                 ui.separator();
                 ui.horizontal(|ui| {
                     let undecided = mc.rows.iter().filter(|r| r.shift.is_none()).count();
-                    if ui.button(tr(k::mc::CREATE)).clicked() {
+                    let okr = ui.button(tr(k::mc::CREATE));
+                    crate::widgets::field_probe::note("mc.create.ok", okr.rect);
+                    if okr.clicked() {
                         if undecided == 0 {
                             go = true;
                         } else {
@@ -254,7 +312,7 @@ impl crate::app::KtApp {
     /// The instance's multicam items inside the event menu (rule 17): the
     /// audio mode. "Expand multicam" is the generic EXPAND HERE (it already
     /// covers the multicam piece; a second item doing the same is rule 9).
-    pub fn multicam_menu_items(&mut self, ui: &mut egui::Ui, id: kt_model::ClipId) {
+    pub fn multicam_menu_items(&mut self, ui: &mut egui::Ui, id: kt_model::ClipId, probe: &'static str) {
         let proj = self.model.project();
         let Some(c) = proj.clips.iter().find(|c| c.id == id) else { return };
         let Some(seq) = proj.sequence(c.media) else { return };
@@ -281,10 +339,9 @@ impl crate::app::KtApp {
         };
         let Some(snd_id) = snd_id else { return };
         let mut on = follows;
-        if ui
-            .add(egui::Checkbox::new(&mut on, tr(k::mc::AUDIO_FOLLOWS)))
-            .clicked()
-        {
+        let check = ui.add(egui::Checkbox::new(&mut on, tr(k::mc::AUDIO_FOLLOWS)));
+        crate::widgets::field_probe::note(probe, check.rect);
+        if check.clicked() {
             let pick = if on {
                 kt_model::sound_value(kt_model::SoundSel::Follow(pic_angle))
             } else {
@@ -419,6 +476,7 @@ impl crate::app::KtApp {
         let rect = egui::Rect::from_min_size(egui::pos2(img.left() + 6.0, img.top() + 6.0), size);
         let on = self.mc_viewer.is_some();
         let r = ui.put(rect, egui::Button::selectable(on, tr(k::mc::ANGLES)));
+        crate::widgets::field_probe::note("preview.mc_angles", r.rect);
         if r.clicked() {
             if on {
                 self.mc_viewer_close();
