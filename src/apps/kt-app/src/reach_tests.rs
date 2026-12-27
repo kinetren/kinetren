@@ -222,6 +222,7 @@ const NOT_FROM_UI: &[(&str, &str)] = &[
     // fx-graph-dag v2a: the model, the file and the OTIO door carry a chain's wiring; the node
     // editor's branch gestures that send these arrive with v2d (task 4.2 removes both rows), and v2a
     // is merged only together with the stages that run and draw a graph
+    ("SetAngle", "the multicam switch's application lines are task 3.3's (the corner grid's cells, the digits      and the instance's menu); the model side already consumes it — cut_switch batches it for the live pass,      the resolution reads it, and the file carries it — so the command is reachable the moment 3.3 lands"),
 ];
 
 /// Test 252 (R.38): there are no orphaned commands.
@@ -428,7 +429,7 @@ fn scene(
         // of the region, and the dispute over one pixel would be settled by the hit-test order
         app.player.seek(Tick(200_000));
         app.add_morph_layer();
-        assert!(app.apply(Command::InsertTrack { kind: kt_model::LaneKind::Camera, at: 0 }));
+        assert!(app.apply(Command::InsertTrack { kind: kt_model::LaneKind::Camera, at: 0 , copy_props_of: None }));
         app.player.seek(Tick(250_000));
         app.add_camera_at_playhead(0);
         // the camera is shorter: the scene needs FREE space on its row —
@@ -2545,8 +2546,8 @@ fn t741_track_has_every_verb_and_paired_paths_are_one_body() {
         let (mut h, _) = crate::layout_tests::harness_three_clips_dt(None);
         {
             let app = h.state_mut();
-            app.model.apply(kt_model::Command::InsertTrack { kind: Morph, at: 0 }).unwrap();
-            app.model.apply(kt_model::Command::InsertTrack { kind: Camera, at: 0 }).unwrap();
+            app.model.apply(kt_model::Command::InsertTrack { kind: Morph, at: 0 , copy_props_of: None }).unwrap();
+            app.model.apply(kt_model::Command::InsertTrack { kind: Camera, at: 0 , copy_props_of: None }).unwrap();
         }
         h.step();
         let g = h.state().tl_geom.clone().expect("timeline geometry");
