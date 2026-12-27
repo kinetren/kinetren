@@ -310,6 +310,9 @@ fn t426_sequence_does_not_lag_behind_the_root() {
         legacy_lane_order: _,
         overlap_layers: _,
         published: _,
+        // the composition of angles (multicam-convenience D1): a property of the REEL,
+        // resolved as the instance's reserved overrides
+        multicam: _,
         // its own raster and fps (R.62): a property of the REEL; for the root their role
         // is played by `settings`
         raster: _,
@@ -1089,10 +1092,10 @@ fn t568_inserting_and_removing_lanes_does_not_break_a_band() {
     kt_plugins_builtin::install();
     // a root track BELOW the start of the band — the band moves down as a whole
     for (name, cmd) in [
-        ("video track at the root", Command::InsertTrack { kind: LaneKind::Video, at: 0 }),
-        ("audio track at the root", Command::InsertTrack { kind: LaneKind::Audio, at: 0 }),
-        ("morph row at the root", Command::InsertTrack { kind: LaneKind::Morph, at: 0 }),
-        ("camera row at the root", Command::InsertTrack { kind: LaneKind::Camera, at: 0 }),
+        ("video track at the root", Command::InsertTrack { kind: LaneKind::Video, at: 0 , copy_props_of: None }),
+        ("audio track at the root", Command::InsertTrack { kind: LaneKind::Audio, at: 0 , copy_props_of: None }),
+        ("morph row at the root", Command::InsertTrack { kind: LaneKind::Morph, at: 0 , copy_props_of: None }),
+        ("camera row at the root", Command::InsertTrack { kind: LaneKind::Camera, at: 0 , copy_props_of: None }),
     ] {
         let mut m = TimelineModel::new(expandable());
         assert!(m.expand_band(ClipId(20)), "the strip did not expand");
@@ -1363,7 +1366,7 @@ fn t592_a_lane_at_the_band_tail_belongs_to_the_band() {
     let base = m.bands()[0].base.video;
     let len = m.bands()[0].len.video;
 
-    m.apply(Command::InsertTrack { kind: LaneKind::Video, at: base + len })
+    m.apply(Command::InsertTrack { kind: LaneKind::Video, at: base + len , copy_props_of: None })
         .expect("insertion at the tail of the band must pass");
     assert_eq!(m.bands()[0].len.video, len + 1, "the tail track did not go to the band");
 

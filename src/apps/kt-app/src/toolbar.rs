@@ -609,6 +609,14 @@ impl KtApp {
                 self.sync_selected_by_audio();
                 ui.close();
             }
+            let r = ui.button(tr(k::mc::CREATE));
+            crate::widgets::field_probe::note("menu.edit.mc_create", r.rect);
+            if r.clicked() {
+                // one body for both paths (rule 17): the selection menu's
+                // item and the Edit menu's item do exactly the same thing
+                self.begin_create_multicam();
+                ui.close();
+            }
             if Self::menu_btn(ui, tr(k::menu::edit::DELETE), self.start.controls.label(Cmd::Delete)) {
                 self.delete_action();
                 ui.close();

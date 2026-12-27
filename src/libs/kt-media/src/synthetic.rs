@@ -85,6 +85,7 @@ impl SyntheticSource {
                 height: 36,
                 sar: (1, 1),
                 still: false,
+                start_tc: None,
             },
             pattern,
             audio_reads: 0,
@@ -324,6 +325,7 @@ impl CheckerSource {
                 height: native_h.max(2),
                 sar: (1, 1),
                 still: false,
+                start_tc: None,
             },
             native: (native_w.max(2), native_h.max(2)),
         }

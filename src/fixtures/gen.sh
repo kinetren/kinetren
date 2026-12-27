@@ -32,6 +32,15 @@ gen sine48k_stereo.flac -f lavfi -i "sine=frequency=440:sample_rate=48000:durati
 gen testsrc_h264.mp4 -f lavfi -i "testsrc=size=320x180:rate=30:duration=2" \
     -c:v libx264 -preset veryfast -g 15 -pix_fmt yuv420p -f mp4
 
+# A timecode in the muxer's tmcd track (multicam-convenience 2.1): NDF at 25
+gen testsrc_tc_25.mp4 -f lavfi -i "testsrc=size=320x180:rate=25:duration=1" \
+    -c:v libx264 -preset veryfast -g 12 -pix_fmt yuv420p -timecode 01:20:30:12 -f mp4
+
+# A DROP-FRAME timecode at 30000/1001 (the ';'): the skipped frames are added
+# back on read, the answer is the continuous frame index of the file's grid
+gen testsrc_tc_df.mov -f lavfi -i "testsrc=size=320x180:rate=30000/1001:duration=1" \
+    -c:v libx264 -preset veryfast -g 15 -pix_fmt yuv420p -r 30000/1001 -timecode "01:20:30;12" -f mov
+
 # 2 s testsrc 25 fps H.264 (item 14 round 14: the fps of the source ≠ the fps of the project —
 # only on such a fixture is the difference between floor/ceil in frame sampling visible;
 # at 30 fps both branches degenerate into the same frame)

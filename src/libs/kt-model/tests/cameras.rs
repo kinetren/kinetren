@@ -63,7 +63,7 @@ fn t188_active_camera_rule() {
 #[test]
 fn t188_camera_commands_undo() {
     let mut m = TimelineModel::new(project());
-    assert!(m.apply(Command::InsertTrack { kind: LaneKind::Camera, at: 0 }).is_ok());
+    assert!(m.apply(Command::InsertTrack { kind: LaneKind::Camera, at: 0 , copy_props_of: None }).is_ok());
     assert!(m.apply(Command::AddCamera(cam(1, 0, 0, 90_000))).is_ok());
     assert_eq!(m.project().lanes(LaneKind::Camera), 1);
     assert_eq!(m.project().cameras.len(), 1);

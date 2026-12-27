@@ -20,6 +20,7 @@ pub mod lint;
 pub mod loudness;
 pub mod mask;
 pub mod model;
+pub mod multicam;
 pub mod plugin_slot;
 pub mod ops;
 pub mod project;
@@ -43,6 +44,7 @@ pub use links::{
     stop_value,
 };
 pub use model::*;
+pub use multicam::*;
 pub use plugin_slot::{MissingSlot, PluginSlot};
 pub use project::*;
 pub use stretch::StretchEdge;

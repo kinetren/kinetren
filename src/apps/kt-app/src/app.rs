@@ -792,6 +792,15 @@ pub struct KtApp {
     pub track_win: Option<crate::track_window::TrackWindow>,
     /// Rename window of a nested reel (R.50).
     pub seq_name: Option<SeqNameDialog>,
+    /// The "Create multicam…" session (multicam-convenience 3.1): one at a time.
+    pub multicam_create: Option<crate::multicam_ui::McCreate>,
+    /// The angle viewer's session (multicam-convenience 3.2/3.4).
+    pub mc_viewer: Option<crate::multicam_ui::McViewer>,
+    /// The corner button's caches (a frame costs what is visible): the
+    /// multicam-anywhere answer by model revision, and the piece-at-playhead
+    /// answer by (revision, playhead frame).
+    pub mc_any_cache: (Option<u64>, bool),
+    pub mc_piece_cache: (Option<(u64, i64)>, bool),
     /// Dialog for the name of the published handle (R.59, stage 3).
     pub publish_dialog: Option<crate::pubparam::PublishDialog>,
     /// “Public parameters” window of a reel — the AUTHOR side. One per
@@ -1893,6 +1902,10 @@ impl KtApp {
             loud: Default::default(),
             track_win: None,
             seq_name: None,
+            multicam_create: None,
+            mc_viewer: None,
+            mc_any_cache: (None, false),
+            mc_piece_cache: (None, false),
             publish_dialog: None,
             published_win: None,
             nest_path: Vec::new(),
@@ -2328,6 +2341,10 @@ impl KtApp {
             loud: Default::default(),
             track_win: None,
             seq_name: None,
+            multicam_create: None,
+            mc_viewer: None,
+            mc_any_cache: (None, false),
+            mc_piece_cache: (None, false),
             publish_dialog: None,
             published_win: None,
             nest_path: Vec::new(),
@@ -3463,6 +3480,7 @@ impl KtApp {
         self.draw_controls_window(ctx);
         self.draw_track_window(ctx);
         self.draw_seq_name(ctx);
+        self.draw_multicam_create(ctx);
         // Public parameters of the composition (R.59, stage 3): name dialog,
         // the author window and the consumer windows.
         self.draw_publish_dialog(ctx);
@@ -4773,7 +4791,7 @@ impl KtApp {
     /// its adjacent ones existed and were covered by t90, but were not called
     /// from the app — after insertion the label ended up on someone else’s track.
     pub fn insert_lane_at(&mut self, kind: LaneKind, at: u32) -> bool {
-        let ok = self.apply(Command::InsertTrack { kind, at });
+        let ok = self.apply(Command::InsertTrack { kind, at, copy_props_of: None });
         ok
     }
 
@@ -4795,7 +4813,7 @@ impl KtApp {
             Some(pos) => rows[..=pos].iter().filter(|e| e.0 == kind).count() as u32,
             None => rows.iter().filter(|e| e.0 == kind).count() as u32,
         };
-        let insert = Command::InsertTrack { kind, at };
+        let insert = Command::InsertTrack { kind, at, copy_props_of: None };
         // The order is computed OURSELVES and put into the same batch: `lane_order_insert`
         // places the row before the next track OF ITS OWN kind, and if there is none —
         // at the very end of the list. Live check: a click on V2 with the order
@@ -7605,7 +7623,7 @@ impl KtApp {
             };
             for i in have.get(k)..need.get(k) {
                 let at = tail + (i - have.get(k));
-                grow.push(Command::InsertTrack { kind: k, at });
+                grow.push(Command::InsertTrack { kind: k, at, copy_props_of: None });
             }
         }
         if let Some((base, _)) = target {
@@ -8254,7 +8272,7 @@ impl KtApp {
         // the other camera rows. We do not compute our own layout here —
         // it would diverge from the row’s menu, which calls the same command.
         let lane = self.model.project().lanes(kt_model::LaneKind::Camera);
-        if self.apply(Command::InsertTrack { kind: LaneKind::Camera, at: lane }) {
+        if self.apply(Command::InsertTrack { kind: LaneKind::Camera, at: lane , copy_props_of: None }) {
             self.add_camera_at_playhead(lane);
         }
     }
@@ -8402,7 +8420,7 @@ impl KtApp {
             return;
         }
         let id = MorphId(self.next_morph_id());
-        let mut cmds = vec![Command::InsertTrack { kind: LaneKind::Morph, at: 0 }];
+        let mut cmds = vec![Command::InsertTrack { kind: LaneKind::Morph, at: 0 , copy_props_of: None }];
         // order of rows: the new morph row goes to the top, the others stay as they were
         let mut order: Vec<(LaneKind, u32)> = self
             .model
@@ -9627,6 +9645,8 @@ impl KtApp {
             // register the button earlier, and a click on it would go to the move
             // (caught by the live scenario `geomctl`)
             self.geom_toggle_button(ui, img_rect.intersect(rect));
+            self.mc_corner_button(ui, img_rect.intersect(rect));
+            self.draw_multicam_viewer(ui, img_rect.intersect(rect));
             self.title_drag_in_preview(ui, &painter, img_rect, view_frame.fit());
         }
         self.viewer_corner(ui, &view_frame, zoomed);
@@ -10622,6 +10642,44 @@ impl KtApp {
         if self.key_clock.gated {
             return;
         }
+        // THE MULTICAM DIGITS (multicam-convenience 3.3): bare d cuts-and-switches,
+        // Shift+d switches the piece under the playhead; INSIDE the gate the switch
+        // wins over a style's Shift+digit binding (the AE style's Shift+8 Marker,
+        // controls.rs:771), outside the gate every style binding stands. The
+        // physical digit, the numpad included (kkt-26.12.05 line 26's rule).
+        {
+            let mut mc_dig: Option<(u32, bool)> = None;
+            ctx.input(|i| {
+                for e in &i.events {
+                    if let egui::Event::Key { key, physical_key, pressed: true, modifiers, .. } = e
+                    {
+                        let k = crate::controls::numpad_digit(*key, *physical_key);
+                        let d = match k {
+                            egui::Key::Num1 => Some(1),
+                            egui::Key::Num2 => Some(2),
+                            egui::Key::Num3 => Some(3),
+                            egui::Key::Num4 => Some(4),
+                            egui::Key::Num5 => Some(5),
+                            egui::Key::Num6 => Some(6),
+                            egui::Key::Num7 => Some(7),
+                            egui::Key::Num8 => Some(8),
+                            egui::Key::Num9 => Some(9),
+                            _ => None,
+                        };
+                        if let Some(d) = d {
+                            mc_dig = Some((d, modifiers.shift));
+                        }
+                    }
+                }
+            });
+            if let Some((d, shift)) = mc_dig {
+                let at = kt_time::Tick(self.player.video_playhead().0);
+                if self.multicam_pic_at(at).is_some() {
+                    self.mc_digit(d, shift);
+                    return;
+                }
+            }
+        }
         // We read SPACE from EVENTS, not key_pressed: the latter turns on
         // keyboard auto-repeat, and a held space sent a series of play/pause
         // (item 3 of round 16). We only remember the press — the decision is made on
@@ -11432,6 +11490,15 @@ impl KtApp {
             for s in &doc.sequences {
                 live.entry(s.id).or_default();
             }
+            // the angle viewer's cells are what the view SHOWS (R.67's own rule):
+            // their keys are live while the viewer is open — a placement's
+            // reel_keys pass must not evict them (multicam-convenience 3.4)
+            if let Some(v) = &self.mc_viewer {
+                let set = live.entry(v.seq).or_default();
+                for h in &v.hashes {
+                    set.insert(*h);
+                }
+            }
             // one revision per reel, not per placement (builder-cost-guard): each placement
             // hashed its whole reel's text again
             kt_engine::revisions_scope(|| {
@@ -11484,15 +11551,26 @@ impl KtApp {
         if !self.reel_previews.wants(&key) {
             return;
         }
-        let Some(mut p) = self.model.document().reel_as_root(key.seq) else { return };
+        // A multicam composition's reserved handles are taken BEFORE
+        // `reel_as_root`: `swap_reel` moves the content, not the composition
+        // (multicam-convenience D1), and the bake below needs them.
+        let doc = self.model.document();
+        let mc = doc.sequence(key.seq).and_then(|s| s.multicam.clone());
+        let Some(mut p) = doc.reel_as_root(key.seq) else { return };
         // Overrides are BAKED into the document that the preview counts:
         // the key is already per instance, and if we counted the template, the strip
         // would show someone else’s title under its own key (t680).
         // The rule is one for the program: the set lands BEFORE the morpher layers, by
         // the same `apply_overrides` that `resolve_reel` calls.
-        if !overrides.is_empty() {
+        if !overrides.is_empty() || mc.is_some() {
             // `swap_reel` has already put the reel’s set into the root’s `published`
-            let published = p.published.clone();
+            let mut published = p.published.clone();
+            // the multicam's reserved handles bake with the rest, so the strip
+            // shows the angle the piece shows (the one body with resolve_reel)
+            if let Some(mc) = mc.as_ref() {
+                let first = p.clips.iter().map(|c| c.id).next();
+                published.splice(0..0, mc.handles(first));
+            }
             let frame_step = 90_000 / p.settings.fps.max(1) as i64;
             let mut clips = std::mem::take(&mut p.clips);
             let mut trans = std::mem::take(&mut p.transitions);
@@ -11506,6 +11584,8 @@ impl KtApp {
                 frame_step,
                 &|m| p.default_gen_for(m),
                 None,
+                mc.as_ref(),
+                &p.tracks,
             );
             p.clips = clips;
             p.transitions = trans;

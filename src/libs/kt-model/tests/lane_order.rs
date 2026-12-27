@@ -86,7 +86,7 @@ fn t241_lane_order_is_model_state() {
     use kt_model::{Command, TimelineModel};
     let mut m = TimelineModel::new(Project::new(settings30()));
     // inserting a morph track ITSELF puts the row into the order
-    m.apply(Command::InsertTrack { kind: M, at: 0 }).unwrap();
+    m.apply(Command::InsertTrack { kind: M, at: 0 , copy_props_of: None }).unwrap();
     assert_eq!(m.project().rows(), vec![(V, 0), (A, 0), (M, 0)]);
 
     // a permutation is a command, and it is rolled back

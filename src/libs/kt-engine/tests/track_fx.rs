@@ -190,7 +190,7 @@ fn t734_track_state_survives_insertion_above_and_dies_with_the_track() {
     let mut got = Vec::new();
     for i in 0..4 {
         if i == 2 {
-            m.apply(Command::InsertTrack { kind: A, at: 0 }).unwrap();
+            m.apply(Command::InsertTrack { kind: A, at: 0 , copy_props_of: None }).unwrap();
             assert_eq!(
                 m.project().track_at(A, 1).unwrap().id,
                 id,

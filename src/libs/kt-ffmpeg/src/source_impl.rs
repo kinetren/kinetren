@@ -192,6 +192,59 @@ fn resolve_stream_index(
     Err(FfError::Av(format!("{what}: stream not found in context (nb_streams={nb})")))
 }
 
+/// The source timecode's read (multicam-convenience 2.1): the muxer's
+/// `timecode` tag, then the video stream's, then a `tmcd` DATA stream's —
+/// the stream's own frame rate is the timecode's rate. `None` — nothing
+/// carries one, or no rate answers.
+fn read_timecode(
+    api: &Api,
+    fmt: *mut ffi::AVFormatContext,
+    video_idx: c_int,
+    fps: Option<(u32, u32)>,
+) -> Option<Tick> {
+    let get = |md: *const ffi::AVDictionary| -> Option<String> {
+        let e =
+            unsafe { (api.av_dict_get)(md, c"timecode".as_ptr() as *const c_char, core::ptr::null(), 0) };
+        if e.is_null() {
+            return None;
+        }
+        let v = unsafe { std::ffi::CStr::from_ptr((*e).value) };
+        Some(v.to_string_lossy().into_owned())
+    };
+    let mut tc: Option<String> = get(unsafe { (*fmt).metadata });
+    let mut rate: Option<ffi::AVRational> = None;
+    if tc.is_none() && video_idx >= 0 {
+        let st = unsafe { &**(*fmt).streams.add(video_idx as usize) };
+        rate = Some(st.avg_frame_rate);
+        tc = get((*st).metadata);
+    }
+    if tc.is_none() {
+        let nb = unsafe { (*fmt).nb_streams } as usize;
+        for i in 0..nb {
+            let st = unsafe { &**(*fmt).streams.add(i) };
+            let par = unsafe { &*st.codecpar };
+            // the tmcd row: the codec id constant is outside this build's allowlist
+                // window; the CONTAINER TAG is the same word in every writer
+                if par.codec_type == ffi::AVMEDIA_TYPE_DATA && par.codec_tag == 0x6463_6D74 {
+                if st.r_frame_rate.num > 0 && st.r_frame_rate.den > 0 {
+                    rate = Some(st.r_frame_rate);
+                }
+                let found = get((*st).metadata);
+                if found.is_some() {
+                    tc = found;
+                    break;
+                }
+            }
+        }
+    }
+    let Some(tc) = tc else { return None };
+    let (rn, rd) = match rate {
+        Some(r) if r.num > 0 && r.den > 0 => (r.num as u32, r.den as u32),
+        _ => fps?,
+    };
+    crate::parse_timecode(&tc, (rn, rd))
+}
+
 fn averr(api: &Api, ctx: &str, code: c_int) -> FfError {
     let mut buf = [0i8; 256];
     unsafe { (api.av_strerror)(code, buf.as_mut_ptr() as *mut c_char, buf.len()) };
@@ -846,11 +899,13 @@ impl Source {
             Some(p) => Some(p),
             None => Some(crate::peak_once(path, || VideoPath::first_peak(api, &cpath, video_idx))),
         };
+        let start_tc = if still { None } else { read_timecode(api, scan, video_idx, fps) };
         let probe = Probe {
             duration,
             has_video: video_idx >= 0,
             has_audio: audio_idx >= 0,
             fps: if still { None } else { fps },
+            start_tc,
             width: src_w,
             height: src_h,
             sar,
@@ -884,6 +939,12 @@ impl Source {
 
     pub fn probe(&self) -> &Probe {
         &self.probe
+    }
+
+    /// The source timecode of the first frame (multicam-convenience 2.1),
+    /// drop-frame understood. `None` — the file carries none.
+    pub fn timecode(&self) -> Option<Tick> {
+        self.probe.start_tc
     }
 
     pub fn packet_index(&self) -> (&[i64], &[i64]) {

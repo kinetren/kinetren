@@ -115,7 +115,7 @@ impl KtApp {
                         tracks.push(lk);
                     }
                 }
-                let mut cmds: Vec<Command> = tracks.iter().map(|kind| Command::InsertTrack { kind: *kind, at: 0 }).collect();
+                let mut cmds: Vec<Command> = tracks.iter().map(|kind| Command::InsertTrack { kind: *kind, at: 0 , copy_props_of: None }).collect();
                 for c in added.iter_mut() {
                     if let Command::AddClip(e) = c {
                         e.lane = 0;

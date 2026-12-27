@@ -256,6 +256,7 @@ impl Tex {
             height: 180,
             sar: (1, 1),
             still: false,
+            start_tc: None,
         };
         Tex { info, seed }
     }

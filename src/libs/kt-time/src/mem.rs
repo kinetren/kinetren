@@ -47,9 +47,13 @@ pub enum Tenant {
     Contours = 9,
     /// The paths of followed wand seeds (wand-follow D3): a sample per frame of a half-span, bounded by bytes of their own.
     WandPaths = 10,
+    /// The angle viewer's cells (multicam-convenience D4): composed pictures at an eighth
+    /// of the raster, one per angle of the multicam under the playhead — about 8 MB for
+    /// sixteen cells of 1080p, bounded by bytes of their own.
+    AngleCells = 11,
 }
 
-const KINDS: usize = 11;
+const KINDS: usize = 12;
 /// The kinds that may grow above their bases, in the order of value: the earlier is granted first
 /// and taken back last.
 pub const GROWING: [Tenant; 4] = [Tenant::Mix, Tenant::Kept, Tenant::History, Tenant::Frames];
@@ -67,6 +71,7 @@ impl Tenant {
         Tenant::Surfaces,
         Tenant::Contours,
         Tenant::WandPaths,
+        Tenant::AngleCells,
     ];
 
     pub fn name(self) -> &'static str {
@@ -82,6 +87,7 @@ impl Tenant {
             Tenant::Surfaces => "surfaces",
             Tenant::Contours => "contours",
             Tenant::WandPaths => "wand paths",
+            Tenant::AngleCells => "angle cells",
         }
     }
 

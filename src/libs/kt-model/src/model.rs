@@ -815,9 +815,14 @@ pub enum Command {
     /// Insert an empty track of the kind `kind` with rank `at` (R.62: one
     /// command for all four kinds); the content numbers of the kind ≥ at shift
     /// by +1, the row is placed right above the former `at` (at the end, if there is none).
+    /// `copy_props_of` — a track ANYWHERE in the document whose whole row (the
+    /// props, the chain, the masks) the new track receives (multicam-convenience
+    /// 1.5: the expansion carries the angle's graded track over). The link to a
+    /// sound track does NOT travel: it is the source document's row pairing.
     InsertTrack {
         kind: LaneKind,
         at: u32,
+        copy_props_of: Option<TrackId>,
     },
     /// Delete a track together with its content; the numbers above shift by −1.
     /// The last video or audio track is not deleted (`LastTrack`).
@@ -985,6 +990,17 @@ pub enum Command {
         id: ClipId,
         ov: Box<Override>,
     },
+    /// The reserved handle of a multicam composition (multicam-convenience
+    /// D2/D3): the angle the piece shows (`Picture`) or the sound it plays
+    /// (`Sound`). `value` is the handle's Choice value
+    /// (`multicam::picture_value`/`sound_value`). The picture half ALSO keeps
+    /// the linked sound piece's FOLLOW copy equal in the same step (D2: a
+    /// resolve needs no partner) — one command, one history step.
+    SetAngle {
+        id: ClipId,
+        what: crate::multicam::AngleWhat,
+        value: ParamValue,
+    },
     ClearOverride {
         id: ClipId,
         pub_id: PubId,
@@ -1035,6 +1051,7 @@ impl Command {
             | Command::SetClipGenSource { id, .. }
             | Command::UnlinkClip { id }
             | Command::SetOverride { id, .. }
+            | Command::SetAngle { id, .. }
             | Command::ClearOverride { id, .. }
             | Command::SetClipMedia { id, .. } => Some(*id),
             _ => None,
@@ -1103,6 +1120,7 @@ impl Command {
             | Command::SetClipGenSource { id, .. }
             | Command::UnlinkClip { id }
             | Command::SetOverride { id, .. }
+            | Command::SetAngle { id, .. }
             | Command::ClearOverride { id, .. }
             | Command::SetClipMedia { id, .. } => add(of_clip(*id)),
             Command::LinkClips { ids, .. } => {
@@ -1283,6 +1301,7 @@ impl Command {
             | Command::SetPublished { .. }
             | Command::ReorderPublished { .. }
             | Command::SetOverride { .. }
+            | Command::SetAngle { .. }
             | Command::ClearOverride { .. }
             | Command::SetClipMedia { .. } => true,
         }
@@ -1376,6 +1395,11 @@ pub enum CommandError {
     SequenceNotFound(MediaId),
     #[error("sequence {0:?} is still used by {1} clip(s)")]
     SequenceInUse(MediaId, usize),
+    /// multicam-convenience D1: the reserved ANGLE/SOUND handles of a multicam
+    /// composition are never published, redeclared or unpublished by a person —
+    /// the composition carries them by construction.
+    #[error("{0:?} is a reserved multicam handle: a composition carries it by construction")]
+    ReservedPub(PubId),
     #[error("row order and lane count cannot change while a reel is expanded in place")]
     BandsOpen,
     #[error("nothing to undo")]
@@ -1466,7 +1490,7 @@ impl Band {
     pub fn after_batch(&mut self, cmds: &[Command]) {
         for cmd in cmds {
             match cmd {
-                Command::InsertTrack { kind, at } => self.lane_inserted(*kind, *at),
+                Command::InsertTrack { kind, at, .. } => self.lane_inserted(*kind, *at),
                 Command::SetLevels { .. } => {}
                 // `SetLanes` does NOT MOVE THE BAND.
                 // This is a decision, not an oversight.
@@ -1569,6 +1593,7 @@ impl Band {
                 | Command::SetPublished { .. }
                 | Command::ReorderPublished { .. }
                 | Command::SetOverride { .. }
+                | Command::SetAngle { .. }
                 | Command::ClearOverride { .. }
                 | Command::SetClipMedia { .. } => {}
             }
@@ -2679,6 +2704,12 @@ impl TimelineModel {
             // Publication is checked by the SAME code as the validation of the file:
             // there cannot be a second rule for “what counts as a live target”.
             Command::PublishParam { seq, param } => {
+                // The reserved handles of a multicam composition are carried BY
+                // CONSTRUCTION (multicam-convenience D1): no publication over
+                // them, by the ID, before any other check names them.
+                if crate::multicam::is_reserved(param.id) {
+                    return Err(CommandError::ReservedPub(param.id));
+                }
                 let set = Self::published_slot(p, scope, *seq)
                     .ok_or(CommandError::SequenceNotFound(*seq))?;
                 if set.iter().any(|x| x.id == param.id) {
@@ -2687,6 +2718,9 @@ impl TimelineModel {
                 Self::check_published_on(p, scope, *seq, param)?;
             }
             Command::SetPublished { seq, param } => {
+                if crate::multicam::is_reserved(param.id) {
+                    return Err(CommandError::ReservedPub(param.id));
+                }
                 let set = Self::published_slot(p, scope, *seq)
                     .ok_or(CommandError::SequenceNotFound(*seq))?;
                 if !set.iter().any(|x| x.id == param.id) {
@@ -2695,6 +2729,9 @@ impl TimelineModel {
                 Self::check_published_on(p, scope, *seq, param)?;
             }
             Command::UnpublishParam { seq, id } => {
+                if crate::multicam::is_reserved(*id) {
+                    return Err(CommandError::ReservedPub(*id));
+                }
                 let set = Self::published_slot(p, scope, *seq)
                     .ok_or(CommandError::SequenceNotFound(*seq))?;
                 if !set.iter().any(|x| x.id == *id) {
@@ -2721,6 +2758,35 @@ impl TimelineModel {
                 probe.overrides.retain(|x| x.pub_id != ov.pub_id);
                 probe.overrides.push((**ov).clone());
                 p.validate_overrides_for(&probe).map_err(CommandError::InvalidClip)?;
+            }
+            Command::SetAngle { id, what, value } => {
+                // the SAME code the file validates with: the reserved handle's
+                // value must name a real angle/track of the composition
+                let pub_id = match what {
+                    crate::multicam::AngleWhat::Picture => crate::multicam::PUB_ANGLE,
+                    crate::multicam::AngleWhat::Sound => crate::multicam::PUB_SOUND,
+                };
+                let c = find(*id)?;
+                let mut probe = c.clone();
+                probe.overrides.retain(|x| x.pub_id != pub_id);
+                probe.overrides.push(Override::value(pub_id, value.clone()));
+                p.validate_overrides_for(&probe).map_err(CommandError::InvalidClip)?;
+                // the picture half keeps the LINKED sound piece's follow copy
+                // equal in the same step (D2): its landing is validated too
+                if let (crate::multicam::AngleWhat::Picture, Some(copy)) =
+                    (what, crate::multicam::angle_of(value))
+                    && let Some(partner) = Self::follow_copy_partner(p, c)
+                {
+                    let mut probe = partner.clone();
+                    probe
+                        .overrides
+                        .retain(|x| x.pub_id != crate::multicam::PUB_SOUND);
+                    probe.overrides.push(Override::value(
+                        crate::multicam::PUB_SOUND,
+                        crate::multicam::sound_value(crate::multicam::SoundSel::Follow(copy)),
+                    ));
+                    p.validate_overrides_for(&probe).map_err(CommandError::InvalidClip)?;
+                }
             }
             Command::ClearOverride { id, .. } => {
                 find(*id)?;
@@ -3330,8 +3396,21 @@ impl TimelineModel {
                     p.markers.insert(i, m);
                 }
             }
-            Command::InsertTrack { kind, at } => {
+            Command::InsertTrack { kind, at, copy_props_of } => {
                 p.insert_track(kind, at);
+                if let Some(tpl) = copy_props_of
+                    && let Some(src) = p.find_track(tpl)
+                {
+                    let src = src.clone();
+                    // the new track stands at rank `at` right after the insert
+                    if let Some(dst) = p.track_at_mut(kind, at) {
+                        let id = dst.id;
+                        *dst = src;
+                        dst.id = id;
+                        dst.kind = kind;
+                        dst.sound = None; // the row pairing is the source document's
+                    }
+                }
             }
             Command::RemoveTrack { kind, at } => p.remove_track(kind, at),
             Command::SetTrackProps { id, props } => {
@@ -3427,6 +3506,51 @@ impl TimelineModel {
                 let c = Self::clip_mut_on(p, id);
                 c.overrides.retain(|x| x.pub_id != ov.pub_id);
                 c.overrides.push(*ov);
+            }
+            Command::SetAngle { id, what, value } => {
+                let pub_id = match what {
+                    crate::multicam::AngleWhat::Picture => crate::multicam::PUB_ANGLE,
+                    crate::multicam::AngleWhat::Sound => crate::multicam::PUB_SOUND,
+                };
+                let (group, media, copy) = {
+                    let c = Self::clip_mut_on(p, id);
+                    c.overrides.retain(|x| x.pub_id != pub_id);
+                    c.overrides.push(Override::value(pub_id, value.clone()));
+                    (c.link_group, c.media, crate::multicam::angle_of(&value))
+                };
+                // the picture half moves the LINKED sound piece's follow copy
+                // with it, in the SAME command (D2: a resolve needs no
+                // partner); a fixed sound keeps its number
+                if what == crate::multicam::AngleWhat::Picture
+                    && let (Some(group), Some(copy)) = (group, copy)
+                {
+                    let partner = p.clips.iter().find(|x| {
+                        x.id != id
+                            && x.link_group == Some(group)
+                            && x.kind == ClipKind::Audio
+                            && x.media == media
+                            && x
+                                .overrides
+                                .iter()
+                                .any(|o| o.pub_id == crate::multicam::PUB_SOUND)
+                    });
+                    let follows = partner.and_then(|x| {
+                        x.overrides
+                            .iter()
+                            .find(|o| o.pub_id == crate::multicam::PUB_SOUND)
+                            .and_then(|o| crate::multicam::sound_of(&o.value))
+                    });
+                    if matches!(follows, Some(crate::multicam::SoundSel::Follow(_))) {
+                        let pid = partner.unwrap().id;
+                        let c = Self::clip_mut_on(p, pid);
+                        c.overrides
+                            .retain(|x| x.pub_id != crate::multicam::PUB_SOUND);
+                        c.overrides.push(Override::value(
+                            crate::multicam::PUB_SOUND,
+                            crate::multicam::sound_value(crate::multicam::SoundSel::Follow(copy)),
+                        ));
+                    }
+                }
             }
             Command::ClearOverride { id, pub_id } => {
                 Self::clip_mut_on(p, id).overrides.retain(|x| x.pub_id != pub_id);
@@ -3582,6 +3706,25 @@ impl TimelineModel {
     /// A target that changed its TYPE counts as vanished: a slot whose effect kind
     /// was substituted is a different slot, and a handle on it does
     /// nothing anymore.
+    /// The linked sound piece of a multicam pair whose SOUND override FOLLOWS
+    /// the picture (D2): the piece whose copy `SetAngle` keeps equal. `None` —
+    /// no partner, or its sound does not follow.
+    fn follow_copy_partner(p: &Project, c: &ClipEvent) -> Option<ClipEvent> {
+        let partner = p.clips.iter().find(|x| {
+            x.id != c.id
+                && c.link_group.is_some()
+                && x.link_group == c.link_group
+                && x.kind == ClipKind::Audio
+                && x.media == c.media
+        })?;
+        let follows = partner
+            .overrides
+            .iter()
+            .find(|o| o.pub_id == crate::multicam::PUB_SOUND)
+            .and_then(|o| crate::multicam::sound_of(&o.value))?;
+        matches!(follows, crate::multicam::SoundSel::Follow(_)).then(|| partner.clone())
+    }
+
     fn reconcile_published(p: &mut Project, root_is: Option<MediaId>) {
         // Fast path, first line: a project without publications and without
         // overrides — the vast majority — pays one walk
@@ -3638,13 +3781,31 @@ impl TimelineModel {
         // Live handles by the reel address. The order matters: the reel that stands
         // in place of the root holds its own set in `p.published`, while its record in
         // `sequences` is someone else’s content.
+        // A multicam composition's two RESERVED handles are alive wherever the
+        // composition is (multicam-convenience D1: they are carried by
+        // construction, never written in `published`) — the overrides pointing
+        // at them are never stale.
         let mut sets: std::collections::HashMap<MediaId, std::collections::HashSet<PubId>> =
             std::collections::HashMap::new();
         if let Some(rid) = root_is {
-            sets.insert(rid, p.published.iter().map(|x| x.id).collect());
+            let mut ids: std::collections::HashSet<PubId> =
+                p.published.iter().map(|x| x.id).collect();
+            if p.sequences.iter().any(|s| s.id == rid && s.multicam.is_some()) {
+                ids.insert(crate::multicam::PUB_ANGLE);
+                ids.insert(crate::multicam::PUB_SOUND);
+            }
+            sets.insert(rid, ids);
         }
         for s in &p.sequences {
-            sets.entry(s.id).or_insert_with(|| s.published.iter().map(|x| x.id).collect());
+            sets.entry(s.id).or_insert_with(|| {
+                let mut ids: std::collections::HashSet<PubId> =
+                    s.published.iter().map(|x| x.id).collect();
+                if s.multicam.is_some() {
+                    ids.insert(crate::multicam::PUB_ANGLE);
+                    ids.insert(crate::multicam::PUB_SOUND);
+                }
+                ids
+            });
         }
         let stale = |c: &ClipEvent| match sets.get(&c.media) {
             Some(ids) => c.overrides.iter().any(|o| !ids.contains(&o.pub_id)),

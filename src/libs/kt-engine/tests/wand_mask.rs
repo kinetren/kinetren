@@ -18,7 +18,7 @@ struct Ball {
 
 impl Ball {
     fn new() -> Ball {
-        Ball { info: MediaInfo { duration: Tick(90_000 * 60), has_video: true, has_audio: false, fps: Some((30, 1)), width: 128, height: 72, sar: (1, 1), still: false } }
+        Ball { info: MediaInfo { duration: Tick(90_000 * 60), has_video: true, has_audio: false, fps: Some((30, 1)), width: 128, height: 72, sar: (1, 1), still: false, start_tc: None } }
     }
     fn centre(k: i64) -> (f64, f64) {
         (30.0 + k as f64, 36.0)

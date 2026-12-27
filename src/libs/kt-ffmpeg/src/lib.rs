@@ -287,6 +287,48 @@ pub struct Probe {
     pub path: colour::Path,
     /// A PQ stream's peak and what states it (D2).
     pub peak: Option<(u32, colour::PeakFrom)>,
+    /// The source timecode of the first frame (multicam-convenience 2.1): the
+    /// muxer's or the video stream's `timecode` tag, then a `tmcd` data
+    /// stream's; drop-frame understood.
+    pub start_tc: Option<Tick>,
+}
+
+/// The source timecode string's parse (multicam-convenience 2.1): the
+/// separator carries the DROP-FRAME flag (`;`), the frame counter runs in the
+/// rounded rate's space (30 for 30000/1001), and the DF-skipped frames are
+/// added back — the answer is the CONTINUOUS frame index of the file's grid,
+/// in ticks. `None` — not a timecode.
+pub fn parse_timecode(s: &str, rate: (u32, u32)) -> Option<Tick> {
+    let (num, den) = (i64::from(rate.0), i64::from(rate.1));
+    if num <= 0 || den <= 0 {
+        return None;
+    }
+    let drop = s.contains(';');
+    let parts: Vec<&str> = s.split([':', ';']).collect();
+    if parts.len() != 4 {
+        return None;
+    }
+    let h: i64 = parts[0].trim().parse().ok()?;
+    let m: i64 = parts[1].trim().parse().ok()?;
+    let sec: i64 = parts[2].trim().parse().ok()?;
+    let f: i64 = parts[3].trim().parse().ok()?;
+    if h < 0 || m < 0 || sec < 0 || f < 0 || m >= 60 || sec >= 60 {
+        return None;
+    }
+    // the tc's frame counter runs in the ROUNDED rate's space
+    let fps_int = (num + den / 2) / den;
+    if fps_int <= 0 {
+        return None;
+    }
+    let m_total = h * 60 + m;
+    let mut frames = (m_total * 60 + sec) * fps_int + f;
+    if drop {
+        // the DF convention skips fps_int/15 frames every minute except every
+        // tenth; the skipped ones are part of the continuous index
+        frames += (fps_int / 15) * (m_total - m_total / 10);
+    }
+    // a tick of the file's grid: 90000 × den / num
+    Some(Tick(frames * i64::from(kt_time::TICK_HZ) * den / num))
 }
 
 /// Export configuration.
@@ -1363,6 +1405,17 @@ impl Source {
             Backend::V7(api) => v7::Source::open_with_index(api, path, prebuilt).map(Source::V7),
             Backend::V8(api) => v8::Source::open_with_index(api, path, prebuilt).map(Source::V8),
             Backend::V9(api) => v9::Source::open_with_index(api, path, prebuilt).map(Source::V9),
+        }
+    }
+
+    /// The source timecode of the first frame (multicam-convenience 2.1),
+    /// drop-frame understood. `None` — the file carries none.
+    pub fn timecode(&self) -> Option<Tick> {
+        match self {
+            Source::V6(s) => s.timecode(),
+            Source::V7(s) => s.timecode(),
+            Source::V8(s) => s.timecode(),
+            Source::V9(s) => s.timecode(),
         }
     }
 
