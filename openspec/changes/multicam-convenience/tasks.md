@@ -33,6 +33,43 @@
         returns the whole reel; t5110b at :231 "at least one angle (D1)" — validate ignores
         the multicam; t5110c at :350 "publishing over a reserved id is refused" — the door
         accepts it). The nest.rs exhaustiveness guard carries the new field.
+      - CURED (as built, design D1/D2 with one reading named below): `ParamOwner::Angle
+        { what: Picture | Sound }` in `published.rs`; the resolver COMPUTES the two reserved
+        handles (`Multicam::handles`) and splices them FIRST in the list `resolve_reel`,
+        `expand_instance`'s bake and kt-app's `request_reel_preview` bake hand to
+        `apply_overrides` (two new honest args: `multicam`, `tracks`) — the picks ride the
+        ONE application body, before the morpher layers; with no override of the instance's
+        own the composition's DEFAULT plays (angle 0, `first_sound_track`: the recorder —
+        an audio track named by no angle — else the first angle's); a multicam reel is
+        ALWAYS "live" in `resolve_reel` (an empty override set must not return the whole
+        reel stacked); `keep_picture`/`keep_sound` are the structure passes (each keeps its
+        one lane of its own kind — the passes compose; a sound pick naming no lane drops
+        ALL audio, silence is the honest answer for an angle with no linked audio);
+        transitions whose live ends are not both among the survivors die. Validation:
+        `validate_multicam` in `validate()` (at least one angle, existing tracks of the
+        right kind, distinct), `MulticamNested` walks a chain of nests with a seen set,
+        `validate_published` refuses reserved ids in the author's list, `validate_overrides`
+        carries the reserved branch (a real angle in range / a real audio track, no curves;
+        a value naming nothing is REFUSED, not silently the default), and
+        `reconcile_published_once` keeps the reserved handles alive wherever the
+        composition is (they are carried by construction, never stale) — found by the red
+        run's Setup: the first command after a switch wiped the piece's ANGLE override.
+        The publication doors (PublishParam/SetPublished/UnpublishParam) refuse the
+        reserved ids BY ID (`CommandError::ReservedPub`) before any other check.
+        `addr_value`/`addr_type` answer the reserved owners (the default / a Choice with
+        no stored variants); `expand_instance`'s `overrides_baked` report counts them.
+        **A reading named (not guessed silently)**: the delta's "Follow reads the Picture
+        choice of the event's linked picture instance at resolve time" is built as its
+        own parenthesis says — the sound event carries its own COPY of the number
+        (`follow:<n>` inside the SOUND choice key), kept equal by the switch in one batch
+        (task 1.3), so a resolve needs no partner; nothing looks across the link group.
+        Suites on the cured tree: kt-model whole 328/328; kt-engine whole 754/754 (305.8 s);
+        kt-cli whole 124/124 (the GOLDENs, 115.9 s); kt-app whole --no-fail-fast 1028 run,
+        1027 passed — the one red t4856 (a seed drag, 602 s under the whole-suite load)
+        GREEN SOLO at 1.2 s on the same tree: the row-1466 class, the commit stands on the
+        solo green per the recorded protocol. Also cured on the way: the base's own t933
+        red (found-defects 1490, the ci-shard's undeclared verbatim quotes) had fail-fast
+        hiding 844 kt-app tests behind it.
 - [ ] 1.2 `ops::create_multicam`: the grouping by media, the recorder, the three methods, the granule
       rounding (the frame for the picture, the sound kept), one undo step; t5111
 - [ ] 1.3 `ops::cut_switch` + `Command::SetAngle`: the pair split with a new group, the boundary and the

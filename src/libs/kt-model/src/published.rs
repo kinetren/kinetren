@@ -137,6 +137,17 @@ pub enum ParamOwner {
     Nested {
         pub_id: PubId,
     },
+    /// A RESERVED handle of a multicam composition (multicam-convenience D2):
+    /// which angle the piece shows (`Picture`) and which sound it plays
+    /// (`Sound`). Never stored — the composition carries the two handles by
+    /// construction and they are never written into `Sequence.published`;
+    /// the resolver computes them (`Multicam::handles`) so the picks ride the
+    /// ONE application body, before the morpher layers. The application is the
+    /// STRUCTURE pass: the pick drops the other angles' events, and there is
+    /// no value to write on one target event. No curves (a step choice).
+    Angle {
+        what: crate::multicam::AngleWhat,
+    },
 }
 
 /// Address of a property INSIDE a reel. Glued to `ClipId`, so it survives
@@ -252,6 +263,9 @@ fn put_curves(slot: &mut Vec<ParamCurve>, curves: Vec<ParamCurve>) {
 /// would stay with someone else's title on the event.
 /// The resolver rides in as the seventh door's neighbour (property-system): every argument
 /// is its own real input, and bundling them would hide the order the format's reader uses.
+/// `multicam`/`tracks` are the composition of angles the reserved handles
+/// (`multicam::PUB_ANGLE`/`PUB_SOUND`) resolve against — `None`/empty on a reel
+/// without one, where no reserved handle can stand in `published`.
 #[allow(clippy::too_many_arguments)]
 pub fn apply_overrides(
     published: &[PublishedParam],
@@ -262,12 +276,23 @@ pub fn apply_overrides(
     frame_step: i64,
     default_gen: &dyn Fn(MediaId) -> Option<GeneratorKind>,
     nested: Option<crate::links::NestedOf<'_>>,
+    multicam: Option<&crate::multicam::Multicam>,
+    tracks: &[crate::project::Track],
 ) {
     // Order is BY THE AUTHOR'S LIST, not by the order of the overrides:
     // the set at the instance comes from a file and from the clipboard, and its
     // order cannot be a rendering rule.
     for p in published {
-        let Some(ov) = overrides.iter().find(|o| o.pub_id == p.id) else { continue };
+        let Some(ov) = overrides.iter().find(|o| o.pub_id == p.id) else {
+            // A reserved handle stands in the list BY CONSTRUCTION: with no
+            // override of the instance's own, the composition's own default
+            // plays — angle 0 and the composition's first sound (D2).
+            if let (true, Some(mc)) = (crate::multicam::is_reserved(p.id), multicam) {
+                let d = crate::multicam::default_override(p.id, mc, tracks);
+                apply_one(p, &d, clips, transitions, cameras, frame_step, default_gen, Some(mc), tracks);
+            }
+            continue;
+        };
         // Curves with a formula, layer or link are resolved in the REEL'S DOMAIN
         // (R.67): a formula typed on the instance's axis sounds on it too.
         // Zero cost without sources — the set is cloned only then.
@@ -285,13 +310,14 @@ pub fn apply_overrides(
             for c in &mut resolved.curves {
                 crate::links::resolve_curve_in(&snapshot, c, &me, p.target.clip, frame_step, nested);
             }
-            apply_one(p, &resolved, clips, transitions, cameras, frame_step, default_gen);
+            apply_one(p, &resolved, clips, transitions, cameras, frame_step, default_gen, multicam, tracks);
         } else {
-            apply_one(p, ov, clips, transitions, cameras, frame_step, default_gen);
+            apply_one(p, ov, clips, transitions, cameras, frame_step, default_gen, multicam, tracks);
         }
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn apply_one(
     p: &PublishedParam,
     ov: &Override,
@@ -300,6 +326,8 @@ fn apply_one(
     cameras: &mut Events<CameraEvent>,
     frame_step: i64,
     default_gen: &dyn Fn(MediaId) -> Option<GeneratorKind>,
+    multicam: Option<&crate::multicam::Multicam>,
+    tracks: &[crate::project::Track],
 ) {
     let value = match (&ov.value, &p.ty) {
         // the narrowing of limits is part of the DECLARATION, not decoration of the window:
@@ -318,6 +346,28 @@ fn apply_one(
         ParamOwner::Camera { id } => {
             if let Some(c) = cameras.edit_where(|c| c.id == *id) {
                 c.cam.set_value(name, &value);
+            }
+            return;
+        }
+        ParamOwner::Angle { what } => {
+            // The STRUCTURE pass of a multicam composition (D2): the pick drops
+            // the other angles' events — there is no value to write on one
+            // target event, and the pick is a step choice (no curve). A value
+            // that parses as nothing falls back to the default, never to "no
+            // pick" (a resolve must not show all angles stacked); validation
+            // refuses such a value before any resolve sees it.
+            if let Some(mc) = multicam {
+                match what {
+                    crate::multicam::AngleWhat::Picture => {
+                        let n = crate::multicam::angle_of(&value).unwrap_or(0);
+                        crate::multicam::keep_picture(mc, tracks, n, clips, transitions);
+                    }
+                    crate::multicam::AngleWhat::Sound => {
+                        let sel = crate::multicam::sound_of(&value)
+                            .unwrap_or_else(|| crate::multicam::default_sound(mc, tracks));
+                        crate::multicam::keep_sound(mc, tracks, sel, clips, transitions);
+                    }
+                }
             }
             return;
         }
@@ -382,7 +432,9 @@ fn apply_one(
             c.overrides.retain(|o| o.pub_id != *pub_id);
             c.overrides.push(inner);
         }
-        ParamOwner::Transition { .. } | ParamOwner::Camera { .. } => unreachable!(),
+        ParamOwner::Angle { .. } | ParamOwner::Transition { .. } | ParamOwner::Camera { .. } => {
+            unreachable!()
+        }
     }
 }
 

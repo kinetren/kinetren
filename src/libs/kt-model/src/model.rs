@@ -2684,6 +2684,12 @@ impl TimelineModel {
             // Publication is checked by the SAME code as the validation of the file:
             // there cannot be a second rule for “what counts as a live target”.
             Command::PublishParam { seq, param } => {
+                // The reserved handles of a multicam composition are carried BY
+                // CONSTRUCTION (multicam-convenience D1): no publication over
+                // them, by the ID, before any other check names them.
+                if crate::multicam::is_reserved(param.id) {
+                    return Err(CommandError::ReservedPub(param.id));
+                }
                 let set = Self::published_slot(p, scope, *seq)
                     .ok_or(CommandError::SequenceNotFound(*seq))?;
                 if set.iter().any(|x| x.id == param.id) {
@@ -2692,6 +2698,9 @@ impl TimelineModel {
                 Self::check_published_on(p, scope, *seq, param)?;
             }
             Command::SetPublished { seq, param } => {
+                if crate::multicam::is_reserved(param.id) {
+                    return Err(CommandError::ReservedPub(param.id));
+                }
                 let set = Self::published_slot(p, scope, *seq)
                     .ok_or(CommandError::SequenceNotFound(*seq))?;
                 if !set.iter().any(|x| x.id == param.id) {
@@ -2700,6 +2709,9 @@ impl TimelineModel {
                 Self::check_published_on(p, scope, *seq, param)?;
             }
             Command::UnpublishParam { seq, id } => {
+                if crate::multicam::is_reserved(*id) {
+                    return Err(CommandError::ReservedPub(*id));
+                }
                 let set = Self::published_slot(p, scope, *seq)
                     .ok_or(CommandError::SequenceNotFound(*seq))?;
                 if !set.iter().any(|x| x.id == *id) {
@@ -3643,13 +3655,31 @@ impl TimelineModel {
         // Live handles by the reel address. The order matters: the reel that stands
         // in place of the root holds its own set in `p.published`, while its record in
         // `sequences` is someone else’s content.
+        // A multicam composition's two RESERVED handles are alive wherever the
+        // composition is (multicam-convenience D1: they are carried by
+        // construction, never written in `published`) — the overrides pointing
+        // at them are never stale.
         let mut sets: std::collections::HashMap<MediaId, std::collections::HashSet<PubId>> =
             std::collections::HashMap::new();
         if let Some(rid) = root_is {
-            sets.insert(rid, p.published.iter().map(|x| x.id).collect());
+            let mut ids: std::collections::HashSet<PubId> =
+                p.published.iter().map(|x| x.id).collect();
+            if p.sequences.iter().any(|s| s.id == rid && s.multicam.is_some()) {
+                ids.insert(crate::multicam::PUB_ANGLE);
+                ids.insert(crate::multicam::PUB_SOUND);
+            }
+            sets.insert(rid, ids);
         }
         for s in &p.sequences {
-            sets.entry(s.id).or_insert_with(|| s.published.iter().map(|x| x.id).collect());
+            sets.entry(s.id).or_insert_with(|| {
+                let mut ids: std::collections::HashSet<PubId> =
+                    s.published.iter().map(|x| x.id).collect();
+                if s.multicam.is_some() {
+                    ids.insert(crate::multicam::PUB_ANGLE);
+                    ids.insert(crate::multicam::PUB_SOUND);
+                }
+                ids
+            });
         }
         let stale = |c: &ClipEvent| match sets.get(&c.media) {
             Some(ids) => c.overrides.iter().any(|o| !ids.contains(&o.pub_id)),

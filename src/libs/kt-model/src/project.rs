@@ -433,6 +433,11 @@ pub trait Reel {
     fn published(&self) -> &[PublishedParam] {
         &[]
     }
+    /// The composition of angles (multicam-convenience D1). The root has none
+    /// by its meaning; a `Sequence` answers its own.
+    fn multicam(&self) -> Option<&crate::multicam::Multicam> {
+        None
+    }
     /// The event with this id (the first, as a scan finds it). The default scans the events and
     /// counts what it looked at (`Cost::ClipSearch`); a pass that asks per transition or per
     /// event wraps the reel in [`Indexed`] (builder-cost-guard).
@@ -557,6 +562,9 @@ impl Reel for Indexed<'_> {
     }
     fn published(&self) -> &[PublishedParam] {
         self.reel.published()
+    }
+    fn multicam(&self) -> Option<&crate::multicam::Multicam> {
+        self.reel.multicam()
     }
     fn clip(&self, id: ClipId) -> Option<&ClipEvent> {
         match self.by_id.get(&id).and_then(|&i| self.reel.clips().get(i)) {
@@ -1371,6 +1379,9 @@ impl Reel for Sequence {
     }
     fn published(&self) -> &[PublishedParam] {
         &self.published
+    }
+    fn multicam(&self) -> Option<&crate::multicam::Multicam> {
+        self.multicam.as_ref()
     }
 }
 
@@ -7112,7 +7123,7 @@ pub enum ProjectError {
     /// composition carries it by construction, and a hand-edited file must not
     /// shadow it.
     #[error("reel {0:?}: {1:?} is a reserved multicam handle, never declared in published")]
-    ReservedPubId(MediaId, PubId),
+    ReservedPubId(Option<MediaId>, PubId),
     /// multicam-convenience D1: at least one angle.
     #[error("reel {0:?}: a multicam composition needs at least one angle")]
     MulticamNoAngles(MediaId),
@@ -8086,8 +8097,13 @@ impl Project {
             },
         };
         let rows = reel.rows();
-        let live = !overrides.is_empty()
-            && reel.published().iter().any(|p| overrides.iter().any(|o| o.pub_id == p.id));
+        // A multicam composition is ALWAYS live (multicam-convenience D2): even
+        // an empty override set resolves to angle 0 and the composition's first
+        // sound — "what plays" is one angle by definition, not the whole reel.
+        let mc_live = seq.is_some() && reel.multicam().is_some();
+        let live = mc_live
+            || (!overrides.is_empty()
+                && reel.published().iter().any(|p| overrides.iter().any(|o| o.pub_id == p.id)));
         let frame_step = 90_000 / self.settings.fps.max(1) as i64;
         if !live {
             return ResolvedReel {
@@ -8107,7 +8123,13 @@ impl Project {
             };
         };
         let mut s = self.sequence(id).expect("checked above").clone();
-        let published = s.published.clone();
+        let mut published = s.published.clone();
+        if let Some(mc) = s.multicam.as_ref() {
+            // The two reserved handles ride FIRST (D2): the structure pass runs
+            // before the author's values, in the same one body.
+            let first = s.clips.iter().map(|c| c.id).next();
+            published.splice(0..0, mc.handles(first));
+        }
         let nested = |inst: &ClipEvent, id: PubId, at: Tick| self.instance_value_at(inst, id, at);
         crate::published::apply_overrides(
             &published,
@@ -8118,6 +8140,8 @@ impl Project {
             frame_step,
             &|m| self.default_gen_for(m),
             Some(&nested),
+            s.multicam.as_ref(),
+            &s.tracks,
         );
         let clips = self.morph_pass(&s, &rows);
         let transitions = std::borrow::Cow::Owned(resolved_transitions(&s, frame_step).into_owned());
@@ -8144,6 +8168,17 @@ impl Project {
             ParamOwner::Camera { id } => {
                 reel.cameras().iter().find(|c| c.id == *id)?.cam.get_value(name)
             }
+            // A reserved handle's "template value" is the composition's own
+            // default (multicam-convenience D2): angle 0, the first sound.
+            ParamOwner::Angle { what } => {
+                let mc = reel.multicam()?;
+                Some(match what {
+                    crate::multicam::AngleWhat::Picture => crate::multicam::picture_value(0),
+                    crate::multicam::AngleWhat::Sound => {
+                        crate::multicam::sound_value(crate::multicam::default_sound(mc, reel.tracks()))
+                    }
+                })
+            }
             owner => {
                 let c = reel.clips().iter().find(|c| c.id == addr.clip)?;
                 match owner {
@@ -8166,6 +8201,10 @@ impl Project {
                         .find(|m| m.id == *mask)?
                         .get(name)
                         .map(ParamValue::Num),
+                    // a reserved multicam handle is answered by the outer arm
+                    // (its "target" is the whole composition, not one event;
+                    // the form reads the composition's angles live, D2)
+                    ParamOwner::Angle { .. } => None,
                     ParamOwner::Transition { .. } | ParamOwner::Camera { .. } => None,
                 }
             }
@@ -8186,6 +8225,12 @@ impl Project {
             ParamOwner::Camera { id } => {
                 reel.cameras().iter().find(|c| c.id == *id)?.cam.value_type(name)
             }
+            // The reserved handles are Choice rows; the variant list is not
+            // stored (the same rule as every Choice) — the instance form reads
+            // the composition's angles live.
+            ParamOwner::Angle { .. } => {
+                Some(ParamType::Choice { variants: std::borrow::Cow::Borrowed(&[]) })
+            }
             owner => {
                 let c = reel.clips().iter().find(|c| c.id == addr.clip)?;
                 match owner {
@@ -8203,6 +8248,10 @@ impl Project {
                         let m = c.masks.list(*slot).iter().find(|m| m.id == *mask)?;
                         m.get(name).map(|_| ParamType::Num)
                     }
+                    // a reserved multicam handle is answered by the outer arm
+                    // (its "target" is the whole composition, not one event;
+                    // the form reads the composition's angles live, D2)
+                    ParamOwner::Angle { .. } => None,
                     ParamOwner::Transition { .. } | ParamOwner::Camera { .. } => None,
                 }
             }
@@ -8259,6 +8308,10 @@ impl Project {
                         let m = c.masks.list(*slot).iter().find(|m| m.id == *mask)?;
                         m.specs().into_iter().find(|s| s.name == name)
                     }
+                    // a reserved multicam handle is answered by the outer arm
+                    // (its "target" is the whole composition, not one event;
+                    // the form reads the composition's angles live, D2)
+                    ParamOwner::Angle { .. } => None,
                     ParamOwner::Transition { .. } | ParamOwner::Camera { .. } => None,
                 }
             }
@@ -8545,6 +8598,9 @@ impl Project {
                 return Err(ProjectError::BadSequenceSettings(s.id));
             }
         }
+        // The compositions of angles (multicam-convenience D1): the angles'
+        // tracks, and the one-multicam-level rule for chains of nests.
+        self.validate_multicam()?;
         let mut media_ids = std::collections::HashSet::new();
         for m in &self.media {
             // the high bit of the address is given to nested reels (R.50): the engine
@@ -8783,6 +8839,12 @@ impl Project {
         }
         let mut ids = std::collections::HashSet::new();
         for p in reel.published() {
+            // The reserved handles of a multicam composition are carried BY
+            // CONSTRUCTION (multicam-convenience D1) and are never declared in
+            // the author's list: a hand-edited file must not shadow them.
+            if crate::multicam::is_reserved(p.id) {
+                return Err(ProjectError::ReservedPubId(seq, p.id));
+            }
             if !ids.insert(p.id) {
                 return Err(ProjectError::PublishedDuplicateId(seq, p.id));
             }
@@ -8794,6 +8856,72 @@ impl Project {
             };
             if !ty.same_family(&p.ty) {
                 return Err(ProjectError::PublishedTypeMismatch(seq, p.id));
+            }
+        }
+        Ok(())
+    }
+
+    /// The compositions of angles (multicam-convenience D1): every angle's
+    /// track exists in its reel and is of the right kind, the tracks are
+    /// distinct, there is at least one angle, and a chain of nests carries at
+    /// most ONE multicam level (an angle may hold a composition, not another
+    /// multicam).
+    fn validate_multicam(&self) -> Result<(), ProjectError> {
+        for s in &self.sequences {
+            let Some(mc) = s.multicam.as_ref() else { continue };
+            if mc.angles.is_empty() {
+                return Err(ProjectError::MulticamNoAngles(s.id));
+            }
+            let mut vid = std::collections::HashSet::new();
+            let mut aud = std::collections::HashSet::new();
+            for a in &mc.angles {
+                let is_video = s
+                    .tracks
+                    .iter()
+                    .any(|t| t.id == a.video && t.kind == LaneKind::Video);
+                if !is_video {
+                    return Err(ProjectError::MulticamTrackUnknown(s.id, a.video));
+                }
+                if !vid.insert(a.video) {
+                    return Err(ProjectError::MulticamTrackDuplicate(s.id, a.video));
+                }
+                if let Some(id) = a.audio {
+                    let is_audio = s
+                        .tracks
+                        .iter()
+                        .any(|t| t.id == id && t.kind == LaneKind::Audio);
+                    if !is_audio {
+                        return Err(ProjectError::MulticamTrackUnknown(s.id, id));
+                    }
+                    // a `TrackId` is unique across the reel: naming it twice —
+                    // as two video tracks, as two audio tracks, or as both
+                    // halves of one angle — is one track doing two jobs
+                    if vid.contains(&id) || !aud.insert(id) {
+                        return Err(ProjectError::MulticamTrackDuplicate(s.id, id));
+                    }
+                }
+            }
+        }
+        // at most one multicam level in a chain of nests: from each multicam
+        // reel, no reel reachable through its instances carries one. The seen
+        // set makes a (elsewhere refused) cycle terminate.
+        for s in &self.sequences {
+            if s.multicam.is_none() {
+                continue;
+            }
+            let mut seen = std::collections::HashSet::new();
+            seen.insert(s.id);
+            let mut queue: Vec<MediaId> = s.clips.iter().map(|c| c.media).collect();
+            while let Some(m) = queue.pop() {
+                if !seen.insert(m) {
+                    continue;
+                }
+                if let Some(inner) = self.sequences.iter().find(|x| x.id == m) {
+                    if inner.multicam.is_some() {
+                        return Err(ProjectError::MulticamNested(s.id, inner.id));
+                    }
+                    queue.extend(inner.clips.iter().map(|c| c.media));
+                }
             }
         }
         Ok(())
@@ -8816,6 +8944,42 @@ impl Project {
         for o in &c.overrides {
             if !seen.insert(o.pub_id) {
                 return Err(ProjectError::OverrideDuplicate(c.id, o.pub_id));
+            }
+            // The reserved handles of a multicam composition (multicam-convenience
+            // D1/D2): legal only on an instance of a reel that HAS one, a Choice
+            // value naming a real angle (in range) or a real audio track of the
+            // composition, and no curves (a step choice). A value that names
+            // nothing is REFUSED, not silently the default.
+            if crate::multicam::is_reserved(o.pub_id) {
+                let Some(mc) = s.multicam.as_ref() else {
+                    return Err(ProjectError::OverrideDangling(c.id, o.pub_id));
+                };
+                if !o.curves.is_empty() {
+                    return Err(ProjectError::OverrideCurveNotAllowed(c.id, o.pub_id));
+                }
+                let ok = match o.pub_id {
+                    id if id == crate::multicam::PUB_ANGLE => crate::multicam::angle_of(&o.value)
+                        .is_some_and(|n| (n as usize) < mc.angles.len()),
+                    id if id == crate::multicam::PUB_SOUND => {
+                        match crate::multicam::sound_of(&o.value) {
+                            Some(crate::multicam::SoundSel::Fixed(n)) => {
+                                (n as usize) < mc.angles.len()
+                            }
+                            Some(crate::multicam::SoundSel::Track(id)) => s.tracks.iter().any(
+                                |t| t.id == id && t.kind == LaneKind::Audio,
+                            ),
+                            Some(crate::multicam::SoundSel::Follow(n)) => {
+                                (n as usize) < mc.angles.len()
+                            }
+                            None => false,
+                        }
+                    }
+                    _ => false,
+                };
+                if !ok {
+                    return Err(ProjectError::OverrideBadValue(c.id, o.pub_id));
+                }
+                continue;
             }
             let Some(p) = s.published.iter().find(|p| p.id == o.pub_id) else {
                 return Err(ProjectError::OverrideDangling(c.id, o.pub_id));

@@ -1600,7 +1600,10 @@ pub fn expand_instance(p: &Project, id: ClipId, n: NestIds<'_>) -> (Vec<Command>
         overrides_baked: inst
             .overrides
             .iter()
-            .filter(|o| seq.published.iter().any(|x| x.id == o.pub_id))
+            .filter(|o| {
+                crate::multicam::is_reserved(o.pub_id)
+                    || seq.published.iter().any(|x| x.id == o.pub_id)
+            })
             .count(),
         fade_dropped: false,
         fades_carried: 0,
@@ -1615,7 +1618,14 @@ pub fn expand_instance(p: &Project, id: ClipId, n: NestIds<'_>) -> (Vec<Command>
         seq
     } else {
         patched = seq.clone();
-        let published = patched.published.clone();
+        let mut published = patched.published.clone();
+        if let Some(mc) = patched.multicam.as_ref() {
+            // The reserved handles bake with the rest (multicam-convenience
+            // D5): the expanded pieces show the angle the piece showed, not
+            // every angle stacked.
+            let first = patched.clips.iter().map(|c| c.id).next();
+            published.splice(0..0, mc.handles(first));
+        }
         let frame_step = 90_000 / p.settings.fps.max(1) as i64;
         let nested = |inst: &ClipEvent, id: PubId, at: Tick| p.instance_value_at(inst, id, at);
         let (clips, transitions, cameras) =
@@ -1629,6 +1639,8 @@ pub fn expand_instance(p: &Project, id: ClipId, n: NestIds<'_>) -> (Vec<Command>
             frame_step,
             &|m| p.default_gen_for(m),
             Some(&nested),
+            patched.multicam.as_ref(),
+            &patched.tracks,
         );
         &patched
     };

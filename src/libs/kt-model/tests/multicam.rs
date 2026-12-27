@@ -141,11 +141,12 @@ fn t5110_an_angle_travels_as_a_composition_parameter() {
     // transitions among what is dropped are gone (D2).
     assert_eq!(video_of(&p, &inst.overrides), vec![CAM1], "the piece shows angle 1 only");
     // The sound leg of the SAME resolve runs on the composition's default
-    // (this piece carries no SOUND handle): the first angle's audio.
+    // (this piece carries no SOUND handle): the composition's first sound is
+    // the RECORDER — an audio track named by no angle (D1 step 4, D2).
     assert_eq!(
         audio_of(&p, &inst.overrides),
-        vec![CAM0_S],
-        "no SOUND override: the first angle's sound (D2)"
+        vec![REC],
+        "no SOUND override: the composition's first sound, the recorder (D2)"
     );
     // The sound piece (SOUND follow-1): Cam B's audio — the recorder and
     // Cam A's audio are dropped (D2).
@@ -166,6 +167,7 @@ fn t5110_an_angle_travels_as_a_composition_parameter() {
     let mut m = TimelineModel::new(scene());
     m.set_editing(Some(SEQ));
     m.apply(Command::SetOpacity { id: CAM0, opacity: 0.5 }).expect("edit the hidden angle");
+    m.set_editing(None); // back out: the pieces live at the root again
     let p2 = m.project();
     let inst2 = p2.clips.iter().find(|c| c.id == INST).unwrap().clone();
     assert_eq!(inst2.overrides, inst.overrides, "the hidden edit touches no override of the piece");

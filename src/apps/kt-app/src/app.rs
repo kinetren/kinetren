@@ -11484,15 +11484,26 @@ impl KtApp {
         if !self.reel_previews.wants(&key) {
             return;
         }
-        let Some(mut p) = self.model.document().reel_as_root(key.seq) else { return };
+        // A multicam composition's reserved handles are taken BEFORE
+        // `reel_as_root`: `swap_reel` moves the content, not the composition
+        // (multicam-convenience D1), and the bake below needs them.
+        let doc = self.model.document();
+        let mc = doc.sequence(key.seq).and_then(|s| s.multicam.clone());
+        let Some(mut p) = doc.reel_as_root(key.seq) else { return };
         // Overrides are BAKED into the document that the preview counts:
         // the key is already per instance, and if we counted the template, the strip
         // would show someone else’s title under its own key (t680).
         // The rule is one for the program: the set lands BEFORE the morpher layers, by
         // the same `apply_overrides` that `resolve_reel` calls.
-        if !overrides.is_empty() {
+        if !overrides.is_empty() || mc.is_some() {
             // `swap_reel` has already put the reel’s set into the root’s `published`
-            let published = p.published.clone();
+            let mut published = p.published.clone();
+            // the multicam's reserved handles bake with the rest, so the strip
+            // shows the angle the piece shows (the one body with resolve_reel)
+            if let Some(mc) = mc.as_ref() {
+                let first = p.clips.iter().map(|c| c.id).next();
+                published.splice(0..0, mc.handles(first));
+            }
             let frame_step = 90_000 / p.settings.fps.max(1) as i64;
             let mut clips = std::mem::take(&mut p.clips);
             let mut trans = std::mem::take(&mut p.transitions);
@@ -11506,6 +11517,8 @@ impl KtApp {
                 frame_step,
                 &|m| p.default_gen_for(m),
                 None,
+                mc.as_ref(),
+                &p.tracks,
             );
             p.clips = clips;
             p.transitions = trans;

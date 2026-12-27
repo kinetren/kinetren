@@ -14,8 +14,12 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::project::{ParamValue, TrackId};
-use crate::published::PubId;
+use crate::project::{
+    ClipEvent, ClipId, ClipKind, LaneKind, ParamValue, Track, TrackId, TransitionEvent,
+};
+use crate::project::ParamType;
+use crate::published::{Override, ParamAddr, ParamOwner, PubId, PublishedParam};
+use crate::shared::Events;
 
 /// The reserved handle of the PICTURE angle: which of the composition's angles
 /// the piece shows. It stands at the TOP of the `PubId` range and is refused
@@ -105,5 +109,160 @@ pub fn sound_of(v: &ParamValue) -> Option<SoundSel> {
         "track" => Some(SoundSel::Track(TrackId(arg.parse().ok()?))),
         "follow" => Some(SoundSel::Follow(arg.parse().ok()?)),
         _ => None,
+    }
+}
+
+/// Which HALF of the composition a reserved handle drives (D2:
+/// `ParamOwner::Angle { what: Picture | Sound }`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AngleWhat {
+    Picture,
+    Sound,
+}
+
+impl Multicam {
+    /// The two reserved handles of the composition, in application order
+    /// (structure before the author's values, D2). The list is COMPUTED, never
+    /// stored: `Sequence.published` stays the author's, and the targets are
+    /// never dereferenced — the `Angle` owner is answered before any clip
+    /// lookup. `first` is only the address's carrier.
+    pub fn handles(&self, first: Option<ClipId>) -> Vec<PublishedParam> {
+        let carrier = first.unwrap_or(ClipId(0));
+        let handle = |id: PubId, what: AngleWhat, param: &str| PublishedParam {
+            id,
+            name: String::new(),
+            target: ParamAddr::new(carrier, ParamOwner::Angle { what }, param),
+            ty: ParamType::Choice { variants: std::borrow::Cow::Borrowed(&[]) },
+            range: crate::published::PubRange::default(),
+        };
+        vec![handle(PUB_ANGLE, AngleWhat::Picture, "angle"), handle(PUB_SOUND, AngleWhat::Sound, "sound")]
+    }
+}
+
+/// The lane rank of a track of the reel: the address an event is found by
+/// (`event.kind`, `event.lane`). A `TrackId` is the stable address of the angle
+/// rows; the rank is how the events are read. A track's `LaneKind` and an
+/// event's `ClipKind` name the same two rows here — a video track holds video
+/// events, an audio track audio ones.
+pub fn track_lane(tracks: &[Track], id: TrackId) -> Option<(ClipKind, u32)> {
+    let mut rank = [0u32; 2]; // [video, audio]
+    for t in tracks {
+        let (i, kind) = match t.kind {
+            LaneKind::Video => (0, ClipKind::Video),
+            LaneKind::Audio => (1, ClipKind::Audio),
+            _ => continue,
+        };
+        if t.id == id {
+            return Some((kind, rank[i]));
+        }
+        rank[i] += 1;
+    }
+    None
+}
+
+/// The composition's first sound (D2: "No override = angle 0 and the
+/// composition's first sound"): the RECORDER — an audio track named by no
+/// angle — else the first angle's audio.
+pub fn first_sound_track(mc: &Multicam, tracks: &[Track]) -> Option<TrackId> {
+    let named: std::collections::HashSet<TrackId> =
+        mc.angles.iter().filter_map(|a| a.audio).collect();
+    tracks
+        .iter()
+        .find(|t| t.kind == LaneKind::Audio && !named.contains(&t.id))
+        .map(|t| t.id)
+        .or_else(|| mc.angles.first()?.audio)
+}
+
+/// The sound pick an instance plays with no SOUND override of its own.
+pub fn default_sound(mc: &Multicam, tracks: &[Track]) -> SoundSel {
+    match first_sound_track(mc, tracks) {
+        Some(id) => SoundSel::Track(id),
+        None => SoundSel::Fixed(0),
+    }
+}
+
+/// The default overrides of the reserved handles (angle 0, the composition's
+/// first sound) — applied when the list carries a reserved handle and the
+/// instance no override of its own.
+pub fn default_override(id: PubId, mc: &Multicam, tracks: &[Track]) -> Override {
+    let value = if id == PUB_ANGLE {
+        picture_value(0)
+    } else {
+        sound_value(default_sound(mc, tracks))
+    };
+    Override::value(id, value)
+}
+
+/// Keep ONE lane of ONE kind (the other kind's rows pass untouched — the two
+/// structure passes compose), then drop every transition whose live ends are
+/// not both among the survivors (a fade's empty end is emptiness, not an
+/// event — it survives with its live end).
+fn keep_lanes(
+    keep: (ClipKind, u32),
+    clips: &mut Events<ClipEvent>,
+    transitions: &mut Events<TransitionEvent>,
+) {
+    // the passes compose: each filters only its own kind's rows, whatever the
+    // previous one kept (the sound pass must not undo the picture pass)
+    clips.retain(|c| c.kind != keep.0 || c.lane == keep.1);
+    let alive: std::collections::HashSet<ClipId> = clips.iter().map(|c| c.id).collect();
+    transitions.retain(|t| {
+        t.a.map_or(true, |id| alive.contains(&id)) && t.b.map_or(true, |id| alive.contains(&id))
+    });
+}
+
+/// The STRUCTURE pass of the PICTURE pick (D2): keep angle `n`'s video track,
+/// drop every other angle's video events and the transitions among what is
+/// dropped. Audio is the SOUND pick's business and is not touched here.
+pub fn keep_picture(
+    mc: &Multicam,
+    tracks: &[Track],
+    n: u32,
+    clips: &mut Events<ClipEvent>,
+    transitions: &mut Events<TransitionEvent>,
+) {
+    // a number out of range falls back to the FIRST angle, never to "no
+    // pick" — a resolve must not show all angles stacked (validation refuses
+    // such a value before any resolve sees it)
+    let a = mc.angles.get(n as usize).or_else(|| mc.angles.first());
+    if let Some(a) = a
+        && let Some(lane) = track_lane(tracks, a.video)
+    {
+        keep_lanes(lane, clips, transitions);
+    }
+}
+
+/// The STRUCTURE pass of the SOUND pick (D2): keep the picked audio track — a
+/// fixed angle's audio, a non-angle track (the recorder), or the picture
+/// angle's audio — and drop every other angle's audio and the recorder's when
+/// the pick is an angle's. A pick that names no lane drops ALL audio: an angle
+/// with no linked audio has no sound, and silence is the honest answer.
+pub fn keep_sound(
+    mc: &Multicam,
+    tracks: &[Track],
+    sel: SoundSel,
+    clips: &mut Events<ClipEvent>,
+    transitions: &mut Events<TransitionEvent>,
+) {
+    let lane = match sel {
+        SoundSel::Fixed(n) => {
+            mc.angles.get(n as usize).and_then(|a| a.audio).and_then(|id| track_lane(tracks, id))
+        }
+        SoundSel::Track(id) => {
+            track_lane(tracks, id).filter(|(k, _)| *k == ClipKind::Audio)
+        }
+        SoundSel::Follow(n) => {
+            mc.angles.get(n as usize).and_then(|a| a.audio).and_then(|id| track_lane(tracks, id))
+        }
+    };
+    if let Some(lane) = lane {
+        keep_lanes(lane, clips, transitions);
+    } else {
+        clips.retain(|c| c.kind != ClipKind::Audio);
+        let alive: std::collections::HashSet<ClipId> = clips.iter().map(|c| c.id).collect();
+        transitions.retain(|t| {
+            t.a.map_or(true, |id| alive.contains(&id)) && t.b.map_or(true, |id| alive.contains(&id))
+        });
     }
 }
