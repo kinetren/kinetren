@@ -494,6 +494,14 @@ def main(out):
             if app.until(lambda: app.has_probe("fxreg.tpl.twirl", tries=1), timeout=10.0):
                 app.click_probe("fxreg.tpl.twirl", "the Twirl cell")
             app.expect(app.has_probe("fx.handle.angle.angle"), "the Twirl's dial stands on the preview")
+            # the effects window covers the whole body above the timeline — the preview is not
+            # visible behind it, and the zoom's button draws only where the pointer is over the
+            # PREVIEW (viewer_corner's gate is occlusion-aware): the walk of found-defects 1488
+            # read three reds here on a quiet machine because the preview's phases ran behind
+            # the window. Done closes it; the Twirl stays on the event, its dial draws on the
+            # preview that now shows.
+            app.click_probe("fx.done", "Done")
+            app.settle()
             # the button stands while the pointer is over the preview
             app.hover(cx, cy)
             app.expect(app.has_probe("preview.zoom"), "the zoom's button stands at the preview's corner")
