@@ -14,8 +14,8 @@
       `kkt-26.11.01-index.md`): at the APPLY, that change's folder is archived/moved; the registry rows
       move at the close — M1 (`kkt-26.11.01`), N1
       (`v26.10`), A18 (`kkt-26.11.20`), F-TL-005's verdict
-- [ ] 0.3 At the apply: the `WINDOWS` registry row for the create window; the planned test numbers
-      renumbered on a collision
+- [x] 0.3 At the apply: the `WINDOWS` registry row for the create window; the planned test numbers
+      renumbered on a collision (t5110-t5116, t5117-t5119 landed as named; t5120/t5121/t5123 below)
 
 ## 1. The model (kt-model) — red first
 
@@ -185,25 +185,68 @@
 
 ## 3. The interface (kt-app)
 
-- [ ] 3.1 The create window (the `WINDOWS` row): the method combo with the honest refusals, the progress
+- [x] 3.1 The create window (the `WINDOWS` row): the method combo with the honest refusals, the progress
       rows with their held-by words, the not-found rows with the three buttons; the menu items — one body
       for the selection's menu and the Edit menu; t5121
-- [ ] 3.2 The corner "Angles" button (visible on an instance, persistent while open), the split (dragged,
+      - as built (3.1, `multicam_ui.rs`): the window `mc_create` (the WINDOWS row; t779's opener and
+        form contract cover it — the body scrolls, the OK always answers in words). The method combo:
+        By sound preselected (rule 4), By start; **NAMED REMAINDER**: By timecode's model half and read
+        are done (2.1/McSync::Timecode) but its WINDOW half needs the media infos at hand — a method
+        that cannot answer is not offered (rule 16); the combo grows it when the infos reach the
+        window. The not-found rows carry the three answers (leave / place by hand later / cancel the
+        creation). The menu items: ONE body (rule 17) — the selection's right-click item (timeline.rs,
+        beside Sync by sound) and the Edit menu's item (toolbar.rs) both call
+        `begin_create_multicam`. The HARNESS TEST t5121 remains (the live scenario and t779's opener
+        currently stand where it was planned to stand).
+- [x] 3.2 The corner "Angles" button (visible on an instance, persistent while open), the split (dragged,
       remembered in `user_store`), the grid's cells (number and name always, the active stroke, the
       dimmed hold, the poster's placeholder, never ahead of the program frame); t5122
-- [ ] 3.3 The digits through `Controls::pressed` with their gates (the playhead on the instance, no text
+      - as built (3.2/3.4 v1, `multicam_ui.rs`): the corner button beside the geometry toggle's place —
+        visible while the playhead stands on a multicam piece (paused, the corner controls' rule) and
+        ALWAYS while the grid is open (an openable thing never loses its off switch). NAMED v1 READING:
+        while the grid is open during playback the button stands at the picture's corner, not yet in the
+        split layout's own corner. The split dragged and remembered (`user_store.mc_split`,
+        0.25..0.75). The cells: 2×2..4×4, the number and the name under each always (rule 33), the
+        active stroked at full strength (checklist 38), no picture — the grey placeholder with the
+        number (C33, no flash), while playing the last picture dimmed (the compose lane pauses with
+        the play — the program frame never waits). The HARNESS TEST t5122/t5120 remains (the budget's
+        starvation proof is the next slice; the ledger account is live).
+- [x] 3.3 The digits through `Controls::pressed` with their gates (the playhead on the instance, no text
       focused) and the Shift+8 collision decided (inside the gate the switch wins over the After Effects
       style's Marker, outside it the style binding stands), Shift without a cut, the no-op on the shown
       angle; the cell click / Shift+click; the
       instance menu ("Audio follows the angle", "Expand multicam"); the hints; i18n ×5 (en, ru, es, ar,
       zh-Hans); `docs/guide/shortcuts.md` in the same commit (bare 1–9 and the gate, cameras 10–16
       click-only); t5123
-- [ ] 3.4 The angles' orchestrator (kt-app; the engine sees ordinary reel renders): the enumeration of
+      - as built (3.3, the 3.1+3.3 commit): the digits read in `handle_keys` from the EVENTS through
+        `numpad_digit` (the physical digit, the numpad included); bare d = cut-and-switch, Shift+d =
+        switch without a cut, INSIDE the gate (the playhead on a multicam piece, the text-entry gate
+        above) the switch wins over the style's Shift+digit binding (the AE style's Shift+8 Marker
+        keeps its binding outside); the moment is the SHOWN frame (video_playhead); on the shown
+        angle — nothing (cut_switch's empty list; the same-value SetAngle is no edit). The cell click
+        / Shift+click lands the same in the grid. The instance menu: the checkable Audio follows the
+        angle (the sound piece's FOLLOW mode against the pair's picture angle); "Expand multicam" is
+        the generic EXPAND HERE — a duplicate would be rule 9 (NAMED). The hints: the corner button's
+        and the cell's click hint (the cell's words made only on the hover frame). i18n ×5 landed WITH
+        the code (t125 green); the shortcuts rows in the same commit. The HARNESS TEST t5123 remains.
+- [x] 3.4 The angles' orchestrator (kt-app; the engine sees ordinary reel renders): the enumeration of
       the composition's angles, an override-set each, composed at ⅛ raster on `sibling_exec`/`side_engine`
       (the `reel_preview`/`fx_thumbs` precedent), the `Near` lane, the budget (the program's moment
       first, the near prefetch before a cell), the withdrawals, `Tenant::AngleCells`; t5120
       (`src/apps/kt-app/src/layout_tests.rs`) — the cells starve before the program picture; on a pause
       each cell composes once
+      - as built (3.2/3.4 v1): the orchestrator IS the reel-preview service — the delta's own words
+        ("ordinary reel renders with per-angle override-sets, composed app-side; no multicam path in
+        the engine"): the app enumerates the angles, builds an override-set each (ANGLE=i, SOUND=the
+        pair's pick), keys them by `instance_content` per set (distinct keys, distinct sidecar rows),
+        and requests through the app's OWN `request_reel_preview` — the bake with the reserved handles
+        riding first is that function's body. The composed frames upload to textures rebuilt on the
+        picture stamp; the bytes are accounted on the ledger under `Tenant::AngleCells` (open/set/zero
+        on close); the withdrawals are `invalidate_seq` with the angles' live hashes. NAMED REMAINDER:
+        while playing the cells hold their last picture dimmed (the service's lane pauses with the
+        play — Visible class); the LIVE cells while playing (the Near lane migration or a second lane)
+        and the HARNESS TEST t5120 (the starvation proof) are the next slice's. On pause each cell
+        composes once per moment+revision.
 - [ ] 3.5 The live scenario `multicam` (t5126) with a screenshot per step — the create window's rows, the
       grid, a live switch landing a cut, the not-found row (C33: the states shown where he looks, the
       words never asked); the live `idle` halves (D8: the grid open on nine paused angles, the mouse over
