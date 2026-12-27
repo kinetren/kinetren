@@ -120,6 +120,7 @@ pub fn run(args: &[String]) -> i32 {
             out_w: w,
             out_h: h,
             layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }],
+        deep: false,
         };
         let t = Instant::now();
         let _ = engine.execute_once(&plan, &mut out);

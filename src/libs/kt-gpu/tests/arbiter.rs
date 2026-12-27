@@ -63,7 +63,7 @@ fn plan<'a>(f: &Arc<VideoFrame>, fx: &'a [FxInstance], id: u64) -> FramePlan<'a>
         fx_in: &[],
         reads: Vec::new(),
     };
-    FramePlan { t: Tick(id as i64), out_w: W, out_h: H, layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }] }
+    FramePlan { t: Tick(id as i64), out_w: W, out_h: H, layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }], deep: false }
 }
 
 fn instance(id: &str) -> FxInstance {

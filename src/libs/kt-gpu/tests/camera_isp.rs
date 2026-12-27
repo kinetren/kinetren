@@ -80,6 +80,7 @@ fn run_frame(
         out_w: w,
         out_h: h,
         layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }],
+        deep: false,
     };
     let mut cpu = Vec::new();
     let cc = kt_gpu::reference::next(&mut cpu);
@@ -275,6 +276,7 @@ fn camera_isp_gpu_cost_per_1080p_frame() {
             out_w: w,
             out_h: h,
             layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }],
+        deep: false,
         };
         let mut out = Vec::new();
         engine.execute_into(&p, &mut out).expect("GPU execute");
@@ -309,7 +311,7 @@ fn gpu_bytes(engine: &kt_gpu::GpuFxEngine, id: u64, fx: &[FxInstance], fr: &Arc<
         fx_in: &[],
         reads: Vec::new(),
     };
-    let p = FramePlan { t: Tick(90_000), out_w: w, out_h: h, layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }] };
+    let p = FramePlan { t: Tick(90_000), out_w: w, out_h: h, layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }], deep: false };
     let mut out = Vec::new();
     engine.execute_measured(&p, &mut out).expect("GPU execute");
     out
@@ -526,7 +528,7 @@ fn gpu_bytes_wired(engine: &kt_gpu::GpuFxEngine, id: u64, fx: &[FxInstance], fx_
         fx_in,
         reads: Vec::new(),
     };
-    let p = FramePlan { t: Tick(90_000), out_w: w, out_h: h, layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }] };
+    let p = FramePlan { t: Tick(90_000), out_w: w, out_h: h, layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }], deep: false };
     let mut out = Vec::new();
     engine.execute_measured(&p, &mut out).expect("GPU execute");
     out

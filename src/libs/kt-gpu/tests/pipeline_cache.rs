@@ -45,6 +45,7 @@ fn compose(engine: &GpuFxEngine, frame: &Arc<VideoFrame>, cases: &[Vec<FxInstanc
                 out_w: W,
                 out_h: H,
                 layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }],
+        deep: false,
             };
             let mut out = Vec::new();
             engine.execute_once(&plan, &mut out).expect("execute");

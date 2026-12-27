@@ -57,6 +57,7 @@ fn bench_vhs_tape() {
             scale_alpha: false,
             fade: None,
         }],
+        deep: false,
     };
     let mut out = Vec::new();
     let mut best = |name: &str, f: &mut dyn FnMut(i64, &mut Vec<u8>)| {
@@ -131,6 +132,7 @@ fn bench_engines_in_parallel() {
                             scale_alpha: false,
                             fade: None,
                         }],
+        deep: false,
                     };
                     assert!(engine.execute_into(&plan, &mut out).unwrap());
                 }

@@ -19,22 +19,28 @@ pub struct SourceId(pub u64);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum BurstKind {
     Audio,
-    /// None = the full resolution of the source.
+    /// None = the full resolution of the source. `deep` — the FORM of the request
+    /// (hdr-sources-to-sdr D8, kkt-26.11.20 A25): the two precisions of one clip are two
+    /// entries, each counted by its bytes in the ledger, and the bars of each plan draw
+    /// only its own (t3883). A deep NATIVE-size key is not made yet: `BurstKind::video`
+    /// takes the form from a `Some` quality; the deep decode (D10) must carry it for
+    /// `None` too when it first queues one.
     Video {
         quality: Option<(u32, u32)>,
+        deep: bool,
     },
 }
 
 impl BurstKind {
     pub fn video(q: Option<Quality>) -> BurstKind {
-        BurstKind::Video { quality: q.map(|q| (q.width, q.height)) }
+        BurstKind::Video { quality: q.map(|q| (q.width, q.height)), deep: q.is_some_and(|q| q.deep) }
     }
 
     /// The size the trace packs: audio `(0, 0)`, a native-size frame `(0, 1)`.
     pub fn trace_size(self) -> (u32, u32) {
         match self {
             BurstKind::Audio => (0, 0),
-            BurstKind::Video { quality } => quality.unwrap_or((0, 1)),
+            BurstKind::Video { quality, .. } => quality.unwrap_or((0, 1)),
         }
     }
 }
@@ -1171,19 +1177,49 @@ mod v12_tests {
         for idx in [0i64, 3000, 6000] {
             cache.insert_video_span(src, None, idx, step, frame(bytes));
         }
-        let cov = cache.coverage(src, BurstKind::Video { quality: None }, 0..9000);
+        let cov = cache.coverage(src, BurstKind::Video { quality: None, deep: false }, 0..9000);
         assert_eq!(cov, vec![0..9000], "bands must merge into one");
 
         // we bump 0 and 6000 with honest reads, insert 9000 → 3000 is evicted
         let _ = cache.get_video(src, None, 0);
         let _ = cache.get_video(src, None, 6000);
         cache.insert_video_span(src, None, 9000, step, frame(bytes));
-        let cov = cache.coverage(src, BurstKind::Video { quality: None }, 0..12000);
+        let cov = cache.coverage(src, BurstKind::Video { quality: None, deep: false }, 0..12000);
         assert_eq!(
             cov,
             vec![0..3000, 6000..12000],
             "eviction must remove exactly its own span (hole at 3000..6000)"
         );
+    }
+
+    /// t3883 (hdr-sources-to-sdr D8): two precisions of one clip are TWO entries — the form
+    /// is in the key, each entry is counted by its bytes in the ledger, and the coverage (the
+    /// bars) of each plan draws only its own. (The deep entry's 8-bytes-a-pixel count arrives
+    /// with the frame's FORM itself, D10; here both frames carry bytes, and the entries are
+    /// held apart and counted apart.)
+    #[test]
+    fn t3883_two_precisions_do_not_share_an_entry() {
+        let bytes = 1000usize;
+        let cache =
+            BurstCache::new(CacheConfig { max_audio_bytes: 1 << 20, max_video_bytes: bytes * 8 });
+        let src = SourceId(7);
+        let step = 3000i64;
+        let eight = Some(Quality { width: 4, height: 4, deep: false });
+        let deep = Some(Quality { width: 4, height: 4, deep: true });
+        cache.insert_video_span(src, eight, 0, step, frame(bytes));
+        cache.insert_video_span(src, deep, 0, step, frame(bytes));
+        // the entries are held apart: each form sees exactly its own index covered
+        let cov8 = cache.coverage(src, BurstKind::video(eight), 0..3000);
+        let covd = cache.coverage(src, BurstKind::video(deep), 0..3000);
+        assert_eq!(cov8, vec![0..3000], "the 8-bit plan's bar draws its own");
+        assert_eq!(covd, vec![0..3000], "the deep plan's bar draws its own");
+        assert_eq!(
+            cache.inner.lock().unwrap().video_bytes, bytes * 2,
+            "each entry is counted by its bytes in the ledger"
+        );
+        // a read of one form is its own entry's, never the other's
+        assert!(cache.get_video(src, deep, 0).is_some(), "the deep entry is there");
+        assert!(cache.get_video(src, eight, 0).is_some(), "the 8-bit entry is there");
     }
 
     /// insert_range/remove_range: edge cases of merging/cutting.

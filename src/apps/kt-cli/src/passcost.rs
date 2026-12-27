@@ -42,7 +42,7 @@ fn plan<'a>(f: &Arc<VideoFrame>, fx: &'a [FxInstance]) -> FramePlan<'a> {
         fx_in: &[],
         reads: Vec::new(),
     };
-    FramePlan { t: Tick(3000), out_w: f.width, out_h: f.height, layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }] }
+    FramePlan { t: Tick(3000), out_w: f.width, out_h: f.height, layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }], deep: false }
 }
 
 /// `tag[:v,v,…]` → the kind with those passport values.

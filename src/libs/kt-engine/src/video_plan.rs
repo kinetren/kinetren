@@ -291,6 +291,10 @@ pub struct FramePlan<'a> {
     pub out_w: u32,
     pub out_h: u32,
     pub layers: Vec<PlanLayer<'a>>,
+    /// The plan's ONE precision (hdr-sources-to-sdr D8): the root's or the reel's; a track
+    /// stage's, a front's, a member's is its parent's. `false` — today's 8-bit plan, byte
+    /// for byte as before.
+    pub deep: bool,
 }
 
 /// What a layer's frame is, by its source and not by the cache (durable-moment-key D2): the identity of
@@ -307,13 +311,21 @@ pub struct Leaf {
     pub stream: bool,
 }
 
+/// The form's salt in a deep leaf's key (hdr-sources-to-sdr D8).
+const DEEP_LEAF_SALT: u64 = 0x0dee_b100;
+
 impl Leaf {
-    /// A frame of `ident` decoded at `w`×`h`.
-    pub fn frame(ident: Option<kt_cache::SourceIdent>, w: u32, h: u32, drawn: bool) -> Leaf {
+    /// A frame of `ident` decoded at `w`×`h`; `deep` — the FORM of the decode
+    /// (hdr-sources-to-sdr D8): a deep leaf is not the 8-bit leaf's frame, so the key
+    /// mixes the form in — only when set, so an 8-bit project's keys do not move.
+    pub fn frame(ident: Option<kt_cache::SourceIdent>, w: u32, h: u32, drawn: bool, deep: bool) -> Leaf {
         match ident {
             Some(i) => {
-                let key = kt_plugin_api::stream::mix(i.key, ((w as u64) << 32) | h as u64).max(1);
-                Leaf { key, durable: i.durable, drawn, stream: false }
+                let mut key = kt_plugin_api::stream::mix(i.key, ((w as u64) << 32) | h as u64);
+                if deep {
+                    key = kt_plugin_api::stream::mix(key, DEEP_LEAF_SALT);
+                }
+                Leaf { key: key.max(1), durable: i.durable, drawn, stream: false }
             }
             None => Leaf { drawn, ..Default::default() },
         }
@@ -464,7 +476,8 @@ pub fn chain_plan_with<'a>(
         reads: Vec::new(),
     };
     let layers = vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }];
-    FramePlan { t, out_w, out_h, layers }
+    // the effect cells are the 8-bit order always (hdr-sources-to-sdr D15)
+    FramePlan { t, out_w, out_h, layers, deep: false }
 }
 
 /// What `VideoGpuExec::execute_held` gave.

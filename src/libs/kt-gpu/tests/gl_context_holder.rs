@@ -135,6 +135,7 @@ fn layer_plan(w: u32, h: u32) -> kt_engine::FramePlan<'static> {
         out_w: w,
         out_h: h,
         layers: vec![kt_engine::PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }],
+        deep: false,
     }
 }
 

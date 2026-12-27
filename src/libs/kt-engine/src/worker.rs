@@ -43,22 +43,18 @@ pub enum RequestKind {
     Audio { idx: i64 },
     /// Video frame by the source pts (in ticks), aligned by the caller.
     /// `step` — the frame grid step (ticks): the width of the coverage (item 20).
-    Video { pts: Tick, quality: Option<(u32, u32)>, step: i64 },
+    Video { pts: Tick, quality: Option<Quality>, step: i64 },
 }
 
 impl RequestKind {
     pub fn video(pts: Tick, quality: Option<Quality>) -> RequestKind {
-        RequestKind::Video { pts, quality: quality.map(|q| (q.width, q.height)), step: 1 }
+        RequestKind::Video { pts, quality, step: 1 }
     }
 
     /// Video request on the project grid: the coverage will be closed by the band [pts,
     /// pts+step) — the cache bar is honest (item 20).
     pub fn video_on_grid(pts: Tick, quality: Option<Quality>, frame_step: i64) -> RequestKind {
-        RequestKind::Video {
-            pts,
-            quality: quality.map(|q| (q.width, q.height)),
-            step: frame_step.max(1),
-        }
+        RequestKind::Video { pts, quality, step: frame_step.max(1) }
     }
 }
 
@@ -70,7 +66,7 @@ pub struct DecodeRequest {
 }
 
 /// (prio, pts-ticks, quality) — the key of the video queue.
-type VideoQueueKey = (Priority, i64, Option<(u32, u32)>);
+type VideoQueueKey = (Priority, i64, Option<Quality>);
 
 #[derive(Default)]
 struct Queue {
@@ -92,7 +88,7 @@ struct Queue {
     retune: Option<(Retune, Vec<SourceId>)>,
     /// The keys of the span the decoder holds now (pts, decode size): taken off the queue, not yet
     /// in the cache. A submit of one of them is a duplicate, not new work (decode-request-storm).
-    in_flight: std::collections::HashSet<(i64, Option<(u32, u32)>)>,
+    in_flight: std::collections::HashSet<(i64, Option<Quality>)>,
     closed: bool,
 }
 
@@ -258,13 +254,13 @@ impl MediaWorker {
     /// rejects (video-prefetch-thrash): the look-ahead the prefetch no longer asks for —
     /// the playhead has passed it — is not decoded into an entry nobody reads. A span
     /// already taken by the decoder is not interrupted.
-    pub fn withdraw_video(&self, prio: Priority, keep: impl Fn(i64, Option<(u32, u32)>) -> bool) {
+    pub fn withdraw_video(&self, prio: Priority, keep: impl Fn(i64, Option<Quality>) -> bool) {
         let source = self.source_id();
         let mut q = self.shared.queue.lock().unwrap();
         q.video.retain(|&(p, pts, quality), _| {
             let kept = p != prio || keep(pts, quality);
             if !kept {
-                trace_withdraw(source, kt_cache::BurstKind::Video { quality }, pts);
+                trace_withdraw(source, kt_cache::BurstKind::video(quality), pts);
             }
             kept
         });
@@ -289,7 +285,7 @@ impl MediaWorker {
         q.video.retain(|&(_, pts, quality), (g, _)| {
             let kept = *g >= min_generation;
             if !kept {
-                trace_withdraw(source, kt_cache::BurstKind::Video { quality }, pts);
+                trace_withdraw(source, kt_cache::BurstKind::video(quality), pts);
             }
             kept
         });
@@ -300,7 +296,7 @@ impl MediaWorker {
 
     /// Is the frame `pts` at `quality` queued or being decoded (rest-is-said D9): a moment waiting for it waits while it
     /// is, and an answer that came without it ends the wait.
-    pub fn outstanding(&self, pts: i64, quality: Option<(u32, u32)>) -> bool {
+    pub fn outstanding(&self, pts: i64, quality: Option<Quality>) -> bool {
         let q = self.shared.queue.lock().unwrap();
         q.in_flight.contains(&(pts, quality)) || q.video.keys().any(|k| k.1 == pts && k.2 == quality)
     }
@@ -340,7 +336,7 @@ fn trace_req(source: SourceId, kind: RequestKind, prio: Priority) {
     }
     let (bk, idx) = match kind {
         RequestKind::Audio { idx } => (kt_cache::BurstKind::Audio, idx),
-        RequestKind::Video { pts, quality, .. } => (kt_cache::BurstKind::Video { quality }, pts.0),
+        RequestKind::Video { pts, quality, .. } => (kt_cache::BurstKind::video(quality), pts.0),
     };
     let (w, h) = bk.trace_size();
     trace::ev(Ev::DecReq)
@@ -399,7 +395,7 @@ fn worker_loop(
     // Negative cache (item 19g): keys for which the decoder returned nothing
     // (past EOF) — are not decoded again, otherwise prefetch would
     // drive the decoder into endless seeks every 100 ms.
-    let mut failed_video: std::collections::HashSet<(i64, Option<(u32, u32)>)> =
+    let mut failed_video: std::collections::HashSet<(i64, Option<Quality>)> =
         std::collections::HashSet::new();
     let mut failed_audio: std::collections::HashSet<i64> = std::collections::HashSet::new();
     loop {
@@ -500,7 +496,7 @@ fn worker_loop(
                         cand.dedup_by_key(|(k, _)| (k.1, k.2));
                         for (k, step) in cand {
                             let bytes = key_bytes(k.2);
-                            if cache.contains_video(source_id, k.2.map(into_q), k.1)
+                            if cache.contains_video(source_id, k.2, k.1)
                                 || failed_video.contains(&(k.1, k.2))
                             {
                                 q.video.remove(&k);
@@ -564,7 +560,7 @@ fn worker_loop(
                 let missing: Vec<SpanKey> = keys
                     .into_iter()
                     .filter(|k| {
-                        !cache.contains_video(source_id, k.quality.map(into_q), k.pts)
+                        !cache.contains_video(source_id, k.quality, k.pts)
                             && !failed_video.contains(&(k.pts, k.quality))
                     })
                     .collect();
@@ -708,14 +704,14 @@ fn read_audio(
     }
 }
 
-/// A key the decoder answered: (pts, decode size).
-type ReadKey = (i64, Option<(u32, u32)>);
+/// A key the decoder answered: (pts, the decode quality — its size AND its form, hdr-sources-to-sdr D8).
+type ReadKey = (i64, Option<Quality>);
 
 /// One key of a video span.
 #[derive(Debug, Clone, Copy)]
 struct SpanKey {
     pts: i64,
-    quality: Option<(u32, u32)>,
+    quality: Option<Quality>,
     /// The width of the coverage band on the project grid.
     step: i64,
 }
@@ -755,25 +751,24 @@ fn read_chunk(
     (source_id, ident): (SourceId, kt_cache::SourceIdent),
     cache: &BurstCache,
 ) -> Result<(), kt_media::MediaError> {
-    let step_of = |pts: i64, q: Option<(u32, u32)>| {
+    let step_of = |pts: i64, q: Option<Quality>| {
         chunk.iter().find(|k| k.pts == pts && k.quality == q).map_or(1, |k| k.step.max(1))
     };
     let sized: Vec<(Tick, Quality)> =
-        chunk.iter().filter_map(|k| k.quality.map(|q| (Tick(k.pts), into_q(q)))).collect();
+        chunk.iter().filter_map(|k| k.quality.map(|q| (Tick(k.pts), q))).collect();
     if sized.len() == chunk.len() {
         return source.read_video_span_qualities(&sized, &mut |k, q, frame| {
-            let wh = (q.width, q.height);
-            done((k.0, Some(wh)));
+            done((k.0, Some(q)));
             kt_time::work::bump(kt_time::work::Work::Decoded);
-            trace_decoded(source_id, kt_cache::BurstKind::Video { quality: Some(wh) }, k.0);
-            cache.insert_video_from(source_id, ident, Some(q), k.0, step_of(k.0, Some(wh)), Arc::new(frame));
+            trace_decoded(source_id, kt_cache::BurstKind::video(Some(q)), k.0);
+            cache.insert_video_from(source_id, ident, Some(q), k.0, step_of(k.0, Some(q)), Arc::new(frame));
         });
     }
     let pts: Vec<Tick> = chunk.iter().map(|k| Tick(k.pts)).collect();
     source.read_video_span(&pts, None, &mut |k, frame| {
         done((k.0, None));
         kt_time::work::bump(kt_time::work::Work::Decoded);
-        trace_decoded(source_id, kt_cache::BurstKind::Video { quality: None }, k.0);
+        trace_decoded(source_id, kt_cache::BurstKind::video(None), k.0);
         cache.insert_video_from(source_id, ident, None, k.0, step_of(k.0, None), Arc::new(frame));
     })
 }
@@ -781,12 +776,8 @@ fn read_chunk(
 /// A span must not be able to evict itself: its keys take at most half the video budget, each
 /// counted at its own decode size (item 19v). A native-size key has no known size: only
 /// `SPAN_MAX_KEYS` bounds it, as before.
-fn key_bytes(quality: Option<(u32, u32)>) -> usize {
-    quality.map_or(0, |(w, h)| w as usize * h as usize * 4)
-}
-
-fn into_q((width, height): (u32, u32)) -> Quality {
-    Quality::new(width, height)
+fn key_bytes(quality: Option<Quality>) -> usize {
+    quality.map_or(0, |q| q.width as usize * q.height as usize * 4)
 }
 
 enum Pick {

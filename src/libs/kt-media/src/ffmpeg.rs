@@ -7,6 +7,10 @@
 
 pub use kt_ffmpeg::{decode_device, decode_device_env, set_decode_device};
 
+// the deep leaves' salt is the mapping pipeline without the tone map (hdr-sources-to-sdr D8):
+// the two constants bump together, whatever crate each lives in
+const _: () = assert!(kt_ffmpeg::hdr::HDR_MAP_VERSION + 1 == crate::index::DEEP_PIXELS_VERSION);
+
 use crate::{AudioBurst, MediaError, MediaInfo, MediaSource, Quality, VideoFrame};
 use kt_time::{AUDIO_BURST_FRAMES, AUDIO_CHANNELS, Tick};
 
@@ -565,8 +569,20 @@ impl MediaSource for FfmpegSource {
         keys: &[(Tick, Quality)],
         emit: &mut dyn FnMut(Tick, Quality, VideoFrame),
     ) -> Result<(), MediaError> {
+        // one forward pass over every size (D7); the FORM of each key rides its (pts, size)
+        // (hdr-sources-to-sdr D8) — the insert must land at the form the order asked at,
+        // or a deep plan would miss for ever
         let sized: Vec<(Tick, u32, u32)> = keys.iter().map(|(k, q)| (*k, q.width, q.height)).collect();
-        self.read_runs(&sized, &mut |k, (width, height), f| emit(k, Quality::new(width, height), f))
+        let form = |k: Tick, size: (u32, u32)| {
+            keys.iter()
+                .find(|(kk, q)| *kk == k && (q.width, q.height) == size)
+                .map(|(_, q)| q.deep)
+                .unwrap_or(false)
+        };
+        self.read_runs(&sized, &mut |k, (width, height), f| {
+            let deep = form(k, (width, height));
+            emit(k, Quality { width, height, deep }, f)
+        })
     }
 }
 

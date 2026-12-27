@@ -56,7 +56,7 @@ fn plan<'a>(frames: &[Arc<VideoFrame>], fx: &'a [FxInstance], t: i64) -> FramePl
             fade: None,
         })
         .collect();
-    FramePlan { t: Tick(t), out_w: W, out_h: H, layers }
+    FramePlan { t: Tick(t), out_w: W, out_h: H, layers, deep: false }
 }
 
 fn instance(id: &str, sets: &[(&str, f64)]) -> FxInstance {

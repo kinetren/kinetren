@@ -51,6 +51,7 @@ fn plan<'a>(f: &Arc<VideoFrame>, fx: &'a [FxInstance], t: i64) -> FramePlan<'a> 
             PlanLayer::One { src: layer(f, &[], 1), alpha_k: 4096, scale_alpha: false, fade: None },
             PlanLayer::One { src: layer(f, fx, 2), alpha_k: 2048, scale_alpha: false, fade: None },
         ],
+        deep: false,
     }
 }
 

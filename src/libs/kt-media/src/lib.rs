@@ -51,17 +51,30 @@ impl MediaInfo {
 
 /// The requested video quality (the size at which the decoder returns a frame).
 /// `None` = the source's full resolution. Part of the cache key.
+/// `deep` — the plan's FORM (hdr-sources-to-sdr D8): the 16-bit float path's requests are
+/// another form of the same size, so it travels with every request, burst key, coverage
+/// question and `layers_at` row, and "the order is the read" holds with no second rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Quality {
     pub width: u32,
     pub height: u32,
+    pub deep: bool,
 }
 
 impl Quality {
-    /// A quality of the size given, at the form every source decodes today (the 8-bit one;
-    /// hdr-sources-to-sdr D8 gives the struct its deep form with the 16-bit path).
+    /// A quality of the size given, at the form every source decodes today (the 8-bit one).
     pub const fn new(width: u32, height: u32) -> Quality {
-        Quality { width, height }
+        Quality { width, height, deep: false }
+    }
+
+    /// The same quality at another SIZE, its form kept: what every derived decode size uses.
+    pub const fn at(self, width: u32, height: u32) -> Quality {
+        Quality { width, height, deep: self.deep }
+    }
+
+    /// The same size at the FORM given: what the plan applies to its request (D8).
+    pub const fn with_deep(self, deep: bool) -> Quality {
+        Quality { width: self.width, height: self.height, deep }
     }
 }
 

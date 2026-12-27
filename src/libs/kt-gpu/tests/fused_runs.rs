@@ -65,7 +65,7 @@ fn plan<'a>(f: &Arc<VideoFrame>, fx: &'a [FxInstance]) -> FramePlan<'a> {
         fx_in: &[],
         reads: Vec::new(),
     };
-    FramePlan { t: Tick(3000), out_w: W, out_h: H, layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }] }
+    FramePlan { t: Tick(3000), out_w: W, out_h: H, layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }], deep: false }
 }
 
 /// The plugin at its defaults, or with every numeric row moved 37 % of the way to its top.

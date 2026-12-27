@@ -34,7 +34,7 @@ fn run(engine: &kt_gpu::GpuFxEngine, id: u64, fx: &[FxInstance], fx_in: &[SlotIn
         fx_in,
         reads: Vec::new(),
     };
-    let p = FramePlan { t: Tick(0), out_w: W, out_h: H, layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }] };
+    let p = FramePlan { t: Tick(0), out_w: W, out_h: H, layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }], deep: false };
     let mut out = Vec::new();
     engine.execute_measured(&p, &mut out).expect("GPU execute");
     out

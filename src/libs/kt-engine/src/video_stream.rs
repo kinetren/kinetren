@@ -588,12 +588,13 @@ fn stream_coded(c: &VideoClip, st: &StreamStage, quality: Quality) -> (u32, u32)
 /// `stream_quality` from the layer's base size, the codec's `lines`, whether the kernel carries and
 /// whether slots run in front of the stage.
 fn input_quality(base: Quality, lines: u32, carried: bool, front: bool) -> Quality {
-    let layer = Quality::new(base.width.max(16), base.height.max(16));
+    // the FORM travels with the size (hdr-sources-to-sdr D8)
+    let layer = base.at(base.width.max(16), base.height.max(16));
     if carried || (front && lines.max(16) > layer.height) {
         return layer;
     }
     let (width, height) = kt_plugin_api::stream::coded_size(lines, (base.width, base.height));
-    Quality::new(width, height)
+    base.at(width, height)
 }
 
 fn ceil_div(a: i64, b: i64) -> i64 {

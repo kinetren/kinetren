@@ -51,7 +51,7 @@ fn layer<'a>(id: u64, fx: &'a [FxInstance], fr: &Arc<VideoFrame>) -> PlanLayer<'
 /// Two layers: a geometry series with a point-wise run under a stack of barriers, over a second
 /// layer with a run of its own. Moment `i` moves the zoom and the frames' content keys.
 fn plan<'a>(i: u64, top: &'a [FxInstance], bottom: &'a [FxInstance], a: &Arc<VideoFrame>, b: &Arc<VideoFrame>) -> FramePlan<'a> {
-    FramePlan { t: Tick(90_000 + 3_600 * i as i64), out_w: a.width, out_h: a.height, layers: vec![layer(500 + i, bottom, b), layer(900 + i, top, a)] }
+    FramePlan { t: Tick(90_000 + 3_600 * i as i64), out_w: a.width, out_h: a.height, layers: vec![layer(500 + i, bottom, b), layer(900 + i, top, a)], deep: false }
 }
 
 fn chains(i: u64) -> (Vec<FxInstance>, Vec<FxInstance>) {

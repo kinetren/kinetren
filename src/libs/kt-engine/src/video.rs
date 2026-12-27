@@ -802,6 +802,9 @@ pub struct VideoRenderer {
     index: LayerIndex,
     /// The reel instances among `clips` (the coverage bars ask them, not every event).
     placements: Vec<u32>,
+    /// This plan's FORM (hdr-sources-to-sdr D8): the project's precision at the root, a
+    /// composition's own against it; a track stage's and a front's is their parent's.
+    deep: bool,
 }
 
 /// Source frame(s) for moment `t`: the main one and, in “blend” mode,
@@ -1013,7 +1016,8 @@ fn shift_runs(v: Vec<std::ops::Range<i64>>, d: i64) -> Vec<std::ops::Range<i64>>
 }
 
 fn scaled(q: Quality, s: u32) -> Quality {
-    if s <= 1 { q } else { Quality::new(q.width * s, q.height * s) }
+    // the FORM travels with the size (hdr-sources-to-sdr D8)
+    if s <= 1 { q } else { q.at(q.width * s, q.height * s) }
 }
 
 /// Conform size of the clip (R.62): the size to which the decoder pulls the FULL
@@ -1034,7 +1038,7 @@ fn clip_base_quality(clip: &VideoClip, quality: Quality) -> Quality {
         clip.crop,
         lead.raster,
     );
-    Quality::new(g.decode.0, g.decode.1)
+    quality.at(g.decode.0, g.decode.1)
 }
 
 /// Decode quality of the clip. The ONLY place of decision: the prefetch order,
@@ -1350,7 +1354,15 @@ impl VideoRenderer {
     }
 
     fn build(project: &Project, facts: &SourceFacts) -> VideoRenderer {
-        VideoRenderer::build_reel(project, facts, &nest_scales(project), None, &[], 0)
+        VideoRenderer::build_reel(
+            project,
+            facts,
+            &nest_scales(project),
+            None,
+            &[],
+            0,
+            project.settings.precision.is_deep(),
+        )
     }
 
     fn build_reel(
@@ -1360,6 +1372,7 @@ impl VideoRenderer {
         seq: Option<MediaId>,
         overrides: &[kt_model::Override],
         depth: usize,
+        parent_deep: bool,
     ) -> VideoRenderer {
         // morpher layers are applied here, the engine does not see them (H1); nestings
         // are NOT expanded — each has its own plan node (R.50, wave B).
@@ -1382,6 +1395,11 @@ impl VideoRenderer {
             .and_then(|id| project.sequence(id))
             .and_then(|s| s.raster)
             .unwrap_or((project.settings.width, project.settings.height));
+        // This reel's FORM (hdr-sources-to-sdr D8): its own precision, else the parent's.
+        let deep = seq
+            .and_then(|id| project.sequence(id))
+            .and_then(|s| s.precision)
+            .map_or(parent_deep, |p| p.is_deep());
         // SALT of the source address (R.59, stage 3) — one for the whole reel
         // instance. Computed by the SAME code as in `gen_sources`:
         // the order and the read must ask for one address (invariant 4).
@@ -1766,6 +1784,7 @@ impl VideoRenderer {
                         Some(id),
                         &c.overrides,
                         depth + 1,
+                        deep,
                     )
                 });
             }
@@ -1788,6 +1807,7 @@ impl VideoRenderer {
             wand_paths: None,
             index,
             placements,
+            deep,
         }
     }
 
@@ -2106,7 +2126,7 @@ impl VideoRenderer {
     /// (t247d), now along the size axis too (t312).
     pub fn layers_at(&self, t: Tick, quality: Quality) -> Vec<(MediaId, Tick, Quality)> {
         let mut out = Vec::new();
-        self.layers_at_into(t, quality, false, &mut out);
+        self.layers_at_into(t, quality.with_deep(self.deep), false, &mut out);
         out
     }
 
@@ -2134,7 +2154,7 @@ impl VideoRenderer {
                 // and they must warm both sides of the pair.
                 Some(sub) => sub.layers_at_into(
                     a,
-                    clip_decode_quality(c, quality),
+                    clip_decode_quality(c, quality).with_deep(sub.deep),
                     nest_blend(c, blend_footage),
                     out,
                 ),
@@ -2224,12 +2244,14 @@ impl VideoRenderer {
     /// clip (a morpher layer could cut the source into pieces with different
     /// chains, and hence different scale steps).
     pub fn video_decode_qualities(&self, quality: Quality) -> Vec<(kt_model::ClipId, Quality)> {
+        let quality = quality.with_deep(self.deep);
         self.clips.iter().map(|c| (c.id, clip_order_quality(c, quality))).collect()
     }
 
     /// The size each media is decoded at for the preview quality, the largest of its events, inside
     /// reels too (a source copy is chosen by it, persistent-cache D3).
     pub(crate) fn media_decode_sizes(&self, quality: Quality, out: &mut std::collections::BTreeMap<u64, (u32, u32)>) {
+        let quality = quality.with_deep(self.deep);
         let mut take = |c: &VideoClip| {
             let d = clip_order_quality(c, quality);
             let e = out.entry(c.media.0).or_insert((0, 0));
@@ -2249,6 +2271,7 @@ impl VideoRenderer {
     /// The reads a layer makes beyond its own (fx-graph-dag D2), for the coverage strip's rows and the
     /// performance panel: what each reads at and the material it walks.
     pub fn read_rows(&self, quality: Quality) -> Vec<ReadRow> {
+        let quality = quality.with_deep(self.deep);
         let row = |c: &VideoClip, slot: usize, r: &VideoClip| {
             let span = r.warp.as_ref().map_or((0, (c.end - c.start).0), |w| w.span());
             ReadRow { clip: c.id, start: c.start, end: c.end, opens: c.fx[slot].clone(), quality: clip_order_quality(r, quality), material: (c.source_in.0 + span.0, c.source_in.0 + span.1) }
@@ -2260,6 +2283,7 @@ impl VideoRenderer {
     /// budgets count memory by IT, not by Quality — otherwise
     /// an export chunk is underestimated by S² times (item 15: “black render”).
     pub fn max_decode_quality(&self, quality: Quality) -> Quality {
+        let quality = quality.with_deep(self.deep);
         self.clips
             .iter()
             .map(|c| clip_decode_quality(c, quality))
@@ -2570,6 +2594,7 @@ impl VideoRenderer {
             stream_pacing: self.pacing(),
             probe: false,
             wand_paths: paths,
+            deep: self.deep,
         };
         let plan = nest_plan(sub, clip, &outer, cache, inner, clip_decode_quality(clip, quality));
         Some(plan)
@@ -2597,6 +2622,7 @@ impl VideoRenderer {
             stream_pacing: self.pacing(),
             blend_footage: false,
             wand_paths: self.wand_paths.as_deref(),
+            deep: self.deep,
         };
         if !probe {
             STREAM_SHORT.with(|h| h.set(0));
@@ -2647,6 +2673,9 @@ struct PlanCtx<'a> {
     probe: bool,
     /// The followed seeds' paths (wand-follow D3); `None` — seeds stand at their keys.
     wand_paths: Option<&'a crate::wand_paths::WandPaths>,
+    /// This plan's FORM (hdr-sources-to-sdr D8): the renderer's own precision — the root
+    /// project's, a reel's own against it, a track stage's its parent's.
+    deep: bool,
 }
 
 /// The chain's camera: pinned by id, otherwise the active one by `t`, otherwise the default
@@ -2779,7 +2808,7 @@ fn layer_src<'a>(
         (f.clone(), *key, Leaf { key: *key, durable, drawn, stream: true })
     } else {
         let (got, ident) = cache.get_video_leaf(source, Some(dq), cache_idx);
-        let leaf = Leaf::frame(ident, dq.width, dq.height, drawn);
+        let leaf = Leaf::frame(ident, dq.width, dq.height, drawn, dq.deep);
         match got {
             Some((f, serial)) => (Some(f), serial, leaf),
             None => (None, 0, leaf),
@@ -2804,7 +2833,7 @@ fn layer_src<'a>(
         Some((pts, k)) => {
             let idx = video_cache_idx(pts);
             let (nb, nb_ident) = cache.get_video_leaf(source, Some(dq), idx);
-            let nb_leaf = Leaf::frame(nb_ident, dq.width, dq.height, drawn);
+            let nb_leaf = Leaf::frame(nb_ident, dq.width, dq.height, drawn, dq.deep);
             let (nb, nb_content) = match nb {
                 Some((f, serial)) => (Some(f), serial),
                 None => (None, 0),
@@ -2885,7 +2914,7 @@ fn layer_src<'a>(
         (true, Some(_)) => {
             let (got, ident) = cache.get_video_leaf(source, Some(dq), cache_idx);
             Some(got.map(|(f, serial)| {
-                let l = Leaf::frame(ident, dq.width, dq.height, drawn);
+                let l = Leaf::frame(ident, dq.width, dq.height, drawn, dq.deep);
                 (f, if l.key != 0 { l.key } else { serial })
             }))
         }
@@ -2974,6 +3003,8 @@ fn nest_plan<'a>(
         blend_footage: blend,
         // a composition's own events are events: their following seeds read the store, as on the root (wand-follow D9.1)
         wand_paths: outer.wand_paths,
+        // the sub-plan's FORM is the reel renderer's own (hdr-sources-to-sdr D8)
+        deep: sub.deep,
     };
     build_plan(&sub.clips, &sub.index, &sub_ctx, cache, inner, quality)
 }
@@ -3148,6 +3179,8 @@ fn track_stage_layer<'a>(
         stream_pacing: ctx.stream_pacing,
         probe: ctx.probe,
         wand_paths: ctx.wand_paths,
+        // a track stage composes in its parent's form (hdr-sources-to-sdr D8)
+        deep: ctx.deep,
     };
     let plan = build_plan(clips, &st.index, &sub_ctx, cache, t, quality);
     // revision of the sub-composite: the track's properties plus the contents of its events,
@@ -3208,6 +3241,10 @@ fn build_plan<'a>(
     t: Tick,
     quality: Quality,
 ) -> FramePlan<'a> {
+    // ONE precision per plan (hdr-sources-to-sdr D8): the ctx's form applies to the whole
+    // request, so every derived decode size and every leaf asks the same form. A default
+    // (8-bit) plan keeps today's Quality values bit for bit.
+    let quality = quality.with_deep(ctx.deep);
     let mut layers = Vec::new();
     // TRACK STAGES (R.62): a track with a stage yields ONE layer at the position of
     // its first row — its events do not go into flat layers.
@@ -3291,7 +3328,7 @@ fn build_plan<'a>(
             fade: None,
         });
     }
-    FramePlan { t, out_w: quality.width, out_h: quality.height, layers }
+    FramePlan { t, out_w: quality.width, out_h: quality.height, layers, deep: ctx.deep }
 }
 
 

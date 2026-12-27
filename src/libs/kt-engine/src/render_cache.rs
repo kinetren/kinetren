@@ -873,7 +873,10 @@ impl Made {
         let mut h = Xxh3::new();
         h.update(&self.decoder.to_le_bytes());
         h.update(&self.composite.to_le_bytes());
-        h.update(&self.pixels.to_le_bytes());
+        // the deep leaves' twin of the decode's conversion (hdr-sources-to-sdr D8): a
+        // 16-bit plan's pictures are another conversion of the same file, so its salt
+        // moves with the deep conversion, never with the 8-bit one
+        h.update(&if plan.deep { kt_media::index::DEEP_PIXELS_VERSION } else { self.pixels }.to_le_bytes());
         for (f, id) in used {
             let family = if f == 0 { Family::Fx } else { Family::Transition };
             h.update(id.as_bytes());

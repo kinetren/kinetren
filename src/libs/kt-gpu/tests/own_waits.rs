@@ -46,7 +46,7 @@ fn plan(f: &Arc<VideoFrame>, id: u64) -> FramePlan<'static> {
         fx_in: &[],
         reads: Vec::new(),
     };
-    FramePlan { t: Tick(id as i64), out_w: f.width, out_h: f.height, layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }] }
+    FramePlan { t: Tick(id as i64), out_w: f.width, out_h: f.height, layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }], deep: false }
 }
 
 /// Test t2864 (datamosh-history-wait D2, found-defects 693): a read-back frame, the warm-up of its
