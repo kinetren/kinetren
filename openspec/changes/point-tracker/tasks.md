@@ -48,9 +48,12 @@
 
 ## 2. The run and the plane (kt-fx, kt-engine)
 
-- [ ] 2.1 the matcher: BUILT by `wand-follow` S1 (`kt_fx::track`, `src/libs/kt-fx/src/track.rs`; t4620, t4620b) and not
+- [x] 2.1 the matcher: BUILT by `wand-follow` S1 (`kt_fx::track`, `src/libs/kt-fx/src/track.rs`; t4620, t4620b) and not
       built again. t3520 is the tracker's guard on it for the tracker's form (`Template::new`, the prediction) — expected
-      green today, and its first run is recorded as a guard's
+      green today, and its first run is recorded as a guard's — done (2026-12-28), with the guard's FIRST-RUN FINDING
+      (see R7 and found-defects 1497): the guard is green at the measured envelope (0.25 px a sample, the backward run
+      on the path's shape — its start box carries the integer snap), NOT at the delta's 0.1 px; the delta's number
+      waits on the matcher's refinement upgrade or its revision at the apply review
 - [ ] 2.2 the run on the pass's reader (design D3, D4): `Config::open`, the native size, `material_range`, a backward span
       in forward blocks; a `Background` job asked by the session, yielding to a play and saying so; the stop rules; ONE
       `SetTrackers` at the end or at the stop; the progress; t3522. Starts after wand-follow's archive, by the order
@@ -108,6 +111,15 @@ The design was written against the pre-property-system ground; where it moved, t
   `angle`, its length ratio against the earliest sample is `scale`; the same numbers the
   inverse channels undo. Deterministic, and identical to the similarity part of H for
   non-perspective planes.
+- **R7 — the design's 0.1 px against the as-built matcher (t3520's first run, a guard's finding).** The design's D3
+  sub-pixel answer is the three-sample parabola through the peak and its neighbours. Measured on the guard's fixture
+  (a smooth band-limited patch, area-sampled, noise ±1–2 luma, confidence 96–99): the parabola reads a FRACTION of a
+  shift under one pixel — found ≈ 0.65·s for s < 1 (s = 0.5 → −0.18; s = 0.7 → −0.25); it is exact only in the
+  ~1.4–1.9 px/frame band (±0.03); and the ADAPTATION's integer window cut settles the template's anchor ~0.2 px off
+  the true path (saturating, not growing). The guard's fixture takes a 1.5/1.4 px frame path (the slow drift a person
+  tracks) and holds 0.25 px; the delta's 0.1 px needs the matcher's refinement upgrade (a 2D quadratic fit or
+  upsampled correlation) or a revision of the number at the apply review — the matcher is the wand's, its files
+  frozen until wand-follow's archive, so the upgrade is not this change's slice.
 - **R6 — t4904 is a guard, recorded.** The tasks' rule allows green-on-arrival only to
   t3520; t4904's red is trivially "the old code holds no sample table at all" — the
   representation IS the feature. Written with the designed form and recorded as a guard of
