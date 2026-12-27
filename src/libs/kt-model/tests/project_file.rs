@@ -7,7 +7,8 @@
 
 use kt_model::project_file::{
     EXTENSION, FileKind, MARKER, PROJECT_FILE_READS, PROJECT_FILE_VERSION, PROJECT_FILE_VERSION_LEVELS,
-    PROJECT_FILE_VERSION_MULTICAM, ProjectFileError, from_text, is_project_file, to_text, version_for,
+    PROJECT_FILE_VERSION_MULTICAM, PROJECT_FILE_VERSION_TRACKERS, ProjectFileError, from_text,
+    is_project_file, to_text, version_for,
 };
 use kt_model::*;
 use kt_time::Tick;
@@ -503,4 +504,113 @@ fn t5115_multicam_raises_the_file_by_content() {
     assert!(plain_text.contains(&format!("\"{MARKER}\": {PROJECT_FILE_VERSION}")));
     assert_eq!(version_for(&plain), PROJECT_FILE_VERSION);
     assert_eq!(version_for(&multicam_project()), PROJECT_FILE_VERSION_MULTICAM);
+}
+
+// ---- t3525. trackers raise the file by content (point-tracker 1.4) -----------
+
+/// A project with a two-point tracker of 600 samples a point (20 s on a 30 fps grid)
+/// and a geometry curve linked to it — the delta's round-trip scene.
+fn tracker_project() -> Project {
+    let mut p = Project::new(settings());
+    p.media.push(MediaRef::new(MediaId(1), "synth:1"));
+    p.clips.push(clip(10, 1, 0, 600 * 3000));
+    let mut samples = std::collections::BTreeMap::new();
+    for f in 0..600i64 {
+        samples.insert(
+            Tick(f * 3000),
+            Sample { x: 100.0 + f as f64 * 1.25, y: 100.0 + f as f64 * 0.5, conf: 96, manual: f == 0 },
+        );
+    }
+    let mut samples2 = std::collections::BTreeMap::new();
+    for f in 0..600i64 {
+        samples2.insert(Tick(f * 3000), Sample { x: 220.0 + f as f64 * 1.25, y: 100.0, conf: 94, manual: false });
+    }
+    let t = Tracker {
+        id: 1,
+        name: "Tracker 1".into(),
+        kind: TrackerKind::Points,
+        view: (640.0, 360.0),
+        threshold: 60,
+        points: vec![
+            TrackPoint {
+                id: 1,
+                name: "Point 1".into(),
+                feature: Rect { x: 90.0, y: 90.0, w: 20.0, h: 20.0 },
+                search: Rect { x: 50.0, y: 50.0, w: 100.0, h: 100.0 },
+                attach: (10.0, 10.0),
+                samples: std::sync::Arc::new(samples),
+            },
+            TrackPoint {
+                id: 2,
+                name: "Point 2".into(),
+                feature: Rect { x: 210.0, y: 90.0, w: 20.0, h: 20.0 },
+                search: Rect { x: 170.0, y: 50.0, w: 100.0, h: 100.0 },
+                attach: (10.0, 10.0),
+                samples: std::sync::Arc::new(samples2),
+            },
+        ],
+        plane: None,
+    };
+    let mut c = p.clips.iter().find(|c| c.id == ClipId(10)).unwrap().clone();
+    c.trackers = vec![t];
+    c.geometry_auto = vec![ParamCurve {
+        param: "pos_x".into(),
+        keys: Vec::new(),
+        source: CurveSource::Link { path: "10/tracker1/p1.sx".into(), expr: None, stops: Vec::new() },
+    }];
+    *p.clips.edit_where(|x| x.id == ClipId(10)).unwrap() = c;
+    p
+}
+
+/// t3525 — a tracker raises the file BY CONTENT: the version the previous build refuses,
+/// one line of samples a second per point (R.70's line rule), a byte-stable round trip,
+/// and a project without trackers written byte for byte as before.
+#[test]
+fn t3525_trackers_raise_the_file_by_content() {
+    let p = tracker_project();
+    p.validate().expect("the scene validates");
+    // the version by content: the tracker raises the file
+    assert_eq!(version_for(&p), PROJECT_FILE_VERSION_TRACKERS);
+    assert_eq!(PROJECT_FILE_VERSION_TRACKERS, PROJECT_FILE_READS + 1, "the next free version");
+    let text = to_text(&p, None);
+    assert!(
+        text.contains(&format!("\"{MARKER}\": {PROJECT_FILE_VERSION_TRACKERS}")),
+        "a tracked project must carry version {PROJECT_FILE_VERSION_TRACKERS}"
+    );
+    // one line of samples a second per point: 20 seconds x 2 points, each a JSON string
+    // of the line form "<start> <step>: <dt> <x> <y> <conf>[m], ..."
+    let mut sample_lines = 0usize;
+    for sec in 0..20i64 {
+        let head = format!("\\\"{} 3000:", sec * 90_000);
+        if text.contains(&head) {
+            sample_lines += 1;
+        }
+    }
+    assert_eq!(sample_lines, 40, "one line per second per point in the line form");
+    // the round trip reads back and re-saves byte-stable
+    let back = from_text(&text).expect("our own file reads");
+    let rt = to_text(&back.project, back.otio.as_ref());
+    assert_eq!(rt, text, "the round trip is byte-stable");
+    // the format keeps the sample within a ten-thousandth of a pixel (five decimals)
+    let rt_ev = back.project.clips.iter().find(|c| c.id == ClipId(10)).unwrap();
+    let s = rt_ev.trackers[0].points[0].samples.get(&Tick(3000)).expect("the sample survives");
+    assert!((s.x - 101.25).abs() < 1e-4, "the sample survives the line form: {}", s.x);
+    // the link to the tracker survives too
+    let cur = rt_ev.geometry_auto.iter().find(|x| x.param == "pos_x").unwrap();
+    assert_eq!(cur.source.link_path().map(str::to_owned), Some("10/tracker1/p1.sx".to_string()));
+    // and it still resolves after the read
+    let canvas = kt_model::Canvas { size: (1280.0, 720.0), rule: Default::default() };
+    let out = resolve_derived(&back.project.clips, 3000, canvas, None);
+    let ev = out.iter().find(|x| x.id == ClipId(10)).unwrap();
+    let cur = ev.geometry_auto.iter().find(|x| x.param == "pos_x").unwrap();
+    assert!(cur.source.is_keys(), "the tracker link resolves after the round trip");
+
+    // a project WITHOUT trackers is written byte for byte as before: the version stays
+    // the base one and the file carries no tracker line at all
+    let mut plain = Project::new(settings());
+    plain.media.push(MediaRef::new(MediaId(1), "synth:1"));
+    plain.clips.push(clip(10, 1, 0, 90_000));
+    assert_eq!(version_for(&plain), PROJECT_FILE_VERSION);
+    let plain_text = to_text(&plain, None);
+    assert!(plain_text.contains(&format!("\"{MARKER}\": {PROJECT_FILE_VERSION}")));
 }

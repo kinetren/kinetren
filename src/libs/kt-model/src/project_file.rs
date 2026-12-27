@@ -141,6 +141,11 @@ pub const PROJECT_FILE_VERSION_STILLS: u32 = 18;
 pub const PROJECT_FILE_VERSION_WAND_FOLLOW: u32 = 19;
 /// program-loudness-levels 5.1 (D16): computed levels or the auto-level switch in the file.
 pub const PROJECT_FILE_VERSION_LEVELS: u32 = 20;
+/// A tracker on an event (point-tracker D6): the samples are the event's own content, and
+/// an older build would drop them on its next save — it is told the version and refuses.
+/// The design's "20 today" moved twice (LEVELS took 20, multicam took 21); the design's
+/// own rule stands — the apply reads `PROJECT_FILE_READS` and adds one.
+pub const PROJECT_FILE_VERSION_TRACKERS: u32 = 22;
 /// The highest version this build reads.
 pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_MULTICAM;
 
