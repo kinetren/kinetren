@@ -3503,3 +3503,11 @@ violated by the section the change added, not a new demand:
 - **A test asserts the CONSEQUENCE**: "Show" and the empty state were asserted by no test (the delta named
   t5107 for both). Cured: t5107 gained the Show leg (the carrier selected, its curve in the block), the
   masks' remove-without-show leg and the empty-state leg; all three red on the pre-cure code.
+
+## 2026-12-27 — the CI pipeline's length (з10 escalated to a whole-pipeline survey)
+
+«новый запрос - у нас очень долгий пайплайн ... нужно искать в пайплайне в тестах и в windows-picture и т.д. схожие фазы-тесты-этапы и убирать эти дубли или как-то улучшать и т.д. давай отдельным дешевым агентом пройдемся по всему чтобы примерно прикинуть проблемы и их решение и этот запрос приоритетнее надо делать.»
+
+- **The survey ran first** (his word: a cheap read-only agent over the whole pipeline), the same day. The wall = windows-build 10.0 + windows-picture 53.5 min; the picture suite is CPU-saturated (kt-gpu 77 % of test-sum, 454 tests, sum/4 ≈ wall; 11 tests over 150 s, the pole 659 s).
+- **The levers with savings**: shard windows-picture ×2–3 (−20…−30 min, nextest-native, low risk); move it off the push path to nightly + workflow_dispatch (−14…−38 min, but a Windows-GPU regression lands up to 24 h late — HIS decision, the job exists for gpu-render-hardening D4); the FFmpeg step into the windows-build artifact (or actions/cache) + job timeout 60→90 (kills the red-cancel mode: the 2026-12-27 run on `3ee92770` cancelled exactly so — 0 headroom under a 53.5-min job and a 0–10-min CDN outlier); the filter cut of duplicated CPU-only packages (−2…−4, after a per-test gate audit); archive/extract trimming and the PR trigger (runner-cost, no wall).
+- **The decision split**: the shard + the FFmpeg/timeout levers run on his order; the nightly move waits for his word.
