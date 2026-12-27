@@ -203,14 +203,16 @@
       dimmed hold, the poster's placeholder, never ahead of the program frame); t5122
       - as built (3.2/3.4 v1, `multicam_ui.rs`): the corner button beside the geometry toggle's place —
         visible while the playhead stands on a multicam piece (paused, the corner controls' rule) and
-        ALWAYS while the grid is open (an openable thing never loses its off switch). NAMED v1 READING:
-        while the grid is open during playback the button stands at the picture's corner, not yet in the
-        split layout's own corner. The split dragged and remembered (`user_store.mc_split`,
+        ALWAYS while the grid is open: OPEN+PLAYING the button stands in the SPLIT LAYOUT's own corner
+        beside the grid (D4's own placement — the v1 reading is FIXED, not deferred); CLOSED the
+        geomctl rule (paused and on a piece). The split dragged and remembered (`user_store.mc_split`,
         0.25..0.75). The cells: 2×2..4×4, the number and the name under each always (rule 33), the
         active stroked at full strength (checklist 38), no picture — the grey placeholder with the
         number (C33, no flash), while playing the last picture dimmed (the compose lane pauses with
-        the play — the program frame never waits). The HARNESS TEST t5122/t5120 remains (the budget's
-        starvation proof is the next slice; the ledger account is live).
+        the play — the program frame never waits). t5120/t5121/t5122/t5123 LANDED (layout_tests.rs):
+        the once-per-REVISION compose (stronger than once per moment), the withdrawal, the create's
+        one-undo fold through the window's own click, the grid's states, the digits with their gate
+        (the boundary truth: at a piece's edge only the override stands).
 - [x] 3.3 The digits through `Controls::pressed` with their gates (the playhead on the instance, no text
       focused) and the Shift+8 collision decided (inside the gate the switch wins over the After Effects
       style's Marker, outside it the style binding stands), Shift without a cut, the no-op on the shown

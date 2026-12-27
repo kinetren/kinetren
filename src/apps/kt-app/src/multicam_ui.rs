@@ -403,15 +403,18 @@ impl crate::app::KtApp {
     /// (paused — the corner controls' rule) and ALWAYS while the grid is open
     /// (a thing that can be opened never loses its off switch).
     pub fn mc_corner_button(&mut self, ui: &mut egui::Ui, img: egui::Rect) {
+        let on_piece = |app: &Self| app.multicam_pic_at(app.player.video_playhead()).is_some();
         let playing = self.player.transport.is_playing();
-        let on_piece = self.multicam_pic_at(self.player.video_playhead()).is_some();
         let open = self.mc_viewer.is_some();
-        if !open && (playing || !on_piece) {
+        // while the grid is open the button stands in the SPLIT LAYOUT's corner
+        // (draw_multicam_viewer), not over the picture
+        // while the grid is open the button stands in the SPLIT LAYOUT's own
+        // corner (draw_multicam_viewer draws it beside the grid, through
+        // playback); closed, the geomctl rule: paused and on a piece only
+        if !open && (playing || !on_piece(self)) {
             return;
         }
-        if img.width() < 60.0 {
-            return;
-        }
+        let on_piece = on_piece(self);
         let size = egui::vec2(46.0, 22.0);
         let rect = egui::Rect::from_min_size(egui::pos2(img.left() + 6.0, img.top() + 6.0), size);
         let on = self.mc_viewer.is_some();
@@ -576,6 +579,20 @@ impl crate::app::KtApp {
                     &[(&(i + 1) as &dyn std::fmt::Display)],
                 );
                 self.hover_hint = Some(words);
+            }
+        }
+        // the button in the SPLIT LAYOUT's corner: the off switch stands beside
+        // the grid through playback (D4)
+        {
+            let playing = self.player.transport.is_playing();
+            let size = egui::vec2(46.0, 22.0);
+            let rect = egui::Rect::from_min_size(
+                egui::pos2(grid_rect.left() + 6.0, if playing { img.top() + 6.0 } else { img.top() + 6.0 }),
+                size,
+            );
+            let r = ui.put(rect, egui::Button::selectable(true, tr(k::mc::ANGLES)));
+            if r.clicked() {
+                self.mc_viewer_close();
             }
         }
         // the drag handle of the split
