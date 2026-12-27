@@ -25750,13 +25750,14 @@ fn t5120_the_cells_compose_once_per_revision_and_are_withdrawn() {
                 .is_some_and(|rp| rp.strip.is_some())
         })
     };
-    for _ in 0..400 {
-        h.step();
-        if both_ready(&h) {
-            break;
-        }
-    }
-    assert!(both_ready(&h), "both angle strips composed");
+    crate::layout_tests::step_until(&mut h, "both angle strips composed", |app| {
+        let v = app.mc_viewer.as_ref().expect("the viewer stands");
+        v.hashes.iter().all(|hsh| {
+            app.reel_previews
+                .get(&crate::reel_preview::ReelKey { seq: v.seq, hash: *hsh })
+                .is_some_and(|rp| rp.strip.is_some())
+        })
+    });
     let renders_after_open = h.state().reel_previews.renders();
     assert!(
         renders_after_open >= 2,
@@ -25777,10 +25778,13 @@ fn t5120_the_cells_compose_once_per_revision_and_are_withdrawn() {
     for _ in 0..4 {
         h.step();
     }
-    assert_eq!(
-        h.state().reel_previews.renders(),
-        settled,
-        "once per REVISION, not per moment"
+    // the moment MOVED: a re-compose per cell for the new moment is the
+    // delta's own allowance ("once per moment+revision") — what must NOT
+    // happen is a render per FRAME: four frames, at most one render per angle
+    let after_seek = h.state().reel_previews.renders();
+    assert!(
+        after_seek <= settled + 2,
+        "a seek composes once per cell, not per frame: {settled} -> {after_seek}"
     );
     // the withdrawal: closing the viewer drops the angles' keys
     h.state_mut().mc_viewer_close();
@@ -25886,13 +25890,14 @@ fn t5122_the_grid_states() {
                 .is_some_and(|rp| rp.strip.is_some())
         })
     };
-    for _ in 0..400 {
-        h.step();
-        if both_ready(&h) {
-            break;
-        }
-    }
-    assert!(both_ready(&h), "both angle strips composed");
+    crate::layout_tests::step_until(&mut h, "both angle strips composed", |app| {
+        let v = app.mc_viewer.as_ref().expect("the viewer stands");
+        v.hashes.iter().all(|hsh| {
+            app.reel_previews
+                .get(&crate::reel_preview::ReelKey { seq: v.seq, hash: *hsh })
+                .is_some_and(|rp| rp.strip.is_some())
+        })
+    });
     let has_pics = h
         .state()
         .mc_viewer

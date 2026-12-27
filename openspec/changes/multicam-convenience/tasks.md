@@ -209,10 +209,12 @@
         0.25..0.75). The cells: 2×2..4×4, the number and the name under each always (rule 33), the
         active stroked at full strength (checklist 38), no picture — the grey placeholder with the
         number (C33, no flash), while playing the last picture dimmed (the compose lane pauses with
-        the play — the program frame never waits). t5120/t5121/t5122/t5123 LANDED (layout_tests.rs):
-        the once-per-REVISION compose (stronger than once per moment), the withdrawal, the create's
-        one-undo fold through the window's own click, the grid's states, the digits with their gate
-        (the boundary truth: at a piece's edge only the override stands).
+        the play — the program frame never waits). t5120/t5121/t5122/t5123 LANDED (layout_tests.rs,
+        the frame loops through  — t3737's rule): the compose settles once per REVISION
+        while the moment stands, a seek re-composes at most once per cell for the new moment (the
+        delta's own "once per moment+revision"), the withdrawal, the create's one-undo fold through
+        the window's own click, the grid's states, the digits with their gate (the boundary truth: at
+        a piece's edge only the override stands; the digit is 1-based — camera d is angle d-1).
 - [x] 3.3 The digits through `Controls::pressed` with their gates (the playhead on the instance, no text
       focused) and the Shift+8 collision decided (inside the gate the switch wins over the After Effects
       style's Marker, outside it the style binding stands), Shift without a cut, the no-op on the shown
