@@ -1483,16 +1483,25 @@ impl KtApp {
                 // machine up, and the button's rebuilds come plain, the picture back. `none` is
                 // `init_video_gpu`'s own door; a value that does not parse says why in the bell.
                 self.video_handouts += 1;
+                let rebuild_no = self.video_handouts.saturating_sub(1); // 0 — the start's handout
                 use kt_engine::VideoGpuExec as _;
                 // the executor the PLAYER gets: the stand-in wraps the concrete engine, the
                 // app's own handles (the display texture, the readback path) keep the concrete
-                // one — the wrapper answers for it in composes, which is what the stand-in is
+                // one — the wrapper answers for it in composes, which is what the stand-in is.
+                // The counts are D12's own, found-defects 1488's walk: `lost-after=N` loses THE
+                // START executor only — every rebuild comes plain, the picture is back by the
+                // first attempt and STAYS (the old code re-wrapped every rebuild, a loss every
+                // N composes for ever); `lost-for=K` loses the start's executor (its executor
+                // IS the loss, it triggers the machine) AND the first K rebuilds — attempt N
+                // runs on rebuild N, so K lost rebuilds give the machine up on the fifth
+                // attempt — and the button's rebuild comes plain. (The old code never lost the
+                // start's executor: no loss ever began, the give-up scene could not start.)
                 let engine_for_player: std::sync::Arc<dyn kt_engine::VideoGpuExec> =
                     match self::video_recovery::parse_stand_in(
                         &std::env::var("KT_VIDEO_DEVICE").unwrap_or_default(),
                     ) {
                         self::video_recovery::StandIn::None => engine.clone(),
-                        self::video_recovery::StandIn::LostAfter(n) => {
+                        self::video_recovery::StandIn::LostAfter(n) if rebuild_no == 0 => {
                             kt_engine::testkit::LostGpu::after(
                                 engine.clone(),
                                 n,
@@ -1500,12 +1509,10 @@ impl KtApp {
                                 engine.info().clone(),
                             )
                         }
+                        self::video_recovery::StandIn::LostAfter(_) => engine.clone(),
                         stand_in @ (self::video_recovery::StandIn::LostFor(_) | self::video_recovery::StandIn::Bad(_)) => {
-                            let rebuild_no = self.video_handouts.saturating_sub(1);
                             match stand_in {
-                                self::video_recovery::StandIn::LostFor(k)
-                                    if rebuild_no != 0 && rebuild_no <= k =>
-                                {
+                                self::video_recovery::StandIn::LostFor(k) if rebuild_no <= k => {
                                     kt_engine::testkit::LostGpu::device_lost(engine.info().clone())
                                 }
                                 self::video_recovery::StandIn::Bad(why) => {
