@@ -14,6 +14,7 @@ pub mod curve;
 pub mod cpu;
 pub mod curves;
 pub mod dsp;
+pub mod f16;
 pub mod generator;
 pub mod geo;
 pub mod math;
