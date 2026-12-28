@@ -29,6 +29,10 @@ pub struct TrackWindow {
     pub key_backup: Option<(TrackId, Vec<kt_model::FxInstance>, Vec<bool>)>,
     /// The track's masks at opening (shape-masks) — "Cancel" returns them too.
     pub mask_backup: Vec<kt_model::Mask>,
+    /// The Auto-ducking section's state at opening (auto-ducking-by-role MF-1): the
+    /// section's edits land live under the window's gesture, so "Cancel" returns
+    /// them too — `None` restores a track that had no ducking.
+    pub duck_backup: Option<kt_model::Ducking>,
     /// The audio tracks' chains at opening (track-device-sound): a video track's device halves land
     /// on its sound track — the default one the model links, or any the row picks — so "Cancel"
     /// restores every audio track this session changed.
@@ -121,6 +125,7 @@ impl KtApp {
             backup: t.props(),
             fx_backup: (t.fx.clone(), t.fx_bypass.clone(), t.fx_off),
             mask_backup: t.masks.clone(),
+            duck_backup: t.ducking.clone(),
             gesture: self.gesture_counter,
             picker_query: String::new(),
             selected: crate::widgets::ChainSel::Fx(0),
@@ -1165,6 +1170,14 @@ impl KtApp {
             if self.model.project().track(w.id).is_some_and(|t| t.masks != w.mask_backup) {
                 self.apply_coalesced(
                     Command::SetTrackMasks { id: w.id, masks: w.mask_backup.clone() },
+                    w.gesture,
+                );
+            }
+            // THE AUTO-DUCKING rolls back too (MF-1): the section's edits landed live under
+            // the window's gesture — the field's contract is the WHOLE session
+            if self.model.project().track(w.id).is_some_and(|t| t.ducking != w.duck_backup) {
+                self.apply_coalesced(
+                    Command::SetDucking { track: w.id, ducking: w.duck_backup.clone() },
                     w.gesture,
                 );
             }
