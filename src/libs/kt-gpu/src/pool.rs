@@ -222,15 +222,23 @@ impl UploadCache {
         }
     }
 
+    /// The chain input's upload. `deep` — the PLAN's precision (hdr-sources-to-sdr D15): an
+    /// 8-bit frame of a deep plan (a generator or a title — they draw in 8 bits) is DECODED AT
+    /// UPLOAD through `from_sdr_bytes` (the working space's own 2.4, the gamut to BT.2020, the
+    /// SDR white 1.0) and lands as a deep texture keyed `Rgba16F` — the same content in the two
+    /// precisions are two textures and two ledger entries (t3883's discipline). An 8-bit frame
+    /// of an 8-bit plan uploads byte for byte as before.
     pub fn get_or_upload(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         content: u64,
         frame: &Arc<VideoFrame>,
+        plan_deep: bool,
     ) -> wgpu::TextureView {
-        let deep = frame.form == kt_media::Form::Rgba16F;
-        let key = (content, frame.width, frame.height, frame.form);
+        let native_deep = frame.form == kt_media::Form::Rgba16F;
+        let deep = native_deep || (plan_deep && frame.form == kt_media::Form::Rgba8);
+        let key = (content, frame.width, frame.height, if deep { kt_media::Form::Rgba16F } else { frame.form });
         self.order += 1;
         let now = self.frame;
         if let Some((tex, stamp, used)) = self.map.get_mut(&key) {
@@ -240,12 +248,20 @@ impl UploadCache {
         }
         let mark = std::time::Instant::now();
         let format = if deep { DEEP_FORMAT } else { FORMAT };
-        let tex = match self.spare.get_mut(&(frame.width, frame.height, frame.form)).and_then(|v| v.pop())
+        let spare_form = if deep { kt_media::Form::Rgba16F } else { kt_media::Form::Rgba8 };
+        let tex = match self.spare.get_mut(&(frame.width, frame.height, spare_form)).and_then(|v| v.pop())
         {
             Some(t) => t,
             None => create_tex_as(device, frame.width, frame.height, format, "kt-gpu upload"),
         };
-        // a deep frame's bytes are the f16 of linear BT.2020 (D10): they ARE the texels
+        // a deep frame's bytes are the f16 of linear BT.2020 (D10): they ARE the texels; an
+        // 8-bit frame of a deep plan is the from_sdr decode's f16 (D15), the spare form the
+        // decoded one's
+        let texels: std::borrow::Cow<[u8]> = if deep && !native_deep {
+            std::borrow::Cow::Owned(from_sdr_bytes(frame.width, frame.height, &frame.rgba))
+        } else {
+            std::borrow::Cow::Borrowed(&frame.rgba)
+        };
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {
                 texture: &tex.texture,
@@ -253,7 +269,7 @@ impl UploadCache {
                 origin: wgpu::Origin3d::ZERO,
                 aspect: wgpu::TextureAspect::All,
             },
-            &frame.rgba,
+            &texels,
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
                 bytes_per_row: Some(frame.width * if deep { 8 } else { 4 }),
@@ -264,7 +280,7 @@ impl UploadCache {
         let took = mark.elapsed();
         crate::holds::note_wait("upload", kt_time::trace::gpu_wait::CALL, None, took);
         self.spent_ns += took.as_nanos() as u64;
-        self.spent_bytes += frame.rgba.len() as u64;
+        self.spent_bytes += texels.len() as u64;
         let view = tex.view.clone();
         self.bytes += tex_bytes(frame.width, frame.height, format);
         self.map.insert(key, (tex, self.order, self.frame));
@@ -279,6 +295,38 @@ impl UploadCache {
         self.account.set(self.bytes);
         view
     }
+}
+
+/// The boundary's `from_sdr` on the processor (hdr-sources-to-sdr D15): an 8-bit working-space
+/// frame (straight alpha, the working space's own 2.4 curve, BT.709) decoded into the deep
+/// form's f16 bytes (linear BT.2020, the SDR white 1.0, no tone map — an SDR frame holds
+/// nothing past it; the alpha over as the coverage it already is). The constants are
+/// `from_sdr.wgsl`'s — the pair is held end to end by t1507 (the same bytes through the GPU
+/// pass and through this decode, within the deep tolerance of each other). The pow runs in
+/// f64 and rounds once to f32: the decode's numbers are the same on every processor
+/// (invariant 11).
+pub(crate) fn from_sdr_bytes(w: u32, h: u32, rgba: &[u8]) -> Vec<u8> {
+    const T: [[f64; 3]; 3] = [
+        [10279.0, 5395.0, 710.0],
+        [1132.0, 15066.0, 186.0],
+        [269.0, 1442.0, 14673.0],
+    ];
+    let mut out = Vec::with_capacity((w as usize) * (h as usize) * 8);
+    for px in rgba.chunks_exact(4) {
+        let mut lin = [0.0f64; 3];
+        for (i, l) in lin.iter_mut().enumerate() {
+            *l = (f64::from(px[i]) / 255.0).powf(2.4);
+        }
+        let mut dec = [0.0f32; 4];
+        for c in 0..3 {
+            dec[c] = ((T[c][0] * lin[0] + T[c][1] * lin[1] + T[c][2] * lin[2]) / 16384.0) as f32;
+        }
+        dec[3] = f32::from(px[3]) / 255.0;
+        for v in dec {
+            out.extend_from_slice(&kt_plugin_api::f16::bits(v).to_le_bytes());
+        }
+    }
+    out
 }
 
 /// The composites the preview presented (cached-range-plays): plan key → the integer composite,

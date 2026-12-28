@@ -5081,7 +5081,9 @@ impl Inner {
                 None => return Ok(None),
             },
             (None, Some(frame)) => {
-                ChainSrc::Tex(self.upload.get_or_upload(&self.device, &self.queue, content, frame))
+                // the PLAN's precision (D15): an 8-bit generator or title frame of a deep plan
+                // is decoded at upload
+                ChainSrc::Tex(self.upload.get_or_upload(&self.device, &self.queue, content, frame, deep))
             }
             (None, None) => return Ok(None),
         };
@@ -5154,6 +5156,7 @@ impl Inner {
             &self.queue,
             kt_plugin_api::stream::mix(key, 0xE7_7A),
             &std::sync::Arc::new(frame),
+            false,
         )
     }
 
@@ -5170,7 +5173,7 @@ impl Inner {
         }
         let frame = std::sync::Arc::new(held_frame(h)?);
         HELD_READ_BACK.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        Some(ChainSrc::Tex(self.upload.get_or_upload(&self.device, &self.queue, content, &frame)))
+        Some(ChainSrc::Tex(self.upload.get_or_upload(&self.device, &self.queue, content, &frame, false)))
     }
 
     /// One pass: the held planes into `target` (`w`×`h`, the engine's texture format).
@@ -5613,7 +5616,8 @@ impl Inner {
                     }
                 }
                 FxOp::MaskAlpha { cov, key, has_alpha } => {
-                    let cov_view = self.upload.get_or_upload(&self.device, &self.queue, *key, cov);
+                    // the COVERAGE stays 8-bit uint in both forms (D15): the upload never decodes it
+                    let cov_view = self.upload.get_or_upload(&self.device, &self.queue, *key, cov, false);
                     let dst = self.acquire_form(w, h);
                     let u = UniformData {
                         u: [*has_alpha as u32, 0, 0, 0, 0, 0, 0, 0],
@@ -5662,7 +5666,8 @@ impl Inner {
                         retired.push(fit);
                         v
                     };
-                    let cov_view = self.upload.get_or_upload(&self.device, &self.queue, *key, cov);
+                    // the COVERAGE stays 8-bit uint in both forms (D15): the upload never decodes it
+                    let cov_view = self.upload.get_or_upload(&self.device, &self.queue, *key, cov, false);
                     let dst = self.acquire_form(w, h);
                     let u = UniformData {
                         u: [0, *dry_alpha as u32, *wet_alpha as u32, 1, 0, 0, 0, 0],

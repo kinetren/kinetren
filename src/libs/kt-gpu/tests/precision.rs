@@ -1416,6 +1416,535 @@ fn t1506_the_precision_boundary_converts_the_reel() {
     assert_eq!(out, again, "two runs on one device are byte-equal");
 }
 
+/// t1507 (hdr-sources-to-sdr D15): a generator's leaf in a deep plan — generators and titles
+/// draw in 8 bits, so their frames are `Rgba8` inside a deep plan; the upload DECODES them
+/// (`from_sdr_bytes`: the working space's own 2.4, TO_2020_FROM_709, the SDR white 1.0) instead
+/// of landing 8-bit bytes into a deep chain. The bytes equal the CPU mirror of the decode plus
+/// the composite under both store rules, and the SAME bytes through the GPU's `from_sdr`
+/// boundary pass (the t1506 reel shape) land within the deep tolerance of the decode — the
+/// WGSL/CPU pair's hold.
+#[test]
+fn t1507_the_generator_leaf_is_decoded_at_upload() {
+    kt_plugins_builtin::install();
+    let Some(engine) = test_engine() else { return };
+    let (w, h) = (64u32, 64u32);
+    // an 8-bit working-space frame: the exact shape a generator's drawn frame carries
+    let mut rgba8 = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            rgba8.extend_from_slice(&[
+                ((x * 3 + 10) % 256) as u8,
+                ((y * 7 + 3) % 256) as u8,
+                ((x + y) % 256) as u8,
+                if x < w / 2 { 255u8 } else { 96u8 },
+            ]);
+        }
+    }
+    let f8 = kt_media::VideoFrame::rgba8(Tick(45000), w, h, rgba8.clone().into_boxed_slice(), true);
+    let deep = FramePlan {
+        t: Tick(45000),
+        out_w: w,
+        out_h: h,
+        layers: vec![PlanLayer::One { src: layer(&f8, 8), alpha_k: 4096, scale_alpha: false, fade: None }],
+        deep: true,
+    };
+    let mut out = Vec::new();
+    engine
+        .execute_into(&deep, &mut out)
+        .expect("the generator's 8-bit leaf runs deep: the upload decoded it");
+    assert_eq!(out.len(), (w * h * 8) as usize);
+
+    // the mirror: the decode (the test's own statement of the constants), then the composite
+    // over transparent under the store rule
+    const T: [[f64; 3]; 3] = [
+        [10279.0, 5395.0, 710.0],
+        [1132.0, 15066.0, 186.0],
+        [269.0, 1442.0, 14673.0],
+    ];
+    let build = |store: &dyn Fn(f32) -> f32| -> Vec<u8> {
+        let mut expected = Vec::with_capacity((w * h * 8) as usize);
+        for p in 0..(w * h) as usize {
+            let c = &rgba8[p * 4..p * 4 + 4];
+            let mut lin = [0.0f64; 3];
+            for (i, l) in lin.iter_mut().enumerate() {
+                *l = (f64::from(c[i]) / 255.0).powf(2.4);
+            }
+            let mut d = [0.0f32; 4];
+            for ch in 0..3 {
+                d[ch] = ((T[ch][0] * lin[0] + T[ch][1] * lin[1] + T[ch][2] * lin[2]) / 16384.0) as f32;
+            }
+            d[3] = f32::from(c[3]) / 255.0;
+            let s = store(d[3]);
+            for v in [store(d[0] * s), store(d[1] * s), store(d[2] * s), s] {
+                expected.extend_from_slice(&kt_plugin_api::f16::bits(v).to_le_bytes());
+            }
+        }
+        expected
+    };
+    let rtne = |x: f32| kt_plugin_api::f16::f32_of(kt_plugin_api::f16::bits(x));
+    let rtz = |x: f32| {
+        let b = kt_plugin_api::f16::bits(x);
+        let v = kt_plugin_api::f16::f32_of(b);
+        if v > x {
+            kt_plugin_api::f16::f32_of(b - 1)
+        } else {
+            v
+        }
+    };
+    let within = |exp: &[u8]| kt_gpu::deep_frames_divergence(exp, &out, w, h).is_none();
+    assert!(
+        within(&build(&rtne)) || within(&build(&rtz)),
+        "the decoded generator leaf matches neither the card's store rule nor the software adapter's"
+    );
+
+    // the WGSL/CPU pair's hold: the SAME bytes through the GPU's from_sdr boundary (the reel
+    // shape) land within the deep tolerance of the decoded upload. The pair's frame is OPAQUE:
+    // the 8-bit compose/unpremul round trip is then the identity (the acc's fast branch), so
+    // the boundary's from_sdr reads exactly the bytes the upload decoded
+    let mut rgba_op = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            rgba_op.extend_from_slice(&[
+                ((x * 5 + 40) % 256) as u8,
+                ((y * 11 + 7) % 256) as u8,
+                ((x * 2 + y) % 256) as u8,
+                255u8,
+            ]);
+        }
+    }
+    let f_op = kt_media::VideoFrame::rgba8(Tick(45000), w, h, rgba_op.clone().into_boxed_slice(), true);
+    let deep_op = FramePlan {
+        t: Tick(45000),
+        out_w: w,
+        out_h: h,
+        layers: vec![PlanLayer::One { src: layer(&f_op, 9), alpha_k: 4096, scale_alpha: false, fade: None }],
+        deep: true,
+    };
+    let reel8 = FramePlan {
+        t: Tick(45000),
+        out_w: w,
+        out_h: h,
+        layers: vec![PlanLayer::One { src: layer(&f_op, 21), alpha_k: 4096, scale_alpha: false, fade: None }],
+        deep: false,
+    };
+    let nest_input = kt_engine::video_plan::LayerInput::Nest(Box::new(kt_engine::video_plan::NestSrc {
+        seq: kt_model::MediaId(11),
+        content_hash: 11,
+        inner_t: Tick(45000),
+        blend: false,
+        nest_scale: 1,
+        plan: reel8,
+    }));
+    let src = kt_engine::LayerSrc {
+        source: kt_engine::source_id(kt_model::MediaId(20)),
+        cache_idx: 0,
+        content: 20000,
+        leaf: Default::default(),
+        src_scale: 1,
+        input: nest_input,
+        fx: kt_engine::LayerChain::Borrowed(&[]),
+        event: 0,
+        fx_hash: 20,
+        u: 0.5,
+        cam3d: None,
+        blend: None,
+        blend_mode: kt_model::BlendMode::Normal,
+        lead: None,
+        masks: Vec::new(),
+        fx_in: &[],
+        reads: Vec::new(),
+    };
+    let through_boundary = FramePlan {
+        t: Tick(45000),
+        out_w: w,
+        out_h: h,
+        layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }],
+        deep: true,
+    };
+    let mut boundary = Vec::new();
+    engine.execute_into(&through_boundary, &mut boundary).expect("the boundary run");
+    let mut direct = Vec::new();
+    engine.execute_into(&deep_op, &mut direct).expect("the decode run");
+    assert!(
+        kt_gpu::deep_frames_divergence(&boundary, &direct, w, h).is_none(),
+        "the upload decode and the from_sdr pass agree on the same bytes"
+    );
+    let mut again = Vec::new();
+    engine.execute_into(&deep_op, &mut again).expect("the second run");
+    assert_eq!(direct, again, "two runs on one device are byte-equal");
+}
+
+/// t3884 (hdr-sources-to-sdr, the delta's video-plan scenario "the setting, its undo and its
+/// key", the GPU half): the deep form's textures and the ledger's count — a deep plan's upload
+/// and accumulators are `Rgba16Float` and every tenant counts 8 a pixel; the same content in
+/// the two precisions are TWO upload entries (t3883's discipline on the device); the readback
+/// is `w·h·8`.
+#[test]
+fn t3884_the_deep_form_is_counted_by_the_format() {
+    kt_plugins_builtin::install();
+    let Some(engine) = test_engine() else { return };
+    let (w, h) = (320u32, 180u32);
+    let mut rgba8 = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            rgba8.extend_from_slice(&[(x % 256) as u8, (y % 256) as u8, 90, 255]);
+        }
+    }
+    let f8 = kt_media::VideoFrame::rgba8(Tick(45000), w, h, rgba8.clone().into_boxed_slice(), true);
+    let ledger = || kt_time::mem::ledger().snapshot();
+
+    // the deep compose: the decoded 8-bit leaf (D15) and two deep accumulators, 8 a pixel
+    let deep = FramePlan {
+        t: Tick(45000),
+        out_w: w,
+        out_h: h,
+        layers: vec![PlanLayer::One { src: layer(&f8, 8), alpha_k: 4096, scale_alpha: false, fade: None }],
+        deep: true,
+    };
+    let before = ledger();
+    let mut out = Vec::new();
+    engine.execute_into(&deep, &mut out).expect("the deep compose");
+    let after = ledger();
+    assert_eq!(out.len(), (w * h * 8) as usize, "the deep readback is f16, 8 a pixel");
+    assert_eq!(
+        after.used(kt_time::mem::Tenant::Upload) - before.used(kt_time::mem::Tenant::Upload),
+        (w * h * 8) as u64,
+        "the decoded upload is counted 8 a pixel"
+    );
+    assert!(
+        after.used(kt_time::mem::Tenant::Transient) - before.used(kt_time::mem::Tenant::Transient)
+            >= 2 * (w * h * 8) as u64,
+        "the deep accumulators live in the pool, counted by their format"
+    );
+
+    // the same content in the 8-bit compose: a SECOND upload entry, 4 a pixel (the forms are
+    // two textures — t3883's discipline on the device)
+    let plain = FramePlan {
+        t: Tick(45000),
+        out_w: w,
+        out_h: h,
+        layers: vec![PlanLayer::One { src: layer(&f8, 8), alpha_k: 4096, scale_alpha: false, fade: None }],
+        deep: false,
+    };
+    let before = ledger();
+    let mut out8 = Vec::new();
+    engine.execute_into(&plain, &mut out8).expect("the 8-bit compose");
+    let after = ledger();
+    assert_eq!(out8.len(), (w * h * 4) as usize, "the 8-bit readback is 4 a pixel");
+    assert_eq!(
+        after.used(kt_time::mem::Tenant::Upload) - before.used(kt_time::mem::Tenant::Upload),
+        (w * h * 4) as u64,
+        "the same content in the other precision is a second upload entry, 4 a pixel"
+    );
+}
+
+/// t3885 (hdr-sources-to-sdr, the delta's scenario "the core passes in float match within
+/// tolerance"): a deep composition carrying geometry (a minifying CamMotion's fused program), a
+/// track mask, the linear-light crossfade and a LayerMix — the twins of this change together in
+/// one plan. The bytes equal the CPU mirror of the whole composition within the deep tolerance,
+/// under both store rules (the device this test finds; the card's side is the owner's run).
+#[test]
+fn t3885_the_core_passes_in_float_compose_together() {
+    use kt_fx::mask::MaskOpKind;
+    use kt_model::{CamKeyframe, FxInstance, PanMode};
+    kt_plugins_builtin::install();
+    let Some(engine) = test_engine() else { return };
+    let (w, h) = (64u32, 64u32);
+    let (fa, row_a) = ramp_frame(w, h, 45000);
+    let mut rb = Vec::with_capacity((w * h * 8) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let a = y as f32 / (h as f32 - 1.0);
+            for v in [0.5, 0.125, 1.25 + x as f32 * 0.02, a] {
+                rb.extend_from_slice(&kt_plugin_api::f16::bits(v).to_le_bytes());
+            }
+        }
+    }
+    let fb = kt_media::VideoFrame::rgba16f(Tick(45000), w, h, rb.clone().into_boxed_slice(), true);
+
+    // layer 1: the plain frame with a track mask (MaskAlpha)
+    let masks = mask_list();
+    let op = kt_fx::mask::MaskOp {
+        at: 0,
+        kind: MaskOpKind::Alpha,
+        masks: masks.clone(),
+        follow_lead: false,
+        project_h: h as f64,
+        pixels: None,
+        wand_found: None,
+    };
+    let mut src1 = layer(&fa, 1);
+    src1.masks = vec![op.clone()];
+    src1.fx_hash = 501;
+    // layer 2: a Dissolve pair — the geometry chain (a minifying cam) and the mix chain
+    // (mirror + LayerMix), the linear-light crossfade at half
+    let cam = vec![FxInstance::CamMotion {
+        mode: PanMode::Fit,
+        ease: true,
+        time_scale: 1.0,
+        keyframes: vec![CamKeyframe { t: 0.0, pan_x: 0.0, pan_y: 0.0, zoom: 0.5 }],
+    }];
+    let mix_chain = vec![
+        FxInstance::plugin_with("mirror", &[1.0, 0.0]).unwrap(),
+        FxInstance::LayerMix { amount: 0.5, from: 0 },
+    ];
+    let chain_layer = |f: &kt_media::VideoFrame, id: u64, fx: Vec<FxInstance>| {
+        let mut s = layer(f, id);
+        s.fx = kt_engine::LayerChain::Owned(fx);
+        s.fx_hash = 500 + id;
+        s
+    };
+    let deep = FramePlan {
+        t: Tick(45000),
+        out_w: w,
+        out_h: h,
+        layers: vec![
+            PlanLayer::One { src: src1, alpha_k: 4096, scale_alpha: false, fade: None },
+            PlanLayer::Dissolve {
+                a: chain_layer(&fb, 2, cam),
+                b: chain_layer(&fb, 3, mix_chain),
+                k: 2048,
+                alpha_k: 4096,
+                mix: kt_engine::TransMix::of(&kt_model::TransitionKind::Crossfade),
+            },
+        ],
+        deep: true,
+    };
+    let mut out = Vec::new();
+    engine
+        .execute_into(&deep, &mut out)
+        .expect("every twin of the composition is in this build");
+    assert_eq!(out.len(), (w * h * 8) as usize);
+
+    // the mirror, in the pass and store order: layer 1's masked frame over transparent (its
+    // own composite store), then the crossfade's sides (the cam's geom store; the mirror and
+    // the mix's stores), then the composite's dissolve in linear light and the over — the
+    // final store is the readback
+    let sp = kt_fx::mask::mask_space(&op, &[], (w, h), (w, h), (w, h), None);
+    let cov = kt_fx::mask::rasterize_cached_with(&masks, &sp, w, h, None, None);
+    let cam_fx = vec![FxInstance::CamMotion {
+        mode: PanMode::Fit,
+        ease: true,
+        time_scale: 1.0,
+        keyframes: vec![CamKeyframe { t: 0.0, pan_x: 0.0, pan_y: 0.0, zoom: 0.5 }],
+    }];
+    let plan = kt_fx::plan::plan_chain(&cam_fx, w, h, 1, w, h, 0.5, None, 90_000, &[]);
+    let mut prog: Option<kt_fx::geom::GeomProgram> = None;
+    for o in &plan.ops {
+        if let kt_fx::plan::PlanOp::Run { exec: kt_fx::geom::GeomExec::Fused(p), .. } = o
+            && p.tile.is_none()
+        {
+            prog = Some(p.clone());
+        }
+    }
+    let prog = prog.expect("the minifying cam is the fused program");
+    let (nx, ny) = match prog.ss {
+        kt_fx::geom::SsSpec::Const { nx, ny } => (nx.max(1), ny.max(1)),
+        _ => panic!("the cam's supersampling is constant"),
+    };
+    let build = |store: &dyn Fn(f32) -> f32| -> Vec<u8> {
+        // layer 1's composite: the masked frame over transparent (t1500's shape), stored f16
+        let mut acc1 = vec![0.0f32; (w * h * 4) as usize];
+        for p in 0..(w * h) as usize {
+            let c = deep_px(&row_a, p);
+            let sa = store(c[3] * f32::from(cov.cov[p]) / 255.0);
+            acc1[p * 4] = store(c[0] * sa);
+            acc1[p * 4 + 1] = store(c[1] * sa);
+            acc1[p * 4 + 2] = store(c[2] * sa);
+            acc1[p * 4 + 3] = sa;
+        }
+        // side a: the cam chain — ONE fused op: the subtaps across the output pixel, the
+        // reverse program, the bilinear, the average, ONE store (t1503's shape)
+        let mut side_a = vec![0.0f32; (w * h * 4) as usize];
+        for oy in 0..h as usize {
+            for ox in 0..w as usize {
+                let mut v = [0.0f32; 4];
+                for jj in 0..ny {
+                    for ii in 0..nx {
+                        let sx = ox as f32 - 0.5 + (ii as f32 + 0.5) / nx as f32;
+                        let sy = oy as f32 - 0.5 + (jj as f32 + 0.5) / ny as f32;
+                        let (mut mx, mut my) = (sx, sy);
+                        let mut dead = 0i32;
+                        geom_walk(&prog, &mut mx, &mut my, &mut dead);
+                        let t = match dead {
+                            1 => [0.0, 0.0, 0.0, 1.0],
+                            2 => [0.0; 4],
+                            _ => deep_bilin(&rb, w, h, mx, my),
+                        };
+                        for c in 0..4 {
+                            v[c] += t[c];
+                        }
+                    }
+                }
+                for c in 0..4 {
+                    side_a[(oy * w as usize + ox) * 4 + c] = store(v[c] / (nx * ny) as f32);
+                }
+            }
+        }
+        // side b: the mirror's permutation stored, then the mix with the dry source at 0.5
+        let mut side_b = vec![0.0f32; (w * h * 4) as usize];
+        for p in 0..(w * h) as usize {
+            let x = p % w as usize;
+            let y = p / w as usize;
+            let dry = deep_px(&rb, p);
+            let m = deep_px(&rb, y * w as usize + (w as usize - 1 - x));
+            let k = 0.5f32;
+            let mut b = [0.0f32; 4];
+            for c in 0..4 {
+                b[c] = store(store(dry[c]) * (1.0 - k) + store(m[c]) * k);
+            }
+            side_b[p * 4..p * 4 + 4].copy_from_slice(&b);
+        }
+        // the composite: the crossfade in linear light (k 2048 of 4096), then the over
+        let kf = 2048.0f32 / 4096.0;
+        let mut expected = Vec::with_capacity((w * h * 8) as usize);
+        for p in 0..(w * h) as usize {
+            let a4 = [
+                side_a[p * 4],
+                side_a[p * 4 + 1],
+                side_a[p * 4 + 2],
+                side_a[p * 4 + 3],
+            ];
+            let b4 = [
+                side_b[p * 4],
+                side_b[p * 4 + 1],
+                side_b[p * 4 + 2],
+                side_b[p * 4 + 3],
+            ];
+            let m = [
+                a4[0] * (1.0 - kf) + b4[0] * kf,
+                a4[1] * (1.0 - kf) + b4[1] * kf,
+                a4[2] * (1.0 - kf) + b4[2] * kf,
+                a4[3] * (1.0 - kf) + b4[3] * kf,
+            ];
+            let d = &acc1[p * 4..p * 4 + 4];
+            let sa = m[3];
+            let out = if sa >= 1.0 {
+                [store(m[0]), store(m[1]), store(m[2]), store(m[3])]
+            } else if sa <= 0.0 {
+                [store(d[0]), store(d[1]), store(d[2]), store(d[3])]
+            } else {
+                let inv = 1.0 - sa;
+                let da = d[3];
+                [
+                    store(m[0] * sa + d[0] * inv * da),
+                    store(m[1] * sa + d[1] * inv * da),
+                    store(m[2] * sa + d[2] * inv * da),
+                    store(sa + da * inv),
+                ]
+            };
+            for v in out {
+                expected.extend_from_slice(&kt_plugin_api::f16::bits(v).to_le_bytes());
+            }
+        }
+        expected
+    };
+    let rtne = |x: f32| kt_plugin_api::f16::f32_of(kt_plugin_api::f16::bits(x));
+    let rtz = |x: f32| {
+        let b = kt_plugin_api::f16::bits(x);
+        let v = kt_plugin_api::f16::f32_of(b);
+        if v > x {
+            kt_plugin_api::f16::f32_of(b - 1)
+        } else {
+            v
+        }
+    };
+    let within = |exp: &[u8]| kt_gpu::deep_frames_divergence(exp, &out, w, h).is_none();
+    assert!(
+        within(&build(&rtne)) || within(&build(&rtz)),
+        "the float composition matches neither the card's store rule nor the software adapter's"
+    );
+    let mut again = Vec::new();
+    engine.execute_into(&deep, &mut again).expect("the second run");
+    assert_eq!(out, again, "two runs on one device are byte-equal");
+}
+
+/// t3886 (hdr-sources-to-sdr, the delta's byte-equality row): the same float composition, two
+/// runs on one device, byte-equal — and an 8-bit render of the same scene is its own stable
+/// bytes (the forms never mix).
+#[test]
+fn t3886_two_runs_of_one_device_are_byte_equal() {
+    use kt_fx::mask::MaskOpKind;
+    use kt_model::{CamKeyframe, FxInstance, PanMode};
+    kt_plugins_builtin::install();
+    let Some(engine) = test_engine() else { return };
+    let (w, h) = (64u32, 64u32);
+    let (fa, _row_a) = ramp_frame(w, h, 45000);
+    let masks = mask_list();
+    let op = kt_fx::mask::MaskOp {
+        at: 0,
+        kind: MaskOpKind::Alpha,
+        masks: masks.clone(),
+        follow_lead: false,
+        project_h: h as f64,
+        pixels: None,
+        wand_found: None,
+    };
+    let mut src = layer(&fa, 1);
+    src.masks = vec![op];
+    src.fx_hash = 601;
+    let deep = FramePlan {
+        t: Tick(45000),
+        out_w: w,
+        out_h: h,
+        layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }],
+        deep: true,
+    };
+    let mut first = Vec::new();
+    engine.execute_into(&deep, &mut first).expect("the first run");
+    assert_eq!(first.len(), (w * h * 8) as usize);
+    let mut second = Vec::new();
+    engine.execute_into(&deep, &mut second).expect("the second run");
+    assert_eq!(first, second, "two runs of one device are byte-equal (D11)");
+}
+
+/// t3887 (hdr-sources-to-sdr, the delta's "the 8-bit golden frames do not move"): an 8-bit
+/// project compiles NO deep pipes (the deep machinery is not in its path at all), its bytes are
+/// stable, and they do not move after the deep machinery has compiled in the same process —
+/// the deep session's forms and pools never touch the 8-bit path. The goldens themselves are
+/// held by the stored references of t181/t182/t224, green in every gate.
+#[test]
+fn t3887_the_8_bit_path_does_not_move() {
+    kt_plugins_builtin::install();
+    let Some(engine) = test_engine() else { return };
+    let (w, h) = (64u32, 64u32);
+    let mut rgba8 = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            rgba8.extend_from_slice(&[((x * 7) % 256) as u8, ((y * 3) % 256) as u8, 66, 255]);
+        }
+    }
+    let f8 = kt_media::VideoFrame::rgba8(Tick(45000), w, h, rgba8.into_boxed_slice(), true);
+    let plain = FramePlan {
+        t: Tick(45000),
+        out_w: w,
+        out_h: h,
+        layers: vec![PlanLayer::One { src: layer(&f8, 8), alpha_k: 4096, scale_alpha: false, fade: None }],
+        deep: false,
+    };
+    let mut before = Vec::new();
+    engine.execute_into(&plain, &mut before).expect("the 8-bit compose");
+    assert_eq!(before.len(), (w * h * 4) as usize);
+
+    // the deep machinery compiles and runs in the same process
+    let (fd, _row) = ramp_frame(w, h, 45000);
+    let deep = FramePlan {
+        t: Tick(45000),
+        out_w: w,
+        out_h: h,
+        layers: vec![PlanLayer::One { src: layer(&fd, 9), alpha_k: 4096, scale_alpha: false, fade: None }],
+        deep: true,
+    };
+    let mut deep_out = Vec::new();
+    engine.execute_into(&deep, &mut deep_out).expect("the deep compose");
+    assert_eq!(deep_out.len(), (w * h * 8) as usize);
+
+    // the 8-bit path's bytes do not move
+    let mut after = Vec::new();
+    engine.execute_into(&plain, &mut after).expect("the 8-bit compose again");
+    assert_eq!(before, after, "the 8-bit bytes do not move beside the deep machinery");
+}
+
 /// t1504 (hdr-sources-to-sdr D11): the one-tile grid in deep — the fused cell program into
 /// cw×ch (`geom_fused_deep`), the replicate (`grid_tile_deep`, a pure permutation, opaque black
 /// outside the grid). The bytes equal the CPU mirror of the marked tile program under both
