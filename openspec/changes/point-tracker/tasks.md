@@ -79,8 +79,18 @@
 
 ## 3. Consumers (kt-engine through links)
 
-- [ ] 3.1 the apply gestures writing links with offset expressions: Attach event… (the `geometry` owner), Effect centre,
-      Corner pin, Stabilize; t3523, t3524
+- [x] 3.1 the apply gestures writing links with offset expressions: Attach event… (the `geometry` owner), Effect centre,
+      Corner pin, Stabilize; t3523, t3524 — done (2026-12-28): `kt_model::tracker_apply` — the four gestures answering
+      one batch each (one undo step), the links ordinary with the keep-where expressions (`src + offset` additive,
+      `src * factor` multiplicative, nine decimals); the apply tick is the TIMELINE tick mapped by `clip_material_at`
+      (measured: a raw-material read skewed the keep-where by the events' offset); the refusals named (rule 16). The
+      point kind gained D2's c1..c4 with four points (Corner Pin's rows) — the gap t3524 surfaced. The engine halves
+      green: the linked composite byte-for-byte equals the static twin's at every asserted moment (t191's pattern),
+      through the RENDERER'S door (`resolve_reel` → `morph_pass` — `effective_clips`' fast path returns the clips RAW
+      for a simple project, measured: the twin read unresolved rows). NAMED: the scenario's "a Pixelate's centre" has
+      no centre row in the passport (its only row is `size`) — the centred-pair consumer is radial_blur
+      (`center_x`/`center_y`, the same Norm −1..1 space); the scenario's mask consumer rides 3.2's gesture
+      (`Mask.attached` + its ClipMaskPlan evaluation) and completes the third leg then — both named in R11
 - [ ] 3.2 the plane's gestures; `Mask.attached` in `ClipMaskPlan`; a wand's seed rides a tracker by a link on its rows;
       t3529, t4905
 - [ ] 3.3 `kt-cli track` — the session's body by a command, writing the project; t4906
@@ -157,6 +167,18 @@ The design was written against the pre-property-system ground; where it moved, t
   (`region_conf`/`sample_region`): an inverse over fixed frame coordinates compares a sliding frame spot against a
   fixed region spot — the confidence collapsed as the plane moved away from the reference position (78 at frame 1,
   −28 by frame 4, measured), reading 98 at both legs after the fix.
+- **R11 — the engine test's two named deviations** (t3523's scene, recorded 2026-12-28): the scenario's "a Pixelate's
+  centre" — the Pixelate's passport has ONE row (`size`), no centre pair; the centred-pair consumer is radial_blur
+  (`center_x`/`center_y` in the same Norm −1..1 canvas-centred space, the mapping the gesture writes generically from
+  the passport's range). The scenario's mask consumer (the third leg) rides 3.2's gesture — `Mask.attached` and its
+  ClipMaskPlan evaluation land there and complete the leg; a mask's vertex rows as ordinary link targets stay the
+  curve editor's own door.
+- **R12 — the twins read the renderer's door.** The engine tests' static twins resolve through
+  `Project::resolve_reel(None, &[])` (the renderer's own door → `morph_pass`, the links resolved with the canvas from
+  the settings) — `effective_clips`' fast path returns the clips RAW for a project without morphers/sequences/holds
+  ("fast path: GOLDEN relies on it"), and a twin built on it read unresolved rows (measured: the pinned leg's twin
+  rendered the identity pin). The render itself was never wrong — t3523's linked composite followed the links before
+  the twin's fix; the test's DOOR was the defect.
 - **R6 — t4904 is a guard, recorded.** The tasks' rule allows green-on-arrival only to
   t3520; t4904's red is trivially "the old code holds no sample table at all" — the
   representation IS the feature. Written with the designed form and recorded as a guard of

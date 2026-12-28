@@ -248,3 +248,182 @@ fn t3524m_the_gestures_pin_and_stabilize() {
         assert_eq!(path, format!("1/tracker1/{want}"), "{row} reads {want}");
     }
 }
+
+/// The pin's rows resolve in the model's single output point (the engine's door).
+#[test]
+fn probe_pin_rows_resolve() {
+    kt_plugins_builtin::install();
+    let mut p = tracked_project();
+    let at = Tick(S + 3 * S);
+    let mut t = p.clips.iter().find(|c| c.id == ClipId(1)).unwrap().trackers[0].clone();
+    for k in 3..=4 {
+        let mut samples = std::collections::BTreeMap::new();
+        for f in 0..180i64 {
+            samples.insert(Tick(f * FRAME), Sample { x: 640.0 + k as f64 * 30.0, y: 360.0, conf: 96, manual: false });
+        }
+        t.points.push(TrackPoint {
+            id: k as u8,
+            name: format!("Point {k}"),
+            feature: Rect { x: 600.0, y: 330.0, w: 24.0, h: 24.0 },
+            search: Rect { x: 560.0, y: 290.0, w: 104.0, h: 104.0 },
+            attach: (12.0, 12.0),
+            samples: std::sync::Arc::new(SampleTable(samples)),
+        });
+    }
+    let mut ev = p.clips.iter().find(|c| c.id == ClipId(1)).unwrap().clone();
+    ev.trackers[0] = t;
+    *p.clips.edit_where(|c| c.id == ClipId(1)).unwrap() = ev;
+    let mut ev4 = p.clips.iter().find(|c| c.id == ClipId(4)).unwrap().clone();
+    ev4.fx = vec![FxInstance::plugin("corner_pin").expect("registered")];
+    *p.clips.edit_where(|c| c.id == ClipId(4)).unwrap() = ev4;
+        let mut ev4 = p.clips.iter().find(|c| c.id == ClipId(4)).unwrap().clone();
+    ev4.fx = vec![FxInstance::plugin("corner_pin").expect("registered")];
+    *p.clips.edit_where(|c| c.id == ClipId(4)).unwrap() = ev4;
+    let cmds = tracker_apply::attach_corner_pin(&p, ClipId(1), 1, ClipId(4), Some(0), at).expect("applies");
+    let mut m = TimelineModel::new(p.clone());
+    m.apply_batch(cmds).expect("the batch applies");
+    let p2 = m.project().clone();
+    let canvas = kt_model::Canvas { size: VIEW, rule: ConformRule::Fit };
+    let out = resolve_derived(&p2.clips, FRAME, canvas, None);
+    let ev4 = out.iter().find(|c| c.id == ClipId(4)).unwrap();
+    let row = ev4.fx_auto[0].iter().find(|x| x.param == "x0").expect("the x0 row");
+    eprintln!("probe pin: x0 source keys {:?} first {:?}", row.source.link_path(), row.keys.first().map(|k| (k.t.0, k.v)));
+    assert!(row.source.is_keys(), "the pin's row resolved into keys");
+}
+
+/// The engine test's EXACT order: attach_event, attach_effect_centre, then the four
+/// points pushed, then Corner pin (fresh slot), then Stabilize.
+#[test]
+fn probe_engine_scene_order() {
+    kt_plugins_builtin::install();
+    let mut p = tracked_project();
+    let at = Tick(S + 3 * S);
+    p.clips.edit_where(|c| c.id == ClipId(2)).unwrap().geometry.pos_x = 0.1;
+    let cmds = tracker_apply::attach_event(&p, ClipId(1), 1, ClipId(2), at).expect("applies");
+    let mut m = TimelineModel::new(p.clone());
+    m.apply_batch(cmds).expect("applies");
+    let mut p = m.project().clone();
+    let mut ev3 = p.clips.iter().find(|c| c.id == ClipId(3)).unwrap().clone();
+    ev3.fx = vec![FxInstance::plugin("radial_blur").expect("registered")];
+    *p.clips.edit_where(|c| c.id == ClipId(3)).unwrap() = ev3;
+    let cmds = tracker_apply::attach_effect_centre(&p, ClipId(1), 1, ClipId(3), 0, at).expect("applies");
+    let mut m = TimelineModel::new(p.clone());
+    m.apply_batch(cmds).expect("applies");
+    let mut p = m.project().clone();
+    // the four points pushed AFTER the links
+    let mut t = p.clips.iter().find(|c| c.id == ClipId(1)).unwrap().trackers[0].clone();
+    for k in 3..=4 {
+        let mut samples = std::collections::BTreeMap::new();
+        for f in 0..180i64 {
+            samples.insert(Tick(f * FRAME), Sample { x: 640.0 + k as f64 * 30.0, y: 360.0, conf: 96, manual: false });
+        }
+        t.points.push(TrackPoint {
+            id: k as u8,
+            name: format!("Point {k}"),
+            feature: Rect { x: 600.0, y: 330.0, w: 24.0, h: 24.0 },
+            search: Rect { x: 560.0, y: 290.0, w: 104.0, h: 104.0 },
+            attach: (12.0, 12.0),
+            samples: std::sync::Arc::new(SampleTable(samples)),
+        });
+    }
+    let mut ev = p.clips.iter().find(|c| c.id == ClipId(1)).unwrap().clone();
+    ev.trackers[0] = t;
+    *p.clips.edit_where(|c| c.id == ClipId(1)).unwrap() = ev;
+    // Corner pin (fresh slot) then Stabilize
+    let mut ev4 = p.clips.iter().find(|c| c.id == ClipId(4)).unwrap().clone();
+    ev4.fx = vec![FxInstance::plugin("corner_pin").expect("registered")];
+    *p.clips.edit_where(|c| c.id == ClipId(4)).unwrap() = ev4;
+    let cmds = tracker_apply::attach_corner_pin(&p, ClipId(1), 1, ClipId(4), Some(0), at).expect("applies");
+    let mut m = TimelineModel::new(p.clone());
+    m.apply_batch(cmds).expect("applies");
+    let mut p = m.project().clone();
+    let cmds = tracker_apply::stabilize(&p, ClipId(1), 1, at).expect("applies");
+    let mut m = TimelineModel::new(p.clone());
+    m.apply_batch(cmds).expect("applies");
+    let p = m.project().clone();
+
+    let canvas = kt_model::Canvas { size: VIEW, rule: ConformRule::Fit };
+    let out = resolve_derived(&p.clips, FRAME, canvas, None);
+    for id in [1u64, 4] {
+        let ev = out.iter().find(|c| c.id == ClipId(id)).unwrap();
+        let mut line = String::new();
+        for cur in ev.geometry_auto.iter() {
+            line.push_str(&format!("geo {}({}); ", cur.param, if cur.source.is_keys() { "keys" } else { "link" }));
+        }
+        for (i, rows) in ev.fx_auto.iter().enumerate() {
+            for cur in rows {
+                line.push_str(&format!("fx{} {}({}); ", i, cur.param, if cur.source.is_keys() { "keys" } else { "link" }));
+            }
+        }
+        eprintln!("probe order clip {}: {}", id, line);
+    }
+}
+
+/// The engine scene's four links together: which rows resolve.
+#[test]
+fn probe_engine_scene_resolution() {
+    kt_plugins_builtin::install();
+    let mut p = tracked_project();
+    let at = Tick(S + 3 * S);
+    // ev1's stabilize
+    let cmds = tracker_apply::stabilize(&p, ClipId(1), 1, at).expect("stabilize applies");
+    let mut m = TimelineModel::new(p.clone());
+    m.apply_batch(cmds).expect("applies");
+    let mut p = m.project().clone();
+    // ev2's geometry
+    p.clips.edit_where(|c| c.id == ClipId(2)).unwrap().geometry.pos_x = 0.1;
+    let cmds = tracker_apply::attach_event(&p, ClipId(1), 1, ClipId(2), at).expect("applies");
+    let mut m = TimelineModel::new(p.clone());
+    m.apply_batch(cmds).expect("applies");
+    let mut p = m.project().clone();
+    // ev3's centre pair
+    let mut ev3 = p.clips.iter().find(|c| c.id == ClipId(3)).unwrap().clone();
+    ev3.fx = vec![FxInstance::plugin("radial_blur").expect("registered")];
+    *p.clips.edit_where(|c| c.id == ClipId(3)).unwrap() = ev3;
+    let cmds = tracker_apply::attach_effect_centre(&p, ClipId(1), 1, ClipId(3), 0, at).expect("applies");
+    let mut m = TimelineModel::new(p.clone());
+    m.apply_batch(cmds).expect("applies");
+    let mut p = m.project().clone();
+    // ev4's pin: four points and a slot
+    let mut t = p.clips.iter().find(|c| c.id == ClipId(1)).unwrap().trackers[0].clone();
+    for k in 3..=4 {
+        let mut samples = std::collections::BTreeMap::new();
+        for f in 0..180i64 {
+            samples.insert(Tick(f * FRAME), Sample { x: 640.0 + k as f64 * 30.0, y: 360.0, conf: 96, manual: false });
+        }
+        t.points.push(TrackPoint {
+            id: k as u8,
+            name: format!("Point {k}"),
+            feature: Rect { x: 600.0, y: 330.0, w: 24.0, h: 24.0 },
+            search: Rect { x: 560.0, y: 290.0, w: 104.0, h: 104.0 },
+            attach: (12.0, 12.0),
+            samples: std::sync::Arc::new(SampleTable(samples)),
+        });
+    }
+    let mut ev = p.clips.iter().find(|c| c.id == ClipId(1)).unwrap().clone();
+    ev.trackers[0] = t;
+    *p.clips.edit_where(|c| c.id == ClipId(1)).unwrap() = ev;
+    let mut ev4 = p.clips.iter().find(|c| c.id == ClipId(4)).unwrap().clone();
+    ev4.fx = vec![FxInstance::plugin("corner_pin").expect("registered")];
+    *p.clips.edit_where(|c| c.id == ClipId(4)).unwrap() = ev4;
+    let cmds = tracker_apply::attach_corner_pin(&p, ClipId(1), 1, ClipId(4), Some(0), at).expect("applies");
+    let mut m = TimelineModel::new(p.clone());
+    m.apply_batch(cmds).expect("applies");
+    let p = m.project().clone();
+
+    let canvas = kt_model::Canvas { size: VIEW, rule: ConformRule::Fit };
+    let out = resolve_derived(&p.clips, FRAME, canvas, None);
+    for id in [1u64, 2, 3, 4] {
+        let ev = out.iter().find(|c| c.id == ClipId(id)).unwrap();
+        let mut line = String::new();
+        for cur in ev.geometry_auto.iter() {
+            line.push_str(&format!("geo {}({}); ", cur.param, if cur.source.is_keys() { "keys" } else { "link" }));
+        }
+        for (i, rows) in ev.fx_auto.iter().enumerate() {
+            for cur in rows {
+                line.push_str(&format!("fx{} {}({}); ", i, cur.param, if cur.source.is_keys() { "keys" } else { "link" }));
+            }
+        }
+        eprintln!("probe scene clip {}: {}", id, line);
+    }
+}
