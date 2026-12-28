@@ -11940,6 +11940,45 @@ fn t3915_set_up_the_sections_by_mouse() {
         h.state().model.project().track(music).unwrap().ducking.is_none(),
         "the undo did not take the ducking back"
     );
+
+    // CANCEL (the field's own contract — "Cancel rolls back the WHOLE session"): the clause
+    // above is Ctrl+Z, not the window's button. The session continues: the window is still
+    // open, tick the key once more — the model carries the ducking live — and Cancel must
+    // return it to the snapshot taken at opening (None here).
+    crate::widgets::field_probe::forget("duck.key.tracks");
+    h.step();
+    let combo = crate::widgets::field_probe::rect_of("duck.key.tracks")
+        .unwrap_or_else(|| panic!("the key set's combo is gone after the undo"));
+    h.drag_at(combo.center());
+    h.step();
+    h.drop_at(combo.center());
+    h.step();
+    h.step();
+    let probe: &'static str = format!("duck.key.{}", s1.0).leak();
+    crate::widgets::field_probe::forget(probe);
+    h.step();
+    let r = crate::widgets::field_probe::rect_of(probe)
+        .unwrap_or_else(|| panic!("the key list has no {probe} after the undo"));
+    h.drag_at(r.center());
+    h.step();
+    h.drop_at(r.center());
+    h.step();
+    h.step();
+    assert!(
+        h.state().model.project().track(music).unwrap().ducking.is_some(),
+        "ticking the key after the undo did not set the ducking again"
+    );
+    let r = crate::widgets::field_probe::rect_of("track.cancel")
+        .unwrap_or_else(|| panic!("the track window has no Cancel"));
+    h.drag_at(r.center());
+    h.step();
+    h.drop_at(r.center());
+    h.step();
+    h.step();
+    assert!(
+        h.state().model.project().track(music).unwrap().ducking.is_none(),
+        "Cancel did not roll the ducking back — the field's contract is the WHOLE session"
+    );
 }
 
 /// t4300 (auto-ducking-by-role 3.1a): marking is one gesture on anything (D9). The track's
