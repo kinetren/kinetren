@@ -195,10 +195,14 @@ The design was written against the pre-property-system ground; where it moved, t
 - **R13 — the ride's material mapping (the engine half of 3.2, 2026-12-28).** D5 says the mask's points are carried
   "by the tracker's motion since `ref_tick`" — and `ref_tick` is in the TRACKER's material domain (3.2a's wording).
   The masked event and the carrier are two events; the carry bridges by the TIMELINE: the masked event's material
-  tick maps to the timeline moment (`start + mat − source_in`) and that moment maps into the carrier's material by
-  its own offsets (`Carry::tracker_mat`). The motion is measured in the composite's CANVAS px (the plane's
-  reference→view homography rescaled by `canvas/view` when the sizes differ), and the mask's normalized space
-  converts through the same canvas — so a ride is correct whatever the two events' trims.
+  tick maps to its timeline moment by the EXACT INVERSE of `clip_material_at` (forward `start + mat − source_in`,
+  the mirror `start + duration − step − (mat − source_in)`), and that moment maps into the carrier's material by the
+  carrier's own door — its mirror included (`Carry::tracker_mat`; the first form was the forward line both ways, and
+  a reversed event read the motion mirrored, while the engine's hardcoded second walked the mirror 29 frames off at
+  30 fps — found-defects 1501, red by run through the render twin t3529b). The ride's step is the project's frame
+  step from the settings (the engine's `of` took a hardcoded second). The motion is measured in the composite's CANVAS px (the plane's reference→view homography rescaled by
+  `canvas/view` when the sizes differ), and the mask's normalized space converts through the same canvas — so a ride
+  is correct whatever the two events' trims.
 - **R6 — t4904 is a guard, recorded.** The tasks' rule allows green-on-arrival only to
   t3520; t4904's red is trivially "the old code holds no sample table at all" — the
   representation IS the feature. Written with the designed form and recorded as a guard of

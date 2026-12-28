@@ -234,8 +234,10 @@ struct ClipMaskPlan {
 impl ClipMaskPlan {
     /// The event's mask list at chain positions; `None` for an event without masks.
     /// `clips` — the RESOLVED list (the tracker's carrier lives there); `canvas` — the
-    /// composite's logical raster the carried motion is measured in.
-    fn of(c: &kt_model::ClipEvent, clips: &kt_model::shared::Events<kt_model::ClipEvent>, canvas: (f64, f64)) -> Option<Arc<ClipMaskPlan>> {
+    /// composite's logical raster the carried motion is measured in; `step` — the
+    /// project's frame step (the rides' material mapping walks the same grid the
+    /// renderer does).
+    fn of(c: &kt_model::ClipEvent, clips: &kt_model::shared::Events<kt_model::ClipEvent>, canvas: (f64, f64), step: i64) -> Option<Arc<ClipMaskPlan>> {
         if c.kind != ClipKind::Video || c.masks.is_empty() {
             return None;
         }
@@ -253,10 +255,12 @@ impl ClipMaskPlan {
                     tracker: tracker.clone(),
                     ref_tick: a.ref_tick,
                     basis,
-                    step: 90_000,
+                    step,
                     canvas,
                     masked_source_in: c.source_in,
                     masked_start: c.start,
+                    masked_duration: c.duration,
+                    masked_reversed: c.reversed,
                 })
             })
             .collect();
@@ -316,11 +320,14 @@ impl ClipMaskPlan {
 
     /// The mask list at `mat` with the rides applied AFTER the own curves (D5): a mask
     /// with `attached` has its points carried by the tracker's motion since ref_tick.
+    /// No ride — the plan's own list, its Arc handed on (found-defects 1500: the clone
+    /// first written here put a Vec<Mask> copy on every masked frame; the ride's cost is
+    /// the ride's alone).
     fn carried_list(&self, plan: &kt_model::MasksPlan, mat: Tick) -> Arc<Vec<kt_model::Mask>> {
-        let list: Vec<kt_model::Mask> = plan.at(mat).as_ref().clone();
         if self.carries.is_empty() {
-            return Arc::new(list);
+            return plan.at(mat);
         }
+        let list: Vec<kt_model::Mask> = plan.at(mat).as_ref().clone();
         let view = (self.carries[0].canvas.0.max(1.0), self.carries[0].canvas.1.max(1.0));
         let collected: Vec<kt_model::Mask> = list
             .into_iter()
@@ -1599,7 +1606,12 @@ impl VideoRenderer {
                 // move because of a change in the addressing method.
                 let auto_plan = kt_model::AutoPlan::compile(&fx, &auto);
                 // masks (shape-masks) join the key only when present: maskless keys stay
-                let masks = ClipMaskPlan::of(c, effective, (project.settings.width as f64, project.settings.height as f64));
+                let masks = ClipMaskPlan::of(
+                    c,
+                    effective,
+                    (project.settings.width as f64, project.settings.height as f64),
+                    90_000 / project.settings.fps.max(1) as i64,
+                );
                 let fx_hash = if masks.is_some() {
                     xxhash_rust::xxh3::xxh3_64(format!("{fx_hash}|{:?}", c.masks).as_bytes())
                 } else {

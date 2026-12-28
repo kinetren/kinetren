@@ -23,13 +23,17 @@ const SPAN: i64 = 90_000 * 6;
 const FRAME: i64 = 90_000 / 30;
 const VIEW: (f64, f64) = (320.0, 180.0);
 
-fn frame() -> Arc<kt_media::VideoFrame> {
+/// The layers' fixtures. The second media's pattern is the first one INVERTED: the
+/// ride's mask must be VISIBLE in the composite (found while writing t3529b — two
+/// layers on one picture made the mask's crop read the same bytes inside and out, and
+/// a twin test on it would hold vacuously).
+fn frame_of(inverted: bool) -> Arc<kt_media::VideoFrame> {
     let mut rgba = vec![0u8; (W * H * 4) as usize];
     for y in 0..H {
         for x in 0..W {
             let i = ((y * W + x) * 4) as usize;
-            rgba[i] = (x * 4) as u8;
-            rgba[i + 1] = (y * 7) as u8;
+            rgba[i] = if inverted { 255 - (x * 4) as u8 } else { (x * 4) as u8 };
+            rgba[i + 1] = if inverted { 255 - (y * 7) as u8 } else { (y * 7) as u8 };
             rgba[i + 2] = ((x + y) * 3) as u8;
             rgba[i + 3] = 255;
         }
@@ -181,7 +185,7 @@ fn compose(p: &Project, t: Tick, cache: &kt_cache::BurstCache) -> Vec<u8> {
             kt_engine::source_id(media),
             Some(q),
             kt_engine::video::video_cache_idx(src_pts),
-            frame(),
+            frame_of(media.0 == 2),
         );
     }
     let (bytes, _) = kt_gpu::testkit::compose(&vr, cache, t, q);
@@ -312,9 +316,15 @@ fn t3524_four_points_pin_and_two_stabilize() {
 // ---- 3.2: the mask rides the plane; the wand's seed rides the point ----------
 
 /// The plane tracker's carrier (the t3528 plane: a pure translate path over 120 frames).
+/// The masked event reads its OWN media (the inverted pattern) and stands on the LOWER
+/// lane number — the one the composite draws OVER the carrier (masks.rs's two_layers):
+/// a ride must be VISIBLE in the composite, and a masked layer under an opaque one
+/// makes every mask's crop read the same bytes inside and out.
 fn plane_scene() -> Project {
     let mut p = scene();
+    p.media.push(MediaRef::new(MediaId(2), "synth:ramp2"));
     let mut ev1 = p.clips.iter().find(|c| c.id == ClipId(1)).unwrap().clone();
+    ev1.lane = 1;
     let mut samples = std::collections::BTreeMap::new();
     for f in 0..180i64 {
         samples.insert(Tick(f * FRAME), PlaneSample {
@@ -334,6 +344,8 @@ fn plane_scene() -> Project {
     *p.clips.edit_where(|c| c.id == ClipId(1)).unwrap() = ev1;
     // the mask on the second event (the picture's own masks), a rectangle riding
     let mut ev2 = p.clips.iter().find(|c| c.id == ClipId(2)).unwrap().clone();
+    ev2.lane = 0;
+    ev2.media = MediaId(2);
     ev2.masks.picture.push(Mask::new(
         1,
         "Ride".to_string(),
@@ -386,6 +398,8 @@ fn t3529_carry_the_mask_by_the_plane() {
                         canvas: VIEW,
                         masked_source_in: ev2.source_in,
                         masked_start: ev2.start,
+                        masked_duration: ev2.duration,
+                        masked_reversed: ev2.reversed,
                     }
                     .tracker_mat(mat2);
                     let motion = kt_model::mask_carry::motion_at(&carrier, tracker, &basis, mat_t, VIEW)
@@ -488,5 +502,88 @@ fn t4905_the_seed_rides_the_point() {
         // the composite changes as the seed's mask boundary walks — the render answers
         let linked = compose(&p, t, &cache);
         assert!(!linked.is_empty(), "the render composes with the riding seed");
+    }
+}
+
+/// The static twin of a riding scene at the timeline moment `t` (t191's pattern): the
+/// ride detached and the mask set to the form the ride hands the render at the SHOWN
+/// moment — carried by the plane's motion at the CARRIER's material at the same
+/// timeline moment, through the exact doors (`clip_material_at` both ways).
+fn ride_twin(p: &Project, t: Tick, step: i64) -> Project {
+    let mut twin = p.clone();
+    let out = p.resolve_reel(None, &[]).clips.to_owned();
+    let ev2 = out.iter().find(|c| c.id == ClipId(2)).unwrap().clone();
+    let a = ev2.masks.picture[0].attached.expect("the ride");
+    let carrier = out.iter().find(|c| c.id == a.event).unwrap().clone();
+    let tracker = carrier.trackers.first().unwrap().clone();
+    let basis = kt_model::mask_carry::basis_at(&carrier, &tracker, a.ref_tick, VIEW).expect("the basis");
+    // the carrier's material at the shown timeline moment: the ride anchors to the
+    // TIMELINE, so this is the motion the shown frame carries
+    let mat1 = clip_material_at(carrier.source_in, carrier.start, carrier.duration, carrier.reversed, step, t);
+    let motion = kt_model::mask_carry::motion_at(&carrier, &tracker, &basis, mat1, VIEW).expect("the motion");
+    let masks = &mut twin.clips.edit_where(|c| c.id == ClipId(2)).unwrap().masks;
+    for m in masks.picture.iter_mut() {
+        if m.attached.take().is_some() {
+            *m = kt_model::mask_carry::carried(m, &motion, VIEW);
+        }
+    }
+    twin
+}
+
+/// t3529's ride leg through the RENDER, with the events' reversal named (found-defects
+/// 1501): the ride anchors to the TIMELINE — a REVERSED masked event's shown frame
+/// still carries the plane's motion of the moment it is shown, and a REVERSED carrier
+/// carries its mirror material's motion; the composite is byte for byte the static
+/// twin's, where the twin reads the doors directly.
+#[test]
+fn t3529b_the_ride_follows_the_timeline_through_reversed_events() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
+    let apply_ride = |p: &Project| -> Project {
+        let mut m = TimelineModel::new(p.clone());
+        let cmds =
+            kt_model::tracker_apply::attach_mask(m.project(), ClipId(1), 1, ClipId(2), 1, Tick(3 * 90_000)).expect("the ride applies");
+        m.apply_batch(cmds).expect("the batch applies");
+        m.project().clone()
+    };
+    // the masked event reversed: its material runs the mirror, the ride follows the
+    // timeline all the same
+    {
+        let mut p = plane_scene();
+        let mut ev2 = p.clips.iter().find(|c| c.id == ClipId(2)).unwrap().clone();
+        ev2.reversed = true;
+        *p.clips.edit_where(|c| c.id == ClipId(2)).unwrap() = ev2;
+        let p = apply_ride(&p);
+        for t in [Tick(4 * 90_000), Tick(5 * 90_000)] {
+            let linked = compose(&p, t, &cache);
+            let twin = ride_twin(&p, t, FRAME);
+            let st = compose(&twin, t, &cache);
+            assert_eq!(linked, st, "the reversed masked event's ride follows the timeline at {:?}", t);
+            // the ride's mask must SHOW: the same scene without it composes other bytes
+            let mut bare = p.clone();
+            bare.clips.edit_where(|c| c.id == ClipId(2)).unwrap().masks.picture.clear();
+            assert_ne!(compose(&bare, t, &cache), linked, "the ride's mask shows in the composite at {:?}", t);
+        }
+    }
+    // the carrier reversed: the plane's material is the mirror's, the ride reads it
+    // through the same door
+    {
+        let mut p = plane_scene();
+        let mut ev1 = p.clips.iter().find(|c| c.id == ClipId(1)).unwrap().clone();
+        ev1.reversed = true;
+        *p.clips.edit_where(|c| c.id == ClipId(1)).unwrap() = ev1;
+        let p = apply_ride(&p);
+        for t in [Tick(4 * 90_000), Tick(5 * 90_000)] {
+            let linked = compose(&p, t, &cache);
+            let twin = ride_twin(&p, t, FRAME);
+            let st = compose(&twin, t, &cache);
+            assert_eq!(linked, st, "the reversed carrier's ride reads the mirror material at {:?}", t);
+            // the ride's mask must SHOW: the same scene without it composes other bytes
+            let mut bare = p.clone();
+            bare.clips.edit_where(|c| c.id == ClipId(2)).unwrap().masks.picture.clear();
+            assert_ne!(compose(&bare, t, &cache), linked, "the ride's mask shows in the composite at {:?}", t);
+        }
     }
 }

@@ -24,21 +24,38 @@ pub struct Carry {
     pub basis: Basis,
     pub step: i64,
     pub canvas: (f64, f64),
-    /// The masked event's own material mapping: its source_in and start (the ride's
-    /// caller's event), so the carry converts the masked event's material tick to the
-    /// TIMELINE and back into the tracker's material.
+    /// The masked event's own material mapping: its source_in, start, duration and
+    /// reversed (the ride's caller's event), so the carry converts the masked event's
+    /// material tick to the TIMELINE (the exact inverse of `clip_material_at`) and that
+    /// moment into the tracker's material by the carrier's own door (found-defects
+    /// 1501: the first form was the forward line both ways, and a reversed event read
+    /// the tracker's motion mirrored and a frame step late).
     pub masked_source_in: Tick,
     pub masked_start: Tick,
+    pub masked_duration: Tick,
+    pub masked_reversed: bool,
 }
 
 impl Carry {
     /// The tracker's material tick for the masked event's material tick `mat`: the ride
-    /// is anchored to the TRACKER's material domain (the reference tick's domain); the
-    /// two events share the TIMELINE — the masked event's material maps to the timeline
-    /// moment, and that moment maps into the tracker's material by its own offsets.
+    /// is anchored to the TIMELINE — the masked event's material maps to its timeline
+    /// moment (the inverse of `clip_material_at`: forward `start + mat − source_in`,
+    /// the mirror `start + duration − step − (mat − source_in)`), and that moment maps
+    /// into the tracker's material by the carrier's own door (its mirror included).
     pub fn tracker_mat(&self, mat: Tick) -> Tick {
-        let timeline = self.masked_start.0 + mat.0 - self.masked_source_in.0;
-        Tick(timeline - self.carrier.start.0 + self.carrier.source_in.0)
+        let shown = if self.masked_reversed {
+            self.masked_start.0 + self.masked_duration.0 - self.step - (mat.0 - self.masked_source_in.0)
+        } else {
+            self.masked_start.0 + mat.0 - self.masked_source_in.0
+        };
+        crate::clip_material_at(
+            self.carrier.source_in,
+            self.carrier.start,
+            self.carrier.duration,
+            self.carrier.reversed,
+            self.step,
+            Tick(shown),
+        )
     }
 }
 
