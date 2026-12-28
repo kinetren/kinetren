@@ -581,6 +581,10 @@ pub struct KtApp {
     /// The bands of the auto-ducking (auto-ducking-by-role 3.1): the automatic gain curves,
     /// computed once per content key on the analysis lane.
     pub(crate) bands: crate::duck_bands::Bands,
+    /// The marked counts per role, valid for one (instance, revision) — the section's list
+    /// asks per frame and the counts are per-revision content (auto-ducking-by-role 3.3).
+    pub(crate) duck_counts:
+        Option<((u64, u64), std::sync::Arc<std::collections::HashMap<String, usize>>)>,
     /// The ROLE BRUSH (auto-ducking-by-role D9.4): the role the pointer carries. Armed by a
     /// chip (the Auto-ducking section's, or a track header's with Alt); a click on an event
     /// marks it, a click on nothing, a right click or Esc puts the brush down (rule 38).
@@ -1818,6 +1822,7 @@ impl KtApp {
             quit_confirmed: false,
             close_noted: false,
             bands: crate::duck_bands::Bands::new(),
+            duck_counts: None,
             role_brush: None,
             role_pick: None,
             recovery_on_drop: true,
@@ -2260,6 +2265,7 @@ impl KtApp {
             quit_confirmed: false,
             close_noted: false,
             bands: crate::duck_bands::Bands::new(),
+            duck_counts: None,
             role_brush: None,
             role_pick: None,
             recovery_on_drop: true,
@@ -8059,6 +8065,31 @@ impl KtApp {
     /// job runs on the analysis lane once per content key; at rest nothing re-runs).
     pub(crate) fn band_curve_of(&self, track: kt_model::TrackId) -> Option<std::sync::Arc<[f32]>> {
         self.bands.curve_of(track)
+    }
+
+    /// The marked counts per role (auto-ducking-by-role 3.3): the section's list asks per
+    /// frame while the window stands — the counts are per-revision content (a walk over the
+    /// whole track content per role would follow the project into the frame, the t1914
+    /// class), so they are computed ONCE per (instance, revision) and lent out. The roles
+    /// not in the map have nothing marked.
+    pub(crate) fn duck_counts(
+        &mut self,
+    ) -> std::sync::Arc<std::collections::HashMap<String, usize>> {
+        let stamp = (self.model.instance(), self.model.revision());
+        if self.duck_counts.as_ref().is_some_and(|(s, _)| *s == stamp) {
+            if let Some((_, m)) = &self.duck_counts {
+                return m.clone();
+            }
+        }
+        let doc = self.model.doc();
+        let mut m: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+        for role in crate::roles_ui::offered(&doc) {
+            let count = kt_model::marked_count(&doc, &role);
+            m.insert(role, count);
+        }
+        let arc = std::sync::Arc::new(m);
+        self.duck_counts = Some((stamp, arc.clone()));
+        arc
     }
 
     pub fn redo(&mut self) {

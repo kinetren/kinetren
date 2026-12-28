@@ -125,11 +125,19 @@
       ALSO: the picker's checkboxes (duck.key.{id}) live in a POPUP layer the window's field dump does not walk —
       named in the scenario's docstring. The window-growth gesture in kt_live is the follow-up; until it exists the
       deep probes stay covered by t4300's harness assertions and the ratchet stays 118 (the guard green at 114))
-- [ ] 3.3 idle measured on a heavy project
-      (the section's own rest cost is t3917's proof: the band is computed once per content key, a paused project
-      under a moving mouse starts no analysis job, the frames replay the cached curve (`Bands::busy()` is the rest
-      check's accessor). The REMAINING piece: the frame-cost measurement at rest on a HEAVY project with the
-      section open — the next stretch's first item)
+- [x] 3.3 idle measured on a heavy project
+      (applied 2026-12-28, agent-ducking-1: t4301 in frame_cost_tests.rs, the t1914 instrument on the section —
+      `ducking_cost_scene(off)`: the ducking scene with the section's rules set on the background, `off` events
+      outside the view on the same track, the track window OPEN at the section; `frame_costs` over ten frames, the
+      3× bound (the t1914 form). GREEN ON ARRIVAL at 20000 events outside the view — and the walk was REAL: the
+      section's marked list counted the marked things per role per frame over the whole track content
+      (`kt_model::marked_count` per role per frame — the t1914-class walk the instrument was built to catch; at
+      20k it sat under the frame's noise floor, at the owner's 200k it would have followed the project). THE CURE
+      landed with the guard: `KtApp::duck_counts()` — the counts computed ONCE per (instance, revision), lent out
+      as an Arc; the section's list reads the map (the CLAUDE.md's per-state-cache discipline). The band mesh's
+      key was already cached per revision (`duck_bands::key_for`); the section's roles lists build from the
+      palette (six strings, no walk). t4301 green with the cure; the section's neighborhood 6/6 (t3915/t4300/
+      t3917/t4301/t252/t757))
 
 ## 4. Close
 

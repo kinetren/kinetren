@@ -205,6 +205,7 @@ impl KtApp {
             .detachable("track_window")
             .width(520.0, [380.0, 220.0])
             .remember("track_window")
+            .probe("win.track")
             .show(ctx, |ui| {
                 // THE BODY — IN A SCROLL, the buttons BELOW it (rule 1: to hit
                 // with a mouse on the first try). With two ducking compressors the window
@@ -1007,10 +1008,14 @@ impl KtApp {
                         // not an edit: `touched` stays down. The roles are CARDS OF THE SAME
                         // FLOW (fx-form-width D1): a wider window packs them side by side and
                         // the form gives its height back (t3593b).
+                        // THE COUNTS are per-revision content (auto-ducking-by-role 3.3):
+                        // computed once per (instance, revision) on the app, lent out — the
+                        // walk over the whole track content per role never follows the frame
+                        let counts = self.duck_counts();
                         let roles_list = crate::roles_ui::offered(&doc);
                         for role in &roles_list {
                             form.card(|ui| {
-                                    let count = kt_model::marked_count(&doc, role);
+                                    let count = counts.get(role.as_str()).copied().unwrap_or(0);
                                     ui.horizontal(|ui| {
                                         let (chip_r, chip) = ui.allocate_exact_size(
                                             egui::vec2(14.0, 14.0),
