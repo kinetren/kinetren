@@ -96,4 +96,5 @@ ducking" and "ducker"; the editor rows are [NOT VERIFIED] for the same reason.
 
 ## How it fits Kinotrain
 
-Landed 2026-12-29 (`auto-ducking-by-role`, sections 1–3): the roles on events, tracks and named areas; a track's auto-ducking rules; the duck computed in the engine's audio stage beside R.65's keyed compressor, the person's gain edits folding on top; `.kt` v22 by content. The design's history lives in `openspec/changes/auto-ducking-by-role/design.md`. Named follow-ups: the export carries the roles and rules (OTIO), and Convert-to-volume-curve waits for the gain-automation ground.
+CAPABILITY: openspec/specs/audio-fx/
+Done in `auto-ducking-by-role` (sections 1–3, 2026-12-29): the roles a person marks events, tracks and named areas with (the palette, a range marker's role as its Section kind); a track's auto-ducking rules (the content key of tracks and roles, the raise/mute/leave/only-in title rules, the depth and centred fades); the duck computed in the engine's audio stage beside R.65's keyed compressor with the person's gain edits folding on top; `.kt` v22 by content; nothing at rest. The design's history lives in `openspec/changes/auto-ducking-by-role/design.md`. Named follow-ups: the export carries the roles and rules (OTIO), and Convert-to-volume-curve waits for the gain-automation ground.
