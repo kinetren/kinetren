@@ -1,7 +1,7 @@
 ---
 id: F-AUD-007
 title: Auto-ducking by the role of a clip — music under speech, titles over the background
-status: planned
+status: accepted
 priority: B
 cost: M
 category: audio/mixing
