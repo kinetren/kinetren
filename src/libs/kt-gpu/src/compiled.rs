@@ -11,9 +11,9 @@ use std::sync::{Arc, Condvar, Mutex};
 use crate::context::GpuInitError;
 use crate::engine::{
     COMMON, DISPLAY, GEOM_UNIFORM_BYTES, PIPE_COUNT, SHADERS, assembled_composite, assembled_shaders, geom_specialized,
-    plugin_barriers, plugin_taps, texture_entry,
+    deep_texture_entry, plugin_barriers, plugin_taps, texture_entry,
 };
-use crate::pool::{DISPLAY_FORMAT, FORMAT, WORD_FORMAT};
+use crate::pool::{DEEP_FORMAT, DISPLAY_FORMAT, FORMAT, WORD_FORMAT};
 use crate::warm::{Kit, Layout};
 
 /// A frame drew or dispatched a pipeline that was never warmed: its code compiled inside the
@@ -165,8 +165,24 @@ pub(crate) struct Compiled {
     /// dropped on every run of the worker, it was a device made, compiled for and destroyed on the shared screen again
     /// and again (found-defects 1187).
     shadow_dev: std::sync::OnceLock<Option<Box<Compiled>>>,
+    /// The DEEP pipes (hdr-sources-to-sdr D11): compiled when a plan of the form is first
+    /// asked — an 8-bit project compiles none. `None` — the device refused them (the reason is
+    /// in the trace), and the executor's deep path says so.
+    deep: std::sync::OnceLock<Option<DeepPipes>>,
     /// Taken in `drop` and declared LAST: the pipelines and the shadow drop inside the LLVM gate.
     drop_pass: Option<crate::llvm_gate::Pass>,
+}
+
+/// The compiled set of the deep form: its own bind group layout (`texture_2d<f32>`, read by
+/// `textureLoad` alone) and the twins compiled so far, in the tasks' order — the composite
+/// first, the rest as they land.
+pub(crate) struct DeepPipes {
+    /// Read by the executor's deep dispatch (the next stage of D11: the bind group is built
+    /// of this layout, the composite pass is drawn with this pipeline).
+    #[allow(dead_code)]
+    pub layout: wgpu::BindGroupLayout,
+    #[allow(dead_code)]
+    pub composite: wgpu::RenderPipeline,
 }
 
 impl Drop for Compiled {
@@ -537,9 +553,81 @@ impl Compiled {
             gl_gate: (info.backend == wgpu::Backend::Gl).then(|| Mutex::new(())),
             llvm_gated,
             shadow_dev: std::sync::OnceLock::new(),
+            deep: std::sync::OnceLock::new(),
             drop_pass: None,
         })
     }
+
+    /// The deep pipes of the device (hdr-sources-to-sdr D11): compiled on the first ask, an
+    /// 8-bit project never asks. `None` — the device refused them (the reason lands in the
+    /// trace), and the executor's deep path answers with it.
+    pub(crate) fn deep_pipes(&self) -> Option<&DeepPipes> {
+        self.deep
+            .get_or_init(|| self.compile_deep())
+            .as_ref()
+    }
+
+    fn compile_deep(&self) -> Option<DeepPipes> {
+        let role = self.role;
+        // the same two scopes as the 8-bit set: a text the backend's compiler rejects is an
+        // internal error, not a validation one (windows-build)
+        let internal_scope = self.device.push_error_scope(wgpu::ErrorFilter::Internal);
+        let err_scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let layout = self.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("kt-gpu deep layout"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: true,
+                        min_binding_size: wgpu::BufferSize::new(128),
+                    },
+                    count: None,
+                },
+                deep_texture_entry(1),
+                deep_texture_entry(2),
+                deep_texture_entry(3),
+            ],
+        });
+        let pipe_layout = self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("kt-gpu deep pipeline layout"),
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+        // the deep text is self-contained (its header carries the bindings of the f32 form);
+        // the disk cache is the 8-bit set's — the deep pipes join its hash when their dispatch
+        // lands (the next stage), compiled fresh until then
+        let composite = render_pipe(
+            role,
+            self.llvm_gated,
+            &self.device,
+            &pipe_layout,
+            None,
+            "composite deep",
+            include_str!("shaders/composite_deep.wgsl").to_string(),
+            DEEP_FORMAT,
+        );
+        // the scopes pop as the 8-bit build's: any device error of the three creations refuses
+        // the set, and the executor's deep path answers with it
+        // reverse order of the pushes
+        let validation = pollster::block_on(err_scope.pop());
+        let internal = pollster::block_on(internal_scope.pop());
+        let _llvm = self.llvm();
+        if internal.is_some() || validation.is_some() {
+            let why = internal.or(validation).map(|e| e.to_string()).unwrap_or_default();
+            kt_time::trace::ev(kt_time::trace::Ev::GpuStart)
+                .aux(1)
+                .b(why.len() as u64)
+                .emit();
+            eprintln!("kt-gpu: the deep pipes refused: {why}");
+            return None;
+        }
+        Some(DeepPipes { layout, composite })
+    }
+
+    /// On GL, pass the device's gate (gl-context-holder D4): wgpu-hal takes the adapter's ONE context
 
     /// On GL, pass the device's gate (gl-context-holder D4): wgpu-hal takes the adapter's ONE context
     /// lock in every call and panics after six seconds without it, on whichever thread waits. Our

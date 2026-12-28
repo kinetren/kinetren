@@ -2074,6 +2074,22 @@ pub(crate) fn texture_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
     }
 }
 
+/// The deep form's texture binding (hdr-sources-to-sdr D11): `texture_2d<f32>` read by
+/// `textureLoad` alone — unfilterable float, the binding the pool's `DEEP_FORMAT` targets
+/// answer and every native adapter renders.
+pub(crate) fn deep_texture_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: false },
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
+        count: None,
+    }
+}
+
 /// The preview's display target, for the UI to register with its renderer.
 #[derive(Clone)]
 pub struct DisplayTarget {
@@ -2088,6 +2104,13 @@ impl GpuFxEngine {
     /// Never waits for a composite: the target is published when `present` ends.
     pub fn display_target(&self) -> Option<DisplayTarget> {
         self.shown.lock().unwrap().0.clone()
+    }
+
+    /// The deep pipes compiled on this device (hdr-sources-to-sdr D11): a test seam — the
+    /// float text and its unfilterable layout validate on the adapter.
+    #[doc(hidden)]
+    pub fn deep_pipes_compiled(&self) -> bool {
+        self.compiled.deep_pipes().is_some()
     }
 
     /// The 32×18 ambient glow; `None` until a `present` asked for it.
@@ -5865,6 +5888,35 @@ impl Inner {
     }
 }
 
+/// The first pass a DEEP chain asks that has no float twin in this build (hdr-sources-to-sdr
+/// D11): the executor widens its deep dispatch as the twins land — composite first, the rest in
+/// the tasks' order — and a chain whose shape reaches past them is an honest refusal naming the
+/// pass, never the deep frame's f16 bytes through an 8-bit one. `None`: every op of the chain
+/// has its twin (a bare leaf's chain has none at all).
+fn deep_gap(ops: &[FxOp]) -> Option<&'static str> {
+    for op in ops {
+        let missing = match op {
+            // the float twins land in the tasks' order; each arm's twin deletes the arm
+            FxOp::Resample { .. } => Some("resample"),
+            FxOp::Mirror { .. } => Some("mirror"),
+            FxOp::PluginBarrier { .. } => Some("a barrier plugin's graph"),
+            FxOp::PluginTap { .. } | FxOp::TapRun { .. } => Some("a point-wise plugin pass"),
+            FxOp::GeomFused { .. } | FxOp::GeomTile { .. } => Some("the geometry pass"),
+            FxOp::Snapshot { .. } | FxOp::MaskSnapshot => Some("a strength stop"),
+            FxOp::Mix { .. } | FxOp::MaskMix { .. } => Some("layer_mix"),
+            FxOp::MaskAlpha { .. } => Some("mask"),
+            FxOp::Hold { .. } | FxOp::HoldExtra { .. } => Some("a frame hold"),
+            FxOp::Load { .. } | FxOp::Input { .. } | FxOp::Merge { .. } => {
+                Some("a graph's load or merge")
+            }
+        };
+        if missing.is_some() {
+            return missing;
+        }
+    }
+    None
+}
+
 /// The memo key of a plan: the moment's one key (kt-engine `moment_key`) and the run forms' revision (gpu-leftovers D2, found-defects 510):
 /// a composite kept while a run ran in one form is not served once it runs in the other.
 fn plan_key(plan: &FramePlan<'_>) -> u64 {
@@ -6346,5 +6398,27 @@ mod lost_refusal_tests {
                 "the site's refusal sets no flag"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod deep_dispatch_tests {
+    use super::*;
+
+    /// The per-op classification (hdr-sources-to-sdr D11): the refusal names the FIRST pass
+    /// whose twin is missing, in the chain's order; a chain of no ops has no gap. The arms'
+    /// twins delete their arms as they land.
+    #[test]
+    fn t4946_the_deep_gap_names_the_first_missing_pass() {
+        let resample = || FxOp::Resample { tw: 8, th: 8, frame: (0.0, 0.0, 1.0, 1.0) };
+        let mirror = || FxOp::Mirror { h: false, v: true };
+        let snapshot = || FxOp::Snapshot { alpha: Some(true) };
+        assert_eq!(deep_gap(&[]), None);
+        assert_eq!(deep_gap(&[resample()]), Some("resample"));
+        assert_eq!(deep_gap(&[mirror()]), Some("mirror"));
+        assert_eq!(deep_gap(&[snapshot()]), Some("a strength stop"));
+        // the FIRST missing pass in the chain's order
+        assert_eq!(deep_gap(&[mirror(), resample()]), Some("mirror"));
+        assert_eq!(deep_gap(&[resample(), mirror()]), Some("resample"));
     }
 }
