@@ -137,7 +137,8 @@
       window's size is the app's own (an external X11 resize is overridden by the shell's frame the next frame).
       ALSO: the picker's checkboxes (duck.key.{id}) live in a POPUP layer the window's field dump does not walk —
       named in the scenario's docstring. The window-growth gesture in kt_live is the follow-up; until it exists the
-      deep probes stay covered by t4300's harness assertions and the ratchet stays 118 (the guard green at 114))
+      deep probes stay covered by t4300's harness assertions and the ratchet stays 118 (the guard green: 115
+      untouched of 711 published, at the review stretch — the area's Role item added its probe))
 - [x] 3.3 idle measured on a heavy project
       (applied 2026-12-28, agent-ducking-1: t4301 in frame_cost_tests.rs, the t1914 instrument on the section —
       `ducking_cost_scene(off)`: the ducking scene with the section's rules set on the background, `off` events
