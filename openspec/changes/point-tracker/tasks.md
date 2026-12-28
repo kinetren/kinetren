@@ -91,8 +91,21 @@
       no centre row in the passport (its only row is `size`) — the centred-pair consumer is radial_blur
       (`center_x`/`center_y`, the same Norm −1..1 space); the scenario's mask consumer rides 3.2's gesture
       (`Mask.attached` + its ClipMaskPlan evaluation) and completes the third leg then — both named in R11
-- [ ] 3.2 the plane's gestures; `Mask.attached` in `ClipMaskPlan`; a wand's seed rides a tracker by a link on its rows;
-      t3529, t4905
+- [x] 3.2 the plane's gestures; `Mask.attached` in `ClipMaskPlan`; a wand's seed rides a tracker by a link on its rows;
+      t3529, t4905 — done (2026-12-28; the gestures and `Mask.attached` landed in 3.2a, the engine half here): the ride is
+      evaluated by `ClipMaskPlan` — the plan is built from the RESOLVED clips (the carrier with its samples behind the
+      pointer rides in the plan; the canvas is the composite's logical raster), and the application points read
+      `carried_list`: the mask's own curves at the tick first, the tracker's motion since `ref_tick` over them (the
+      shift/turn/scale of the point pair, the delta homography of the plane). `kt_model::mask_carry` is the one
+      arithmetic (R.64): the motion measured in canvas px, the mask's normalized space converts through the canvas size,
+      every shape carried (Rect/Ellipse centre+size+rot, Path vertices, Wand seeds). The engine tests: t3529 (the plane's
+      pure translate walks the mask's centre by the same px, y still; the asserted moments inside the samples' coverage)
+      and t4905 (the seed's x follows the point by the keep-where mapping EXACTLY — `seed0 + 0.5·(p1(t) − p1(at))` read
+      through the render's own door — and the composite renders with the riding seed). The red is 3.2's recorded one (the
+      stub's empty batches — on the base `ClipMaskPlan::of` ignored `attached` by construction); the model halves green
+      since 3.2a. NAMED: the ride's material mapping is R13; a mask with `attached` whose carrier lost the tracker rides
+      nothing (the plan builds without the carry, silently — the same class as a vanished link's refusal is loud there,
+      here the mask simply keeps its own curves; named, not guessed)
 - [ ] 3.3 `kt-cli track` — the session's body by a command, writing the project; t4906
 
 ## 4. The interface (kt-app)
@@ -179,6 +192,13 @@ The design was written against the pre-property-system ground; where it moved, t
   ("fast path: GOLDEN relies on it"), and a twin built on it read unresolved rows (measured: the pinned leg's twin
   rendered the identity pin). The render itself was never wrong — t3523's linked composite followed the links before
   the twin's fix; the test's DOOR was the defect.
+- **R13 — the ride's material mapping (the engine half of 3.2, 2026-12-28).** D5 says the mask's points are carried
+  "by the tracker's motion since `ref_tick`" — and `ref_tick` is in the TRACKER's material domain (3.2a's wording).
+  The masked event and the carrier are two events; the carry bridges by the TIMELINE: the masked event's material
+  tick maps to the timeline moment (`start + mat − source_in`) and that moment maps into the carrier's material by
+  its own offsets (`Carry::tracker_mat`). The motion is measured in the composite's CANVAS px (the plane's
+  reference→view homography rescaled by `canvas/view` when the sizes differ), and the mask's normalized space
+  converts through the same canvas — so a ride is correct whatever the two events' trims.
 - **R6 — t4904 is a guard, recorded.** The tasks' rule allows green-on-arrival only to
   t3520; t4904's red is trivially "the old code holds no sample table at all" — the
   representation IS the feature. Written with the designed form and recorded as a guard of

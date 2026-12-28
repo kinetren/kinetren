@@ -19,6 +19,7 @@ pub mod links;
 pub mod lint;
 pub mod loudness;
 pub mod mask;
+pub mod mask_carry;
 pub mod model;
 pub mod multicam;
 pub mod plugin_slot;

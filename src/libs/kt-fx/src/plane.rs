@@ -40,6 +40,9 @@ pub struct IgnoreMask {
     pub px: Vec<bool>,
 }
 
+/// One corner correspondence: the reference position → the frame position, px.
+type Corr = ((f64, f64), (f64, f64));
+
 impl IgnoreMask {
     pub fn covers(&self, x: f64, y: f64) -> bool {
         let (xi, yi) = (x as isize, y as isize);
@@ -209,7 +212,7 @@ impl PlaneSession {
         let now_pyramid = Pyramid::new(now.clone());
         let ref_frame = self.ref_frame.as_ref()?;
         let b = CORNER_BOX / 2;
-        let mut corr: Vec<((f64, f64), (f64, f64))> = Vec::new();
+        let mut corr: Vec<Corr> = Vec::new();
         for (ux, uy) in &self.ref_corners {
             let pred_pt = warp_pt(&pred_h, *ux, *uy);
             let box_pic = ref_frame.cut((*ux as isize) - b as isize, (*uy as isize) - b as isize, CORNER_BOX as usize, CORNER_BOX as usize);
@@ -363,7 +366,7 @@ impl Rng {
 
 /// The RANSAC over the correspondences (reference → frame): `fallback` — the warp to
 /// return when no trial stands (the prediction's parameters).
-fn ransac_fit(corr: &[((f64, f64), (f64, f64))], frame_no: u32, _fallback: &[f64; 9]) -> Option<[f64; 9]> {
+fn ransac_fit(corr: &[Corr], frame_no: u32, _fallback: &[f64; 9]) -> Option<[f64; 9]> {
     let mut rng = Rng(frame_no as u64 | 1);
     let mut best: Option<([f64; 9], usize)> = None;
     for _ in 0..RANSAC_TRIALS {
@@ -405,7 +408,7 @@ fn ransac_fit(corr: &[((f64, f64), (f64, f64))], frame_no: u32, _fallback: &[f64
         }
     }
     let (h, _) = best?;
-    let Some(hp) = h8(&h) else { return None };
+    let hp = h8(&h)?;
     // the IRLS starts from the RANSAC's own inliers: all-ones weights would let the
     // mismatches drag the first refit to garbage (measured on this matcher)
     let mut w: Vec<f64> = corr
@@ -440,7 +443,7 @@ fn ransac_fit(corr: &[((f64, f64), (f64, f64))], frame_no: u32, _fallback: &[f64
 /// ill-conditioned and lands on a wrong member of the solution family (measured on this
 /// matcher: a 1.5% scale skew the inlier band could not see). `h33 = 1` on the normalized
 /// system; the answer is denormalized back: `H = T₂⁻¹ · Ĥ · T₁`.
-fn dlt(corr: &[((f64, f64), (f64, f64))], w: &[f64]) -> Option<[f64; 9]> {
+fn dlt(corr: &[Corr], w: &[f64]) -> Option<[f64; 9]> {
     if corr.len() < 4 {
         return None;
     }

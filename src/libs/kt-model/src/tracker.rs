@@ -700,7 +700,7 @@ impl Tracker {
     /// The event's placement at the tick, and the source point (px) on the canvas —
     /// the ONE arithmetic (`kt_model::placement`), the node's own numbers (its curves
     /// at the tick applied, as the engine materializes them) and the tracker's view.
-    fn place(&self, c: &ClipEvent, canvas: Canvas, x: f64, y: f64, at: Tick) -> Option<(f64, f64)> {
+    pub(crate) fn place(&self, c: &ClipEvent, canvas: Canvas, x: f64, y: f64, at: Tick) -> Option<(f64, f64)> {
         let g = geometry_at(c, at);
         let rule = g.rule.resolve(canvas.rule);
         let nums = crate::placement::GeometryNums {

@@ -308,3 +308,185 @@ fn t3524_four_points_pin_and_two_stabilize() {
         assert_eq!(linked, stc, "the pin and the stabilize follow the links at {:?}", t);
     }
 }
+
+// ---- 3.2: the mask rides the plane; the wand's seed rides the point ----------
+
+/// The plane tracker's carrier (the t3528 plane: a pure translate path over 120 frames).
+fn plane_scene() -> Project {
+    let mut p = scene();
+    let mut ev1 = p.clips.iter().find(|c| c.id == ClipId(1)).unwrap().clone();
+    let mut samples = std::collections::BTreeMap::new();
+    for f in 0..180i64 {
+        samples.insert(Tick(f * FRAME), PlaneSample {
+            h: [1.0, 0.0, 40.0 + f as f64 * 0.5, 0.0, 1.0, 30.0, 0.0, 0.0],
+            conf: 95,
+            manual: false,
+        });
+    }
+    ev1.trackers[0].kind = TrackerKind::Plane;
+    ev1.trackers[0].points = Vec::new();
+    ev1.trackers[0].plane = Some(Plane {
+        quad: [(40.0, 40.0), (136.0, 40.0), (136.0, 136.0), (40.0, 136.0)],
+        ref_frame: 0,
+        ignore: None,
+        samples: std::sync::Arc::new(PlaneTable(samples)),
+    });
+    *p.clips.edit_where(|c| c.id == ClipId(1)).unwrap() = ev1;
+    // the mask on the second event (the picture's own masks), a rectangle riding
+    let mut ev2 = p.clips.iter().find(|c| c.id == ClipId(2)).unwrap().clone();
+    ev2.masks.picture.push(Mask::new(
+        1,
+        "Ride".to_string(),
+        MaskShape::Rect { cx: 0.25, cy: 0.25, w: 0.25, h: 0.25, rot: 0.0, round: 0.0 },
+    ));
+    *p.clips.edit_where(|c| c.id == ClipId(2)).unwrap() = ev2;
+    p
+}
+
+/// t3529's carry half — the plane applied to a mask: the mask's points carried by the
+/// plane's motion since the ride's tick (the delta homography in canvas px), over the
+/// mask's own curves.
+#[test]
+fn t3529_carry_the_mask_by_the_plane() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let p = plane_scene();
+    let at = Tick(3 * 90_000);
+    let mut m = TimelineModel::new(p.clone());
+    let cmds = kt_model::tracker_apply::attach_mask(m.project(), ClipId(1), 1, ClipId(2), 1, at).expect("the ride applies");
+    m.apply_batch(cmds).expect("the batch applies");
+    let p = m.project().clone();
+
+    // the mask's carried centre at a moment: the plane's motion since ref (a pure
+    // translate) shifts the centre by the same delta as the quad's corners
+    let step = FRAME;
+    // the asserted moments stay INSIDE the samples' coverage (the last sample stands at
+    // the span's last frame grid point; the end boundary itself is the next frame)
+    for t in [Tick(4 * 90_000), Tick(5 * 90_000)] {
+        let out = p.resolve_reel(None, &[]).clips.to_owned();
+        let ev2 = out.iter().find(|c| c.id == ClipId(2)).unwrap().clone();
+        let mat2 = clip_material_at(ev2.source_in, ev2.start, ev2.duration, ev2.reversed, step, t);
+        let carried = ev2
+            .masks
+            .picture
+            .iter()
+            .map(|mask| match &mask.attached {
+                Some(a) => {
+                    let carrier = out.iter().find(|c| c.id == a.event).unwrap().clone();
+                    let tracker = &carrier.trackers[0];
+                    let basis = kt_model::mask_carry::basis_at(&carrier, tracker, a.ref_tick, VIEW).expect("the basis");
+                    let mat_t = kt_model::mask_carry::Carry {
+                        mask_id: mask.id,
+                        carrier: carrier.clone(),
+                        tracker: tracker.clone(),
+                        ref_tick: a.ref_tick,
+                        basis: basis.clone(),
+                        step,
+                        canvas: VIEW,
+                        masked_source_in: ev2.source_in,
+                        masked_start: ev2.start,
+                    }
+                    .tracker_mat(mat2);
+                    let motion = kt_model::mask_carry::motion_at(&carrier, tracker, &basis, mat_t, VIEW)
+                        .expect("the motion at the tick");
+                    (mask.id, kt_model::mask_carry::carried(mask, &motion, VIEW))
+                }
+                None => (mask.id, mask.clone()),
+            })
+            .collect::<Vec<_>>();
+        let (_, carried_mask) = &carried[0];
+        let MaskShape::Rect { cx, cy, .. } = &carried_mask.shape else { panic!("the rect") };
+        // the plane's motion since ref: the translate walks (0.5, 0) px a frame; the
+        // mask's centre in normalized space carries the same px
+        let walked_px = 0.5 * ((t.0 - at.0) as f64 / FRAME as f64);
+        let want_cx = 0.25 + walked_px / VIEW.0;
+        assert!(
+            (cx - want_cx).abs() < 0.5 / VIEW.0,
+            "the mask's centre carries the plane's translate: {cx} vs {want_cx}"
+        );
+        assert!((cy - 0.25).abs() < 0.5 / VIEW.1, "the y carries nothing: {cy}");
+    }
+}
+
+/// t4905's engine half — the wand's seed rides the tracked point by a link on its rows.
+#[test]
+fn t4905_the_seed_rides_the_point() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let mut p = scene();
+    // the wand with a seed on the second event
+    let mut ev2 = p.clips.iter().find(|c| c.id == ClipId(2)).unwrap().clone();
+    ev2.geometry.pos_x = 0.0;
+    ev2.geometry.pos_y = 0.0;
+    ev2.masks.picture.push(Mask {
+        id: 1,
+        name: "Wand".to_string(),
+        shape: MaskShape::Wand {
+            seeds: vec![Seed { id: 1, x: 0.4, y: 0.3, sub: false, follow: false }],
+            tol: 12.0,
+            range: false,
+            space: WandSpace::Rgb,
+            fill: true,
+        },
+        mode: MaskMode::Add,
+        invert: false,
+        opacity: 1.0,
+        feather: 0.0,
+        falloff: Falloff::Smooth,
+        expansion: 0.0,
+        auto: Vec::new(),
+        attached: None,
+    });
+    *p.clips.edit_where(|c| c.id == ClipId(2)).unwrap() = ev2;
+    let at = Tick(3 * 90_000);
+    let mut m = TimelineModel::new(p.clone());
+    let cmds = kt_model::tracker_apply::attach_seed(m.project(), ClipId(1), 1, ClipId(2), 1, 1, at).expect("the seed links");
+    m.apply_batch(cmds).expect("the batch applies");
+    let p = m.project().clone();
+
+    // the seed's rows resolve through the render's own door: the seed's x follows the
+    // point's canvas x mapped into the 0..1 fractions
+    let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
+    // the point's canvas x at the apply frame — the keep-where's anchor
+    let p1_at_apply = {
+        let out = p.resolve_reel(None, &[]).clips.to_owned();
+        let ev1 = out.iter().find(|c| c.id == ClipId(1)).unwrap();
+        let mat1 = clip_material_at(ev1.source_in, ev1.start, ev1.duration, ev1.reversed, FRAME, at);
+        let canvas = kt_model::Canvas { size: VIEW, rule: ConformRule::Fit };
+        ev1.trackers[0].channel_on(ev1, "p1.x", mat1, canvas).expect("the channel at the apply")
+    };
+    for t in [Tick(3 * 90_000), Tick(4 * 90_000 + FRAME)] {
+        let step = FRAME;
+        let out = p.resolve_reel(None, &[]).clips.to_owned();
+        let ev2 = out.iter().find(|c| c.id == ClipId(2)).unwrap().clone();
+        let mat2 = clip_material_at(ev2.source_in, ev2.start, ev2.duration, ev2.reversed, step, t);
+        let canvas = kt_model::Canvas { size: VIEW, rule: ConformRule::Fit };
+        let mask = &ev2.masks.picture[0];
+        let MaskShape::Wand { .. } = &mask.shape else { panic!("the wand") };
+        let sx = mask
+            .auto
+            .iter()
+            .find(|x| x.param == "s1.x")
+            .map(|cur| curve_value(&cur.keys, mat2))
+            .expect("the seed's x row resolves");
+        let p1x = {
+            let ev1 = out.iter().find(|c| c.id == ClipId(1)).unwrap();
+            let mat1 = clip_material_at(ev1.source_in, ev1.start, ev1.duration, ev1.reversed, step, t);
+            ev1.trackers[0].channel_on(ev1, "p1.x", mat1, canvas).expect("the channel")
+        };
+        // the keep-where mapping the gesture wrote: seed = p1.x * 0.5 + (seed0 − p1(at) * 0.5)
+        // — the seed stands where it stood at the apply frame and follows the point's
+        // canvas x at half scale into its own 0..1 space
+        let want = 0.4 + 0.5 * (p1x - p1_at_apply);
+        assert!(
+            (sx - want).abs() < 1e-6,
+            "the seed's x follows the point by the keep-where mapping: {sx} vs {want}"
+        );
+        assert!((0.0..=1.0).contains(&sx), "the seed's x stays a fraction: {sx}");
+        // the composite changes as the seed's mask boundary walks — the render answers
+        let linked = compose(&p, t, &cache);
+        assert!(!linked.is_empty(), "the render composes with the riding seed");
+    }
+}
