@@ -115,9 +115,21 @@
       gain automation curve (`SetGain` is a plain value; D4's "the event's curve" does not exist on the tree): baking the
       band needs a new `gain_auto` field + the audio render folding a per-burst gain — a section of its own, with its
       .kt format question; the delta's scenario stays unplanned until that ground exists. (b) the live scenario
-      `ducking_roles` — not run yet (t804's untouched limit was moved 99 → 118 for the new probes with the reason; the
-      scenario brings the duck.* ones back down))
+      `ducking_roles` — LANDED PARTIALLY (live26b): the scenario walks the REACHABLE part — the row menu item
+      `track.menu.ducking` opens the window, the section's top rows are published, the R.65 key pick is hoverable
+      (1 of 1 green through scripts/live-check.sh, KT_LIVE_WORKERS=1). THE LIMITATION, named in the scenario's
+      docstring and in live-coverage.py's ratchet comment: the section's DEEP probes (duck.reduce/fade/raise/
+      title_fade, the act chips, the marked list, Show) sit below the fold of the track window's body — the dump's
+      rects for below-the-fold widgets are content-relative, and the click helper cannot aim there while the
+      window's size is the app's own (an external X11 resize is overridden by the shell's frame the next frame).
+      ALSO: the picker's checkboxes (duck.key.{id}) live in a POPUP layer the window's field dump does not walk —
+      named in the scenario's docstring. The window-growth gesture in kt_live is the follow-up; until it exists the
+      deep probes stay covered by t4300's harness assertions and the ratchet stays 118 (the guard green at 114))
 - [ ] 3.3 idle measured on a heavy project
+      (the section's own rest cost is t3917's proof: the band is computed once per content key, a paused project
+      under a moving mouse starts no analysis job, the frames replay the cached curve (`Bands::busy()` is the rest
+      check's accessor). The REMAINING piece: the frame-cost measurement at rest on a HEAVY project with the
+      section open — the next stretch's first item)
 
 ## 4. Close
 
