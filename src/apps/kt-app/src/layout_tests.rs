@@ -25763,7 +25763,25 @@ fn t5120_the_cells_compose_once_per_revision_and_are_withdrawn() {
                 .is_some_and(|rp| rp.strip.is_some())
         })
     });
-    let renders_after_open = h.state().reel_previews.renders();
+    // the strips render one at a time on the lane, and each cell's first moment
+    // composite follows its strip: the entry can stand before its render
+    // completes, so the count settles later on a slower box - wait for the count
+    // to stand still through a whole quiet stretch (the condition is the wait;
+    // the clock only bounds it), then demand zero growth from there
+    let deadline = kt_time::test_deadline();
+    let mut stable = 0;
+    let mut last = h.state().reel_previews.renders();
+    while stable < 40 && std::time::Instant::now() < deadline {
+        h.step();
+        let now = h.state().reel_previews.renders();
+        if now == last {
+            stable += 1;
+        } else {
+            stable = 0;
+            last = now;
+        }
+    }
+    let renders_after_open = last;
     assert!(
         renders_after_open >= 2,
         "each angle's ordinary reel render was asked: {renders_after_open}"
