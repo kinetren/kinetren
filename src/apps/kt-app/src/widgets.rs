@@ -1307,6 +1307,14 @@ pub(crate) mod field_probe {
                     c.push((name.clone(), r));
                 }
             });
+            // the LIVE dump's store too: the names built at run time are the live scenarios'
+            // clicks as much as the literal ones are (the duck.* section's own finding — the
+            // continuation's leak fix had dropped this store, and the live clicks went dark)
+            RECTS.with(|v| {
+                let mut v = v.borrow_mut();
+                v.retain(|(n, _)| n.as_str() != name);
+                v.push((name.clone(), r));
+            });
         }
         #[cfg(test)]
         SEEN.with(|v| {
