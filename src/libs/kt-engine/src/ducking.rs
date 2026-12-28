@@ -196,6 +196,27 @@ pub fn titles_gain(titles: &[(Vec<TickRange>, TitleAction, i64)], frame0: i64, f
     }
 }
 
+/// The band from OPENED sources (the analysis lane's): the fetcher is raised the same way the
+/// export raises its own — the media plus the generators — so the band hears exactly what a
+/// render of the project hears.
+pub fn band_curve_open(
+    p: &Project,
+    seq: Option<MediaId>,
+    track: TrackId,
+    sources: Vec<(MediaId, Box<dyn kt_media::MediaSource>)>,
+    range: Range<i64>,
+    step: i64,
+) -> Vec<f32> {
+    let mut fetcher = crate::fetch::DirectFetcher::new(None);
+    for (id, s) in sources {
+        fetcher.add_source(id, s);
+    }
+    for (addr, state) in crate::gen_sources(p) {
+        fetcher.add_source(addr, kt_media::factory::open_gen(&state));
+    }
+    band_curve(p, seq, track, &mut fetcher, range, step)
+}
+
 /// The content key of the band's cache (D5): the rule, the solved rows, the key sources' event
 /// fingerprints, the title spans. The person's own parts on the KEYED track (its fader, its
 /// level keys) are not part of it — the band shows the automatic gain, t4540's two layers.

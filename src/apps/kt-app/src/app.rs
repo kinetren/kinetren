@@ -3069,6 +3069,11 @@ impl KtApp {
         if self.reel_previews.is_running() {
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(120));
         }
+        // The bands of the auto-ducking (auto-ducking-by-role 3.1): the lane pauses while the
+        // play or an export runs (its class); a landed curve asks for one frame to show.
+        if self.bands.pump() {
+            ui.ctx().request_repaint();
+        }
         // Index errors — ALOUD (R.49, item 368). Four `let _ =` were silent about
         // the index not having been built, and the person saw placeholders
         // instead of waveforms without a single word about the cause. Once per address:
