@@ -7033,20 +7033,22 @@ impl KtApp {
 
     /// The marking gesture (auto-ducking-by-role D9): ONE `SetRole` over the given things —
     /// one undo step — and the status line says what was marked. `None` takes the role away.
-    /// Every door (the header chip, the Role menu, "Mark the region as", the brush) lands here.
+    /// Every door (the header chip, the Role menu, "Mark the region as", the brush, the
+    /// named area's Role submenu) lands here.
     pub(crate) fn mark_things(
         &mut self,
         clips: Vec<kt_model::ClipId>,
         tracks: Vec<kt_model::TrackId>,
         markers: Vec<Tick>,
+        areas: Vec<String>,
         role: Option<String>,
     ) -> bool {
-        if clips.is_empty() && tracks.is_empty() && markers.is_empty() {
+        if clips.is_empty() && tracks.is_empty() && markers.is_empty() && areas.is_empty() {
             return false;
         }
-        let n = clips.len() + tracks.len() + markers.len();
+        let n = clips.len() + tracks.len() + markers.len() + areas.len();
         let named = role.as_deref().map(crate::roles_ui::display).unwrap_or_default();
-        let ok = self.apply(Command::SetRole { clips, tracks, markers, areas: vec![], role });
+        let ok = self.apply(Command::SetRole { clips, tracks, markers, areas, role });
         if ok {
             if named.is_empty() {
                 self.note(tr(k::roles::REMOVE).to_string());

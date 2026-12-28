@@ -4088,7 +4088,7 @@ impl KtApp {
                 if response.clicked() {
                     match clip_at(self, pos) {
                         Some((cid, _)) => {
-                            self.mark_things(vec![cid], vec![], vec![], Some(role));
+                            self.mark_things(vec![cid], vec![], vec![], vec![], Some(role));
                         }
                         None => self.role_brush = None,
                     }
@@ -8132,7 +8132,7 @@ impl KtApp {
                     });
                     crate::widgets::field_probe::note("clip.menu.role", r.response.rect);
                     if let Some(p) = picked {
-                        self.mark_things(targets, vec![], vec![], p);
+                        self.mark_things(targets, vec![], vec![], vec![], p);
                         ui.close();
                     }
                 }
@@ -8232,6 +8232,45 @@ impl KtApp {
                     let lanes = self.last_band.clone().map(|b| b.2).unwrap_or_default();
                     self.apply(Command::SetAreaLanes { name: a.name.clone(), lanes });
                     ui.close();
+                }
+                // THE ROLE (auto-ducking-by-role D3/D9.2): a named area is marked the same ONE
+                // gesture as an event or a track — the marking lands through mark_things
+                // (one undo step), and the status line says what was marked. The same
+                // role.pick.* probes as the event's and the ruler's menus: one menu is
+                // on screen at a time (item 363)
+                {
+                    let doc = self.model.doc();
+                    let mut picked: Option<Option<String>> = None;
+                    let r = ui.menu_button(tr(k::roles::MENU), |ui| {
+                        for role in crate::roles_ui::offered(&doc) {
+                            let on = a.role.as_deref() == Some(role.as_str());
+                            let b = ui.add(
+                                egui::Button::selectable(on, crate::roles_ui::display(&role))
+                                    .frame_when_inactive(true),
+                            );
+                            crate::widgets::field_probe::note_owned(
+                                format!("role.pick.{}", role.to_lowercase()),
+                                b.rect,
+                            );
+                            if b.clicked() {
+                                picked = Some(Some(role));
+                            }
+                        }
+                        ui.separator();
+                        let b = ui.add_enabled(
+                            a.role.is_some(),
+                            egui::Button::new(tr(k::roles::REMOVE)),
+                        );
+                        crate::widgets::field_probe::note("role.remove", b.rect);
+                        if b.clicked() {
+                            picked = Some(None);
+                        }
+                    });
+                    crate::widgets::field_probe::note("area.menu.role", r.response.rect);
+                    if let Some(p) = picked {
+                        self.mark_things(vec![], vec![], vec![], vec![a.name.clone()], p);
+                        ui.close();
+                    }
                 }
                 ui.menu_button(tr(k::tl::menu::AREA_COLOR), |ui| {
                     for (hex, col) in crate::theme::AREA_PALETTE {
@@ -8508,7 +8547,7 @@ impl KtApp {
                 self.role_pick = None;
             }
             if let Some(p) = picked {
-                self.mark_things(vec![], vec![id], vec![], p);
+                self.mark_things(vec![], vec![id], vec![], vec![], p);
                 self.role_pick = None;
             }
         }

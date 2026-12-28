@@ -12238,8 +12238,10 @@ fn t4300_marking_is_one_gesture_on_anything() {
         p.areas.push(kt_model::MarkedArea {
             role: None,
             name: "затишье".into(),
-            start: kt_time::Tick(300_000),
-            duration: kt_time::Tick(50_000),
+            // over the video pause (90..225 s ticks), clear of the region's edges —
+            // the outline is the grab, and the body belongs to the events under it
+            start: kt_time::Tick(150_000),
+            duration: kt_time::Tick(40_000),
             lanes: vec![(kt_model::LaneKind::Video, 0)],
             color: None,
         });
@@ -12251,7 +12253,7 @@ fn t4300_marking_is_one_gesture_on_anything() {
     let depth2 = h.state().model.undo_depth();
     let g2 = h.state().tl_geom.clone().expect("geometry");
     let vrow2 = g2.row_of((kt_model::LaneKind::Video, 0)).expect("the video row");
-    crate::reach_tests::right_click(&mut h, egui::pos2(g2.tick_to_x(320_000), g2.row_top(vrow2) + 1.0));
+    crate::reach_tests::right_click(&mut h, egui::pos2(g2.tick_to_x(165_000), g2.row_top(vrow2) + 1.0));
     let role_item = crate::widgets::field_probe::rect_of("area.menu.role")
         .unwrap_or_else(|| panic!("the area menu has no Role item"));
     press(&mut h, role_item);
