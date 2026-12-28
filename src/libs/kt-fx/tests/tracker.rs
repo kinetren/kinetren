@@ -10,6 +10,7 @@
 //! the red it answers being the tracker's run (2.2) that does not exist yet.
 
 use kt_fx::track::{ ADAPT_AT, Found, Luma, Pyramid, Template, step };
+use kt_model::{ ClipId, ClipKind, Rect, Tracker, TrackerKind, tracker::validate_on };
 
 /// The frame size of the fixture: room for the patch and its walk.
 const W: usize = 280;
@@ -506,4 +507,56 @@ fn t3528_the_plane_under_a_known_perspective_path_partly_covered() {
     let (err_b, conf_b, _bytes) = plane_track(&frames_b, true);
     assert!(err_b < 1.0, "the covered plane's corners miss by {err_b:.3} px");
     assert!(conf_b >= 70, "the covered plane's confidence dropped to {conf_b}");
+}
+
+// ---- t3530. one click and the placement's defaults ---------------------------
+
+/// t3530's placement half (point-tracker 2.4, design D10): the boxes on a 1080p fixture
+/// are 45 and 135 px; the clamps hold at the small and the huge view; the click near the
+/// edge clamps the box into the frame; the plane's defaults take a drag rectangle and the
+/// 70 threshold. The run half (the samples covering the event both ways, the preview-1/4
+/// equality with 1/1 byte for byte) is the RUN's — it lands with task 2.2's engine
+/// session and completes this scenario there.
+#[test]
+fn t3530_the_defaults_place_a_one_click_point() {
+    let view = (1920.0, 1080.0);
+    // one click at the centre of a 1080p frame: the feature is 45, the search 135
+    let t = Tracker::default_point(view, (960.0, 540.0));
+    let f = &t.points[0].feature;
+    assert!((f.w - 45.0).abs() < 1e-9 && (f.h - 45.0).abs() < 1e-9, "the feature box is 45: {f:?}");
+    let c = &t.points[0].search;
+    assert!((c.w - 135.0).abs() < 1e-9 && (c.h - 135.0).abs() < 1e-9, "the search box is 135: {c:?}");
+    // centred on the click
+    assert!((f.x + f.w / 2.0 - 960.0).abs() < 1e-9 && (f.y + f.h / 2.0 - 540.0).abs() < 1e-9);
+    assert!(t.threshold == 60, "the point threshold is 60: {}", t.threshold);
+    assert!(f.inside(view) && c.inside(view), "the boxes sit inside the frame");
+
+    // the clamps: a small view clamps the feature to 24, a huge one to 96 (the search
+    // stays 3x the feature)
+    let small = Tracker::default_point((480.0, 270.0), (240.0, 135.0));
+    let sf = &small.points[0].feature;
+    assert!((sf.w - 24.0).abs() < 1e-9, "the small view's feature clamps to 24: {sf:?}");
+    let sc = &small.points[0].search;
+    assert!((sc.w - 72.0).abs() < 1e-9, "the search stays 3x: {sc:?}");
+    let huge = Tracker::default_point((8192.0, 4320.0), (4000.0, 2000.0));
+    let hf = &huge.points[0].feature;
+    assert!((hf.w - 96.0).abs() < 1e-9, "the huge view's feature clamps to 96: {hf:?}");
+
+    // a click near the edge: the box clamps INTO the frame, still the default size
+    let edge = Tracker::default_point(view, (5.0, 5.0));
+    let ef = &edge.points[0].feature;
+    assert!(ef.inside(view), "the edge click's box must sit inside the frame: {ef:?}");
+    assert!((ef.w - 45.0).abs() < 1e-9);
+
+    // the plane's defaults: a drag rectangle becomes the quad, the threshold 70
+    let p = Tracker::default_plane(Rect { x: 100.0, y: 100.0, w: 200.0, h: 120.0 }, view);
+    assert!(p.kind == TrackerKind::Plane);
+    assert!(p.threshold == 70, "the plane threshold is 70: {}", p.threshold);
+    let quad = p.plane.as_ref().expect("the plane exists").quad;
+    let want = [(100.0, 100.0), (300.0, 100.0), (300.0, 220.0), (100.0, 220.0)];
+    for (got, want) in quad.iter().zip(&want) {
+        assert!((got.0 - want.0).abs() < 1e-9 && (got.1 - want.1).abs() < 1e-9, "the quad's corners: {quad:?}");
+    }
+    // and the placement validates
+    validate_on(ClipKind::Video, ClipId(1), std::slice::from_ref(&p)).expect("the defaults validate");
 }

@@ -414,6 +414,40 @@ pub fn validate_on(kind: ClipKind, id: crate::ClipId, trackers: &[Tracker]) -> R
 }
 
 impl Tracker {
+    /// The one-click point placement's defaults (point-tracker 2.4, design D10): the
+    /// feature box is 1/24 of the view's shorter side clamped to 24–96 px and CENTRED on
+    /// the click (clamped into the frame — `validate_on` demands the boxes inside); the
+    /// search box is three times the feature, centred on it (the run moves it by the
+    /// predicted velocity); the stop threshold 60.
+    pub fn default_point(view: (f64, f64), click: (f64, f64)) -> Tracker {
+        let _ = (view, click);
+        Tracker {
+            id: 1,
+            name: "Tracker 1".into(),
+            kind: TrackerKind::Points,
+            view,
+            threshold: 0,
+            points: Vec::new(),
+            plane: None,
+        }
+    }
+
+    /// The plane placement's defaults (design D10): the drag rectangle's corners become
+    /// the reference quad (TL, TR, BR, BL) and the stop threshold 70 — a plane's ZNCC
+    /// over an area is higher for the same quality.
+    pub fn default_plane(rect: Rect, view: (f64, f64)) -> Tracker {
+        let _ = (rect, view);
+        Tracker {
+            id: 1,
+            name: "Plane 1".into(),
+            kind: TrackerKind::Plane,
+            view,
+            threshold: 0,
+            points: Vec::new(),
+            plane: None,
+        }
+    }
+
     /// The channel NAMES this tracker answers (the property picker's list,
     /// `Project::link_sources`; the same names `channel_on` takes).
     pub fn channels(&self) -> Vec<String> {
