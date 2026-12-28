@@ -508,6 +508,13 @@ impl Tracker {
                     out.push("rot".into());
                     out.push("scale".into());
                 }
+                // four points pin: Corner Pin's rows (D2) — the quad through the points
+                if self.points.len() == 4 {
+                    for k in 1..=4 {
+                        out.push(format!("c{k}.x"));
+                        out.push(format!("c{k}.y"));
+                    }
+                }
                 if !self.points.is_empty() {
                     out.push("inv.x".into());
                     out.push("inv.y".into());
@@ -576,6 +583,21 @@ impl Tracker {
                 }
                 _ => None,
             };
+        }
+        // four points pin: c<k>.x/.y — the point's canvas position as 0..1 of the frame
+        // (Corner Pin's rows; D2)
+        if let Some(rest) = param.strip_prefix('c')
+            && let Some((k, axis)) = rest.split_once('.')
+            && let Ok(k) = k.parse::<usize>()
+            && (1..=4).contains(&k)
+            && (axis == "x" || axis == "y")
+            && self.points.len() == 4
+        {
+            let p = &self.points[k - 1];
+            let s = sample_at(&p.samples, self.threshold, at)?;
+            let (cx, cy) = self.place(c, canvas, s.x, s.y, at)?;
+            let (w, hh) = canvas.size;
+            return Some(if axis == "x" { cx / w.max(1.0) } else { cy / hh.max(1.0) });
         }
         // rot/scale and their inverses are the SEGMENT p1→p2 against the earliest sample
         // (the reference frame: where the run started)

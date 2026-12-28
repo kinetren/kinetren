@@ -33,6 +33,7 @@ pub mod shared;
 pub mod sources;
 pub mod slot_addr;
 pub mod tracker;
+pub mod tracker_apply;
 pub mod warp;
 
 pub use autoplan::*;
