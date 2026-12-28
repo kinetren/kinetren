@@ -12226,4 +12226,48 @@ fn t4300_marking_is_one_gesture_on_anything() {
             "the new event on the marked track does not carry the role"
         );
     }
+
+    // 8. THE NAMED AREA (D3/D7/D9.2): a role on a named area is the same ONE gesture — the
+    // area's context menu carries Role, the marking lands through mark_things (one undo
+    // step), the area carries the role, and the section's count counts it (marked_count
+    // counts areas). The area sits over a pause, so its outline is grabbable (the body
+    // belongs to the events under it).
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.areas.push(kt_model::MarkedArea {
+            role: None,
+            name: "затишье".into(),
+            start: kt_time::Tick(300_000),
+            duration: kt_time::Tick(50_000),
+            lanes: vec![(kt_model::LaneKind::Video, 0)],
+            color: None,
+        });
+        p.validate().expect("the staged area validates");
+        app.model = kt_model::TimelineModel::new(p);
+    }
+    h.step();
+    h.step();
+    let depth2 = h.state().model.undo_depth();
+    let g2 = h.state().tl_geom.clone().expect("geometry");
+    let vrow2 = g2.row_of((kt_model::LaneKind::Video, 0)).expect("the video row");
+    crate::reach_tests::right_click(&mut h, egui::pos2(g2.tick_to_x(320_000), g2.row_top(vrow2) + 1.0));
+    let role_item = crate::widgets::field_probe::rect_of("area.menu.role")
+        .unwrap_or_else(|| panic!("the area menu has no Role item"));
+    press(&mut h, role_item);
+    let pick = crate::widgets::field_probe::rect_of("role.pick.title")
+        .unwrap_or_else(|| panic!("the area's Role submenu has no Титул"));
+    press(&mut h, pick);
+    {
+        let p = h.state().model.project();
+        let a = p.areas.iter().find(|a| a.name == "затишье").expect("the staged area vanished");
+        assert_eq!(a.role.as_deref(), Some(kt_model::ROLE_TITLE), "the area did not take the role");
+        assert_eq!(
+            kt_model::marked_count(p, kt_model::ROLE_TITLE),
+            9,
+            "the marked area is not counted among the marked things"
+        );
+    }
+    assert_eq!(h.state().model.undo_depth() - depth2, 1, "the area's marking is not one undo step");
+    assert!(h.state().status.is_some(), "the area's marking did not say what it marked");
 }
