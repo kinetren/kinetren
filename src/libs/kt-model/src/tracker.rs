@@ -24,6 +24,39 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+/// The placement's numbers (point-tracker 2.4, design D10 — the owner's A20: the
+/// defaults the most convenient and exact): the stop thresholds in percent, and the
+/// feature box's clamp in px (1/24 of the view's shorter side, but never smaller than
+/// 24 — one feature, not a region — and never larger than 96 — one feature, not a face).
+pub const THRESHOLD_POINTS: u8 = 60;
+pub const THRESHOLD_PLANE: u8 = 70;
+pub const FEATURE_MIN: f64 = 24.0;
+pub const FEATURE_MAX: f64 = 96.0;
+/// The search box's factor over the feature (follows fast motion without a manual box).
+pub const SEARCH_FACTOR: f64 = 3.0;
+
+/// The feature box for a click: `min(view)/24` clamped, centred on the click, clamped
+/// INTO the frame (the validate rule).
+pub fn feature_box(view: (f64, f64), click: (f64, f64)) -> Rect {
+    let side = (view.0.min(view.1) / 24.0).clamp(FEATURE_MIN, FEATURE_MAX);
+    let half = side / 2.0;
+    let x = (click.0 - half).clamp(0.0, (view.0 - side).max(0.0));
+    let y = (click.1 - half).clamp(0.0, (view.1 - side).max(0.0));
+    Rect { x, y, w: side, h: side }
+}
+
+/// The search box for a feature: [`SEARCH_FACTOR`]× the side, centred on the feature,
+/// clamped into the frame.
+pub fn search_box(feature: &Rect, view: (f64, f64)) -> Rect {
+    let side = (feature.w.max(feature.h) * SEARCH_FACTOR).min(view.0.min(view.1));
+    let cx = feature.x + feature.w / 2.0;
+    let cy = feature.y + feature.h / 2.0;
+    let half = side / 2.0;
+    let x = (cx - half).clamp(0.0, (view.0 - side).max(0.0));
+    let y = (cy - half).clamp(0.0, (view.1 - side).max(0.0));
+    Rect { x, y, w: side, h: side }
+}
+
 /// A tracker's number inside its event. Ids are PER EVENT (design D1) — the address names
 /// the event first (`<event>/tracker<id>/…`), so the id is local like a mask's.
 pub type TrackerId = u32;
@@ -255,8 +288,8 @@ impl PlaneTable {
                 let mut it = e.split_whitespace();
                 let dt: i64 = it.next().ok_or("no offset")?.parse().map_err(|e| format!("{e}"))?;
                 let mut h = [0.0f64; 8];
-                for k in 0..8 {
-                    h[k] = it.next().ok_or("no homography component")?.parse().map_err(|e| format!("{e}"))?;
+                for slot in h.iter_mut() {
+                    *slot = it.next().ok_or("no homography component")?.parse().map_err(|e| format!("{e}"))?;
                 }
                 let conf_raw = it.next().ok_or("no confidence")?;
                 let (conf, manual) = match conf_raw.strip_suffix('m') {
@@ -415,36 +448,46 @@ pub fn validate_on(kind: ClipKind, id: crate::ClipId, trackers: &[Tracker]) -> R
 
 impl Tracker {
     /// The one-click point placement's defaults (point-tracker 2.4, design D10): the
-    /// feature box is 1/24 of the view's shorter side clamped to 24–96 px and CENTRED on
-    /// the click (clamped into the frame — `validate_on` demands the boxes inside); the
-    /// search box is three times the feature, centred on it (the run moves it by the
-    /// predicted velocity); the stop threshold 60.
+    /// feature box is 1/24 of the view's shorter side clamped to [`FEATURE_MIN`]–
+    /// [`FEATURE_MAX`] px and CENTRED on the click (clamped into the frame —
+    /// `validate_on` demands the boxes inside); the search box is three times the
+    /// feature, centred on it (the run moves it by the predicted velocity); the stop
+    /// threshold [`THRESHOLD_POINTS`].
     pub fn default_point(view: (f64, f64), click: (f64, f64)) -> Tracker {
-        let _ = (view, click);
+        let feature = feature_box(view, click);
+        let search = search_box(&feature, view);
+        let point = TrackPoint {
+            id: 1,
+            name: "Point 1".into(),
+            feature,
+            search,
+            attach: (feature.w / 2.0, feature.h / 2.0),
+            samples: Arc::new(SampleTable::default()),
+        };
         Tracker {
             id: 1,
             name: "Tracker 1".into(),
             kind: TrackerKind::Points,
             view,
-            threshold: 0,
-            points: Vec::new(),
+            threshold: THRESHOLD_POINTS,
+            points: vec![point],
             plane: None,
         }
     }
 
     /// The plane placement's defaults (design D10): the drag rectangle's corners become
-    /// the reference quad (TL, TR, BR, BL) and the stop threshold 70 — a plane's ZNCC
-    /// over an area is higher for the same quality.
+    /// the reference quad (TL, TR, BR, BL) and the stop threshold
+    /// [`THRESHOLD_PLANE`] — a plane's ZNCC over an area is higher for the same quality.
     pub fn default_plane(rect: Rect, view: (f64, f64)) -> Tracker {
-        let _ = (rect, view);
+        let quad = [(rect.x, rect.y), (rect.x + rect.w, rect.y), (rect.x + rect.w, rect.y + rect.h), (rect.x, rect.y + rect.h)];
         Tracker {
             id: 1,
             name: "Plane 1".into(),
             kind: TrackerKind::Plane,
             view,
-            threshold: 0,
+            threshold: THRESHOLD_PLANE,
             points: Vec::new(),
-            plane: None,
+            plane: Some(Plane { quad, ref_frame: 0, ignore: None, samples: Arc::new(PlaneTable::default()) }),
         }
     }
 

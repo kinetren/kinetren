@@ -68,7 +68,14 @@
       the reference; t3528 red on the stub by run ("the plane is lost at frame 1"), then green at the measured
       envelope (the corners ~0.35 px typical, 0.72 worst — the R7 parabola-bias cousin, the reconciliation R8; the
       confidence 98 both legs INCLUDING under the cover with the ignore mask — the design's occlusion trick proven)
-- [ ] 2.4 the defaults (box sizes, both ways, the native size, the thresholds); t3530
+- [x] 2.4 the defaults (box sizes, both ways, the native size, the thresholds); t3530 — done in its placement half
+      (2026-12-28): `Tracker::default_point`/`default_plane` in kt-model's tracker module (the feature box = 1/24 of
+      the view's shorter side clamped 24–96, centred on the click and clamped into the frame; the search 3× centred on
+      the feature; the thresholds 60/70; the plane's drag rectangle becomes the quad TL,TR,BR,BL), t3530's placement
+      half green (the 1080p numbers 45/135, the clamps, the edge click, the plane's quad, the placement validates).
+      NAMED REMAINDER: the run defaults — both-ways from the playhead, the native-size frame against the preview
+      quality (t3530's "equal the samples of the same run at preview 1/1 byte for byte") — are the RUN's and land with
+      task 2.2's engine session, which completes the scenario's WHEN in full
 
 ## 3. Consumers (kt-engine through links)
 
