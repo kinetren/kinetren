@@ -378,14 +378,16 @@ impl PresentMemo {
         self.map.contains_key(&key)
     }
 
-    /// The kept composite and its size, marked recent.
+    /// The kept composite, its size and its FORM (hdr-sources-to-sdr D11: the deep kept
+    /// composite is shown through `to_sdr`), marked recent.
     /// The stamp counts presents that showed or kept a composite, so a loop's lap is its length in
     /// stamps (a miss stamps nothing: the composite it leads to does).
-    pub fn get(&mut self, key: u64) -> Option<(wgpu::TextureView, u32, u32)> {
+    pub fn get(&mut self, key: u64) -> Option<(wgpu::TextureView, u32, u32, bool)> {
         let (t, s) = self.map.get_mut(&key)?;
         self.stamp += 1;
         *s = self.stamp;
-        Some((t.view.clone(), t.w, t.h))
+        let deep = t.format == DEEP_FORMAT;
+        Some((t.view.clone(), t.w, t.h, deep))
     }
 
     /// `get`'s composite as a texture to read back (gl-context-holder D5: the preview off the

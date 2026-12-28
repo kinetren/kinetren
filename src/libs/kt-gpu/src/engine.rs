@@ -2402,7 +2402,7 @@ impl VideoGpuExec for GpuFxEngine {
         // contours read the SDR rendition — the display's tone map is a later stage
         if plan.deep {
             return Err(GpuExecError::Unsupported(
-                "a deep plan: the wand's bytes read the SDR rendition, not in this build".into(),
+                "a deep plan: the wand's contours read the composite's bytes in the deep form, not in this build".into(),
             ));
         }
         self.yield_to_display();
@@ -3489,13 +3489,6 @@ impl Inner {
         if ow > self.max_dim || oh > self.max_dim {
             return Err(GpuExecError::TooLarge { w: ow, h: oh });
         }
-        // the display's deep twin — the BT.2390 tone map to the monitor's SDR white (D13.1) —
-        // is the next stage; a deep present is an honest refusal naming it
-        if plan.deep {
-            return Err(GpuExecError::Unsupported(
-                "a deep plan: the display's tone map is not in this build".into(),
-            ));
-        }
         self.last_cost = Default::default();
         self.last_stages = Default::default();
         let mark = Instant::now();
@@ -3562,11 +3555,21 @@ impl Inner {
                     multiview_mask: None,
                 });
             } else {
-                let result = self.encode_jobs(&mut enc, &jobs, ow, oh, false);
-                self.pass_display(&mut enc, &result.view, &display, (ow, oh), (ow, oh));
+                let result = self.encode_jobs(&mut enc, &jobs, ow, oh, plan.deep);
+                // the deep composite is shown through to_sdr (D13.1); the display pass reads it
+                // with the deep form's pipeline, the glow's picks the same way
+                if plan.deep {
+                    self.pass_display_deep(&mut enc, &result.view, &display, (ow, oh), (ow, oh));
+                } else {
+                    self.pass_display(&mut enc, &result.view, &display, (ow, oh), (ow, oh));
+                }
                 if o.glow {
                     let glow = self.glow.as_ref().unwrap().view.clone();
-                    self.pass_display(&mut enc, &result.view, &glow, (ow, oh), GLOW_SIZE);
+                    if plan.deep {
+                        self.pass_display_deep(&mut enc, &result.view, &glow, (ow, oh), GLOW_SIZE);
+                    } else {
+                        self.pass_display(&mut enc, &result.view, &glow, (ow, oh), GLOW_SIZE);
+                    }
                 }
                 // a later frame writing the accumulator is ordered after this one on the queue;
                 // a complete one is kept whole for the next lap (cached-range-plays)
@@ -3601,7 +3604,7 @@ impl Inner {
 
     /// Show the composite kept under `key` with the display pass alone; `false` — it is not kept.
     fn present_kept(&mut self, key: u64, o: PresentOptions) -> bool {
-        let Some((kept, ow, oh)) = self.present_memo.get(key) else { return false };
+        let Some((kept, ow, oh, kept_deep)) = self.present_memo.get(key) else { return false };
         self.last_cost = Default::default();
         self.last_stages = Default::default();
         self.ensure_present_targets(ow, oh, o.glow);
@@ -3613,10 +3616,18 @@ impl Inner {
         let mut enc = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu") });
-        self.pass_display(&mut enc, &kept, &display, (ow, oh), (ow, oh));
+        if kept_deep {
+            self.pass_display_deep(&mut enc, &kept, &display, (ow, oh), (ow, oh));
+        } else {
+            self.pass_display(&mut enc, &kept, &display, (ow, oh), (ow, oh));
+        }
         if o.glow {
             let glow = self.glow.as_ref().unwrap().view.clone();
-            self.pass_display(&mut enc, &kept, &glow, (ow, oh), GLOW_SIZE);
+            if kept_deep {
+                self.pass_display_deep(&mut enc, &kept, &glow, (ow, oh), GLOW_SIZE);
+            } else {
+                self.pass_display(&mut enc, &kept, &glow, (ow, oh), GLOW_SIZE);
+            }
         }
         self.timer.end(&mut enc, Role::Preview, meta);
         kt_time::work::bump(kt_time::work::Work::DeviceSubmit);
@@ -3780,6 +3791,75 @@ impl Inner {
     }
 
     /// The display pass: integer composite → the Rgba8Unorm texture egui samples.
+    /// The DEEP display pass (hdr-sources-to-sdr D13.1): `to_sdr` — the tone map, the gamut,
+    /// into range, the encode — beside the display's own scale and premultiplied write, into
+    /// `Rgba8Unorm`. The same uniforms as the 8-bit display's.
+    fn pass_display_deep(
+        &mut self,
+        enc: &mut wgpu::CommandEncoder,
+        src: &wgpu::TextureView,
+        target: &wgpu::TextureView,
+        (sw, sh): (u32, u32),
+        (tw, th): (u32, u32),
+    ) {
+        let offset = self.slot as u64 * SLOT;
+        debug_assert!(self.slot < self.arena_slots, "uniform arena overflow");
+        self.slot += 1;
+        let u = UniformData { u: [sw, sh, tw, th, 0, 0, 0, 0], ..Default::default() };
+        self.stage(offset, &u.bytes());
+        let deep = self
+            .c
+            .deep_pipes()
+            .expect("a deep display with no deep pipes: the resolve gates let one through");
+        let stub = deep.stub.clone();
+        let bg = self.binds.get(
+            crate::binds::Layout::MainDeep,
+            [Some(src), Some(&stub), Some(&stub)],
+            || {
+                self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: None,
+                    layout: &deep.layout,
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                                buffer: &self.arena,
+                                offset: 0,
+                                size: wgpu::BufferSize::new(128),
+                            }),
+                        },
+                        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(src) },
+                        wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&stub) },
+                        wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&stub) },
+                    ],
+                })
+            },
+        );
+        let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: None,
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::DontCare(unsafe { wgpu::LoadOpDontCare::enabled() }),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: self.timer.pass(PassLabel::Fixed(if (tw, th) == GLOW_SIZE {
+                "glow deep"
+            } else {
+                "display deep"
+            })),
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        rp.set_pipeline(&deep.display);
+        rp.set_bind_group(0, &bg, &[offset as u32]);
+        rp.draw(0..3, 0..1);
+    }
+
     fn pass_display(
         &mut self,
         enc: &mut wgpu::CommandEncoder,
@@ -3858,7 +3938,7 @@ impl Inner {
             // — the display's tone map is a later stage
             if plan.deep {
                 return Err(GpuExecError::Unsupported(
-                    "a deep plan: the kept composite's bytes read the SDR rendition, not in this build".into(),
+                    "a deep plan: the kept composite's bytes readback is not in this build".into(),
                 ));
             }
             self.read_kept(&tex, ow, oh, out)?;

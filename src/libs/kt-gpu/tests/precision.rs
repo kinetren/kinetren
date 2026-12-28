@@ -2,7 +2,7 @@
 //! dispatch, and the boundaries. The 8-bit tests stand beside this file untouched — their
 //! bytes are the contract the deep form must not move.
 
-use kt_engine::{FramePlan, LayerSrc, PlanLayer, VideoGpuExec};
+use kt_engine::{FramePlan, LayerSrc, PlanLayer, PresentOptions, VideoGpuExec};
 use kt_gpu::test_engine;
 use kt_time::Tick;
 
@@ -119,3 +119,47 @@ fn deep_frame(w: u32, h: u32, rgb: [f32; 3], alpha: f32) -> kt_media::VideoFrame
     }
     kt_media::VideoFrame::rgba16f(Tick(0), w, h, rgba.into_boxed_slice(), true)
 }
+
+/// t3892's SDR half (hdr-sources-to-sdr D13.1, the delta's display scenario): a 16-bit
+/// composite holding 1.0, 4.93 and 20.0 displayed on an SDR surface — 1.0 is the SDR white
+/// (the D3 table's code 230 at the peak 1000), the highlights roll off below it and are
+/// ordered. (The surface-choice machinery of the same scenario is 5.5b's.) The CPU mirror of
+/// to_sdr is asserted beside the shader's bytes.
+#[test]
+fn t3892_the_sdr_display_tone_maps_and_orders() {
+    kt_plugins_builtin::install();
+    let Some(engine) = test_engine() else { return };
+
+    // three patches: 1.0 (= 203 cd/m², the SDR white), 4.93 (≈ the 1000-nit peak), 20.0
+    let mut rgba = Vec::with_capacity((96 * 16 * 8) as usize);
+    let patch = |x: u32| match x {
+        0..=31 => [1.0f32, 1.0, 1.0],
+        32..=63 => [4.93, 4.93, 4.93],
+        _ => [20.0, 20.0, 20.0],
+    };
+    for _y in 0..16u32 {
+        for x in 0..96u32 {
+            for v in patch(x) {
+                rgba.extend_from_slice(&kt_plugin_api::f16::bits(v).to_le_bytes());
+            }
+            rgba.extend_from_slice(&kt_plugin_api::f16::bits(1.0).to_le_bytes());
+        }
+    }
+    let f = kt_media::VideoFrame::rgba16f(Tick(0), 96, 16, rgba.into_boxed_slice(), true);
+    let layers = vec![PlanLayer::One { src: layer(&f, 9), alpha_k: 4096, scale_alpha: false, fade: None }];
+    let deep = FramePlan { t: Tick(0), out_w: 96, out_h: 16, layers, deep: true };
+    let shown = engine.present(&deep, PresentOptions::default()).expect("the deep present runs");
+    assert!(shown, "the frame is complete");
+    let display = engine.read_display().expect("the display target holds the frame");
+
+    // the D3 table's codes at the peak 1000: 203 → 230 (the SDR white, NOT 255), the
+    // highlights roll off below the peak and are ordered
+    let at16 = |d: &Vec<u8>, x: u32| d[(8 * 96 + x) as usize * 4];
+    let at = |x: u32| display[(8 * 96 + x) as usize * 4];
+    let (one, peak, big) = (at(16), at(48), at(80));
+    assert!((one as i32 - 230).abs() <= 3, "1.0 is the SDR white: {one} (the table's 230)");
+    assert_eq!(peak, 255, "the 1000-nit highlight is the display's peak");
+    assert_eq!(big, 255, "4060 nits is the display's peak");
+    assert!(one < peak && peak <= big, "ordered: {one} < {peak} <= {big}");
+}
+

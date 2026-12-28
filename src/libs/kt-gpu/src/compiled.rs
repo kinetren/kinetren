@@ -177,12 +177,17 @@ pub(crate) struct Compiled {
 /// `textureLoad` alone) and the twins compiled so far, in the tasks' order — the composite
 /// first, the rest as they land.
 pub(crate) struct DeepPipes {
-    /// Read by the executor's deep dispatch (the next stage of D11: the bind group is built
-    /// of this layout, the composite pass is drawn with this pipeline).
-    #[allow(dead_code)]
+    /// Read by the executor's deep dispatch (D11: the bind group is built of this layout, the
+    /// composite pass is drawn with this pipeline).
     pub layout: wgpu::BindGroupLayout,
-    #[allow(dead_code)]
     pub composite: wgpu::RenderPipeline,
+    /// The deep display (D13.1): `to_sdr` — the BT.2390 tone map from the project's 1000, the
+    /// gamut to BT.709, into range, the encode — beside the display's own scale and
+    /// premultiplied write, into `Rgba8Unorm`. One text the display and the SDR-rendition
+    /// reads reuse (D12's to_sdr half).
+    pub display: wgpu::RenderPipeline,
+    /// The 1×1 deep stub an unused slot binds (the warm paths), as `table_stub` is to tables.
+    pub stub: wgpu::TextureView,
 }
 
 impl Drop for Compiled {
@@ -609,6 +614,16 @@ impl Compiled {
             include_str!("shaders/composite_deep.wgsl").to_string(),
             DEEP_FORMAT,
         );
+        let display = render_pipe(
+            role,
+            self.llvm_gated,
+            &self.device,
+            &pipe_layout,
+            None,
+            "display deep",
+            include_str!("shaders/display_deep.wgsl").to_string(),
+            crate::pool::DISPLAY_FORMAT,
+        );
         // the scopes pop as the 8-bit build's: any device error of the three creations refuses
         // the set, and the executor's deep path answers with it
         // reverse order of the pushes
@@ -624,7 +639,8 @@ impl Compiled {
             eprintln!("kt-gpu: the deep pipes refused: {why}");
             return None;
         }
-        Some(DeepPipes { layout, composite })
+        let stub = crate::pool::create_tex_as(&self.device, 1, 1, DEEP_FORMAT, "kt-gpu deep stub");
+        Some(DeepPipes { layout, composite, display, stub: stub.view })
     }
 
     /// On GL, pass the device's gate (gl-context-holder D4): wgpu-hal takes the adapter's ONE context
