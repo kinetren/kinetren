@@ -88,6 +88,26 @@ pub(crate) fn harness_lang_dt(lang: crate::i18n::Lang, step_dt: Option<f32>) -> 
     h
 }
 
+/// A harness of a GIVEN size with the scenes' frame step: the Auto-ducking section sits in
+/// the track window's body scroll, and the window's enlarge clamps to the SCREEN — the
+/// ducking scenes need a taller screen for the section's controls to be pressable.
+pub(crate) fn harness_sized_dt(w: f32, h: f32, step_dt: Option<f32>) -> Harness<'static, KtApp> {
+    crate::i18n::set_lang(crate::i18n::Lang::Ru);
+    let mut app = KtApp::new_empty(None);
+    app.recovery_on_drop = false;
+    app.workspace_file =
+        Some(std::env::temp_dir().join(format!("kt-ws-{}-{:p}.json", std::process::id(), &app)));
+    let mut b = Harness::builder().with_size(egui::vec2(w, h));
+    if let Some(dt) = step_dt {
+        b = b.with_step_dt(dt);
+    }
+    let mut hh = b.build_ui_state(|ui, app: &mut KtApp| app.draw_all(ui), app);
+    crate::icons::install_fonts(&hh.ctx);
+    hh.step();
+    hh.step();
+    hh
+}
+
 /// A harness of a GIVEN size (R.66): the form contract is checked in a LOW
 /// window — where the content is certainly taller than the screen and the window must
 /// scroll, while the action buttons stay in view.
@@ -5155,7 +5175,7 @@ fn t391_workspace_falls_back_to_file_and_project_keeps_its_own() {
 /// Double click at a point. egui’s click history is shared per window, so the harness step
 /// must be short (0.02 s), otherwise two clicks drift apart in time and add up to two single clicks
 /// (trap of item 232).
-fn double_click_at(h: &mut Harness<'_, KtApp>, pos: egui::Pos2) {
+pub(crate) fn double_click_at(h: &mut Harness<'_, KtApp>, pos: egui::Pos2) {
     // egui’s click history is shared per window: two gestures in a row add up to a
     // TRIPLE click, and the second “double” never happens at all (trap of item 232).
     // We let the double-click window expire.
@@ -26064,11 +26084,13 @@ fn t5123_the_digits_and_their_gate() {
 pub(crate) fn harness_ducking_scene() -> Harness<'static, KtApp> {
     use kt_model::*;
     use kt_time::Tick;
-    let mut h = harness_lang_dt(crate::i18n::Lang::Ru, Some(0.02));
+    let mut h = harness_sized_dt(1440.0, 1400.0, Some(0.02));
     {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
-        for (id, path) in [(1, "synth:1"), (2, "synth:2"), (3, "synth:3"), (4, "synth:4")] {
+        // the key's level: two summed speech DCs of 0.05 = 0.1 peak = −20 dBFS — the level the
+        // closed form gives exactly −12 at; the background DC 0.3
+        for (id, path) in [(1, "synth:dc:0.3"), (2, "synth:dc:0.05"), (3, "synth:dc:0.05"), (4, "synth:silence")] {
             p.media.push(MediaRef::new(MediaId(id), path));
         }
         let mut ev = |id: u64, kind: ClipKind, lane: u32, start: i64, media: u64| ClipEvent {
@@ -26133,6 +26155,94 @@ pub(crate) fn harness_ducking_scene() -> Harness<'static, KtApp> {
         app.view_start = 0.0;
         app.ticks_per_px = 1000.0;
         app.player.seek(Tick(0));
+    }
+    h.step();
+    h.step();
+    h
+}
+
+// ---- auto-ducking-by-role: the marking scene (t4300) ----
+
+/// The marking scene (D9): a video track "Титры" — the chip's track — carrying a still and three
+/// cards, audio "Музыка" (the Auto-ducking section's door) and "Речь" with an event COLLAPSED
+/// into a composition instance and a plain sound beside it — the Role menu's selection is a
+/// still, an instance and a sound. A region stands over a pause. NOTHING is marked to start
+/// (nothing is guessed, D9): the marking is the test's to do.
+pub(crate) fn harness_marking_scene() -> Harness<'static, KtApp> {
+    use kt_model::*;
+    use kt_time::Tick;
+    let mut h = harness_sized_dt(1440.0, 1400.0, Some(0.02));
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        for (id, path) in [(1, "synth:silence"), (2, "synth:dc:0.3"), (3, "synth:dc:0.05")] {
+            p.media.push(MediaRef::new(MediaId(id), path));
+        }
+        let mut ev = |id: u64, kind: ClipKind, lane: u32, start: i64, dur: i64, media: u64| ClipEvent {
+            role: None,
+            holds: Vec::new(),
+            r#gen: None,
+            gen_auto: Vec::new(),
+            gen_source: None,
+            overrides: Vec::new(),
+            geometry: Default::default(),
+            geometry_pos: 0,
+            geometry_auto: Vec::new(),
+            masks: Default::default(),
+            id: ClipId(id),
+            link_group: None,
+            kind,
+            lane,
+            start: Tick(start),
+            duration: Tick(dur),
+            source_in: Tick(0),
+            media: MediaId(media),
+            gain_db: 0.0,
+            reversed: false,
+            fx: Vec::new(),
+            fx_bypass: Vec::new(),
+            fx_auto: Vec::new(),
+            opacity: 1.0,
+            fx_off: false,
+            fx_in: Vec::new(),
+        };
+        // the still 0..1 s and the three cards over 2.5..3.75 s on "Титры"; the music 0..2 s;
+        // the speech 0..2 s and the plain sound 2..3 s on "Речь"
+        p.clips.push(ev(1, ClipKind::Video, 0, 0, 90_000, 1));
+        p.clips.push(ev(2, ClipKind::Video, 0, 225_000, 27_000, 1));
+        p.clips.push(ev(3, ClipKind::Video, 0, 270_000, 27_000, 1));
+        p.clips.push(ev(4, ClipKind::Video, 0, 315_000, 27_000, 1));
+        p.clips.push(ev(5, ClipKind::Audio, 0, 0, 180_000, 2));
+        p.clips.push(ev(6, ClipKind::Audio, 1, 0, 180_000, 3));
+        p.clips.push(ev(7, ClipKind::Audio, 1, 180_000, 90_000, 3));
+        p.ensure_tracks(LaneKind::Audio, 2);
+        p.ensure_tracks(LaneKind::Video, 1);
+        p.validate().unwrap();
+        let mut m = TimelineModel::new(p);
+        for (rank, name) in [(0usize, "Музыка"), (1, "Речь")] {
+            let t = m.project().track_at(LaneKind::Audio, rank as u32).unwrap();
+            m.apply(Command::SetTrackProps { id: t.id, props: TrackProps { name: name.into(), ..t.props() } })
+                .unwrap();
+        }
+        let t = m.project().track_at(LaneKind::Video, 0).unwrap();
+        m.apply(Command::SetTrackProps { id: t.id, props: TrackProps { name: "Титры".into(), ..t.props() } })
+            .unwrap();
+        app.model = m;
+        app.select_only(ClipId(6));
+    }
+    // the speech becomes the composition instance the Role menu marks (a still, an instance and
+    // a sound together)
+    h.step();
+    h.state_mut().collapse_selection();
+    h.step();
+    h.step();
+    {
+        let app = h.state_mut();
+        // the region over the video pause (1.2..2.4 s)
+        app.model
+            .set_region(Some(kt_model::Region { start: Tick(108_000), end: Tick(216_000) }));
+        app.view_start = 0.0;
+        app.ticks_per_px = 1000.0;
     }
     h.step();
     h.step();

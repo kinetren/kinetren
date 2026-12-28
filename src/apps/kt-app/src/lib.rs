@@ -31,6 +31,7 @@ pub mod automation;
 pub mod handlectl;
 pub mod clicks;
 pub mod eyedropper;
+pub mod roles_ui;
 pub mod bench;
 pub mod bg;
 pub mod bin_panel;

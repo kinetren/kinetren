@@ -193,7 +193,11 @@ MIGRATED = {
 # places; the not-found rows' leave/by-hand buttons publish conditionally
 # (only on missing rows) — the walk's untouched count varies by ±2 between
 # runs. The limit covers the walk's own variance.
-UNTOUCHED_LIMIT = 99
+# auto-ducking-by-role 3.1/3.1a added its probes (the section's duck.* fields, the marking
+# chips, the role strips); the live scenario `ducking_roles` (3.2) touches the duck.* ones and
+# brings the count back down; the role.pick./clip.role.strip. places are read by t4300 in the
+# harness and await their walk.
+UNTOUCHED_LIMIT = 118
 def as_pattern(name):
     """“titlew.preset.{i}” → a regex that matches “titlew.preset.2”."""
     return re.compile("^" + re.sub(r"\{[^}]*\}", ".*", re.escape(name)

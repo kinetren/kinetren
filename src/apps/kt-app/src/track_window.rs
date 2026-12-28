@@ -169,6 +169,11 @@ impl KtApp {
         // edits of the KEY track’s compressor are collected here and sent
         // after drawing — in the same window session and the same history step
         let mut key_edit: Option<(TrackId, Vec<kt_model::FxInstance>, Vec<bool>)> = None;
+        // the AUTO-DUCKING rule set edited in the section (auto-ducking-by-role 3.1): sent as
+        // ONE SetDucking under the session's gesture; `None` inside — the rules removed
+        let mut duck_edit: Option<Option<kt_model::Ducking>> = None;
+        // the workspace's remembered defaults (rule 23) touched by this frame's edits
+        let mut defaults_edit: Option<crate::user_store::DuckDefaults> = None;
         // the sound track's chain edited from the pair's graph (track-device-sound)
         // a gesture the graph refused, in words; a chain that branches sends its wires with its slots
         // (fx-graph-dag D8)
@@ -707,6 +712,396 @@ impl KtApp {
                         });
                     });
                 }
+                // AUTO-DUCKING (auto-ducking-by-role 3.1): the industry name stays in the
+                // interface (rule 21); the section is the one body both doors open (rule 17).
+                // INSIDE the body's scroll (windows-fill-their-area): drawn beside it, the shell
+                // measured it as a 318 px "tail" and the body starved (t1125/t3902).
+                // The controls render against a DRAFT built from the workspace's remembered
+                // values (rule 23: a tool remembers what was entered) — the first change is
+                // the creation, and the edits land as ONE SetDucking under the window's
+                // gesture (a whole session is one history step).
+                if track.kind == LaneKind::Audio {
+                    ui.separator();
+                    ui.label(egui::RichText::new(tr(k::duck::AUTO_TITLE)).strong());
+                    let mut defaults = self.workspace.ducking.clone();
+                    let fresh = || kt_model::Ducking {
+                        content: kt_model::ContentRule {
+                            reduce_db: defaults.reduce_db,
+                            fade_ms: defaults.fade_ms,
+                            key: kt_model::KeySet::default(),
+                        },
+                        titles: vec![kt_model::roles::TitleRule::titled()],
+                    };
+                    let mut dd = track.ducking.clone().or_else(|| Some(fresh()));
+                    let doc = self.model.doc_arc();
+                    let mut roles: Vec<String> =
+                        kt_model::BUILTIN_ROLES.iter().map(|s| s.to_string()).collect();
+                    roles.extend(doc.roles.iter().map(|r| r.name.clone()));
+                    {
+                        let d = dd.as_mut().expect("the draft stands");
+                        let mut touched = false;
+                        // THE FORM AS CARDS (fx-form-width D1): the during-content rule, the
+                        // during-titles rules and the marked roles are cards in one flow — a
+                        // wider window packs them side by side and the form gives its height
+                        // back (t3593b).
+                        let mut form = crate::widgets::CardFlow::new(ui, ("duck_form", w.id.0), 210.0);
+                        form.card(|ui| {
+                            // DURING CONTENT: the depth and the fade, then the key set. A number
+                            // writes only on `changed()` (rule 25) and lands in the workspace's
+                            // remembered defaults (rule 23).
+                            ui.horizontal(|ui| {
+                                // the numbers go through the ONE shared row (rule 24's ground:
+                                // one widget, one source of the bounds — t779's contract)
+                                ui.label(tr(k::duck::DOWN_BY));
+                                let resp = crate::widgets::plain_row(
+                                    ui,
+                                    &crate::widgets::NumRow {
+                                        label: "",
+                                        probe: "duck.reduce",
+                                        unit: kt_plugin_api::ParamUnit::Db,
+                                        min: kt_model::REDUCE_FLOOR_DB,
+                                        max: 0.0,
+                                        step: 0.1,
+                                        slider: None,
+                                    },
+                                    &mut d.content.reduce_db,
+                                );
+                                if resp.changed() {
+                                    defaults.reduce_db = d.content.reduce_db;
+                                    touched = true;
+                                }
+                                ui.label(tr(k::duck::FADE));
+                                let mut fade = d.content.fade_ms as f64;
+                                let resp = crate::widgets::plain_row(
+                                    ui,
+                                    &crate::widgets::NumRow {
+                                        label: "",
+                                        probe: "duck.fade",
+                                        unit: kt_plugin_api::ParamUnit::Ms,
+                                        min: 10.0,
+                                        max: 2000.0,
+                                        step: 10.0,
+                                        slider: None,
+                                    },
+                                    &mut fade,
+                                );
+                                if resp.changed() {
+                                    d.content.fade_ms = fade.round() as u32;
+                                    defaults.fade_ms = d.content.fade_ms;
+                                    touched = true;
+                                }
+                            });
+                            // THE KEY SET (D2) — the widget class the R.65 compressor already names
+                            // its key by (rule 24: ducking is two compressors, not new fields): a
+                            // multi-select combo per list. A click on an option toggles it and the
+                            // popup STAYS for the next tick (the FX picker's rule); the combo's text
+                            // shows the ticked names, or the R.65's own word for "no key". No bare
+                            // track label stands in the window while nothing is ticked — the R.65
+                            // key combo of the same window is searched by that label (t775).
+                            ui.label(tr(k::duck::KEY_TRACKS));
+                            let audio: Vec<(String, kt_model::TrackId)> = doc
+                                .tracks
+                                .iter()
+                                .enumerate()
+                                .filter(|(_, t)| t.kind == LaneKind::Audio && t.id != w.id)
+                                .map(|(i, t)| (t.label(i as u32), t.id))
+                                .collect();
+                            let ticked: Vec<String> = audio
+                                .iter()
+                                .filter(|(_, id)| d.content.key.tracks.contains(id))
+                                .map(|(l, _)| l.clone())
+                                .collect();
+                            let key_cfg = egui::containers::menu::MenuConfig::new()
+                                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+                            let (key_btn, key_popup) =
+                                egui::containers::menu::MenuButton::new(if d.content.key.tracks.is_empty() {
+                                    // the R.65 key combo of the same window is searched by ITS
+                                    // empty word (t775): ours reads differently
+                                    tr(k::duck::NONE_TICKED).to_string()
+                                } else {
+                                    ticked.join(", ")
+                                })
+                                .config(key_cfg)
+                                .ui(ui, |ui| {
+                                    for (label, id) in &audio {
+                                        let mut on = d.content.key.tracks.contains(id);
+                                        let resp = ui.checkbox(&mut on, label.clone());
+                                        crate::widgets::field_probe::note_owned(
+                                            format!("duck.key.{}", id.0),
+                                            resp.rect,
+                                        );
+                                        if resp.changed() {
+                                            if on {
+                                                d.content.key.tracks.push(*id);
+                                            } else {
+                                                d.content.key.tracks.retain(|x| x != id);
+                                            }
+                                            touched = true;
+                                        }
+                                    }
+                                });
+                            crate::widgets::field_probe::note("duck.key.tracks", key_btn.rect);
+                            let _ = key_popup;
+                            ui.label(tr(k::duck::KEY_ROLES));
+                            let role_names: Vec<(String, String)> =
+                                roles.iter().map(|r| (crate::roles_ui::display(r), r.clone())).collect();
+                            let ticked_roles: Vec<String> = role_names
+                                .iter()
+                                .filter(|(_, n)| d.content.key.roles.contains(n))
+                                .map(|(l, _)| l.clone())
+                                .collect();
+                            let roles_cfg = egui::containers::menu::MenuConfig::new()
+                                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+                            let (_roles_btn, _roles_popup) = egui::containers::menu::MenuButton::new(
+                                if d.content.key.roles.is_empty() {
+                                    tr(k::duck::NONE_TICKED).to_string()
+                                } else {
+                                    ticked_roles.join(", ")
+                                },
+                            )
+                            .config(roles_cfg)
+                            .ui(ui, |ui| {
+                                for (label, name) in &role_names {
+                                    let mut on = d.content.key.roles.contains(name);
+                                    if ui.checkbox(&mut on, label.clone()).changed() {
+                                        if on {
+                                            d.content.key.roles.push(name.clone());
+                                        } else {
+                                            d.content.key.roles.retain(|x| x != name);
+                                        }
+                                        touched = true;
+                                    }
+                                }
+                            });
+                            // DURING TITLES: one row per rule — the roles, the action, its amount,
+                            // the fade (D3: several rules may stand; the model holds them all)
+                            ui.label(tr(k::duck::TITLES));
+                            let mut kill: Option<usize> = None;
+                            for (ri, rule) in d.titles.iter_mut().enumerate() {
+                                ui.horizontal(|ui| {
+                                    // the rule's roles: the same multi-select combo (one widget class
+                                    // per idea; a bare role label would collide with the picker's)
+                                    let rnames: Vec<(String, String)> =
+                                        roles.iter().map(|r| (crate::roles_ui::display(r), r.clone())).collect();
+                                    let ticked: Vec<String> = rnames
+                                        .iter()
+                                        .filter(|(_, n)| rule.roles.contains(n))
+                                        .map(|(l, _)| l.clone())
+                                        .collect();
+                                    let rule_cfg = egui::containers::menu::MenuConfig::new()
+                                        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+                                    let (_rr_btn, _rr_popup) = egui::containers::menu::MenuButton::new(
+                                        if rule.roles.is_empty() {
+                                            tr(k::duck::NONE_TICKED).to_string()
+                                        } else {
+                                            ticked.join(", ")
+                                        },
+                                    )
+                                    .config(rule_cfg)
+                                    .ui(ui, |ui| {
+                                        for (label, name) in &rnames {
+                                            let mut on = rule.roles.contains(name);
+                                            if ui.checkbox(&mut on, label.clone()).changed() {
+                                                if on {
+                                                    rule.roles.push(name.clone());
+                                                } else {
+                                                    rule.roles.retain(|x| x != name);
+                                                }
+                                                touched = true;
+                                            }
+                                        }
+                                    });
+                                    // the action is a four-way picker on the row: every choice is
+                                    // one click by its name (the industry's words, rule 21)
+                                    let idx = match &rule.rule {
+                                        kt_model::TitleAction::Leave => 0usize,
+                                        kt_model::TitleAction::Raise(_) => 1,
+                                        kt_model::TitleAction::Mute => 2,
+                                        kt_model::TitleAction::OnlyIn => 3,
+                                    };
+                                    let labels = [
+                                        (0usize, tr(k::duck::ACTION_LEAVE).to_string()),
+                                        (1, tr(k::duck::ACTION_RAISE).to_string()),
+                                        (2, tr(k::duck::ACTION_MUTE).to_string()),
+                                        (3, tr(k::duck::ACTION_ONLY).to_string()),
+                                    ];
+                                    for (i, label) in &labels {
+                                        // t918's class: a bare selectable_label grows by the frame's
+                                        // stroke on hover, and the window keeps the widest content it
+                                        // ever had — the frame stands ALWAYS (the checklist's remedy)
+                                        let resp = ui.add(
+                                            egui::Button::selectable(idx == *i, label.as_str())
+                                                .frame_when_inactive(true),
+                                        );
+                                        crate::widgets::field_probe::note_owned(
+                                            format!("duck.act.{ri}.{i}"),
+                                            resp.rect,
+                                        );
+                                        if resp.clicked() && idx != *i {
+                                            rule.rule = match i {
+                                                1 => kt_model::TitleAction::Raise(defaults.raise_db),
+                                                2 => kt_model::TitleAction::Mute,
+                                                3 => kt_model::TitleAction::OnlyIn,
+                                                _ => kt_model::TitleAction::Leave,
+                                            };
+                                            touched = true;
+                                        }
+                                    }
+                                    if let kt_model::TitleAction::Raise(db) = &mut rule.rule {
+                                        let mut raise = *db;
+                                        let resp = crate::widgets::plain_row(
+                                            ui,
+                                            &crate::widgets::NumRow {
+                                                label: "",
+                                                probe: "duck.raise",
+                                                unit: kt_plugin_api::ParamUnit::Db,
+                                                min: 0.0,
+                                                max: kt_model::RAISE_CEIL_DB,
+                                                step: 0.1,
+                                                slider: None,
+                                            },
+                                            &mut raise,
+                                        );
+                                        if resp.changed() {
+                                            *db = raise;
+                                            defaults.raise_db = *db;
+                                            touched = true;
+                                        }
+                                    }
+                                    let mut tfade = rule.fade_ms as f64;
+                                    let resp = crate::widgets::plain_row(
+                                        ui,
+                                        &crate::widgets::NumRow {
+                                            label: tr(k::duck::FADE),
+                                            probe: "duck.title_fade",
+                                            unit: kt_plugin_api::ParamUnit::Ms,
+                                            min: 10.0,
+                                            max: 2000.0,
+                                            step: 10.0,
+                                            slider: None,
+                                        },
+                                        &mut tfade,
+                                    );
+                                    if resp.changed() {
+                                        rule.fade_ms = tfade.round() as u32;
+                                        defaults.title_fade_ms = rule.fade_ms;
+                                        touched = true;
+                                    }
+                                    if ui.small_button(tr(k::duck::REMOVE_RULE)).clicked() {
+                                        kill = Some(ri);
+                                        touched = true;
+                                    }
+                                });
+                            }
+                            if let Some(ri) = kill {
+                                d.titles.remove(ri);
+                            }
+                            if ui.small_button(tr(k::duck::ADD_RULE)).clicked() {
+                                d.titles.push(kt_model::roles::TitleRule::titled());
+                                touched = true;
+                            }
+                        });
+                        // THE MARKED LIST (auto-ducking-by-role D9.5): every role with the count
+                        // of marked things and "Show" that selects them; a role with nothing
+                        // marked says so. The colour chip arms the brush (D9.4) — a UI state,
+                        // not an edit: `touched` stays down. The roles are CARDS OF THE SAME
+                        // FLOW (fx-form-width D1): a wider window packs them side by side and
+                        // the form gives its height back (t3593b).
+                        let roles_list = crate::roles_ui::offered(&doc);
+                        for role in &roles_list {
+                            form.card(|ui| {
+                                    let count = kt_model::marked_count(&doc, role);
+                                    ui.horizontal(|ui| {
+                                        let (chip_r, chip) = ui.allocate_exact_size(
+                                            egui::vec2(14.0, 14.0),
+                                            egui::Sense::click(),
+                                        );
+                                        ui.painter().rect_filled(
+                                            chip_r,
+                                            2.0,
+                                            crate::roles_ui::color(Some(doc.as_ref()), role),
+                                        );
+                                        crate::widgets::field_probe::note_owned(
+                                            format!("duck.rolechip.{}", role.to_lowercase()),
+                                            chip_r,
+                                        );
+                                        if chip.clicked() {
+                                            self.role_brush = Some(role.clone());
+                                            self.hover_hint = Some(crate::tf!(
+                                                k::roles::BRUSH_ARMED,
+                                                crate::roles_ui::display(role)
+                                            ));
+                                        }
+                                        ui.label(crate::roles_ui::display(role));
+                                    });
+                                    if count > 0 {
+                                        let label = crate::tf!(
+                                            k::roles::MARKED_N,
+                                            crate::roles_ui::display(role),
+                                            count.to_string()
+                                        );
+                                        let lr = ui.label(label);
+                                        crate::widgets::field_probe::note_owned(
+                                            format!("duck.marked.{}", role.to_lowercase()),
+                                            lr.rect,
+                                        );
+                                        let b = ui.small_button(tr(k::roles::SHOW));
+                                        crate::widgets::field_probe::note_owned(
+                                            format!("duck.show.{}", role.to_lowercase()),
+                                            b.rect,
+                                        );
+                                        if b.clicked() {
+                                            // "Show" selects them: every event whose EFFECTIVE role
+                                            // is this one (a marked track's events show with it)
+                                            let p = self.model.project();
+                                            self.selected = p
+                                                .clips
+                                                .iter()
+                                                .filter(|c| {
+                                                    kt_model::effective_role(p, c).as_deref()
+                                                        == Some(role.as_str())
+                                                })
+                                                .map(|c| c.id)
+                                                .collect();
+                                        }
+                                    } else {
+                                        ui.label(
+                                            egui::RichText::new(crate::tf!(
+                                                k::roles::MARKED_NONE,
+                                                crate::roles_ui::display(role)
+                                            ))
+                                            .weak(),
+                                        );
+                                    }
+                                });
+                            }
+                        form.end(ui);
+                        // DETAILS (rule 24: the same compressor's rows, dimmed — solved for the
+                        // set depth and fade, not the person's to edit)
+                        ui.collapsing(tr(k::duck::DETAILS), |ui| {
+                            ui.disable();
+                            // the industry's words (rule 21) — the same labels the R.65
+                            // compressor's passport names the rows by
+                            let (thr, ratio, att, rel, _s) =
+                                kt_engine::ducking::rows(d.content.reduce_db, d.content.fade_ms);
+                            ui.label(format!("{} {thr:.1} dB", tr(k::fxp::THRESHOLD_DB)));
+                            ui.label(format!("{} {ratio:.2}", tr(k::fxp::RATIO)));
+                            ui.label(format!(
+                                "{} {att:.1} ms — {} {rel:.1} ms",
+                                tr(k::fxp::ATTACK_MS),
+                                tr(k::fxp::RELEASE_MS)
+                            ));
+                        });
+                        if ui.button(tr(k::duck::REMOVE)).clicked() {
+                            duck_edit = Some(None);
+                        } else if touched {
+                            duck_edit = Some(dd.clone());
+                        }
+                        if touched {
+                            defaults_edit = Some(defaults);
+                        }
+                    }
+                }
                     });
                 ui.separator();
                 ui.horizontal(|ui| {
@@ -799,6 +1194,16 @@ impl KtApp {
                         w.gesture,
                     );
                 }
+            }
+            // THE AUTO-DUCKING (auto-ducking-by-role 3.1): the section's edits land as ONE
+            // SetDucking under the window's gesture; the remembered defaults follow the person.
+            if let Some(ed) = duck_edit
+                && ed != track.ducking
+            {
+                self.apply_coalesced(Command::SetDucking { track: w.id, ducking: ed }, w.gesture);
+            }
+            if let Some(dd) = defaults_edit {
+                self.workspace.ducking = dd;
             }
         }
         if src_pick.is_some() {

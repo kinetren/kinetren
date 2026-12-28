@@ -580,7 +580,15 @@ pub struct KtApp {
     pub close_noted: bool,
     /// The bands of the auto-ducking (auto-ducking-by-role 3.1): the automatic gain curves,
     /// computed once per content key on the analysis lane.
-    pub bands: crate::duck_bands::Bands,
+    pub(crate) bands: crate::duck_bands::Bands,
+    /// The ROLE BRUSH (auto-ducking-by-role D9.4): the role the pointer carries. Armed by a
+    /// chip (the Auto-ducking section's, or a track header's with Alt); a click on an event
+    /// marks it, a click on nothing, a right click or Esc puts the brush down (rule 38).
+    pub(crate) role_brush: Option<String>,
+    /// The track whose header chip is picking a role (the chip's click opens the picker): the
+    /// track, where the popup stands, and the pass it opened at (the opening click must not
+    /// close it).
+    pub(crate) role_pick: Option<(kt_model::TrackId, egui::Pos2, u64)>,
     /// Last line of defence is enabled (item 354). Disabled in the harness: a thousand
     /// apps created and destroyed must not scatter recovery files
     /// into the shared data directory.
@@ -1810,6 +1818,8 @@ impl KtApp {
             quit_confirmed: false,
             close_noted: false,
             bands: crate::duck_bands::Bands::new(),
+            role_brush: None,
+            role_pick: None,
             recovery_on_drop: true,
             ctx_panel: None,
             recovery_offer: Vec::new(),
@@ -2250,6 +2260,8 @@ impl KtApp {
             quit_confirmed: false,
             close_noted: false,
             bands: crate::duck_bands::Bands::new(),
+            role_brush: None,
+            role_pick: None,
             recovery_on_drop: true,
             ctx_panel: None,
             recovery_offer: Vec::new(),
@@ -4673,6 +4685,11 @@ impl KtApp {
         if self.marker_note.take().is_some() {
             return;
         }
+        // 0) the ROLE BRUSH armed (auto-ducking-by-role D9.4, rule 38): Esc puts it down, the
+        // model untouched. The brush armed later than any window or the region, so it goes first.
+        if self.role_brush.take().is_some() {
+            return;
+        }
         // 0) an armed eyedropper: Esc puts it down, the window under it stays (chroma-key-eyedropper)
         if crate::eyedropper::cancel() {
             return;
@@ -7005,6 +7022,99 @@ impl KtApp {
     pub fn stretch_marker_over_region(&mut self, r: Region) {
         if let Some(at) = self.marker_to_stretch(r) {
             self.apply(Command::SetMarkerDuration { at, duration: r.end - r.start });
+        }
+    }
+
+    /// The marking gesture (auto-ducking-by-role D9): ONE `SetRole` over the given things —
+    /// one undo step — and the status line says what was marked. `None` takes the role away.
+    /// Every door (the header chip, the Role menu, "Mark the region as", the brush) lands here.
+    pub(crate) fn mark_things(
+        &mut self,
+        clips: Vec<kt_model::ClipId>,
+        tracks: Vec<kt_model::TrackId>,
+        markers: Vec<Tick>,
+        role: Option<String>,
+    ) -> bool {
+        if clips.is_empty() && tracks.is_empty() && markers.is_empty() {
+            return false;
+        }
+        let n = clips.len() + tracks.len() + markers.len();
+        let named = role.as_deref().map(crate::roles_ui::display).unwrap_or_default();
+        let ok = self.apply(Command::SetRole { clips, tracks, markers, areas: vec![], role });
+        if ok {
+            if named.is_empty() {
+                self.note(tr(k::roles::REMOVE).to_string());
+            } else {
+                self.note(crate::tf!(k::roles::MARKED_N, named, n.to_string()));
+            }
+        }
+        ok
+    }
+
+    /// The SELECTION marked with a built-in role (the `Role 1…5` commands): the selected events
+    /// only — the selection is a set of clips.
+    pub(crate) fn mark_selection(&mut self, role: &str) {
+        let clips: Vec<kt_model::ClipId> = self.selected.iter().copied().collect();
+        if clips.is_empty() {
+            return;
+        }
+        if self.apply(Command::SetRole {
+            clips,
+            tracks: vec![],
+            markers: vec![],
+            areas: vec![],
+            role: Some(role.to_string()),
+        }) {
+            let n = self.selected.len();
+            self.note(crate::tf!(
+                k::roles::MARKED_N,
+                crate::roles_ui::display(role),
+                n.to_string()
+            ));
+        }
+    }
+
+    /// "Mark the region as" (D9.3): a range marker over the region with the role — a batch of
+    /// [AddMarker, SetRole] is one undo step. A marker that already spans the region takes the
+    /// role from its own row; one that spans something else refuses by name.
+    pub(crate) fn mark_region_as(&mut self, r: Region, role: &str) {
+        let dur = r.end - r.start;
+        let existing = self.model.project().markers.iter().find(|m| m.t == r.start).map(|m| m.duration);
+        match existing {
+            Some(d) if d == dur => {
+                if self.apply(Command::SetRole {
+                    clips: vec![],
+                    tracks: vec![],
+                    markers: vec![r.start],
+                    areas: vec![],
+                    role: Some(role.to_string()),
+                }) {
+                    self.note(crate::tf!(
+                        k::roles::MARKED_N,
+                        crate::roles_ui::display(role),
+                        1usize.to_string()
+                    ));
+                }
+            }
+            Some(_) => self.note(tr(k::msg::MARKER_REGION_TAKEN)),
+            None => {
+                if self.apply_batch(vec![
+                    Command::AddMarker { at: r.start, duration: dur },
+                    Command::SetRole {
+                        clips: vec![],
+                        tracks: vec![],
+                        markers: vec![r.start],
+                        areas: vec![],
+                        role: Some(role.to_string()),
+                    },
+                ]) {
+                    self.note(crate::tf!(
+                        k::roles::MARKED_N,
+                        crate::roles_ui::display(role),
+                        1usize.to_string()
+                    ));
+                }
+            }
         }
     }
 
@@ -10844,6 +10954,13 @@ impl KtApp {
                 Cmd::SaveFrame => self.save_frame(self.last_frame_size()),
                 Cmd::HoldFrame => self.hold_frame_action(),
                 Cmd::CopyFrame => self.copy_frame(),
+                // the marking commands (auto-ducking-by-role D9.2): the built-in roles in the
+                // table's order; unbound until the person binds them
+                Cmd::Role1 => self.mark_selection(kt_model::ROLE_DIALOGUE),
+                Cmd::Role2 => self.mark_selection(kt_model::ROLE_MUSIC),
+                Cmd::Role3 => self.mark_selection(kt_model::ROLE_EFFECTS),
+                Cmd::Role4 => self.mark_selection(kt_model::ROLE_AMBIENCE),
+                Cmd::Role5 => self.mark_selection(kt_model::ROLE_TITLE),
                 Cmd::ZoomIn => self.zoom_at_playhead(0.8),
                 Cmd::ZoomOut => self.zoom_at_playhead(1.25),
                 Cmd::ZoomFit => self.zoom_fit(),

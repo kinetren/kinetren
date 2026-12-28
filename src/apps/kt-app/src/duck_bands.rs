@@ -31,6 +31,8 @@ pub(crate) struct Bands {
     pending: VecDeque<(BandId, kt_model::Project, Option<std::path::PathBuf>)>,
     running: Option<BandId>,
     done: Done,
+    /// The content key and the covered length per track, valid for one model revision.
+    keys: HashMap<kt_model::TrackId, (u64, u64, i64)>,
 }
 
 impl Bands {
@@ -41,18 +43,39 @@ impl Bands {
             pending: VecDeque::new(),
             running: None,
             done: Arc::new(Mutex::new(Vec::new())),
+            keys: HashMap::new(),
         }
     }
 
     /// The band curve of the track's ducking: one value per burst from frame 0 over the covered
     /// length, when the analysis has landed.
     pub(crate) fn curve_of(&self, track: kt_model::TrackId) -> Option<Arc<[f32]>> {
-        // any content key of THIS track answers (the drawing re-reads the key on the frame it
-        // changed and asks again; between the ask and the landing the old curve still shows)
-        self.cache
+        // the NEWEST curve of this track answers (between a key's move and the next landing the
+        // previous curve still shows — never a gap)
+        self.order
             .iter()
-            .find(|((t, _, _), _)| *t == track)
-            .map(|(_, v)| v.clone())
+            .rev()
+            .find(|(t, _, _)| *t == track)
+            .and_then(|id| self.cache.get(id).cloned())
+    }
+
+    /// The content key and the covered length for the track, computed once per model
+    /// revision (the walk is per track per edit, never per frame — builder-cost-guard).
+    pub(crate) fn key_for(
+        &mut self,
+        doc: &kt_model::Project,
+        track: kt_model::TrackId,
+        rev: u64,
+    ) -> (u64, i64) {
+        if let Some((r, k, c)) = self.keys.get(&track)
+            && *r == rev
+        {
+            return (*k, *c);
+        }
+        let k = kt_engine::ducking::band_key(doc, None, track);
+        let c = kt_engine::export::project_range(doc).to_audio_frames();
+        self.keys.insert(track, (rev, k, c));
+        (k, c)
     }
 
     /// Ask the curve when it is missing: queues a job on the analysis lane. `covered` is the
@@ -77,7 +100,25 @@ impl Bands {
             return false;
         }
         self.pending.push_back((id, p.clone(), base.map(|b| b.to_path_buf())));
-        true
+        // THE HARNESS SEAM (set_media_grace's class): the kittest steps frames but asserts the
+        // CONSEQUENCE — the curve — within its own bounded loop; a real background job under a
+        // full-workspace load misses it (the row-1466 class). The product path stays the lane.
+        #[cfg(test)]
+        {
+            let (sources, _missing) = crate::program_ui::open_heard(p, base);
+            let curve: Arc<[f32]> = kt_engine::ducking::band_curve_open(p, None, track, sources, 0..covered, STEP).into();
+            if std::env::var("KT_BAND_DEBUG").is_ok() {
+                let (mn, mx) = curve.iter().fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(*v), b.max(*v)));
+                eprintln!("band: len={} min={mn} max={mx} covered={covered} key_events={}", curve.len(), p.clips.len());
+            }
+            self.cache.insert(id, curve);
+            self.order.push(id);
+            return false;
+        }
+        #[allow(unreachable_code)]
+        {
+            true
+        }
     }
 
     /// Start the next queued job (the lane pauses while a player plays or an export runs — its
