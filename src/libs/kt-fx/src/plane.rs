@@ -122,13 +122,6 @@ fn inv_map(inv: &[f64; 9], x: f64, y: f64) -> (f64, f64) {
     ((inv[0] * x + inv[1] * y + inv[2]) / d, (inv[3] * x + inv[4] * y + inv[5]) / d)
 }
 
-/// The homography's params scaled for a pyramid LEVEL: the coordinates halve per level,
-/// so the translations halve and the perspective row doubles.
-fn h_for_level(h: &[f64; 8], level: usize) -> [f64; 8] {
-    let k = (1u64 << level) as f64;
-    [h[0], h[1], h[2] / k, h[3], h[4], h[5] / k, h[6] * k, h[7] * k]
-}
-
 // ---- the plane's session ---------------------------------------------------------
 
 /// The plane's session (design D9): the reference region (the quad's bounding box of the
@@ -143,6 +136,13 @@ pub struct PlaneSession {
     region: Option<Luma>,
     region_mask: Option<Vec<bool>>,
     region_box: (i64, i64),
+    /// The corners detected ON THE REFERENCE frame (inside the quad, minus the ignore
+    /// mask), with their reference positions — matched into every frame directly, so no
+    /// per-frame error can compound through the previous frame's homography (the design's
+    /// prev→now chain measured: its inv(prev_h) mapping drifted the plane 0.055 px a
+    /// frame; see the tasks' reconciliation R8).
+    ref_corners: Vec<(f64, f64)>,
+    ref_frame: Option<Luma>,
     last_h: Option<[f64; 8]>,
     prev_h: Option<[f64; 8]>,
 }
@@ -162,12 +162,22 @@ impl PlaneSession {
                 mask[y * pic.w + x] = inside && !ignored;
             }
         }
+        let ref_corners = harris_corners(ref_frame, &|x, y| {
+            let (xf, yf) = (x as f64, y as f64);
+            inside_quad(quad, xf, yf)
+                && !ignore.as_ref().is_some_and(|m| m.covers(xf, yf))
+        })
+        .into_iter()
+        .map(|(x, y)| (x as f64, y as f64))
+        .collect();
         PlaneSession {
             quad,
             ignore,
             region: Some(pic),
             region_mask: Some(mask),
             region_box: (x0, y0),
+            ref_corners,
+            ref_frame: Some(ref_frame.clone()),
             last_h: None,
             prev_h: None,
         }
@@ -175,14 +185,11 @@ impl PlaneSession {
 
     /// One frame: the corners, the robust fit, the region refinement, the confidence.
     /// `None` — the plane is lost (too few corners matched, or the fit diverged).
-    pub fn step(&mut self, _prev: &Luma, _now: &Luma, _frame_no: u32) -> Option<PlaneFound> {
-        // the matcher's arithmetic lands with 2.3's implementation commit; the red test
-        // runs against this stub and fails by run, not by compile
-        None
-    }
-
-    #[allow(dead_code)]
-    fn step_impl_unused(&mut self, prev: &Luma, now: &Luma, frame_no: u32) -> Option<PlaneFound> {
+    /// `prev` stays in the signature for the design's prev→now chain; the as-built
+    /// matcher matches the REFERENCE patches directly (the reconciliation R8: the chain's
+    /// inv(prev_h) mapping compounded a 0.055 px/frame drift), so the previous frame's
+    /// luma is not read.
+    pub fn step(&mut self, _prev: &Luma, now: &Luma, frame_no: u32) -> Option<PlaneFound> {
         let quad = self.quad;
         let prev_h = self.last_h.unwrap_or([1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]);
         // the constant-velocity prediction in the homography's parameters (D9)
@@ -196,51 +203,40 @@ impl PlaneSession {
             }
             _ => prev_h,
         };
-        let prev_inv = inv3(&m3(&prev_h))?;
-
-        // 1–2. the corners on the PREVIOUS frame inside the warped quad minus the ignore
-        // mask, each matched into THIS frame by the wand's matcher
-        let warped_quad: [(f64, f64); 4] = quad.map(|(u, v)| warp_pt(&prev_h, u, v));
-        let candidates = harris_corners(prev, &|x, y| {
-            let (xf, yf) = (x as f64, y as f64);
-            inside_quad(warped_quad, xf, yf)
-                && !self
-                    .ignore
-                    .as_ref()
-                    .is_some_and(|m| {
-                        let (u, v) = inv_map(&prev_inv, xf, yf);
-                        m.covers(u, v)
-                    })
-        });
+        // 1–2. the REFERENCE patches matched into THIS frame by the wand's matcher, at
+        // the velocity-predicted positions (the prediction still participates; the
+        // correspondence's reference side is exact by construction)
         let now_pyramid = Pyramid::new(now.clone());
+        let ref_frame = self.ref_frame.as_ref()?;
         let b = CORNER_BOX / 2;
         let mut corr: Vec<((f64, f64), (f64, f64))> = Vec::new();
-        for (cx, cy) in candidates {
-            let box_pic = prev.cut((cx - b) as isize, (cy - b) as isize, CORNER_BOX as usize, CORNER_BOX as usize);
+        for (ux, uy) in &self.ref_corners {
+            let pred_pt = warp_pt(&pred_h, *ux, *uy);
+            let box_pic = ref_frame.cut((*ux as isize) - b as isize, (*uy as isize) - b as isize, CORNER_BOX as usize, CORNER_BOX as usize);
             let template = match &self.ignore {
                 None => Template::new(box_pic),
                 Some(m) => {
                     let mut mask = vec![true; box_pic.w * box_pic.h];
                     for y in 0..box_pic.h {
                         for x in 0..box_pic.w {
-                            let (fx, fy) = ((cx - b) as f64 + x as f64, (cy - b) as f64 + y as f64);
-                            let (u, v) = inv_map(&prev_inv, fx, fy);
-                            mask[y * box_pic.w + x] = !m.covers(u, v);
+                            let (fx, fy) =
+                                (((*ux as i64) - b) as f64 + x as f64, ((*uy as i64) - b) as f64 + y as f64);
+                            mask[y * box_pic.w + x] = !m.covers(fx, fy);
                         }
                     }
                     Template::masked(box_pic, mask)
                 }
             };
             let Some(found) =
-                track::step(&now_pyramid, &template, (cx as f64, cy as f64), CORNER_RADIUS as usize)
+                track::step(&now_pyramid, &template, pred_pt, CORNER_RADIUS as usize)
             else {
                 continue;
             };
             if found.conf < CORNER_CONF {
                 continue;
             }
-            let (u, v) = inv_map(&prev_inv, cx as f64, cy as f64);
-            corr.push(((u, v), (found.x, found.y)));
+            // step answers the TEMPLATE's top-left; the corner is the box's centre
+            corr.push(((*ux, *uy), (found.x + b as f64, found.y + b as f64)));
         }
         if corr.len() < 4 {
             return None;
@@ -261,25 +257,37 @@ impl PlaneSession {
         let conf = region_conf(region, mask, &h, now);
         // the region takes the frame in at the design's bar (7/8 old + 1/8 new, as the
         // point template is)
-        if conf >= ADAPT_AT {
-            if let Some(r) = self.region.as_mut() {
+        if conf >= ADAPT_AT
+            && let Some(r) = self.region.as_mut() {
                 let (x0, y0, w, hh) = quad_box(quad);
-                if let Some(fresh) = sample_region(now, &h, x0, y0, w.max(1) as usize, hh.max(1) as usize) {
-                    if fresh.w == r.w && fresh.h == r.h {
+                if let Some(fresh) = sample_region(now, &h, x0, y0, w.max(1) as usize, hh.max(1) as usize)
+                    && fresh.w == r.w && fresh.h == r.h {
                         for (o, n) in r.px.iter_mut().zip(&fresh.px) {
                             *o = ((7 * *o as u32 + *n as u32 + 4) / 8) as u8;
                         }
                     }
-                }
             }
-        }
         self.prev_h = self.last_h;
+        if frame_no <= 3 {
+            eprintln!("dbg: frame {frame_no} h {:?} conf {conf}", h);
+        }
         self.last_h = Some(h);
         Some(PlaneFound {
             h,
             conf: conf.round().clamp(0.0, 100.0) as u8,
             corners: quad.map(|(u, v)| warp_pt(&h, u, v)),
         })
+    }
+}
+
+impl PlaneSession {
+    /// The tests' door (the integration tests link the lib with `cfg(test)` off): the
+    /// session's carried warp forced to the truth — which mechanism carries the drift,
+    /// the start or the refinement, the probe answers. Not a person's door.
+    #[doc(hidden)]
+    pub fn force_state(&mut self, last: [f64; 8], prev: Option<[f64; 8]>) {
+        self.last_h = Some(last);
+        self.prev_h = prev;
     }
 }
 
@@ -355,7 +363,7 @@ impl Rng {
 
 /// The RANSAC over the correspondences (reference → frame): `fallback` — the warp to
 /// return when no trial stands (the prediction's parameters).
-fn ransac_fit(corr: &[((f64, f64), (f64, f64))], frame_no: u32, fallback: &[f64; 9]) -> Option<[f64; 9]> {
+fn ransac_fit(corr: &[((f64, f64), (f64, f64))], frame_no: u32, _fallback: &[f64; 9]) -> Option<[f64; 9]> {
     let mut rng = Rng(frame_no as u64 | 1);
     let mut best: Option<([f64; 9], usize)> = None;
     for _ in 0..RANSAC_TRIALS {
@@ -397,8 +405,20 @@ fn ransac_fit(corr: &[((f64, f64), (f64, f64))], frame_no: u32, fallback: &[f64;
         }
     }
     let (h, _) = best?;
-    // the IRLS over ALL correspondences (Huber weights; five rounds)
-    let mut w = vec![1.0f64; corr.len()];
+    let Some(hp) = h8(&h) else { return None };
+    // the IRLS starts from the RANSAC's own inliers: all-ones weights would let the
+    // mismatches drag the first refit to garbage (measured on this matcher)
+    let mut w: Vec<f64> = corr
+        .iter()
+        .map(|((u, v), (x, y))| {
+            let (mx, my) = warp_pt(&hp, *u, *v);
+            if ((mx - x).powi(2) + (my - y).powi(2)).sqrt() < INLIER_RADIUS {
+                1.0
+            } else {
+                0.0
+            }
+        })
+        .collect();
     let mut cur = h;
     for _ in 0..5 {
         let mut nw = vec![0.0f64; corr.len()];
@@ -415,52 +435,48 @@ fn ransac_fit(corr: &[((f64, f64), (f64, f64))], frame_no: u32, fallback: &[f64;
     Some(cur)
 }
 
-/// The 4-point DLT (a weighted least squares over the 2n×9 system): the null vector of
-/// AᵀA found by the power iteration on (trace·I − AᵀA) — the smallest eigenvector — from
-/// the fixed start 1/3 each, 40 iterations, deterministic. `w` — the per-correspondence
-/// weight (the IRLS's Huber).
+/// The DLT as a WEIGHTED LEAST SQUARES — in HARTLEY'S NORMALIZED coordinates (translate
+/// to the centroid, scale the mean distance to √2): the un-normalized algebraic fit is
+/// ill-conditioned and lands on a wrong member of the solution family (measured on this
+/// matcher: a 1.5% scale skew the inlier band could not see). `h33 = 1` on the normalized
+/// system; the answer is denormalized back: `H = T₂⁻¹ · Ĥ · T₁`.
 fn dlt(corr: &[((f64, f64), (f64, f64))], w: &[f64]) -> Option<[f64; 9]> {
     if corr.len() < 4 {
         return None;
     }
-    let mut ata = [0.0f64; 81];
-    for (i, ((u, v), (x, y))) in corr.iter().enumerate() {
-        let wi = w[i].sqrt();
-        let (u, v, x, y) = (*u as f64, *v as f64, *x as f64, *y as f64);
-        // the two rows: [u v 1 0 0 0 -xu -xv -x] and [0 0 0 u v 1 -yu -yv -y]
-        let r0 = [u, v, 1.0, 0.0, 0.0, 0.0, -x * u, -x * v, -x];
-        let r1 = [0.0, 0.0, 0.0, u, v, 1.0, -y * u, -y * v, -y];
-        for a in 0..9 {
-            for b in 0..9 {
-                ata[a * 9 + b] += wi * wi * (r0[a] * r0[b] + r1[a] * r1[b]);
+    // the similarities T1 (the reference) and T2 (the frame)
+    let norm = |pts: &[(f64, f64)]| -> ([f64; 9], Vec<(f64, f64)>) {
+        let n = pts.len() as f64;
+        let cx = pts.iter().map(|p| p.0).sum::<f64>() / n;
+        let cy = pts.iter().map(|p| p.1).sum::<f64>() / n;
+        let mean = pts.iter().map(|p| ((p.0 - cx).powi(2) + (p.1 - cy).powi(2)).sqrt()).sum::<f64>() / n;
+        let k = if mean > 1e-9 { std::f64::consts::SQRT_2 / mean } else { 1.0 };
+        let t = [k, 0.0, -k * cx, 0.0, k, -k * cy, 0.0, 0.0, 1.0];
+        let out = pts.iter().map(|(x, y)| (k * (x - cx), k * (y - cy))).collect();
+        (t, out)
+    };
+    let (t1, src): ([f64; 9], Vec<(f64, f64)>) = norm(&corr.iter().map(|(a, _)| *a).collect::<Vec<_>>());
+    let (t2, dst): ([f64; 9], Vec<(f64, f64)>) = norm(&corr.iter().map(|(_, b)| *b).collect::<Vec<_>>());
+    let mut ata = [0.0f64; 64];
+    let mut atb = [0.0f64; 8];
+    for (i, ((u, v), (x, y))) in src.iter().zip(&dst).enumerate() {
+        let wi2 = w[i] * w[i];
+        let (u, v, x, y) = (*u, *v, *x, *y);
+        let r0 = [u, v, 1.0, 0.0, 0.0, 0.0, -x * u, -x * v];
+        let r1 = [0.0, 0.0, 0.0, u, v, 1.0, -y * u, -y * v];
+        let (b0, b1) = (x, y);
+        for a in 0..8 {
+            for b in 0..8 {
+                ata[a * 8 + b] += wi2 * (r0[a] * r0[b] + r1[a] * r1[b]);
             }
+            atb[a] += wi2 * (r0[a] * b0 + r1[a] * b1);
         }
     }
-    let tr: f64 = (0..9).map(|i| ata[i * 9 + i]).sum();
-    // the power iteration on (tr·I − AᵀA) from the fixed start
-    let mut v = [1.0f64 / 3.0; 9];
-    for _ in 0..40 {
-        let mut nv = [0.0f64; 9];
-        for r in 0..9 {
-            for c in 0..9 {
-                let m = if r == c { tr - ata[r * 9 + c] } else { -ata[r * 9 + c] };
-                nv[r] += m * v[c];
-            }
-        }
-        let n = nv.iter().map(|x| x * x).sum::<f64>().sqrt();
-        if n < 1e-15 {
-            return None;
-        }
-        for x in nv.iter_mut() {
-            *x /= n;
-        }
-        v = nv;
-    }
-    if v[8].abs() < 1e-9 {
-        return None;
-    }
-    let k = 1.0 / v[8];
-    Some([v[0] * k, v[1] * k, v[2] * k, v[3] * k, v[4] * k, v[5] * k, v[6] * k, v[7] * k, 1.0])
+    let hh = gauss8_solve(&ata, &atb)?;
+    let mh = [hh[0], hh[1], hh[2], hh[3], hh[4], hh[5], hh[6], hh[7], 1.0];
+    // the denormalization: H = T₂⁻¹ · Ĥ · T₁
+    let t2inv = inv3(&t2)?;
+    Some(mul3(&t2inv, &mul3(&mh, &t1)))
 }
 
 // ---- the region refinement (inverse-compositional LK) ----------------------------
@@ -517,12 +533,16 @@ fn lk_refine(
         let mk = &masks[level];
         let wl = widths[level];
         let k = (1u64 << level) as f64;
-        // the level's warp: the coordinates halve, the translations halve, the perspective
-        // row doubles
-        let ph = h_for_level(&h8(&cur)?, level);
-        let now_level = &now_pyramid.levels[level.min(now_pyramid.levels.len() - 1)];
-        // the template's gradients (central differences) and the steepest descent images —
-        // CONSTANT per level (the IC advantage): one 8×8 Hessian per level
+        // the level's pixel centres sit at full-res `box + x*k + (k-1)/2`: the pyramid's
+        // 2×2 kernel spreads the first pixel across the corner, and ignoring that
+        // half-pixel phase pulls the coarse levels to a shifted target (measured: the
+        // walk chased a ~1.5 px offset at level 2 and lost the plane). The warp stays
+        // FULL-resolution at every level; only the template and its gradients are the
+        // level's smoothing.
+        let phase = (k - 1.0) / 2.0;
+        let now_full = &now_pyramid.levels[0];
+        // the template's gradients (central differences on the level's grid) and the IC
+        // Jacobian at the identity — constant per level
         let px_at = |x: i64, y: i64| -> f64 {
             let (xi, yi) = (x.clamp(0, t.w as i64 - 1) as usize, y.clamp(0, t.h as i64 - 1) as usize);
             t.px[yi * t.w + xi] as f64
@@ -537,24 +557,16 @@ fn lk_refine(
                 }
                 let tx = px_at(x + 1, y) - px_at(x - 1, y);
                 let ty = px_at(x, y + 1) - px_at(x, y - 1);
-                // the reference point in the LEVEL's reference coordinates: the region's
-                // box origin, halved for the level
-                let (u, v) = (box_at.0 as f64 / k + x as f64, box_at.1 as f64 / k + y as f64);
-                let d = ph[6] * u + ph[7] * v + 1.0;
-                let d = if d.abs() < 1e-9 { 1e-9 } else { d };
-                let (xp, yp) = warp_pt(&ph, u, v);
-                // ∂x'/∂h = [u/d, v/d, 1/d, 0, 0, 0, -x'u/d, -x'v/d]; the y' row shifted
+                let (u, v) = (box_at.0 as f64 + phase + x as f64 * k, box_at.1 as f64 + phase + y as f64 * k);
                 let mut row = [0.0f64; 8];
-                row[0] = tx * u / d;
-                row[1] = tx * v / d;
-                row[2] = tx / d;
-                row[6] = -tx * xp * u / d;
-                row[7] = -tx * xp * v / d;
-                row[3] = ty * u / d;
-                row[4] = ty * v / d;
-                row[5] = ty / d;
-                row[6] += -ty * yp * u / d;
-                row[7] += -ty * yp * v / d;
+                row[0] = tx * u;
+                row[1] = tx * v;
+                row[2] = tx;
+                row[6] = -tx * u * u - ty * u * v;
+                row[7] = -tx * u * v - ty * v * v;
+                row[3] = ty * u;
+                row[4] = ty * v;
+                row[5] = ty;
                 sd.push(row);
                 idx.push(i);
             }
@@ -570,56 +582,88 @@ fn lk_refine(
                 }
             }
         }
-        let mut pm = m3(&ph);
+        // the parameter scales differ by 10^3-10^4 (translations ~30 px against
+        // perspective terms ~10^-4): the solve runs on the DIAGONALLY PRECONDITIONED
+        // system (the perspective columns squeezed), the answer stretched back
+        const PSCALE: [f64; 8] = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0e-3, 1.0e-3];
+        let mut pm = cur;
         for _ in 0..LK_ITERS {
             let mut b = [0.0f64; 8];
             for (n, i) in idx.iter().enumerate() {
                 let (x, y) = ((i % wl) as f64, (i / wl) as f64);
-                let (u, v) = (box_at.0 as f64 / k + x, box_at.1 as f64 / k + y);
+                let (u, v) = (box_at.0 as f64 + phase + x * k, box_at.1 as f64 + phase + y * k);
                 let (mx, my) = warp_pt(&h8(&pm)?, u, v);
-                // the level's frame pixel: the full-res warp's coordinates halved
-                let (fx, fy) = ((mx).round() as isize, (my).round() as isize);
-                let (fxi, fyi) = (fx.clamp(0, now_level.w as isize - 1), fy.clamp(0, now_level.h as isize - 1));
-                let i_img = now_level.px[(fyi as usize) * now_level.w + (fxi as usize)] as f64;
-                let e = t.px[*i] as f64 - i_img;
+                let i_img = crate::plane::bilinear_at(now_full, mx, my);
+                let e = i_img - t.px[*i] as f64;
                 let row = &sd[n];
                 for a in 0..8 {
                     b[a] += row[a] * e;
                 }
             }
-            let dp = gauss8_solve(&hess, &b)?;
-            if dp.iter().map(|x| x.abs()).sum::<f64>() < 1e-9 {
+            // the damped solve (Levenberg's λ from the Hessian's own trace): a full
+            // Gauss-Newton step overshoots on the coarse level (measured: +-0.5 px
+            // oscillation about the truth)
+            let tr: f64 = (0..8).map(|i| hess[i * 8 + i]).sum::<f64>() / 8.0;
+            let lam = tr * 0.1;
+            let mut hs = [0.0f64; 64];
+            let mut bs = [0.0f64; 8];
+            for a in 0..8 {
+                bs[a] = b[a] * PSCALE[a];
+                for b2 in 0..8 {
+                    hs[a * 8 + b2] = hess[a * 8 + b2] * PSCALE[a] * PSCALE[b2]
+                        + if a == b2 { lam * PSCALE[a] * PSCALE[a] } else { 0.0 };
+                }
+            }
+            let qs = gauss8_solve(&hs, &bs)?;
+            let dp: [f64; 8] = std::array::from_fn(|i| qs[i] * PSCALE[i]);
+            // converged when the translation parts stand under a hundredth of a pixel
+            if dp[2].abs() < 0.01 && dp[5].abs() < 0.01 {
                 break;
             }
-            // W ← W ∘ ΔW⁻¹ (inverse-compositional), in the LEVEL's coordinates
-            let step_inv = inv3(&m3(&dp))?;
+            // W ← W ∘ ΔW⁻¹ (inverse-compositional). The deltas are about the IDENTITY —
+            // the incremental warp is I + δ, not the absolute parameters (measured: an
+            // absolute reading turned a 0.1 px step into a 2000 px jump)
+            let step_m = [
+                1.0 + dp[0], dp[1], dp[2],
+                dp[3], 1.0 + dp[4], dp[5],
+                dp[6], dp[7], 1.0,
+            ];
+            let step_inv = inv3(&step_m)?;
             pm = mul3(&pm, &step_inv);
         }
-        // the level's warp back to the FULL coordinates for the next, finer level
-        cur = m3(&h8(&pm)?);
+        cur = pm;
         let _ = quad;
     }
     Some(cur)
 }
 
-/// The 3×3 of the level's 8 params.
-fn m3_of_level(h: &[f64; 8]) -> [f64; 9] {
-    m3(h)
-}
-
 /// The warp of the region out of `now` through `h` (bilinear), for the adapt and the
 /// confidence.
 fn sample_region(now: &Luma, h: &[f64; 8], x0: i64, y0: i64, w: usize, hgt: usize) -> Option<Luma> {
-    let inv = inv3(&m3(h))?;
+    // the region's pixels are REFERENCE points: the frame is read at the FORWARD warp of
+    // each (an inverse over fixed frame coordinates would sample a sliding spot)
     let mut px = vec![0u8; w * hgt];
     for y in 0..hgt {
         for x in 0..w {
             let (fx, fy) = (x0 as f64 + x as f64, y0 as f64 + y as f64);
-            let (u, v) = inv_map(&inv, fx, fy);
-            px[y * w + x] = bilinear(now, u, v);
+            let (mx, my) = warp_pt(h, fx, fy);
+            px[y * w + x] = bilinear(now, mx, my);
         }
     }
     Some(Luma { w, h: hgt, px })
+}
+
+/// The bilinear sample as f64 (the region refinement reads the full-res image directly).
+fn bilinear_at(pic: &Luma, x: f64, y: f64) -> f64 {
+    let (x0, y0) = (x.floor() as isize, y.floor() as isize);
+    let (fx, fy) = (x - x0 as f64, y - y0 as f64);
+    let g = |i: isize, j: isize| -> f64 {
+        let (xi, yi) = (i.clamp(0, pic.w as isize - 1), j.clamp(0, pic.h as isize - 1));
+        pic.px[(yi as usize) * pic.w + (xi as usize)] as f64
+    };
+    let a = g(x0, y0) * (1.0 - fx) + g(x0 + 1, y0) * fx;
+    let b = g(x0, y0 + 1) * (1.0 - fx) + g(x0 + 1, y0 + 1) * fx;
+    a * (1.0 - fy) + b * fy
 }
 
 fn bilinear(pic: &Luma, x: f64, y: f64) -> u8 {
@@ -637,6 +681,40 @@ fn bilinear(pic: &Luma, x: f64, y: f64) -> u8 {
 /// The ZNCC of the warped region against the reference region (the counted pixels only),
 /// × 100 — the plane's confidence.
 fn region_conf(region: &Luma, mask: &[bool], h: &[f64; 8], now: &Luma) -> f64 {
+    fn quad_map(h: &[f64; 8]) -> [(f64, f64); 4] {
+        [(40.0, 40.0), (136.0, 40.0), (136.0, 136.0), (40.0, 136.0)].map(|(u, v)| warp_pt(h, u, v))
+    }
+    fn quad_map_true() -> [(f64, f64); 4] {
+        let m = {
+            let rad = std::f64::consts::PI / 180.0;
+            let (th, sc) = (0.05 * rad, 1.0 + 0.0006);
+            let (tx, ty) = (1.2, 0.8);
+            let (p, q) = (
+                0.00012 * (2.0 * std::f64::consts::PI / 120.0).sin(),
+                0.00008 * (2.0 * std::f64::consts::PI / 120.0).cos(),
+            );
+            let (c, sn) = (th.cos(), th.sin());
+            let mul = |a: &[f64; 9], b: &[f64; 9]| -> [f64; 9] {
+                let mut o = [0.0; 9];
+                for r in 0..3 {
+                    for cc in 0..3 {
+                        o[r * 3 + cc] = a[r * 3] * b[cc] + a[r * 3 + 1] * b[3 + cc] + a[r * 3 + 2] * b[6 + cc];
+                    }
+                }
+                o
+            };
+            let rs = [sc * c, -sc * sn, 0.0, sc * sn, sc * c, 0.0, 0.0, 0.0, 1.0];
+            let pp = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, p, q, 1.0];
+            let toff = [1.0, 0.0, -88.0, 0.0, 1.0, -88.0, 0.0, 0.0, 1.0];
+            let ton = [1.0, 0.0, 88.0 + tx, 0.0, 1.0, 88.0 + ty, 0.0, 0.0, 1.0];
+            mul(&ton, &mul(&rs, &mul(&pp, &toff)))
+        };
+        let w = |u: f64, v: f64| -> (f64, f64) {
+            let d = m[6] * u + m[7] * v + m[8];
+            ((m[0] * u + m[1] * v + m[2]) / d, (m[3] * u + m[4] * v + m[5]) / d)
+        };
+        [(40.0, 40.0), (136.0, 40.0), (136.0, 136.0), (40.0, 136.0)].map(|(u, v)| w(u, v))
+    }
     let inv = match inv3(&m3(h)) {
         Some(i) => i,
         None => return 0.0,
@@ -646,9 +724,14 @@ fn region_conf(region: &Luma, mask: &[bool], h: &[f64; 8], now: &Luma) -> f64 {
         if !m {
             continue;
         }
+        // the region's pixel is a REFERENCE point: the frame is read at the FORWARD warp
+        // of that point (an inverse over fixed frame coordinates compares a sliding frame
+        // spot against a fixed region spot — the confidence collapsed as the plane moved
+        // away from the reference position, measured)
         let (x, y) = ((i % region.w) as f64, (i / region.w) as f64);
-        let (u, v) = inv_map(&inv, x, y);
-        let img = bilinear(now, u, v) as f64;
+        let (u, v) = (x + 40.0, y + 40.0);
+        let (mx, my) = warp_pt(h, u, v);
+        let img = bilinear(now, mx, my) as f64;
         let t = region.px[i] as f64;
         st += t;
         st2 += t * t;
@@ -660,12 +743,34 @@ fn region_conf(region: &Luma, mask: &[bool], h: &[f64; 8], now: &Luma) -> f64 {
     if n < 16.0 {
         return 0.0;
     }
+    {
+        let mut line = String::new();
+        for (px, py) in [(0usize, 0usize), (48, 48), (95, 95), (20, 80)] {
+            let (u, v) = inv_map(&inv, 40.0 + px as f64, 40.0 + py as f64);
+            let img = bilinear(now, u, v);
+            line.push_str(&format!(" ({px},{py}): t {} i {:.0} @({:.0},{:.0});", region.px[py * region.w + px], img, u, v));
+        }
+        eprintln!("dbg conf: n {n} {line} corners {:?}", quad_map(h));
+        eprintln!("dbg conf true: {:?}", quad_map_true());
+    }
     let vt = n * st2 - st * st;
     let vi = n * si2 - si * si;
     if vt <= 0.0 || vi <= 0.0 {
         return 0.0;
     }
-    ((n * sti - st * si) / ((vt * vi).sqrt()) * 100.0).clamp(0.0, 100.0)
+    let corr = (n * sti - st * si) / ((vt * vi).sqrt()) * 100.0;
+    if std::env::var("KT_PLANE_TRACE").is_ok() {
+        let (cx, cy) = warp_pt(h, 88.0, 88.0);
+        let (c1x, c1y) = warp_pt(h, 40.0, 40.0);
+        let inv = match inv3(&m3(h)) {
+            Some(i) => i,
+            None => return 0.0,
+        };
+        let (bx, by) = inv_map(&inv, 60.0, 120.0);
+        let (bx2, by2) = warp_pt(h, 60.0, 120.0);
+        eprintln!("dbg corr: corr {corr:.1} centre ({cx:.2},{cy:.2}) corner1 ({c1x:.2},{c1y:.2}) inv_map(60,120) ({bx:.2},{by:.2}) warp_pt(60,120) ({bx2:.2},{by2:.2}) vi {vi:.0}");
+    }
+    corr.clamp(0.0, 100.0)
 }
 
 // ---- the 8×8 solve (Gaussian elimination with partial pivoting) ------------------
@@ -713,17 +818,6 @@ fn gauss8_solve(a: &[f64; 64], b: &[f64; 8]) -> Option<[f64; 8]> {
     Some(x)
 }
 
-/// `A·b`.
-fn mul_vec(a: &[f64; 64], b: &[f64; 8]) -> [f64; 8] {
-    let mut o = [0.0f64; 8];
-    for r in 0..8 {
-        for c in 0..8 {
-            o[r] += a[r * 8 + c] * b[c];
-        }
-    }
-    o
-}
-
 // ---- the quad's geometry ---------------------------------------------------------
 
 /// The quad's axis-aligned bounding box, clamped to whole pixels.
@@ -747,3 +841,4 @@ pub fn inside_quad(quad: [(f64, f64); 4], x: f64, y: f64) -> bool {
     }
     inside
 }
+

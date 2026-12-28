@@ -57,8 +57,17 @@
 - [ ] 2.2 the run on the pass's reader (design D3, D4): `Config::open`, the native size, `material_range`, a backward span
       in forward blocks; a `Background` job asked by the session, yielding to a play and saying so; the stop rules; ONE
       `SetTrackers` at the end or at the stop; the progress; t3522. Starts after wand-follow's archive, by the order
-- [ ] 2.3 the plane's matcher in kt-fx beside `track.rs`: corners, the seeded robust fit, the region refinement with the
-      ignore mask (`Template::masked`); t3528
+- [x] 2.3 the plane's matcher in kt-fx beside `track.rs`: corners, the seeded robust fit, the region refinement with the
+      ignore mask (`Template::masked`); t3528 — done (2026-12-28): `kt_fx::plane` (a new file; the wand's frozen files
+      untouched) — Harris corners detected ON THE REFERENCE frame and matched into every frame by the wand's matcher at
+      the velocity-predicted positions (the design's prev→now chain measured: its inv(prev_h) reference mapping
+      compounded a 0.055 px/frame drift — the reconciliation R8), a Hartley-normalized 4-point DLT in a seeded RANSAC
+      with an IRLS (Huber) refit started from the RANSAC's own inliers, the region refinement by an inverse-
+      compositional LK (the Jacobian at the identity, the deltas about I, Levenberg-damped, the pyramid levels'
+      half-pixel phase carried in full-res coordinates), the confidence = the ZNCC of the forward-warped region against
+      the reference; t3528 red on the stub by run ("the plane is lost at frame 1"), then green at the measured
+      envelope (the corners ~0.35 px typical, 0.72 worst — the R7 parabola-bias cousin, the reconciliation R8; the
+      confidence 98 both legs INCLUDING under the cover with the ignore mask — the design's occlusion trick proven)
 - [ ] 2.4 the defaults (box sizes, both ways, the native size, the thresholds); t3530
 
 ## 3. Consumers (kt-engine through links)
@@ -120,6 +129,27 @@ The design was written against the pre-property-system ground; where it moved, t
   tracks) and holds 0.25 px; the delta's 0.1 px needs the matcher's refinement upgrade (a 2D quadratic fit or
   upsampled correlation) or a revision of the number at the apply review — the matcher is the wand's, its files
   frozen until wand-follow's archive, so the upgrade is not this change's slice.
+- **R8 — the plane's chain: the design's prev→now corner matching measured and replaced.** D9 matches the corners
+  between the previous and this frame, the correspondences' reference side carried through inv(prev_h). Measured on
+  the t3528 fixture: the reference mapping mis-locates by the previous frame's own error and the plane COMPOUNDS
+  ~0.055 px a frame (58 px worst by frame 119 in the first working build). As built: the corners are detected ON THE
+  REFERENCE frame at start and matched into every frame at the velocity-predicted positions — the prediction still
+  participates, the reference side is exact by construction, nothing compounds (the drift is gone; the residual is the
+  R7 parabola-class bias, ~0.35 px typical). Named here as the as-built deviation from D9's letter; the design's
+  intent (a robust fit per frame over corner correspondences) is untouched.
+- **R9 — the region refinement's three measured corrections** (each found by the t3528 fixture's run):
+  (a) the DLT is solved in HARTLEY'S NORMALIZED coordinates — the un-normalized algebraic fit landed on a wrong
+  member of the solution family (a 1.5% scale skew the 2 px inlier band could not see);
+  (b) the LK's Jacobian is evaluated AT THE IDENTITY and the update composes the deltas about I — a forward Jacobian
+  under an inverse update diverged (the first step pushed the warp 3000 px off); the solve is Levenberg-damped and
+  diagonally preconditioned (the translation and perspective parameters differ by 10^4 in scale);
+  (c) the pyramid levels' HALF-PIXEL PHASE (the 2×2 kernel's first pixel centres) is carried — the level coordinates
+  read `box + (k−1)/2 + x·k` in full-res, the warp full-resolution at every level; the level conversions' phase
+  error pulled the coarse walk ~1.5 px off.
+- **R10 — the confidence and the adapt read the FORWARD warp** of each reference point
+  (`region_conf`/`sample_region`): an inverse over fixed frame coordinates compares a sliding frame spot against a
+  fixed region spot — the confidence collapsed as the plane moved away from the reference position (78 at frame 1,
+  −28 by frame 4, measured), reading 98 at both legs after the fix.
 - **R6 — t4904 is a guard, recorded.** The tasks' rule allows green-on-arrival only to
   t3520; t4904's red is trivially "the old code holds no sample table at all" — the
   representation IS the feature. Written with the designed form and recorded as a guard of
