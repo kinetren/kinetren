@@ -21,6 +21,7 @@ untitled = "untitled"
 preview_title = "Kinetren — Preview"
 notices_title = "Notices"
 notices_empty = "Nothing yet"
+notice_go_there = "Go there"
 details = "Details"
 search_title = "Search the project"
 diag_title = "Diagnostics"
@@ -2721,6 +2722,7 @@ level_loudness = "Level loudness"
 [preview]
 wand_lost = "Lost at {0} — put a key where the light changed, or widen the tolerance"
 wand_stopped = "Stopped at {0} — the file gives no frame there"
+wand_tracking = "Loading… — tracking the wand's region: {0} %"
 device_lost = "Video device lost — the picture is off"
 no_device = "No video device — the picture and the render are off"
 device_refused = "The video device refused a frame — the picture is off"
@@ -2732,6 +2734,11 @@ restart_hint = "The device is being restarted"
 fit = "Fit"
 hint = "Preview zoom: Ctrl+wheel zooms around the pointer, the wheel and a middle drag move the picture, Shift+0 fits it"
 handle_off = "A handle is off the preview: zoom the preview out (Ctrl+wheel)"
+
+
+[notice]
+wand_stopped = "“{0}”: the magic wand stopped at {1} — the file gives no frame there"
+wand_not_followed = "“{0}”: the magic wand does not follow — {1}"
 
 [tl.marker_kind]
 mine = "Mine"

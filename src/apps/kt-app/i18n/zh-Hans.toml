@@ -21,6 +21,7 @@ untitled = "未命名"
 preview_title = "Kinetren — 预览"
 notices_title = "通知"
 notices_empty = "暂无内容"
+notice_go_there = "转到那里"
 details = "详情"
 search_title = "在项目中搜索"
 diag_title = "诊断"
@@ -2714,6 +2715,7 @@ level_loudness = "对齐响度"
 [preview]
 wand_lost = "在 {0} 丢失 — 在光线变化处设关键帧，或放宽容差"
 wand_stopped = "在 {0} 停止 — 文件在此处不提供帧"
+wand_tracking = "加载中… — 跟踪其区域：{0} %"
 device_lost = "视频设备已丢失 — 没有画面"
 no_device = "没有视频设备 — 没有画面，也无法渲染"
 device_refused = "视频设备拒绝了某一帧 — 没有画面"
@@ -2725,6 +2727,11 @@ restart_hint = "设备正在重启"
 fit = "适合"
 hint = "预览缩放：Ctrl+滚轮围绕指针缩放，滚轮和中键拖动移动画面，Shift+0 适合窗口"
 handle_off = "控制柄在预览之外：缩小预览（Ctrl+滚轮）"
+
+
+[notice]
+wand_stopped = "「{0}」：魔棒停在 {1} — 文件在此处不提供帧"
+wand_not_followed = "「{0}」：魔棒未跟踪 — {1}"
 
 [tl.marker_kind]
 mine = "我的"

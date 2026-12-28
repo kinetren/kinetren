@@ -108,6 +108,9 @@ pub enum NoticeAction {
     /// The video device's restart (video-device-recovery D3): the same body as the button
     /// under the words of the preview's place — `KtApp::restart_video_device`.
     RestartVideoDevice,
+    /// The wand's bell (wand-follow D10's place 4, task 4.5): the playhead to the frame, the
+    /// event selected; the row is not opened — that is the person's next click.
+    GoThere(kt_model::ClipId, kt_time::Tick),
 }
 
 /// Window “what to name the inserted thing” (R.35 item 4).
@@ -842,6 +845,9 @@ pub struct KtApp {
     pub notices: std::collections::VecDeque<Notice>,
     pub notices_unread: usize,
     pub notices_open: bool,
+    /// What the wand's bell has SAID (wand-follow D10's place 4, task 4.5): by event, mask and
+    /// cause — said once per finding, again when it comes back after it was gone.
+    pub wand_said: std::collections::HashSet<(kt_model::ClipId, Option<usize>, kt_model::MaskId, u8)>,
     /// View → FFmpeg… (windows-build): where FFmpeg was found, Download/Locate/Rescan.
     pub ffmpeg_ui: crate::ffmpeg_setup::FfmpegUi,
     /// Soft renderer (llvmpipe/Cpu) — detected once (items 17, 19).
@@ -1922,6 +1928,7 @@ impl KtApp {
             notices: std::collections::VecDeque::new(),
             notices_unread: 0,
             notices_open: false,
+            wand_said: std::collections::HashSet::new(),
             ffmpeg_ui: Default::default(),
             sw_render: None,
             perf: PerfState::new(),
@@ -2361,6 +2368,7 @@ impl KtApp {
             notices: std::collections::VecDeque::new(),
             notices_unread: 0,
             notices_open: false,
+            wand_said: std::collections::HashSet::new(),
             ffmpeg_ui: Default::default(),
             sw_render: None,
             perf: PerfState::new(),
@@ -2682,6 +2690,9 @@ impl KtApp {
         // the machine that rebuilds (video-device-recovery D2): stepped on the same body the
         // harness draws — a loss met here runs its first attempt at once, without a click
         self.step_video_recovery(ui.ctx());
+        // the wand's bell (wand-follow 4.5): a wand the pass finds not followed or stopped is said
+        // once here, with the way in — the person is not looking at it
+        self.wand_bell_watch();
         // LIVE BENCH COUNTERS (R.68) sit here, not in `ui()`: a frame is
         // the drawing, and the harness draws it with the same body, bypassing
         // `eframe::App::ui`. Counting in `ui()` would mean “in the product there are frames,
@@ -3599,6 +3610,7 @@ impl KtApp {
                         ui.weak(tr(k::win::NOTICES_EMPTY));
                     }
                     let mut restart_asked = false;
+                    let mut go_asked: Option<(kt_model::ClipId, kt_time::Tick)> = None;
                     for (i, n) in self.notices.iter().enumerate().rev() {
                         let col = match n.severity {
                             Severity::Warn => egui::Color32::from_rgb(255, 190, 120),
@@ -3639,6 +3651,17 @@ impl KtApp {
                             }
                             restart_asked |= r.clicked();
                         }
+                        if let Some(NoticeAction::GoThere(clip, at)) = n.action {
+                            // the wand's bell's button (task 4.5): the playhead to the frame, the
+                            // event selected; the row is not opened — that is the next click's.
+                            // The place's name carries the event: two findings in the bell at once
+                            // (a scene of two stopped wands) are two buttons with one label
+                            let r = ui.button(tr(k::win::NOTICE_GO_THERE));
+                            crate::widgets::field_probe::note(&format!("notices.go_there.{}", clip.0), r.rect);
+                            if r.clicked() {
+                                go_asked = Some((clip, at));
+                            }
+                        }
                         // the rest of a long notice — collapsed until asked for
                         if let Some(d) = &n.details {
                             let r = egui::CollapsingHeader::new(tr(k::win::DETAILS))
@@ -3656,6 +3679,12 @@ impl KtApp {
                     // button under the words, video-device-recovery D3)
                     if restart_asked {
                         self.restart_video_device(ui.ctx());
+                    }
+                    // the wand's bell's body (task 4.5): the playhead to the frame, the event selected
+                    if let Some((clip, at)) = go_asked {
+                        self.player.seek(at);
+                        self.selected.clear();
+                        self.selected.insert(clip);
                     }
                 }));
             if win.closed() {
@@ -6041,6 +6070,73 @@ impl KtApp {
             self.notices.pop_front();
         }
         self.notices_unread += 1;
+    }
+
+    /// The wand's bell (wand-follow D10's place 4, task 4.5): ONE Warn when the pass finds a wand not
+    /// followed or stopped — the place for a wand the person is NOT looking at. Said once per finding
+    /// (`wand_said`, by event, mask and cause) and again when it comes back after it was GONE — gone
+    /// in the design's table's own terms ("stands until … laid"): the span laid again, or the wand
+    /// off the map — never on a re-look's transient tracking frame, which is the pass re-trying the
+    /// SAME facts, not the finding going (a look that ends given up again says nothing new). A loss
+    /// is not noticed (the normal end of a track — the picture and the row say it where the person
+    /// looks). Nothing of a wand's state in the status line: the notice is the bell's alone. ONE
+    /// snapshot of the published map a frame (the door the corner line walks too); no wake of its own.
+    fn wand_bell_watch(&mut self) {
+        let snapshot = self.player.wand_follow().states();
+        if snapshot.is_empty() {
+            return;
+        }
+        let fps = self.model.doc().settings.fps;
+        let mut said = std::mem::take(&mut self.wand_said);
+        for (at, st) in &snapshot {
+            let cause = if let Some(why) = st.unfollowed {
+                let sentence = match why {
+                    kt_engine::wand_follow::Unfollowed::Composition => tr(k::masks::FOLLOW_OFF_COMPOSITION),
+                    kt_engine::wand_follow::Unfollowed::Executor => tr(k::masks::FOLLOW_OFF_EXECUTOR),
+                };
+                let start = self
+                    .model
+                    .doc()
+                    .clips
+                    .iter()
+                    .find(|c| c.id == at.0)
+                    .map(|c| c.start)
+                    .unwrap_or_default();
+                Some((1u8, crate::tf!(k::notice::WAND_NOT_FOLLOWED, self.event_name(at.0), sentence), start))
+            } else if st.given_up || st.stopped_at.is_some() {
+                let t = st.stopped_at.unwrap_or_default();
+                Some((
+                    0u8,
+                    crate::tf!(k::notice::WAND_STOPPED, self.event_name(at.0), crate::util::format_timecode(t, fps)),
+                    t,
+                ))
+            } else {
+                None
+            };
+            match cause {
+                // the finding GONE: the wand laid again and following (the table's "tracks"), not a
+                // frame of a re-look that may end in the same cause
+                None if st.laid && !st.given_up => {
+                    said.remove(&(at.0, at.1, at.2, 0));
+                    said.remove(&(at.0, at.1, at.2, 1));
+                }
+                None => {}
+                Some((c, text, go_to)) => {
+                    // the finding must belong to the CURRENT project: a look in flight for a wand
+                    // the person has since taken off publishes its stale state once — not said
+                    let still = self.model.doc().clips.iter().any(|c| {
+                        c.id == at.0 && c.masks.list(at.1).iter().any(|m| m.id == at.2)
+                    });
+                    if still && said.insert((at.0, at.1, at.2, c)) {
+                        self.push_notice_action(Severity::Warn, text, NoticeAction::GoThere(at.0, go_to));
+                    }
+                }
+            }
+        }
+        // a wand off the map (its mask or event went, the project changed) is forgotten: its finding,
+        // met again later, is a new one
+        said.retain(|k| snapshot.iter().any(|(at, _)| (at.0, at.1, at.2) == (k.0, k.1, k.2)));
+        self.wand_said = said;
     }
 
     /// The project that the PLAYER plays is the ONLY place where it is decided
@@ -9206,6 +9302,37 @@ impl KtApp {
         self.preview_key.is_some_and(|k| k.2 && k.0 == key) && self.preview_asked.is_none() && self.perf.video_still()
     }
 
+    /// The frame on screen waits for a following wand's path (wand-follow D10's place 2, task 4.2, the owner's K2):
+    /// a frame the scrim covers whose wait a TRACKING wand explains — its event holds the frame, the pass is still
+    /// laying it (no refusal, not laid, not given up). ONE snapshot of the published map per repaint (D10's walk);
+    /// the percentage is the pass's own. `None` — no wand explains the wait, and Loading's own word stands.
+    fn wand_wait_pct(&mut self, at: i64) -> Option<u32> {
+        let follow = self.player.wand_follow();
+        let states = follow.states();
+        if states.is_empty() {
+            return None;
+        }
+        let doc = self.model.doc();
+        // `at` is the shown frame's key; the event "holds" it when it takes part in the frame — its
+        // span intersects the key's cell [at, at+step). A seek quantizes to the audio grid and can
+        // land a couple of ticks before an event whose first frame straddles the cell: the word must
+        // not blink there (the corner line's walk holds the same rule)
+        let step = self.player.video_grid().frame_step().max(1);
+        let waiting = states.iter().any(|(m_at, s)| {
+            s.unfollowed.is_none()
+                && !s.laid
+                && !s.given_up
+                && doc
+                    .clips
+                    .iter()
+                    .any(|c| c.id == m_at.0 && c.start.0 < at + step && at < (c.start + c.duration).0)
+        });
+        waiting.then(|| {
+            let p = follow.progress();
+            (p.done * 100 / p.of.max(1)) as u32
+        })
+    }
+
     fn draw_preview(&mut self, ui: &mut egui::Ui) {
         let (t, display_lap) = self.player.video_playhead_lap();
         let q = self.player.preview_quality();
@@ -9710,12 +9837,11 @@ impl KtApp {
                 v.view = view;
                 self.set_viewer(Some(v));
             }
-            // a running "Save frame as image", over the picture it saves (save-frame, checklist 35)
-            self.draw_frame_saving(ui, &painter, shown);
-            // the wand's loss line over the picture's lower corner (wand-rework 3.1's line half; wand-follow
-            // 4.4's place): the run the frame on screen stands in, its word and its start; past the re-find
-            // (no run) no line stands — the row keeps the earliest loss as its standing word
-            self.draw_wand_corner(ui, &painter, shown);
+            // a running "Save frame as image", over the picture it saves (save-frame, checklist 35); the wand's
+            // corner line beside it (wand-follow 4.4's place): the states the frame on screen carries, the wand's
+            // lines stacked ABOVE the save's chip while both stand
+            let save_chip = self.draw_frame_saving(ui, &painter, shown);
+            self.draw_wand_corner(ui, &painter, shown, save_chip);
             let device_wait = self.device_wait_said();
             if show_overlay || device_wait {
                 // the README's hero waits for a frame without it (a picture mid-load is not one)
@@ -9730,6 +9856,11 @@ impl KtApp {
                 } else if self.preview_catching_up > 0 {
                     crate::widgets::field_probe::note("preview.catching_up", shown);
                     crate::tf!(k::perf::LOADING_CATCHING_UP, self.preview_catching_up)
+                } else if let Some(pct) = self.wand_wait_pct(self.preview_key.map_or(t.0, |k| k.0)) {
+                    // the frame waits for a following wand's path: it says what it waits for, in
+                    // Loading's own place (wand-follow 4.2, K2)
+                    crate::widgets::field_probe::note("preview.wand_tracking", shown);
+                    crate::tf!(k::preview::WAND_TRACKING, pct)
                 } else {
                     tr(k::perf::LOADING).to_string()
                 };

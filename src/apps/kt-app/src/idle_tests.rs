@@ -2643,6 +2643,60 @@ fn t4626b_a_wand_the_pass_gave_up_shows_no_percentage_and_rests() {
     assert!(next_repaint(&h) > Duration::from_secs(3600), "a wand the pass gave up asks for a frame in {:?}", next_repaint(&h));
 }
 
+/// Test t4824 (wand-follow D10's 4.6): the corner line at rest — no job runs for it, no frame is
+/// composed and nothing repaints, AS WITHOUT IT (found-defects 1255's rule, for the line): the
+/// playhead inside the stopped run, the line standing, the program's next repaint past an hour,
+/// and the same scene with the playhead before the run measures the same rest.
+/// - **PATH** pause on a frame where the red line stands → move the mouse over a still place → the
+///   line stands, nothing repaints
+#[test]
+fn t4824_the_corner_line_costs_nothing_at_rest() {
+    crate::alone::own_process!();
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, sc) = crate::mask_tests::wands_scene(Some(5));
+    let gave_up = |a: &KtApp, c: kt_model::ClipId| a.player.wand_follow().mask_state((c, None, sc.mask)).is_some_and(|s| s.given_up);
+    crate::layout_tests::step_until(&mut h, "the pass never gave the event's span up", |a| gave_up(a, sc.clip));
+    // the person saved (t4626): the autosave's clock is not this test's subject
+    h.state_mut().dirty_content = false;
+    h.state_mut().dirty_ui = false;
+    let cut = h
+        .state()
+        .player
+        .wand_follow()
+        .mask_state((sc.clip, None, sc.mask))
+        .and_then(|s| s.stopped_at)
+        .expect("the stop's time is published");
+    let step = h.state().player.video_grid().frame_step();
+    // the line STANDING: the playhead inside the run
+    h.state_mut().player.seek(kt_time::Tick(cut.0 + step));
+    crate::widgets::field_probe::clear_seen();
+    settled(&mut h, "the line standing");
+    assert!(
+        crate::widgets::field_probe::rect_of("preview.wand_state").is_some(),
+        "scene guard: the corner line stands past the cut"
+    );
+    assert!(
+        next_repaint(&h) > Duration::from_secs(3600),
+        "the standing line asks for a frame in {:?}",
+        next_repaint(&h)
+    );
+    // the line ABSENT: the playhead before the run — the same rest
+    h.state_mut().player.seek(kt_time::Tick(cut.0 - 2 * step));
+    crate::widgets::field_probe::clear_seen();
+    settled(&mut h, "the line absent");
+    assert!(
+        crate::widgets::field_probe::rect_of("preview.wand_state").is_none(),
+        "the corner line stands before the run"
+    );
+    assert!(
+        next_repaint(&h) > Duration::from_secs(3600),
+        "the scene without the line asks for a frame in {:?}",
+        next_repaint(&h)
+    );
+}
+
 /// Test t5002 (video-device-recovery D6, found-defects 1207): a loss the device's callback says
 /// while the program RESTS reaches the player without a click — the frame reads kt-gpu's queue
 /// and tells the player (`KtApp::note_video_losses`); in the live program the wake asked it. The

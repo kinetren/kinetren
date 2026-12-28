@@ -21,6 +21,7 @@ untitled = "sin título"
 preview_title = "Kinetren — Previsualización"
 notices_title = "Avisos"
 notices_empty = "Todavía nada"
+notice_go_there = "Ir allí"
 details = "Detalles"
 search_title = "Buscar en el proyecto"
 diag_title = "Diagnóstico"
@@ -2714,6 +2715,7 @@ level_loudness = "Igualar sonoridad"
 [preview]
 wand_lost = "Perdida en {0} — ponga una clave donde cambió la luz o amplíe la tolerancia"
 wand_stopped = "Detenida en {0} — el archivo no da fotogramas aquí"
+wand_tracking = "Cargando… — seguimiento de su región: {0} %"
 device_lost = "Se perdió el dispositivo de vídeo — no hay imagen"
 no_device = "Sin dispositivo de vídeo — no hay imagen ni render"
 device_refused = "El dispositivo de vídeo rechazó un fotograma — no hay imagen"
@@ -2725,6 +2727,11 @@ restart_hint = "El dispositivo se está reiniciando"
 fit = "Ajustar"
 hint = "Zoom de la vista previa: Ctrl+rueda alrededor del puntero, la rueda y el botón central mueven la imagen, Shift+0 la ajusta"
 handle_off = "Un tirador está fuera de la vista previa: aléjela (Ctrl+rueda)"
+
+
+[notice]
+wand_stopped = "«{0}»: la varita mágica se detuvo en {1} — el archivo no da fotogramas aquí"
+wand_not_followed = "«{0}»: la varita mágica no tiene seguimiento — {1}"
 
 [tl.marker_kind]
 mine = "Míos"

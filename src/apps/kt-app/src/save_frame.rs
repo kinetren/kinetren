@@ -505,10 +505,11 @@ impl KtApp {
     }
 
     /// A running save over the preview (checklist 35): "saving the frame 00:00:03:00…" and its cancel, at the picture's
-    /// bottom left — not in the status line, where a hover hint covers a notice.
-    pub(crate) fn draw_frame_saving(&mut self, ui: &mut egui::Ui, painter: &egui::Painter, shown: egui::Rect) {
+    /// bottom left — not in the status line, where a hover hint covers a notice. Answers the chip's rect when it drew,
+    /// so the wand's corner line (drawn beside it) stands ABOVE it while the save runs.
+    pub(crate) fn draw_frame_saving(&mut self, ui: &mut egui::Ui, painter: &egui::Painter, shown: egui::Rect) -> Option<egui::Rect> {
         let running = self.frame_save.job.as_ref().is_some_and(|j| j.is_running()) || self.frame_save.update.is_some();
-        let Some(at) = self.frame_save.running_at.filter(|_| running) else { return };
+        let at = self.frame_save.running_at.filter(|_| running)?;
         let fps = self.model.doc().settings.fps;
         let text = crate::tf!(k::frame::SAVING_AT, crate::util::format_timecode(at, fps));
         let font = egui::FontId::proportional(13.0);
@@ -531,84 +532,129 @@ impl KtApp {
         if r.clicked() {
             self.cancel_frame_save();
         }
+        Some(back)
     }
 
-    /// The wand's loss line over the picture's lower left corner (wand-rework task 3.1's line half;
-    /// wand-follow 4.4's place, beside the save chip): the RUN the frame on screen stands in — the loss's or
-    /// the stop's word with that run's start, a click goes to the run's start. Past the re-find (no run) no
-    /// line stands — a frame the follow holds again carries no loss line; the row keeps the earliest loss as
-    /// its standing word. The line follows the wand being edited (`mask_ctl`); a running save keeps the chip's
-    /// place (the chip replaces the line while it runs).
-    pub(crate) fn draw_wand_corner(&mut self, ui: &mut egui::Ui, painter: &egui::Painter, shown: egui::Rect) {
-        let save_running = self.frame_save.job.as_ref().is_some_and(|j| j.is_running()) || self.frame_save.update.is_some();
-        if save_running {
-            return;
-        }
-        let Some(edit) = self.mask_ctl.as_ref() else {
-            crate::widgets::field_probe::note("wand.corner.diag", egui::Rect::from_pos(egui::pos2(1.0, 1.0)));
-            return;
-        };
-        let Some(mask) = edit.mask else {
-            crate::widgets::field_probe::note("wand.corner.diag", egui::Rect::from_pos(egui::pos2(2.0, 1.0)));
-            return;
-        };
-        let Some(at) = crate::masks::wand_at(edit.owner, mask) else {
-            crate::widgets::field_probe::note("wand.corner.diag", egui::Rect::from_pos(egui::pos2(3.0, 1.0)));
-            return;
-        };
+    /// The wand's state line over the picture's lower left corner (wand-follow D10's place 1, tasks 4.4/4.6; beside
+    /// the frame save's chip, its place and style): ONE snapshot of the published map per repaint — every looked-at
+    /// wand whose state stands ON THE FRAME ON SCREEN — each its word in the error colour, elided to the picture's
+    /// width, whole on hover; a click goes where the state has a place to go. A refusal (not followed) names its
+    /// cause's whole sentence and has no place to go — the bell's button has; a loss and a stop stand inside their
+    /// run, the click seeks its start; past the re-find (no run) no line stands. Lines stack, three at most, the
+    /// third ending with "+N" of the rest; with a running frame save BOTH stand, the wand's above the save's chip.
+    /// Drawn where the chip is drawn (`draw_preview`), so it stands in the detached preview as the chip does.
+    /// Nothing here asks a wake or a frame: the line is drawn at a repaint that came for another reason (its rest is
+    /// t4824's). Probe `preview.wand_state` — each line's own rect; the instrument panel of found-defects 1486's run
+    /// (`wd.*`, `wand.corner.diag`) reads the edited wand beside it.
+    pub(crate) fn draw_wand_corner(
+        &mut self,
+        ui: &mut egui::Ui,
+        painter: &egui::Painter,
+        shown: egui::Rect,
+        save_chip: Option<egui::Rect>,
+    ) {
         // a display consumer reads the DISPLAY playhead (the shown frame), not the raw one
         let playhead = self.player.video_playhead();
         let follow = self.player.wand_follow();
-        let st = follow.mask_state(at);
-        let val = |v: bool| if v { 1.0 } else { 0.0 };
-        crate::widgets::field_probe::note("wd.st", egui::Rect::from_pos(egui::pos2(val(st.is_some()), 1.0)));
-        if let Some(s) = &st {
-            crate::widgets::field_probe::note("wd.laid", egui::Rect::from_pos(egui::pos2(val(s.laid), 1.0)));
-            crate::widgets::field_probe::note("wd.lost", egui::Rect::from_pos(egui::pos2(val(s.lost_at.is_some()), 1.0)));
-            crate::widgets::field_probe::note("wd.stop", egui::Rect::from_pos(egui::pos2(val(s.stopped_at.is_some()), 1.0)));
-        }
-        let runs_n = follow.lost_runs(at).len() as f32;
-        crate::widgets::field_probe::note("wd.runs", egui::Rect::from_pos(egui::pos2(runs_n, 1.0)));
-        if let Some(memo) = self.wand_path_memo.as_ref() {
-            let mut frames = 0.0f32;
-            let mut lost = 0.0f32;
-            for (_, ps) in memo.paths.iter() {
-                for p in ps {
-                    for (tick, smp) in &p.frames {
-                        frames += 1.0;
-                        if smp.lost {
-                            lost += 1.0;
+        // the instrument panel the coverage guard's row names, read for the wand being edited
+        if let Some(edit) = self.mask_ctl.as_ref()
+            && let Some(mask) = edit.mask
+            && let Some(at) = crate::masks::wand_at(edit.owner, mask)
+        {
+            let st = follow.mask_state(at);
+            let val = |v: bool| if v { 1.0 } else { 0.0 };
+            crate::widgets::field_probe::note("wd.st", egui::Rect::from_pos(egui::pos2(val(st.is_some()), 1.0)));
+            if let Some(s) = &st {
+                crate::widgets::field_probe::note("wd.laid", egui::Rect::from_pos(egui::pos2(val(s.laid), 1.0)));
+                crate::widgets::field_probe::note("wd.lost", egui::Rect::from_pos(egui::pos2(val(s.lost_at.is_some()), 1.0)));
+                crate::widgets::field_probe::note("wd.stop", egui::Rect::from_pos(egui::pos2(val(s.stopped_at.is_some()), 1.0)));
+            }
+            let runs_n = follow.lost_runs(at).len() as f32;
+            crate::widgets::field_probe::note("wd.runs", egui::Rect::from_pos(egui::pos2(runs_n, 1.0)));
+            if let Some(memo) = self.wand_path_memo.as_ref() {
+                let mut frames = 0.0f32;
+                let mut lost = 0.0f32;
+                for (_, ps) in memo.paths.iter() {
+                    for p in ps {
+                        for (_tick, smp) in &p.frames {
+                            frames += 1.0;
+                            if smp.lost {
+                                lost += 1.0;
+                            }
                         }
-                        let _ = tick;
                     }
                 }
+                crate::widgets::field_probe::note("wd.pframes", egui::Rect::from_pos(egui::pos2(frames, 1.0)));
+                crate::widgets::field_probe::note("wd.plost", egui::Rect::from_pos(egui::pos2(lost, 1.0)));
             }
-            crate::widgets::field_probe::note("wd.pframes", egui::Rect::from_pos(egui::pos2(frames, 1.0)));
-            crate::widgets::field_probe::note("wd.plost", egui::Rect::from_pos(egui::pos2(lost, 1.0)));
         }
-        let Some(run) = follow.state_at_frame(at, playhead) else {
-            crate::widgets::field_probe::note("wand.corner.diag", egui::Rect::from_pos(egui::pos2(4.0, 1.0)));
-            return;
-        };
-        let fps = self.model.doc().settings.fps;
-        let (word, hint) = if run.stopped {
-            (k::preview::WAND_STOPPED, k::masks::FOLLOW_STOPPED_HINT)
-        } else {
-            (k::preview::WAND_LOST, k::masks::FOLLOW_LOST_HINT)
-        };
-        let text = crate::tf!(word, crate::util::format_timecode(run.start, fps));
+        // the frame on screen's states, ONE snapshot of the map (D10's walk): a refusal stands on every frame its
+        // event holds (nothing of the frame is wrong — the cause stands while it stands); a loss and a stop stand
+        // inside their run. "Holds" is the event taking part in the SHOWN frame — its cell [key, key+step), the
+        // key aligned to the grid: a seek quantizes to the audio grid and can land a couple of ticks before an
+        // event whose first frame straddles the cell, and the refusal must not blink there
+        let doc = self.model.doc();
+        let fps = doc.settings.fps;
+        let grid = self.player.video_grid();
+        let step = grid.frame_step().max(1);
+        let key = crate::app::preview_key_tick(grid, playhead);
+        let mut lines: Vec<(String, Option<kt_time::Tick>, kt_engine::wand_follow::MaskAt)> = Vec::new();
+        for (at, st) in follow.states() {
+            if let Some(why) = st.unfollowed {
+                let holds = doc.clips.iter().any(|c| {
+                    c.id == at.0 && c.start.0 < key + step && key < (c.start + c.duration).0
+                });
+                if !holds {
+                    continue;
+                }
+                let sentence = match why {
+                    kt_engine::wand_follow::Unfollowed::Composition => tr(k::masks::FOLLOW_OFF_COMPOSITION),
+                    kt_engine::wand_follow::Unfollowed::Executor => tr(k::masks::FOLLOW_OFF_EXECUTOR),
+                };
+                lines.push((sentence.to_string(), None, at));
+            } else if let Some(run) = follow.state_at_frame(at, playhead) {
+                let word = if run.stopped { k::preview::WAND_STOPPED } else { k::preview::WAND_LOST };
+                let text = crate::tf!(word, crate::util::format_timecode(run.start, fps));
+                lines.push((text, Some(run.start), at));
+            }
+        }
+        lines.sort_by_key(|l| ((l.2).0 .0, (l.2).1, (l.2).2));
+        let count = lines.len();
+        crate::widgets::field_probe::note("wand.corner.diag", egui::Rect::from_pos(egui::pos2(count as f32, 1.0)));
+        if count > 3 {
+            lines.truncate(3);
+            if let Some(last) = lines.last_mut() {
+                last.0.push_str(&format!(" +{}", count - 3));
+            }
+        }
         let font = egui::FontId::proportional(13.0);
-        let g = painter.layout_no_wrap(text, font.clone(), crate::app::HINT_ERROR);
-        let at_pt = shown.left_bottom() + egui::vec2(10.0, -14.0 - g.size().y);
-        let text_rect = egui::Rect::from_min_size(at_pt, g.size());
-        let back = text_rect.expand(5.0);
-        painter.rect_filled(back, 3.0, egui::Color32::from_black_alpha(190));
-        painter.galley(at_pt, g, crate::app::HINT_ERROR);
-        crate::widgets::field_probe::note("wand.corner", back);
-        let r = ui.interact(back, egui::Id::new("wand-corner"), egui::Sense::click());
-        let r = self.hint(r, tr(hint));
-        if r.clicked() {
-            self.player.seek(run.start);
+        let wide = (shown.width() - 20.0).max(40.0);
+        // the stacking goes up from the chip's place: the lowest line where the single one stood, above the save's
+        // chip while it runs (both stand, the wand's above)
+        let mut bottom = match save_chip {
+            Some(chip) => chip.top() - 6.0,
+            None => shown.bottom() - 14.0,
+        };
+        for (text, click_to, at) in &lines {
+            let g = crate::widgets::elide_galley(painter, text.clone(), font.clone(), crate::app::HINT_ERROR, wide);
+            bottom -= g.size().y;
+            let at_pt = egui::pos2(shown.left() + 10.0, bottom);
+            let back = egui::Rect::from_min_size(at_pt, g.size()).expand(5.0);
+            painter.rect_filled(back, 3.0, egui::Color32::from_black_alpha(190));
+            painter.galley(at_pt, g.clone(), crate::app::HINT_ERROR);
+            crate::widgets::field_probe::note("preview.wand_state", back);
+            let r = ui.interact(
+                back,
+                egui::Id::new(("wand-corner", (at.0).0, at.1, at.2)),
+                egui::Sense::click(),
+            );
+            let r = crate::app::hint_when(&mut self.hover_hint, r, || text.clone());
+            if let Some(t) = click_to
+                && r.clicked()
+            {
+                self.player.seek(*t);
+            }
+            bottom -= 4.0;
         }
     }
 
