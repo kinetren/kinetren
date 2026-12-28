@@ -84,6 +84,21 @@ pub enum Out {
     Sdr,
     Deep,
 }
+
+/// The request's form, as the decode reads it.
+pub trait OutOf {
+    fn into_out(self) -> Out;
+}
+
+impl OutOf for bool {
+    fn into_out(self) -> Out {
+        if self {
+            Out::Deep
+        } else {
+            Out::Sdr
+        }
+    }
+}
 /// BT.709's luminance, in 16384ths.
 pub const LUMA: [i32; 3] = [3483, 11718, 1183];
 

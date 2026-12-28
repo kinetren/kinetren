@@ -93,7 +93,9 @@ impl AudioBurst {
     }
 }
 
-/// Video frame: RGBA8; premultiplied alpha is not required at this level.
+/// Video frame; premultiplied alpha is not required at this level. `rgba` stays the byte
+/// box: `w·h·4` at [`Form::Rgba8`], f16 bits and `w·h·8` at [`Form::Rgba16F`] (D10) — the
+/// frame carries which, and every reader of the pixels asks it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VideoFrame {
     pub pts: Tick,
@@ -101,13 +103,27 @@ pub struct VideoFrame {
     pub height: u32,
     pub rgba: Box<[u8]>,
     pub has_alpha: bool,
+    pub form: Form,
+}
+
+/// The pixel FORM of a frame's `rgba` box (hdr-sources-to-sdr D10): the working space's
+/// 8-bit codes, or the deep decode's f16 of linear BT.2020, straight alpha.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Form {
+    Rgba8,
+    Rgba16F,
 }
 
 impl VideoFrame {
-    /// A frame at the 8-bit form — the only form a source returns today; the deep form
-    /// (`Form::Rgba16F`, hdr-sources-to-sdr D10) names itself with this constructor.
+    /// A frame at the 8-bit form — the only form a source returns unless the request was
+    /// deep; the deep form names itself with [`VideoFrame::rgba16f`] (hdr-sources-to-sdr D10).
     pub fn rgba8(pts: Tick, width: u32, height: u32, rgba: Box<[u8]>, has_alpha: bool) -> VideoFrame {
-        VideoFrame { pts, width, height, rgba, has_alpha }
+        VideoFrame { pts, width, height, rgba, has_alpha, form: Form::Rgba8 }
+    }
+
+    /// A frame at the DEEP form: `rgba` holds f16 bits, `w·h·8` bytes of the same box (D10).
+    pub fn rgba16f(pts: Tick, width: u32, height: u32, rgba: Box<[u8]>, has_alpha: bool) -> VideoFrame {
+        VideoFrame { pts, width, height, rgba, has_alpha, form: Form::Rgba16F }
     }
 }
 

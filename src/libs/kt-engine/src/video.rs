@@ -3596,8 +3596,22 @@ fn blend_frames(
     }
     let pixels = fa.width as usize * fa.height as usize;
     let mut buf = Vec::new();
-    let has_alpha = dissolve_into(&mut buf, fa, fb, k, pixels);
-    Some(Arc::new(VideoFrame::rgba8(fa.pts, fa.width, fa.height, buf.into(), has_alpha)))
+    // one plan, one form (hdr-sources-to-sdr D8): a deep pair blends in the deep form's
+    // twin, an 8-bit pair in the integer one
+    match (fa.form, fb.form) {
+        (kt_media::Form::Rgba16F, kt_media::Form::Rgba16F) => {
+            let has_alpha = dissolve_into_deep(&mut buf, fa, fb, k, pixels);
+            Some(Arc::new(VideoFrame::rgba16f(fa.pts, fa.width, fa.height, buf.into(), has_alpha)))
+        }
+        (kt_media::Form::Rgba8, kt_media::Form::Rgba8) => {
+            let has_alpha = dissolve_into(&mut buf, fa, fb, k, pixels);
+            Some(Arc::new(VideoFrame::rgba8(fa.pts, fa.width, fa.height, buf.into(), has_alpha)))
+        }
+        _ => {
+            debug_assert!(false, "a pair of mixed forms cannot be: the plan has one precision");
+            a
+        }
+    }
 }
 
 fn dissolve_into(
@@ -3618,6 +3632,42 @@ fn dissolve_into(
             let av = if ch == 3 && !a.has_alpha { 255 } else { a.rgba[i + ch] } as u32;
             let bv = if ch == 3 && !b.has_alpha { 255 } else { b.rgba[i + ch] } as u32;
             dst[i + ch] = ((av * ik + bv * k + 2048) >> 12) as u8;
+        }
+    }
+    a.has_alpha || b.has_alpha
+}
+
+/// The DEEP twin of `dissolve_into` (hdr-sources-to-sdr D10): the same linear dissolve in
+/// f32 of the frames' f16 bits — the exact text of the kernel's `mix`, rounding ONCE into
+/// the form's f16. A frame without alpha is treated as opaque (A = 1.0).
+fn dissolve_into_deep(
+    dst: &mut Vec<u8>,
+    a: &kt_media::VideoFrame,
+    b: &kt_media::VideoFrame,
+    k: u32,
+    pixels: usize,
+) -> bool {
+    let n = pixels * 8;
+    dst.clear();
+    dst.resize(n, 0);
+    let kf = k as f32 / 4096.0;
+    let ikf = 1.0 - kf;
+    let samples = pixels.min(a.rgba.len() / 8).min(b.rgba.len() / 8);
+    for p in 0..samples {
+        let i = p * 4;
+        for ch in 0..4 {
+            let av = if ch == 3 && !a.has_alpha {
+                1.0
+            } else {
+                kt_plugin_api::f16::f32_of(u16::from_le_bytes([a.rgba[i * 2 + ch * 2], a.rgba[i * 2 + ch * 2 + 1]]))
+            };
+            let bv = if ch == 3 && !b.has_alpha {
+                1.0
+            } else {
+                kt_plugin_api::f16::f32_of(u16::from_le_bytes([b.rgba[i * 2 + ch * 2], b.rgba[i * 2 + ch * 2 + 1]]))
+            };
+            let v = kt_plugin_api::f16::bits(av * ikf + bv * kf).to_le_bytes();
+            dst[i * 2 + ch * 2..][..2].copy_from_slice(&v);
         }
     }
     a.has_alpha || b.has_alpha

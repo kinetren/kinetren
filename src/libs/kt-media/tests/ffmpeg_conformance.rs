@@ -783,7 +783,7 @@ fn t2892_bt709_source_decodes_to_its_colour() {
         near(centre(&small.rgba, small.width, small.height), &format!("{name} at half size"));
         let mut raw = kt_ffmpeg::Source::open(&path).unwrap();
         let mut seen = 0;
-        raw.read_video_span_sizes(&[(Tick(0), w, h), (Tick(0), w / 4, h / 4), (Tick(9000), w, h)], &mut |_, _, fr| {
+        raw.read_video_span_sizes(&[(Tick(0), w, h, false), (Tick(0), w / 4, h / 4, false), (Tick(9000), w, h, false)], &mut |_, _, fr| {
             near(centre(&fr.rgba, fr.width, fr.height), &format!("{name} span {}×{}", fr.width, fr.height));
             seen += 1;
         })
@@ -935,6 +935,53 @@ fn t3803_pq_and_hlg_map_to_their_stored_frames() {
 const STORED_PQ: [u64; 2] = [0x9411_100e_5306_8651, 0x6dba_1a19_8cae_5c72];
 const STORED_PQ_4000: [u64; 2] = [0x1b9b_9d00_777f_4993, 0x0f0b_446c_077d_dc4e];
 const STORED_HLG: [u64; 2] = [0xb638_5d8c_593f_d9bf, 0xf7e1_5ba8_f64d_8b1d];
+
+/// t3881 (hdr-sources-to-sdr D10, kkt-26.11.20 A25): a deep decode keeps the highlights and
+/// the steps — the 203 cd/m² patch reads 1.0, the 1000 cd/m² one about 4.93 (no tone map,
+/// nothing clipped — the 8-bit map reads it 255), and the 10-bit ramp holds its steps in order.
+#[test]
+fn t3881_a_deep_decode_keeps_the_highlights_and_the_steps() {
+    let mut s = opened("hdr_pq.mp4");
+    let deep = Quality::new(256, 64).with_deep(true);
+    let f = s.read_video_frame(Tick(0), Some(deep)).unwrap();
+    assert_eq!(f.form, kt_media::Form::Rgba16F, "the deep request is answered in the deep form");
+    let at = |i: u32| ((32 * 256 + 256 * (2 * i + 1) / 16) * 8) as usize;
+    let patch =
+        |i: u32| kt_plugin_api::f16::f32_of(u16::from_le_bytes([f.rgba[at(i)], f.rgba[at(i) + 1]]));
+    let nits = [1.0f64, 10.0, 26.0, 50.0, 100.0, 203.0, 400.0, 1000.0];
+    for (i, n) in nits.iter().enumerate() {
+        let want = (*n / 203.0) as f32;
+        let got = patch(i as u32);
+        // the source's own 10-bit quantization of the PQ signal moves every patch a step
+        // of a code (the 203 patch decodes its code 512 of 1023 to 1.004); the deep decode
+        // itself is exact — t4142b holds the kernel's landmarks bit for bit
+        let tol = if i < 4 { 0.02 } else { 0.005 };
+        assert!((got - want).abs() <= want.abs() * tol, "patch {n} nits in linear: {got}, want {want}");
+    }
+    assert!(patch(5) > 0.995 && patch(5) < 1.005, "the reference white is 1.0");
+    assert!(patch(7) > 4.9, "a 1000 cd/m² highlight stays past white");
+
+    // the ramp: the 10-bit source's steps in order, none lost and none clipped
+    let mut s = opened("hdr_ramp.mp4");
+    let deep = Quality::new(1312, 16).with_deep(true);
+    let f = s.read_video_frame(Tick(0), Some(deep)).unwrap();
+    assert_eq!(f.form, kt_media::Form::Rgba16F);
+    let row = &f.rgba[(8 * f.width * 8) as usize..][..(f.width * 8) as usize];
+    // the GREEN channel of each pixel, as t3804 reads it (the alpha is not the ramp's)
+    let line: Vec<f32> = row
+        .chunks_exact(8)
+        .map(|px| kt_plugin_api::f16::f32_of(u16::from_le_bytes([px[2], px[3]])))
+        .collect();
+    assert!(line.windows(2).all(|p| p[0] <= p[1]), "a step down in the deep ramp");
+    // the SOURCE's own steps: its columns are 10-bit codes (64..) drawn two at a time and
+    // cut to 1312 — 656 of them. The deep decode holds every one (t3804's 8-bit form, the
+    // same fixture, keeps a fifth of its steps).
+    let mut distinct = line.clone();
+    distinct.sort_by(|a, b| a.total_cmp(b));
+    distinct.dedup();
+    let distinct = distinct.len();
+    assert!(distinct >= 656, "the source's steps lost: {distinct}");
+}
 
 /// t3804: a 10-bit PQ ramp keeps its steps.
 #[test]

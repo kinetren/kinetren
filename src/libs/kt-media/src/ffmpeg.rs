@@ -387,7 +387,7 @@ impl FfmpegSource {
     /// Else the free one standing longest unused — a key ahead of it is a seek forward, so a sweep
     /// (the filmstrip, a jump) keeps one decoder. Ties go to the lower index — the choice is a
     /// function of the requests, never of timing.
-    fn cursor_for(&mut self, start: Tick, later: &[(Tick, u32, u32)], since: u64) -> usize {
+    fn cursor_for(&mut self, start: Tick, later: &[(Tick, u32, u32, bool)], since: u64) -> usize {
         let all = 1 + self.cursors.len();
         let src = |i: usize| if i == 0 { &self.inner } else { &self.cursors[i - 1] };
         let at = |i: usize| src(i).video_cursor();
@@ -519,8 +519,9 @@ impl MediaSource for FfmpegSource {
         // “no frame” and an eternal “Loading…” over the event.
         let pts = if self.info.still { Tick::ZERO } else { pts };
         let (w, h) = self.size_of(quality);
+        let deep = quality.is_some_and(|q| q.deep);
         let mut out = None;
-        self.read_runs(&[(pts, w, h)], &mut |_, _, f| out = Some(f))?;
+        self.read_runs(&[(pts, w, h, deep)], &mut |_, _, f| out = Some(f))?;
         out.ok_or(MediaError::OutOfRange)
     }
 
@@ -560,7 +561,8 @@ impl MediaSource for FfmpegSource {
         emit: &mut dyn FnMut(Tick, VideoFrame),
     ) -> Result<(), MediaError> {
         let (w, h) = self.size_of(quality);
-        let sized: Vec<(Tick, u32, u32)> = keys.iter().map(|k| (*k, w, h)).collect();
+        let deep = quality.is_some_and(|q| q.deep);
+        let sized: Vec<(Tick, u32, u32, bool)> = keys.iter().map(|k| (*k, w, h, deep)).collect();
         self.read_runs(&sized, &mut |k, _, f| emit(k, f))
     }
 
@@ -572,7 +574,8 @@ impl MediaSource for FfmpegSource {
         // one forward pass over every size (D7); the FORM of each key rides its (pts, size)
         // (hdr-sources-to-sdr D8) — the insert must land at the form the order asked at,
         // or a deep plan would miss for ever
-        let sized: Vec<(Tick, u32, u32)> = keys.iter().map(|(k, q)| (*k, q.width, q.height)).collect();
+        let sized: Vec<(Tick, u32, u32, bool)> =
+            keys.iter().map(|(k, q)| (*k, q.width, q.height, q.deep)).collect();
         let form = |k: Tick, size: (u32, u32)| {
             keys.iter()
                 .find(|(kk, q)| *kk == k && (q.width, q.height) == size)
@@ -599,7 +602,7 @@ impl FfmpegSource {
     /// between decoding on and seeking (`read_video_span_sizes`).
     fn read_runs(
         &mut self,
-        sized: &[(Tick, u32, u32)],
+        sized: &[(Tick, u32, u32, bool)],
         emit: &mut dyn FnMut(Tick, (u32, u32), VideoFrame),
     ) -> Result<(), MediaError> {
         self.ask_device()?;
@@ -618,7 +621,11 @@ impl FfmpegSource {
             src.read_video_span_sizes(&sized[i..j], &mut |k, size, f| {
                 // the TRUTH about alpha (R.67): the stream format knows it, and the composite can mix it
                 let from = f.from_device;
-                let frame = VideoFrame::rgba8(f.pts, f.width, f.height, f.rgba.into_boxed_slice(), has_alpha);
+                let frame = match f.deep {
+                    false => VideoFrame::rgba8(f.pts, f.width, f.height, f.rgba.into_boxed_slice(), has_alpha),
+                    // the deep form's f16 bits of linear BT.2020 (hdr-sources-to-sdr D10)
+                    true => VideoFrame::rgba16f(f.pts, f.width, f.height, f.rgba.into_boxed_slice(), has_alpha),
+                };
                 crate::handing_over(from, || emit(k, size, frame))
             })?;
             i = j;

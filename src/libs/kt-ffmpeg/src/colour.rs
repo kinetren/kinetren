@@ -371,4 +371,49 @@ mod tests {
         check!(v8);
         check!(v9);
     }
+
+    /// t3882 (hdr-sources-to-sdr D10): an SDR source in the deep form — the f16 bytes are the
+    /// stored frame's by one converter and by four (they do not depend on the threads), and
+    /// the source's white lands exactly on 1.0. (Black is the kernel's own landmark: t4142b.)
+    #[test]
+    fn t3882_a_deep_sdr_frame_is_exact_everywhere() {
+        // full size, half size
+        const STORED_DEEP_SDR709: [u64; 2] = [0xde21_e048_9882_05d6, 0x2bd4_3fbd_41b9_db97];
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+        let _ = std::process::Command::new("bash").arg(dir.join("gen.sh")).status();
+        let path = dir.join("out").join("hdr_sdr709.mp4").to_string_lossy().to_string();
+        let mut other = std::collections::BTreeSet::new();
+        let mut whites = std::collections::BTreeSet::new();
+        for threads in [1u32, 4] {
+            let settings = crate::DecodeSettings {
+                decode_threads: 1,
+                rgba_threads: threads,
+                device: false,
+                claim: false,
+            };
+            let mut s = crate::with_decode_settings(settings, || crate::Source::open(&path).unwrap());
+            for (w, h, i) in [(256u32, 64u32, 0usize), (128, 32, 1)] {
+                let f = s.read_video_frame(kt_time::Tick(0), w, h, true).unwrap();
+                assert!(f.deep, "the deep request is answered in the deep form");
+                let hash = xxhash_rust::xxh3::xxh3_64(&f.rgba);
+                if hash != STORED_DEEP_SDR709[i] {
+                    other.insert(format!("{threads} threads {w}×{h}: {hash:#018x}"));
+                }
+                if i == 0 {
+                    whites.insert(f.rgba.clone());
+                }
+            }
+        }
+        assert!(other.is_empty(), "not the stored frames: {other:#?}");
+        assert_eq!(whites.len(), 1, "the two runs give one frame's bytes");
+        // the source's white (a superwhite code in the file) lands exactly on 1.0
+        let f = whites.iter().next().unwrap();
+        let mut max = [0u16; 3];
+        for px in f.chunks_exact(8) {
+            for (c, o) in max.iter_mut().enumerate() {
+                *o = (*o).max(u16::from_le_bytes([px[c * 2], px[c * 2 + 1]]));
+            }
+        }
+        assert_eq!(max, [0x3c00; 3], "the source's white is 1.0");
+    }
 }
