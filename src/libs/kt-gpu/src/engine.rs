@@ -182,9 +182,9 @@ pub(crate) fn surface_of(
     surface: &kt_engine::surface::Imported,
 ) -> Result<Arc<crate::surface::Surface>, GpuExecError> {
     if layout.pix != kt_engine::yuv::YuvPix::Nv12 {
-        return Err(GpuExecError::Unsupported("a surface that is not NV12"));
+        return Err(GpuExecError::Unsupported("a surface that is not NV12".into()));
     }
-    surface.clone().downcast().map_err(|_| GpuExecError::Unsupported("another executor's surface"))
+    surface.clone().downcast().map_err(|_| GpuExecError::Unsupported("another executor's surface".into()))
 }
 
 /// Frames drawn into surfaces and not yet handed to the encoder, at most (export-into-surface D4).
@@ -1299,6 +1299,9 @@ struct Inner {
     in_flight: std::collections::VecDeque<InFlight>,
     next_ticket: u64,
     dummy: Tex,
+    /// The 1×1 deep stub an unused slot of a deep pass binds (hdr-sources-to-sdr D11): the
+    /// deep layout validates every bound view's form.
+    deep_dummy: Tex,
     max_dim: u32,
     /// What each pass costs on the device (gpu-pass-cost).
     timer: Timer,
@@ -1959,6 +1962,7 @@ impl GpuFxEngine {
             mapped_at_creation: false,
         });
         let dummy = create_tex(&device, 1, 1, "kt-gpu dummy");
+        let deep_dummy = crate::pool::create_tex_as(&device, 1, 1, crate::pool::DEEP_FORMAT, "kt-gpu deep dummy");
         let max_dim = device.limits().max_texture_dimension_2d;
         let (names, owners) = plugin_pipe_names();
         let mut timer = Timer::new(&device, &queue, &info.name, names, owners);
@@ -2034,6 +2038,7 @@ impl GpuFxEngine {
                 in_flight: Default::default(),
                 next_ticket: 0,
                 dummy,
+                deep_dummy,
                 max_dim,
                 timer,
                 host_owner: None,
@@ -2393,6 +2398,13 @@ impl VideoGpuExec for GpuFxEngine {
         plan: &FramePlan<'_>,
         id: u64,
     ) -> Result<Option<kt_fx::wand::WandPicture>, GpuExecError> {
+        // the wand's contours read the composite's BYTES (magic-wand-mask D3): the deep form's
+        // contours read the SDR rendition — the display's tone map is a later stage
+        if plan.deep {
+            return Err(GpuExecError::Unsupported(
+                "a deep plan: the wand's bytes read the SDR rendition, not in this build".into(),
+            ));
+        }
         self.yield_to_display();
         let _hold = crate::holds::within(self.role(), "wand_picture");
         let _gate = self.compiled.gl_gate();
@@ -2646,7 +2658,7 @@ impl VideoGpuExec for GpuFxEngine {
             Ok(s) => Ok(s),
             Err(e) => {
                 why = Err(e);
-                Err(GpuExecError::Unsupported("the surface"))
+                Err(GpuExecError::Unsupported("the surface".into()))
             }
         });
         why?;
@@ -2815,6 +2827,13 @@ impl Inner {
     /// composite and read back as the layout's packed planes (export-host-copy D3), or drawn into an
     /// encoder's surface and not read back at all (export-into-surface D3).
     fn submit_as(&mut self, plan: &FramePlan<'_>, to: Out<'_>) -> Result<u64, GpuExecError> {
+        // the export's form machinery (the readback into planes, the surface) is the 8-bit
+        // one; the deep export is 5.6's stage (hdr-sources-to-sdr D14)
+        if plan.deep {
+            return Err(GpuExecError::Unsupported(
+                "a deep plan: the export's 16-bit path is not in this build".into(),
+            ));
+        }
         let (ow, oh) = (plan.out_w, plan.out_h);
         let planes = match to {
             Out::Planes(l) => Some(l),
@@ -2901,7 +2920,7 @@ impl Inner {
         let mut enc = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu") });
-        let result = self.encode_jobs(&mut enc, &jobs, ow, oh);
+        let result = self.encode_jobs(&mut enc, &jobs, ow, oh, plan.deep);
         if let Out::Surface(l, s, measure) = to {
             let check = if measure {
                 self.reduce_for_checks(&mut enc, &result, ow, oh)
@@ -3039,7 +3058,7 @@ impl Inner {
         (mark, upload_before): (Instant, (u64, u64)),
     ) -> Result<u64, GpuExecError> {
         let around = crate::surface::barriers(&self.device, s)
-            .map_err(|_| GpuExecError::Unsupported("the surface's barriers are not recorded"))?;
+            .map_err(|_| GpuExecError::Unsupported("the surface's barriers are not recorded".into()))?;
         self.plane_passes(&mut enc, &result.view, l, s);
         self.timer.end(&mut enc, Role::Export, meta);
         kt_time::work::bump(kt_time::work::Work::DeviceSubmit);
@@ -3435,7 +3454,7 @@ impl Inner {
         let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("kt-gpu ahead"),
         });
-        let result = self.encode_jobs(&mut enc, &jobs, ow, oh);
+        let result = self.encode_jobs(&mut enc, &jobs, ow, oh, false);
         self.timer.end(&mut enc, Role::Preview, meta);
         kt_time::work::bump(kt_time::work::Work::DeviceSubmit);
         self.staged.flush(&self.queue, &self.arena);
@@ -3469,6 +3488,13 @@ impl Inner {
         let (ow, oh) = (plan.out_w, plan.out_h);
         if ow > self.max_dim || oh > self.max_dim {
             return Err(GpuExecError::TooLarge { w: ow, h: oh });
+        }
+        // the display's deep twin — the BT.2390 tone map to the monitor's SDR white (D13.1) —
+        // is the next stage; a deep present is an honest refusal naming it
+        if plan.deep {
+            return Err(GpuExecError::Unsupported(
+                "a deep plan: the display's tone map is not in this build".into(),
+            ));
         }
         self.last_cost = Default::default();
         self.last_stages = Default::default();
@@ -3536,7 +3562,7 @@ impl Inner {
                     multiview_mask: None,
                 });
             } else {
-                let result = self.encode_jobs(&mut enc, &jobs, ow, oh);
+                let result = self.encode_jobs(&mut enc, &jobs, ow, oh, false);
                 self.pass_display(&mut enc, &result.view, &display, (ow, oh), (ow, oh));
                 if o.glow {
                     let glow = self.glow.as_ref().unwrap().view.clone();
@@ -3828,6 +3854,13 @@ impl Inner {
             && let Some((tex, w, h)) = self.present_memo.get_texture(k)
             && (w, h) == (ow, oh)
         {
+            // a deep kept composite is Rgba16Float; its bytes are the SDR rendition's to read
+            // — the display's tone map is a later stage
+            if plan.deep {
+                return Err(GpuExecError::Unsupported(
+                    "a deep plan: the kept composite's bytes read the SDR rendition, not in this build".into(),
+                ));
+            }
             self.read_kept(&tex, ow, oh, out)?;
             self.last_stages.replayed = true;
             self.last_stages.copy_ns = mark.elapsed().as_nanos() as u64;
@@ -3852,7 +3885,10 @@ impl Inner {
             self.last_cost.add(j.cost());
         }
 
-        let n = (ow as usize) * (oh as usize) * 4;
+        // the readback's bytes are of the plan's FORM (hdr-sources-to-sdr D11): f16, `w·h·8`
+        let deep = plan.deep;
+        let cpp = if deep { 8usize } else { 4usize };
+        let n = (ow as usize) * (oh as usize) * cpp;
         if jobs.is_empty() {
             out.clear();
             out.resize(n, 0);
@@ -3886,11 +3922,11 @@ impl Inner {
         let mut enc = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu") });
-        let result = self.encode_jobs(&mut enc, &jobs, ow, oh);
+        let result = self.encode_jobs(&mut enc, &jobs, ow, oh, plan.deep);
         self.timer.end(&mut enc, self.readback_role(), meta);
 
         // --- readback ---
-        let padded_bpr = (ow * 4).next_multiple_of(256);
+        let padded_bpr = (ow * cpp as u32).next_multiple_of(256);
         let need = (padded_bpr as u64) * (oh as u64);
         let recreate = match &self.staging {
             Some((_, bpr, w, h)) => *bpr != padded_bpr || *w != ow || *h != oh,
@@ -3969,7 +4005,7 @@ impl Inner {
             })?;
             for row in 0..oh as usize {
                 let s = row * padded_bpr as usize;
-                out.extend_from_slice(&data[s..s + ow as usize * 4]);
+                out.extend_from_slice(&data[s..s + ow as usize * cpp]);
             }
         }
         staging.unmap();
@@ -4045,7 +4081,7 @@ impl Inner {
         let mut enc = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu held") });
-        let result = self.encode_jobs(&mut enc, &jobs, ow, oh);
+        let result = self.encode_jobs(&mut enc, &jobs, ow, oh, false);
         self.timer.end(&mut enc, Role::Offline, meta);
         // the texture's rows are copied at the copy's alignment; a width that is not one is packed
         // row by row on the device
@@ -4143,7 +4179,7 @@ impl Inner {
         let mut enc = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu wand") });
-        let mut cur = self.encode_jobs(&mut enc, jobs, sw, sh);
+        let mut cur = self.encode_jobs(&mut enc, jobs, sw, sh, false);
         let dummy = self.dummy.view.clone();
         let (mut w, mut h) = (sw, sh);
         for (tw, th) in steps {
@@ -4238,9 +4274,13 @@ impl Inner {
         jobs: &[Job],
         ow: u32,
         oh: u32,
+        deep: bool,
     ) -> Tex {
-        let acc_a = self.pool.acquire(&self.device, ow, oh);
-        let acc_b = self.pool.acquire(&self.device, ow, oh);
+        // the accumulators are of the plan's FORM (hdr-sources-to-sdr D11): the deep composite
+        // writes linear light into Rgba16Float
+        let acc_format = if deep { crate::pool::DEEP_FORMAT } else { FORMAT };
+        let acc_a = self.pool.acquire_as(&self.device, ow, oh, acc_format);
+        let acc_b = self.pool.acquire_as(&self.device, ow, oh, acc_format);
         let acc = [acc_a, acc_b];
         let mut cur = 0usize; // where the LAST composite pass wrote
         if jobs.is_empty() {
@@ -4253,7 +4293,7 @@ impl Inner {
             let target = 1 - cur;
             match job {
                 Job::Single { chain, alpha_k, scale, fade, blend_mode } => {
-                    let (view, owned) = self.encode_chain(enc, chain);
+                    let (view, owned) = self.encode_chain(enc, chain, deep);
                     // BLEND MODE (R.62): its own mode of the pass: the level
                     // goes into the kernel, not into the alpha (two axes, both after
                     // alpha). Normal takes the former branches.
@@ -4302,16 +4342,21 @@ impl Inner {
                             .unwrap_or_default(),
                     };
                     let acc_in = acc[cur].view.clone();
-                    let dummy = self.dummy.view.clone();
-                    let (t1, t2) = if swap { (&dummy, &view) } else { (&view, &dummy) };
-                    self.pass(enc, Pipe::Composite, &acc[target].view, &acc_in, t1, t2, u);
+                    let dummy_view =
+                        if deep { self.deep_dummy.view.clone() } else { self.dummy.view.clone() };
+                    let (t1, t2) = if swap { (&dummy_view, &view) } else { (&view, &dummy_view) };
+                    if deep {
+                        self.pass_deep(enc, &acc[target].view, &acc_in, t1, t2, u);
+                    } else {
+                        self.pass(enc, Pipe::Composite, &acc[target].view, &acc_in, t1, t2, u);
+                    }
                     for t in owned {
                         self.pool.release(t);
                     }
                 }
                 Job::Dissolve { a, b, k, alpha_k, mix } => {
-                    let (va, oa) = self.encode_chain(enc, a);
-                    let (vb, ob) = self.encode_chain(enc, b);
+                    let (va, oa) = self.encode_chain(enc, a, deep);
+                    let (vb, ob) = self.encode_chain(enc, b, deep);
                     let u = UniformData {
                         u: [
                             2,
@@ -4327,7 +4372,11 @@ impl Inner {
                         m: kt_engine::transitions::trans_ext(mix, *k),
                     };
                     let acc_in = acc[cur].view.clone();
-                    self.pass(enc, Pipe::Composite, &acc[target].view, &acc_in, &va, &vb, u);
+                    if deep {
+                        self.pass_deep(enc, &acc[target].view, &acc_in, &va, &vb, u);
+                    } else {
+                        self.pass(enc, Pipe::Composite, &acc[target].view, &acc_in, &va, &vb, u);
+                    }
                     for t in oa.into_iter().chain(ob) {
                         self.pool.release(t);
                     }
@@ -4554,18 +4603,12 @@ impl Inner {
         if ow > self.max_dim || oh > self.max_dim {
             return Err(GpuExecError::TooLarge { w: ow, h: oh });
         }
-        // A DEEP plan (hdr-sources-to-sdr D11): the executor's passes are the 8-bit integer
-        // ones; the float twins of D11 are not in this build. An honest no-picture with the
-        // reason — never the deep frame's f16 bytes run through an 8-bit pass.
-        if plan.deep {
-            return Err(GpuExecError::Unsupported("a deep plan: the float passes are not in this build"));
-        }
         let mut complete = true;
         let mut jobs: Vec<Job> = Vec::new();
         for layer in &plan.layers {
             match layer {
                 PlanLayer::One { src, alpha_k, scale_alpha, fade } => {
-                    match self.resolve_chain(src, ow, oh, plan.t)? {
+                    match self.resolve_chain(src, ow, oh, plan.t, plan.deep)? {
                         None => complete = false,
                         Some((chain, fits, sub_ok)) => {
                             complete &= sub_ok;
@@ -4593,8 +4636,8 @@ impl Inner {
                     }
                 }
                 PlanLayer::Dissolve { a, b, k, alpha_k, mix } => {
-                    let ca = self.resolve_chain(a, ow, oh, plan.t)?;
-                    let cb = self.resolve_chain(b, ow, oh, plan.t)?;
+                    let ca = self.resolve_chain(a, ow, oh, plan.t, plan.deep)?;
+                    let cb = self.resolve_chain(b, ow, oh, plan.t, plan.deep)?;
                     complete &= ca.as_ref().map(|c| c.2).unwrap_or(true);
                     complete &= cb.as_ref().map(|c| c.2).unwrap_or(true);
                     match (ca, cb) {
@@ -4614,6 +4657,43 @@ impl Inner {
                             complete = false;
                         }
                         _ => complete = false,
+                    }
+                }
+            }
+        }
+        // THE DEEP GATES (hdr-sources-to-sdr D11, D12): a deep plan runs only what has a float
+        // twin; the rest is an honest refusal naming the pass — never the deep frame's bytes
+        // through an 8-bit one. Each gate widens as its twin lands (the tasks' order).
+        if plan.deep {
+            for j in &jobs {
+                match j {
+                    Job::Single { chain, fade, .. } => {
+                        if fade.is_some() {
+                            return Err(GpuExecError::Unsupported(
+                                "a deep plan: the solo fade's encoded form is not in this build".into(),
+                            ));
+                        }
+                        if let Some(gap) = deep_gap(&chain.ops) {
+                            return Err(GpuExecError::Unsupported(format!(
+                                "a deep plan: the pass {gap} has no float twin"
+                            ).into()));
+                        }
+                    }
+                    Job::Dissolve { a, b, mix, .. } => {
+                        // every kind but the crossfade reads its sides through the encoded
+                        // extended form (D12) — a later stage
+                        if !mix.is_crossfade() {
+                            return Err(GpuExecError::Unsupported(
+                                "a deep plan: the transition's encoded form is not in this build".into(),
+                            ));
+                        }
+                        for c in [a, b] {
+                            if let Some(gap) = deep_gap(&c.ops) {
+                                return Err(GpuExecError::Unsupported(format!(
+                                    "a deep plan: the pass {gap} has no float twin"
+                                ).into()));
+                            }
+                        }
                     }
                 }
             }
@@ -4716,11 +4796,21 @@ impl Inner {
         ow: u32,
         oh: u32,
         t: Tick,
+        deep: bool,
     ) -> Result<Option<(ChainSpec, bool, bool)>, GpuExecError> {
         // EMBEDDING: the chain input is not a frame from the cache but a sub-composite. Its
         // texture does not exist now, and that is normal: `ChainSrc::Nest` carries
         // the jobs, and the texture appears at encoding.
         if let Some(n) = src.input.nest() {
+            // A REEL OF ANOTHER PRECISION (hdr-sources-to-sdr D15): its sub-composite crosses
+            // the boundary through `to_sdr` (a deep reel in an 8-bit parent) or `from_sdr`'s
+            // decode (the reverse) — one pass before the instance's chain. Neither is in this
+            // build yet; the boundary is an honest refusal naming the pass.
+            if deep != n.plan.deep {
+                return Err(GpuExecError::Unsupported(
+                    "a deep plan: the boundary conversion (to_sdr/from_sdr) is not in this build".into(),
+                ));
+            }
             let (jobs, sub_ok) = self.resolve_plan(&n.plan)?;
             let (sw, sh) = (n.plan.out_w, n.plan.out_h);
             // a wand reads this sub-composite (a composition instance, a track — magic-wand-mask D3): from the contour
@@ -4802,7 +4892,7 @@ impl Inner {
         let mut read_slots = Vec::with_capacity(src.reads.len());
         let mut read_out = Vec::with_capacity(src.reads.len());
         for (slot, r) in &src.reads {
-            let Some((spec, _, _)) = self.resolve_chain(r, ow, oh, t)? else { return Ok(None) };
+            let Some((spec, _, _)) = self.resolve_chain(r, ow, oh, t, deep)? else { return Ok(None) };
             read_slots.push(*slot);
             read_out.push((spec.out.0, spec.out.1, spec.has_alpha));
             reads.push(spec);
@@ -5005,6 +5095,7 @@ impl Inner {
         &mut self,
         enc: &mut wgpu::CommandEncoder,
         chain: &ChainSpec,
+        deep: bool,
     ) -> (wgpu::TextureView, Vec<Tex>) {
         let mut owned: Option<Tex> = None;
         let mut retired: Vec<Tex> = Vec::new();
@@ -5020,7 +5111,7 @@ impl Inner {
                 v
             }
             ChainSrc::Nest(jobs) => {
-                let sub = self.encode_jobs(enc, jobs, w, h);
+                let sub = self.encode_jobs(enc, jobs, w, h, deep);
                 // THE EMBEDDING BOUNDARY: the composite accumulator is premultiplied
                 // while the alpha is straight: exactly one conversion, a mirror of
                 // `kt_engine::video::unpremultiply` (shaders/unpremul.wgsl).
@@ -5058,7 +5149,7 @@ impl Inner {
         let mut read_views: Vec<(wgpu::TextureView, u32, u32)> =
             Vec::with_capacity(chain.reads.len());
         for r in &chain.reads {
-            let (v, transients) = self.encode_chain(enc, r);
+            let (v, transients) = self.encode_chain(enc, r, deep);
             retired.extend(transients);
             read_views.push((v, r.out.0, r.out.1));
         }
@@ -5809,6 +5900,72 @@ impl Inner {
         u: UniformData,
     ) {
         self.pass_which(enc, Which::Fixed(pipe), target, t0, t1, t2, u)
+    }
+
+    /// The DEEP composite pass (hdr-sources-to-sdr D11): the same uniforms, the deep form's
+    /// pipeline (`composite_deep`, target `Rgba16Float`) and its own bind group over the
+    /// float-unfilterable layout.
+    fn pass_deep(
+        &mut self,
+        enc: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        t0: &wgpu::TextureView,
+        t1: &wgpu::TextureView,
+        t2: &wgpu::TextureView,
+        u: UniformData,
+    ) {
+        self.cut_point(enc, PassLabel::Fixed("composite deep"));
+        let offset = self.slot as u64 * SLOT;
+        debug_assert!(self.slot < self.arena_slots, "uniform arena overflow");
+        self.slot += 1;
+        self.stage(offset, &u.bytes());
+        let deep = self
+            .c
+            .deep_pipes()
+            .expect("a deep pass with no deep pipes: the resolve gates let one through");
+        let bg = self.binds.get(
+            crate::binds::Layout::MainDeep,
+            [Some(t0), Some(t1), Some(t2)],
+            || {
+                self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: None,
+                    layout: &deep.layout,
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                                buffer: &self.arena,
+                                offset: 0,
+                                size: wgpu::BufferSize::new(128),
+                            }),
+                        },
+                        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(t0) },
+                        wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(t1) },
+                        wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(t2) },
+                    ],
+                })
+            },
+        );
+        let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: None,
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::DontCare(unsafe { wgpu::LoadOpDontCare::enabled() }),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: self.timer.pass(PassLabel::Fixed("composite deep")),
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        self.c.drawn(Slot::Fixed(Pipe::Composite as usize));
+        rp.set_pipeline(&deep.composite);
+        rp.set_bind_group(0, &bg, &[offset as u32]);
+        rp.draw(0..3, 0..1);
     }
 
     /// `pass` over a fixed pipe or an assembled plugin pipe (plugin-api-stage1, D5).

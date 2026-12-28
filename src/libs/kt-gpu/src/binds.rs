@@ -22,6 +22,8 @@ pub const CAP: usize = 256;
 pub enum Layout {
     /// The ordinary passes: the 128-byte uniform and three textures.
     Main,
+    /// The deep passes (hdr-sources-to-sdr D11): the same shape, the f32 textures.
+    MainDeep,
     /// The geometry pass and the point-wise runs: the 1024-byte uniform and one texture.
     Geom,
 }

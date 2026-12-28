@@ -40,7 +40,7 @@ pub(crate) fn create_tex(device: &wgpu::Device, w: u32, h: u32, label: &str) -> 
     create_tex_as(device, w, h, FORMAT, label)
 }
 
-fn create_tex_as(device: &wgpu::Device, w: u32, h: u32, format: wgpu::TextureFormat, label: &str) -> Tex {
+pub(crate) fn create_tex_as(device: &wgpu::Device, w: u32, h: u32, format: wgpu::TextureFormat, label: &str) -> Tex {
     crate::created();
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some(label),
