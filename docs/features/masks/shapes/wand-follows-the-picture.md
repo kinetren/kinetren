@@ -12,9 +12,9 @@ invariants: [4, 5, 7, 11, 12]
 ui_rules: [4, 12, 16, 27]
 round: kkt-26.12.05
 point: H23
-tests: [t4620, t4620b, t4621, t4622, t4622b, t4623, t4624, t4624b, t4625, t4626, t4626b, t4627, t4628, t4629, t4631, t4635, t4636, t4807, t4808, t4809, t4810, t4811, t4812, t4825]
+tests: [t4620, t4620b, t4621, t4622, t4622b, t4623, t4624, t4624b, t4625, t4626, t4626b, t4627, t4628, t4629, t4631, t4635, t4636, t4807, t4808, t4809, t4810, t4811, t4812, t4817, t4818, t4819, t4820, t4821, t4822, t4823, t4824, t4825]
 depends_on: [F-MSK-008, F-MSK-005]
-checked: 2026-12-22
+checked: 2026-12-28
 ---
 
 # F-MSK-010 — A wand that follows the picture — the seeds carried over time, the region found again on every frame
@@ -79,7 +79,7 @@ CAPABILITY: openspec/specs/video-fx/
 - The built chain: `Seed.follow` on a wand's seed (`src/libs/kt-model/src/mask.rs`); the follow step — `point-tracker` D3's matcher — in `src/libs/kt-fx/src/track.rs`;
   the pass, a Background job with sources of its own, in `src/libs/kt-engine/src/wand_follow.rs` and its cache in `src/libs/kt-engine/src/wand_paths.rs`;
   a composition's picture through one door, `VideoGpuExec::wand_picture` (`src/libs/kt-gpu/src/engine.rs`). The decisions: the change `wand-follow`'s
-  design (D1–D9), in `openspec/changes/wand-follow/design.md` until it is archived. Invariants 4, 5, 11, 12; UI rules 4, 12, 16, 27.
+  design (D1–D10), in `openspec/changes/wand-follow/design.md` until it is archived. Invariants 4, 5, 11, 12; UI rules 4, 12, 16, 27.
 
 ## Estimate
 
@@ -107,7 +107,13 @@ showcase (2026-12-22, the live `idle_wands`, the pass's work counted — t4810�
 wand (a composite, a readback and the step) beside 0.7–1.1 ms a file's, the pass's renderer built once in 3–9 ms; three
 wands laid cost nothing at rest — no counter moves, no frame, no thread of ours wakes. The idle check found one thing on
 the way: a key off the frame grid on a composition's instance left the frame under the playhead incomplete for good,
-"Loading…" over a black preview at rest (found-defects 1266, cured — t4825). **On a card not
+"Loading…" over a black preview at rest (found-defects 1266, cured — t4825). The wand's state stands where the person
+looks (2026-12-28, D10, tasks 4.1–4.7): a frame that waits for a path says so in Loading's own place ("Loading… —
+tracking the wand's region: N %", t4818); the picture's lower corner carries a red line while the state stands on the
+frame on screen — the loss's, the stop's and the refusal's sentence, whole on hover, a click where there is a place to
+go, above a running frame save too (t4819, t4820) — and at rest it costs nothing (t4824); the bell says a stop or a
+refusal ONCE with a button that goes there, and a loss — the normal end of a track — is not noticed (t4821, t4823); the
+row names every state standing (t4817). **On a card not
 measured** — the owner's row C31 says so, and his run is the first.
 
 ## Sources
