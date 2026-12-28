@@ -212,4 +212,28 @@ block); each red on the code before by construction — the words and the line d
 - [ ] 4.7 the live scenario `wand_states` on the showcase with wands (s5's `kt-cli showcase --wands`), on copies of the sources it
   touches: eight steps, a screenshot each — the owner's evidence (C33; checklist 26); with it the What's new sentence (D10) and the
   owner's row C31's sentence, the card's line
+  **As built (2026-12-28, branch `agent-wandfollow-1`) — THE SCENARIO IS WRITTEN AND WALKS; THE SINGLE GREEN PASS IS OWED.**
+  `src/scripts/live/wand_states.py` (committed on this branch): the eight steps of D10 on the showcase with wands, on COPIES of the
+  sources (the pool's files and the owner's media untouched). The fixture of steps 1–4 is ANIMATED NOISE (`wand-states-noise.mp4`,
+  the pool's own way): the delta's step-3 loss made certain the way D10 names first — the wand's own tolerance narrowed until the
+  colour takes no region (a "leaving object" fixture cannot promise where the showcase's random cuts fall, and a FLAT patch keeps
+  matching the seed's colour at any tolerance). The scenario picks the main-lane cut and the whole second where the cut is the
+  TOPMOST on the picture (the dump's clips; an upper track's solid piece would take the seed), verifies the mottle on the screen,
+  arms the tool from the preview's menu with the noise clip SELECTED (the controls' own word names the need), clicks the seed, and
+  verifies by the region's contour or the ring; the words are read during a ring NUDGE (the pass lays again while the row stands in
+  view); the loss is the ring dragged onto the seed; the track's row opens from the row menu's "Properties…" (the TITLES row — the
+  showcase's static wand's track); steps 6–8 rename a composition's inner file away and back (the bell's refusal, its "Go there"
+  button by the event-named probe) and truncate the file wand's copy at the section's half (the stop, ffprobe-computed). The rides
+  are IN (the What's new sentence, C31's sentence, the card's line — commit 7b6814f38).
+  **What the runs PROVED** (ten passes; the red folders keep the screenshots): the wand is made on the noise cut's own fx window
+  (the lane fix — the showcase's first video row is TITLES, the noise cuts live on MAIN), the seeds and the ring stand, the corner
+  line carries the Lost sentence, the row's red word, the refusal's line, the "Not followed" state, the bell's "Go there" button
+  works ("the button went to the instance" passed), "the lines went with the cause", "a refused wand waits for nothing", "the
+  picture is shown past the cut". **What is OWED for the tick:** ONE pass green end to end. The blocker is the scenario's own
+  probe reads in the arm_and_seed window: the ring's and the contour's probes are not registered by the harness's reads while the
+  screenshots show them standing — the wand overlay's notes reach the geom's fields late (the frozen dump at rest, the overlay's
+  pass), a live-probe tail, not a product defect (the harness's t4817–t4824 hold the same states; `masks.row.0.state_word`,
+  `preview.wand_state`, `masks.row.0.follow_pct` ARE read green by the runs). The next session: make arm_and_seed's verification
+  read the model's truth instead of the overlay's probes (the fx window's Masks row is open at that moment — the row's wand entry
+  is the same model), or teach the overlay's notes to the reads; the rest of the scenario is green and waits only for it.
 - [ ] 4.8 `src/scripts/finish.sh` (orchestrator), version in the report
