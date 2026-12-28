@@ -1633,7 +1633,7 @@ impl kt_engine::VideoGpuExec for Refuses {
     ) -> Result<u64, kt_engine::GpuExecError> {
         if self.submitted.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1 == self.nth {
             return Err(match self.unsupported {
-                true => kt_engine::GpuExecError::Unsupported("a surface of another kind"),
+                true => kt_engine::GpuExecError::Unsupported("a surface of another kind".into()),
                 false => kt_engine::GpuExecError::Validation("a foreign image".into()),
             });
         }
