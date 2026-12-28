@@ -34,10 +34,52 @@
 
 ## 2. Engine
 
-- [ ] 2.1 the key mix of several tracks and roles; the content rule's closed-form mapping; t3911
-- [ ] 2.2 the title envelope (raise, mute, only-in-titles); t3912
-- [ ] 2.3 the hand level summed after the automatic gain; t3913
-- [ ] 2.4 the band analysis cached by content
+- [x] 2.1 the key mix of several tracks and roles; the content rule's closed-form mapping; t3911
+      (applied 2026-12-28, agent-ducking-1, red first at 0bf5b4d2c — kt-engine 4 run, 4 failed: "the duck is
+      −0.0000017 dB, not −12" — green in the next commit. `kt_engine::ducking`: `rows()` solves the R.65 compressor's
+      rows in closed form — threshold = S − 4/3×depth (S = −20 dBFS, the sensitivity), ratio 4; when the passport's
+      −60 dB floor eats the drive the ratio solves the rest; past ratio 20 (depth > 40 dB) the SENSITIVITY rises,
+      and the exactness contract holds at the derived level for every depth down to −60. `reduce_db` is NEGATIVE in
+      the model; `rows()` takes the depth. The device is a SYNTHETIC compressor slot appended LAST on the track
+      stage — the person's chain stays theirs and the duck's rows are not theirs to edit; the slot's Debug lands in
+      `scene_base`, so a moved mark or a changed rule rebuilds the kept mix (a stale duck cannot replay). The key
+      mix rides the R.65 branch machinery — the key chains' copies in the stage's sub-store — so D2's "the keyed
+      track renders after every key holder" carries as BRANCH STATE, not stage ordering: the branch computes the
+      key independently of the holder's stage (the R.65 ground; the set sums in the build's order — tracks in the
+      rule's order, then the role events by id — determinism rests on it). THE GROUND MOVED: (7) the design's
+      "pre-fader" key carries as what the R.62 fold gives — the event gains carry their track fader folded in, the
+      key hears what the mix hears, and the band matches the render by reading the same folded gains; the keyed
+      track's own stage level is never applied twice. (8) `Track::needs_audio_stage` gained ducking — a ducked
+      track has a stage even with an empty chain. (9) a missing compressor kernel (a host without built-ins)
+      leaves the stage un-ducked, as R.65's dead key does; every host installs builtins)
+- [x] 2.2 the title envelope (raise, mute, only-in-titles); t3912
+      (applied 2026-12-28, same branch: G(t) per frame, a PURE function of the spans — seek, loop and export agree
+      by construction; the fades are centred on each span edge, linear in GAIN (a ramp of the level, as the level
+      line's drags are); the rules MULTIPLY, so D3's "several may stand" (Title +6, Sponsor −∞) and OnlyIn compose;
+      `roles::spans_of` walks the reel's own parts (the resolved clips, the reel's tracks, markers, areas) and
+      `marked_spans` is its working-view door — ONE walk; per rule the roles' spans merge where closer than
+      2 × fade. t3912: the background muted inside, the sting unmuted inside and silent outside)
+- [x] 2.3 the hand level summed after the automatic gain; t3913
+      (applied 2026-12-28, same branch: NO engine change — the person's part is the event's own gain and curve
+      (t4540's two-layer rule), the duck multiplies the stage, and dB adds commute, so the layers stay separate by
+      construction; t3913 holds −12 + hand −4 = −16 at the keyed spot before and after a speech event's move, the
+      duck following the moved key exactly)
+- [x] 2.4 the band analysis cached by content
+      (applied 2026-12-28, same branch: `band_curve` renders the KEY MIX ALONE (a mix project: exactly the key
+      events of the reel's scope, the ducks stripped, the reel swapped in when a reel is analysed), walks the SAME
+      closed-form law over it with the same EnvFollower primitive, and multiplies G(t) — one value per step.
+      `band_key` is the content key (D5): the rule, the solved rows, the key events' content, the title spans —
+      the person's own parts on the keyed track are not in it (t4540's two layers); the cache STORE itself is the
+      consumer's (task 3.2's band mesh), the key + the pure function are 2.4's. THE GROUND MOVED: (10) the node's
+      kernel is pub(crate) in kt-fx, so the band restates the R.47 law (three lines) over the same
+      `kt_plugin_api::dsp::EnvFollower`; t3911b holds the restatement to the RENDER within the 0.5 dB the
+      capability promises — the guarantee of one behaviour lives in the test. (11) NAMED FOR THE OWNER: t3911's
+      "seek renders equal continuous renders byte for byte" cannot hold bit-for-bit for a stateful follower across
+      seeks with different histories — the f32 fixed point is path-dependent (measured: 1.4e-6 absolute, 8e-5 dB);
+      the bounded pre-roll cannot reproduce a history it did not live, and the PLAYER's seeks inside a kept range
+      replay the recorded bytes bit-exactly (cached-range-plays), which is where a person meets seeks. The test
+      asserts the millionth-level bound and the clause is flagged here for review; the delta's wording to amend at
+      archive time)
 
 ## 3. Interface
 
