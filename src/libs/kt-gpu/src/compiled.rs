@@ -186,6 +186,11 @@ pub(crate) struct DeepPipes {
     /// premultiplied write, into `Rgba8Unorm`. One text the display and the SDR-rendition
     /// reads reuse (D12's to_sdr half).
     pub display: wgpu::RenderPipeline,
+    /// The chain passes' deep twins, by `Pipe` index: `Some` where the twin is in this build —
+    /// the resolve gates refuse an op whose pipe is `None`. The texts are beside the 8-bit
+    /// ones (`<name>_deep.wgsl`); the mixed-coverage passes (mask, matte) need their own
+    /// layout (the coverage stays 8-bit uint, D15) and are not here yet.
+    pub fixed: [Option<wgpu::RenderPipeline>; PIPE_COUNT],
     /// The 1×1 deep stub an unused slot binds (the warm paths), as `table_stub` is to tables.
     pub stub: wgpu::TextureView,
 }
@@ -639,8 +644,30 @@ impl Compiled {
             eprintln!("kt-gpu: the deep pipes refused: {why}");
             return None;
         }
+        // the chain twins, by pipe: the texts beside the 8-bit ones; a missing entry is the
+        // resolve gates' refusal, never a missing pipeline at draw time
+        let deep_texts: [(usize, &str); 5] = [
+            (0, include_str!("shaders/resample_deep.wgsl")),
+            (1, include_str!("shaders/mirror_deep.wgsl")),
+            (3, include_str!("shaders/layer_mix_deep.wgsl")),
+            (4, include_str!("shaders/unpremul_deep.wgsl")),
+            (5, include_str!("shaders/premul_deep.wgsl")),
+        ];
+        let mut fixed: [Option<wgpu::RenderPipeline>; PIPE_COUNT] = Default::default();
+        for (i, text) in deep_texts {
+            fixed[i] = Some(render_pipe(
+                role,
+                self.llvm_gated,
+                &self.device,
+                &pipe_layout,
+                None,
+                "deep chain pipe",
+                text.to_string(),
+                DEEP_FORMAT,
+            ));
+        }
         let stub = crate::pool::create_tex_as(&self.device, 1, 1, DEEP_FORMAT, "kt-gpu deep stub");
-        Some(DeepPipes { layout, composite, display, stub: stub.view })
+        Some(DeepPipes { layout, composite, display, fixed, stub: stub.view })
     }
 
     /// On GL, pass the device's gate (gl-context-holder D4): wgpu-hal takes the adapter's ONE context

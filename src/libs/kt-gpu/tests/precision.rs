@@ -4,6 +4,7 @@
 
 use kt_engine::{FramePlan, LayerSrc, PlanLayer, PresentOptions, VideoGpuExec};
 use kt_gpu::test_engine;
+use kt_model::{CamKeyframe, FxInstance, PanMode};
 use kt_time::Tick;
 
 fn layer(f: &kt_media::VideoFrame, id: u64) -> kt_engine::LayerSrc<'static> {
@@ -154,12 +155,182 @@ fn t3892_the_sdr_display_tone_maps_and_orders() {
 
     // the D3 table's codes at the peak 1000: 203 → 230 (the SDR white, NOT 255), the
     // highlights roll off below the peak and are ordered
-    let at16 = |d: &Vec<u8>, x: u32| d[(8 * 96 + x) as usize * 4];
     let at = |x: u32| display[(8 * 96 + x) as usize * 4];
     let (one, peak, big) = (at(16), at(48), at(80));
     assert!((one as i32 - 230).abs() <= 3, "1.0 is the SDR white: {one} (the table's 230)");
     assert_eq!(peak, 255, "the 1000-nit highlight is the display's peak");
     assert_eq!(big, 255, "4060 nits is the display's peak");
     assert!(one < peak && peak <= big, "ordered: {one} < {peak} <= {big}");
+}
+
+/// The chain twins end to end (hdr-sources-to-sdr D11): three stacked layers — the plain
+/// frame; a CamMotion chain (→ `resample_deep`, identity at Fit zoom 1); a mirror-plugin +
+/// LayerMix chain (→ `mirror_deep`, Snapshot, `layer_mix_deep`, the mix of the source with its
+/// mirror at k = 0.5). The transients are of the deep form (an 8-bit one would fail the deep
+/// bind groups), and the bytes equal the CPU mirror of the same formula in the same order
+/// (the bilinear at 1:1 picks exact texels; the mirror permutes; the mix at k = 0.5 is exact
+/// in f32); two runs on one device are byte-equal.
+#[test]
+fn t4947_the_chain_twins_run_deep_and_match_the_cpu_mirror() {
+    kt_plugins_builtin::install();
+    let Some(engine) = test_engine() else { return };
+    let (w, h) = (64u32, 64u32);
+
+    // linear-light pixels with a gradient and alpha ramp: every position distinct
+    let mut rgba = Vec::with_capacity((w * h * 8) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let r = (x as f32 + 1.0) * 0.03; // 0.03..2.0 — above and below white
+            let g = (y as f32 + 1.0) * 0.02;
+            let b = 0.1 + (x + y) as f32 * 0.004;
+            // opaque: the composite-alpha semantics are t4946's (alpha-carrying layers); this
+            // test holds the chain twins, and opaque frames keep the mirror exact
+            let a = 1.0;
+            for v in [r, g, b, a] {
+                rgba.extend_from_slice(&kt_plugin_api::f16::bits(v).to_le_bytes());
+            }
+        }
+    }
+    let f = kt_media::VideoFrame::rgba16f(Tick(0), w, h, rgba.into_boxed_slice(), true);
+
+    let cam = || {
+        vec![FxInstance::CamMotion {
+            mode: PanMode::Fit,
+            ease: true,
+            time_scale: 1.0,
+            keyframes: vec![CamKeyframe { t: 0.0, pan_x: 0.0, pan_y: 0.0, zoom: 1.0 }],
+        }]
+    };
+    let mix_chain = || {
+        vec![
+            FxInstance::plugin_with("mirror", &[1.0, 0.0]).unwrap(),
+            FxInstance::LayerMix { amount: 0.5, from: 0 },
+        ]
+    };
+    let chain_layer = |f: &kt_media::VideoFrame, id: u64, fx: Vec<FxInstance>| {
+        let mut src = layer(f, id);
+        src.fx = kt_engine::LayerChain::Owned(fx);
+        src.fx_hash = 100 + id;
+        src.u = 0.5;
+        src
+    };
+    let deep = FramePlan {
+        t: Tick(45000),
+        out_w: w,
+        out_h: h,
+        layers: vec![
+            PlanLayer::One { src: layer(&f, 1), alpha_k: 4096, scale_alpha: false, fade: None },
+            PlanLayer::One {
+                src: chain_layer(&f, 2, cam()),
+                alpha_k: 4096,
+                scale_alpha: false,
+                fade: None,
+            },
+            PlanLayer::One {
+                src: chain_layer(&f, 3, mix_chain()),
+                alpha_k: 4096,
+                scale_alpha: false,
+                fade: None,
+            },
+        ],
+        deep: true,
+    };
+    let mut out = Vec::new();
+    engine
+        .execute_into(&deep, &mut out)
+        .expect("every op of the three chains has its twin");
+    assert_eq!(out.len(), (w * h * 8) as usize);
+    // the CPU mirror, in the pass order. The acc holds premultiplied contributions under
+    // straight alpha (the deep over's shape), exactly as the 8-bit accumulator does.
+    let px = |row: &[u8], x: usize, y: usize| {
+        let i = (y * w as usize + x) * 8;
+        [
+            kt_plugin_api::f16::f32_of(u16::from_le_bytes([row[i], row[i + 1]])),
+            kt_plugin_api::f16::f32_of(u16::from_le_bytes([row[i + 2], row[i + 3]])),
+            kt_plugin_api::f16::f32_of(u16::from_le_bytes([row[i + 4], row[i + 5]])),
+            kt_plugin_api::f16::f32_of(u16::from_le_bytes([row[i + 6], row[i + 7]])),
+        ]
+    };
+    let mut acc = vec![0.0f32; (w * h * 4) as usize];
+    let over = |acc: &mut [f32], src: Vec<[f32; 4]>, straight: bool| {
+        for p in 0..(w * h) as usize {
+            let s = src[p];
+            let sa = if straight { 1.0 } else { s[3] };
+            let (da, dr, dg, db) = (acc[p * 4 + 3], acc[p * 4], acc[p * 4 + 1], acc[p * 4 + 2]);
+            if sa >= 1.0 {
+                acc[p * 4] = s[0];
+                acc[p * 4 + 1] = s[1];
+                acc[p * 4 + 2] = s[2];
+                acc[p * 4 + 3] = 1.0;
+            } else if sa > 0.0 {
+                let inv = 1.0 - sa;
+                acc[p * 4] = s[0] * sa + dr * inv * da;
+                acc[p * 4 + 1] = s[1] * sa + dg * inv * da;
+                acc[p * 4 + 2] = s[2] * sa + db * inv * da;
+                acc[p * 4 + 3] = sa + da * inv;
+            }
+        }
+    };
+    // layer A, the plain frame, opaque-written straight (the fast branch's copy)
+    over(&mut acc, (0..(w * h) as usize).map(|p| px(&f.rgba, p % w as usize, p / w as usize)).collect(), true);
+    // layer B: the resample — the same bilinear the shader runs, over the rect the CamMotion's
+    // pan_frame gives (the mirror of bilinear_into: the same weights, the same edge clamp)
+    let (fx0, fy0, cw, ch) =
+        kt_fx::video::pan_frame(w, h, w, h, PanMode::Fit, 0.0, 0.0, 1.0);
+    let (fx0, fy0, cw, ch) = (fx0 as f32, fy0 as f32, cw as f32, ch as f32);
+    let mut b_src: Vec<[f32; 4]> = Vec::with_capacity((w * h) as usize);
+    for oy in 0..h as usize {
+        for ox in 0..w as usize {
+            let sx = fx0 + (ox as f32 + 0.5) / w as f32 * cw as f32 - 0.5;
+            let sy = fy0 + (oy as f32 + 0.5) / h as f32 * ch as f32 - 0.5;
+            let xf = sx.floor();
+            let yf = sy.floor();
+            let fx = sx - xf;
+            let fy = sy - yf;
+            let x = xf as i32;
+            let y = yf as i32;
+            let mut accp = [0.0f32; 4];
+            for dy in 0..2 {
+                let wy = if dy == 0 { fy } else { 1.0 - fy };
+                let yi = (y + dy).clamp(0, h as i32 - 1);
+                for dx in 0..2 {
+                    let wx = if dx == 0 { fx } else { 1.0 - fx };
+                    let xi = (x + dx).clamp(0, w as i32 - 1);
+                    let t = px(&f.rgba, xi as usize, yi as usize);
+                    for c in 0..4 {
+                        accp[c] += t[c] * (wy * wx);
+                    }
+                }
+            }
+            b_src.push(accp);
+        }
+    }
+    over(&mut acc, b_src, false);
+    // layer C: the mirror flips x, then the mix at k = 0.5 with the dry side (the unmirrored
+    // source, alpha as it stands)
+    let mut c_src: Vec<[f32; 4]> = Vec::with_capacity((w * h) as usize);
+    for y in 0..h as usize {
+        for x in 0..w as usize {
+            let [r, g, b, al] = px(&f.rgba, x, y);
+            let m = px(&f.rgba, w as usize - 1 - x, y);
+            let k = 0.5f32;
+            c_src.push([
+                r * (1.0 - k) + m[0] * k,
+                g * (1.0 - k) + m[1] * k,
+                b * (1.0 - k) + m[2] * k,
+                al * (1.0 - k) + m[3] * k,
+            ]);
+        }
+    }
+    over(&mut acc, c_src, false);
+    let mut expected = Vec::with_capacity((w * h * 8) as usize);
+    for v in acc {
+        expected.extend_from_slice(&kt_plugin_api::f16::bits(v).to_le_bytes());
+    }
+    kt_gpu::assert_deep_frames_close(&expected, &out, w, h, "the deep chain vs its CPU mirror");
+    // bit-equal on one device, twice (D11's own-device rule)
+    let mut again = Vec::new();
+    engine.execute_into(&deep, &mut again).expect("the second run");
+    assert_eq!(out, again, "two runs on one device are byte-equal");
 }
 

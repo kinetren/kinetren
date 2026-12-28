@@ -1302,6 +1302,10 @@ struct Inner {
     /// The 1×1 deep stub an unused slot of a deep pass binds (hdr-sources-to-sdr D11): the
     /// deep layout validates every bound view's form.
     deep_dummy: Tex,
+    /// The frame's FORM being encoded (D11): set by `encode_jobs`, read by the pass dispatch
+    /// (the pipeline and the bind layout), the acquires (the transients of the form) and
+    /// `bind_main`. The paths that must not run deep refuse before this is set.
+    deep_pass: bool,
     max_dim: u32,
     /// What each pass costs on the device (gpu-pass-cost).
     timer: Timer,
@@ -2039,6 +2043,7 @@ impl GpuFxEngine {
                 next_ticket: 0,
                 dummy,
                 deep_dummy,
+                deep_pass: false,
                 max_dim,
                 timer,
                 host_owner: None,
@@ -4359,6 +4364,7 @@ impl Inner {
         // the accumulators are of the plan's FORM (hdr-sources-to-sdr D11): the deep composite
         // writes linear light into Rgba16Float
         let acc_format = if deep { crate::pool::DEEP_FORMAT } else { FORMAT };
+        self.deep_pass = deep;
         let acc_a = self.pool.acquire_as(&self.device, ow, oh, acc_format);
         let acc_b = self.pool.acquire_as(&self.device, ow, oh, acc_format);
         let acc = [acc_a, acc_b];
@@ -4564,11 +4570,20 @@ impl Inner {
         t1: &wgpu::TextureView,
         t2: &wgpu::TextureView,
     ) -> wgpu::BindGroup {
-        let (device, layout, arena) = (&self.device, &self.c.layout, &self.arena);
+        // the frame's FORM (D11): the deep pass binds the float-unfilterable layout
+        let (device, layout, arena, kind) = if self.deep_pass {
+            let deep = self
+                .c
+                .deep_pipes()
+                .expect("a deep pass with no deep pipes: the resolve gates let one through");
+            (&self.device, &deep.layout, &self.arena, crate::binds::Layout::MainDeep)
+        } else {
+            (&self.device, &self.c.layout, &self.arena, crate::binds::Layout::Main)
+        };
         if self.per_pass {
             self.binds.clear();
         }
-        self.binds.get(crate::binds::Layout::Main, [Some(t0), Some(t1), Some(t2)], || {
+        self.binds.get(kind, [Some(t0), Some(t1), Some(t2)], || {
             device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: None,
                 layout,
@@ -4878,6 +4893,13 @@ impl Inner {
         t: Tick,
         deep: bool,
     ) -> Result<Option<(ChainSpec, bool, bool)>, GpuExecError> {
+        // the held planes' conversion is the 8-bit pipeline (stream-front-on-device); the deep
+        // stream fronts are a later stage (D11)
+        if deep && matches!(src.input.base(), kt_engine::video_plan::LayerInput::Held(_)) {
+            return Err(GpuExecError::Unsupported(
+                "a deep plan: the stream front's held planes are not in this build".into(),
+            ));
+        }
         // EMBEDDING: the chain input is not a frame from the cache but a sub-composite. Its
         // texture does not exist now, and that is normal: `ChainSrc::Nest` carries
         // the jobs, and the texture appears at encoding.
@@ -5169,6 +5191,16 @@ impl Inner {
         rp.draw(0..3, 0..1);
     }
 
+    /// A transient of the frame's FORM being encoded (D11): the deep plan's transients are
+    /// `Rgba16Float`, the 8-bit plan's are `Rgba8Uint`.
+    fn acquire_form(&mut self, w: u32, h: u32) -> Tex {
+        if self.deep_pass {
+            self.pool.acquire_as(&self.device, w, h, crate::pool::DEEP_FORMAT)
+        } else {
+            self.pool.acquire(&self.device, w, h)
+        }
+    }
+
     /// Encodes the layer chain; returns the view of the result plus the transients,
     /// which cannot be returned to the pool before the composite pass.
     fn encode_chain(
@@ -5184,7 +5216,7 @@ impl Inner {
         let mut view = match &chain.src {
             ChainSrc::Tex(v) => v.clone(),
             ChainSrc::Held(hs) => {
-                let t = self.pool.acquire(&self.device, w, h);
+                let t = self.acquire_form(w, h);
                 self.convert_held(enc, &t.view, hs, w, h);
                 let v = t.view.clone();
                 retired.push(t);
@@ -5195,7 +5227,7 @@ impl Inner {
                 // THE EMBEDDING BOUNDARY: the composite accumulator is premultiplied
                 // while the alpha is straight: exactly one conversion, a mirror of
                 // `kt_engine::video::unpremultiply` (shaders/unpremul.wgsl).
-                let straight = self.pool.acquire(&self.device, w, h);
+                let straight = self.acquire_form(w, h);
                 let dummy = self.dummy.view.clone();
                 self.pass(
                     enc,
@@ -5212,7 +5244,9 @@ impl Inner {
                 v
             }
         };
-        let dummy = self.dummy.view.clone();
+        // the dummy of the FRAME'S FORM (D11): the deep bind groups validate every bound
+        // view's form — an 8-bit dummy in a deep pass is a validation error
+        let dummy = if deep { self.deep_dummy.view.clone() } else { self.dummy.view.clone() };
         // the dry side of the mix (R.38 item 12): the snapshot of the state BEFORE the contribution
         // of the layer. The snapshot texture cannot go back to the pool before the mix itself.
         let mut snap: Option<(wgpu::TextureView, u32, u32, bool)> = None;
@@ -5276,7 +5310,7 @@ impl Inner {
                         Some(ExtraSrc::Tex(v, ew, eh)) => held[*reg] = Some((v.clone(), *ew, *eh)),
                         // held on this device: its rows copied into a texture, nothing read back (D14, E4)
                         Some(ExtraSrc::Buf { buf, w: ew, h: eh }) => {
-                            let t = self.pool.acquire(&self.device, *ew, *eh);
+                            let t = self.acquire_form(*ew, *eh);
                             enc.copy_buffer_to_texture(
                                 wgpu::TexelCopyBufferInfo {
                                     buffer: buf,
@@ -5345,7 +5379,7 @@ impl Inner {
                     });
                     // the Background at full level over a transparent accumulator, then the Foreground
                     // by its mode at its level: the composite's own passes (the Merge law)
-                    let acc0 = self.pool.acquire(&self.device, w, h);
+                    let acc0 = self.acquire_form(w, h);
                     let u = UniformData {
                         u: [0, 4096, *bg_alpha as u32, 0, 1, 0, 0, 0],
                         ..Default::default()
@@ -5359,7 +5393,7 @@ impl Inner {
                     } else {
                         0
                     };
-                    let acc1 = self.pool.acquire(&self.device, w, h);
+                    let acc1 = self.acquire_form(w, h);
                     let u = UniformData {
                         u: [
                             mode,
@@ -5374,7 +5408,7 @@ impl Inner {
                         ..Default::default()
                     };
                     self.pass(enc, Pipe::Composite, &acc1.view, &acc0.view, &fg_view, &dummy, u);
-                    let merged = self.pool.acquire(&self.device, w, h);
+                    let merged = self.acquire_form(w, h);
                     self.pass(
                         enc,
                         Pipe::Unpremul,
@@ -5395,13 +5429,13 @@ impl Inner {
                                 kt_model::MatteFrom::InvAlpha => 2,
                                 kt_model::MatteFrom::InvLuma => 3,
                             };
-                            let cov = self.pool.acquire(&self.device, w, h);
+                            let cov = self.acquire_form(w, h);
                             let u = UniformData {
                                 u: [by, ma as u32, *k, 0, 0, 0, 0, 0],
                                 ..Default::default()
                             };
                             self.pass(enc, Pipe::Matte, &cov.view, &mv, &dummy, &dummy, u);
-                            let out = self.pool.acquire(&self.device, w, h);
+                            let out = self.acquire_form(w, h);
                             let u = UniformData {
                                 u: [0, *bg_alpha as u32, 1, 1, 0, 0, 0, 0],
                                 ..Default::default()
@@ -5447,7 +5481,7 @@ impl Inner {
                 }
                 FxOp::MaskAlpha { cov, key, has_alpha } => {
                     let cov_view = self.upload.get_or_upload(&self.device, &self.queue, *key, cov);
-                    let dst = self.pool.acquire(&self.device, w, h);
+                    let dst = self.acquire_form(w, h);
                     let u = UniformData {
                         u: [*has_alpha as u32, 0, 0, 0, 0, 0, 0, 0],
                         ..Default::default()
@@ -5464,7 +5498,7 @@ impl Inner {
                     let dry_fit = if (dw, dh) == (w, h) {
                         dry_view
                     } else {
-                        let fit = self.pool.acquire(&self.device, w, h);
+                        let fit = self.acquire_form(w, h);
                         let u = UniformData {
                             u: [w, h, dw, dh, 0, 0, 0, 0],
                             f: [0.0, 0.0, dw as f32, dh as f32, 0.0, 0.0, 0.0, 0.0],
@@ -5476,7 +5510,7 @@ impl Inner {
                         v
                     };
                     let cov_view = self.upload.get_or_upload(&self.device, &self.queue, *key, cov);
-                    let dst = self.pool.acquire(&self.device, w, h);
+                    let dst = self.acquire_form(w, h);
                     let u = UniformData {
                         u: [0, *dry_alpha as u32, *wet_alpha as u32, 1, 0, 0, 0, 0],
                         ..Default::default()
@@ -5496,7 +5530,7 @@ impl Inner {
                     let dry_fit = if (dw, dh) == (w, h) {
                         dry_view
                     } else {
-                        let fit = self.pool.acquire(&self.device, w, h);
+                        let fit = self.acquire_form(w, h);
                         let u = UniformData {
                             u: [w, h, dw, dh, 0, 0, 0, 0],
                             f: [0.0, 0.0, dw as f32, dh as f32, 0.0, 0.0, 0.0, 0.0],
@@ -5507,7 +5541,7 @@ impl Inner {
                         retired.push(fit);
                         v
                     };
-                    let dst = self.pool.acquire(&self.device, w, h);
+                    let dst = self.acquire_form(w, h);
                     let u = UniformData {
                         u: [*k, dry_alpha as u32, wet_alpha as u32, 0, 0, 0, 0, 0],
                         ..Default::default()
@@ -5520,7 +5554,7 @@ impl Inner {
                     owned = Some(dst);
                 }
                 FxOp::Resample { tw, th, frame } => {
-                    let dst = self.pool.acquire(&self.device, *tw, *th);
+                    let dst = self.acquire_form(*tw, *th);
                     let u = UniformData {
                         u: [*tw, *th, w, h, 0, 0, 0, 0],
                         f: [
@@ -5545,7 +5579,7 @@ impl Inner {
                     owned = Some(dst);
                 }
                 FxOp::Mirror { h: fh, v: fv } => {
-                    let dst = self.pool.acquire(&self.device, w, h);
+                    let dst = self.acquire_form(w, h);
                     let u = UniformData {
                         u: [w, h, *fh as u32, *fv as u32, 0, 0, 0, 0],
                         ..Default::default()
@@ -5569,7 +5603,7 @@ impl Inner {
                         in_views[k] = Some(if (iw, ih) == (w, h) {
                             v
                         } else {
-                            let t = self.pool.acquire(&self.device, w, h);
+                            let t = self.acquire_form(w, h);
                             let u = UniformData {
                                 u: [w, h, iw, ih, 0, 0, 0, 0],
                                 f: [0.0, 0.0, iw as f32, ih as f32, 0.0, 0.0, 0.0, 0.0],
@@ -5759,7 +5793,7 @@ impl Inner {
                     }
                 }
                 FxOp::PluginTap { idx, f, positioned } => {
-                    let dst = self.pool.acquire(&self.device, w, h);
+                    let dst = self.acquire_form(w, h);
                     let mut f = *f;
                     if *positioned {
                         // the barrier's stage is the pass's frame (D11.1)
@@ -5789,7 +5823,7 @@ impl Inner {
                         };
                         // the trial's fused pass, beside the frame's own passes (gpu-leftovers D2)
                         if let Some(pipe) = &p.shadow {
-                            let scratch = self.pool.acquire(&self.device, w, h);
+                            let scratch = self.acquire_form(w, h);
                             if let Some(pr) = probe(true) {
                                 self.timer.probe(pr);
                             }
@@ -5798,7 +5832,7 @@ impl Inner {
                             self.pool.release(scratch);
                         }
                         if let Some(pipe) = &p.fused {
-                            let dst = self.pool.acquire(&self.device, w, h);
+                            let dst = self.acquire_form(w, h);
                             let u = crate::runs::uniform(&stages[p.a..p.b], w, h);
                             self.pass_run(enc, pipe, p.b - p.a, &dst.view, &view, &u);
                             if let Some(t) = owned.take() {
@@ -5809,7 +5843,7 @@ impl Inner {
                             continue;
                         }
                         for st in &stages[p.a..p.b] {
-                            let dst = self.pool.acquire(&self.device, w, h);
+                            let dst = self.acquire_form(w, h);
                             let mut f = st.f;
                             if st.positioned {
                                 f[6] = w as f32;
@@ -5838,7 +5872,7 @@ impl Inner {
                 }
                 FxOp::GeomFused { prog } => {
                     debug_assert_eq!((prog.in_w, prog.in_h), (w, h), "geom run input dims");
-                    let dst = self.pool.acquire(&self.device, prog.out_w, prog.out_h);
+                    let dst = self.acquire_form(prog.out_w, prog.out_h);
                     let u = encode_geom(prog);
                     self.pass_geom(enc, &dst.view, &view, &u);
                     if let Some(t) = owned.take() {
@@ -5852,10 +5886,10 @@ impl Inner {
                 FxOp::GeomTile { prog, tile } => {
                     debug_assert_eq!((prog.in_w, prog.in_h), (w, h), "geom run input dims");
                     let spec = prog.tile.expect("a tile op carries a marked program");
-                    let cell = self.pool.acquire(&self.device, tile.out_w, tile.out_h);
+                    let cell = self.acquire_form(tile.out_w, tile.out_h);
                     let u = encode_geom(tile);
                     self.pass_geom(enc, &cell.view, &view, &u);
-                    let dst = self.pool.acquire(&self.device, prog.out_w, prog.out_h);
+                    let dst = self.acquire_form(prog.out_w, prog.out_h);
                     let u = UniformData {
                         u: [spec.offx, spec.offy, spec.cw, spec.ch, spec.cols, spec.rows, 0, 0],
                         ..Default::default()
@@ -6113,7 +6147,21 @@ impl Inner {
         match which {
             Which::Fixed(pipe) => {
                 self.c.drawn(Slot::Fixed(pipe as usize));
-                rp.set_pipeline(&self.c.pipes[pipe as usize])
+                // the frame's FORM (hdr-sources-to-sdr D11): the deep pass draws the twin from
+                // DeepPipes — the resolve gates refused any op whose twin is missing
+                if self.deep_pass {
+                    let deep = self
+                        .c
+                        .deep_pipes()
+                        .expect("a deep pass with no deep pipes: the resolve gates let one through");
+                    rp.set_pipeline(
+                        deep.fixed[pipe as usize]
+                            .as_ref()
+                            .expect("the resolve gates refused an op whose twin is missing"),
+                    );
+                } else {
+                    rp.set_pipeline(&self.c.pipes[pipe as usize])
+                }
             }
             Which::Plugin(i) => {
                 self.c.drawn(Slot::Plugin(i));
@@ -6133,19 +6181,20 @@ impl Inner {
 fn deep_gap(ops: &[FxOp]) -> Option<&'static str> {
     for op in ops {
         let missing = match op {
-            // the float twins land in the tasks' order; each arm's twin deletes the arm
-            FxOp::Resample { .. } => Some("resample"),
-            FxOp::Mirror { .. } => Some("mirror"),
+            // the float twins' arms are deleted as the twins land; the register ops
+            // (Snapshot, Hold, Load, Input) touch no pixels and never needed one
+            FxOp::Resample { .. } | FxOp::Mirror { .. } => None,
+            FxOp::Snapshot { .. } | FxOp::MaskSnapshot => None,
+            FxOp::Hold { .. } | FxOp::HoldExtra { .. } | FxOp::Load { .. } | FxOp::Input { .. } => None,
+            // layer_mix_deep is in this build — but its by_coverage arm reads the coverage
+            // texture as uint (D15), and a MaskMix's T2 is the 8-bit coverage
+            FxOp::Mix { .. } => None,
+            FxOp::MaskMix { .. } => Some("the coverage texture's uint binding"),
             FxOp::PluginBarrier { .. } => Some("a barrier plugin's graph"),
             FxOp::PluginTap { .. } | FxOp::TapRun { .. } => Some("a point-wise plugin pass"),
             FxOp::GeomFused { .. } | FxOp::GeomTile { .. } => Some("the geometry pass"),
-            FxOp::Snapshot { .. } | FxOp::MaskSnapshot => Some("a strength stop"),
-            FxOp::Mix { .. } | FxOp::MaskMix { .. } => Some("layer_mix"),
             FxOp::MaskAlpha { .. } => Some("mask"),
-            FxOp::Hold { .. } | FxOp::HoldExtra { .. } => Some("a frame hold"),
-            FxOp::Load { .. } | FxOp::Input { .. } | FxOp::Merge { .. } => {
-                Some("a graph's load or merge")
-            }
+            FxOp::Merge { .. } => Some("a graph's merge (its matte's coverage is uint)"),
         };
         if missing.is_some() {
             return missing;
@@ -6650,12 +6699,42 @@ mod deep_dispatch_tests {
         let resample = || FxOp::Resample { tw: 8, th: 8, frame: (0.0, 0.0, 1.0, 1.0) };
         let mirror = || FxOp::Mirror { h: false, v: true };
         let snapshot = || FxOp::Snapshot { alpha: Some(true) };
+        let mask_mix = || FxOp::MaskMix {
+            cov: Arc::new(kt_media::VideoFrame::rgba8(
+                kt_time::Tick(0),
+                4,
+                4,
+                vec![0u8; 64].into_boxed_slice(),
+                false,
+            )),
+            key: 0,
+            dry_alpha: false,
+            wet_alpha: false,
+        };
+        let geom = || FxOp::GeomFused {
+            prog: kt_fx::geom::GeomProgram {
+                prims: Vec::new(),
+                in_w: 8,
+                in_h: 8,
+                out_w: 8,
+                out_h: 8,
+                has_alpha_known: true,
+                has_alpha: false,
+                ss: kt_fx::geom::SsSpec::Const { nx: 1, ny: 1 },
+                tap_ops: Vec::new(),
+                lens: (8.0, 8.0),
+                tile: None,
+            },
+        };
+        // the landed twins and the register ops have no gap
         assert_eq!(deep_gap(&[]), None);
-        assert_eq!(deep_gap(&[resample()]), Some("resample"));
-        assert_eq!(deep_gap(&[mirror()]), Some("mirror"));
-        assert_eq!(deep_gap(&[snapshot()]), Some("a strength stop"));
+        assert_eq!(deep_gap(&[resample(), mirror(), snapshot()]), None);
         // the FIRST missing pass in the chain's order
-        assert_eq!(deep_gap(&[mirror(), resample()]), Some("mirror"));
-        assert_eq!(deep_gap(&[resample(), mirror()]), Some("resample"));
+        assert_eq!(deep_gap(&[geom(), resample()]), Some("the geometry pass"));
+        assert_eq!(deep_gap(&[resample(), geom()]), Some("the geometry pass"));
+        assert_eq!(
+            deep_gap(&[mask_mix()]),
+            Some("the coverage texture's uint binding")
+        );
     }
 }
