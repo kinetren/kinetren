@@ -24,6 +24,9 @@ pub enum Layout {
     Main,
     /// The deep passes (hdr-sources-to-sdr D11): the same shape, the f32 textures.
     MainDeep,
+    /// The deep pass whose T1 is the 8-bit uint coverage (D15: the mask): the deep f32 frame at
+    /// T0, the coverage's uint texture at T1, the deep stub at T2.
+    DeepCovT1,
     /// The geometry pass and the point-wise runs: the 1024-byte uniform and one texture.
     Geom,
 }

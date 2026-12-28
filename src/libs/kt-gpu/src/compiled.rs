@@ -188,9 +188,16 @@ pub(crate) struct DeepPipes {
     pub display: wgpu::RenderPipeline,
     /// The chain passes' deep twins, by `Pipe` index: `Some` where the twin is in this build —
     /// the resolve gates refuse an op whose pipe is `None`. The texts are beside the 8-bit
-    /// ones (`<name>_deep.wgsl`); the mixed-coverage passes (mask, matte) need their own
-    /// layout (the coverage stays 8-bit uint, D15) and are not here yet.
+    /// ones (`<name>_deep.wgsl`); the mixed-coverage passes (matte, the mix by coverage) bind
+    /// their own layouts below — the coverage stays 8-bit uint (D15), the main deep layout
+    /// binds f32.
     pub fixed: [Option<wgpu::RenderPipeline>; PIPE_COUNT],
+    /// The deep passes whose T1 is the 8-bit uint coverage (D15): the mask. Its text reads the
+    /// frame as f32 and the coverage as uint, so neither the 8-bit nor the deep main layout
+    /// serves it.
+    pub layout_cov_a: wgpu::BindGroupLayout,
+    /// The mask's deep twin (`mask_deep.wgsl`, layout_cov_a, target `DEEP_FORMAT`).
+    pub mask: wgpu::RenderPipeline,
     /// The 1×1 deep stub an unused slot binds (the warm paths), as `table_stub` is to tables.
     pub stub: wgpu::TextureView,
 }
@@ -606,6 +613,27 @@ impl Compiled {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
+        // the coverage's own layouts (D15): the coverage texture stays 8-bit uint beside the
+        // deep f32 frame — one where it is read at T1 (the mask), and the same shape for the
+        // rest of the coverage passes as they land
+        let layout_cov_a = self.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("kt-gpu deep cov layout (T1)"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: true,
+                        min_binding_size: wgpu::BufferSize::new(128),
+                    },
+                    count: None,
+                },
+                deep_texture_entry(1),
+                texture_entry(2),
+                deep_texture_entry(3),
+            ],
+        });
         // the deep text is self-contained (its header carries the bindings of the f32 form);
         // the disk cache is the 8-bit set's — the deep pipes join its hash when their dispatch
         // lands (the next stage), compiled fresh until then
@@ -628,6 +656,24 @@ impl Compiled {
             "display deep",
             include_str!("shaders/display_deep.wgsl").to_string(),
             crate::pool::DISPLAY_FORMAT,
+        );
+        // the coverage passes' own pipeline layout (D15): the mask's twin reads the deep frame
+        // and the uint coverage; its target is the deep form
+        let cov_pipe_layout =
+            self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("kt-gpu deep cov pipeline layout"),
+                bind_group_layouts: &[Some(&layout_cov_a)],
+                immediate_size: 0,
+            });
+        let mask = render_pipe(
+            role,
+            self.llvm_gated,
+            &self.device,
+            &cov_pipe_layout,
+            None,
+            "mask deep",
+            include_str!("shaders/mask_deep.wgsl").to_string(),
+            DEEP_FORMAT,
         );
         // the scopes pop as the 8-bit build's: any device error of the three creations refuses
         // the set, and the executor's deep path answers with it
@@ -667,7 +713,15 @@ impl Compiled {
             ));
         }
         let stub = crate::pool::create_tex_as(&self.device, 1, 1, DEEP_FORMAT, "kt-gpu deep stub");
-        Some(DeepPipes { layout, composite, display, fixed, stub: stub.view })
+        Some(DeepPipes {
+            layout,
+            composite,
+            display,
+            fixed,
+            layout_cov_a,
+            mask,
+            stub: stub.view,
+        })
     }
 
     /// On GL, pass the device's gate (gl-context-holder D4): wgpu-hal takes the adapter's ONE context

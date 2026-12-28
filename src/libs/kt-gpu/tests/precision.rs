@@ -29,14 +29,6 @@ fn layer(f: &kt_media::VideoFrame, id: u64) -> kt_engine::LayerSrc<'static> {
     }
 }
 
-fn frame(w: u32, h: u32, v: u8) -> kt_media::VideoFrame {
-    let mut rgba = vec![v; (w * h * 4) as usize];
-    for p in rgba.chunks_exact_mut(4) {
-        p[3] = 255;
-    }
-    kt_media::VideoFrame::rgba8(kt_time::Tick(0), w, h, rgba.into_boxed_slice(), true)
-}
-
 /// t4946 (hdr-sources-to-sdr D11, the runnable leaf-only slice): the deep composite compiles
 /// on this adapter; a bare-leaf deep plan COMPOSES on the device and reads back f16, within the
 /// deep tolerance of the CPU mirror of the same formula; a deep plan whose chain asks a pass
@@ -329,6 +321,109 @@ fn t4947_the_chain_twins_run_deep_and_match_the_cpu_mirror() {
     }
     kt_gpu::assert_deep_frames_close(&expected, &out, w, h, "the deep chain vs its CPU mirror");
     // bit-equal on one device, twice (D11's own-device rule)
+    let mut again = Vec::new();
+    engine.execute_into(&deep, &mut again).expect("the second run");
+    assert_eq!(out, again, "two runs on one device are byte-equal");
+}
+
+/// A mask list with a soft edge (the t1274 pair: an ellipse and a difference path), as an op
+/// carries it.
+fn mask_list() -> std::sync::Arc<Vec<kt_model::Mask>> {
+    let mut a = kt_model::Mask::new(1, "a", kt_model::MaskShape::Ellipse { cx: 0.45, cy: 0.5, w: 0.5, h: 0.6, rot: 20.0 });
+    a.feather = 6.0;
+    let mut b = kt_model::Mask::new(
+        2,
+        "b",
+        kt_model::MaskShape::Path {
+            verts: vec![
+                kt_model::Vertex::corner(0, 0.5, 0.1),
+                kt_model::Vertex { id: 1, x: 0.9, y: 0.5, ix: 0.0, iy: -0.2, ox: 0.0, oy: 0.2 },
+                kt_model::Vertex::corner(2, 0.55, 0.9),
+            ],
+        },
+    );
+    b.mode = kt_model::MaskMode::Difference;
+    b.feather = 18.0;
+    std::sync::Arc::new(vec![a, b])
+}
+
+/// t1500 (hdr-sources-to-sdr D11+D15): the shape mask's deep twin — the frame's alpha times the
+/// CPU rasterizer's coverage, no rounding, while the coverage texture stays the 8-bit `Rgba8Uint`
+/// of D15 (its own deep bind group: the f32 layout cannot bind a uint). The bytes equal the CPU
+/// mirror of the same coverage; two runs on one device are byte-equal.
+#[test]
+fn t1500_the_deep_mask_multiplies_the_coverage() {
+    kt_plugins_builtin::install();
+    let Some(engine) = test_engine() else { return };
+    let (w, h) = (64u32, 64u32);
+    // linear-light pixels with an alpha ramp: the mask multiplies what is there
+    let mut rgba = Vec::with_capacity((w * h * 8) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let r = (x as f32 + 1.0) * 0.03;
+            let g = (y as f32 + 1.0) * 0.02;
+            let b = 0.1 + (x + y) as f32 * 0.004;
+            let a = x as f32 / (w as f32 - 1.0); // the 0..1 ramp across x
+            for v in [r, g, b, a] {
+                rgba.extend_from_slice(&kt_plugin_api::f16::bits(v).to_le_bytes());
+            }
+        }
+    }
+    let f = kt_media::VideoFrame::rgba16f(Tick(45000), w, h, rgba.clone().into_boxed_slice(), true);
+    let masks = mask_list();
+    let op = kt_fx::mask::MaskOp {
+        at: 0,
+        kind: kt_fx::mask::MaskOpKind::Alpha,
+        masks: masks.clone(),
+        follow_lead: false,
+        project_h: h as f64,
+        pixels: None,
+        wand_found: None,
+    };
+    let mut src = layer(&f, 1);
+    src.masks = vec![op.clone()];
+    src.fx_hash = 55;
+    let deep = FramePlan {
+        t: Tick(45000),
+        out_w: w,
+        out_h: h,
+        layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }],
+        deep: true,
+    };
+    let mut out = Vec::new();
+    engine
+        .execute_into(&deep, &mut out)
+        .expect("the deep mask twin runs: the resolve gate lets the mask through");
+    assert_eq!(out.len(), (w * h * 8) as usize, "the deep readback is f16");
+
+    // the CPU mirror: the same coverage the plan rasterized (the same space, the same list),
+    // alpha × cov/255, no rounding
+    let sp = kt_fx::mask::mask_space(&op, &[], (w, h), (w, h), (w, h), None);
+    let cov = kt_fx::mask::rasterize_cached_with(&masks, &sp, w, h, None, None);
+    assert_eq!((cov.w, cov.h), (w, h), "the coverage is on the frame's raster");
+    let mid = (h as usize / 2) * w as usize;
+    assert_ne!(cov.cov[mid], cov.cov[mid + 28], "the mask did something");
+    let px = |p: usize| {
+        let i = p * 8;
+        [
+            kt_plugin_api::f16::f32_of(u16::from_le_bytes([rgba[i], rgba[i + 1]])),
+            kt_plugin_api::f16::f32_of(u16::from_le_bytes([rgba[i + 2], rgba[i + 3]])),
+            kt_plugin_api::f16::f32_of(u16::from_le_bytes([rgba[i + 4], rgba[i + 5]])),
+            kt_plugin_api::f16::f32_of(u16::from_le_bytes([rgba[i + 6], rgba[i + 7]])),
+        ]
+    };
+    let mut expected = Vec::with_capacity((w * h * 8) as usize);
+    for p in 0..(w * h) as usize {
+        let [r, g, b, a] = px(p);
+        let m = f32::from(cov.cov[p]) / 255.0;
+        // the plan composes the masked layer over transparent: the readback holds the
+        // premultiplied contribution (the deep over's shape, t4946's mirror)
+        let sa = a * m;
+        for v in [r * sa, g * sa, b * sa, sa] {
+            expected.extend_from_slice(&kt_plugin_api::f16::bits(v).to_le_bytes());
+        }
+    }
+    kt_gpu::assert_deep_frames_close(&expected, &out, w, h, "the deep mask vs its CPU mirror");
     let mut again = Vec::new();
     engine.execute_into(&deep, &mut again).expect("the second run");
     assert_eq!(out, again, "two runs on one device are byte-equal");
