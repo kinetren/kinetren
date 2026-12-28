@@ -26161,6 +26161,68 @@ pub(crate) fn harness_ducking_scene() -> Harness<'static, KtApp> {
     h
 }
 
+/// Test 3917 (auto-ducking-by-role 3.2, D8): nothing runs at rest. The ducking set by the
+/// model (the gesture's product is t3915's check), the curve landed once — and a paused
+/// project under a moving mouse starts no analysis job and replays the cached curve.
+#[test]
+fn t3917_nothing_runs_at_rest() {
+    let mut h = harness_ducking_scene();
+    let (music, s1, s2) = {
+        let p = h.state().model.project();
+        let id = |name: &str| p.tracks.iter().find(|t| t.name == name).unwrap().id;
+        (id("Музыка"), id("Речь 1"), id("Речь 2"))
+    };
+    h.state_mut()
+        .apply(kt_model::Command::SetDucking {
+            track: music,
+            ducking: Some(kt_model::Ducking {
+                content: kt_model::ContentRule {
+                    reduce_db: -12.0,
+                    fade_ms: 250,
+                    key: kt_model::KeySet { tracks: vec![s1, s2], roles: Vec::new() },
+                },
+                titles: vec![kt_model::roles::TitleRule::titled()],
+            }),
+        });
+    // the curve lands (the harness seam computes it the frame the drawing asks)
+    let g = h.state().tl_geom.clone().expect("geometry");
+    let arow = {
+        let rank = h
+            .state()
+            .model
+            .project()
+            .tracks
+            .iter()
+            .filter(|t| t.kind == kt_model::LaneKind::Audio)
+            .position(|t| t.name == "Музыка")
+            .unwrap() as u32;
+        g.row_of((kt_model::LaneKind::Audio, rank)).expect("the music row")
+    };
+    let over_the_band = egui::pos2(g.rect.left() + 100.0, g.row_center_y(arow));
+    crate::layout_tests::step_until(&mut h, "the band curve never landed", |app| {
+        app.band_curve_of(music).is_some()
+    });
+    let first = h.state().band_curve_of(music).expect("the curve vanished");
+    let rev = h.state().model.revision();
+
+    // THE REST: paused, the mouse moving over the bands — no job starts, no recompute
+    for i in 0..100 {
+        h.hover_at(over_the_band + egui::vec2((i % 7) as f32 * 3.0, 0.0));
+        h.step();
+        assert!(
+            !h.state().bands.busy(),
+            "frame {i}: an analysis job started at rest (the id asked: {:?})",
+            h.state().bands.busy()
+        );
+    }
+    let again = h.state().band_curve_of(music).expect("the curve vanished");
+    assert!(
+        std::sync::Arc::ptr_eq(&first, &again),
+        "the band recomputed at rest: the frames do not replay the cached curve"
+    );
+    assert_eq!(h.state().model.revision(), rev, "the rest edited the model");
+}
+
 // ---- auto-ducking-by-role: the marking scene (t4300) ----
 
 /// The marking scene (D9): a video track "Титры" — the chip's track — carrying a still and three

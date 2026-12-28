@@ -59,6 +59,12 @@ impl Bands {
             .and_then(|id| self.cache.get(id).cloned())
     }
 
+    /// Whether an analysis job stands queued or running (the rest check reads it: at rest
+    /// nothing runs, D8 — t3917).
+    pub(crate) fn busy(&self) -> bool {
+        self.running.is_some() || !self.pending.is_empty()
+    }
+
     /// The content key and the covered length for the track, computed once per model
     /// revision (the walk is per track per edit, never per frame — builder-cost-guard).
     pub(crate) fn key_for(
@@ -105,6 +111,10 @@ impl Bands {
         // full-workspace load misses it (the row-1466 class). The product path stays the lane.
         #[cfg(test)]
         {
+            // the seam does not queue: the push above is taken back, or the frame's pump
+            // would spawn a REAL job on the lane in every harness test (t3917's red)
+            let queued = self.pending.pop_back();
+            debug_assert!(queued.as_ref().map(|(i, _, _)| i) == Some(&id));
             let (sources, _missing) = crate::program_ui::open_heard(p, base);
             let curve: Arc<[f32]> = kt_engine::ducking::band_curve_open(p, None, track, sources, 0..covered, STEP).into();
             if std::env::var("KT_BAND_DEBUG").is_ok() {

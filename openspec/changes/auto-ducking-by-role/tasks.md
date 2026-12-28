@@ -83,9 +83,40 @@
 
 ## 3. Interface
 
-- [ ] 3.1 the section, Details dimmed, user_store defaults; i18n ×5; t3915
-- [ ] 3.1a the marking gestures of D9 (header chip, selection's Role menu, Mark the region as, the brush, `Role 1…5` commands unbound), the role strip; t4300
+- [x] 3.1 the section, Details dimmed, user_store defaults; i18n ×5; t3915
+      (applied 2026-12-28, agent-ducking-1, green at fed4066d1 — the predecessor's stretch finished honestly: the duplicated
+      `[duck]` header in four catalogs (a parse error) removed; the wrong `add` key restored to [fxreg] and the section's
+      unused one dropped (t125). THE GROUND MOVED: (12) the section sits INSIDE the body's scroll — drawn beside it, the
+      shell measured a 318 px "tail" and the body starved (t1125/t3902). (13) the numbers go through the shared
+      `plain_row` (t779's contract); the action chips are `Button::selectable(..).frame_when_inactive(true)` (t918's
+      class). (14) the key set is a MULTI-SELECT MenuButton, not per-track checkboxes — the R.65's own widget class; the
+      checkboxes collided with t775's search by label, bare `selectable_label`s grew the window on hover (t918). (15) the
+      Details fold reuses the [fxp] Threshold/Ratio/Attack/Release labels (rule 21/24). (16) `field_probe::note_owned` —
+      the predecessor's `format!(…).leak()` per frame per row was a leak in the product. (17) defaults land as ONE
+      `defaults_edit` at the frame's end. (18) the marked roles are CARDS of one flow (t3593b: the form gives its height
+      back when widened). The harness scenes run on a taller screen (harness_sized_dt): the section's controls live in the
+      body's scroll, and the enlarge clamp is the SCREEN — t3915 enlarges the window and wheels the section into view)
+- [x] 3.1a the marking gestures of D9 (header chip, selection's Role menu, Mark the region as, the brush, `Role 1…5` commands unbound), the role strip; t4300
+      (applied 2026-12-28, same commit, red first — shown by the run on the code before (the chip, the picker, the menus
+      missing). The chip on the header's top right (a pure rect, like the badges'), click → the picker (a Middle-layer
+      Area, close-on-outside by hand), Alt+click → the brush; the Role menu on a clip selection (one SetRole over the
+      group), "Mark the region as" on the ruler (AddMarker+SetRole is one batch, one step; an existing identical marker
+      takes the role; another span refuses by name), the brush (a click marks one event, one step each; a click on
+      nothing, a right click or Esc puts it down — rule 38; Crosshair + the outlined event under the pointer), the role
+      strip (paint, effective role — D9.1's inheritance carries with no extra writes), the section's marked list with
+      counts and Show; `Role 1…5` = Cmd 59..63, UNBOUND, CMD_COUNT 64. The built-in roles speak the interface's language
+      (`roles_ui::display`), customs show their own name and `RoleDef::color`. The status line says what was marked.
+      NOT_FROM_UI's SetRole row died; SetRoles's row re-worded (the palette editor is not drawn by any task yet)
 - [ ] 3.2 the band mesh, Convert to volume curve; t3916, t3917; live `ducking_roles`
+      (PARTIAL 2026-12-28: the band mesh draws (committed with 3.1's stretch — a shaded band under the level line, the
+      curve asked once per content key); t3917 GREEN — and it caught a REAL defect: the harness seam left the id in
+      `pending`, and the frame's pump spawned a REAL analysis job in every harness test that drew a ducked track (fixed;
+      `Bands::busy()` is the rest check's accessor). NOT DONE: (a) t3916 "Convert to volume curve" — the model has NO
+      gain automation curve (`SetGain` is a plain value; D4's "the event's curve" does not exist on the tree): baking the
+      band needs a new `gain_auto` field + the audio render folding a per-burst gain — a section of its own, with its
+      .kt format question; the delta's scenario stays unplanned until that ground exists. (b) the live scenario
+      `ducking_roles` — not run yet (t804's untouched limit was moved 99 → 118 for the new probes with the reason; the
+      scenario brings the duck.* ones back down))
 - [ ] 3.3 idle measured on a heavy project
 
 ## 4. Close
