@@ -254,6 +254,34 @@ pub fn attach_corner_pin(
     Ok(out)
 }
 
+/// `Attach a mask…`: the chosen mask RIDES the tracker (`Mask.attached`, design D5) — the
+/// reference tick is the tracker's material at the apply moment.
+pub fn attach_mask(
+    _p: &Project,
+    _tracker_ev: ClipId,
+    _tracker_id: TrackerId,
+    _target: ClipId,
+    _mask: crate::MaskId,
+    _at: Tick,
+) -> Result<Vec<Command>, ApplyError> {
+    Ok(Vec::new())
+}
+
+/// The wand's seed rides by a LINK on its rows (`s<id>.x`/`s<id>.y` linked to the
+/// tracker's point, mapped into the seed's 0..1 fraction space; the seed's own following
+/// untouched).
+pub fn attach_seed(
+    _p: &Project,
+    _tracker_ev: ClipId,
+    _tracker_id: TrackerId,
+    _target: ClipId,
+    _mask: crate::MaskId,
+    _seed: u32,
+    _at: Tick,
+) -> Result<Vec<Command>, ApplyError> {
+    Ok(Vec::new())
+}
+
 /// `Stabilize`: the tracked event's own Geometry rows linked to the inverse channels —
 /// the offsets hold the frame where it stood at the apply frame (the inverse channels are
 /// zero there).

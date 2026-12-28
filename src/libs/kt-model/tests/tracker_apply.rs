@@ -427,3 +427,121 @@ fn probe_engine_scene_resolution() {
         eprintln!("probe scene clip {}: {}", id, line);
     }
 }
+
+// ---- 3.2: the mask rides and the seed's link (t3529/t4905's model halves) ----
+
+/// t3529m — `Attach a mask…` writes the ride (`Mask.attached`) in one batch; the plane's
+/// `Attach event…` pins the target with the quad's corners (full perspective).
+#[test]
+fn t3529m_the_mask_rides_and_the_plane_pins() {
+    kt_plugins_builtin::install();
+    // the carrier becomes a plane tracker; the mask lives on the second event
+    let mut p = tracked_project();
+    let at = Tick(S + 3 * S);
+    let mut samples = std::collections::BTreeMap::new();
+    for f in 0..180i64 {
+        samples.insert(Tick(f * FRAME), PlaneSample {
+            h: [1.0, 0.0, 40.0 + f as f64 * 0.5, 0.0, 1.0, 30.0, 0.0, 0.0],
+            conf: 95,
+            manual: false,
+        });
+    }
+    let mut ev = p.clips.iter().find(|c| c.id == ClipId(1)).unwrap().clone();
+    ev.trackers[0].kind = TrackerKind::Plane;
+    ev.trackers[0].points = Vec::new();
+    ev.trackers[0].plane = Some(Plane {
+        quad: [(40.0, 40.0), (136.0, 40.0), (136.0, 136.0), (40.0, 136.0)],
+        ref_frame: 0,
+        ignore: None,
+        samples: std::sync::Arc::new(PlaneTable(samples)),
+    });
+    *p.clips.edit_where(|c| c.id == ClipId(1)).unwrap() = ev;
+    let mut ev2 = p.clips.iter().find(|c| c.id == ClipId(2)).unwrap().clone();
+    ev2.masks.picture.push(Mask::new(1, "Ride", MaskShape::Rect { cx: 0.4, cy: 0.35, w: 0.25, h: 0.2, rot: 0.0, round: 0.0 }));
+    *p.clips.edit_where(|c| c.id == ClipId(2)).unwrap() = ev2;
+
+    // Attach a mask…: the ride in one batch
+    let cmds = tracker_apply::attach_mask(&p, ClipId(1), 1, ClipId(2), 1, at).expect("the gesture applies");
+    assert!(cmds.len() == 1, "one command: {:?}", cmds);
+    let mut m = TimelineModel::new(p.clone());
+    m.apply_batch(cmds).expect("the batch applies");
+    let applied = m.project().clips.iter().find(|c| c.id == ClipId(2)).unwrap().clone();
+    let ride = applied.masks.picture[0].attached.as_ref().expect("the mask rides");
+    assert_eq!((ride.event, ride.tracker), (ClipId(1), 1), "the ride names the tracker");
+    let want_ref = clip_material_at(
+        p.clips.iter().find(|c| c.id == ClipId(1)).unwrap().source_in,
+        p.clips.iter().find(|c| c.id == ClipId(1)).unwrap().start,
+        p.clips.iter().find(|c| c.id == ClipId(1)).unwrap().duration,
+        false,
+        FRAME,
+        at,
+    );
+    assert_eq!(ride.ref_tick, want_ref, "the reference tick is the tracker's material at the apply moment");
+
+    // the plane's Attach event… pins the target's picture with the quad's corners
+    let mut ev3 = p.clips.iter().find(|c| c.id == ClipId(3)).unwrap().clone();
+    ev3.fx = vec![FxInstance::plugin("corner_pin").expect("registered")];
+    *p.clips.edit_where(|c| c.id == ClipId(3)).unwrap() = ev3;
+    let cmds = tracker_apply::attach_event(&p, ClipId(1), 1, ClipId(3), at).expect("the gesture applies");
+    assert!(cmds.len() >= 1, "the pin batch lands");
+    let mut m = TimelineModel::new(p.clone());
+    m.apply_batch(cmds).expect("the batch applies");
+    let applied = m.project().clips.iter().find(|c| c.id == ClipId(3)).unwrap().clone();
+    for (row, want) in [("x0", "c1.x"), ("y0", "c1.y"), ("x3", "c4.y")] {
+        let (path, _) = slot_link(&applied, 0, row).unwrap_or_else(|| panic!("{row} is linked"));
+        assert_eq!(path, format!("1/tracker1/{want}"), "{row} reads {want}");
+    }
+}
+
+/// t4905m — the wand's seed rides by a LINK on its rows, the mapping into the seed's
+/// 0..1 fraction space, the offset keeping it where it stands.
+#[test]
+fn t4905m_the_seed_rides_by_a_link() {
+    kt_plugins_builtin::install();
+    let mut p = tracked_project();
+    let at = Tick(S + 3 * S);
+    let mut ev2 = p.clips.iter().find(|c| c.id == ClipId(2)).unwrap().clone();
+    let mut shape = MaskShape::Wand {
+        seeds: vec![Seed { id: 1, x: 0.4, y: 0.3, sub: false, follow: false }],
+        tol: 12.0,
+        range: false,
+        space: WandSpace::Rgb,
+        fill: true,
+    };
+    let _ = &mut shape;
+    ev2.masks.picture.push(Mask {
+        id: 2,
+        name: "Wand".to_string(),
+        shape,
+        mode: MaskMode::Add,
+        invert: false,
+        opacity: 1.0,
+        feather: 0.0,
+        falloff: Falloff::Smooth,
+        expansion: 0.0,
+        auto: Vec::new(),
+        attached: None,
+    });
+    *p.clips.edit_where(|c| c.id == ClipId(2)).unwrap() = ev2;
+
+    let cmds = tracker_apply::attach_seed(&p, ClipId(1), 1, ClipId(2), 2, 1, at).expect("the gesture applies");
+    assert!(cmds.len() == 1, "one command: {:?}", cmds);
+    let mut m = TimelineModel::new(p.clone());
+    m.apply_batch(cmds).expect("the batch applies");
+    let applied = m.project().clips.iter().find(|c| c.id == ClipId(2)).unwrap().clone();
+    let mask = &applied.masks.picture[0];
+    for (row, want) in [("s1.x", "p1.x"), ("s1.y", "p1.y")] {
+        let cur = mask.auto.iter().find(|x| x.param == row).unwrap_or_else(|| panic!("{row} is linked"));
+        let path = cur.source.link_path().expect("the link");
+        assert_eq!(path, format!("1/tracker1/{want}"), "{row} reads {want}");
+        // the mapping into the seed's 0..1 space: src * 0.5 + offset
+        assert!(cur.source.expr().expect("the mapping").starts_with("src * 0.5 + "), "the fraction mapping");
+    }
+    // the seed's own following untouched: the switch stays as the person set it
+    let mask_shape = &mask.shape;
+    if let MaskShape::Wand { seeds, .. } = mask_shape {
+        assert!(!seeds[0].follow, "the seed's own following stays off");
+    } else {
+        panic!("the wand's shape");
+    }
+}
