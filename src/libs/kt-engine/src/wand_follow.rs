@@ -200,6 +200,13 @@ impl WandFollow {
         self.states.lock().unwrap().get(&at).copied()
     }
 
+    /// The published states of ALL the looked-at wands, ONE snapshot per repaint (wand-follow D10, tasks 4.2/4.4/4.5):
+    /// the interface's walk — Loading's word, the corner line's stack, the bell's watch — asks this and not a lock per
+    /// wand; the pass replaces the whole map at each look, so a reader never sees a half-looked project.
+    pub fn states(&self) -> Vec<(MaskAt, MaskState)> {
+        self.states.lock().unwrap().iter().map(|(k, v)| (*k, *v)).collect()
+    }
+
     /// The run of lost frames that contains the timeline tick `tick` (wand-rework D8, task 1.5): `Some` — the run
     /// (its `start` is the click-to time when the frame on screen stands in it), `None` — the frame on screen is
     /// fine. One lookup on what the pass published; the row's standing word keeps the earliest.
