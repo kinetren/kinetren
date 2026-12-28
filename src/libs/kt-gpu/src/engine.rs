@@ -4531,6 +4531,12 @@ impl Inner {
         if ow > self.max_dim || oh > self.max_dim {
             return Err(GpuExecError::TooLarge { w: ow, h: oh });
         }
+        // A DEEP plan (hdr-sources-to-sdr D11): the executor's passes are the 8-bit integer
+        // ones; the float twins of D11 are not in this build. An honest no-picture with the
+        // reason — never the deep frame's f16 bytes run through an 8-bit pass.
+        if plan.deep {
+            return Err(GpuExecError::Unsupported("a deep plan: the float passes are not in this build"));
+        }
         let mut complete = true;
         let mut jobs: Vec<Job> = Vec::new();
         for layer in &plan.layers {

@@ -121,6 +121,43 @@ impl FrameTol {
         FrameTol { max_lsb: 2, outlier_frac: 0.033, outlier_max: 255, mean_lsb: 0.65 };
 }
 
+/// The DEEP frames' comparison (hdr-sources-to-sdr D11): |Δ| ≤ 2⁻⁹ relative, or 2⁻¹²
+/// absolute below 2⁻³ — ×2 of what the software adapter and a card differ by, the rule the
+/// executor's float passes are held to (two runs on one device are bit-equal). The frames
+/// are f16 RGBA boxes (`w·h·8` bytes), straight alpha; a NaN on either side is a violation.
+pub fn assert_deep_frames_close(cpu: &[u8], gpu: &[u8], w: u32, h: u32, label: &str) {
+    use kt_plugin_api::f16;
+    assert_eq!(cpu.len(), gpu.len(), "{label}: buffer sizes differ");
+    assert_eq!(cpu.len(), (w * h * 8) as usize, "{label}: size {w}x{h}");
+    let mut worst = 0.0f32;
+    let mut worst_at = (0u32, 0u32, 0usize);
+    for (i, (c, g)) in cpu.chunks_exact(8).zip(gpu.chunks_exact(8)).enumerate() {
+        for ch in 0..4 {
+            let (cv, gv) = (
+                f16::f32_of(u16::from_le_bytes([c[ch * 2], c[ch * 2 + 1]])),
+                f16::f32_of(u16::from_le_bytes([g[ch * 2], g[ch * 2 + 1]])),
+            );
+            assert!(cv.is_finite() && gv.is_finite(), "{label}: a NaN at pixel {i} ch{ch}");
+            let tol = (cv.abs().max(gv.abs()) * (1.0 / (1 << 9) as f32)).max(2f32.powi(-12));
+            let d = (cv - gv).abs();
+            if d > worst {
+                worst = d;
+                let px = i as u32;
+                worst_at = (px % w, px / w, ch);
+            }
+            assert!(
+                d <= tol,
+                "{label}: GPU diverged from CPU: |d|={d} @({},{}) ch{} ({} vs {}), allowed {tol}",
+                worst_at.0,
+                worst_at.1,
+                ch,
+                cv,
+                gv
+            );
+        }
+    }
+}
+
 /// A post-mortem of the divergence: where, how many, a histogram. It panics on
 /// a tolerance violation.
 pub fn assert_frames_close(cpu: &[u8], gpu: &[u8], w: u32, h: u32, tol: FrameTol, label: &str) {
