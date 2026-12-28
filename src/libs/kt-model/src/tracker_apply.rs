@@ -119,6 +119,22 @@ pub fn attach_event(
     target: ClipId,
     at: Tick,
 ) -> Result<Vec<Command>, ApplyError> {
+    let carrier = p.clips.iter().find(|c| c.id == tracker_ev).ok_or(ApplyError::TrackerMissing(tracker_ev, tracker_id))?;
+    let tracker = carrier
+        .trackers
+        .iter()
+        .find(|t| t.id == tracker_id)
+        .ok_or(ApplyError::TrackerMissing(tracker_ev, tracker_id))?;
+    // a plane (or four points) pins the target's picture with the quad — full
+    // perspective (design D9); one or two points carry the position (and the turn and
+    // the scale with two)
+    match tracker.kind {
+        crate::TrackerKind::Plane => return pin_body(p, tracker_ev, tracker_id, target, None, at),
+        crate::TrackerKind::Points if tracker.points.len() >= 4 => {
+            return pin_body(p, tracker_ev, tracker_id, target, None, at)
+        }
+        _ => {}
+    }
     let (_, px) = tracker_channel(p, tracker_ev, tracker_id, "p1.x", at)?;
     let (_, py) = tracker_channel(p, tracker_ev, tracker_id, "p1.y", at)?;
     let target_c = p.clips.iter().find(|c| c.id == target).ok_or(ApplyError::SlotPastChain)?;
@@ -129,11 +145,13 @@ pub fn attach_event(
         geometry_row(target_c, "pos_y", format!("{}/tracker{}/p1.y", tracker_ev.0, tracker_id), format!("src + {}", num(geo.pos_y - py))),
     ];
     // two points turn and scale: the rot additive, the zoom multiplicative
-    let (_, rot) = tracker_channel(p, tracker_ev, tracker_id, "rot", at)?;
-    let (_, scale) = tracker_channel(p, tracker_ev, tracker_id, "scale", at)?;
-    rows.push(geometry_row(target_c, "rot", format!("{}/tracker{}/rot", tracker_ev.0, tracker_id), format!("src + {}", num(geo.rot - rot))));
-    let factor = if scale.abs() > 1e-9 { geo.zoom / scale } else { 1.0 };
-    rows.push(geometry_row(target_c, "zoom", format!("{}/tracker{}/scale", tracker_ev.0, tracker_id), format!("src * {}", num(factor))));
+    if tracker.points.len() >= 2 {
+        let (_, rot) = tracker_channel(p, tracker_ev, tracker_id, "rot", at)?;
+        let (_, scale) = tracker_channel(p, tracker_ev, tracker_id, "scale", at)?;
+        rows.push(geometry_row(target_c, "rot", format!("{}/tracker{}/rot", tracker_ev.0, tracker_id), format!("src + {}", num(geo.rot - rot))));
+        let factor = if scale.abs() > 1e-9 { geo.zoom / scale } else { 1.0 };
+        rows.push(geometry_row(target_c, "zoom", format!("{}/tracker{}/scale", tracker_ev.0, tracker_id), format!("src * {}", num(factor))));
+    }
     Ok(vec![Command::SetGeometry { id: target, geometry: geo, pos: target_c.geometry_pos, auto: rows }])
 }
 
@@ -205,6 +223,19 @@ pub fn attach_corner_pin(
     slot: Option<usize>,
     at: Tick,
 ) -> Result<Vec<Command>, ApplyError> {
+    pin_body(p, tracker_ev, tracker_id, target, slot, at)
+}
+
+/// The pin's body, shared by `attach_corner_pin` and `attach_event`'s plane branch (D9:
+/// a Corner Pin on the attached event's picture fitted to the quad — full perspective).
+fn pin_body(
+    p: &Project,
+    tracker_ev: ClipId,
+    tracker_id: TrackerId,
+    target: ClipId,
+    slot: Option<usize>,
+    at: Tick,
+) -> Result<Vec<Command>, ApplyError> {
     let carrier = p.clips.iter().find(|c| c.id == tracker_ev).ok_or(ApplyError::TrackerMissing(tracker_ev, tracker_id))?;
     let tracker = carrier.trackers.iter().find(|t| t.id == tracker_id).ok_or(ApplyError::TrackerMissing(tracker_ev, tracker_id))?;
     // the corners in the ROWS' order (the kernel's TL, TR, BL, BR): the points' numbering
@@ -255,31 +286,127 @@ pub fn attach_corner_pin(
 }
 
 /// `Attach a mask…`: the chosen mask RIDES the tracker (`Mask.attached`, design D5) — the
-/// reference tick is the tracker's material at the apply moment.
+/// reference tick is the tracker's material at the apply moment. One command (SetMasks),
+/// one undo step.
 pub fn attach_mask(
-    _p: &Project,
-    _tracker_ev: ClipId,
-    _tracker_id: TrackerId,
-    _target: ClipId,
-    _mask: crate::MaskId,
-    _at: Tick,
+    p: &Project,
+    tracker_ev: ClipId,
+    tracker_id: TrackerId,
+    target: ClipId,
+    mask: crate::MaskId,
+    at: Tick,
 ) -> Result<Vec<Command>, ApplyError> {
-    Ok(Vec::new())
+    let carrier = p.clips.iter().find(|c| c.id == tracker_ev).ok_or(ApplyError::TrackerMissing(tracker_ev, tracker_id))?;
+    if carrier.kind != crate::ClipKind::Video {
+        return Err(ApplyError::NotVideo(tracker_ev));
+    }
+    carrier
+        .trackers
+        .iter()
+        .find(|t| t.id == tracker_id)
+        .ok_or(ApplyError::TrackerMissing(tracker_ev, tracker_id))?;
+    let target_c = p.clips.iter().find(|c| c.id == target).ok_or(ApplyError::SlotPastChain)?;
+    let step = 90_000 / p.settings.fps.max(1) as i64;
+    let ref_tick = crate::clip_material_at(carrier.source_in, carrier.start, carrier.duration, carrier.reversed, step, at);
+    let mut masks = target_c.masks.clone();
+    let mut hit = false;
+    for m in masks.picture.iter_mut().chain(masks.slots.iter_mut().flatten()) {
+        if m.id == mask {
+            m.attached = Some(crate::Attached { event: tracker_ev, tracker: tracker_id, ref_tick });
+            hit = true;
+        }
+    }
+    if !hit {
+        return Err(ApplyError::PairMissing);
+    }
+    Ok(vec![Command::SetMasks { id: target, masks }])
 }
 
-/// The wand's seed rides by a LINK on its rows (`s<id>.x`/`s<id>.y` linked to the
-/// tracker's point, mapped into the seed's 0..1 fraction space; the seed's own following
-/// untouched).
+/// The wand's seed rides by a LINK on its rows: `s<id>.x`/`s<id>.y` linked to the
+/// tracker's `p1.x`/`p1.y`, mapped into the seed's 0..1 fraction space
+/// (`src * 0.5 + offset`, the offset keeping the seed where it stands at the apply
+/// frame). The seed's own `follow` switch is untouched — the link and the following do
+/// what their own switches say. One command (SetMasks), one undo step.
 pub fn attach_seed(
-    _p: &Project,
-    _tracker_ev: ClipId,
-    _tracker_id: TrackerId,
-    _target: ClipId,
-    _mask: crate::MaskId,
-    _seed: u32,
-    _at: Tick,
+    p: &Project,
+    tracker_ev: ClipId,
+    tracker_id: TrackerId,
+    target: ClipId,
+    mask: crate::MaskId,
+    seed: u32,
+    at: Tick,
 ) -> Result<Vec<Command>, ApplyError> {
-    Ok(Vec::new())
+    let (_, px) = tracker_channel(p, tracker_ev, tracker_id, "p1.x", at)?;
+    let (_, py) = tracker_channel(p, tracker_ev, tracker_id, "p1.y", at)?;
+    let target_c = p.clips.iter().find(|c| c.id == target).ok_or(ApplyError::SlotPastChain)?;
+    let m = target_c
+        .masks
+        .picture
+        .iter()
+        .chain(target_c.masks.slots.iter().flatten())
+        .find(|m| m.id == mask)
+        .ok_or(ApplyError::PairMissing)?;
+    // the seed's current fraction values (the mapping's keep-where anchors)
+    let (sx0, sy0) = match &m.shape {
+        crate::MaskShape::Wand { seeds, .. } => {
+            let s = seeds.iter().find(|s| s.id == seed).ok_or(ApplyError::PairMissing)?;
+            (s.x, s.y)
+        }
+        _ => return Err(ApplyError::PairMissing),
+    };
+    // the rows' keep-where offsets: seed = src * 0.5 + off, off = seed0 - 0.5 * px
+    let off_x = sx0 - 0.5 * px;
+    let off_y = sy0 - 0.5 * py;
+    let mut masks = target_c.masks.clone();
+    let mut hit = false;
+    let mut out_picture = Vec::new();
+    for m in masks.picture.into_iter() {
+        if m.id == mask && matches!(m.shape, crate::MaskShape::Wand { .. }) {
+            let mut auto_x = m
+                .auto
+                .iter()
+                .find(|x| x.param == format!("s{seed}.x"))
+                .cloned()
+                .unwrap_or(ParamCurve {
+                    param: format!("s{seed}.x"),
+                    keys: Vec::new(),
+                    source: CurveSource::Keys,
+                });
+            auto_x.source = CurveSource::Link {
+                path: format!("{}/tracker{}/p1.x", tracker_ev.0, tracker_id),
+                expr: Some(format!("src * 0.5 + {}", num(off_x))),
+                stops: Vec::new(),
+            };
+            let mut auto_y = m
+                .auto
+                .iter()
+                .find(|x| x.param == format!("s{seed}.y"))
+                .cloned()
+                .unwrap_or(ParamCurve {
+                    param: format!("s{seed}.y"),
+                    keys: Vec::new(),
+                    source: CurveSource::Keys,
+                });
+            auto_y.source = CurveSource::Link {
+                path: format!("{}/tracker{}/p1.y", tracker_ev.0, tracker_id),
+                expr: Some(format!("src * 0.5 + {}", num(off_y))),
+                stops: Vec::new(),
+            };
+            let mut mm = m;
+            mm.auto.retain(|x| x.param != format!("s{seed}.x") && x.param != format!("s{seed}.y"));
+            mm.auto.push(auto_x);
+            mm.auto.push(auto_y);
+            out_picture.push(mm);
+            hit = true;
+        } else {
+            out_picture.push(m);
+        }
+    }
+    masks.picture = out_picture;
+    if !hit {
+        return Err(ApplyError::PairMissing);
+    }
+    Ok(vec![Command::SetMasks { id: target, masks }])
 }
 
 /// `Stabilize`: the tracked event's own Geometry rows linked to the inverse channels —
@@ -300,9 +427,11 @@ pub fn stabilize(
         geometry_row(c, "pos_y", format!("{}/tracker{}/inv.y", tracker_ev.0, tracker_id), format!("src + {}", num(geo.pos_y - iy))),
     ];
     // two points turn and scale
-    let (_, rot) = tracker_channel(p, tracker_ev, tracker_id, "inv.rot", at)?;
-    let (_, zoom) = tracker_channel(p, tracker_ev, tracker_id, "inv.zoom", at)?;
-    rows.push(geometry_row(c, "rot", format!("{}/tracker{}/inv.rot", tracker_ev.0, tracker_id), format!("src + {}", num(geo.rot - rot))));
-    rows.push(geometry_row(c, "zoom", format!("{}/tracker{}/inv.zoom", tracker_ev.0, tracker_id), format!("src * {}", num(if zoom.abs() > 1e-9 { geo.zoom / zoom } else { 1.0 }))));
+    if c.trackers.iter().find(|t| t.id == tracker_id).map(|t| t.points.len()).unwrap_or(0) >= 2 {
+        let (_, rot) = tracker_channel(p, tracker_ev, tracker_id, "inv.rot", at)?;
+        let (_, zoom) = tracker_channel(p, tracker_ev, tracker_id, "inv.zoom", at)?;
+        rows.push(geometry_row(c, "rot", format!("{}/tracker{}/inv.rot", tracker_ev.0, tracker_id), format!("src + {}", num(geo.rot - rot))));
+        rows.push(geometry_row(c, "zoom", format!("{}/tracker{}/inv.zoom", tracker_ev.0, tracker_id), format!("src * {}", num(if zoom.abs() > 1e-9 { geo.zoom / zoom } else { 1.0 }))));
+    }
     Ok(vec![Command::SetGeometry { id: tracker_ev, geometry: geo, pos: c.geometry_pos, auto: rows }])
 }

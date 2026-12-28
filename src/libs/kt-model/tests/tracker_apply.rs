@@ -336,7 +336,7 @@ fn probe_engine_scene_order() {
     let cmds = tracker_apply::attach_corner_pin(&p, ClipId(1), 1, ClipId(4), Some(0), at).expect("applies");
     let mut m = TimelineModel::new(p.clone());
     m.apply_batch(cmds).expect("applies");
-    let mut p = m.project().clone();
+    let p = m.project().clone();
     let cmds = tracker_apply::stabilize(&p, ClipId(1), 1, at).expect("applies");
     let mut m = TimelineModel::new(p.clone());
     m.apply_batch(cmds).expect("applies");
@@ -363,7 +363,7 @@ fn probe_engine_scene_order() {
 #[test]
 fn probe_engine_scene_resolution() {
     kt_plugins_builtin::install();
-    let mut p = tracked_project();
+    let p = tracked_project();
     let at = Tick(S + 3 * S);
     // ev1's stabilize
     let cmds = tracker_apply::stabilize(&p, ClipId(1), 1, at).expect("stabilize applies");
@@ -478,16 +478,16 @@ fn t3529m_the_mask_rides_and_the_plane_pins() {
     );
     assert_eq!(ride.ref_tick, want_ref, "the reference tick is the tracker's material at the apply moment");
 
-    // the plane's Attach event… pins the target's picture with the quad's corners
-    let mut ev3 = p.clips.iter().find(|c| c.id == ClipId(3)).unwrap().clone();
-    ev3.fx = vec![FxInstance::plugin("corner_pin").expect("registered")];
-    *p.clips.edit_where(|c| c.id == ClipId(3)).unwrap() = ev3;
+    // the plane's Attach event… pins the target's picture with the quad's corners —
+    // the fresh Corner Pin is added by the gesture itself (no slot named)
     let cmds = tracker_apply::attach_event(&p, ClipId(1), 1, ClipId(3), at).expect("the gesture applies");
-    assert!(cmds.len() >= 1, "the pin batch lands");
+    assert!(!cmds.is_empty(), "the pin batch lands");
     let mut m = TimelineModel::new(p.clone());
     m.apply_batch(cmds).expect("the batch applies");
     let applied = m.project().clips.iter().find(|c| c.id == ClipId(3)).unwrap().clone();
-    for (row, want) in [("x0", "c1.x"), ("y0", "c1.y"), ("x3", "c4.y")] {
+    // the kernel's TL,TR,BL,BR order against the plane's TL,TR,BR,BL quad: rows 4..5
+    // read the quad's BL (c4), rows 6..7 its BR (c3)
+    for (row, want) in [("x0", "c1.x"), ("y0", "c1.y"), ("x2", "c4.x"), ("x3", "c3.x")] {
         let (path, _) = slot_link(&applied, 0, row).unwrap_or_else(|| panic!("{row} is linked"));
         assert_eq!(path, format!("1/tracker1/{want}"), "{row} reads {want}");
     }
