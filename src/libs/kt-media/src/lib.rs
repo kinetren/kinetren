@@ -108,7 +108,7 @@ pub struct VideoFrame {
 
 /// The pixel FORM of a frame's `rgba` box (hdr-sources-to-sdr D10): the working space's
 /// 8-bit codes, or the deep decode's f16 of linear BT.2020, straight alpha.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Form {
     Rgba8,
     Rgba16F,

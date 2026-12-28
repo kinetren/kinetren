@@ -8,10 +8,25 @@ use std::sync::Arc;
 
 use kt_media::VideoFrame;
 
-/// All engine textures are Rgba8Uint (raw bytes 0..255, without unorm loss).
+/// All engine textures are Rgba8Uint (raw bytes 0..255, without unorm loss) — in an 8-bit
+/// plan. A DEEP plan's are Rgba16Float (hdr-sources-to-sdr D11): the working space's linear
+/// light, straight alpha, `texture_2d<f32>` read by `textureLoad` alone (unfilterable).
 pub(crate) const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Uint;
+pub(crate) const DEEP_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// The target of a pass that keeps one 32-bit word per texel (`BarrierKernel::word_passes`).
 pub(crate) const WORD_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Uint;
+
+/// The bytes of a `w×h` texel of `format` — the ONE answer for every count (D11): the ledger's
+/// tenants, the pool's budgets and the readback's sizes ask it, never a hard 4.
+pub(crate) fn bytes_of(w: u32, h: u32, format: wgpu::TextureFormat) -> u64 {
+    let bpp = match format {
+        wgpu::TextureFormat::Rgba16Float => 8,
+        wgpu::TextureFormat::Rgba8Uint | wgpu::TextureFormat::Rgba8Unorm => 4,
+        wgpu::TextureFormat::R32Uint => 4,
+        _ => 4,
+    };
+    w as u64 * h as u64 * bpp
+}
 
 pub(crate) struct Tex {
     pub texture: wgpu::Texture,
@@ -66,8 +81,8 @@ pub(crate) fn create_display_tex(device: &wgpu::Device, w: u32, h: u32, label: &
     Tex { texture, view, w, h, format: DISPLAY_FORMAT }
 }
 
-fn tex_bytes(w: u32, h: u32) -> u64 {
-    w as u64 * h as u64 * 4
+fn tex_bytes(w: u32, h: u32, format: wgpu::TextureFormat) -> u64 {
+    bytes_of(w, h, format)
 }
 
 /// Transients by size. Within a single execute a texture is returned to the
@@ -98,7 +113,7 @@ impl TexturePool {
         if let Some(v) = self.free.get_mut(&(w, h, format))
             && let Some(t) = v.pop()
         {
-            self.bytes -= tex_bytes(w, h);
+            self.bytes -= tex_bytes(w, h, format);
             self.account.set(self.bytes);
             return t;
         }
@@ -106,7 +121,7 @@ impl TexturePool {
     }
 
     pub fn release(&mut self, t: Tex) {
-        let b = tex_bytes(t.w, t.h);
+        let b = tex_bytes(t.w, t.h, t.format);
         if self.bytes + b > self.budget {
             return; // we drop them: VRAM costs more than a repeated create
         }
@@ -125,8 +140,9 @@ impl TexturePool {
 /// and on the GPU path an edit of the title’s colour would not be visible (t496, t211).
 /// The serial number is issued by `BurstCache` and is never reused.
 pub(crate) struct UploadCache {
-    /// key → (texture, recency, the frame that last read it).
-    map: HashMap<(u64, u32, u32), (Tex, u64, u64)>,
+    /// key → (texture, recency, the frame that last read it). The FORM is in the key
+    /// (hdr-sources-to-sdr D11): the same content in the two precisions are two textures.
+    map: HashMap<(u64, u32, u32, kt_media::Form), (Tex, u64, u64)>,
     order: u64,
     bytes: u64,
     budget: u64,
@@ -140,8 +156,9 @@ pub(crate) struct UploadCache {
     /// Evicted textures kept for the next upload of their size (export-throughput D5): an
     /// export uploads every source frame once, and a texture per frame was a device allocation
     /// per frame. A reused texture is rewritten by `write_texture`, which the queue orders after
-    /// every submission already reading it.
-    spare: HashMap<(u32, u32), Vec<Tex>>,
+    /// every submission already reading it. The FORM is in the key: a spare of the other
+    /// precision is not this upload's texture.
+    spare: HashMap<(u32, u32, kt_media::Form), Vec<Tex>>,
     /// Nanoseconds and bytes spent uploading, cumulative (preview-throughput, a diagnostic).
     pub spent_ns: u64,
     pub spent_bytes: u64,
@@ -149,6 +166,16 @@ pub(crate) struct UploadCache {
 
 /// Spare textures kept per size.
 const SPARE_PER_SIZE: usize = 4;
+
+/// The spares' key of a texture's format: the two upload forms are told apart; anything else
+/// lands beside the 8-bit one (it was never a deep upload's spare).
+fn drop_key(format: wgpu::TextureFormat) -> kt_media::Form {
+    if format == DEEP_FORMAT {
+        kt_media::Form::Rgba16F
+    } else {
+        kt_media::Form::Rgba8
+    }
+}
 
 impl UploadCache {
     pub fn new(budget: u64, keep_frames: Option<u64>) -> UploadCache {
@@ -185,10 +212,10 @@ impl UploadCache {
         self.map.len()
     }
 
-    fn drop_entry(&mut self, k: (u64, u32, u32)) {
+    fn drop_entry(&mut self, k: (u64, u32, u32, kt_media::Form)) {
         if let Some((t, _, _)) = self.map.remove(&k) {
-            self.bytes -= tex_bytes(t.w, t.h);
-            let spare = self.spare.entry((t.w, t.h)).or_default();
+            self.bytes -= tex_bytes(t.w, t.h, t.format);
+            let spare = self.spare.entry((t.w, t.h, drop_key(t.format))).or_default();
             if spare.len() < SPARE_PER_SIZE {
                 spare.push(t);
             }
@@ -202,7 +229,8 @@ impl UploadCache {
         content: u64,
         frame: &Arc<VideoFrame>,
     ) -> wgpu::TextureView {
-        let key = (content, frame.width, frame.height);
+        let deep = frame.form == kt_media::Form::Rgba16F;
+        let key = (content, frame.width, frame.height, frame.form);
         self.order += 1;
         let now = self.frame;
         if let Some((tex, stamp, used)) = self.map.get_mut(&key) {
@@ -211,10 +239,13 @@ impl UploadCache {
             return tex.view.clone();
         }
         let mark = std::time::Instant::now();
-        let tex = match self.spare.get_mut(&(frame.width, frame.height)).and_then(|v| v.pop()) {
+        let format = if deep { DEEP_FORMAT } else { FORMAT };
+        let tex = match self.spare.get_mut(&(frame.width, frame.height, frame.form)).and_then(|v| v.pop())
+        {
             Some(t) => t,
-            None => create_tex(device, frame.width, frame.height, "kt-gpu upload"),
+            None => create_tex_as(device, frame.width, frame.height, format, "kt-gpu upload"),
         };
+        // a deep frame's bytes are the f16 of linear BT.2020 (D10): they ARE the texels
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {
                 texture: &tex.texture,
@@ -225,7 +256,7 @@ impl UploadCache {
             &frame.rgba,
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(frame.width * 4),
+                bytes_per_row: Some(frame.width * if deep { 8 } else { 4 }),
                 rows_per_image: Some(frame.height),
             },
             wgpu::Extent3d { width: frame.width, height: frame.height, depth_or_array_layers: 1 },
@@ -235,7 +266,7 @@ impl UploadCache {
         self.spent_ns += took.as_nanos() as u64;
         self.spent_bytes += frame.rgba.len() as u64;
         let view = tex.view.clone();
-        self.bytes += tex_bytes(frame.width, frame.height);
+        self.bytes += tex_bytes(frame.width, frame.height, format);
         self.map.insert(key, (tex, self.order, self.frame));
         // never an upload the frame being resolved reads: a spare reused within the frame would be
         // rewritten before that frame's passes read it (the queue runs the writes first)
@@ -272,6 +303,9 @@ pub(crate) struct PresentMemo {
     loop_len: u64,
     /// The size of the last composite kept.
     size: (u32, u32),
+    /// The FORM of the kept composites (hdr-sources-to-sdr D11): the loop's estimate counts
+    /// its own form's bytes.
+    deep: bool,
     /// The growth past the base the device allowed, learned from its refusal.
     device_limit: Option<u64>,
 }
@@ -287,6 +321,7 @@ impl PresentMemo {
             on_shrink: None,
             loop_len: 0,
             size: (0, 0),
+            deep: false,
             device_limit: None,
         }
     }
@@ -333,7 +368,8 @@ impl PresentMemo {
 
     fn ask(&mut self) {
         let (w, h) = self.size;
-        let want = self.loop_len.saturating_mul(tex_bytes(w, h)).saturating_mul(9) / 8;
+        let format = if self.deep { DEEP_FORMAT } else { FORMAT };
+        let want = self.loop_len.saturating_mul(tex_bytes(w, h, format)).saturating_mul(9) / 8;
         let extra = want.saturating_sub(self.base);
         self.account().want(extra);
     }
@@ -361,9 +397,10 @@ impl PresentMemo {
         Some((t.texture.clone(), t.w, t.h))
     }
 
-    /// Would keeping `w`×`h` grow it past its base?
+    /// Would keeping `w`×`h` grow it past its base? (The form of what it keeps.)
     pub fn grows_past_base(&self, w: u32, h: u32) -> bool {
-        self.bytes + tex_bytes(w, h) > self.base
+        let format = if self.deep { DEEP_FORMAT } else { FORMAT };
+        self.bytes + tex_bytes(w, h, format) > self.base
     }
 
     /// Keep `t` under `key`; false — not admitted (a loop it cannot hold keeps what it has).
@@ -375,10 +412,11 @@ impl PresentMemo {
                 self.ask();
             }
         }
+        self.deep = t.format == DEEP_FORMAT;
         self.stamp += 1;
-        self.bytes += tex_bytes(t.w, t.h);
+        self.bytes += tex_bytes(t.w, t.h, t.format);
         if let Some((old, _)) = self.map.insert(key, (t, self.stamp)) {
-            self.bytes -= tex_bytes(old.w, old.h);
+            self.bytes -= tex_bytes(old.w, old.h, old.format);
             pool.release(old);
         }
         let cap = self.cap();
@@ -393,7 +431,7 @@ impl PresentMemo {
             if self.loop_len > 0 && self.stamp - shown <= lap {
                 // everything kept is the current lap's: the new one is not admitted over it
                 if let Some((t, _)) = self.map.remove(&key) {
-                    self.bytes -= tex_bytes(t.w, t.h);
+                    self.bytes -= tex_bytes(t.w, t.h, t.format);
                     pool.release(t);
                 }
                 kept = false;
@@ -410,7 +448,7 @@ impl PresentMemo {
 
     fn evict(&mut self, k: u64, cause: u64, pool: &mut TexturePool) {
         if let Some((t, _)) = self.map.remove(&k) {
-            self.bytes -= tex_bytes(t.w, t.h);
+            self.bytes -= tex_bytes(t.w, t.h, t.format);
             pool.release(t);
             kt_time::trace::ev(kt_time::trace::Ev::MemoEvict).id(k).cause(cause).emit();
         }
@@ -437,7 +475,11 @@ impl PresentMemo {
         kt_time::trace::ev(kt_time::trace::Ev::MemGrant)
             .id(1)
             .aux(kt_time::mem::Tenant::Kept as u32)
-            .a(self.loop_len.saturating_mul(tex_bytes(self.size.0, self.size.1)))
+            .a(self.loop_len.saturating_mul(tex_bytes(
+                self.size.0,
+                self.size.1,
+                if self.deep { DEEP_FORMAT } else { FORMAT },
+            )))
             .b(self.base + limit)
             .c(self.bytes)
             .emit();
