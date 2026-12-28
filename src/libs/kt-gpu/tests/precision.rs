@@ -86,20 +86,20 @@ fn t4946_the_deep_leaf_plan_runs_and_the_gaps_refuse_by_name() {
     }
     kt_gpu::assert_deep_frames_close(&expected, &out, 64, 64, "the deep composite vs its CPU mirror");
 
-    // a chain whose op has no twin: the refusal names the pass (the geometry gained its twin
-    // since — the point-wise plugin's pass is the still-missing one here)
+    // a chain whose op has no twin of its own: the point-wise plugin runs as an ISLAND
+    // (hdr-sources-to-sdr D12) — duotone composes deep through the SDR rendition, the mark says
+    // it is an island, and the 8-bit frames above never moved
     let mut chained = layer(&a, 3);
     chained.fx = kt_engine::LayerChain::Owned(vec![kt_model::FxInstance::plugin("duotone").unwrap()]);
     chained.fx_hash = 7;
     let layers = vec![PlanLayer::One { src: chained, alpha_k: 4096, scale_alpha: false, fade: None }];
     let deep = FramePlan { t: Tick(0), out_w: 64, out_h: 64, layers, deep: true };
     let mut out = Vec::new();
-    let err = engine.execute_into(&deep, &mut out).expect_err("the point-wise pass has no deep twin");
-    assert!(
-        err.to_string().contains("a point-wise plugin pass"),
-        "the refusal names the pass: {err}"
-    );
-    assert!(out.is_empty(), "no bytes for a refused plan");
+    engine
+        .execute_into(&deep, &mut out)
+        .expect("the islanded point-wise effect runs deep through the SDR rendition");
+    assert_eq!(out.len(), (64 * 64 * 8) as usize, "the islanded deep readback is f16");
+    assert!(kt_fx::plan::is_island_effect(&kt_model::FxInstance::plugin("duotone").unwrap()));
     let _ = b;
 }
 
@@ -1310,7 +1310,7 @@ fn t1506_the_precision_boundary_converts_the_reel() {
     // the range work both fire
     let (fd, row_d) = {
         let mut rgba = Vec::with_capacity((w * h * 8) as usize);
-        for y in 0..h {
+        for _y in 0..h {
             for x in 0..w {
                 let r = 0.2 + (x as f32 / w as f32) * 4.7; // 0.2..4.9: SDR to past-white
                 let g = 0.3;
@@ -1865,7 +1865,6 @@ fn t3885_the_core_passes_in_float_compose_together() {
 #[test]
 fn t3886_two_runs_of_one_device_are_byte_equal() {
     use kt_fx::mask::MaskOpKind;
-    use kt_model::{CamKeyframe, FxInstance, PanMode};
     kt_plugins_builtin::install();
     let Some(engine) = test_engine() else { return };
     let (w, h) = (64u32, 64u32);

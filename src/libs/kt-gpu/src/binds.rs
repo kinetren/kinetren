@@ -33,6 +33,9 @@ pub enum Layout {
     /// The precision boundary's `from_sdr` (D15): the uniform and the 8-BIT uint input at T0,
     /// the deep stubs past it — the deep main layout binds f32 everywhere.
     SdrIn,
+    /// The islands' close (D12): the deep input at T0 (f32), the island's 8-bit input and
+    /// output as uint at T1/T2 — the close compares the codes.
+    Island,
     /// The geometry pass and the point-wise runs: the 1024-byte uniform and one texture.
     Geom,
     /// The deep geometry pass (hdr-sources-to-sdr D11): the same 1024-byte uniform, the f32 input.

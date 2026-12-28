@@ -459,6 +459,11 @@ enum FxOp {
         key: u64,
         has_alpha: bool,
     },
+    /// THE 8-BIT ISLAND's edge (hdr-sources-to-sdr D12): `open` — the current frame crosses into
+    /// the SDR rendition (the tone map, one pass) and the ops that follow run their 8-bit
+    /// kernels; `close` — the island's output expands back to linear over the island's own
+    /// input (which returns whole where the kernel changed nothing).
+    IslandEdge { open: bool },
     /// Keep the current frame in a register (fx-graph-dag D3): a marker, like `Snapshot`.
     Hold {
         reg: usize,
@@ -615,6 +620,9 @@ fn chain_ops(
     // the slots whose output is a read's frame, and each read's output (size, alpha) (D2)
     read_slots: &[usize],
     read_out: &[(u32, u32, bool)],
+    // the chain's precision (hdr-sources-to-sdr D12): a deep plan wraps every run of 8-bit
+    // effects in the islands' edges
+    deep: bool,
 ) -> ChainOps {
     let (mut w, mut h) = (src_w, src_h);
     // the maximum of INTERMEDIATE sizes (K×-segments, item 314): resolve_chain
@@ -659,6 +667,7 @@ fn chain_ops(
         t.0,
         &stops,
         lead,
+        deep,
     );
     // a register's frame: (size, the alpha fold there)
     // the plan's count: an output made beside its window holds the window's input in one more (fx-graph-outputs D12)
@@ -774,7 +783,8 @@ fn chain_ops(
             kt_fx::plan::PlanOp::Input { at, .. } => Some((*at, *at + 1)),
             kt_fx::plan::PlanOp::Snapshot
             | kt_fx::plan::PlanOp::Hold { .. }
-            | kt_fx::plan::PlanOp::Load { .. } => None,
+            | kt_fx::plan::PlanOp::Load { .. }
+            | kt_fx::plan::PlanOp::Island { .. } => None,
         };
         let start = span.map(|(i, _)| i);
         // a graph step stands at the position of the next slot op: the masks completing the slot
@@ -952,6 +962,11 @@ fn chain_ops(
                     })
                     .collect();
                 ops.push(FxOp::TapRun { stages, pieces: Vec::new() });
+            }
+            // THE 8-BIT ISLAND's edges (hdr-sources-to-sdr D12): the current frame crosses into
+            // the SDR rendition and back; the executor marks the form at the encoding
+            kt_fx::plan::PlanOp::Island { open } => {
+                ops.push(FxOp::IslandEdge { open });
             }
             kt_fx::plan::PlanOp::Barrier { idx, res_scale } => match &fx[idx] {
                 // a barrier for outputs only (fx-graph-outputs D12) runs while a wire reads an output; else its tap
@@ -1440,6 +1455,28 @@ pub fn assembled_composite() -> String {
         fns.push('\n');
     }
     base.replacen(marker, &format!("{arms}{marker}"), 1) + "\n" + &fns
+}
+
+/// The DEEP own pass of an extended point-wise tap (hdr-sources-to-sdr D12): the tap's text
+/// VERBATIM — its math reads the encoded values (`enc`: an SDR value lands on the number the
+/// 8-bit kernel reads, a highlight past 255; the alpha the coverage scale) — and the return is
+/// decoded once, no round, no clamp. Self-contained (the deep texts carry their own headers;
+/// COMMON's bindings are u32).
+pub(crate) fn deep_tap_text(id: &str, wgsl: &str) -> String {
+    format!(
+        "{wgsl}
+\
+        struct Params {{ u0: vec4<u32>, u1: vec4<u32>, f0: vec4<f32>, f1: vec4<f32>, m: mat4x4<f32> }};\
+        @group(0) @binding(0) var<uniform> P: Params;\
+        @group(0) @binding(1) var T0: texture_2d<f32>;\
+        @vertex\nfn vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {{\n    let x = f32(i32(vi / 2u)) * 4.0 - 1.0;\n    let y = f32(i32(vi & 1u)) * 4.0 - 1.0;\n    return vec4<f32>(x, y, 0.0, 1.0);\n}}\n\
+        fn enc_ch(x: f32) -> f32 {{ let s = select(-1.0, 1.0, x >= 0.0); return s * pow(abs(x), 1.0 / 2.4) * 255.0; }}\
+        fn dec_rgb(v: vec3<f32>) -> vec3<f32> {{ let s = select(vec3<f32>(-1.0), vec3<f32>(1.0), v >= vec3<f32>(0.0)); return s * pow(abs(v) / 255.0, vec3<f32>(2.4)); }}\
+        @fragment\nfn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {{\n    \
+        let t = textureLoad(T0, vec2<i32>(pos.xy), 0);\n    \
+        let v = tap_{id}(vec4<f32>(enc_ch(t.r), enc_ch(t.g), enc_ch(t.b), t.a * 255.0), P.f0, P.f1, floor(pos.xy));\n    \
+        return vec4<f32>(dec_rgb(v.rgb), v.a / 255.0);\n}}\n"
+    )
 }
 
 /// composite_deep.wgsl with the SAME arms and functions (D12): the deep kernels read the
@@ -4813,33 +4850,10 @@ impl Inner {
                 }
             }
         }
-        // THE DEEP GATES (hdr-sources-to-sdr D11, D12): a deep plan runs only what has a float
-        // twin; the rest is an honest refusal naming the pass — never the deep frame's bytes
-        // through an 8-bit one. Each gate widens as its twin lands (the tasks' order).
-        if plan.deep {
-            for j in &jobs {
-                match j {
-                    // the solo fade and the pair transitions run the kernels through the
-                    // encoded extended form (D12, landed): only the chains' ops gate here
-                    Job::Single { chain, .. } => {
-                        if let Some(gap) = deep_gap(&chain.ops) {
-                            return Err(GpuExecError::Unsupported(format!(
-                                "a deep plan: the pass {gap} has no float twin"
-                            ).into()));
-                        }
-                    }
-                    Job::Dissolve { a, b, .. } => {
-                        for c in [a, b] {
-                            if let Some(gap) = deep_gap(&c.ops) {
-                                return Err(GpuExecError::Unsupported(format!(
-                                    "a deep plan: the pass {gap} has no float twin"
-                                ).into()));
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        // THE DEEP GATES are gone (hdr-sources-to-sdr D11, D12): the chains' deep ops have
+        // their twins, the extended taps run on the encoded values, and every other effect is
+        // an ISLAND — the planner wrapped each run of 8-bit kernels in the islands' edges, the
+        // executor converts at them. Nothing left in a chain refuses deep.
         Ok((jobs, complete))
     }
 
@@ -4940,13 +4954,6 @@ impl Inner {
         t: Tick,
         deep: bool,
     ) -> Result<Option<(ChainSpec, bool, bool)>, GpuExecError> {
-        // the held planes' conversion is the 8-bit pipeline (stream-front-on-device); the deep
-        // stream fronts are a later stage (D11)
-        if deep && matches!(src.input.base(), kt_engine::video_plan::LayerInput::Held(_)) {
-            return Err(GpuExecError::Unsupported(
-                "a deep plan: the stream front's held planes are not in this build".into(),
-            ));
-        }
         // EMBEDDING: the chain input is not a frame from the cache but a sub-composite. Its
         // texture does not exist now, and that is normal: `ChainSrc::Nest` carries
         // the jobs, and the texture appears at encoding.
@@ -4991,8 +4998,12 @@ impl Inner {
             let (cw, ch) = fit.unwrap_or((sw, sh));
             let (mut ops, (fw, fh), ha, ha_known, (mw, mh)) =
                 // the sub-composite always has alpha (see below)
-                chain_ops(&src.fx, cw, ch, src.src_scale, ow, oh, src.u, t, src.cam3d, src.lead, true, &src.masks, wand.as_ref(), src.fx_in, &[], &[]);
-            self.bind_runs(&mut ops);
+                chain_ops(&src.fx, cw, ch, src.src_scale, ow, oh, src.u, t, src.cam3d, src.lead, true, &src.masks, wand.as_ref(), src.fx_in, &[], &[], deep);
+            // the islands' runs (D12): a deep TapRun stays unfused, each extended stage its
+            // own deep pass; bind_runs' shapes are the 8-bit fusion's
+            if !deep {
+                self.bind_runs(&mut ops);
+            }
             if fit.is_some() {
                 ops.insert(
                     0,
@@ -5058,8 +5069,12 @@ impl Inner {
             src.fx_in,
             &read_slots,
             &read_out,
+            deep,
         );
-        self.bind_runs(&mut ops);
+        // the islands' runs (D12): a deep TapRun stays unfused (see the nest arm)
+        if !deep {
+            self.bind_runs(&mut ops);
+        }
         // The K×-gaps of the plan (item 314) MUST fit within the device texture limit;
         // if they do not, a clean TooLarge (the plan gets no picture)
         if mw > self.max_dim || mh > self.max_dim {
@@ -5088,7 +5103,7 @@ impl Inner {
             (None, None) => return Ok(None),
         };
         let fits = (fw, fh) == (ow, oh);
-        let extras = self.extra_srcs(src.input.outputs(), &ops, iw, ih);
+        let extras = self.extra_srcs(src.input.outputs(), &ops, iw, ih, deep);
         Ok(Some((
             ChainSpec {
                 ops,
@@ -5116,6 +5131,7 @@ impl Inner {
         ops: &[FxOp],
         w: u32,
         h: u32,
+        deep: bool,
     ) -> Vec<(u8, ExtraSrc)> {
         use kt_plugin_api::stream::ExtraPic;
         let mut out = Vec::new();
@@ -5131,14 +5147,14 @@ impl Inner {
                     None => {
                         let bytes = held_extra_bytes(hb, e.w, e.h)
                             .unwrap_or_else(|| vec![0; (e.w * e.h * 4) as usize]);
-                        ExtraSrc::Tex(self.upload_extra(e.key, e.w, e.h, bytes), e.w, e.h)
+                        ExtraSrc::Tex(self.upload_extra(e.key, e.w, e.h, bytes, deep), e.w, e.h)
                     }
                 },
                 Some((ExtraPic::Bytes(b), e)) => {
-                    ExtraSrc::Tex(self.upload_extra(e.key, e.w, e.h, b.to_vec()), e.w, e.h)
+                    ExtraSrc::Tex(self.upload_extra(e.key, e.w, e.h, b.to_vec(), deep), e.w, e.h)
                 }
                 None => ExtraSrc::Tex(
-                    self.upload_extra(0x0E47_0000 ^ *k as u64, w, h, vec![0; (w * h * 4) as usize]),
+                    self.upload_extra(0x0E47_0000 ^ *k as u64, w, h, vec![0; (w * h * 4) as usize], deep),
                     w,
                     h,
                 ),
@@ -5149,14 +5165,23 @@ impl Inner {
     }
 
     /// An extra output's bytes as a texture, under its key (the upload cache's: an equal key is the same picture).
-    fn upload_extra(&mut self, key: u64, w: u32, h: u32, rgba: Vec<u8>) -> wgpu::TextureView {
+    fn upload_extra(
+        &mut self,
+        key: u64,
+        w: u32,
+        h: u32,
+        rgba: Vec<u8>,
+        deep: bool,
+    ) -> wgpu::TextureView {
         let frame = kt_media::VideoFrame::rgba8(kt_time::Tick(0), w, h, rgba.into_boxed_slice(), true);
+        // THE STREAM STAGE's output beside a deep chain's picture (hdr-sources-to-sdr D12): the
+        // extras' registers are of the chain's form — the 8-bit extra decoded at the upload
         self.upload.get_or_upload(
             &self.device,
             &self.queue,
             kt_plugin_api::stream::mix(key, 0xE7_7A),
             &std::sync::Arc::new(frame),
-            false,
+            deep,
         )
     }
 
@@ -5262,11 +5287,25 @@ impl Inner {
         let mut view = match &chain.src {
             ChainSrc::Tex(v) => v.clone(),
             ChainSrc::Held(hs) => {
-                let t = self.acquire_form(w, h);
-                self.convert_held(enc, &t.view, hs, w, h);
-                let v = t.view.clone();
-                retired.push(t);
-                v
+                if deep {
+                    // THE STREAM FRONT (hdr-sources-to-sdr D12): the stage's picture enters the
+                    // deep chain by from_sdr's decode — the planes' RGBA is the working space's
+                    // 8-bit bytes (the stage read the SDR rendition anyway)
+                    let sdr = self.pool.acquire(&self.device, w, h);
+                    self.convert_held(enc, &sdr.view, hs, w, h);
+                    let deep_tex = self.acquire_form(w, h);
+                    self.pass_from_sdr(enc, &deep_tex.view, &sdr.view);
+                    self.pool.release(sdr);
+                    let v = deep_tex.view.clone();
+                    retired.push(deep_tex);
+                    v
+                } else {
+                    let t = self.acquire_form(w, h);
+                    self.convert_held(enc, &t.view, hs, w, h);
+                    let v = t.view.clone();
+                    retired.push(t);
+                    v
+                }
             }
             ChainSrc::Nest(jobs) => {
                 // THE REEL'S OWN FORM (D15): the jobs were resolved from the reel's plan — the
@@ -5323,8 +5362,14 @@ impl Inner {
             }
         };
         // the dummy of the FRAME'S FORM (D11): the deep bind groups validate every bound
-        // view's form — an 8-bit dummy in a deep pass is a validation error
-        let dummy = if deep { self.deep_dummy.view.clone() } else { self.dummy.view.clone() };
+        // view's form — an 8-bit dummy in a deep pass is a validation error. The islands
+        // (D12) switch the working form at their edges: the dummy follows.
+        let mut dummy = if deep { self.deep_dummy.view.clone() } else { self.dummy.view.clone() };
+        // THE 8-BIT ISLAND's state (D12): the island's deep input (held for the close; the Tex
+        // travels out of `owned` when the current frame is the chain's own), the island's SDR
+        // rendition (the close's T1) and the 8-bit output (T2)
+        let mut island_input: Option<(wgpu::TextureView, Option<Tex>)> = None;
+        let mut island_sdr: Option<Tex> = None;
         // the dry side of the mix (R.38 item 12): the snapshot of the state BEFORE the contribution
         // of the layer. The snapshot texture cannot go back to the pool before the mix itself.
         let mut snap: Option<(wgpu::TextureView, u32, u32, bool)> = None;
@@ -5347,6 +5392,46 @@ impl Inner {
         }
         for op in &chain.ops {
             match op {
+                // THE 8-BIT ISLAND's edges (hdr-sources-to-sdr D12): the current frame crosses
+                // into the SDR rendition and back, the working form and the dummy with it
+                FxOp::IslandEdge { open: true } => {
+                    // the deep input held for the close (its Tex travels out of `owned` when
+                    // the current frame is the chain's own; else the view is a longer-lived
+                    // texture — the upload's, a register's, the source's)
+                    let snap_tex = owned.take();
+                    island_input = Some((view.clone(), snap_tex));
+                    // the SDR rendition: the display's tone map into the straight working space
+                    let sdr = self.pool.acquire(&self.device, w, h);
+                    self.deep_pass = true;
+                    self.pass_to_sdr(enc, &sdr.view, &view);
+                    self.deep_pass = false;
+                    dummy = self.dummy.view.clone();
+                    view = sdr.view.clone();
+                    island_sdr = Some(sdr);
+                }
+                FxOp::IslandEdge { open: false } => {
+                    let Some((in_view, in_tex)) = island_input.take() else { continue };
+                    let sdr = island_sdr.take().expect("the island's SDR rendition");
+                    // the island's output: the last 8-bit op's result, or the rendition itself
+                    // (a conversion-only island — every pixel then reads as unmoved)
+                    let (out_view, out_tex) = match owned.take() {
+                        Some(t) => (t.view.clone(), Some(t)),
+                        None => (sdr.view.clone(), None),
+                    };
+                    self.deep_pass = true;
+                    let dst = self.acquire_form(w, h);
+                    self.pass_from_sdr_island(enc, &dst.view, &in_view, &sdr.view, &out_view);
+                    if let Some(t) = out_tex {
+                        self.pool.release(t);
+                    }
+                    self.pool.release(sdr);
+                    if let Some(t) = in_tex {
+                        self.pool.release(t);
+                    }
+                    dummy = self.deep_dummy.view.clone();
+                    view = dst.view.clone();
+                    owned = Some(dst);
+                }
                 FxOp::Input { k } => {
                     let Some((v, rw, rh)) = read_views.get(*k).cloned() else { continue };
                     if let Some(t) = owned.take() {
@@ -5386,32 +5471,66 @@ impl Inner {
                     }
                     match chain.extras.iter().find(|(o, _)| o == out).map(|(_, x)| x) {
                         Some(ExtraSrc::Tex(v, ew, eh)) => held[*reg] = Some((v.clone(), *ew, *eh)),
-                        // held on this device: its rows copied into a texture, nothing read back (D14, E4)
+                        // held on this device: its rows copied into a texture, nothing read back (D14, E4).
+                        // THE STAGE's output beside a deep chain's picture (hdr-sources-to-sdr
+                        // D12): the RGBA bytes land in the working space's 8 bits first, then
+                        // cross by from_sdr's decode — the register is of the chain's form
                         Some(ExtraSrc::Buf { buf, w: ew, h: eh }) => {
-                            let t = self.acquire_form(*ew, *eh);
-                            enc.copy_buffer_to_texture(
-                                wgpu::TexelCopyBufferInfo {
-                                    buffer: buf,
-                                    layout: wgpu::TexelCopyBufferLayout {
-                                        offset: 0,
-                                        bytes_per_row: Some(
-                                            kt_plugin_api::stream::extra_row_bytes(*ew),
-                                        ),
-                                        rows_per_image: Some(*eh),
+                            let sdr = self.pool.acquire(&self.device, *ew, *eh);
+                            let t = if self.deep_pass {
+                                let d = self.acquire_form(*ew, *eh);
+                                enc.copy_buffer_to_texture(
+                                    wgpu::TexelCopyBufferInfo {
+                                        buffer: buf,
+                                        layout: wgpu::TexelCopyBufferLayout {
+                                            offset: 0,
+                                            bytes_per_row: Some(
+                                                kt_plugin_api::stream::extra_row_bytes(*ew),
+                                            ),
+                                            rows_per_image: Some(*eh),
+                                        },
                                     },
-                                },
-                                wgpu::TexelCopyTextureInfo {
-                                    texture: &t.texture,
-                                    mip_level: 0,
-                                    origin: wgpu::Origin3d::ZERO,
-                                    aspect: wgpu::TextureAspect::All,
-                                },
-                                wgpu::Extent3d {
-                                    width: *ew,
-                                    height: *eh,
-                                    depth_or_array_layers: 1,
-                                },
-                            );
+                                    wgpu::TexelCopyTextureInfo {
+                                        texture: &sdr.texture,
+                                        mip_level: 0,
+                                        origin: wgpu::Origin3d::ZERO,
+                                        aspect: wgpu::TextureAspect::All,
+                                    },
+                                    wgpu::Extent3d {
+                                        width: *ew,
+                                        height: *eh,
+                                        depth_or_array_layers: 1,
+                                    },
+                                );
+                                self.pass_from_sdr(enc, &d.view, &sdr.view);
+                                self.pool.release(sdr);
+                                d
+                            } else {
+                                enc.copy_buffer_to_texture(
+                                    wgpu::TexelCopyBufferInfo {
+                                        buffer: buf,
+                                        layout: wgpu::TexelCopyBufferLayout {
+                                            offset: 0,
+                                            bytes_per_row: Some(
+                                                kt_plugin_api::stream::extra_row_bytes(*ew),
+                                            ),
+                                            rows_per_image: Some(*eh),
+                                        },
+                                    },
+                                    wgpu::TexelCopyTextureInfo {
+                                        texture: &sdr.texture,
+                                        mip_level: 0,
+                                        origin: wgpu::Origin3d::ZERO,
+                                        aspect: wgpu::TextureAspect::All,
+                                    },
+                                    wgpu::Extent3d {
+                                        width: *ew,
+                                        height: *eh,
+                                        depth_or_array_layers: 1,
+                                    },
+                                );
+                                sdr
+                            };
                             held[*reg] = Some((t.view.clone(), *ew, *eh));
                             held_tex[*reg] = Some(t);
                         }
@@ -5988,7 +6107,28 @@ impl Inner {
                     owned = Some(dst);
                 }
                 FxOp::TapRun { stages, pieces } => {
-                    debug_assert!(!pieces.is_empty(), "a run reaches the encoder bound");
+                    if pieces.is_empty() {
+                        // THE DEEP FORM (hdr-sources-to-sdr D12): each extended stage its own
+                        // deep pass on the encoded edges (the run's fusion is measured for the
+                        // 8 bits; deep runs unfused until measured). `bind_runs` left the
+                        // pieces empty for exactly this.
+                        for st in stages {
+                            let dst = self.acquire_form(w, h);
+                            let mut f = st.f;
+                            if st.positioned {
+                                f[6] = w as f32;
+                                f[7] = h as f32;
+                            }
+                            let u = UniformData { f, ..Default::default() };
+                            self.pass_which(enc, Which::Plugin(st.idx), &dst.view, &view, &dummy, &dummy, u);
+                            if let Some(t) = owned.take() {
+                                self.pool.release(t);
+                            }
+                            view = dst.view.clone();
+                            owned = Some(dst);
+                        }
+                        continue;
+                    }
                     for p in pieces {
                         let serial = self.run_serial;
                         self.run_serial = self.run_serial.wrapping_add(1);
@@ -6267,6 +6407,75 @@ impl Inner {
         });
         self.c.drawn(Slot::Fixed(Pipe::Composite as usize));
         rp.set_pipeline(&deep.composite);
+        rp.set_bind_group(0, &bg, &[offset as u32]);
+        rp.draw(0..3, 0..1);
+    }
+
+    /// THE 8-BIT ISLAND's close (hdr-sources-to-sdr D12): the island's output expanded back to
+    /// linear over the island's own deep input — where the island's kernel changed nothing (no
+    /// channel moved by more than one code), the input's linear value comes back whole. The
+    /// bind: the deep input at T0, the island's 8-bit input at T1, its output at T2.
+    fn pass_from_sdr_island(
+        &mut self,
+        enc: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        deep_in: &wgpu::TextureView,
+        sdr_in: &wgpu::TextureView,
+        sdr_out: &wgpu::TextureView,
+    ) {
+        self.cut_point(enc, PassLabel::Fixed("from sdr island"));
+        let offset = self.slot as u64 * SLOT;
+        debug_assert!(self.slot < self.arena_slots, "uniform arena overflow");
+        self.slot += 1;
+        self.stage(offset, &UniformData::default().bytes());
+        let deep = self
+            .c
+            .deep_pipes()
+            .expect("an island close with no deep pipes: the resolve gates let one through");
+        let layout = &deep.layout_island;
+        let device = &self.device;
+        let arena = &self.arena;
+        let bg = self.binds.get(
+            crate::binds::Layout::Island,
+            [Some(deep_in), Some(sdr_in), Some(sdr_out)],
+            || {
+                device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: None,
+                    layout,
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                                buffer: arena,
+                                offset: 0,
+                                size: wgpu::BufferSize::new(128),
+                            }),
+                        },
+                        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(deep_in) },
+                        wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(sdr_in) },
+                        wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(sdr_out) },
+                    ],
+                })
+            },
+        );
+        let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: None,
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::DontCare(unsafe { wgpu::LoadOpDontCare::enabled() }),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: self.timer.pass(PassLabel::Fixed("from sdr island")),
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        self.c.drawn(Slot::Fixed(Pipe::Unpremul as usize));
+        rp.set_pipeline(&deep.from_sdr_island);
         rp.set_bind_group(0, &bg, &[offset as u32]);
         rp.draw(0..3, 0..1);
     }
@@ -6634,46 +6843,27 @@ impl Inner {
             }
             Which::Plugin(i) => {
                 self.c.drawn(Slot::Plugin(i));
-                rp.set_pipeline(&self.c.plugin_pipes[i])
+                if self.deep_pass {
+                    // THE EXTENDED TAP's deep own pass (hdr-sources-to-sdr D12): the tap's text
+                    // on the encoded edges — the planner islands every non-extended one, and
+                    // the deep set compiled a pipe for each extended tap
+                    let deep = self
+                        .c
+                        .deep_pipes()
+                        .expect("a deep pass with no deep pipes: the resolve gates let one through");
+                    rp.set_pipeline(
+                        deep.deep_taps.get(i)
+                            .and_then(|t| t.as_ref())
+                            .expect("an extended tap has its deep pipe: the planner islands the rest"),
+                    );
+                } else {
+                    rp.set_pipeline(&self.c.plugin_pipes[i])
+                }
             }
         }
         rp.set_bind_group(0, &bg, &[offset as u32]);
         rp.draw(0..3, 0..1);
     }
-}
-
-/// The first pass a DEEP chain asks that has no float twin in this build (hdr-sources-to-sdr
-/// D11): the executor widens its deep dispatch as the twins land — composite first, the rest in
-/// the tasks' order — and a chain whose shape reaches past them is an honest refusal naming the
-/// pass, never the deep frame's f16 bytes through an 8-bit one. `None`: every op of the chain
-/// has its twin (a bare leaf's chain has none at all).
-fn deep_gap(ops: &[FxOp]) -> Option<&'static str> {
-    for op in ops {
-        let missing = match op {
-            // the float twins' arms are deleted as the twins land; the register ops
-            // (Snapshot, Hold, Load, Input) touch no pixels and never needed one
-            FxOp::Resample { .. } | FxOp::Mirror { .. } | FxOp::MaskAlpha { .. } => None,
-            FxOp::Snapshot { .. } | FxOp::MaskSnapshot => None,
-            FxOp::Hold { .. } | FxOp::HoldExtra { .. } | FxOp::Load { .. } | FxOp::Input { .. } => None,
-            // the coverage passes bind the uint coverage's own deep layouts (D15)
-            FxOp::Mix { .. } | FxOp::MaskMix { .. } | FxOp::Merge { .. } => None,
-            FxOp::PluginBarrier { .. } => Some("a barrier plugin's graph"),
-            FxOp::PluginTap { .. } | FxOp::TapRun { .. } => Some("a point-wise plugin pass"),
-            // the geometry's deep twin runs the same program — but a point-wise op absorbed
-            // into it (R.45) has no deep dispatch: its encoded form (D12) is a later stage
-            FxOp::GeomFused { prog } | FxOp::GeomTile { prog, .. } if !prog.tap_ops.is_empty() => {
-                Some("a point-wise pass absorbed in the geometry (its encoded form)")
-            }
-            FxOp::GeomTile { tile, .. } if !tile.tap_ops.is_empty() => {
-                Some("a point-wise pass absorbed in the geometry (its encoded form)")
-            }
-            FxOp::GeomFused { .. } | FxOp::GeomTile { .. } => None,
-        };
-        if missing.is_some() {
-            return missing;
-        }
-    }
-    None
 }
 
 /// The memo key of a plan: the moment's one key (kt-engine `moment_key`) and the run forms' revision (gpu-leftovers D2, found-defects 510):
@@ -7161,79 +7351,47 @@ mod lost_refusal_tests {
 }
 
 #[cfg(test)]
-mod deep_dispatch_tests {
+mod island_planning_tests {
     use super::*;
 
-    /// The per-op classification (hdr-sources-to-sdr D11): the refusal names the FIRST pass
-    /// whose twin is missing, in the chain's order; a chain of no ops has no gap. The arms'
-    /// twins delete their arms as they land.
+    /// The islands' edges in the planner (hdr-sources-to-sdr D12): a deep plan wraps every run
+    /// of 8-bit kernels in one Island pair (adjacent islands share the conversion); the
+    /// extended taps and the geometry stand bare; an 8-bit chain's plan carries no Island at
+    /// all.
     #[test]
-    fn t4946_the_deep_gap_names_the_first_missing_pass() {
-        let resample = || FxOp::Resample { tw: 8, th: 8, frame: (0.0, 0.0, 1.0, 1.0) };
-        let mirror = || FxOp::Mirror { h: false, v: true };
-        let snapshot = || FxOp::Snapshot { alpha: Some(true) };
-        let mask_mix = || FxOp::MaskMix {
-            cov: Arc::new(kt_media::VideoFrame::rgba8(
-                kt_time::Tick(0),
-                4,
-                4,
-                vec![0u8; 64].into_boxed_slice(),
-                false,
-            )),
-            key: 0,
-            dry_alpha: false,
-            wet_alpha: false,
-        };
-        let geom_prog = || kt_fx::geom::GeomProgram {
-            prims: Vec::new(),
-            in_w: 8,
-            in_h: 8,
-            out_w: 8,
-            out_h: 8,
-            has_alpha_known: true,
-            has_alpha: false,
-            ss: kt_fx::geom::SsSpec::Const { nx: 1, ny: 1 },
-            tap_ops: Vec::new(),
-            lens: (8.0, 8.0),
-            tile: None,
-        };
-        let geom = || FxOp::GeomFused { prog: geom_prog() };
-        // the landed twins and the register ops have no gap
-        assert_eq!(deep_gap(&[]), None);
-        assert_eq!(deep_gap(&[resample(), mirror(), snapshot()]), None);
-        let mask_alpha = || FxOp::MaskAlpha {
-            cov: Arc::new(kt_media::VideoFrame::rgba8(
-                kt_time::Tick(0),
-                4,
-                4,
-                vec![0u8; 64].into_boxed_slice(),
-                false,
-            )),
-            key: 0,
-            has_alpha: true,
-        };
-        assert_eq!(deep_gap(&[mask_alpha(), resample()]), None);
-        // the coverage passes (the uint coverage's own deep layouts, D15) have no gap either
-        assert_eq!(deep_gap(&[mask_mix()]), None);
-        // the geometry's twin runs a TAPLESS program; an absorbed point-wise op is refused
-        assert_eq!(deep_gap(&[geom(), resample()]), None);
-        let tapped_geom = || {
-            kt_plugins_builtin::install();
-            let tap = kt_fx::geom::PluginTap::of(&kt_model::FxInstance::plugin("posterize").unwrap())
-                .expect("posterize is a point-wise plugin");
-            FxOp::GeomFused {
-                prog: kt_fx::geom::GeomProgram {
-                    tap_ops: vec![kt_fx::geom::TapOp { after_prim: 0, kind: kt_fx::geom::TapKind::Plugin(tap) }],
-                    ..geom_prog()
-                },
+    fn t3888_the_planner_groups_the_islands() {
+        kt_plugins_builtin::install();
+        let grade = FxInstance::plugin("color_grade").expect("color_grade is a built-in");
+        let poster = FxInstance::plugin("posterize").expect("posterize is a built-in");
+        let blur = FxInstance::plugin("blur").expect("blur is a built-in");
+        // grade(deep) + posterize(island) + blur(island) + grade(deep): ONE island pair around
+        // the two 8-bit slots
+        let fx = vec![grade.clone(), poster.clone(), blur.clone(), grade.clone()];
+        let plan = kt_fx::plan::plan_chain_in(&fx, 64, 64, 1, 64, 64, 0.5, None, 0, &[], None, true);
+        let mut opens = 0;
+        let mut closes = 0;
+        for (k, op) in plan.ops.iter().enumerate() {
+            match op {
+                kt_fx::plan::PlanOp::Island { open: true } => {
+                    opens += 1;
+                    assert_eq!(k, 1, "the island opens right after the deep grade");
+                }
+                kt_fx::plan::PlanOp::Island { open: false } => {
+                    closes += 1;
+                    assert_eq!(k, 4, "the island closes before the last grade");
+                }
+                _ => {}
             }
-        };
-        assert_eq!(
-            deep_gap(&[tapped_geom()]),
-            Some("a point-wise pass absorbed in the geometry (its encoded form)")
+        }
+        assert_eq!((opens, closes), (1, 1), "adjacent islands share one conversion");
+        // an 8-bit chain's plan: no Island at all
+        let plan8 = kt_fx::plan::plan_chain_in(&fx, 64, 64, 1, 64, 64, 0.5, None, 0, &[], None, false);
+        assert!(
+            plan8.ops.iter().all(|o| !matches!(o, kt_fx::plan::PlanOp::Island { .. })),
+            "an 8-bit chain's plan is untouched by the islands"
         );
-        // the FIRST missing pass in the chain's order
-        assert_eq!(deep_gap(&[tapped_geom(), resample()]), Some("a point-wise pass absorbed in the geometry (its encoded form)"));
-        assert_eq!(deep_gap(&[resample(), tapped_geom()]), Some("a point-wise pass absorbed in the geometry (its encoded form)"));
+        // the mark: the island slots say so
+        assert!(kt_fx::plan::is_island_effect(&poster) && kt_fx::plan::is_island_effect(&blur));
+        assert!(!kt_fx::plan::is_island_effect(&grade));
     }
 }

@@ -33,6 +33,7 @@ fn ops(fx: &[FxInstance], stops: &[usize]) -> Vec<String> {
             PlanOp::Load { reg, .. } => format!("load{reg}"),
             PlanOp::Merge { idx, fg, .. } => format!("merge{idx}<{fg}"),
             PlanOp::Input { k, at } => format!("read{k}@{at}"),
+            PlanOp::Island { open } => format!("island{}", if *open { "open" } else { "close" }),
         })
         .collect()
 }

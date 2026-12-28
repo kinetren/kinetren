@@ -115,6 +115,9 @@ impl ColorGrade {
                 decl: Decl {
                     video_class: Some(VideoClass::PointWise),
                     gpu: Gpu::Wgsl(include_str!("color_grade.wgsl")),
+                    // the grade's brightness/contrast/saturation/hue are per-pixel math that
+                    // keeps its meaning past white (hdr-sources-to-sdr D12)
+                    extended: true,
                     ..Decl::default()
                 },
                 ui: UiDecl { name: "Color Grade", category_key: "fxreg.cat.color", keywords_key: "fxreg.kw.color_grade", variants: COLOR_GRADE_VARIANTS, ..UiDecl::default() },
@@ -252,6 +255,9 @@ impl Vignette {
                 decl: Decl {
                     video_class: Some(VideoClass::PointWise),
                     gpu: Gpu::Wgsl(include_str!("vignette.wgsl")),
+                    // the vignette's radius falloff is a per-pixel gain that keeps its meaning
+                    // past white (hdr-sources-to-sdr D12)
+                    extended: true,
                     positioned: true,
                     // the darkening's mask as a wire of its own (fx-graph-outputs D4), from a barrier that runs only
                     // while the wire is read: the line stays the fused tap (D12)

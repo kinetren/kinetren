@@ -313,7 +313,8 @@ fn t3896_compositions_of_two_precisions_meet_at_the_boundary() {
             for l2 in n.plan.layers.iter_mut() {
                 if let kt_engine::PlanLayer::One { src, .. } = l2 {
                     src.input = LayerInput::Frame(Some(std::sync::Arc::new(fd.clone())));
-                }
+                    src.content = xxhash_rust::xxh3::xxh3_64(&fd.rgba);
+                                    }
             }
         }
     }
@@ -335,7 +336,8 @@ fn t3896_compositions_of_two_precisions_meet_at_the_boundary() {
     for l in standalone.layers.iter_mut() {
         if let kt_engine::PlanLayer::One { src, .. } = l {
             src.input = LayerInput::Frame(Some(std::sync::Arc::new(fd.clone())));
-        }
+            src.content = xxhash_rust::xxh3::xxh3_64(&fd.rgba);
+                    }
     }
     let mut reel_bytes = Vec::new();
     engine.execute_into(&standalone, &mut reel_bytes).expect("the reel's own render");
@@ -381,7 +383,8 @@ fn t3896_compositions_of_two_precisions_meet_at_the_boundary() {
             for l2 in n.plan.layers.iter_mut() {
                 if let kt_engine::PlanLayer::One { src, .. } = l2 {
                     src.input = LayerInput::Frame(Some(std::sync::Arc::new(f8.clone())));
-                }
+                    src.content = xxhash_rust::xxh3::xxh3_64(&f8.rgba);
+                                    }
             }
         }
     }
@@ -417,7 +420,8 @@ fn t3896_compositions_of_two_precisions_meet_at_the_boundary() {
     for l in standalone_b.layers.iter_mut() {
         if let kt_engine::PlanLayer::One { src, .. } = l {
             src.input = LayerInput::Frame(Some(std::sync::Arc::new(f8.clone())));
-        }
+            src.content = xxhash_rust::xxh3::xxh3_64(&f8.rgba);
+                    }
     }
     let mut reel8 = Vec::new();
     engine.execute_into(&standalone_b, &mut reel8).expect("the reel's own render");
@@ -441,4 +445,182 @@ fn t3896_compositions_of_two_precisions_meet_at_the_boundary() {
         kt_gpu::deep_frames_divergence(&expanded, &out_b, w, h).is_none(),
         "the reel's own render, expanded, is the parent's bytes"
     );
+}
+
+/// t3888 (hdr-sources-to-sdr D12): the island keeps the picture — an 8-bit-only effect at
+/// identity (the noise barrier at amount 0 writes the same bytes) in a deep chain is an island
+/// (the mark says so, the plan wraps it in one Island pair): the SDR picture and the HDR
+/// picture with highlights come back WHOLE (the close's own-input rule — the kernel changed
+/// nothing, the input's linear value returns). The renderer built the plan; the leaves are
+/// filled and the frame executes through the injected executor.
+#[test]
+fn t3888_the_identity_island_keeps_the_picture_and_marks_the_effect() {
+    use kt_engine::VideoGpuExec;
+    kt_plugins_builtin::install();
+    let Some(engine) = kt_gpu::test_engine() else { return };
+    let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
+    let q = kt_media::Quality::new(160, 90);
+
+    let mut p = Project::new(settings());
+    p.settings.precision = Precision::Deep;
+    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+    let mut c = clip(1, 0, 1);
+    c.fx = vec![FxInstance::plugin_with("noise", &[0.0, 1.0, 0.0]).expect("noise is a built-in")];
+    p.clips.push(c);
+    p.validate().expect("the scene validates");
+    // THE MARK (D12): the chain row's "8-bit" — the planner classifies the slot; the Island
+    // pair around it is the executor's translation (the planner test holds it in kt-gpu)
+    let noise_fx = &p.clips[0].fx[0];
+    assert!(
+        kt_fx::plan::is_island_effect(noise_fx),
+        "the 8-bit-only effect is marked an island"
+    );
+
+    // the leaves: an SDR picture and an HDR picture with highlights (both opaque)
+    let (w, h) = (q.width, q.height);
+    let sdr = {
+        let mut b = Vec::with_capacity((w * h * 8) as usize);
+        for _y in 0..h {
+            for x in 0..w {
+                let v = (x as f32 / (w as f32 - 1.0)).max(0.05);
+                for ch in [v, v, v] {
+                    b.extend_from_slice(&kt_plugin_api::f16::bits(ch).to_le_bytes());
+                }
+                b.extend_from_slice(&kt_plugin_api::f16::bits(1.0f32).to_le_bytes());
+            }
+        }
+        kt_media::VideoFrame::rgba16f(Tick(0), w, h, b.into_boxed_slice(), true)
+    };
+    let hdr = {
+        let mut b = Vec::with_capacity((w * h * 8) as usize);
+        for y in 0..h {
+            for x in 0..w {
+                let v = if x < w / 2 { 0.4 } else { 3.1 };
+                for ch in [v, v, v] {
+                    b.extend_from_slice(&kt_plugin_api::f16::bits(ch).to_le_bytes());
+                }
+                b.extend_from_slice(&kt_plugin_api::f16::bits(1.0f32).to_le_bytes());
+            }
+        }
+        kt_media::VideoFrame::rgba16f(Tick(0), w, h, b.into_boxed_slice(), true)
+    };
+    // TWO PROJECTS: the upload cache keys the leaf by the renderer's leaf identity (the
+    // source's) — one source shared by the two fills would serve the first texture to both
+    for (name, media, frame) in [("sdr", "synth:ramp", sdr), ("hdr", "synth:sine:440", hdr)] {
+        let mut pp = Project::new(settings());
+        pp.settings.precision = Precision::Deep;
+        pp.media.push(MediaRef::new(MediaId(if name == "sdr" { 1 } else { 2 }), media));
+        let mut c = clip(1, 0, if name == "sdr" { 1 } else { 2 });
+        c.fx = vec![FxInstance::plugin_with("noise", &[0.0, 1.0, 0.0]).expect("noise is a built-in")];
+        pp.clips.push(c);
+        pp.validate().expect("the scene validates");
+        let vr = VideoRenderer::new(&pp);
+        let mut plan = vr.frame_plan(&cache, Tick(0), q);
+        assert!(plan.deep, "the deep project builds a deep plan");
+        for l in plan.layers.iter_mut() {
+            if let kt_engine::PlanLayer::One { src, .. } = l {
+                src.input = kt_engine::video_plan::LayerInput::Frame(Some(std::sync::Arc::new(frame.clone())));
+                src.content = xxhash_rust::xxh3::xxh3_64(&frame.rgba);
+            }
+        }
+        let mut out = Vec::new();
+        engine.execute_into(&plan, &mut out).expect("the islanded chain executes");
+        assert_eq!(out.len(), (w * h * 8) as usize);
+        // WHOLE: the identity island's close returns the input's own linear values — the bytes
+        // are the leaf frame's (the acc composes the opaque frame over transparent: the fast
+        // branch copies it)
+        let px = |b: &[u8], i: usize| {
+            let k = i * 8;
+            (
+                kt_plugin_api::f16::f32_of(u16::from_le_bytes([b[k], b[k + 1]])),
+                kt_plugin_api::f16::f32_of(u16::from_le_bytes([b[k + 6], b[k + 7]])),
+            )
+        };
+        for i in [0usize, (w as usize / 4), (w as usize * 3 / 4), (w as usize * (h as usize - 1) + w as usize / 2)] {
+            let (v, got_a) = px(&out, i);
+            let (_, want_a) = px(&frame.rgba, i);
+            let want = px(&frame.rgba, i).0;
+            let _ = want_a;
+            assert!(
+                (v - want).abs() <= 0.002 && (got_a - 1.0).abs() <= 0.002,
+                "{name}: the identity island returns the input whole at {i}: {v} vs {want}"
+            );
+        }
+    }
+}
+
+/// t3889 (hdr-sources-to-sdr D12): two identity islands in a row — adjacent islands share ONE
+/// conversion (the plan's single Island pair; the passes count one conversion, not two), and
+/// the bytes equal the single island's.
+#[test]
+fn t3889_two_adjacent_islands_share_one_conversion() {
+    use kt_engine::VideoGpuExec;
+    kt_plugins_builtin::install();
+    let Some(engine) = kt_gpu::test_engine() else { return };
+    let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
+    let q = kt_media::Quality::new(160, 90);
+
+    let one = {
+        let mut p = Project::new(settings());
+        p.settings.precision = Precision::Deep;
+        p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+        let mut c = clip(1, 0, 1);
+        c.fx = vec![FxInstance::plugin_with("noise", &[0.0, 1.0, 0.0]).unwrap()];
+        p.clips.push(c);
+        p.validate().expect("validates");
+        p
+    };
+    let two = {
+        let mut p = Project::new(settings());
+        p.settings.precision = Precision::Deep;
+        p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+        let mut c = clip(1, 0, 1);
+        c.fx = vec![
+            FxInstance::plugin_with("noise", &[0.0, 1.0, 0.0]).unwrap(),
+            FxInstance::plugin_with("noise", &[0.0, 1.0, 0.0]).unwrap(),
+        ];
+        p.clips.push(c);
+        p.validate().expect("validates");
+        p
+    };
+    // THE MARK on both and the planner's shared pair for the two-slot chain
+    for p in [&one, &two] {
+        for f in &p.clips[0].fx {
+            assert!(kt_fx::plan::is_island_effect(f), "the noise is marked an island");
+        }
+    }
+    let fx2: Vec<FxInstance> = two.clips[0].fx.clone();
+    let chain_plan = kt_fx::plan::plan_chain_in(&fx2, 160, 90, 1, 160, 90, 0.5, None, 0, &[], None, true);
+    let opens = chain_plan.ops.iter().filter(|o| matches!(o, kt_fx::plan::PlanOp::Island { open: true })).count();
+    let closes = chain_plan.ops.iter().filter(|o| matches!(o, kt_fx::plan::PlanOp::Island { open: false })).count();
+    assert_eq!((opens, closes), (1, 1), "adjacent islands share one conversion");
+    let vr1 = VideoRenderer::new(&one);
+    let mut plan1 = vr1.frame_plan(&cache, Tick(0), q);
+    let vr2 = VideoRenderer::new(&two);
+    let mut plan2 = vr2.frame_plan(&cache, Tick(0), q);
+    // the leaves
+    let mut b = Vec::with_capacity((q.width * q.height * 8) as usize);
+    for _y in 0..q.height {
+        for x in 0..q.width {
+            let v = 0.2 + 0.4 * (x as f32 / (q.width as f32 - 1.0));
+            for ch in [v, v, v] {
+                b.extend_from_slice(&kt_plugin_api::f16::bits(ch).to_le_bytes());
+            }
+            b.extend_from_slice(&kt_plugin_api::f16::bits(1.0f32).to_le_bytes());
+        }
+    }
+    let frame = kt_media::VideoFrame::rgba16f(Tick(0), q.width, q.height, b.into_boxed_slice(), true);
+    for plan in [&mut plan1, &mut plan2] {
+        for l in plan.layers.iter_mut() {
+            if let kt_engine::PlanLayer::One { src, .. } = l {
+                src.input = kt_engine::video_plan::LayerInput::Frame(Some(std::sync::Arc::new(frame.clone())));
+                src.content = xxhash_rust::xxh3::xxh3_64(&frame.rgba);
+            }
+        }
+    }
+    let mut out1 = Vec::new();
+    engine.execute_into(&plan1, &mut out1).expect("one island");
+    let mut out2 = Vec::new();
+    engine.execute_into(&plan2, &mut out2).expect("two islands, one conversion");
+    assert_eq!(out1, out2, "the two-island chain's bytes equal the single island's");
 }

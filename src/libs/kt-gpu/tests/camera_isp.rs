@@ -555,7 +555,7 @@ fn t4307k2_a_read_stage_output_leaves_the_camera_s_k() {
         kt_model::SlotInputs { main: kt_model::FxIn::Slot(2), second: Some(kt_model::FxIn::Out(1, 6)), ..Default::default() },
     ];
     let g = kt_fx::plan::lower(&wired, &fx_in);
-    let plan = kt_fx::plan::plan_graph_in(&wired, g.as_ref(), &[], W, H, 1, W, H, 0.5, None, 90_000, &[], None);
+    let plan = kt_fx::plan::plan_graph_in(&wired, g.as_ref(), &[], W, H, 1, W, H, 0.5, None, 90_000, &[], None, false);
     let ks: Vec<u32> = plan
         .ops
         .iter()

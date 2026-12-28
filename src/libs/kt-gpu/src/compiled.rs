@@ -226,6 +226,17 @@ pub(crate) struct DeepPipes {
     /// reel's sub-composite handed over as the SDR rendition. The islands' open (D12) reuses
     /// it.
     pub to_sdr: wgpu::RenderPipeline,
+    /// The islands' close layout (D12): the uniform, the deep input at T0, the island's 8-bit
+    /// input and output as uint at T1/T2 — the close compares the codes.
+    pub layout_island: wgpu::BindGroupLayout,
+    /// The islands' close (`from_sdr_island.wgsl`, layout_island, target `DEEP_FORMAT`): the
+    /// island's output expanded to linear, the island's own input returning whole where its
+    /// kernel changed nothing.
+    pub from_sdr_island: wgpu::RenderPipeline,
+    /// The extended point-wise taps' DEEP own passes (D12), by the plugin tap index: `Some`
+    /// where the tap declares `Decl.extended` — the tap's text verbatim on the encoded edges.
+    /// `None` past it (the planner islands those; the resolve never dispatches one deep).
+    pub deep_taps: Vec<Option<wgpu::RenderPipeline>>,
     /// The 1×1 deep stub an unused slot binds (the warm paths), as `table_stub` is to tables.
     pub stub: wgpu::TextureView,
 }
@@ -819,6 +830,68 @@ impl Compiled {
             include_str!("shaders/to_sdr.wgsl").to_string(),
             crate::pool::FORMAT,
         );
+        // the islands' close (D12): the deep input beside the island's 8-bit input and output —
+        // the close compares the codes and gives the input's linear value back where nothing
+        // moved
+        let layout_island =
+            self.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("kt-gpu deep island layout"),
+                entries: &[
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 0,
+                        visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Uniform,
+                            has_dynamic_offset: true,
+                            min_binding_size: wgpu::BufferSize::new(128),
+                        },
+                        count: None,
+                    },
+                    deep_texture_entry(1),
+                    texture_entry(2),
+                    texture_entry(3),
+                ],
+            });
+        let island_pipe_layout =
+            self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("kt-gpu deep island pipeline layout"),
+                bind_group_layouts: &[Some(&layout_island)],
+                immediate_size: 0,
+            });
+        let from_sdr_island = render_pipe(
+            role,
+            self.llvm_gated,
+            &self.device,
+            &island_pipe_layout,
+            None,
+            "from sdr island",
+            include_str!("shaders/from_sdr_island.wgsl").to_string(),
+            DEEP_FORMAT,
+        );
+        // the extended point-wise taps' deep own passes (D12): the tap's text verbatim on the
+        // encoded edges, the deep main layout, the deep target — compiled here with the rest of
+        // the set (a frame never compiles)
+        let taps = crate::engine::plugin_taps();
+        let reg = kt_plugin_api::installed();
+        let mut deep_taps: Vec<Option<wgpu::RenderPipeline>> = Vec::with_capacity(taps.len());
+        for (id, wgsl) in &taps {
+            let ext = reg
+                .as_ref()
+                .and_then(|r| r.plugins().find(|p| &*p.manifest().id == *id))
+                .map_or(false, |p| p.manifest().decl.extended);
+            deep_taps.push(ext.then(|| {
+                render_pipe(
+                    role,
+                    self.llvm_gated,
+                    &self.device,
+                    &pipe_layout,
+                    None,
+                    "deep tap",
+                    crate::engine::deep_tap_text(id, wgsl),
+                    DEEP_FORMAT,
+                )
+            }));
+        }
         // the scopes pop as the 8-bit build's: any device error of the three creations refuses
         // the set, and the executor's deep path answers with it
         // reverse order of the pushes
@@ -873,6 +946,9 @@ impl Compiled {
             layout_sdr_in,
             from_sdr,
             to_sdr,
+            layout_island,
+            from_sdr_island,
+            deep_taps,
             stub: stub.view,
         })
     }

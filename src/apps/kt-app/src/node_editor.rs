@@ -1390,6 +1390,23 @@ pub fn chain_graph(
         } else {
             name
         };
+        // THE 8-BIT MARK (hdr-sources-to-sdr D12): an island effect's node says so in a deep
+        // chain — the person sees which effects limit the picture's HDR highlights. The hint is
+        // the hover. A person who asked for nothing (an 8-bit chain) sees no mark.
+        let island_marked;
+        let name = if edit.deep && kt_fx::plan::is_island_effect(&edit.fx[i]) {
+            island_marked = format!("{name} · 8-bit");
+            island_marked.as_str()
+        } else {
+            name
+        };
+        if edit.deep && kt_fx::plan::is_island_effect(&edit.fx[i]) {
+            // the hint: the hover over the node's rect (a hover sense never steals the clicks)
+            let hint = ui.interact(r, ui.id().with("island_hint"), egui::Sense::hover());
+            if hint.hovered() {
+                hint.on_hover_text(crate::i18n::tr(crate::i18n::k::fx::EIGHT_BIT_HINT));
+            }
+        }
         let inner = r.shrink2(egui::vec2(NODE_PAD * z, (NODE_PAD * z) * 0.5));
         let clip = canvas.intersect(ui.clip_rect());
         let mut node_ui = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)));
