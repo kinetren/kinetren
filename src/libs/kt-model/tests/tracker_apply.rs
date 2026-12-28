@@ -112,7 +112,8 @@ fn canvas() -> kt_model::Canvas {
 fn channel(p: &Project, param: &str, at: Tick) -> f64 {
     let c = p.clips.iter().find(|c| c.id == ClipId(1)).unwrap();
     let t = &c.trackers[0];
-    t.channel_on(c, param, at, canvas()).expect("the channel answers")
+    let mat = clip_material_at(c.source_in, c.start, c.duration, c.reversed, FRAME, at);
+    t.channel_on(c, param, mat, canvas()).expect("the channel answers")
 }
 
 /// The geometry curve's LINK text of `param`, if the gesture put one there.
@@ -154,12 +155,12 @@ fn t3523m_the_gestures_write_the_links() {
 
     // the link RESOLVES through the render's own door: at the apply frame the value is
     // the base (kept), at the last frame it follows the point's walk
-    let resolved = crate_resolved(&p, at);
+    let resolved = crate_resolved(m.project(), at);
     let (rx, _ry) = resolved;
     assert!((rx - 0.1).abs() < 1e-6, "at the apply frame the value is kept: {rx}");
 
     let at_end = Tick(S + 9 * S);
-    let (ex, _) = crate_resolved(&p, at_end);
+    let (ex, _) = crate_resolved(m.project(), at_end);
     let want_end = channel(&p, "p1.x", at_end) + off_x;
     assert!((ex - want_end).abs() < 1e-6, "at the end the value follows the point: {ex} vs {want_end}");
 
