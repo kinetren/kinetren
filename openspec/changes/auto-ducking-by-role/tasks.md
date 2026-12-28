@@ -51,7 +51,9 @@
       key hears what the mix hears, and the band matches the render by reading the same folded gains; the keyed
       track's own stage level is never applied twice. (8) `Track::needs_audio_stage` gained ducking — a ducked
       track has a stage even with an empty chain. (9) a missing compressor kernel (a host without built-ins)
-      leaves the stage un-ducked, as R.65's dead key does; every host installs builtins)
+      drops the WHOLE DuckStage — the duck and the title envelopes with it (`duck_slot`'s `?`, audio.rs:866;
+      NOT "the stage stays un-ducked": no stage rides, G(t) does not either); unreachable in practice — every host
+      installs builtins)
 - [x] 2.2 the title envelope (raise, mute, only-in-titles); t3912
       (applied 2026-12-28, same branch: G(t) per frame, a PURE function of the spans — seek, loop and export agree
       by construction; the fades are centred on each span edge, linear in GAIN (a ramp of the level, as the level
@@ -95,7 +97,11 @@
       the predecessor's `format!(…).leak()` per frame per row was a leak in the product. (17) defaults land as ONE
       `defaults_edit` at the frame's end. (18) the marked roles are CARDS of one flow (t3593b: the form gives its height
       back when widened). The harness scenes run on a taller screen (harness_sized_dt): the section's controls live in the
-      body's scroll, and the enlarge clamp is the SCREEN — t3915 enlarges the window and wheels the section into view)
+      body's scroll, and the enlarge clamp is the SCREEN — t3915 enlarges the window and wheels the section into view.
+      REVIEW MF-1, 2026-12-28: Cancel rolls the ducking back (the field's contract is the WHOLE session) —
+      TrackWindow snapshots the track's ducking at opening (`duck_backup`, None restores a track without one) and the
+      cancel path restores it as SetDucking under the window's gesture, right after the masks; t3915 gained the
+      Cancel clause (its undo clause was Ctrl+Z, not the button). red e4f0ac945 → green 1cecdb490)
 - [x] 3.1a the marking gestures of D9 (header chip, selection's Role menu, Mark the region as, the brush, `Role 1…5` commands unbound), the role strip; t4300
       (applied 2026-12-28, same commit, red first — shown by the run on the code before (the chip, the picker, the menus
       missing). The chip on the header's top right (a pure rect, like the badges'), click → the picker (a Middle-layer
@@ -106,7 +112,14 @@
       strip (paint, effective role — D9.1's inheritance carries with no extra writes), the section's marked list with
       counts and Show; `Role 1…5` = Cmd 59..63, UNBOUND, CMD_COUNT 64. The built-in roles speak the interface's language
       (`roles_ui::display`), customs show their own name and `RoleDef::color`. The status line says what was marked.
-      NOT_FROM_UI's SetRole row died; SetRoles's row re-worded (the palette editor is not drawn by any task yet)
+      NOT_FROM_UI's SetRole row died; SetRoles's row re-worded (the palette editor is not drawn by any task yet).
+      REVIEW MF-2, 2026-12-28: the named area's Role submenu LANDED — the model's doors existed (t3918 writes one),
+      the app's did not (every app door passed `areas: vec![]`): `mark_things` carries the areas list now (the empty
+      check and the marked-count include it), and the area's context menu gains Role — the same `role.pick.*` probes
+      as the event's and the ruler's menus, Remove when the area carries one — ONE SetRole through mark_things, one
+      undo step, the status line says what was marked. t4300 gained clause 8 (the area over the video pause — its
+      BODY belongs to the events under it, the outline is the grab). red 90cebc102 → green 67538b40e. The palette
+      editor gap stands as THE NAMED DEFERRAL below)
 - [ ] 3.2 the band mesh, Convert to volume curve; t3916, t3917; live `ducking_roles`
       (PARTIAL 2026-12-28: the band mesh draws (committed with 3.1's stretch — a shaded band under the level line, the
       curve asked once per content key); t3917 GREEN — and it caught a REAL defect: the harness seam left the id in
@@ -138,6 +151,16 @@
       key was already cached per revision (`duck_bands::key_for`); the section's roles lists build from the
       palette (six strings, no walk). t4301 green with the cure; the section's neighborhood 6/6 (t3915/t4300/
       t3917/t4301/t252/t757))
+
+### THE NAMED DEFERRAL: the palette editor (review, owed-close)
+
+D3 promises the person's OWN roles — custom `RoleDef`s with a colour — and the model serves them whole:
+`SetRoles` (names validated, duplicates refused by `RoleTaken`) stands in NOT_FROM_UI because no interface
+door sends it. NO task of this change drew the editor, and this revision does not add one: the deferral is
+recorded here BY NAME — a person cannot create a custom role from the interface today; the built-in five
+(`roles_ui::offered`, translated) are what every gesture marks with. The editor (a small window over the
+palette: name, colour, remove — the marked things taken down with it) is a follow-up change's section; the
+review weighs this gap against D3's words.
 
 ## 4. Close
 
