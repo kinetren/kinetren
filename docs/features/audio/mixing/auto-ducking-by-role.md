@@ -98,3 +98,24 @@ ducking" and "ducker"; the editor rows are [NOT VERIFIED] for the same reason.
 
 CAPABILITY: openspec/specs/audio-fx/
 Done in `auto-ducking-by-role` (sections 1–3, 2026-12-29): the roles a person marks events, tracks and named areas with (the palette, a range marker's role as its Section kind); a track's auto-ducking rules (the content key of tracks and roles, the raise/mute/leave/only-in title rules, the depth and centred fades); the duck computed in the engine's audio stage beside R.65's keyed compressor with the person's gain edits folding on top; `.kt` v22 by content; nothing at rest. The design's history lives in `openspec/changes/auto-ducking-by-role/design.md`. Named follow-ups: the export carries the roles and rules (OTIO), and Convert-to-volume-curve waits for the gain-automation ground.
+
+## Estimate
+
+| What | Answer |
+|---|---|
+| Scope | B — the roles model and palette, a track's ducking rules, the engine's duck stage, the track window's section, the marking gestures |
+| Where | kt-model (`roles`, `Ducking`, `validate`), kt-engine (`audio.rs` the DuckStage, `ducking.rs`), kt-fx (the band over EnvFollower), kt-app (the section, the gestures, the strips) |
+| Project format | v22 by content (`has_ducking`) |
+| Tests | t3914 the cycles, t3918 the format byte-equal, t3915 the section and the Cancel, t4300 the marking gestures and the areas, t3917/t4301 the rest cost |
+| Depends on | R.65 (done), program-loudness-levels (done, the marks' ground) |
+| Breaks compatibility | no — a project without ducking stays byte-identical under v22 |
+
+## Verdict
+
+Landed as marked-anything ducking: the person marks roles wherever they live (events, tracks, named areas), the track's rules (raise/mute/leave/only-in, centred fades, the closed form exact to −60) duck the music under speech while the person's gain edits fold on top, and nothing computes at rest. Convert-to-volume-curve is a named follow-up (the events have no gain-automation ground yet — the band's bake needs it); the export carries the roles and rules in a later slice. The palette editor (custom roles) is deferred with the model and format serving them whole.
+
+## Sources
+
+- `v26.10-index.md` N3 (lines 84–88): «auto-mute/boost of the background by sections (title/content)».
+- The owner, 2026-10-30, question 10: by clip type, like Premiere's Auto-Ducking — a role on the event/track; the program builds an ordinary editable volume curve of the background. Today's ducking (R.65) is «not intuitive at all… very dumb» — the round revises its UX.
+- `kkt-26.11.29` E1, E2: marks on anything, only the marked things.
