@@ -86,16 +86,17 @@ fn t4946_the_deep_leaf_plan_runs_and_the_gaps_refuse_by_name() {
     }
     kt_gpu::assert_deep_frames_close(&expected, &out, 64, 64, "the deep composite vs its CPU mirror");
 
-    // a chain whose op has no twin: the refusal names the pass
+    // a chain whose op has no twin: the refusal names the pass (the geometry gained its twin
+    // since — the point-wise plugin's pass is the still-missing one here)
     let mut chained = layer(&a, 3);
-    chained.fx = kt_engine::LayerChain::Owned(vec![kt_model::FxInstance::geometry_at(0.1, 0.1, 1.2)]);
+    chained.fx = kt_engine::LayerChain::Owned(vec![kt_model::FxInstance::plugin("duotone").unwrap()]);
     chained.fx_hash = 7;
     let layers = vec![PlanLayer::One { src: chained, alpha_k: 4096, scale_alpha: false, fade: None }];
     let deep = FramePlan { t: Tick(0), out_w: 64, out_h: 64, layers, deep: true };
     let mut out = Vec::new();
-    let err = engine.execute_into(&deep, &mut out).expect_err("the geometry twin is not here yet");
+    let err = engine.execute_into(&deep, &mut out).expect_err("the point-wise pass has no deep twin");
     assert!(
-        err.to_string().contains("the geometry pass"),
+        err.to_string().contains("a point-wise plugin pass"),
         "the refusal names the pass: {err}"
     );
     assert!(out.is_empty(), "no bytes for a refused plan");
@@ -723,6 +724,305 @@ fn t1502_the_deep_slot_mask_mixes_dry_and_wet() {
     assert!(
         within(&expected_rtne) || within(&expected_rtz),
         "the deep slot mask matches neither the card's store rule nor the software adapter's"
+    );
+    let mut again = Vec::new();
+    engine.execute_into(&deep, &mut again).expect("the second run");
+    assert_eq!(out, again, "two runs on one device are byte-equal");
+}
+
+/// The shader's reverse program on one coordinate pair (`geom_fused_deep`'s `geo_map`): the
+/// prims in order, the one-time f32 rounding of each coefficient (as `encode_geom` does), dead
+/// 1 = opaque black (outside the Fold grid), 2 = transparent (Bounds; Proj is not in the
+/// mirrors' programs). The loop walks every prim whatever the dead state, as the shader does.
+fn geom_walk(prog: &kt_fx::geom::GeomProgram, x: &mut f32, y: &mut f32, dead: &mut i32) {
+    use kt_fx::geom::GeomPrim;
+    for prim in &prog.prims {
+        if *dead != 0 {
+            continue;
+        }
+        match prim {
+            GeomPrim::Affine(a) => {
+                *x = (a.ax as f32) * *x + (a.bx as f32);
+                *y = (a.ay as f32) * *y + (a.by as f32);
+            }
+            GeomPrim::Clamp { x0, x1, y0, y1 } => {
+                *x = (*x).clamp(*x0 as f32, *x1 as f32);
+                *y = (*y).clamp(*y0 as f32, *y1 as f32);
+            }
+            GeomPrim::Bounds { x0, x1, y0, y1 } => {
+                if *x < *x0 as f32 || *x > *x1 as f32 || *y < *y0 as f32 || *y > *y1 as f32 {
+                    *dead = 2;
+                }
+            }
+            GeomPrim::Fold { gw, gh, cw, ch, in_w, in_h } => {
+                if *x < 0.0 || *y < 0.0 || *x >= *gw as f32 || *y >= *gh as f32 {
+                    *dead = 1;
+                } else {
+                    let kx = (*x / *cw as f32).floor();
+                    *x = (*x - kx * *cw as f32) / *cw as f32 * *in_w as f32 - 0.5;
+                    let ky = (*y / *ch as f32).floor();
+                    *y = (*y - ky * *ch as f32) / *ch as f32 * *in_h as f32 - 0.5;
+                }
+            }
+            _ => panic!("keep the deep mirrors to the prims their programs carry"),
+        }
+    }
+}
+
+/// The final bilinear WITHOUT rounding: `resample_deep.wgsl`'s weights and edge clamp over the
+/// source texels (`row`, `w×h`).
+fn deep_bilin(row: &[u8], w: u32, h: u32, mx: f32, my: f32) -> [f32; 4] {
+    let (sw, sh) = (w as i32, h as i32);
+    let xf = mx.floor();
+    let yf = my.floor();
+    let fx = mx - xf;
+    let fy = my - yf;
+    let xi0 = xf as i32;
+    let yi0 = yf as i32;
+    let mut acc = [0.0f32; 4];
+    for dy in 0..2 {
+        let wy = if dy == 0 { 1.0 - fy } else { fy };
+        let yi = (yi0 + dy).clamp(0, sh - 1);
+        for dx in 0..2 {
+            let wx = if dx == 0 { 1.0 - fx } else { fx };
+            let xi = (xi0 + dx).clamp(0, sw - 1);
+            let t = deep_px(row, yi as usize * w as usize + xi as usize);
+            for (c, a) in acc.iter_mut().enumerate() {
+                *a += t[c] * (wy * wx);
+            }
+        }
+    }
+    acc
+}
+
+/// t1503 (hdr-sources-to-sdr D11): the geometry's deep twin — a MINIFYING CamMotion (zoom 0.5)
+/// builds a fused program with supersampling taps; the deep interpreter runs the same inverse
+/// program over the linear-light f32 texels, no rounding, no 0..255 clamp. The bytes equal the
+/// CPU mirror of the program (its coefficients read through kt-fx, the same one-time f32
+/// rounding as `encode_geom`), under both store rules; two runs are byte-equal.
+#[test]
+fn t1503_the_deep_geometry_runs_the_program() {
+    use kt_fx::geom::{GeomExec, GeomProgram, SsSpec};
+    use kt_model::{CamKeyframe, FxInstance, PanMode};
+    kt_plugins_builtin::install();
+    let Some(engine) = test_engine() else { return };
+    let (w, h) = (64u32, 64u32);
+    let (f, row) = ramp_frame(w, h, 45000);
+    let fx = vec![FxInstance::CamMotion {
+        mode: PanMode::Fit,
+        ease: true,
+        time_scale: 1.0,
+        keyframes: vec![CamKeyframe { t: 0.0, pan_x: 0.0, pan_y: 0.0, zoom: 0.5 }],
+    }];
+    // the plan's program: fused, no tile, supersampled (the minification)
+    let plan = kt_fx::plan::plan_chain(&fx, w, h, 1, w, h, 0.5, None, 90_000, &[]);
+    let mut prog: Option<GeomProgram> = None;
+    for op in &plan.ops {
+        if let kt_fx::plan::PlanOp::Run { exec: GeomExec::Fused(p), .. } = op
+            && p.tile.is_none()
+        {
+            prog = Some(p.clone());
+        }
+    }
+    let prog = prog.expect("a minifying cam builds a fused program");
+    let (nx, ny) = match prog.ss {
+        SsSpec::Const { nx, ny } => (nx, ny),
+        _ => panic!("the cam's supersampling is constant"),
+    };
+    assert!(nx > 1 || ny > 1, "the minification carries supersampling taps: {nx}x{ny}");
+
+    let mut src = layer(&f, 6);
+    src.fx = kt_engine::LayerChain::Owned(fx);
+    src.fx_hash = 66;
+    let deep = FramePlan {
+        t: Tick(45000),
+        out_w: w,
+        out_h: h,
+        layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }],
+        deep: true,
+    };
+    let mut out = Vec::new();
+    engine
+        .execute_into(&deep, &mut out)
+        .expect("the deep geometry runs: the resolve gate lets the tapless program through");
+    assert_eq!(out.len(), (w * h * 8) as usize);
+
+    // the mirror: subtaps across the pixel, the reverse program, the bilinear, the average —
+    // then the geom pass's f16 store and the composite over transparent
+    let build = |store: &dyn Fn(f32) -> f32| -> Vec<u8> {
+        let mut expected = Vec::with_capacity((w * h * 8) as usize);
+        for oy in 0..h {
+            for ox in 0..w {
+                let mut acc = [0.0f32; 4];
+                for j in 0..ny {
+                    for i in 0..nx {
+                        let sx = ox as f32 - 0.5 + (i as f32 + 0.5) / nx as f32;
+                        let sy = oy as f32 - 0.5 + (j as f32 + 0.5) / ny as f32;
+                        let (mut x, mut y) = (sx, sy);
+                        let mut dead = 0i32;
+                        geom_walk(&prog, &mut x, &mut y, &mut dead);
+                        let v = match dead {
+                            1 => [0.0, 0.0, 0.0, 1.0],
+                            2 => [0.0; 4],
+                            _ => deep_bilin(&row, w, h, x, y),
+                        };
+                        for (c, a) in acc.iter_mut().enumerate() {
+                            *a += v[c];
+                        }
+                    }
+                }
+                let mut g = [0.0f32; 4];
+                for (c, a) in g.iter_mut().enumerate() {
+                    *a = store(acc[c] / (nx * ny) as f32);
+                }
+                // the composite over transparent: the premultiplied contribution
+                let s = g[3];
+                for v in [store(g[0] * s), store(g[1] * s), store(g[2] * s), s] {
+                    expected.extend_from_slice(&kt_plugin_api::f16::bits(v).to_le_bytes());
+                }
+            }
+        }
+        expected
+    };
+    let rtne = |x: f32| kt_plugin_api::f16::f32_of(kt_plugin_api::f16::bits(x));
+    let rtz = |x: f32| {
+        let b = kt_plugin_api::f16::bits(x);
+        let v = kt_plugin_api::f16::f32_of(b);
+        if v > x {
+            kt_plugin_api::f16::f32_of(b - 1)
+        } else {
+            v
+        }
+    };
+    let expected_rtne = build(&rtne);
+    let expected_rtz = build(&rtz);
+    let within = |exp: &[u8]| kt_gpu::deep_frames_divergence(exp, &out, w, h).is_none();
+    assert!(
+        within(&expected_rtne) || within(&expected_rtz),
+        "the deep geometry matches neither the card's store rule nor the software adapter's"
+    );
+    let mut again = Vec::new();
+    engine.execute_into(&deep, &mut again).expect("the second run");
+    assert_eq!(out, again, "two runs on one device are byte-equal");
+}
+
+/// t1504 (hdr-sources-to-sdr D11): the one-tile grid in deep — the fused cell program into
+/// cw×ch (`geom_fused_deep`), the replicate (`grid_tile_deep`, a pure permutation, opaque black
+/// outside the grid). The bytes equal the CPU mirror of the marked tile program under both
+/// store rules; two runs on one device are byte-equal.
+#[test]
+fn t1504_the_deep_one_tile_grid_replicates_the_cell() {
+    use kt_fx::geom::{GeomExec, GeomProgram};
+    use kt_model::FxInstance;
+    kt_plugins_builtin::install();
+    let Some(engine) = test_engine() else { return };
+    let (w, h) = (64u32, 64u32);
+    let (f, row) = ramp_frame(w, h, 45000);
+    let fx = vec![FxInstance::plugin_with("event_grid", &[5.0, 7.0, 1.0]).unwrap()];
+    let plan = kt_fx::plan::plan_chain(&fx, w, h, 1, w, h, 0.5, None, 90_000, &[]);
+    let mut prog: Option<GeomProgram> = None;
+    for op in &plan.ops {
+        if let kt_fx::plan::PlanOp::Run { exec: GeomExec::Fused(p), .. } = op
+            && p.tile.is_some()
+        {
+            prog = Some(p.clone());
+        }
+    }
+    let prog = prog.expect("the grid scene is a marked tile program (t944's shape)");
+    let spec = prog.tile.expect("the marked program carries its tile spec");
+    let cell_prog = prog.tile_program().expect("the cell program");
+
+    let mut src = layer(&f, 7);
+    src.fx = kt_engine::LayerChain::Owned(fx);
+    src.fx_hash = 77;
+    let deep = FramePlan {
+        t: Tick(45000),
+        out_w: w,
+        out_h: h,
+        layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }],
+        deep: true,
+    };
+    let mut out = Vec::new();
+    engine
+        .execute_into(&deep, &mut out)
+        .expect("the deep one-tile grid runs: the resolve gate lets the tapless program through");
+    assert_eq!(out.len(), (w * h * 8) as usize);
+
+    // the mirror: the cell texture once (the cell program over cw×ch, stored f16), the
+    // replicate permutation (a f16 texel re-stored is itself; outside the grid opaque black),
+    // then the composite over transparent
+    let build = |store: &dyn Fn(f32) -> f32| -> Vec<u8> {
+        // the cell texture
+        let mut cell = vec![[0.0f32; 4]; (spec.cw * spec.ch) as usize];
+        let (nx, ny) = match cell_prog.ss {
+            kt_fx::geom::SsSpec::Const { nx, ny } => (nx.max(1), ny.max(1)),
+            _ => panic!("the cell's supersampling is constant"),
+        };
+        for cy in 0..spec.ch {
+            for cx in 0..spec.cw {
+                let mut acc = [0.0f32; 4];
+                for j in 0..ny {
+                    for i in 0..nx {
+                        let sx = cx as f32 - 0.5 + (i as f32 + 0.5) / nx as f32;
+                        let sy = cy as f32 - 0.5 + (j as f32 + 0.5) / ny as f32;
+                        let (mut x, mut y) = (sx, sy);
+                        let mut dead = 0i32;
+                        geom_walk(&cell_prog, &mut x, &mut y, &mut dead);
+                        let v = match dead {
+                            1 => [0.0, 0.0, 0.0, 1.0],
+                            2 => [0.0; 4],
+                            _ => deep_bilin(&row, w, h, x, y),
+                        };
+                        for (c, a) in acc.iter_mut().enumerate() {
+                            *a += v[c];
+                        }
+                    }
+                }
+                for (c, a) in cell[(cy * spec.cw + cx) as usize].iter_mut().enumerate() {
+                    *a = store(acc[c] / (nx * ny) as f32);
+                }
+            }
+        }
+        let cell_tex = |cx: i64, cy: i64| {
+            cell[(cy.clamp(0, spec.ch as i64 - 1) * spec.cw as i64 + cx.clamp(0, spec.cw as i64 - 1)) as usize]
+        };
+        let mut expected = Vec::with_capacity((w * h * 8) as usize);
+        for py in 0..h {
+            for px in 0..w {
+                let dx = px as i64 - spec.offx as i64;
+                let dy = py as i64 - spec.offy as i64;
+                let inside =
+                    dx >= 0 && dy >= 0 && dx < (spec.cw * spec.cols) as i64 && dy < (spec.ch * spec.rows) as i64;
+                // the replicate: a permutation of the cell's own texels (f16 re-stored is f16)
+                let g = if inside {
+                    cell_tex(dx % spec.cw as i64, dy % spec.ch as i64)
+                } else {
+                    [0.0, 0.0, 0.0, 1.0]
+                };
+                let s = g[3];
+                for v in [store(g[0] * s), store(g[1] * s), store(g[2] * s), s] {
+                    expected.extend_from_slice(&kt_plugin_api::f16::bits(v).to_le_bytes());
+                }
+            }
+        }
+        expected
+    };
+    let rtne = |x: f32| kt_plugin_api::f16::f32_of(kt_plugin_api::f16::bits(x));
+    let rtz = |x: f32| {
+        let b = kt_plugin_api::f16::bits(x);
+        let v = kt_plugin_api::f16::f32_of(b);
+        if v > x {
+            kt_plugin_api::f16::f32_of(b - 1)
+        } else {
+            v
+        }
+    };
+    let expected_rtne = build(&rtne);
+    let expected_rtz = build(&rtz);
+    let within = |exp: &[u8]| kt_gpu::deep_frames_divergence(exp, &out, w, h).is_none();
+    assert!(
+        within(&expected_rtne) || within(&expected_rtz),
+        "the deep tile grid matches neither the card's store rule nor the software adapter's"
     );
     let mut again = Vec::new();
     engine.execute_into(&deep, &mut again).expect("the second run");

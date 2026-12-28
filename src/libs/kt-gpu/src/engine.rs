@@ -1597,14 +1597,39 @@ pub fn assembled_shaders() -> (String, Vec<String>) {
     (fused, own)
 }
 
+/// `geom_fused_deep.wgsl` with the warp plugins' arms pasted (D11.2) — a pure function of the
+/// registry, like the 8-bit fused text. The deep pass has NO specialized shapes yet (the
+/// interpreter for every program, correct everywhere; specialize after measuring,
+/// render-speed-no-card), and the absorbed point-wise taps are NOT dispatched deep — their
+/// encoded form (D12) is a later stage and the resolve gates refuse a program that carries any —
+/// so the tap arms stay empty here.
+pub fn assembled_geom_deep() -> String {
+    let warp_marker = "                // @PLUGIN_WARP_ARMS";
+    let base = include_str!("shaders/geom_fused_deep.wgsl");
+    assert_eq!(
+        base.matches(warp_marker).count(),
+        2,
+        "geom_fused_deep.wgsl lost a warp arm marker (both loops)"
+    );
+    let mut warp_fns = String::new();
+    let mut warp_arms = String::new();
+    for (i, (id, wgsl)) in plugin_warps().iter().enumerate() {
+        warp_arms.push_str(&format!(
+            "                if (mode == {i}u) {{ let q = warp_{id}(vec2<f32>(x, y), a, b); x = q.x; y = q.y; }}\n"
+        ));
+        warp_fns.push_str(wgsl);
+        warp_fns.push('\n');
+    }
+    base.replace(warp_marker, &format!("{warp_arms}{warp_marker}")) + "\n" + &warp_fns
+}
+
 /// The fused pass written out for one program shape (render-speed-no-card D4): `h` is the uniform's
 /// header, the shape of the program. `None` — a shape the interpreter keeps: a Fold or absorbed
 /// taps. The text is the interpreter's arms in the same order with their slots known, the
 /// coefficients still in the uniform, so the bytes are the same (t1766). The interpreter's loop
 /// over a run-time count and its table of varying slots cost a software rasterizer up to half this
 /// pass, and a camera puts this pass on nearly every frame of a project.
-pub(crate) fn geom_specialized(h: [u32; 4]) -> Option<String> {
-    let [n, kinds_lo, kinds_hi, ss] = h;
+pub(crate) fn geom_specialized(h: [u32; 4]) -> Option<String> {    let [n, kinds_lo, kinds_hi, ss] = h;
     let (mode, nx, ny, taps) = (ss & 0xff, (ss >> 8) & 0xff, (ss >> 16) & 0xff, ss >> 24);
     if taps != 0 || (mode == 0 && (nx == 0 || ny == 0)) {
         return None;
@@ -4614,12 +4639,21 @@ impl Inner {
     }
 
     /// The geometry pass's (and a point-wise run's) bind group over its input, kept across frames.
+    /// The frame's FORM (D11): the deep pass binds the deep geom layout (the f32 input).
     fn bind_geom(&mut self, t0: &wgpu::TextureView) -> wgpu::BindGroup {
-        let (device, layout, arena) = (&self.device, &self.c.geom_layout, &self.arena);
+        let (device, layout, arena, kind) = if self.deep_pass {
+            let deep = self
+                .c
+                .deep_pipes()
+                .expect("a deep geometry pass with no deep pipes: the resolve gates let one through");
+            (&self.device, &deep.layout_geom, &self.arena, crate::binds::Layout::GeomDeep)
+        } else {
+            (&self.device, &self.c.geom_layout, &self.arena, crate::binds::Layout::Geom)
+        };
         if self.per_pass {
             self.binds.clear();
         }
-        self.binds.get(crate::binds::Layout::Geom, [Some(t0), None, None], || {
+        self.binds.get(kind, [Some(t0), None, None], || {
             device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: None,
                 layout,
@@ -6064,7 +6098,8 @@ impl Inner {
         t0: &wgpu::TextureView,
         u: &GeomUniform,
     ) {
-        self.cut_point(enc, PassLabel::Fixed("geometry"));
+        let label: &'static str = if self.deep_pass { "geometry deep" } else { "geometry" };
+        self.cut_point(enc, PassLabel::Fixed(label));
         let offset = self.slot as u64 * SLOT;
         debug_assert!(
             self.slot + GEOM_SLOT_UNITS <= self.arena_slots,
@@ -6073,13 +6108,14 @@ impl Inner {
         self.slot += GEOM_SLOT_UNITS;
         self.stage(offset, &u.bytes());
         // a shape without a warm pipeline of its own runs the interpreter, the same bytes (t1766),
-        // while the device's worker compiles it (pipeline-prewarm D4): a frame never compiles
-        let shaped = if self.geom_interpret { None } else { self.c.shape(u.h) };
+        // while the device's worker compiles it (pipeline-prewarm D4): a frame never compiles.
+        // The DEEP pass (D11) has no specialized shapes yet — the interpreter for every program,
+        // correct everywhere; specialize after measuring (render-speed-no-card).
+        let shaped = if self.deep_pass || self.geom_interpret { None } else { self.c.shape(u.h) };
         if shaped.is_none() {
             self.c.drawn(Slot::Geom);
         }
         let bg = self.bind_geom(t0);
-        let pipe = shaped.as_ref().unwrap_or(&self.c.geom_pipe);
         let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: None,
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -6092,11 +6128,19 @@ impl Inner {
                 },
             })],
             depth_stencil_attachment: None,
-            timestamp_writes: self.timer.pass(PassLabel::Fixed("geometry")),
+            timestamp_writes: self.timer.pass(PassLabel::Fixed(label)),
             occlusion_query_set: None,
             multiview_mask: None,
         });
-        rp.set_pipeline(pipe);
+        if self.deep_pass {
+            let deep = self
+                .c
+                .deep_pipes()
+                .expect("a deep geometry pass with no deep pipes: the resolve gates let one through");
+            rp.set_pipeline(&deep.geom);
+        } else {
+            rp.set_pipeline(shaped.as_ref().unwrap_or(&self.c.geom_pipe));
+        }
         rp.set_bind_group(0, &bg, &[offset as u32]);
         rp.draw(0..3, 0..1);
     }
@@ -6436,7 +6480,15 @@ fn deep_gap(ops: &[FxOp]) -> Option<&'static str> {
             FxOp::Mix { .. } | FxOp::MaskMix { .. } | FxOp::Merge { .. } => None,
             FxOp::PluginBarrier { .. } => Some("a barrier plugin's graph"),
             FxOp::PluginTap { .. } | FxOp::TapRun { .. } => Some("a point-wise plugin pass"),
-            FxOp::GeomFused { .. } | FxOp::GeomTile { .. } => Some("the geometry pass"),
+            // the geometry's deep twin runs the same program — but a point-wise op absorbed
+            // into it (R.45) has no deep dispatch: its encoded form (D12) is a later stage
+            FxOp::GeomFused { prog } | FxOp::GeomTile { prog, .. } if !prog.tap_ops.is_empty() => {
+                Some("a point-wise pass absorbed in the geometry (its encoded form)")
+            }
+            FxOp::GeomTile { tile, .. } if !tile.tap_ops.is_empty() => {
+                Some("a point-wise pass absorbed in the geometry (its encoded form)")
+            }
+            FxOp::GeomFused { .. } | FxOp::GeomTile { .. } => None,
         };
         if missing.is_some() {
             return missing;
@@ -6953,21 +7005,20 @@ mod deep_dispatch_tests {
             dry_alpha: false,
             wet_alpha: false,
         };
-        let geom = || FxOp::GeomFused {
-            prog: kt_fx::geom::GeomProgram {
-                prims: Vec::new(),
-                in_w: 8,
-                in_h: 8,
-                out_w: 8,
-                out_h: 8,
-                has_alpha_known: true,
-                has_alpha: false,
-                ss: kt_fx::geom::SsSpec::Const { nx: 1, ny: 1 },
-                tap_ops: Vec::new(),
-                lens: (8.0, 8.0),
-                tile: None,
-            },
+        let geom_prog = || kt_fx::geom::GeomProgram {
+            prims: Vec::new(),
+            in_w: 8,
+            in_h: 8,
+            out_w: 8,
+            out_h: 8,
+            has_alpha_known: true,
+            has_alpha: false,
+            ss: kt_fx::geom::SsSpec::Const { nx: 1, ny: 1 },
+            tap_ops: Vec::new(),
+            lens: (8.0, 8.0),
+            tile: None,
         };
+        let geom = || FxOp::GeomFused { prog: geom_prog() };
         // the landed twins and the register ops have no gap
         assert_eq!(deep_gap(&[]), None);
         assert_eq!(deep_gap(&[resample(), mirror(), snapshot()]), None);
@@ -6985,8 +7036,25 @@ mod deep_dispatch_tests {
         assert_eq!(deep_gap(&[mask_alpha(), resample()]), None);
         // the coverage passes (the uint coverage's own deep layouts, D15) have no gap either
         assert_eq!(deep_gap(&[mask_mix()]), None);
+        // the geometry's twin runs a TAPLESS program; an absorbed point-wise op is refused
+        assert_eq!(deep_gap(&[geom(), resample()]), None);
+        let tapped_geom = || {
+            kt_plugins_builtin::install();
+            let tap = kt_fx::geom::PluginTap::of(&kt_model::FxInstance::plugin("posterize").unwrap())
+                .expect("posterize is a point-wise plugin");
+            FxOp::GeomFused {
+                prog: kt_fx::geom::GeomProgram {
+                    tap_ops: vec![kt_fx::geom::TapOp { after_prim: 0, kind: kt_fx::geom::TapKind::Plugin(tap) }],
+                    ..geom_prog()
+                },
+            }
+        };
+        assert_eq!(
+            deep_gap(&[tapped_geom()]),
+            Some("a point-wise pass absorbed in the geometry (its encoded form)")
+        );
         // the FIRST missing pass in the chain's order
-        assert_eq!(deep_gap(&[geom(), resample()]), Some("the geometry pass"));
-        assert_eq!(deep_gap(&[resample(), geom()]), Some("the geometry pass"));
+        assert_eq!(deep_gap(&[tapped_geom(), resample()]), Some("a point-wise pass absorbed in the geometry (its encoded form)"));
+        assert_eq!(deep_gap(&[resample(), tapped_geom()]), Some("a point-wise pass absorbed in the geometry (its encoded form)"));
     }
 }

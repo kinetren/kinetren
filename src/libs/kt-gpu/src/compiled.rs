@@ -207,6 +207,13 @@ pub(crate) struct DeepPipes {
     /// The coverage mix's deep twin (`layer_mix_cov_deep.wgsl`, layout_cov_b, target
     /// `DEEP_FORMAT`).
     pub layer_mix_cov: wgpu::RenderPipeline,
+    /// The deep geometry pass's layout (D11): the shared 1024-byte uniform, the input texture
+    /// f32 — the 8-bit geom layout binds u32.
+    pub layout_geom: wgpu::BindGroupLayout,
+    /// The deep geometry interpreter (`geom_fused_deep.wgsl` with the warp arms pasted, target
+    /// `DEEP_FORMAT`). No specialized shapes for the deep pass yet: the interpreter for every
+    /// program — correct everywhere; specialize after measuring (render-speed-no-card).
+    pub geom: wgpu::RenderPipeline,
     /// The 1×1 deep stub an unused slot binds (the warm paths), as `table_stub` is to tables.
     pub stub: wgpu::TextureView,
 }
@@ -720,6 +727,39 @@ impl Compiled {
             include_str!("shaders/layer_mix_cov_deep.wgsl").to_string(),
             DEEP_FORMAT,
         );
+        // the geometry's deep twin (D11): the shared 1024-byte uniform, the f32 input, the deep
+        // target — the same program encoding (`encode_geom`) as the 8-bit pass
+        let layout_geom = self.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("kt-gpu deep geom layout"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: true,
+                        min_binding_size: wgpu::BufferSize::new(GEOM_UNIFORM_BYTES as u64),
+                    },
+                    count: None,
+                },
+                deep_texture_entry(1),
+            ],
+        });
+        let geom_pipe_layout = self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("kt-gpu deep geom pipeline layout"),
+            bind_group_layouts: &[Some(&layout_geom)],
+            immediate_size: 0,
+        });
+        let geom = render_pipe(
+            role,
+            self.llvm_gated,
+            &self.device,
+            &geom_pipe_layout,
+            None,
+            "geom deep",
+            crate::engine::assembled_geom_deep(),
+            DEEP_FORMAT,
+        );
         // the scopes pop as the 8-bit build's: any device error of the three creations refuses
         // the set, and the executor's deep path answers with it
         // reverse order of the pushes
@@ -737,12 +777,13 @@ impl Compiled {
         }
         // the chain twins, by pipe: the texts beside the 8-bit ones; a missing entry is the
         // resolve gates' refusal, never a missing pipeline at draw time
-        let deep_texts: [(usize, &str); 5] = [
+        let deep_texts: [(usize, &str); 6] = [
             (0, include_str!("shaders/resample_deep.wgsl")),
             (1, include_str!("shaders/mirror_deep.wgsl")),
             (3, include_str!("shaders/layer_mix_deep.wgsl")),
             (4, include_str!("shaders/unpremul_deep.wgsl")),
             (5, include_str!("shaders/premul_deep.wgsl")),
+            (6, include_str!("shaders/grid_tile_deep.wgsl")),
         ];
         let mut fixed: [Option<wgpu::RenderPipeline>; PIPE_COUNT] = Default::default();
         for (i, text) in deep_texts {
@@ -768,6 +809,8 @@ impl Compiled {
             matte,
             layout_cov_b,
             layer_mix_cov,
+            layout_geom,
+            geom,
             stub: stub.view,
         })
     }

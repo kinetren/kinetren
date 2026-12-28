@@ -32,6 +32,8 @@ pub enum Layout {
     DeepCovT2,
     /// The geometry pass and the point-wise runs: the 1024-byte uniform and one texture.
     Geom,
+    /// The deep geometry pass (hdr-sources-to-sdr D11): the same 1024-byte uniform, the f32 input.
+    GeomDeep,
 }
 
 /// A bind group's key: its layout and the views it binds (`None` past the layout's textures).
