@@ -11769,3 +11769,125 @@ fn t5107_the_bindings_section_lists_shows_and_removes() {
         none_line.rect
     );
 }
+
+// ---- auto-ducking-by-role: the section (t3915) ----
+
+/// t3915 (ui-reach): the person opens Auto-ducking on the background track from the row menu,
+/// ticks the two speech tracks as the key (the −12 stays), picks "Raise by 6 dB" during titles —
+/// the window's edits are the model's (one session, one undo), and the bands appear: the curve
+/// dips under the speech and rises over the still marked Title. The delta's PATH, on our scene.
+#[test]
+fn t3915_set_up_the_sections_by_mouse() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = crate::layout_tests::harness_ducking_scene();
+    let depth = h.state().model.undo_depth();
+    let music = {
+        let p = h.state().model.project();
+        p.tracks.iter().find(|t| t.name == "Музыка").unwrap().id
+    };
+    let s1 = {
+        let p = h.state().model.project();
+        p.tracks.iter().find(|t| t.name == "Речь 1").unwrap().id
+    };
+    let s2 = {
+        let p = h.state().model.project();
+        p.tracks.iter().find(|t| t.name == "Речь 2").unwrap().id
+    };
+
+    // the row menu of the background track carries the industry name (rule 21)
+    let g = h.state().tl_geom.clone().expect("geometry");
+    let audio_rank = h
+        .state()
+        .model
+        .project()
+        .tracks
+        .iter()
+        .filter(|t| t.kind == kt_model::LaneKind::Audio)
+        .position(|t| t.name == "Музыка")
+        .expect("the music track is not on the board") as u32;
+    let mrow = g.row_of((kt_model::LaneKind::Audio, audio_rank)).expect("the music row");
+    let pos = egui::pos2(g.rect.left() - 30.0, g.row_center_y(mrow));
+    crate::reach_tests::right_click(&mut h, pos);
+    let r = crate::widgets::field_probe::rect_of("track.menu.ducking")
+        .unwrap_or_else(|| panic!("the row menu has no Auto-ducking item"));
+    h.drag_at(r.center());
+    h.step();
+    h.drop_at(r.center());
+    h.step();
+    h.step();
+
+    // THE SECTION: the key list carries the named tracks; tick the two speech tracks
+    for name in ["duck.key", "duck.reduce"] {
+        crate::widgets::field_probe::forget(name);
+    }
+    h.step();
+    let reduce = crate::widgets::field_probe::rect_of("duck.reduce")
+        .unwrap_or_else(|| panic!("the Auto-ducking section is not in the track window"));
+    assert!(reduce.width() > 10.0, "the section's Down-by control is not drawn");
+
+    for (probe, id) in [("duck.key.s1", s1), ("duck.key.s2", s2)] {
+        crate::widgets::field_probe::forget(probe);
+        h.step();
+        let r = crate::widgets::field_probe::rect_of(probe)
+            .unwrap_or_else(|| panic!("the key list has no {probe}"));
+        h.drag_at(r.center());
+        h.step();
+        h.drop_at(r.center());
+        h.step();
+        h.step();
+    }
+    {
+        let d = h.state().model.project().track(music).unwrap().ducking.clone();
+        let d = d.expect("ticking the key tracks did not create the ducking");
+        assert_eq!(d.content.key.tracks, vec![s1, s2], "the key set is not the two speech tracks");
+        assert_eq!(d.content.reduce_db, -12.0, "the default reduction is not −12");
+    }
+
+    // DURING TITLES: the action combo shows "Оставить"; pick "Повышать на" — the amount +6
+    use eframe::egui::accesskit::Role;
+    use egui_kittest::kittest::{by, Queryable as _};
+    // the harness runs in Russian (harness_lang_dt): the words are the interface's
+    let leave = "Оставить".to_string();
+    let raise = "Повышать на".to_string();
+    h.get(by().role(Role::ComboBox).value(leave.as_str())).click();
+    h.step();
+    h.get_by_label(raise.as_str()).click();
+    h.step();
+    h.step();
+    {
+        let d = h.state().model.project().track(music).unwrap().ducking.clone().expect("the ducking vanished");
+        let Some(first) = d.titles.first() else { panic!("no title rule") };
+        assert_eq!(first.roles, vec![kt_model::ROLE_TITLE.to_string()], "the rule is not on Title");
+        assert!(matches!(first.rule, kt_model::TitleAction::Raise(x) if (x - 6.0).abs() < 1e-9), "the raise is not +6: {:?}", first.rule);
+    }
+
+    // THE BANDS: the curve for the background track lands and dips/rises as the rules say
+    let mut seen = None;
+    let deadline = kt_time::test_deadline();
+    while std::time::Instant::now() < deadline {
+        h.step();
+        if let Some(c) = h.state().band_curve_of(music) {
+            seen = Some(c);
+            break;
+        }
+    }
+    let curve = seen.expect("the band curve never landed");
+    let at = |sec: f64| curve[(sec * 48_000.0 / 1024.0) as usize] as f64;
+    let unity = at(0.05);
+    assert!((unity - 1.0).abs() < 0.01, "the band starts at unity: {unity}");
+    let under = at(0.8);
+    assert!((under - 0.251).abs() < 0.03, "under the speech the band is −12 dB (0.251): {under}");
+    let risen = at(1.0);
+    assert!((risen / unity - 1.9953).abs() < 0.06, "over the marked title the band is +6 dB: {risen} against {unity}");
+
+    // ONE UNDO takes the whole session's edits back
+    let steps = h.state().model.undo_depth() - depth;
+    for _ in 0..steps {
+        h.state_mut().undo();
+    }
+    h.step();
+    assert!(
+        h.state().model.project().track(music).unwrap().ducking.is_none(),
+        "the undo did not take the ducking back"
+    );
+}

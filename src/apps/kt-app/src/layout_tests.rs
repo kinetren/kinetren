@@ -26055,3 +26055,86 @@ fn t5123_the_digits_and_their_gate() {
     dig(&mut h, egui::Key::Num2, true);
     assert_eq!(pieces(&h), before, "outside the gate a digit does nothing");
 }
+
+// ---- auto-ducking-by-role: the section's scene (t3915) ----
+
+/// The Auto-ducking scene: three NAMED audio tracks (the background "Музыка" and the two key
+/// tracks "Речь 1"/"Речь 2"), a still marked Title over the middle, a range marker marked Title
+/// over a pause — the delta's t3915 scene, on synth sources.
+pub(crate) fn harness_ducking_scene() -> Harness<'static, KtApp> {
+    use kt_model::*;
+    use kt_time::Tick;
+    let mut h = harness_lang_dt(crate::i18n::Lang::Ru, Some(0.02));
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        for (id, path) in [(1, "synth:1"), (2, "synth:2"), (3, "synth:3"), (4, "synth:4")] {
+            p.media.push(MediaRef::new(MediaId(id), path));
+        }
+        let mut ev = |id: u64, kind: ClipKind, lane: u32, start: i64, media: u64| ClipEvent {
+            role: None,
+            holds: Vec::new(),
+            r#gen: None,
+            gen_auto: Vec::new(),
+            gen_source: None,
+            overrides: Vec::new(),
+            geometry: Default::default(),
+            geometry_pos: 0,
+            geometry_auto: Vec::new(),
+            masks: Default::default(),
+            id: ClipId(id),
+            link_group: None,
+            kind,
+            lane,
+            start: Tick(start),
+            duration: Tick(60_000),
+            source_in: Tick(0),
+            media: MediaId(media),
+            gain_db: 0.0,
+            reversed: false,
+            fx: Vec::new(),
+            fx_bypass: Vec::new(),
+            fx_auto: Vec::new(),
+            opacity: 1.0,
+            fx_off: false,
+            fx_in: Vec::new(),
+        };
+        // the background 0..2 s, the keys 0..2 s on their own lanes, the still marked Title 0.5..1.5
+        p.clips.push(ev(1, ClipKind::Audio, 0, 0, 1));
+        p.clips.push(ev(2, ClipKind::Audio, 1, 0, 2));
+        p.clips.push(ev(3, ClipKind::Audio, 2, 0, 3));
+        p.clips.push(ev(4, ClipKind::Video, 0, 30_000, 4));
+        p.ensure_tracks(LaneKind::Audio, 3);
+        p.validate().unwrap();
+        let mut m = TimelineModel::new(p);
+        for (rank, name) in [(0usize, "Музыка"), (1, "Речь 1"), (2, "Речь 2")] {
+            let t = m.project().track_at(LaneKind::Audio, rank as u32).unwrap();
+            m.apply(Command::SetTrackProps { id: t.id, props: TrackProps { name: name.into(), ..t.props() } })
+                .unwrap();
+        }
+        m.apply(Command::SetRole {
+            clips: vec![ClipId(4)],
+            tracks: vec![],
+            markers: vec![],
+            areas: vec![],
+            role: Some(ROLE_TITLE.to_string()),
+        })
+        .unwrap();
+        m.apply(Command::AddMarker { at: Tick(60_000), duration: Tick(30_000) }).unwrap();
+        m.apply(Command::SetRole {
+            clips: vec![],
+            tracks: vec![],
+            markers: vec![Tick(60_000)],
+            areas: vec![],
+            role: Some(ROLE_TITLE.to_string()),
+        })
+        .unwrap();
+        app.model = m;
+        app.view_start = 0.0;
+        app.ticks_per_px = 1000.0;
+        app.player.seek(Tick(0));
+    }
+    h.step();
+    h.step();
+    h
+}

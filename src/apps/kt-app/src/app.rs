@@ -578,6 +578,9 @@ pub struct KtApp {
     pub quit_confirmed: bool,
     /// The close was recorded (close-while-busy): once per app.
     pub close_noted: bool,
+    /// The bands of the auto-ducking (auto-ducking-by-role 3.1): the automatic gain curves,
+    /// computed once per content key on the analysis lane.
+    pub bands: crate::duck_bands::Bands,
     /// Last line of defence is enabled (item 354). Disabled in the harness: a thousand
     /// apps created and destroyed must not scatter recovery files
     /// into the shared data directory.
@@ -1806,6 +1809,7 @@ impl KtApp {
             ask: None,
             quit_confirmed: false,
             close_noted: false,
+            bands: crate::duck_bands::Bands::new(),
             recovery_on_drop: true,
             ctx_panel: None,
             recovery_offer: Vec::new(),
@@ -2245,6 +2249,7 @@ impl KtApp {
             ask: None,
             quit_confirmed: false,
             close_noted: false,
+            bands: crate::duck_bands::Bands::new(),
             recovery_on_drop: true,
             ctx_panel: None,
             recovery_offer: Vec::new(),
@@ -7932,6 +7937,13 @@ impl KtApp {
             self.dirty_content = true;
             self.bump_clip_hw();
         }
+    }
+
+    /// The band curve of the track's auto-ducking (auto-ducking-by-role 3.1): the automatic gain
+    /// per burst over the covered range, when the analysis has landed. `None` — nothing yet (the
+    /// job runs on the analysis lane once per content key; at rest nothing re-runs).
+    pub(crate) fn band_curve_of(&self, track: kt_model::TrackId) -> Option<std::sync::Arc<[f32]>> {
+        self.bands.curve_of(track)
     }
 
     pub fn redo(&mut self) {

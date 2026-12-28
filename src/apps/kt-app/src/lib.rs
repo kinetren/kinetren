@@ -61,6 +61,7 @@ pub mod envclip;
 pub mod exit_watch;
 pub mod deck_face;
 pub mod band_graph;
+pub mod duck_bands;
 pub mod point_gestures;
 pub mod curve_editor;
 pub mod eq_graph;
