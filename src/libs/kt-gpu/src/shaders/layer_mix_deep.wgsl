@@ -6,8 +6,9 @@
 // u0 = (k, dry_has_alpha, wet_has_alpha, by_coverage).
 //
 // The by_coverage arm (a slot mask's per-pixel weight from T2) is NOT in the deep text: the
-// coverage texture is 8-bit `Rgba8Uint` (D15) and the deep layout binds f32 — a MaskMix is
-// refused by the resolve gates until the coverage's uint binding has its own deep layout.
+// coverage texture is 8-bit `Rgba8Uint` (D15) and the deep layout binds f32 — it lives in
+// `layer_mix_cov_deep.wgsl` on the coverage's own layout, and the host dispatches a MaskMix
+// and a matte's mix there.
 
 @group(0) @binding(0) var<uniform> P: Params;
 @group(0) @binding(1) var T0: texture_2d<f32>;

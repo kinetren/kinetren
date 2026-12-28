@@ -273,8 +273,8 @@ fn t4947_the_chain_twins_run_deep_and_match_the_cpu_mirror() {
     let mut b_src: Vec<[f32; 4]> = Vec::with_capacity((w * h) as usize);
     for oy in 0..h as usize {
         for ox in 0..w as usize {
-            let sx = fx0 + (ox as f32 + 0.5) / w as f32 * cw as f32 - 0.5;
-            let sy = fy0 + (oy as f32 + 0.5) / h as f32 * ch as f32 - 0.5;
+            let sx = fx0 + (ox as f32 + 0.5) / w as f32 * cw - 0.5;
+            let sy = fy0 + (oy as f32 + 0.5) / h as f32 * ch - 0.5;
             let xf = sx.floor();
             let yf = sy.floor();
             let fx = sx - xf;
@@ -283,10 +283,12 @@ fn t4947_the_chain_twins_run_deep_and_match_the_cpu_mirror() {
             let y = yf as i32;
             let mut accp = [0.0f32; 4];
             for dy in 0..2 {
-                let wy = if dy == 0 { fy } else { 1.0 - fy };
+                // the shader's select(fy, 1-fy, dy==0): the first tap is the floor texel with
+                // the complement weight (the same as kt_fx::video::bilinear_into)
+                let wy = if dy == 0 { 1.0 - fy } else { fy };
                 let yi = (y + dy).clamp(0, h as i32 - 1);
                 for dx in 0..2 {
-                    let wx = if dx == 0 { fx } else { 1.0 - fx };
+                    let wx = if dx == 0 { 1.0 - fx } else { fx };
                     let xi = (x + dx).clamp(0, w as i32 - 1);
                     let t = px(&f.rgba, xi as usize, yi as usize);
                     for c in 0..4 {
@@ -424,6 +426,304 @@ fn t1500_the_deep_mask_multiplies_the_coverage() {
         }
     }
     kt_gpu::assert_deep_frames_close(&expected, &out, w, h, "the deep mask vs its CPU mirror");
+    let mut again = Vec::new();
+    engine.execute_into(&deep, &mut again).expect("the second run");
+    assert_eq!(out, again, "two runs on one device are byte-equal");
+}
+
+/// A deep frame of a gradient with an alpha ramp across x (straight alpha, has_alpha), as f16
+/// bits — the shared shape of the coverage twins' tests.
+fn ramp_frame(w: u32, h: u32, t: i64) -> (kt_media::VideoFrame, Vec<u8>) {
+    let mut rgba = Vec::with_capacity((w * h * 8) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let r = (x as f32 + 1.0) * 0.03;
+            let g = (y as f32 + 1.0) * 0.02;
+            let b = 0.1 + (x + y) as f32 * 0.004;
+            let a = x as f32 / (w as f32 - 1.0); // the 0..1 ramp across x
+            for v in [r, g, b, a] {
+                rgba.extend_from_slice(&kt_plugin_api::f16::bits(v).to_le_bytes());
+            }
+        }
+    }
+    let f = kt_media::VideoFrame::rgba16f(Tick(t), w, h, rgba.clone().into_boxed_slice(), true);
+    (f, rgba)
+}
+
+/// The f32 texels of a deep frame's bytes.
+fn deep_px(row: &[u8], p: usize) -> [f32; 4] {
+    let i = p * 8;
+    [
+        kt_plugin_api::f16::f32_of(u16::from_le_bytes([row[i], row[i + 1]])),
+        kt_plugin_api::f16::f32_of(u16::from_le_bytes([row[i + 2], row[i + 3]])),
+        kt_plugin_api::f16::f32_of(u16::from_le_bytes([row[i + 4], row[i + 5]])),
+        kt_plugin_api::f16::f32_of(u16::from_le_bytes([row[i + 6], row[i + 7]])),
+    ]
+}
+
+/// t1501 (hdr-sources-to-sdr D11+D15): the graph Merge's matte in deep — the coverage made from
+/// the Foreground's alpha by `matte_deep` (a uint texture in both forms), the wet/dry mix by it
+/// through `layer_mix_cov_deep`. The bytes equal the CPU mirror of the Merge law's deep shape;
+/// two runs on one device are byte-equal.
+#[test]
+fn t1501_the_deep_merge_matte_mixes_by_the_coverage() {
+    use kt_model::{BlendMode, FxIn, FxInstance, Matte, MatteFrom, MergeMode, PanMode, SlotInputs};
+    use kt_model::{CamKeyframe};
+    kt_plugins_builtin::install();
+    let Some(engine) = test_engine() else { return };
+    let (w, h) = (64u32, 64u32);
+    let (f, row) = ramp_frame(w, h, 45000);
+
+    let cam = FxInstance::CamMotion {
+        mode: PanMode::Fit,
+        ease: true,
+        time_scale: 1.0,
+        keyframes: vec![CamKeyframe { t: 0.0, pan_x: 0.0, pan_y: 0.0, zoom: 1.0 }],
+    };
+    let merge = FxInstance::Merge { mode: MergeMode::Blend(BlendMode::Normal), mix: 1.0 };
+    let wired = [
+        SlotInputs::default(),
+        SlotInputs {
+            main: FxIn::Slot(0),
+            second: Some(FxIn::Slot(0)),
+            matte: Some(Matte { from: FxIn::Slot(0), by: MatteFrom::Alpha }),
+            ..Default::default()
+        },
+    ];
+    let src = kt_engine::LayerSrc {
+        source: kt_engine::source_id(kt_model::MediaId(4)),
+        cache_idx: 0,
+        content: xxhash_rust::xxh3::xxh3_64(&f.rgba),
+        leaf: Default::default(),
+        src_scale: 1,
+        input: kt_engine::video_plan::LayerInput::Frame(Some(std::sync::Arc::new(f.clone()))),
+        fx: kt_engine::LayerChain::Owned(vec![cam, merge]),
+        event: 0,
+        fx_hash: 77,
+        u: 0.5,
+        cam3d: None,
+        blend: None,
+        blend_mode: kt_model::BlendMode::Normal,
+        lead: None,
+        masks: Vec::new(),
+        fx_in: &wired,
+        reads: Vec::new(),
+    };
+    let deep = FramePlan {
+        t: Tick(45000),
+        out_w: w,
+        out_h: h,
+        layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }],
+        deep: true,
+    };
+    let mut out = Vec::new();
+    engine
+        .execute_into(&deep, &mut out)
+        .expect("the deep merge matte runs: the resolve gate lets the graph through");
+    assert_eq!(out.len(), (w * h * 8) as usize);
+
+    // the CPU mirror. The CamMotion at Fit zoom 1 resamples 1:1 (exact texels, t4947's
+    // bilinear); the Merge composes Background and Foreground over transparent accumulators
+    // and unmakes the premultiply; the matte's coverage is the Foreground's alpha at the Merge
+    // mix 1; the mix is dry*(1-m) + wet*m; the plan composes the layer over transparent (the
+    // readback holds the premultiplied contribution). Every pass result the pipeline stores is
+    // an f16 texture: the mirror quantizes at the same steps (acc0, acc1, merged, the mix) —
+    // TWICE, once per store rule the device may have: a card rounds to nearest even, the
+    // software adapter's deep store truncates (measured against the exact math, t1501's
+    // investigation); the bytes are within the deep tolerance of EITHER reference.
+    let build = |store: &dyn Fn(f32) -> f32| -> Vec<u8> {
+        let mut expected = Vec::with_capacity((w * h * 8) as usize);
+        for p in 0..(w * h) as usize {
+            let c = deep_px(&row, p);
+            let sa = c[3];
+            // acc0 = over(transparent, bg); acc1 = over(acc0, fg); merged = unpremul(acc1)
+            let acc0 = [store(c[0] * sa), store(c[1] * sa), store(c[2] * sa), store(sa)];
+            let da = acc0[3];
+            let inv = 1.0 - sa;
+            let rgb1 = [
+                store(c[0] * sa + acc0[0] * inv * da),
+                store(c[1] * sa + acc0[1] * inv * da),
+                store(c[2] * sa + acc0[2] * inv * da),
+            ];
+            let a1 = store(sa + da * inv);
+            // unpremul_deep's guards: opaque stays, transparent black comes back
+            let merged = if a1 >= 1.0 {
+                [rgb1[0], rgb1[1], rgb1[2], a1]
+            } else if a1 <= 0.0 {
+                [0.0; 4]
+            } else {
+                [store(rgb1[0] / a1), store(rgb1[1] / a1), store(rgb1[2] / a1), a1]
+            };
+            // the matte's coverage: alpha × the Merge mix (4096/4096), rounded once to the byte
+            let m = f32::from(((sa * 255.0).round()) as u8) / 255.0;
+            // the mix: dry (the chain's frame = the cam output) with wet (merged), stored f16
+            let o = [
+                store(c[0] * (1.0 - m) + merged[0] * m),
+                store(c[1] * (1.0 - m) + merged[1] * m),
+                store(c[2] * (1.0 - m) + merged[2] * m),
+                store(c[3] * (1.0 - m) + merged[3] * m),
+            ];
+            // the composite over transparent
+            let s = o[3];
+            for v in [store(o[0] * s), store(o[1] * s), store(o[2] * s), s] {
+                expected.extend_from_slice(&kt_plugin_api::f16::bits(v).to_le_bytes());
+            }
+        }
+        expected
+    };
+    let rtne = |x: f32| kt_plugin_api::f16::f32_of(kt_plugin_api::f16::bits(x));
+    // the software adapter's store: the f16 below the value (RTZ; the measured rule)
+    let rtz = |x: f32| {
+        let b = kt_plugin_api::f16::bits(x);
+        let v = kt_plugin_api::f16::f32_of(b);
+        if v > x {
+            kt_plugin_api::f16::f32_of(b - 1)
+        } else {
+            v
+        }
+    };
+    let expected_rtne = build(&rtne);
+    let expected_rtz = build(&rtz);
+    let within = |exp: &[u8]| kt_gpu::deep_frames_divergence(exp, &out, w, h).is_none();
+    assert!(
+        within(&expected_rtne) || within(&expected_rtz),
+        "the deep merge matte matches neither the card's store rule nor the software adapter's"
+    );
+    let mut again = Vec::new();
+    engine.execute_into(&deep, &mut again).expect("the second run");
+    assert_eq!(out, again, "two runs on one device are byte-equal");
+}
+
+/// t1502 (hdr-sources-to-sdr D11+D15): a SLOT mask in deep — the dry snapshot mixed with the
+/// wet chain by the rasterizer's coverage through `layer_mix_cov_deep` (the same shape the
+/// t1274 "slot before the node" case builds in 8 bits). The bytes equal the CPU mirror; two
+/// runs on one device are byte-equal.
+#[test]
+fn t1502_the_deep_slot_mask_mixes_dry_and_wet() {
+    use kt_fx::mask::{MaskOp, MaskOpKind};
+    kt_plugins_builtin::install();
+    let Some(engine) = test_engine() else { return };
+    let (w, h) = (64u32, 64u32);
+    let (f, row) = ramp_frame(w, h, 45000);
+    let op = MaskOp {
+        at: 1,
+        kind: MaskOpKind::Mix { from: 0 },
+        masks: mask_list(),
+        follow_lead: false,
+        project_h: h as f64,
+        pixels: None,
+        wand_found: None,
+    };
+    let src = kt_engine::LayerSrc {
+        source: kt_engine::source_id(kt_model::MediaId(5)),
+        cache_idx: 0,
+        content: xxhash_rust::xxh3::xxh3_64(&f.rgba),
+        leaf: Default::default(),
+        src_scale: 1,
+        input: kt_engine::video_plan::LayerInput::Frame(Some(std::sync::Arc::new(f.clone()))),
+        fx: kt_engine::LayerChain::Owned(vec![kt_model::FxInstance::CamMotion {
+            mode: kt_model::PanMode::Fit,
+            ease: true,
+            time_scale: 1.0,
+            keyframes: vec![kt_model::CamKeyframe { t: 0.0, pan_x: 0.0, pan_y: 0.0, zoom: 1.3 }],
+        }]),
+        event: 0,
+        fx_hash: 88,
+        u: 0.5,
+        cam3d: None,
+        blend: None,
+        blend_mode: kt_model::BlendMode::Normal,
+        lead: None,
+        masks: vec![op.clone()],
+        fx_in: &[],
+        reads: Vec::new(),
+    };
+    let deep = FramePlan {
+        t: Tick(45000),
+        out_w: w,
+        out_h: h,
+        layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }],
+        deep: true,
+    };
+    let mut out = Vec::new();
+    engine
+        .execute_into(&deep, &mut out)
+        .expect("the deep slot mask runs: the resolve gate lets the mask mix through");
+    assert_eq!(out.len(), (w * h * 8) as usize);
+
+    // the CPU mirror: the dry side is the source, the wet the cam output at zoom 1.3 (the same
+    // bilinear the shader runs over the pan_frame rect, t4947's mirror), the weight the same
+    // coverage the plan rasterized
+    let sp = kt_fx::mask::mask_space(&op, &[], (w, h), (w, h), (w, h), None);
+    let cov = kt_fx::mask::rasterize_cached_with(op.masks.as_slice(), &sp, w, h, None, None);
+    assert_ne!(cov.cov[0], cov.cov[(h as usize / 2) * w as usize + 28], "the mask did something");
+    let (fx0, fy0, cw, ch) =
+        kt_fx::video::pan_frame(w, h, w, h, kt_model::PanMode::Fit, 0.0, 0.0, 1.3);
+    let (fx0, fy0, cw, ch) = (fx0 as f32, fy0 as f32, cw as f32, ch as f32);
+    // the pipeline stores every pass result as f16: the mirror quantizes at the same steps,
+    // under both store rules the device may have (see t1501: a card rounds to nearest even,
+    // the software adapter's deep store truncates)
+    let build = |store: &dyn Fn(f32) -> f32| -> Vec<u8> {
+        let mut expected = Vec::with_capacity((w * h * 8) as usize);
+        for oy in 0..h as usize {
+            for ox in 0..w as usize {
+                let sx = fx0 + (ox as f32 + 0.5) / w as f32 * cw - 0.5;
+                let sy = fy0 + (oy as f32 + 0.5) / h as f32 * ch - 0.5;
+                let xf = sx.floor();
+                let yf = sy.floor();
+                let fx = sx - xf;
+                let fy = sy - yf;
+                let x = xf as i32;
+                let y = yf as i32;
+                let mut wet = [0.0f32; 4];
+                for dy in 0..2 {
+                    // the shader's select(fy, 1-fy, dy==0): the floor texel carries the complement
+                    let wy = if dy == 0 { 1.0 - fy } else { fy };
+                    let yi = (y + dy).clamp(0, h as i32 - 1);
+                    for dx in 0..2 {
+                        let wx = if dx == 0 { 1.0 - fx } else { fx };
+                        let xi = (x + dx).clamp(0, w as i32 - 1);
+                        let t = deep_px(&row, yi as usize * w as usize + xi as usize);
+                        for c in 0..4 {
+                            wet[c] += t[c] * (wy * wx);
+                        }
+                    }
+                }
+                let d = deep_px(&row, oy * w as usize + ox);
+                let m = f32::from(cov.cov[oy * w as usize + ox]) / 255.0;
+                // the mix (stored f16), then the composite over transparent (the premultiplied
+                // contribution, the readback's own f16)
+                let o = [
+                    store(d[0] * (1.0 - m) + store(wet[0]) * m),
+                    store(d[1] * (1.0 - m) + store(wet[1]) * m),
+                    store(d[2] * (1.0 - m) + store(wet[2]) * m),
+                    store(d[3] * (1.0 - m) + store(wet[3]) * m),
+                ];
+                let s = o[3];
+                for v in [store(o[0] * s), store(o[1] * s), store(o[2] * s), s] {
+                    expected.extend_from_slice(&kt_plugin_api::f16::bits(v).to_le_bytes());
+                }
+            }
+        }
+        expected
+    };
+    let rtne = |x: f32| kt_plugin_api::f16::f32_of(kt_plugin_api::f16::bits(x));
+    let rtz = |x: f32| {
+        let b = kt_plugin_api::f16::bits(x);
+        let v = kt_plugin_api::f16::f32_of(b);
+        if v > x {
+            kt_plugin_api::f16::f32_of(b - 1)
+        } else {
+            v
+        }
+    };
+    let expected_rtne = build(&rtne);
+    let expected_rtz = build(&rtz);
+    let within = |exp: &[u8]| kt_gpu::deep_frames_divergence(exp, &out, w, h).is_none();
+    assert!(
+        within(&expected_rtne) || within(&expected_rtz),
+        "the deep slot mask matches neither the card's store rule nor the software adapter's"
+    );
     let mut again = Vec::new();
     engine.execute_into(&deep, &mut again).expect("the second run");
     assert_eq!(out, again, "two runs on one device are byte-equal");

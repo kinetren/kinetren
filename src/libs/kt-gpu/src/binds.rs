@@ -27,6 +27,9 @@ pub enum Layout {
     /// The deep pass whose T1 is the 8-bit uint coverage (D15: the mask): the deep f32 frame at
     /// T0, the coverage's uint texture at T1, the deep stub at T2.
     DeepCovT1,
+    /// The deep pass whose T2 is the 8-bit uint coverage (D15: the mix by coverage — a MaskMix,
+    /// a matte's mix): the deep f32 dry at T0, the wet at T1, the coverage's uint texture at T2.
+    DeepCovT2,
     /// The geometry pass and the point-wise runs: the 1024-byte uniform and one texture.
     Geom,
 }

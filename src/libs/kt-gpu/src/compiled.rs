@@ -192,12 +192,21 @@ pub(crate) struct DeepPipes {
     /// their own layouts below — the coverage stays 8-bit uint (D15), the main deep layout
     /// binds f32.
     pub fixed: [Option<wgpu::RenderPipeline>; PIPE_COUNT],
-    /// The deep passes whose T1 is the 8-bit uint coverage (D15): the mask. Its text reads the
-    /// frame as f32 and the coverage as uint, so neither the 8-bit nor the deep main layout
-    /// serves it.
+    /// The deep passes whose T1 is the 8-bit uint coverage (D15): the mask and the matte (the
+    /// matte's T1 is unused — the 8-bit dummy binds there). Their texts read the frame as f32
+    /// and the coverage as uint, so neither the 8-bit nor the deep main layout serves them.
     pub layout_cov_a: wgpu::BindGroupLayout,
     /// The mask's deep twin (`mask_deep.wgsl`, layout_cov_a, target `DEEP_FORMAT`).
     pub mask: wgpu::RenderPipeline,
+    /// The Merge matte's deep twin (`matte_deep.wgsl`, layout_cov_a, target `FORMAT`: the
+    /// coverage is a uint texture in both forms, D15).
+    pub matte: wgpu::RenderPipeline,
+    /// The deep passes whose T2 is the 8-bit uint coverage (D15): the wet/dry mix by coverage
+    /// (a MaskMix, a matte's mix). The dry and wet frames are the deep f32.
+    pub layout_cov_b: wgpu::BindGroupLayout,
+    /// The coverage mix's deep twin (`layer_mix_cov_deep.wgsl`, layout_cov_b, target
+    /// `DEEP_FORMAT`).
+    pub layer_mix_cov: wgpu::RenderPipeline,
     /// The 1×1 deep stub an unused slot binds (the warm paths), as `table_stub` is to tables.
     pub stub: wgpu::TextureView,
 }
@@ -614,11 +623,10 @@ impl Compiled {
             immediate_size: 0,
         });
         // the coverage's own layouts (D15): the coverage texture stays 8-bit uint beside the
-        // deep f32 frame — one where it is read at T1 (the mask), and the same shape for the
-        // rest of the coverage passes as they land
-        let layout_cov_a = self.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("kt-gpu deep cov layout (T1)"),
-            entries: &[
+        // deep f32 frame — one where it is read at T1 (the mask, the matte), one where it is
+        // read at T2 (the wet/dry mix by coverage)
+        let cov_layout_entries = |t2_uint: bool| -> Vec<wgpu::BindGroupLayoutEntry> {
+            vec![
                 wgpu::BindGroupLayoutEntry {
                     binding: 0,
                     visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
@@ -630,9 +638,18 @@ impl Compiled {
                     count: None,
                 },
                 deep_texture_entry(1),
-                texture_entry(2),
-                deep_texture_entry(3),
-            ],
+                // the T2-cov shape: the wet frame stays f32 at T1, the coverage is the uint at T2
+                if t2_uint { deep_texture_entry(2) } else { texture_entry(2) },
+                if t2_uint { texture_entry(3) } else { deep_texture_entry(3) },
+            ]
+        };
+        let layout_cov_a = self.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("kt-gpu deep cov layout (T1)"),
+            entries: &cov_layout_entries(false),
+        });
+        let layout_cov_b = self.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("kt-gpu deep cov layout (T2)"),
+            entries: &cov_layout_entries(true),
         });
         // the deep text is self-contained (its header carries the bindings of the f32 form);
         // the disk cache is the 8-bit set's — the deep pipes join its hash when their dispatch
@@ -673,6 +690,34 @@ impl Compiled {
             None,
             "mask deep",
             include_str!("shaders/mask_deep.wgsl").to_string(),
+            DEEP_FORMAT,
+        );
+        // the matte's twin reads the deep matte frame and writes the uint coverage (FORMAT,
+        // as the 8-bit matte does); the mix-by-coverage twin sits on the T2 layout
+        let matte = render_pipe(
+            role,
+            self.llvm_gated,
+            &self.device,
+            &cov_pipe_layout,
+            None,
+            "matte deep",
+            include_str!("shaders/matte_deep.wgsl").to_string(),
+            crate::pool::FORMAT,
+        );
+        let cov_pipe_layout_t2 =
+            self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("kt-gpu deep cov pipeline layout (T2)"),
+                bind_group_layouts: &[Some(&layout_cov_b)],
+                immediate_size: 0,
+            });
+        let layer_mix_cov = render_pipe(
+            role,
+            self.llvm_gated,
+            &self.device,
+            &cov_pipe_layout_t2,
+            None,
+            "layer mix deep cov",
+            include_str!("shaders/layer_mix_cov_deep.wgsl").to_string(),
             DEEP_FORMAT,
         );
         // the scopes pop as the 8-bit build's: any device error of the three creations refuses
@@ -720,6 +765,9 @@ impl Compiled {
             fixed,
             layout_cov_a,
             mask,
+            matte,
+            layout_cov_b,
+            layer_mix_cov,
             stub: stub.view,
         })
     }

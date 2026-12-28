@@ -5359,7 +5359,9 @@ impl Inner {
                         if (sw, sh) == (w, h) {
                             return v;
                         }
-                        let t = this.pool.acquire(&this.device, w, h);
+                        // the frame's FORM (D11): the fit's target is of the chain's form — an
+                        // 8-bit texture in a deep chain would fail the deep bind groups
+                        let t = this.acquire_form(w, h);
                         let u = UniformData {
                             u: [w, h, sw, sh, 0, 0, 0, 0],
                             f: [0.0, 0.0, sw as f32, sh as f32, 0.0, 0.0, 0.0, 0.0],
@@ -5378,13 +5380,18 @@ impl Inner {
                             .map(|(mv, mw, mh)| (fit(self, &mut retired, mv, mw, mh), by, ma))
                     });
                     // the Background at full level over a transparent accumulator, then the Foreground
-                    // by its mode at its level: the composite's own passes (the Merge law)
+                    // by its mode at its level: the composite's own passes (the Merge law). The
+                    // frame's FORM (D11): the deep chain draws the deep composite
                     let acc0 = self.acquire_form(w, h);
                     let u = UniformData {
                         u: [0, 4096, *bg_alpha as u32, 0, 1, 0, 0, 0],
                         ..Default::default()
                     };
-                    self.pass(enc, Pipe::Composite, &acc0.view, &dummy, &view, &dummy, u);
+                    if self.deep_pass {
+                        self.pass_deep(enc, &acc0.view, &dummy, &view, &dummy, u);
+                    } else {
+                        self.pass(enc, Pipe::Composite, &acc0.view, &dummy, &view, &dummy, u);
+                    }
                     let level = if matte_view.is_some() { 4096 } else { *k };
                     let mode = if *blend_id != 0 {
                         4
@@ -5407,7 +5414,11 @@ impl Inner {
                         ],
                         ..Default::default()
                     };
-                    self.pass(enc, Pipe::Composite, &acc1.view, &acc0.view, &fg_view, &dummy, u);
+                    if self.deep_pass {
+                        self.pass_deep(enc, &acc1.view, &acc0.view, &fg_view, &dummy, u);
+                    } else {
+                        self.pass(enc, Pipe::Composite, &acc1.view, &acc0.view, &fg_view, &dummy, u);
+                    }
                     let merged = self.acquire_form(w, h);
                     self.pass(
                         enc,
@@ -5429,26 +5440,73 @@ impl Inner {
                                 kt_model::MatteFrom::InvAlpha => 2,
                                 kt_model::MatteFrom::InvLuma => 3,
                             };
-                            let cov = self.acquire_form(w, h);
+                            // the COVERAGE is 8-bit uint in both forms (D15): `pool.acquire`,
+                            // never the chain's form
+                            let cov = self.pool.acquire(&self.device, w, h);
                             let u = UniformData {
                                 u: [by, ma as u32, *k, 0, 0, 0, 0, 0],
                                 ..Default::default()
                             };
-                            self.pass(enc, Pipe::Matte, &cov.view, &mv, &dummy, &dummy, u);
+                            if self.deep_pass {
+                                let pipe = self
+                                    .c
+                                    .deep_pipes()
+                                    .expect(
+                                        "a deep matte with no deep pipes: the resolve gates let one through",
+                                    )
+                                    .matte
+                                    .clone();
+                                // the coverage's uint slot takes the 8-bit dummy (unused)
+                                let dummy8 = self.dummy.view.clone();
+                                self.pass_deep_cov_t1(
+                                    enc,
+                                    &pipe,
+                                    "matte deep",
+                                    Pipe::Matte as usize,
+                                    &cov.view,
+                                    &mv,
+                                    &dummy8,
+                                    u,
+                                );
+                            } else {
+                                self.pass(enc, Pipe::Matte, &cov.view, &mv, &dummy, &dummy, u);
+                            }
                             let out = self.acquire_form(w, h);
                             let u = UniformData {
                                 u: [0, *bg_alpha as u32, 1, 1, 0, 0, 0, 0],
                                 ..Default::default()
                             };
-                            self.pass(
-                                enc,
-                                Pipe::LayerMix,
-                                &out.view,
-                                &view,
-                                &merged.view,
-                                &cov.view,
-                                u,
-                            );
+                            if self.deep_pass {
+                                let pipe = self
+                                    .c
+                                    .deep_pipes()
+                                    .expect(
+                                        "a deep matte mix with no deep pipes: the resolve gates let one through",
+                                    )
+                                    .layer_mix_cov
+                                    .clone();
+                                self.pass_deep_cov_t2(
+                                    enc,
+                                    &pipe,
+                                    "layer mix deep cov",
+                                    Pipe::LayerMix as usize,
+                                    &out.view,
+                                    &view,
+                                    &merged.view,
+                                    &cov.view,
+                                    u,
+                                );
+                            } else {
+                                self.pass(
+                                    enc,
+                                    Pipe::LayerMix,
+                                    &out.view,
+                                    &view,
+                                    &merged.view,
+                                    &cov.view,
+                                    u,
+                                );
+                            }
                             self.pool.release(cov);
                             self.pool.release(merged);
                             out
@@ -5535,7 +5593,28 @@ impl Inner {
                         u: [0, *dry_alpha as u32, *wet_alpha as u32, 1, 0, 0, 0, 0],
                         ..Default::default()
                     };
-                    self.pass(enc, Pipe::LayerMix, &dst.view, &dry_fit, &view, &cov_view, u);
+                    if self.deep_pass {
+                        // the coverage stays the 8-bit uint texture (D15): its own deep bind group
+                        let pipe = self
+                            .c
+                            .deep_pipes()
+                            .expect("a deep mask mix with no deep pipes: the resolve gates let one through")
+                            .layer_mix_cov
+                            .clone();
+                        self.pass_deep_cov_t2(
+                            enc,
+                            &pipe,
+                            "layer mix deep cov",
+                            Pipe::LayerMix as usize,
+                            &dst.view,
+                            &dry_fit,
+                            &view,
+                            &cov_view,
+                            u,
+                        );
+                    } else {
+                        self.pass(enc, Pipe::LayerMix, &dst.view, &dry_fit, &view, &cov_view, u);
+                    }
                     if let Some(t) = owned.take() {
                         retired.push(t);
                     }
@@ -6177,6 +6256,78 @@ impl Inner {
         rp.draw(0..3, 0..1);
     }
 
+    /// The T2 shape of [`Self::pass_deep_cov_t1`]: the coverage's uint texture binds at T2 (the
+    /// wet/dry mix by coverage — a MaskMix, a matte's mix).
+    #[allow(clippy::too_many_arguments)]
+    fn pass_deep_cov_t2(
+        &mut self,
+        enc: &mut wgpu::CommandEncoder,
+        pipe: &wgpu::RenderPipeline,
+        label: &'static str,
+        slot: usize,
+        target: &wgpu::TextureView,
+        dry: &wgpu::TextureView,
+        wet: &wgpu::TextureView,
+        cov: &wgpu::TextureView,
+        u: UniformData,
+    ) {
+        self.cut_point(enc, PassLabel::Fixed(label));
+        let offset = self.slot as u64 * SLOT;
+        debug_assert!(self.slot < self.arena_slots, "uniform arena overflow");
+        self.slot += 1;
+        self.stage(offset, &u.bytes());
+        let deep = self
+            .c
+            .deep_pipes()
+            .expect("a deep pass with no deep pipes: the resolve gates let one through");
+        let layout = &deep.layout_cov_b;
+        let device = &self.device;
+        let arena = &self.arena;
+        let bg = self.binds.get(
+            crate::binds::Layout::DeepCovT2,
+            [Some(dry), Some(wet), Some(cov)],
+            || {
+                device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: None,
+                    layout,
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                                buffer: arena,
+                                offset: 0,
+                                size: wgpu::BufferSize::new(128),
+                            }),
+                        },
+                        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(dry) },
+                        wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(wet) },
+                        wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(cov) },
+                    ],
+                })
+            },
+        );
+        let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: None,
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::DontCare(unsafe { wgpu::LoadOpDontCare::enabled() }),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: self.timer.pass(PassLabel::Fixed(label)),
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        self.c.drawn(Slot::Fixed(slot));
+        rp.set_pipeline(pipe);
+        rp.set_bind_group(0, &bg, &[offset as u32]);
+        rp.draw(0..3, 0..1);
+    }
+
     /// `pass` over a fixed pipe or an assembled plugin pipe (plugin-api-stage1, D5).
     #[allow(clippy::too_many_arguments)]
     fn pass_which(
@@ -6281,14 +6432,11 @@ fn deep_gap(ops: &[FxOp]) -> Option<&'static str> {
             FxOp::Resample { .. } | FxOp::Mirror { .. } | FxOp::MaskAlpha { .. } => None,
             FxOp::Snapshot { .. } | FxOp::MaskSnapshot => None,
             FxOp::Hold { .. } | FxOp::HoldExtra { .. } | FxOp::Load { .. } | FxOp::Input { .. } => None,
-            // layer_mix_deep is in this build — but its by_coverage arm reads the coverage
-            // texture as uint (D15), and a MaskMix's T2 is the 8-bit coverage
-            FxOp::Mix { .. } => None,
-            FxOp::MaskMix { .. } => Some("the coverage texture's uint binding"),
+            // the coverage passes bind the uint coverage's own deep layouts (D15)
+            FxOp::Mix { .. } | FxOp::MaskMix { .. } | FxOp::Merge { .. } => None,
             FxOp::PluginBarrier { .. } => Some("a barrier plugin's graph"),
             FxOp::PluginTap { .. } | FxOp::TapRun { .. } => Some("a point-wise plugin pass"),
             FxOp::GeomFused { .. } | FxOp::GeomTile { .. } => Some("the geometry pass"),
-            FxOp::Merge { .. } => Some("a graph's merge (its matte's coverage is uint)"),
         };
         if missing.is_some() {
             return missing;
@@ -6835,12 +6983,10 @@ mod deep_dispatch_tests {
             has_alpha: true,
         };
         assert_eq!(deep_gap(&[mask_alpha(), resample()]), None);
+        // the coverage passes (the uint coverage's own deep layouts, D15) have no gap either
+        assert_eq!(deep_gap(&[mask_mix()]), None);
         // the FIRST missing pass in the chain's order
         assert_eq!(deep_gap(&[geom(), resample()]), Some("the geometry pass"));
         assert_eq!(deep_gap(&[resample(), geom()]), Some("the geometry pass"));
-        assert_eq!(
-            deep_gap(&[mask_mix()]),
-            Some("the coverage texture's uint binding")
-        );
     }
 }

@@ -126,36 +126,48 @@ impl FrameTol {
 /// executor's float passes are held to (two runs on one device are bit-equal). The frames
 /// are f16 RGBA boxes (`w·h·8` bytes), straight alpha; a NaN on either side is a violation.
 pub fn assert_deep_frames_close(cpu: &[u8], gpu: &[u8], w: u32, h: u32, label: &str) {
+    if let Some((worst, x, y, ch, cv, gv, tol)) = deep_frames_divergence(cpu, gpu, w, h) {
+        panic!("{label}: GPU diverged from CPU: |d|={worst} @({x},{y}) ch{ch} ({cv} vs {gv}), allowed {tol}");
+    }
+}
+
+/// The worst divergence of two deep frames against the D11 rule (|Δ| ≤ 2⁻⁹ relative, or
+/// 2⁻¹² absolute below 2⁻³), or `None` when the frames are within it — the non-panicking form
+/// of [`assert_deep_frames_close`]. A test may hold the device's bytes against TWO references —
+/// the store rule of a card (round to nearest even) and of a software adapter (its deep store
+/// truncates: measured against the exact mirror, t1501's investigation, every deep store landed
+/// up to one f16 step below, compounding along the chain) — and pass when either stands: each
+/// reference models one adapter class, neither is a tolerance tweak.
+pub fn deep_frames_divergence(
+    cpu: &[u8],
+    gpu: &[u8],
+    w: u32,
+    h: u32,
+) -> Option<(f32, u32, u32, usize, f32, f32, f32)> {
     use kt_plugin_api::f16;
-    assert_eq!(cpu.len(), gpu.len(), "{label}: buffer sizes differ");
-    assert_eq!(cpu.len(), (w * h * 8) as usize, "{label}: size {w}x{h}");
+    assert_eq!(cpu.len(), gpu.len(), "the deep frames' buffer sizes differ");
+    assert_eq!(cpu.len(), (w * h * 8) as usize, "the deep frames' size {w}x{h}");
     let mut worst = 0.0f32;
-    let mut worst_at = (0u32, 0u32, 0usize);
+    let mut worst_at: Option<(u32, u32, usize, f32, f32, f32)> = None;
     for (i, (c, g)) in cpu.chunks_exact(8).zip(gpu.chunks_exact(8)).enumerate() {
         for ch in 0..4 {
             let (cv, gv) = (
                 f16::f32_of(u16::from_le_bytes([c[ch * 2], c[ch * 2 + 1]])),
                 f16::f32_of(u16::from_le_bytes([g[ch * 2], g[ch * 2 + 1]])),
             );
-            assert!(cv.is_finite() && gv.is_finite(), "{label}: a NaN at pixel {i} ch{ch}");
+            assert!(cv.is_finite() && gv.is_finite(), "a NaN at pixel {i} ch{ch}");
             let tol = (cv.abs().max(gv.abs()) * (1.0 / (1 << 9) as f32)).max(2f32.powi(-12));
             let d = (cv - gv).abs();
             if d > worst {
                 worst = d;
                 let px = i as u32;
-                worst_at = (px % w, px / w, ch);
+                worst_at = Some((px % w, px / w, ch, cv, gv, tol));
             }
-            assert!(
-                d <= tol,
-                "{label}: GPU diverged from CPU: |d|={d} @({},{}) ch{} ({} vs {}), allowed {tol}",
-                worst_at.0,
-                worst_at.1,
-                ch,
-                cv,
-                gv
-            );
         }
     }
+    worst_at
+        .filter(|(.., tol)| worst > *tol)
+        .map(|(x, y, ch, cv, gv, tol)| (worst, x, y, ch, cv, gv, tol))
 }
 
 /// A post-mortem of the divergence: where, how many, a histogram. It panics on
