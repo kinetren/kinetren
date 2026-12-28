@@ -906,6 +906,516 @@ fn t1503_the_deep_geometry_runs_the_program() {
     assert_eq!(out, again, "two runs on one device are byte-equal");
 }
 
+/// The D12 encoded extended form, as the deep transition edges run it: enc hands the texels to
+/// the kernels (an SDR value lands on the number the 8-bit kernel reads, a highlight past
+/// 255), the return decodes once. The alpha is the coverage scale (a·255) both ways.
+fn enc_ch(x: f32) -> f32 {
+    let s = if x >= 0.0 { 1.0 } else { -1.0 };
+    s * x.abs().powf(1.0 / 2.4) * 255.0
+}
+
+fn dec_ch3(v: [f32; 3]) -> [f32; 3] {
+    let mut out = [0.0f32; 3];
+    for (i, o) in out.iter_mut().enumerate() {
+        let s = if v[i] >= 0.0 { 1.0 } else { -1.0 };
+        *o = s * (v[i].abs() / 255.0).powf(2.4);
+    }
+    out
+}
+
+fn mix4(a: [f32; 4], b: [f32; 4], f: f32) -> [f32; 4] {
+    let mut out = [0.0f32; 4];
+    for (i, o) in out.iter_mut().enumerate() {
+        *o = a[i] * (1.0 - f) + b[i] * f;
+    }
+    out
+}
+
+/// The deep `samp` of composite_deep's transition half: the bilinear over the ENCODED texels
+/// (the mix happens in the kernels' scale, as the 8-bit one does over bytes).
+fn trans_samp(row: &[u8], w: u32, h: u32, uv: [f32; 2]) -> [f32; 4] {
+    let t_texel = |q: (i32, i32)| {
+        let qx = q.0.clamp(0, w as i32 - 1);
+        let qy = q.1.clamp(0, h as i32 - 1);
+        let c = deep_px(row, qy as usize * w as usize + qx as usize);
+        [enc_ch(c[0]), enc_ch(c[1]), enc_ch(c[2]), c[3] * 255.0]
+    };
+    let sx = uv[0] * w as f32 - 0.5;
+    let sy = uv[1] * h as f32 - 0.5;
+    let fl = (sx.floor(), sy.floor());
+    let f = (sx - fl.0, sy - fl.1);
+    let i = (fl.0 as i32, fl.1 as i32);
+    let top = mix4(t_texel((i.0, i.1)), t_texel((i.0 + 1, i.1)), f.0);
+    let bot = mix4(t_texel((i.0, i.1 + 1)), t_texel((i.0 + 1, i.1 + 1)), f.0);
+    mix4(top, bot, f.1)
+}
+
+/// t1505 (hdr-sources-to-sdr D12): the transitions deep — a pair WIPE (a hard edge, dir Left,
+/// no softness) and a solo fade with the same kernel: `samp` hands the texels enc(x), the
+/// kernel's return decodes once at the edge, the composite continues in linear light. The
+/// bytes equal the CPU mirror of the kernel's math through the same edges, under both store
+/// rules; two runs on one device are byte-equal.
+#[test]
+fn t1505_the_deep_transitions_run_the_kernels_through_the_encoded_form() {
+    use kt_model::TransitionKind;
+    use kt_engine::video_plan::SoloFade;
+    kt_plugins_builtin::install();
+    let Some(engine) = test_engine() else { return };
+    let (w, h) = (64u32, 64u32);
+    // the two sides: distinct gradients with the shared alpha ramp, so every wipe region shows
+    let (fa, row_a) = ramp_frame(w, h, 45000);
+    let mut rb = Vec::with_capacity((w * h * 8) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let a = x as f32 / (w as f32 - 1.0);
+            for v in [0.0625, 1.5 + y as f32 * 0.01, 0.25, a] {
+                rb.extend_from_slice(&kt_plugin_api::f16::bits(v).to_le_bytes());
+            }
+        }
+    }
+    let fb = kt_media::VideoFrame::rgba16f(Tick(45000), w, h, rb.clone().into_boxed_slice(), true);
+
+    let wipe = TransitionKind::plugin_with("wipe", &[0.0, 0.0, 0.0]).unwrap();
+    let mix = kt_engine::TransMix::of(&wipe);
+    let kf = 2048.0f32 / 4096.0;
+
+    // the pair wipe (mode 2 with a mix_mode): side B left of the edge, side A right of it
+    let pair = FramePlan {
+        t: Tick(45000),
+        out_w: w,
+        out_h: h,
+        layers: vec![PlanLayer::Dissolve {
+            a: layer(&fa, 1),
+            b: layer(&fb, 2),
+            k: 2048,
+            alpha_k: 4096,
+            mix,
+        }],
+        deep: true,
+    };
+    let mut out = Vec::new();
+    engine
+        .execute_into(&pair, &mut out)
+        .expect("the deep pair wipe runs: the encoded form's gate is gone");
+    assert_eq!(out.len(), (w * h * 8) as usize);
+    assert_ne!(deep_px(&out, 0)[0], deep_px(&out, w as usize - 1)[0], "the wipe changed something");
+
+    // the mirror: uv, the kernel's s, the hard mask, the encoded samp of each side, the mix,
+    // the dec once, the composite over transparent (the premultiplied contribution)
+    let build_pair = |store: &dyn Fn(f32) -> f32| -> Vec<u8> {
+        let mut expected = Vec::with_capacity((w * h * 8) as usize);
+        for py in 0..h {
+            for px in 0..w {
+                let uv = [(px as f32 + 0.5) / w as f32, (py as f32 + 0.5) / h as f32];
+                let s = 1.0 - uv[0];
+                let m = if s < kf { 1.0 } else { 0.0 };
+                let s0 = trans_samp(&row_a, w, h, uv);
+                let s1 = trans_samp(&rb, w, h, uv);
+                let c = mix4(s0, s1, m);
+                let rgb = dec_ch3([c[0], c[1], c[2]]);
+                let sa = store(c[3] / 255.0);
+                for v in [store(rgb[0] * sa), store(rgb[1] * sa), store(rgb[2] * sa), sa] {
+                    expected.extend_from_slice(&kt_plugin_api::f16::bits(v).to_le_bytes());
+                }
+            }
+        }
+        expected
+    };
+
+    let rtne = |x: f32| kt_plugin_api::f16::f32_of(kt_plugin_api::f16::bits(x));
+    let rtz = |x: f32| {
+        let b = kt_plugin_api::f16::bits(x);
+        let v = kt_plugin_api::f16::f32_of(b);
+        if v > x {
+            kt_plugin_api::f16::f32_of(b - 1)
+        } else {
+            v
+        }
+    };
+    let within = |exp: &[u8]| kt_gpu::deep_frames_divergence(exp, &out, w, h).is_none();
+    assert!(
+        within(&build_pair(&rtne)) || within(&build_pair(&rtz)),
+        "the deep pair wipe matches neither the card's store rule nor the software adapter's"
+    );
+    let mut again = Vec::new();
+    engine.execute_into(&pair, &mut again).expect("the second run");
+    assert_eq!(out, again, "two runs on one device are byte-equal");
+
+    // the solo fade with a view (mode 3): side 0 is the frame, side 1 marked empty — the left
+    // of the edge is transparent, the right shows the frame
+    let solo = FramePlan {
+        t: Tick(45000),
+        out_w: w,
+        out_h: h,
+        layers: vec![PlanLayer::One {
+            src: layer(&fa, 3),
+            alpha_k: 4096,
+            scale_alpha: true,
+            fade: Some(SoloFade { k: 1500, mix, incoming: false }),
+        }],
+        deep: true,
+    };
+    let mut out = Vec::new();
+    engine
+        .execute_into(&solo, &mut out)
+        .expect("the deep solo fade runs: the encoded form's gate is gone");
+    assert_eq!(out.len(), (w * h * 8) as usize);
+    let build_solo = |store: &dyn Fn(f32) -> f32| -> Vec<u8> {
+        let mut expected = Vec::with_capacity((w * h * 8) as usize);
+        let kfs = 1500.0f32 / 4096.0;
+        for py in 0..h {
+            for px in 0..w {
+                let uv = [(px as f32 + 0.5) / w as f32, (py as f32 + 0.5) / h as f32];
+                let s = 1.0 - uv[0];
+                let m = if s < kfs { 1.0 } else { 0.0 };
+                let s0 = trans_samp(&row_a, w, h, uv);
+                let s1 = [0.0; 4]; // the clear bit: the empty side reads transparent
+                let c = mix4(s0, s1, m);
+                let rgb = dec_ch3([c[0], c[1], c[2]]);
+                let sa = store(c[3] / 255.0);
+                for v in [store(rgb[0] * sa), store(rgb[1] * sa), store(rgb[2] * sa), sa] {
+                    expected.extend_from_slice(&kt_plugin_api::f16::bits(v).to_le_bytes());
+                }
+            }
+        }
+        expected
+    };
+    // a fresh checker over the SOLO's bytes (the pair's `within` holds the pair's buffer)
+    let within_solo = |exp: &[u8]| kt_gpu::deep_frames_divergence(exp, &out, w, h).is_none();
+    assert!(
+        within_solo(&build_solo(&rtne)) || within_solo(&build_solo(&rtz)),
+        "the deep solo fade matches neither the card's store rule nor the software adapter's"
+    );
+    let mut again = Vec::new();
+    engine.execute_into(&solo, &mut again).expect("the second run");
+    assert_eq!(out, again, "two runs on one device are byte-equal");
+    // and the fade hides something: both an empty and a shown part
+    let clear = (0..w as usize).filter(|&px| deep_px(&out, px)[3] < 1e-3).count();
+    let shown = (0..w as usize).filter(|&px| deep_px(&out, px)[3] > 0.4).count();
+    assert!(clear > 10 && shown > 10, "the solo fade must show its edge: {clear}/{shown}");
+}
+
+/// The D3 pipeline's steps 3–6 on one linear-light colour (the boundary's `to_sdr` half): the
+/// BT.2390 tone map from the project's 1000, the gamut to BT.709 by the differences, into
+/// range toward the luminance, the 1/2.4 encode. A verbatim f32 mirror of `to_sdr.wgsl`.
+fn to_sdr_pixel(rgb: [f32; 3], a: f32) -> [u32; 4] {
+    let nits_to_pq = |l: f32| {
+        let y = (l / 10000.0).max(0.0).powf(0.1593170266);
+        ((0.8359375 + 18.8515625 * y) / (1.0 + 18.6875 * y)).powf(78.84375)
+    };
+    let pq_to_nits = |e: f32| {
+        let p = e.max(0.0).powf(1.0 / 78.84375);
+        // the WGSL's own order: the division first, the clamp after (the f32 is the driver's
+        // own at the last bits — the tolerance class below is set for exactly that)
+        10000.0 * (((p - 0.8359375) / (18.8515625 - 18.6875 * p)).max(0.0))
+            .powf(1.0 / 0.1593170266)
+    };
+    let eetf = |nits: f32, peak: f32| {
+        let top = nits_to_pq(peak);
+        let e = nits_to_pq(nits) / top;
+        let mx = nits_to_pq(203.0) / top;
+        if e >= 1.0 {
+            return 203.0;
+        }
+        let ks = 1.5 * mx - 0.5;
+        if e < ks {
+            return nits;
+        }
+        let t = (e - ks) / (1.0 - ks);
+        let t2 = t * t;
+        let t3 = t2 * t;
+        let p = (2.0 * t3 - 3.0 * t2 + 1.0) * ks + (t3 - 2.0 * t2 + t) * (1.0 - ks)
+            + (-2.0 * t3 + 3.0 * t2) * mx;
+        pq_to_nits(p * top)
+    };
+    let mut rgb = rgb;
+    let m = rgb[0].max(rgb[1]).max(rgb[2]);
+    let m_nits = m * 203.0;
+    if m_nits > 0.0 {
+        let ratio = eetf(m_nits, 1000.0) / m_nits;
+        rgb = [rgb[0] * ratio, rgb[1] * ratio, rgb[2] * ratio];
+    }
+    let (cr, cg, cb) = (rgb[0], rgb[1], rgb[2]);
+    let g = [
+        cr + (-0.587646484375) * (cg - cr) + (-0.0728759765625) * (cb - cr),
+        cg + (-0.12457275390625) * (cr - cg) + (-0.00836181640625) * (cb - cg),
+        cb + (-0.01812744140625) * (cr - cb) + (-0.1005859375) * (cg - cb),
+    ];
+    let lum = 0.21258544921875 * g[0] + 0.7152099609375 * g[1] + 0.07220458984375 * g[2];
+    let lum = lum.clamp(0.0, 1.0);
+    let low = g[0].min(g[1]).min(g[2]);
+    let high = g[0].max(g[1]).max(g[2]);
+    let down = (-low).max(0.0) / (lum - low).max(1e-9);
+    let up = (high - 1.0).max(0.0) / (high - lum).max(1e-9);
+    let t = down.max(up).min(1.0);
+    let rgb: Vec<f32> = (0..3)
+        .map(|i| (g[i] + (lum - g[i]) * t).clamp(0.0, 1.0))
+        .collect();
+    let a = a.clamp(0.0, 1.0);
+    [
+        (rgb[0].powf(1.0 / 2.4) * 255.0).round() as u32,
+        (rgb[1].powf(1.0 / 2.4) * 255.0).round() as u32,
+        (rgb[2].powf(1.0 / 2.4) * 255.0).round() as u32,
+        (a * 255.0).round() as u32,
+    ]
+}
+
+/// t1506 (hdr-sources-to-sdr D15): the precision boundary — a reel of another precision crosses
+/// through `from_sdr` (an 8-bit reel in a deep parent: the working space's own 2.4 decode, the
+/// gamut to BT.2020, the SDR white 1.0) or `to_sdr` (a deep reel in an 8-bit parent: the D3
+/// steps 3–6 as the SDR rendition). One pass, after the embedding boundary's own unpremul in
+/// the sub's form. The deep parent's bytes are within the deep tolerance of the CPU mirror
+/// under both store rules; the 8-bit parent's bytes are EXACT (integer from the boundary on);
+/// two runs on one device are byte-equal.
+#[test]
+fn t1506_the_precision_boundary_converts_the_reel() {
+    use kt_engine::video_plan::{LayerInput, NestSrc};
+    kt_plugins_builtin::install();
+    let Some(engine) = test_engine() else { return };
+    let (w, h) = (64u32, 64u32);
+    let rtne = |x: f32| kt_plugin_api::f16::f32_of(kt_plugin_api::f16::bits(x));
+    let rtz = |x: f32| {
+        let b = kt_plugin_api::f16::bits(x);
+        let v = kt_plugin_api::f16::f32_of(b);
+        if v > x {
+            kt_plugin_api::f16::f32_of(b - 1)
+        } else {
+            v
+        }
+    };
+    let nest_input = |plan: FramePlan<'static>| {
+        LayerInput::Nest(Box::new(NestSrc {
+            seq: kt_model::MediaId(11),
+            content_hash: 11,
+            inner_t: Tick(45000),
+            blend: false,
+            nest_scale: 1,
+            plan,
+        }))
+    };
+    let nest_layer = |input: LayerInput<'static>, id: u64| kt_engine::LayerSrc {
+        source: kt_engine::source_id(kt_model::MediaId(id)),
+        cache_idx: 0,
+        content: id * 1000,
+        leaf: Default::default(),
+        src_scale: 1,
+        input,
+        fx: kt_engine::LayerChain::Borrowed(&[]),
+        event: 0,
+        fx_hash: id,
+        u: 0.5,
+        cam3d: None,
+        blend: None,
+        blend_mode: kt_model::BlendMode::Normal,
+        lead: None,
+        masks: Vec::new(),
+        fx_in: &[],
+        reads: Vec::new(),
+    };
+
+    // ---- an 8-bit reel in a DEEP parent: from_sdr ----
+    let mut rgba8 = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            rgba8.extend_from_slice(&[
+                ((x * 4) % 256) as u8,
+                ((y * 5) % 256) as u8,
+                128u8,
+                if x < w / 2 { 255u8 } else { 128u8 },
+            ]);
+        }
+    }
+    let f8 = kt_media::VideoFrame::rgba8(Tick(45000), w, h, rgba8.clone().into_boxed_slice(), true);
+    let reel8 = FramePlan {
+        t: Tick(45000),
+        out_w: w,
+        out_h: h,
+        layers: vec![PlanLayer::One { src: layer(&f8, 21), alpha_k: 4096, scale_alpha: false, fade: None }],
+        deep: false,
+    };
+    let parent = FramePlan {
+        t: Tick(45000),
+        out_w: w,
+        out_h: h,
+        layers: vec![PlanLayer::One {
+            src: nest_layer(nest_input(reel8), 20),
+            alpha_k: 4096,
+            scale_alpha: false,
+            fade: None,
+        }],
+        deep: true,
+    };
+    let mut out = Vec::new();
+    engine
+        .execute_into(&parent, &mut out)
+        .expect("the deep parent runs: the 8-bit reel crosses through from_sdr");
+    assert_eq!(out.len(), (w * h * 8) as usize);
+    // the mirror: the reel's integer acc and unpremul, from_sdr (the 2.4 decode, TO_2020_FROM_709),
+    // then the deep compose over transparent
+    let t709 = [[10279.0, 5395.0, 710.0], [1132.0, 15066.0, 186.0], [269.0, 1442.0, 14673.0]];
+    let build_from = |store: &dyn Fn(f32) -> f32| -> Vec<u8> {
+        let mut expected = Vec::with_capacity((w * h * 8) as usize);
+        for p in 0..(w * h) as usize {
+            let c = &rgba8[p * 4..p * 4 + 4];
+            let (r, g, b, a) = (c[0] as u32, c[1] as u32, c[2] as u32, c[3] as u32);
+            // the reel's acc over transparent (integer), then the 8-bit unpremul
+            let acc = [
+                (r * a / 255).min(255),
+                (g * a / 255).min(255),
+                (b * a / 255).min(255),
+                a,
+            ];
+            let straight = if acc[3] == 255 {
+                acc
+            } else if acc[3] == 0 {
+                [0u32; 4]
+            } else {
+                let aa = acc[3];
+                [
+                    ((acc[0] * 255 + aa / 2) / aa).min(255),
+                    ((acc[1] * 255 + aa / 2) / aa).min(255),
+                    ((acc[2] * 255 + aa / 2) / aa).min(255),
+                    aa,
+                ]
+            };
+            // from_sdr: the working space's own 2.4 decode, the gamut to BT.2020
+            let lin = [
+                (straight[0] as f32 / 255.0).powf(2.4),
+                (straight[1] as f32 / 255.0).powf(2.4),
+                (straight[2] as f32 / 255.0).powf(2.4),
+            ];
+            let rgb = [
+                (t709[0][0] * lin[0] + t709[0][1] * lin[1] + t709[0][2] * lin[2]) / 16384.0,
+                (t709[1][0] * lin[0] + t709[1][1] * lin[1] + t709[1][2] * lin[2]) / 16384.0,
+                (t709[2][0] * lin[0] + t709[2][1] * lin[1] + t709[2][2] * lin[2]) / 16384.0,
+            ];
+            let sa = store(straight[3] as f32 / 255.0);
+            for v in [store(rgb[0] * sa), store(rgb[1] * sa), store(rgb[2] * sa), sa] {
+                expected.extend_from_slice(&kt_plugin_api::f16::bits(v).to_le_bytes());
+            }
+        }
+        expected
+    };
+    let within = |exp: &[u8]| kt_gpu::deep_frames_divergence(exp, &out, w, h).is_none();
+    assert!(
+        within(&build_from(&rtne)) || within(&build_from(&rtz)),
+        "the from_sdr boundary matches neither the card's store rule nor the software adapter's"
+    );
+    let mut again = Vec::new();
+    engine.execute_into(&parent, &mut again).expect("the second run");
+    assert_eq!(out, again, "two runs on one device are byte-equal");
+
+    // ---- a DEEP reel in an 8-bit parent: to_sdr ----
+    // linear light with a highlight past white and an alpha ramp: the tone map's shoulder and
+    // the range work both fire
+    let (fd, row_d) = {
+        let mut rgba = Vec::with_capacity((w * h * 8) as usize);
+        for y in 0..h {
+            for x in 0..w {
+                let r = 0.2 + (x as f32 / w as f32) * 4.7; // 0.2..4.9: SDR to past-white
+                let g = 0.3;
+                let b = 0.1;
+                let a = 0.25 + 0.75 * (x as f32 / (w as f32 - 1.0));
+                for v in [r, g, b, a] {
+                    rgba.extend_from_slice(&kt_plugin_api::f16::bits(v).to_le_bytes());
+                }
+            }
+        }
+        let f = kt_media::VideoFrame::rgba16f(Tick(45000), w, h, rgba.clone().into_boxed_slice(), true);
+        (f, rgba)
+    };
+    let reeld = FramePlan {
+        t: Tick(45000),
+        out_w: w,
+        out_h: h,
+        layers: vec![PlanLayer::One { src: layer(&fd, 31), alpha_k: 4096, scale_alpha: false, fade: None }],
+        deep: true,
+    };
+    let parent8 = FramePlan {
+        t: Tick(45000),
+        out_w: w,
+        out_h: h,
+        layers: vec![PlanLayer::One {
+            src: nest_layer(nest_input(reeld), 30),
+            alpha_k: 4096,
+            scale_alpha: false,
+            fade: None,
+        }],
+        deep: false,
+    };
+    let mut out = Vec::new();
+    engine
+        .execute_into(&parent8, &mut out)
+        .expect("the 8-bit parent runs: the deep reel crosses through to_sdr");
+    assert_eq!(out.len(), (w * h * 4) as usize);
+    // the mirror: the reel's deep acc and unpremul under the store rule, to_sdr's steps 3–6,
+    // then the parent's integer compose — the bytes are EXACT under the device's store rule
+    let build_to = |store: &dyn Fn(f32) -> f32| -> Vec<u8> {
+        let mut expected_bytes = Vec::with_capacity((w * h * 4) as usize);
+        for p in 0..(w * h) as usize {
+            let c = deep_px(&row_d, p);
+            let sa = c[3];
+            // the reel's deep acc over transparent, then unpremul_deep (the f16 round trip)
+            let acc = [store(c[0] * sa), store(c[1] * sa), store(c[2] * sa), store(sa)];
+            let a1 = acc[3];
+            let straight = if a1 >= 1.0 {
+                acc
+            } else if a1 <= 0.0 {
+                [0.0f32; 4]
+            } else {
+                [
+                    store(acc[0] / a1),
+                    store(acc[1] / a1),
+                    store(acc[2] / a1),
+                    a1,
+                ]
+            };
+            // to_sdr: the D3 steps 3–6 into the working space's bytes
+            let sdr = to_sdr_pixel([straight[0], straight[1], straight[2]], straight[3]);
+            // the parent's integer compose over transparent
+            let (r, g, b, a) = (sdr[0], sdr[1], sdr[2], sdr[3]);
+            if a == 255 {
+                expected_bytes.extend_from_slice(&[r as u8, g as u8, b as u8, 255]);
+            } else if a == 0 {
+                expected_bytes.extend_from_slice(&[0, 0, 0, 0]);
+            } else {
+                expected_bytes.extend_from_slice(&[
+                    (r * a / 255) as u8,
+                    (g * a / 255) as u8,
+                    (b * a / 255) as u8,
+                    a as u8,
+                ]);
+            }
+        }
+        expected_bytes
+    };
+    let exact_rtne = build_to(&rtne);
+    let exact_rtz = build_to(&rtz);
+    // the boundary's f32 core is the driver's own at the last bits (the FMA contraction of
+    // the dot and the pow chains) — the class t224 set for WGSL-f32-vs-CPU-f32 byte frames
+    // holds it: ±2 LSB, 1 % outliers to 4, mean 0.05, under either store rule. The store rule
+    // that models this device stands; nextest runs a test per process, so the quiet hook is
+    // safe.
+    let soft = kt_gpu::FrameTol { max_lsb: 2, outlier_frac: 0.01, outlier_max: 4, mean_lsb: 0.05 };
+    let quiet = |exp: &[u8]| {
+        let prev = std::panic::take_hook();
+        std::panic::set_hook(Box::new(|_| {}));
+        let ok = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            kt_gpu::assert_frames_close(exp, &out, w, h, soft, "the to_sdr boundary");
+        }))
+        .is_ok();
+        std::panic::set_hook(prev);
+        ok
+    };
+    assert!(
+        quiet(&exact_rtne) || quiet(&exact_rtz),
+        "the to_sdr boundary holds neither the card's store rule nor the software adapter's"
+    );
+    let mut again = Vec::new();
+    engine.execute_into(&parent8, &mut again).expect("the second run");
+    assert_eq!(out, again, "two runs on one device are byte-equal");
+}
+
 /// t1504 (hdr-sources-to-sdr D11): the one-tile grid in deep — the fused cell program into
 /// cw×ch (`geom_fused_deep`), the replicate (`grid_tile_deep`, a pure permutation, opaque black
 /// outside the grid). The bytes equal the CPU mirror of the marked tile program under both

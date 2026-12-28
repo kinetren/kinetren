@@ -214,6 +214,18 @@ pub(crate) struct DeepPipes {
     /// `DEEP_FORMAT`). No specialized shapes for the deep pass yet: the interpreter for every
     /// program — correct everywhere; specialize after measuring (render-speed-no-card).
     pub geom: wgpu::RenderPipeline,
+    /// The precision boundary's input-side layout (D15): the uniform and the 8-BIT uint input
+    /// (the sub-composite of an 8-bit reel), the deep stubs past it — the deep main layout
+    /// binds f32 everywhere and cannot take the from_sdr pass's input.
+    pub layout_sdr_in: wgpu::BindGroupLayout,
+    /// The boundary's `from_sdr` (`from_sdr.wgsl`, layout_sdr_in, target `DEEP_FORMAT`): an
+    /// 8-bit reel's sub-composite decoded into the deep form. The generator leaves' upload
+    /// decode (D15) runs it too.
+    pub from_sdr: wgpu::RenderPipeline,
+    /// The boundary's `to_sdr` (`to_sdr.wgsl`, the deep main layout, target `FORMAT`): a deep
+    /// reel's sub-composite handed over as the SDR rendition. The islands' open (D12) reuses
+    /// it.
+    pub to_sdr: wgpu::RenderPipeline,
     /// The 1×1 deep stub an unused slot binds (the warm paths), as `table_stub` is to tables.
     pub stub: wgpu::TextureView,
 }
@@ -668,7 +680,7 @@ impl Compiled {
             &pipe_layout,
             None,
             "composite deep",
-            include_str!("shaders/composite_deep.wgsl").to_string(),
+            crate::engine::assembled_composite_deep(),
             DEEP_FORMAT,
         );
         let display = render_pipe(
@@ -760,6 +772,53 @@ impl Compiled {
             crate::engine::assembled_geom_deep(),
             DEEP_FORMAT,
         );
+        // the precision boundary's passes (D15): from_sdr reads the 8-bit sub-composite (its
+        // own layout: the input uint), to_sdr reads the deep one over the main layout
+        let layout_sdr_in =
+            self.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("kt-gpu deep sdr-in layout"),
+                entries: &[
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 0,
+                        visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Uniform,
+                            has_dynamic_offset: true,
+                            min_binding_size: wgpu::BufferSize::new(128),
+                        },
+                        count: None,
+                    },
+                    texture_entry(1),
+                    deep_texture_entry(2),
+                    deep_texture_entry(3),
+                ],
+            });
+        let sdr_in_pipe_layout =
+            self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("kt-gpu deep sdr-in pipeline layout"),
+                bind_group_layouts: &[Some(&layout_sdr_in)],
+                immediate_size: 0,
+            });
+        let from_sdr = render_pipe(
+            role,
+            self.llvm_gated,
+            &self.device,
+            &sdr_in_pipe_layout,
+            None,
+            "from sdr",
+            include_str!("shaders/from_sdr.wgsl").to_string(),
+            DEEP_FORMAT,
+        );
+        let to_sdr = render_pipe(
+            role,
+            self.llvm_gated,
+            &self.device,
+            &pipe_layout,
+            None,
+            "to sdr",
+            include_str!("shaders/to_sdr.wgsl").to_string(),
+            crate::pool::FORMAT,
+        );
         // the scopes pop as the 8-bit build's: any device error of the three creations refuses
         // the set, and the executor's deep path answers with it
         // reverse order of the pushes
@@ -811,6 +870,9 @@ impl Compiled {
             layer_mix_cov,
             layout_geom,
             geom,
+            layout_sdr_in,
+            from_sdr,
+            to_sdr,
             stub: stub.view,
         })
     }

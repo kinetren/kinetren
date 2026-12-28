@@ -1110,6 +1110,11 @@ struct ChainSpec {
     /// A stream stage's extra outputs the chain reads (fx-graph-outputs D14), by output: `FxOp::HoldExtra` puts one
     /// in its register.
     extras: Vec<(u8, ExtraSrc)>,
+    /// The nested reel plan's OWN precision (hdr-sources-to-sdr D15) — the form the embedding
+    /// boundary's accumulator, unpremul and dummy are of, and whether the precision boundary
+    /// (`to_sdr`/`from_sdr`) stands between it and this chain. The parent's own form when the
+    /// chain's input is not a reel.
+    nest_deep: bool,
 }
 
 /// An extra output's picture where the executor finds it.
@@ -1426,6 +1431,24 @@ pub fn assembled_composite() -> String {
     let marker = "    // @PLUGIN_TRANS_ARMS";
     let base = include_str!("shaders/composite.wgsl");
     assert!(base.contains(marker), "composite.wgsl lost its transition arm marker");
+    let mut arms = String::new();
+    let mut fns = String::new();
+    for (i, (id, wgsl)) in plugin_transitions().iter().enumerate() {
+        let mode = kt_engine::transitions::MODE_PLUGIN + i as u32;
+        arms.push_str(&format!("    if (mode == {mode}u) {{ return trans_{id}(uv, k); }}\n"));
+        fns.push_str(wgsl);
+        fns.push('\n');
+    }
+    base.replacen(marker, &format!("{arms}{marker}"), 1) + "\n" + &fns
+}
+
+/// composite_deep.wgsl with the SAME arms and functions (D12): the deep kernels read the
+/// encoded extended form's scale — `samp` hands it, the fs decodes once at the edge — so the
+/// plugin `trans_<id>` texts are the 8-bit ones verbatim, and all kinds work at once.
+pub fn assembled_composite_deep() -> String {
+    let marker = "    // @PLUGIN_TRANS_ARMS";
+    let base = include_str!("shaders/composite_deep.wgsl");
+    assert!(base.contains(marker), "composite_deep.wgsl lost its transition arm marker");
     let mut arms = String::new();
     let mut fns = String::new();
     for (i, (id, wgsl)) in plugin_transitions().iter().enumerate() {
@@ -4796,26 +4819,16 @@ impl Inner {
         if plan.deep {
             for j in &jobs {
                 match j {
-                    Job::Single { chain, fade, .. } => {
-                        if fade.is_some() {
-                            return Err(GpuExecError::Unsupported(
-                                "a deep plan: the solo fade's encoded form is not in this build".into(),
-                            ));
-                        }
+                    // the solo fade and the pair transitions run the kernels through the
+                    // encoded extended form (D12, landed): only the chains' ops gate here
+                    Job::Single { chain, .. } => {
                         if let Some(gap) = deep_gap(&chain.ops) {
                             return Err(GpuExecError::Unsupported(format!(
                                 "a deep plan: the pass {gap} has no float twin"
                             ).into()));
                         }
                     }
-                    Job::Dissolve { a, b, mix, .. } => {
-                        // every kind but the crossfade reads its sides through the encoded
-                        // extended form (D12) — a later stage
-                        if !mix.is_crossfade() {
-                            return Err(GpuExecError::Unsupported(
-                                "a deep plan: the transition's encoded form is not in this build".into(),
-                            ));
-                        }
+                    Job::Dissolve { a, b, .. } => {
                         for c in [a, b] {
                             if let Some(gap) = deep_gap(&c.ops) {
                                 return Err(GpuExecError::Unsupported(format!(
@@ -4938,15 +4951,9 @@ impl Inner {
         // texture does not exist now, and that is normal: `ChainSrc::Nest` carries
         // the jobs, and the texture appears at encoding.
         if let Some(n) = src.input.nest() {
-            // A REEL OF ANOTHER PRECISION (hdr-sources-to-sdr D15): its sub-composite crosses
-            // the boundary through `to_sdr` (a deep reel in an 8-bit parent) or `from_sdr`'s
-            // decode (the reverse) — one pass before the instance's chain. Neither is in this
-            // build yet; the boundary is an honest refusal naming the pass.
-            if deep != n.plan.deep {
-                return Err(GpuExecError::Unsupported(
-                    "a deep plan: the boundary conversion (to_sdr/from_sdr) is not in this build".into(),
-                ));
-            }
+            // A REEL OF ANOTHER PRECISION (hdr-sources-to-sdr D15) crosses at the encoding:
+            // `to_sdr` (a deep reel in an 8-bit parent) or `from_sdr`'s decode (the reverse) —
+            // the boundary conversion runs there; the gate is gone.
             let (jobs, sub_ok) = self.resolve_plan(&n.plan)?;
             let (sw, sh) = (n.plan.out_w, n.plan.out_h);
             // a wand reads this sub-composite (a composition instance, a track — magic-wand-mask D3): from the contour
@@ -5008,6 +5015,7 @@ impl Inner {
                     reads: Vec::new(),
                     out: (fw, fh),
                     extras: Vec::new(),
+                    nest_deep: n.plan.deep,
                 },
                 (fw, fh) == (ow, oh),
                 sub_ok,
@@ -5090,6 +5098,7 @@ impl Inner {
                 reads,
                 out: (fw, fh),
                 extras,
+                nest_deep: deep,
             },
             fits,
             true,
@@ -5257,25 +5266,57 @@ impl Inner {
                 v
             }
             ChainSrc::Nest(jobs) => {
-                let sub = self.encode_jobs(enc, jobs, w, h, deep);
+                // THE REEL'S OWN FORM (D15): the jobs were resolved from the reel's plan — the
+                // accumulators, the passes and the dummy of the embedding boundary are of it,
+                // not of the parent's
+                let sub = self.encode_jobs(enc, jobs, w, h, chain.nest_deep);
                 // THE EMBEDDING BOUNDARY: the composite accumulator is premultiplied
                 // while the alpha is straight: exactly one conversion, a mirror of
-                // `kt_engine::video::unpremultiply` (shaders/unpremul.wgsl).
-                let straight = self.acquire_form(w, h);
-                let dummy = self.dummy.view.clone();
+                // `kt_engine::video::unpremultiply` (shaders/unpremul.wgsl), in the sub's form
+                self.deep_pass = chain.nest_deep;
+                let straight =
+                    if chain.nest_deep { self.acquire_form(w, h) } else { self.pool.acquire(&self.device, w, h) };
+                let dummy_sub = if chain.nest_deep {
+                    self.deep_dummy.view.clone()
+                } else {
+                    self.dummy.view.clone()
+                };
                 self.pass(
                     enc,
                     Pipe::Unpremul,
                     &straight.view,
                     &sub.view,
-                    &dummy,
-                    &dummy,
+                    &dummy_sub,
+                    &dummy_sub,
                     UniformData::default(),
                 );
-                let v = straight.view.clone();
                 self.pool.release(sub);
-                retired.push(straight);
-                v
+                // THE PRECISION BOUNDARY (hdr-sources-to-sdr D15): a reel of another precision
+                // crosses through `to_sdr` (a deep reel in an 8-bit parent) or `from_sdr`'s
+                // decode (an 8-bit reel in a deep parent: the SDR white 1.0) — one pass
+                if deep != chain.nest_deep {
+                    self.deep_pass = true; // the boundary passes are the deep set's
+                    let conv = if deep {
+                        self.acquire_form(w, h)
+                    } else {
+                        self.pool.acquire(&self.device, w, h)
+                    };
+                    if deep {
+                        self.pass_from_sdr(enc, &conv.view, &straight.view);
+                    } else {
+                        self.pass_to_sdr(enc, &conv.view, &straight.view);
+                    }
+                    self.pool.release(straight);
+                    self.deep_pass = deep;
+                    let v = conv.view.clone();
+                    retired.push(conv);
+                    v
+                } else {
+                    self.deep_pass = deep;
+                    let v = straight.view.clone();
+                    retired.push(straight);
+                    v
+                }
             }
         };
         // the dummy of the FRAME'S FORM (D11): the deep bind groups validate every bound
@@ -6221,6 +6262,139 @@ impl Inner {
         });
         self.c.drawn(Slot::Fixed(Pipe::Composite as usize));
         rp.set_pipeline(&deep.composite);
+        rp.set_bind_group(0, &bg, &[offset as u32]);
+        rp.draw(0..3, 0..1);
+    }
+
+    /// THE PRECISION BOUNDARY's `from_sdr` (hdr-sources-to-sdr D15): an 8-bit reel's
+    /// sub-composite (straight bytes) decoded into the deep form — 1:1, over the sdr-in layout
+    /// (the input binds uint; the deep main layout binds f32 everywhere).
+    fn pass_from_sdr(
+        &mut self,
+        enc: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        input: &wgpu::TextureView,
+    ) {
+        self.cut_point(enc, PassLabel::Fixed("from sdr"));
+        let offset = self.slot as u64 * SLOT;
+        debug_assert!(self.slot < self.arena_slots, "uniform arena overflow");
+        self.slot += 1;
+        self.stage(offset, &UniformData::default().bytes());
+        let deep = self
+            .c
+            .deep_pipes()
+            .expect("a deep boundary pass with no deep pipes: the resolve gates let one through");
+        let layout = &deep.layout_sdr_in;
+        let stub = deep.stub.clone();
+        let device = &self.device;
+        let arena = &self.arena;
+        let bg = self.binds.get(
+            crate::binds::Layout::SdrIn,
+            [Some(input), Some(&stub), Some(&stub)],
+            || {
+                device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: None,
+                    layout,
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                                buffer: arena,
+                                offset: 0,
+                                size: wgpu::BufferSize::new(128),
+                            }),
+                        },
+                        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(input) },
+                        wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&stub) },
+                        wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&stub) },
+                    ],
+                })
+            },
+        );
+        let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: None,
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::DontCare(unsafe { wgpu::LoadOpDontCare::enabled() }),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: self.timer.pass(PassLabel::Fixed("from sdr")),
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        self.c.drawn(Slot::Fixed(Pipe::Unpremul as usize));
+        rp.set_pipeline(&deep.from_sdr);
+        rp.set_bind_group(0, &bg, &[offset as u32]);
+        rp.draw(0..3, 0..1);
+    }
+
+    /// THE PRECISION BOUNDARY's `to_sdr` (hdr-sources-to-sdr D15): a deep reel's sub-composite
+    /// handed over as the SDR rendition — 1:1 into the straight 8-bit working space, over the
+    /// deep main layout (the input binds f32).
+    fn pass_to_sdr(
+        &mut self,
+        enc: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        input: &wgpu::TextureView,
+    ) {
+        self.cut_point(enc, PassLabel::Fixed("to sdr"));
+        let offset = self.slot as u64 * SLOT;
+        debug_assert!(self.slot < self.arena_slots, "uniform arena overflow");
+        self.slot += 1;
+        self.stage(offset, &UniformData::default().bytes());
+        let deep = self
+            .c
+            .deep_pipes()
+            .expect("a deep boundary pass with no deep pipes: the resolve gates let one through");
+        let stub = deep.stub.clone();
+        let device = &self.device;
+        let arena = &self.arena;
+        let bg = self.binds.get(
+            crate::binds::Layout::MainDeep,
+            [Some(input), Some(&stub), Some(&stub)],
+            || {
+                device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: None,
+                    layout: &deep.layout,
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                                buffer: arena,
+                                offset: 0,
+                                size: wgpu::BufferSize::new(128),
+                            }),
+                        },
+                        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(input) },
+                        wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&stub) },
+                        wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&stub) },
+                    ],
+                })
+            },
+        );
+        let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: None,
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::DontCare(unsafe { wgpu::LoadOpDontCare::enabled() }),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: self.timer.pass(PassLabel::Fixed("to sdr")),
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        self.c.drawn(Slot::Fixed(Pipe::Unpremul as usize));
+        rp.set_pipeline(&deep.to_sdr);
         rp.set_bind_group(0, &bg, &[offset as u32]);
         rp.draw(0..3, 0..1);
     }

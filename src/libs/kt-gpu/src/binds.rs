@@ -30,6 +30,9 @@ pub enum Layout {
     /// The deep pass whose T2 is the 8-bit uint coverage (D15: the mix by coverage — a MaskMix,
     /// a matte's mix): the deep f32 dry at T0, the wet at T1, the coverage's uint texture at T2.
     DeepCovT2,
+    /// The precision boundary's `from_sdr` (D15): the uniform and the 8-BIT uint input at T0,
+    /// the deep stubs past it — the deep main layout binds f32 everywhere.
+    SdrIn,
     /// The geometry pass and the point-wise runs: the 1024-byte uniform and one texture.
     Geom,
     /// The deep geometry pass (hdr-sources-to-sdr D11): the same 1024-byte uniform, the f32 input.
