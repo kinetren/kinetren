@@ -1519,6 +1519,11 @@ pub struct Project {
     /// switched on sounds exactly as before it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub auto_level: bool,
+    /// The person's own roles with their colours (auto-ducking-by-role D3); the built-ins are
+    /// `roles::BUILTIN_ROLES` and need no entry — a role on a thing is its NAME, so a palette
+    /// entry may come and go without moving what is marked. Not written while empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub roles: Vec<crate::roles::RoleDef>,
 }
 
 fn default_true() -> bool {
@@ -3204,6 +3209,10 @@ pub struct MarkedArea {
     /// Color of OTIO-compatible markers; the UI draws in its own style.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// A role the person marked the area with (auto-ducking-by-role D3): the area's own span is
+    /// a section of the rules that read the role. `None` is not written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
 }
 
 impl MarkedArea {
@@ -3576,6 +3585,15 @@ pub struct Track {
     /// One-to-one: an audio track is the sound of at most one video track.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sound: Option<TrackId>,
+    /// A role the person marked the track with (auto-ducking-by-role D9.1): every event on it,
+    /// now and later, carries it unless it has its own. `None` is not written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    /// The track's auto-ducking (auto-ducking-by-role D1): the content rule (down under the key,
+    /// back in the pauses) and the "during the marked spans" rules. An AUDIO track only
+    /// (`roles::ducking_track_ok`); `None` — off, and not written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ducking: Option<crate::roles::Ducking>,
 }
 
 /// Whether `video` may name `sound` as its sound track (track-device-sound): nothing, or an audio
@@ -3629,6 +3647,8 @@ impl Track {
             fx_auto: Vec::new(),
             masks: Vec::new(),
             sound: None,
+            role: None,
+            ducking: None,
             fx_in: Vec::new(),
         }
     }
@@ -3690,9 +3710,12 @@ impl Track {
     /// Does the track need a STAGE in the audio mix (sum → chain → level →
     /// muting): without it events are summed into the output in the former order —
     /// byte-for-byte (GOLDEN_AUDIO). Solo is decided by the caller (a set by kind).
+    /// Auto-ducking (auto-ducking-by-role D1) is a stage device of its own: the
+    /// compressor and the title envelopes ride the stage, so a ducked track has one
+    /// even with an empty chain.
     pub fn needs_audio_stage(&self) -> bool {
         self.kind == LaneKind::Audio
-            && (self.mute || self.gain_db != 0.0 || !self.active_fx().is_empty())
+            && (self.mute || self.gain_db != 0.0 || !self.active_fx().is_empty() || self.ducking.is_some())
     }
 
     /// Does a video track need a stage (an implicit reel in the plan): chain,
@@ -4506,6 +4529,12 @@ pub struct ClipEvent {
     /// stand, not overlapping; empty — not written (format 17 by content).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub holds: Vec<Hold>,
+    /// A role the person marked the event with (auto-ducking-by-role D3): on an event of ANY
+    /// kind; what it marks is a section of the rules that read the role. The effective role is
+    /// this one, else the track's (`roles::effective_role`). `None` is not written — old files
+    /// are byte-stable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
 }
 
 fn is_zero_usize(v: &usize) -> bool {
@@ -7500,6 +7529,22 @@ impl Project {
             || self.program.is_some()
     }
 
+    /// Roles on things, the person's own role palette, or auto-ducking on a track
+    /// (auto-ducking-by-role D6): the file's content version. An older build reads an event, a
+    /// track and an area without the role and a track without the rules — it would drop them
+    /// all on its next save and the sections would fall silent. A range marker's role rides
+    /// `has_marker_kinds` (its kind is `Section`, not the person's own).
+    pub fn has_ducking(&self) -> bool {
+        let clip = |c: &ClipEvent| c.role.is_some();
+        let track = |t: &Track| t.role.is_some() || t.ducking.is_some();
+        let reel = |clips: &Events<ClipEvent>, tracks: &[Track], areas: &[MarkedArea]| {
+            clips.iter().any(clip) || tracks.iter().any(track) || areas.iter().any(|a| a.role.is_some())
+        };
+        !self.roles.is_empty()
+            || reel(&self.clips, &self.tracks, &self.areas)
+            || self.sequences.iter().any(|s| reel(&s.clips, &s.tracks, &s.areas))
+    }
+
     /// A wand seed that does not follow the picture (wand-follow D6): format 19 by content.
     pub fn has_unfollowed_seeds(&self) -> bool {
         let unfollowed = |m: &crate::mask::Mask| matches!(&m.shape, crate::mask::MaskShape::Wand { seeds, .. } if seeds.iter().any(|s| !s.follow));
@@ -7551,6 +7596,7 @@ impl Project {
             program: None,
             levels: Vec::new(),
             auto_level: false,
+            roles: Vec::new(),
         }
     }
 

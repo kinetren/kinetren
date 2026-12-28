@@ -26,7 +26,8 @@ fn project(fx: Vec<FxInstance>, bypass: Vec<bool>) -> Project {
         settings_explicit: false,
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:sine"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

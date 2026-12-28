@@ -84,6 +84,17 @@ impl TrackBadge {
             .collect()
     }
 }
+/// The track's ROLE CHIP (auto-ducking-by-role D9.1): the square of the track's role colour at
+/// the header's top right. A pure function of the row, as the badges' — the input handling runs
+/// before the drawing and cannot read a painted list. On the clip rows only: the service rows
+/// keep the minimal header their badges make (row_badges).
+pub fn role_chip_rect(gutter_right: f32, row_top: f32) -> egui::Rect {
+    egui::Rect::from_min_size(
+        egui::pos2(gutter_right - 13.0, row_top + 2.0),
+        egui::vec2(12.0, 12.0),
+    )
+}
+
 /// Limit of the label of a long track name (item 10 round 11): beyond it — an
 /// ellipsis; the full name is shown by a hint.
 pub const LANE_LABEL_MAX_W: f32 = 160.0;
@@ -2285,6 +2296,16 @@ impl KtApp {
                 ui.close();
             }
         }
+        // AUTO-DUCKING (auto-ducking-by-role 3.1): the row menu opens the same window's
+        // section — one body for both doors (rule 17); the industry name stays (rule 21)
+        if lk == LaneKind::Audio {
+            let r = ui.button(tr(k::duck::MENU));
+            crate::widgets::field_probe::note("track.menu.ducking", r.rect);
+            if r.clicked() {
+                self.open_track_window(id);
+                ui.close();
+            }
+        }
         // THE LOUDNESS OF A TRACK (program-loudness-levels D14): the aim is his setting, and
         // "Level again" re-levels the track's events — greyed with the reason while the switch is
         // off, like every loudness item
@@ -3277,7 +3298,45 @@ impl KtApp {
                     .find(|(_, r)| r.contains(pos))
                     .map(|(b, _)| (t.id, b))
             };
+            // THE ROLE CHIP (auto-ducking-by-role D9.1): before the badges — the square is
+            // small and specific, a gesture started from it must go to it
+            let chip_at = |g: &TlGeom, slf: &KtApp, pos: egui::Pos2| {
+                let row = g.row_at_y(pos.y)?;
+                let (kind, lane) = g.rows.get(row).copied()?;
+                if !matches!(kind, LaneKind::Video | LaneKind::Audio)
+                    || slf.model.band_of_row(kind, lane).is_some()
+                {
+                    return None;
+                }
+                let t = slf.model.project().track_at(kind, lane)?;
+                role_chip_rect(rect.left(), g.row_top(row)).contains(pos).then_some(t.id)
+            };
             if gutter_resp.clicked()
+                && let Some(pos) = gutter_resp.interact_pointer_pos()
+                && let Some(id) = chip_at(&geom, self, pos)
+            {
+                let alt = gutter_resp.ctx.input(|i| i.modifiers.alt);
+                let role = self.model.project().track(id).and_then(|t| t.role.clone());
+                if alt {
+                    // D9.4: the header chip with Alt — the brush carries the track's role
+                    if let Some(role) = role {
+                        self.role_brush = Some(role.clone());
+                        self.role_pick = None;
+                        self.hover_hint = Some(crate::tf!(
+                            k::roles::BRUSH_ARMED,
+                            crate::roles_ui::display(&role)
+                        ));
+                    }
+                } else {
+                    // the picker opens by the chip; a pass stamp keeps the opening click
+                    // from closing it at once
+                    let pass = gutter_resp.ctx.cumulative_pass_nr();
+                    self.role_pick =
+                        Some((id, egui::pos2(rect.left() + 2.0, gutter_resp.interact_pointer_pos().unwrap_or_default().y), pass));
+                }
+                self.drag = None;
+            }
+            else if gutter_resp.clicked()
                 && let Some(pos) = gutter_resp.interact_pointer_pos()
                 && let Some((id, badge)) = badge_at(&geom, self, pos)
             {
@@ -3339,6 +3398,14 @@ impl KtApp {
             {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
                 self.hover_hint = Some(tr(k::tl::hint::ROW_HEIGHT).to_string());
+            } else if self.lane_edit.is_none()
+                && let Some(pos) = gutter_resp.hover_pos()
+                && chip_at(&geom, self, pos).is_some()
+            {
+                // THE ROLE CHIP's hint (auto-ducking-by-role D9.1): what a click does and what
+                // Alt+click does — in the one place of hints (rule 10)
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+                self.hover_hint = Some(tr(k::roles::CHIP_HINT).to_string());
             } else if self.lane_edit.is_none()
                 && let Some(pos) = gutter_resp.hover_pos()
                 && badge_at(&geom, self, pos).is_none()
@@ -3740,7 +3807,27 @@ impl KtApp {
         {
             let mut zone_hint: Option<&str> = None;
             let mut hint_owned: Option<String> = None;
-            if let Some((_, false)) = marker_edge_at(self, pos) {
+            if let Some(role) = self.role_brush.clone() {
+                // THE BRUSH ARMED (auto-ducking-by-role D9.4, rule 38): the cursor says so, the
+                // event under the pointer is outlined at full strength, the hint names the role
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+                if let Some((cid, _)) = clip_at(self, pos)
+                    && let Some(c) = self.model.clip(cid)
+                {
+                    let top = lane_top(c.kind, c.lane);
+                    let r = egui::Rect::from_min_max(
+                        egui::pos2(tick_to_x(c.start.0), top),
+                        egui::pos2(tick_to_x((c.start + c.duration).0), top + lane_h_at(c.kind, c.lane)),
+                    );
+                    full_painter.rect_stroke(
+                        r,
+                        3.0,
+                        egui::Stroke::new(1.5, crate::theme::ACCENT),
+                        egui::StrokeKind::Middle,
+                    );
+                }
+                hint_owned = Some(crate::tf!(k::roles::BRUSH_ARMED, crate::roles_ui::display(&role)));
+            } else if let Some((_, false)) = marker_edge_at(self, pos) {
                 // it comes first as at the press: over a region edge the ruler gives the end
                 ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
                 zone_hint = Some(tr(k::tl::hint::MARKER_END));
@@ -3993,7 +4080,20 @@ impl KtApp {
             && !middle
             && let Some(pos) = press_pos.or(pointer)
         {
-            if let Some((start, left)) = marker_edge_at(self, pos) {
+            if let Some(role) = self.role_brush.clone() {
+                // THE ROLE BRUSH (auto-ducking-by-role D9.4, rule 38): while armed, the click
+                // belongs to the brush — on an event it marks (one step each, D9); on nothing
+                // it is put down, the model untouched. A drag marks nothing: the brush is not
+                // a mover.
+                if response.clicked() {
+                    match clip_at(self, pos) {
+                        Some((cid, _)) => {
+                            self.mark_things(vec![cid], vec![], vec![], vec![], Some(role));
+                        }
+                        None => self.role_brush = None,
+                    }
+                }
+            } else if let Some((start, left)) = marker_edge_at(self, pos) {
                 if response.drag_started() {
                     let cur = if left {
                         start
@@ -5624,6 +5724,66 @@ impl KtApp {
                 }
             }
 
+            // THE ROLE STRIP (auto-ducking-by-role D9.5): what is marked shows its role's
+            // colour along the top edge — paint, it takes no gesture. The EFFECTIVE role: an
+            // event on a marked track shows it too (D9.1).
+            {
+                let p = self.model.project();
+                if let Some(role) = kt_model::effective_role(p, c) {
+                    let col = crate::roles_ui::color(Some(p), &role);
+                    let r = egui::Rect::from_min_max(
+                        egui::pos2(clip_rect.left() + 1.0, clip_rect.top() + 1.0),
+                        egui::pos2(clip_rect.right() - 1.0, clip_rect.top() + 3.5),
+                    );
+                    painter.rect_filled(r, 1.0, col);
+                    crate::widgets::field_probe::note_owned(
+                        format!("clip.role.strip.{}", c.id.0),
+                        r,
+                    );
+                }
+            }
+            // THE BAND of the auto-ducking (auto-ducking-by-role 3.1): the automatic gain as a
+            // shaded band under the level line — the line shows the person's part, the band the
+            // program's. One mesh sampled from the cached curve; the curve is asked once per
+            // content key on the analysis lane (at rest nothing re-runs it, t3917's contract).
+            if c.kind == ClipKind::Audio && clip_rect.width() > 6.0 {
+                let doc = self.model.doc_arc();
+                let ly = level_y(gain_to_level(c.gain_db), top, lane_h);
+                let track = kt_model::project::track_index(&doc.tracks, LaneKind::Audio, c.lane)
+                    .and_then(|i| doc.tracks.get(i));
+                if let Some(t) = track
+                    && t.ducking.is_some()
+                {
+                    let rev = self.model.revision();
+                    let (key, covered) = self.bands.key_for(&doc, t.id, rev);
+                    self.bands.ensure(t.id, key, covered, &doc, self.project_path.as_deref());
+                    if let Some(curve) = self.band_curve_of(t.id) {
+                        let step = kt_time::AUDIO_BURST_FRAMES as f64;
+                        let cols = ((clip_rect.width() / 6.0).ceil() as usize).max(2);
+                        let mut mesh = egui::Mesh::default();
+                        let col = egui::Color32::from_rgba_unmultiplied(255, 220, 120, 46);
+                        for i in 0..=cols {
+                            let x = clip_rect.left() + clip_rect.width() * i as f32 / cols as f32;
+                            let frac = (x - clip_rect.left()) / clip_rect.width();
+                            let tick = c.start.0 as f64 + c.duration.0 as f64 * frac as f64;
+                            let frame = (tick * 48_000.0 / 90_000.0).max(0.0);
+                            let idx = (frame / step) as usize;
+                            let g = if idx < curve.len() { curve[idx] } else { 1.0 };
+                            let total = gain_to_level(c.gain_db + 20.0 * g.max(1e-4).log10());
+                            let ty = level_y(total, top, lane_h);
+                            mesh.colored_vertex(egui::pos2(x, ly), col);
+                            mesh.colored_vertex(egui::pos2(x, ty), col);
+                            if i > 0 {
+                                let a = (i * 2) as u32;
+                                mesh.add_triangle(a - 2, a - 1, a);
+                                mesh.add_triangle(a - 1, a + 1, a);
+                            }
+                        }
+                        painter.add(egui::Shape::mesh(mesh));
+                    }
+                }
+            }
+
             // level line (item 12): for video opacity, for audio
             // volume — ONE element for both kinds, as in Vegas (requirement
             // “fades for audio and video look the same”: the vertical
@@ -7199,6 +7359,37 @@ impl KtApp {
                     r,
                 );
             }
+            // THE ROLE CHIP (auto-ducking-by-role D9.1): the track's role as its colour, on the
+            // header's top right; click — the picker, Alt+click — the brush carries it (D9.4)
+            if matches!(kind, LaneKind::Video | LaneKind::Audio) {
+                let r = role_chip_rect(rect.left(), row_top);
+                let col = track
+                    .role
+                    .as_deref()
+                    .map(|n| crate::roles_ui::color(Some(self.model.project()), n));
+                match col {
+                    Some(c) => {
+                        full_painter.rect_filled(r, 2.0, c);
+                    }
+                    None => {
+                        // the affordance stands before the first marking: a hollow square
+                        full_painter.rect_stroke(
+                            r,
+                            2.0,
+                            egui::Stroke::new(1.0, egui::Color32::from_gray(120)),
+                            egui::StrokeKind::Inside,
+                        );
+                    }
+                }
+                no_resize.push(r);
+                crate::widgets::field_probe::note_owned(
+                format!(
+                    "track.{}.rolechip",
+                    kt_model::default_lane_label(kind, lane).to_lowercase()
+                ),
+                r,
+            );
+            }
         }
 
         self.no_resize_rects.extend(no_resize);
@@ -7328,7 +7519,11 @@ impl KtApp {
 
         // ---- context menu ----------------------------------------------------------
         let target = self.ctx_target;
-        response.context_menu(|ui| match target {
+        // THE BRUSH (rule 38): a right click puts it down; no menu opens over it
+        if self.role_brush.is_some() && response.secondary_clicked() {
+            self.role_brush = None;
+        } else {
+            response.context_menu(|ui| match target {
             Some(CtxTarget::Clip(id))
             | Some(CtxTarget::Nest(id))
             | Some(CtxTarget::Generator(id)) => {
@@ -7901,6 +8096,47 @@ impl KtApp {
                     }
                 }
                 ui.separator();
+                // THE ROLE MENU (auto-ducking-by-role D9.2): the selection marked together —
+                // RMB on a member kept the group, so ONE SetRole covers it (one undo step),
+                // and the status line says what was marked
+                {
+                    let targets: Vec<kt_model::ClipId> = if self.selected.contains(&id) {
+                        self.selected.iter().copied().collect()
+                    } else {
+                        vec![id]
+                    };
+                    let doc = self.model.doc();
+                    let has_role = self.model.clip(id).is_some_and(|c| c.role.is_some());
+                    let mut picked: Option<Option<String>> = None;
+                    let r = ui.menu_button(tr(k::roles::MENU), |ui| {
+                        for role in crate::roles_ui::offered(&doc) {
+                            let on = self.model.clip(id).and_then(|c| c.role.as_deref()) == Some(role.as_str());
+                            let b = ui.add(
+                                egui::Button::selectable(on, crate::roles_ui::display(&role))
+                                    .frame_when_inactive(true),
+                            );
+                            crate::widgets::field_probe::note_owned(
+                                format!("role.pick.{}", role.to_lowercase()),
+                                b.rect,
+                            );
+                            if b.clicked() {
+                                picked = Some(Some(role));
+                            }
+                        }
+                        ui.separator();
+                        let b = ui.add_enabled(has_role, egui::Button::new(tr(k::roles::REMOVE)));
+                        crate::widgets::field_probe::note("role.remove", b.rect);
+                        if b.clicked() {
+                            picked = Some(None);
+                        }
+                    });
+                    crate::widgets::field_probe::note("clip.menu.role", r.response.rect);
+                    if let Some(p) = picked {
+                        self.mark_things(targets, vec![], vec![], vec![], p);
+                        ui.close();
+                    }
+                }
+                ui.separator();
                 // morpher layer (R.35): one item instead of four, it does not
                 // ask for targets — it acts on everything BELOW
                 if ui.button(tr(k::tl::menu::ADD_MORPHER)).clicked() {
@@ -7996,6 +8232,45 @@ impl KtApp {
                     let lanes = self.last_band.clone().map(|b| b.2).unwrap_or_default();
                     self.apply(Command::SetAreaLanes { name: a.name.clone(), lanes });
                     ui.close();
+                }
+                // THE ROLE (auto-ducking-by-role D3/D9.2): a named area is marked the same ONE
+                // gesture as an event or a track — the marking lands through mark_things
+                // (one undo step), and the status line says what was marked. The same
+                // role.pick.* probes as the event's and the ruler's menus: one menu is
+                // on screen at a time (item 363)
+                {
+                    let doc = self.model.doc();
+                    let mut picked: Option<Option<String>> = None;
+                    let r = ui.menu_button(tr(k::roles::MENU), |ui| {
+                        for role in crate::roles_ui::offered(&doc) {
+                            let on = a.role.as_deref() == Some(role.as_str());
+                            let b = ui.add(
+                                egui::Button::selectable(on, crate::roles_ui::display(&role))
+                                    .frame_when_inactive(true),
+                            );
+                            crate::widgets::field_probe::note_owned(
+                                format!("role.pick.{}", role.to_lowercase()),
+                                b.rect,
+                            );
+                            if b.clicked() {
+                                picked = Some(Some(role));
+                            }
+                        }
+                        ui.separator();
+                        let b = ui.add_enabled(
+                            a.role.is_some(),
+                            egui::Button::new(tr(k::roles::REMOVE)),
+                        );
+                        crate::widgets::field_probe::note("role.remove", b.rect);
+                        if b.clicked() {
+                            picked = Some(None);
+                        }
+                    });
+                    crate::widgets::field_probe::note("area.menu.role", r.response.rect);
+                    if let Some(p) = picked {
+                        self.mark_things(vec![], vec![], vec![], vec![a.name.clone()], p);
+                        ui.close();
+                    }
                 }
                 ui.menu_button(tr(k::tl::menu::AREA_COLOR), |ui| {
                     for (hex, col) in crate::theme::AREA_PALETTE {
@@ -8109,6 +8384,28 @@ impl KtApp {
                                 ui.close();
                             }
                         }
+                        // MARK THE REGION AS (auto-ducking-by-role D9.3): a range marker with
+                        // the role over the pause — one batch, one undo step; a marker that
+                        // already spans the region takes the role here
+                        let mut picked: Option<String> = None;
+                        let mb = ui.menu_button(tr(k::roles::MARK_AS), |ui| {
+                            let doc = self.model.doc();
+                            for role in crate::roles_ui::offered(&doc) {
+                                let b = ui.button(crate::roles_ui::display(&role));
+                                crate::widgets::field_probe::note_owned(
+                                    format!("role.pick.{}", role.to_lowercase()),
+                                    b.rect,
+                                );
+                                if b.clicked() {
+                                    picked = Some(role);
+                                }
+                            }
+                        });
+                        crate::widgets::field_probe::note("tl.mark_region_as", mb.response.rect);
+                        if let Some(role) = picked {
+                            self.mark_region_as(r, &role);
+                            ui.close();
+                        }
                     }
                     None => {
                         if ui.button(tr(k::tl::menu::MARKER_HERE)).clicked() {
@@ -8205,6 +8502,55 @@ impl KtApp {
             }
             _ => self.empty_place_menu(ui),
         });
+        }
+        // THE ROLE PICKER of a track header's chip (auto-ducking-by-role D9.1): a small popup
+        // beside the chip — the chip is painted, not a widget, so this is an Area with the
+        // close-on-outside-click read by hand (the picker's rule: CloseOnClickOutside).
+        if let Some((id, at, opened)) = self.role_pick {
+            let mut picked: Option<Option<String>> = None;
+            let area = egui::Area::new(egui::Id::new(("role_pick", id.0)))
+                .order(egui::Order::Middle)
+                .fixed_pos(at)
+                .show(ui.ctx(), |ui| {
+                    egui::Frame::popup(ui.style()).show(ui, |ui| {
+                        let doc = self.model.doc();
+                        for role in crate::roles_ui::offered(&doc) {
+                            let on = doc.track(id).and_then(|t| t.role.as_deref()) == Some(role.as_str());
+                            let b = ui.add(
+                                egui::Button::selectable(on, crate::roles_ui::display(&role))
+                                    .frame_when_inactive(true),
+                            );
+                            crate::widgets::field_probe::note_owned(
+                                format!("role.pick.{}", role.to_lowercase()),
+                                b.rect,
+                            );
+                            if b.clicked() {
+                                picked = Some(Some(role));
+                            }
+                        }
+                        ui.separator();
+                        let has = doc.track(id).is_some_and(|t| t.role.is_some());
+                        let b = ui.add_enabled(has, egui::Button::new(tr(k::roles::REMOVE)));
+                        crate::widgets::field_probe::note("role.remove", b.rect);
+                        if b.clicked() {
+                            picked = Some(None);
+                        }
+                    });
+                });
+            let inner = area.response.rect;
+            let now = ui.ctx().cumulative_pass_nr();
+            let outside = ui.ctx().input(|i| {
+                i.pointer.any_click()
+                    && i.pointer.latest_pos().is_none_or(|p| !inner.contains(p))
+            });
+            if now > opened && outside {
+                self.role_pick = None;
+            }
+            if let Some(p) = picked {
+                self.mark_things(vec![], vec![id], vec![], vec![], p);
+                self.role_pick = None;
+            }
+        }
     }
 }
 

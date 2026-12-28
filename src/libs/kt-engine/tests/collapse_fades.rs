@@ -13,6 +13,7 @@ const SEC: i64 = 90_000;
 
 fn event(id: u64, lane: u32, start: i64, dur: i64, source_in: i64) -> ClipEvent {
     ClipEvent {
+        role: None,
         holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),

@@ -12,6 +12,7 @@ const Q: kt_media::Quality = kt_media::Quality { width: 64, height: 36 };
 
 fn event(id: u64, kind: ClipKind, media: MediaId) -> ClipEvent {
     ClipEvent {
+        role: None,
         holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),

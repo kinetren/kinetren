@@ -231,7 +231,8 @@ fn project() -> Project {
         settings_explicit: false,
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips = vec![ClipEvent { holds: Vec::new(),
+    p.clips = vec![ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

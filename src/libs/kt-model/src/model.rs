@@ -111,6 +111,7 @@ fn set_gen_sound(
         }
         ids.clip += 1;
         clips.push(ClipEvent {
+            role: None,
             id: ClipId(ids.clip - 1),
             kind: ClipKind::Audio,
             lane: gen_sound_lane(strips, &v),
@@ -858,6 +859,28 @@ pub enum Command {
         id: TrackId,
         masks: Vec<crate::mask::Mask>,
     },
+    /// A role on things (auto-ducking-by-role D9.2): events of any kind, tracks, range markers
+    /// and named areas TOGETHER — one gesture is one command is one undo step. `None` takes the
+    /// role away; on a marker it is the kind `Section` (marker-kinds), on its removal the
+    /// person's own `Mine`.
+    SetRole {
+        clips: Vec<ClipId>,
+        tracks: Vec<TrackId>,
+        markers: Vec<Tick>,
+        areas: Vec<String>,
+        role: Option<String>,
+    },
+    /// The auto-ducking of a background track (auto-ducking-by-role D1). An audio track only;
+    /// `None` — off. A key that closes a cycle — refused by name (D2, t3914).
+    SetDucking {
+        track: TrackId,
+        ducking: Option<crate::roles::Ducking>,
+    },
+    /// The person's own roles with their colours (auto-ducking-by-role D3): a full replacement
+    /// of the palette, as `SetLaneOrder` is of the rows. The built-ins need no entry.
+    SetRoles {
+        roles: Vec<crate::roles::RoleDef>,
+    },
     RemoveMedia {
         id: MediaId,
     },
@@ -1123,6 +1146,14 @@ impl Command {
             | Command::SetAngle { id, .. }
             | Command::ClearOverride { id, .. }
             | Command::SetClipMedia { id, .. } => add(of_clip(*id)),
+            // a role on the selected events: their rows fall under the lock; the TRACKS of the
+            // same command do not (a track's own marking is a property of the row, as
+            // `SetTrackProps` is — a locked track stays markable)
+            Command::SetRole { clips, .. } => {
+                for id in clips {
+                    add(of_clip(*id));
+                }
+            }
             Command::LinkClips { ids, .. } => {
                 for id in ids {
                     add(of_clip(*id));
@@ -1192,6 +1223,10 @@ impl Command {
             | Command::SetTrackMasks { .. }
             | Command::SetTrackFxIn { .. }
             | Command::SetTrackFxOff { .. }
+            // a track's own marking and its ducking rule are properties of the row, not of its
+            // content (auto-ducking-by-role D9.2) — as `SetTrackProps` is
+            | Command::SetDucking { .. }
+            | Command::SetRoles { .. }
             | Command::SetLaneOrder { .. }
             | Command::AddArea(_)
             | Command::RemoveArea { .. }
@@ -1303,7 +1338,13 @@ impl Command {
             | Command::SetOverride { .. }
             | Command::SetAngle { .. }
             | Command::ClearOverride { .. }
-            | Command::SetClipMedia { .. } => true,
+            | Command::SetClipMedia { .. }
+            // roles and ducking change what the mix HEARS (auto-ducking-by-role D1/D2): the
+            // sections are spans of the edit, the key is a set of tracks and roles — the plan
+            // and the audio graph must be rebuilt
+            | Command::SetRole { .. }
+            | Command::SetDucking { .. }
+            | Command::SetRoles { .. } => true,
         }
     }
 }
@@ -1353,6 +1394,17 @@ pub enum CommandError {
     SidechainCycle(TrackId),
     #[error("sidechain key belongs on a track chain, not on a clip")]
     SidechainOnClip,
+    /// auto-ducking-by-role D1: the rules live on an audio track of the reel.
+    #[error("track {0:?} is not an audio track: auto-ducking belongs on a background track")]
+    DuckingTrack(TrackId),
+    /// auto-ducking-by-role D1: the reduce is 0…−60 dB, a raise 0…+12 dB.
+    #[error("track {0:?}: auto-ducking value out of range (reduce 0…−60 dB, raise 0…+12 dB)")]
+    DuckingRange(TrackId),
+    /// auto-ducking-by-role D3: a role is addressed by its name.
+    #[error("a role's name must not be empty")]
+    RoleUnnamed,
+    #[error("role {0:?} is already in the palette")]
+    RoleTaken(String),
     /// The second field names the slot that already sets the speed (its effect's id), so the refusal can say it
     /// (edge-rate-stretch D4: one speed per event).
     #[error("event {0:?} already has its speed set by {1}: one speed per event")]
@@ -1595,7 +1647,11 @@ impl Band {
                 | Command::SetOverride { .. }
                 | Command::SetAngle { .. }
                 | Command::ClearOverride { .. }
-                | Command::SetClipMedia { .. } => {}
+                | Command::SetClipMedia { .. }
+                // roles and ducking move no track number (auto-ducking-by-role D9.2)
+                | Command::SetRole { .. }
+                | Command::SetDucking { .. }
+                | Command::SetRoles { .. } => {}
             }
         }
     }
@@ -2619,6 +2675,72 @@ impl TimelineModel {
                     return Err(CommandError::TrackPropOutOfRange(*id));
                 }
             }
+            // A ROLE on things (auto-ducking-by-role D9.2): every name must be a real address,
+            // and a role names itself.
+            Command::SetRole { clips, tracks, markers, areas, role } => {
+                if role.as_deref().is_some_and(|r| r.trim().is_empty()) {
+                    return Err(CommandError::RoleUnnamed);
+                }
+                for id in clips {
+                    if p.clips.iter().all(|c| c.id != *id) {
+                        return Err(CommandError::ClipNotFound(*id));
+                    }
+                }
+                for id in tracks {
+                    if p.track(*id).is_none() {
+                        return Err(CommandError::TrackNotFound(*id));
+                    }
+                }
+                for at in markers {
+                    let m = p.markers.iter().find(|m| m.t == *at).ok_or(CommandError::MarkerNotFound(*at))?;
+                    // the program's run kinds are never the person's to mark (marker-kinds D1)
+                    if matches!(m.kind, crate::MarkerKind::Check { .. } | crate::MarkerKind::Speech { .. }) {
+                        return Err(CommandError::MarkerKindRefused("a run's marker takes no role"));
+                    }
+                }
+                for name in areas {
+                    if p.areas.iter().all(|a| a.name != *name) {
+                        return Err(CommandError::AreaNotFound(name.clone()));
+                    }
+                }
+            }
+            // AUTO-DUCKING (auto-ducking-by-role D1/D2): an audio track, values in range, the
+            // key's tracks real audio tracks of this reel and not itself; a cycle — refused by
+            // name (t3914).
+            Command::SetDucking { track, ducking } => {
+                let t = p.track(*track).ok_or(CommandError::TrackNotFound(*track))?;
+                if let Some(d) = ducking {
+                    if !crate::roles::ducking_track_ok(t) {
+                        return Err(CommandError::DuckingTrack(*track));
+                    }
+                    if !d.valid() {
+                        return Err(CommandError::DuckingRange(*track));
+                    }
+                    for k in &d.content.key.tracks {
+                        let ok = *k != *track && p.track(*k).is_some_and(|t| t.kind == LaneKind::Audio);
+                        if !ok {
+                            return Err(CommandError::SidechainKeyInvalid(*k));
+                        }
+                    }
+                    // the key graph must stay open (D2, t3914): a listed track, or a track whose
+                    // events effectively carry a key role, is an edge; a way back to this track
+                    // is a circle the render could never resolve — refused by name
+                    if let Some(c) = crate::roles::ducking_cycle(p, *track, &d.content.key) {
+                        return Err(CommandError::SidechainCycle(c));
+                    }
+                }
+            }
+            // The person's palette (auto-ducking-by-role D3): names are the addresses.
+            Command::SetRoles { roles } => {
+                for r in roles {
+                    if r.name.trim().is_empty() {
+                        return Err(CommandError::RoleUnnamed);
+                    }
+                    if roles.iter().filter(|x| x.name == r.name).count() > 1 {
+                        return Err(CommandError::RoleTaken(r.name.clone()));
+                    }
+                }
+            }
 
             Command::RemoveMedia { id } => {
                 if p.file(*id).is_none() {
@@ -2820,6 +2942,7 @@ impl TimelineModel {
                     return Err(CommandError::MediaNotFound(*media));
                 }
                 let mut probe = ClipEvent {
+                    role: None,
                     r#gen: Some(kind.clone()),
                     gen_auto: auto.clone(),
                     media: *media,
@@ -3431,6 +3554,38 @@ impl TimelineModel {
                     t.fx_bypass = bypass;
                 }
                 sync_pairs_to_sound_track(p, id, had_pair);
+            }
+            // A role on things (auto-ducking-by-role D9.2): one command, one step. The events go
+            // through their shared cells (`edit_if` — only a hit copies).
+            Command::SetRole { clips, tracks, markers, areas, role } => {
+                let r = role.clone();
+                p.clips.edit_if(|c| clips.contains(&c.id), |c| c.role = r.clone());
+                for id in tracks {
+                    if let Some(t) = p.track_mut(id) {
+                        t.role = role.clone();
+                    }
+                }
+                for at in markers {
+                    if let Some(m) = p.markers.iter_mut().find(|m| m.t == at) {
+                        m.kind = match &role {
+                            Some(r) => crate::MarkerKind::Section { role: r.clone() },
+                            None => crate::MarkerKind::Mine,
+                        };
+                    }
+                }
+                for name in areas {
+                    if let Some(a) = p.areas.iter_mut().find(|a| a.name == name) {
+                        a.role = role.clone();
+                    }
+                }
+            }
+            Command::SetDucking { track, ducking } => {
+                if let Some(t) = p.track_mut(track) {
+                    t.ducking = ducking.clone();
+                }
+            }
+            Command::SetRoles { roles } => {
+                p.roles = roles.clone();
             }
             Command::SetTrackFxOff { id, off } => {
                 if let Some(t) = p.track_mut(id) {

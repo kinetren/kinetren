@@ -123,7 +123,8 @@ fn t784_formula_time_counts_from_material_start_everywhere() {
         keys: vec![],
         source: CurveSource::Formula { expr: "t".into() },
     };
-    let clip = ClipEvent { holds: Vec::new(),
+    let clip = ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

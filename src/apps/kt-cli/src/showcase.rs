@@ -122,7 +122,8 @@ fn clip(
     m: u64,
     gain: f32,
 ) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

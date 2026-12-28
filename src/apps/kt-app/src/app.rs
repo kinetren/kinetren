@@ -578,6 +578,21 @@ pub struct KtApp {
     pub quit_confirmed: bool,
     /// The close was recorded (close-while-busy): once per app.
     pub close_noted: bool,
+    /// The bands of the auto-ducking (auto-ducking-by-role 3.1): the automatic gain curves,
+    /// computed once per content key on the analysis lane.
+    pub(crate) bands: crate::duck_bands::Bands,
+    /// The marked counts per role, valid for one (instance, revision) — the section's list
+    /// asks per frame and the counts are per-revision content (auto-ducking-by-role 3.3).
+    pub(crate) duck_counts:
+        Option<((u64, u64), std::sync::Arc<std::collections::HashMap<String, usize>>)>,
+    /// The ROLE BRUSH (auto-ducking-by-role D9.4): the role the pointer carries. Armed by a
+    /// chip (the Auto-ducking section's, or a track header's with Alt); a click on an event
+    /// marks it, a click on nothing, a right click or Esc puts the brush down (rule 38).
+    pub(crate) role_brush: Option<String>,
+    /// The track whose header chip is picking a role (the chip's click opens the picker): the
+    /// track, where the popup stands, and the pass it opened at (the opening click must not
+    /// close it).
+    pub(crate) role_pick: Option<(kt_model::TrackId, egui::Pos2, u64)>,
     /// Last line of defence is enabled (item 354). Disabled in the harness: a thousand
     /// apps created and destroyed must not scatter recovery files
     /// into the shared data directory.
@@ -1806,6 +1821,10 @@ impl KtApp {
             ask: None,
             quit_confirmed: false,
             close_noted: false,
+            bands: crate::duck_bands::Bands::new(),
+            duck_counts: None,
+            role_brush: None,
+            role_pick: None,
             recovery_on_drop: true,
             ctx_panel: None,
             recovery_offer: Vec::new(),
@@ -2245,6 +2264,10 @@ impl KtApp {
             ask: None,
             quit_confirmed: false,
             close_noted: false,
+            bands: crate::duck_bands::Bands::new(),
+            duck_counts: None,
+            role_brush: None,
+            role_pick: None,
             recovery_on_drop: true,
             ctx_panel: None,
             recovery_offer: Vec::new(),
@@ -3063,6 +3086,11 @@ impl KtApp {
         }
         if self.reel_previews.is_running() {
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(120));
+        }
+        // The bands of the auto-ducking (auto-ducking-by-role 3.1): the lane pauses while the
+        // play or an export runs (its class); a landed curve asks for one frame to show.
+        if self.bands.pump() {
+            ui.ctx().request_repaint();
         }
         // Index errors — ALOUD (R.49, item 368). Four `let _ =` were silent about
         // the index not having been built, and the person saw placeholders
@@ -4661,6 +4689,11 @@ impl KtApp {
         }
         // 0) a marker's note being typed: Esc cancels it (marker-notes), nothing else moves
         if self.marker_note.take().is_some() {
+            return;
+        }
+        // 0) the ROLE BRUSH armed (auto-ducking-by-role D9.4, rule 38): Esc puts it down, the
+        // model untouched. The brush armed later than any window or the region, so it goes first.
+        if self.role_brush.take().is_some() {
             return;
         }
         // 0) an armed eyedropper: Esc puts it down, the window under it stays (chroma-key-eyedropper)
@@ -6998,6 +7031,101 @@ impl KtApp {
         }
     }
 
+    /// The marking gesture (auto-ducking-by-role D9): ONE `SetRole` over the given things —
+    /// one undo step — and the status line says what was marked. `None` takes the role away.
+    /// Every door (the header chip, the Role menu, "Mark the region as", the brush, the
+    /// named area's Role submenu) lands here.
+    pub(crate) fn mark_things(
+        &mut self,
+        clips: Vec<kt_model::ClipId>,
+        tracks: Vec<kt_model::TrackId>,
+        markers: Vec<Tick>,
+        areas: Vec<String>,
+        role: Option<String>,
+    ) -> bool {
+        if clips.is_empty() && tracks.is_empty() && markers.is_empty() && areas.is_empty() {
+            return false;
+        }
+        let n = clips.len() + tracks.len() + markers.len() + areas.len();
+        let named = role.as_deref().map(crate::roles_ui::display).unwrap_or_default();
+        let ok = self.apply(Command::SetRole { clips, tracks, markers, areas, role });
+        if ok {
+            if named.is_empty() {
+                self.note(tr(k::roles::REMOVE).to_string());
+            } else {
+                self.note(crate::tf!(k::roles::MARKED_N, named, n.to_string()));
+            }
+        }
+        ok
+    }
+
+    /// The SELECTION marked with a built-in role (the `Role 1…5` commands): the selected events
+    /// only — the selection is a set of clips.
+    pub(crate) fn mark_selection(&mut self, role: &str) {
+        let clips: Vec<kt_model::ClipId> = self.selected.iter().copied().collect();
+        if clips.is_empty() {
+            return;
+        }
+        if self.apply(Command::SetRole {
+            clips,
+            tracks: vec![],
+            markers: vec![],
+            areas: vec![],
+            role: Some(role.to_string()),
+        }) {
+            let n = self.selected.len();
+            self.note(crate::tf!(
+                k::roles::MARKED_N,
+                crate::roles_ui::display(role),
+                n.to_string()
+            ));
+        }
+    }
+
+    /// "Mark the region as" (D9.3): a range marker over the region with the role — a batch of
+    /// [AddMarker, SetRole] is one undo step. A marker that already spans the region takes the
+    /// role from its own row; one that spans something else refuses by name.
+    pub(crate) fn mark_region_as(&mut self, r: Region, role: &str) {
+        let dur = r.end - r.start;
+        let existing = self.model.project().markers.iter().find(|m| m.t == r.start).map(|m| m.duration);
+        match existing {
+            Some(d) if d == dur => {
+                if self.apply(Command::SetRole {
+                    clips: vec![],
+                    tracks: vec![],
+                    markers: vec![r.start],
+                    areas: vec![],
+                    role: Some(role.to_string()),
+                }) {
+                    self.note(crate::tf!(
+                        k::roles::MARKED_N,
+                        crate::roles_ui::display(role),
+                        1usize.to_string()
+                    ));
+                }
+            }
+            Some(_) => self.note(tr(k::msg::MARKER_REGION_TAKEN)),
+            None => {
+                if self.apply_batch(vec![
+                    Command::AddMarker { at: r.start, duration: dur },
+                    Command::SetRole {
+                        clips: vec![],
+                        tracks: vec![],
+                        markers: vec![r.start],
+                        areas: vec![],
+                        role: Some(role.to_string()),
+                    },
+                ]) {
+                    self.note(crate::tf!(
+                        k::roles::MARKED_N,
+                        crate::roles_ui::display(role),
+                        1usize.to_string()
+                    ));
+                }
+            }
+        }
+    }
+
     /// Region in/out from the cursor; without a region — a seed [cursor, cursor+1 s].
     pub fn set_region_edge_from_cursor(&mut self, set_start: bool) {
         let at = self.player.transport.playhead();
@@ -7934,6 +8062,38 @@ impl KtApp {
         }
     }
 
+    /// The band curve of the track's auto-ducking (auto-ducking-by-role 3.1): the automatic gain
+    /// per burst over the covered range, when the analysis has landed. `None` — nothing yet (the
+    /// job runs on the analysis lane once per content key; at rest nothing re-runs).
+    pub(crate) fn band_curve_of(&self, track: kt_model::TrackId) -> Option<std::sync::Arc<[f32]>> {
+        self.bands.curve_of(track)
+    }
+
+    /// The marked counts per role (auto-ducking-by-role 3.3): the section's list asks per
+    /// frame while the window stands — the counts are per-revision content (a walk over the
+    /// whole track content per role would follow the project into the frame, the t1914
+    /// class), so they are computed ONCE per (instance, revision) and lent out. The roles
+    /// not in the map have nothing marked.
+    pub(crate) fn duck_counts(
+        &mut self,
+    ) -> std::sync::Arc<std::collections::HashMap<String, usize>> {
+        let stamp = (self.model.instance(), self.model.revision());
+        if self.duck_counts.as_ref().is_some_and(|(s, _)| *s == stamp) {
+            if let Some((_, m)) = &self.duck_counts {
+                return m.clone();
+            }
+        }
+        let doc = self.model.doc();
+        let mut m: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+        for role in crate::roles_ui::offered(&doc) {
+            let count = kt_model::marked_count(&doc, &role);
+            m.insert(role, count);
+        }
+        let arc = std::sync::Arc::new(m);
+        self.duck_counts = Some((stamp, arc.clone()));
+        arc
+    }
+
     pub fn redo(&mut self) {
         if self.model.redo().is_ok() {
             self.model_rev += 1;
@@ -8477,6 +8637,7 @@ impl KtApp {
         }
         let name = kt_model::unique_name(&p.taken_names(), "", tr(k::msg::AREA_STEM));
         let area = kt_model::MarkedArea {
+            role: None,
             name: name.clone(),
             start,
             duration: end - start,
@@ -8944,7 +9105,8 @@ impl KtApp {
             let id = ClipId(next_clip);
             next_clip += 1;
             first.get_or_insert(id);
-            cmds.push(Command::AddClip(kt_model::ClipEvent { holds: Vec::new(),
+            cmds.push(Command::AddClip(kt_model::ClipEvent {
+                role: None, holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -9129,7 +9291,8 @@ impl KtApp {
                 Some((k, l)) if k == kind => l,
                 _ => 0,
             };
-            cmds.push(Command::AddClip(ClipEvent { holds: Vec::new(),
+            cmds.push(Command::AddClip(ClipEvent {
+                role: None, holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -10824,6 +10987,13 @@ impl KtApp {
                 Cmd::SaveFrame => self.save_frame(self.last_frame_size()),
                 Cmd::HoldFrame => self.hold_frame_action(),
                 Cmd::CopyFrame => self.copy_frame(),
+                // the marking commands (auto-ducking-by-role D9.2): the built-in roles in the
+                // table's order; unbound until the person binds them
+                Cmd::Role1 => self.mark_selection(kt_model::ROLE_DIALOGUE),
+                Cmd::Role2 => self.mark_selection(kt_model::ROLE_MUSIC),
+                Cmd::Role3 => self.mark_selection(kt_model::ROLE_EFFECTS),
+                Cmd::Role4 => self.mark_selection(kt_model::ROLE_AMBIENCE),
+                Cmd::Role5 => self.mark_selection(kt_model::ROLE_TITLE),
                 Cmd::ZoomIn => self.zoom_at_playhead(0.8),
                 Cmd::ZoomOut => self.zoom_at_playhead(1.25),
                 Cmd::ZoomFit => self.zoom_fit(),
@@ -15658,7 +15828,8 @@ mod repaint_tests {
             settings_explicit: false,
         });
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        let clip = |id: u64, start: i64, dur: i64| ClipEvent { holds: Vec::new(),
+        let clip = |id: u64, start: i64, dur: i64| ClipEvent {
+            role: None, holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

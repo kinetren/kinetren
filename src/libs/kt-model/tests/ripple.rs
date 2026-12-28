@@ -10,6 +10,7 @@ const A: LaneKind = LaneKind::Audio;
 
 fn clip(id: u64, kind: ClipKind, lane: u32, start: i64, dur: i64, group: Option<u64>) -> ClipEvent {
     ClipEvent {
+        role: None,
         holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -100,7 +101,8 @@ fn t3415_a_rippled_delete_moves_the_tail_and_keeps_the_transitions() {
     let mut range = Marker::named(Tick(7 * S), "end");
     range.duration = Tick(S);
     p.markers.push(range);
-    p.areas.push(MarkedArea { name: "tail".into(), start: Tick(5 * S), duration: Tick(4 * S), lanes: vec![], color: None });
+    p.areas.push(MarkedArea {
+    role: None, name: "tail".into(), start: Tick(5 * S), duration: Tick(4 * S), lanes: vec![], color: None });
     p.morphers.push(MorpherEvent {
         id: MorphId(1),
         lane: 0,
@@ -740,7 +742,8 @@ fn t3418b_what_lies_in_the_removed_time_refuses_the_ripple() {
     p.markers.push(Marker::at(Tick(2 * S)));
     assert!(plan(&p).is_ok(), "a marker where the tail lands refused the ripple");
     let mut p = scene.clone();
-    p.areas.push(MarkedArea { name: "intro".into(), start: Tick(3 * S), duration: Tick(2 * S), lanes: vec![], color: None });
+    p.areas.push(MarkedArea {
+    role: None, name: "intro".into(), start: Tick(3 * S), duration: Tick(2 * S), lanes: vec![], color: None });
     assert_eq!(plan(&p), Err(RippleRefusal::AreaInSpan { name: "intro".into() }));
 }
 

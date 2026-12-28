@@ -26,7 +26,8 @@ fn project(secs: i64) -> Project {
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     for (id, kind) in [(1u64, ClipKind::Video), (2, ClipKind::Audio)] {
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

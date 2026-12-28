@@ -21,7 +21,8 @@ fn base_project() -> TimelineModel {
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:sine:440"));
     p.media.push(MediaRef::new(MediaId(2), "synth:ramp"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -47,7 +48,8 @@ fn base_project() -> TimelineModel {
         fx_off: false,
         fx_in: Vec::new(),
     });
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

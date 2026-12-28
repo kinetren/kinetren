@@ -9,7 +9,8 @@ const FRAME: i64 = 3000;
 
 fn clip(id: u64, kind: ClipKind) -> ClipEvent {
     kt_plugins_builtin::install();
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         id: ClipId(id),
         link_group: None,
         kind,

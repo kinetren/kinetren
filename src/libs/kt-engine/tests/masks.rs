@@ -25,7 +25,8 @@ fn settings() -> ProjectSettings {
 }
 
 fn clip(id: u64, lane: u32) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

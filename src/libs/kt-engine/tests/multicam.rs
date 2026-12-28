@@ -52,6 +52,7 @@ fn direct() -> DirectFetcher {
 
 fn clip(id: u64, kind: ClipKind, lane: u32, media: u64) -> ClipEvent {
     ClipEvent {
+        role: None,
         holds: Vec::new(),
         id: ClipId(id),
         link_group: None,
