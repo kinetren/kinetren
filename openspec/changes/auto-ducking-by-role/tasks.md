@@ -165,5 +165,5 @@ review weighs this gap against D3's words.
 
 ## 4. Close
 
-- [ ] 4.1 What's new; F-AUD-007 verdict; registry N3 and B5 moved
+- [x] 4.1 What's new; F-AUD-007 verdict; registry N3 and B5 moved
 - [ ] 4.2 `src/scripts/finish.sh` (orchestrator), version in the report
