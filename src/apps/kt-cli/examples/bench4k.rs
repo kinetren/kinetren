@@ -6,7 +6,7 @@ fn main() {
     eprintln!("open: {:?}", src0.elapsed());
     use kt_media::MediaSource;
     let step = 90_000 / 30;
-    let q = Some(kt_media::Quality { width: 640, height: 360 });
+    let q = Some(kt_media::Quality::new(640, 360));
 
     // span of 60 frames (2 s of the timeline)
     let keys: Vec<kt_time::Tick> = (0..60).map(|i| kt_time::Tick(i * step)).collect();

@@ -64,6 +64,7 @@ pub fn project_for(width: u32, height: u32, fps: u32) -> kt_model::Project {
         default_shape: Default::default(),
         conform: Default::default(),
         settings_explicit: true,
+        precision: Default::default(),
     })
 }
 

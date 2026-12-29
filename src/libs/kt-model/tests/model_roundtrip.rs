@@ -16,10 +16,11 @@ fn sample_project() -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "clips/a.mp4"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -45,7 +46,8 @@ fn sample_project() -> Project {
         fx_off: false,
         fx_in: Vec::new(),
     });
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

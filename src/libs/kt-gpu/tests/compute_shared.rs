@@ -95,7 +95,7 @@ fn t3817_the_compute_host_runs_on_the_windows_device() {
     let e = kt_gpu::front_on_compute().expect("an engine on the host's device");
     let (w, h) = (64u32, 24u32);
     let rgba: Vec<u8> = (0..w * h * 4).map(|i| (i * 37 % 251) as u8).collect();
-    let frame = Arc::new(VideoFrame { pts: Tick(0), width: w, height: h, rgba: rgba.into_boxed_slice(), has_alpha: false });
+    let frame = Arc::new(VideoFrame::rgba8(Tick(0), w, h, rgba.into_boxed_slice(), false));
     let mut slot = FxInstance::plugin("posterize").unwrap();
     slot.set_param("levels", 3.0);
     let chain = [slot];

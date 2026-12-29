@@ -17,7 +17,7 @@ fn settings() -> ProjectSettings {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     }
 }
 

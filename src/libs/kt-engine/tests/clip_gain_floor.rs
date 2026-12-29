@@ -15,7 +15,7 @@ fn project(clips: Vec<ClipEvent>) -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     p.clips = clips.into();
@@ -25,7 +25,8 @@ fn project(clips: Vec<ClipEvent>) -> Project {
 }
 
 fn clip(id: u64, start: i64, frames: i64, source_in: i64, gain_db: f32) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

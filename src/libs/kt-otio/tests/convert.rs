@@ -12,7 +12,8 @@ use kt_otio::{Retained, import_legacy, load_project, parse_document, save_projec
 use kt_time::Tick;
 
 fn clip(id: u64, kind: ClipKind, lane: u32, start: i64, dur: i64, media: u64) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -52,7 +53,7 @@ fn rich_project() -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     for id in [1u64, 2, 3] {
         p.media.push(MediaRef::new(MediaId(id), format!("media/m{id}.mp4")));
@@ -353,12 +354,13 @@ fn t165_overlapping_lane_survives_layer_roundtrip() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "media/a.mp4"));
     // three clips of one track: two overlap, the third butt-joined
     for (id, start, dur) in [(1u64, 0i64, 90_000i64), (2, 45_000, 90_000), (3, 200_000, 45_000)] {
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -1006,6 +1008,7 @@ fn t248_areas_round_trip() {
     kt_plugins_builtin::install();
     let mut p = rich_project();
     p.areas.push(kt_model::MarkedArea {
+        role: None,
         name: "final".into(),
         start: Tick(30_000),
         duration: Tick(90_000),
@@ -1241,7 +1244,7 @@ fn nested_project() -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     for id in [1u64, 2] {
         p.media.push(MediaRef::new(MediaId(id), format!("media/m{id}.mp4")));
@@ -2008,7 +2011,7 @@ fn t638_negative_start_inside_a_reel_survives_the_round_trip() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "media/m1.mp4"));
     let mut s = Sequence::new(MediaId(100), "Intro");
@@ -2746,7 +2749,7 @@ fn t747_old_rate_curves_with_ease_open_as_linear() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "media/m1.mp4"));
 
@@ -3437,7 +3440,7 @@ fn t4547b_the_heard_gain_in_the_exchange_file() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     for id in [1u64, 2] {
         p.media.push(MediaRef::new(MediaId(id), format!("synth:{id}")));
@@ -3540,7 +3543,7 @@ fn multicam_project() -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     for id in [1u64, 2] {
         p.media.push(MediaRef::new(MediaId(id), format!("media/m{id}.mp4")));
@@ -3643,4 +3646,45 @@ fn t5116_otio_enables_only_the_active_angle() {
         }
     }
     assert!(checked >= 2, "the pair's two Stacks were walked: {checked}");
+}
+
+/// t3880 (hdr-sources-to-sdr D8) — the picture precision rides the exchange door: the
+/// settings envelope carries it (v24 by content, an 8-bit file stays below), a reel's own
+/// precision travels on the reel's `kt` envelope, and the round trip reads both back.
+/// PLACEMENT: the change's delta pins this test at kt-model/tests/project_file.rs, but that
+/// file "knows nothing about the exchange format and must not" (its own header, R.70) — the
+/// OTIO half lives here, beside every other envelope test. Named in the change's tasks.md.
+#[test]
+fn t3880_the_precision_in_the_exchange_file() {
+    kt_plugins_builtin::install();
+    let p = rich_project();
+    let text0 = save_project(&p, &Retained::default(), None);
+    assert!(
+        kt_otio::kt_version(&parse_document(&text0).unwrap()).unwrap() < kt_otio::KT_META_V24,
+        "an 8-bit project stays under v24"
+    );
+    assert!(!text0.contains("\"precision\""), "an 8-bit project names no precision");
+
+    let mut deep = p.clone();
+    deep.settings.precision = Precision::Deep;
+    // a composition pinned 8-bit inside the 16-bit project: BOTH precisions travel.
+    // The instance makes the door write and read the reel (its content is empty;
+    // the exchange door needs no media row for a nested address).
+    let mut reel = Sequence::new(MediaId(100), "Reel");
+    reel.precision = Some(Precision::Eight);
+    deep.sequences.push(reel);
+    let mut inst = clip(50, ClipKind::Video, 1, 0, 45_000, 100);
+    deep.clips.push(inst);
+    deep.validate().unwrap();
+    let text = save_project(&deep, &Retained::default(), None);
+    assert_eq!(
+        kt_otio::kt_version(&parse_document(&text).unwrap()),
+        Some(kt_otio::KT_META_V24),
+        "the precision is v24 by content"
+    );
+    assert!(text.contains("\"precision\""), "the field is in the envelope");
+    let b = load_project(&text, None).expect("readable");
+    assert_eq!(b.project.settings.precision, Precision::Deep);
+    assert_eq!(b.project.sequence(MediaId(100)).unwrap().precision, Some(Precision::Eight));
+    assert_eq!(save_project(&b.project, &b.retained, None), text, "write idempotence");
 }

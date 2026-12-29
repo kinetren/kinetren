@@ -22,11 +22,12 @@ fn project(secs: i64) -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     for (id, kind) in [(1u64, ClipKind::Video), (2, ClipKind::Audio)] {
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -379,7 +380,7 @@ fn t2806_the_colour_tags_are_the_conversion() {
         let f = probe_output(&path).unwrap();
         assert_eq!(f.color, tags, "{m:?} {r:?}");
         let mut src = kt_media::ffmpeg::FfmpegSource::open(&path).unwrap();
-        let fr = src.read_video_frame(Tick(0), Some(Quality { width: 64, height: 64 })).unwrap();
+        let fr = src.read_video_frame(Tick(0), Some(Quality::new(64, 64))).unwrap();
         let c = 32 * 64 * 4 + 32 * 4;
         back.push([fr.rgba[c] as i32, fr.rgba[c + 1] as i32, fr.rgba[c + 2] as i32]);
     }
@@ -476,7 +477,7 @@ fn t3319_the_file_says_where_its_chroma_sits() {
     assert_eq!((f.color.0, f.color.1), (1, 1), "BT.709, limited");
     assert_eq!(f.chroma_location, 1, "the chroma sited left (AVCHROMA_LOC_LEFT)");
     let mut src = kt_media::ffmpeg::FfmpegSource::open(&path).unwrap();
-    let fr = src.read_video_frame(Tick(0), Some(Quality { width: 64, height: 64 })).unwrap();
+    let fr = src.read_video_frame(Tick(0), Some(Quality::new(64, 64))).unwrap();
     let c = 32 * 64 * 4 + 32 * 4;
     let back = [fr.rgba[c] as i32, fr.rgba[c + 1] as i32, fr.rgba[c + 2] as i32];
     let d = (0..3).map(|k| (back[k] - [230, 20, 20][k]).abs()).max().unwrap();

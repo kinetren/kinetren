@@ -199,7 +199,7 @@ impl KtApp {
         };
         let Some(p) = key_input(&whole, owner) else { return };
         let (w, h) = (p.settings.width.max(1), p.settings.height.max(1));
-        let q = kt_media::Quality { width: WIDTH, height: ((WIDTH * h).div_ceil(w) & !1).max(2) };
+        let q = kt_media::Quality::new(WIDTH, ((WIDTH * h).div_ceil(w) & !1).max(2));
         let scene = crate::fx_thumbs::Scene {
             project: Arc::new(p),
             rev: 0,

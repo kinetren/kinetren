@@ -10,6 +10,7 @@
 
 use std::sync::{Arc, Mutex};
 
+use kt_plugin_api::f16;
 use kt_plugin_api::math::{exp, pow};
 
 use crate::colour::{Curve, Gamut, Path, SourceMatrix};
@@ -66,6 +67,38 @@ pub const FROM_2020: [[i32; 3]; 3] = [[27206, -9628, -1194], [-2041, 18562, -137
 pub const FROM_P3: [[i32; 3]; 3] = [[20069, -3685, 0], [-689, 17073, 0], [-322, -1288, 17994]];
 /// The working space's own.
 const FROM_709: [[i32; 3]; 3] = [[16384, 0, 0], [0, 16384, 0], [0, 0, 16384]];
+
+/// BT.709 and P3-D65 linear light into the DEEP working space's BT.2020 (hdr-sources-to-sdr
+/// D10), in 16384ths; each row sums to 16384, so a white stays one. BT.709's is the design's;
+/// P3-D65's is derived from the primaries and held by t4142b.
+pub const TO_2020_FROM_709: [[i32; 3]; 3] = [[10279, 5395, 710], [1132, 15066, 186], [269, 1442, 14673]];
+pub const TO_2020_FROM_P3: [[i32; 3]; 3] = [[12351, 3254, 779], [749, 15431, 204], [-20, 288, 16116]];
+/// The working space's own.
+const TO_2020_FROM_2020: [[i32; 3]; 3] = [[16384, 0, 0], [0, 16384, 0], [0, 0, 16384]];
+
+/// The conversion's output FORM (hdr-sources-to-sdr D8, D10): the 8-bit working space, or the
+/// deep decode of the 16-bit path — every picture, an SDR one too, into linear BT.2020 f16
+/// with no tone map and nothing clipped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Out {
+    Sdr,
+    Deep,
+}
+
+/// The request's form, as the decode reads it.
+pub trait OutOf {
+    fn into_out(self) -> Out;
+}
+
+impl OutOf for bool {
+    fn into_out(self) -> Out {
+        if self {
+            Out::Deep
+        } else {
+            Out::Sdr
+        }
+    }
+}
 /// BT.709's luminance, in 16384ths.
 pub const LUMA: [i32; 3] = [3483, 11718, 1183];
 
@@ -376,6 +409,156 @@ impl Yuv {
     }
 }
 
+/// The tables of the DEEP decode (hdr-sources-to-sdr D10): the same linear tables as the map's
+/// (an SDR source's white and the 203-nit white are 1.0; HLG takes its OOTF), into the working
+/// space's BT.2020 — NO tone map and nothing into range, a highlight past white stays past it —
+/// and the exact f16 of the result.
+pub struct DeepMap {
+    linear: Box<[f32; 1 << 16]>,
+    ootf: Option<Curved>,
+    luma: [f32; 3],
+    to_2020: [[f32; 3]; 3],
+}
+
+impl DeepMap {
+    fn new(path: Path) -> DeepMap {
+        let table = |f: &dyn Fn(f64) -> f64| {
+            let v: Vec<f32> = (0..1 << 16).map(|i| f(i as f64 / 65535.0) as f32).collect();
+            v.into_boxed_slice().try_into().expect("65536 codes")
+        };
+        let linear = match path {
+            Path::Pq { .. } => table(&|e| pq_to_nits(e) / WHITE),
+            Path::Hlg { .. } => table(&hlg_to_scene),
+            Path::Wide { curve: Curve::Srgb, .. } => {
+                table(&|e| if e <= 0.04045 { e / 12.92 } else { pow((e + 0.055) / 1.055, 2.4) })
+            }
+            Path::Wide { curve: Curve::Video, .. } | Path::Sdr => table(&|e| pow(e, 2.4)),
+        };
+        let ootf = matches!(path, Path::Hlg { .. }).then(|| Curved::new(|y| pow(y, 0.2) * HLG_PEAK as f64 / WHITE));
+        let from = match path {
+            Path::Pq { from, .. } | Path::Hlg { from } | Path::Wide { from, .. } => from,
+            Path::Sdr => Gamut::Bt709,
+        };
+        let to = match from {
+            Gamut::Bt2020 => TO_2020_FROM_2020,
+            Gamut::P3 => TO_2020_FROM_P3,
+            Gamut::Bt709 => TO_2020_FROM_709,
+        };
+        DeepMap {
+            linear,
+            ootf,
+            luma: luma_of(from).map(|k| k as f32 / 32768.0),
+            to_2020: to.map(|r| r.map(|k| k as f32 / 16384.0)),
+        }
+    }
+
+    /// The deep tables of `path`, built once and shared beside the map's.
+    pub fn of(path: Path) -> Arc<DeepMap> {
+        static KEPT: Mutex<Vec<(Path, Arc<DeepMap>)>> = Mutex::new(Vec::new());
+        let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(i) = kept.iter().position(|(p, _)| *p == path) {
+            let hit = kept.remove(i);
+            let m = hit.1.clone();
+            kept.push(hit);
+            return m;
+        }
+        let m = Arc::new(DeepMap::new(path));
+        if kept.len() == 8 {
+            kept.remove(0);
+        }
+        kept.push((path, m.clone()));
+        m
+    }
+
+    /// A run of 16-bit RGB into the working space's linear light, as f16.
+    fn run(&self, rgb: &[[u16; RUN]; 3], n: usize, out: &mut [[u16; RUN]; 3]) {
+        let mut l = [[0f32; RUN]; 3];
+        for (l, v) in l.iter_mut().zip(rgb) {
+            for i in 0..n {
+                l[i] = self.linear[v[i] as usize];
+            }
+        }
+        if let Some(ootf) = &self.ootf {
+            let w = self.luma;
+            let mut k = [0f32; RUN];
+            for i in 0..RUN {
+                k[i] = l[0][i] * w[0] + l[1][i] * w[1] + l[2][i] * w[2];
+            }
+            k[..n].iter_mut().for_each(|k| *k = ootf.at(*k));
+            for c in &mut l {
+                for i in 0..RUN {
+                    c[i] *= k[i];
+                }
+            }
+        }
+        let g = &self.to_2020;
+        let [lr, lg, lb] = &mut l;
+        for ((r, g0), b) in lr.iter_mut().zip(lg).zip(lb) {
+            let (cr, cg, cb) = (*r, *g0, *b);
+            // by the differences: a neutral's are nothing, so it stays one whatever the rounding
+            *r = cr + g[0][1] * (cg - cr) + g[0][2] * (cb - cr);
+            *g0 = cg + g[1][0] * (cr - cg) + g[1][2] * (cb - cg);
+            *b = cb + g[2][0] * (cr - cb) + g[2][1] * (cg - cb);
+        }
+        for (l, out) in l.iter().zip(out) {
+            for i in 0..n {
+                out[i] = f16::bits(l[i]);
+            }
+        }
+    }
+
+    /// A whole picture into linear BT.2020 f16: `w·h·8` bytes (hdr-sources-to-sdr D10). Alpha
+    /// straight, from its sample.
+    pub fn picture(&self, from: From, depth: u32, deep: &[u16], planes: usize, w: usize, h: usize) -> Vec<u8> {
+        let (line, plane) = (line(planes, w), plane(planes, w, h));
+        let mut out = vec![0u8; w * h * 8];
+        for (y, out) in out.chunks_exact_mut(w * 8).enumerate() {
+            let samples = if planes == 1 { w * 4 } else { w };
+            let row: [&[u16]; 4] = core::array::from_fn(|p| match p < planes {
+                true => &deep[p * plane + y * line..][..samples],
+                false => &[][..],
+            });
+            self.row(from, depth, row, out);
+        }
+        out
+    }
+
+    /// A row: planes of 16-bit samples to RGBA of f16.
+    fn row(&self, from: From, depth: u32, planes: [&[u16]; 4], out: &mut [u8]) {
+        let mut rgb = [[0u16; RUN]; 3];
+        let mut f16s = [[0u16; RUN]; 3];
+        for (x, out) in out.chunks_mut(RUN * 8).enumerate().map(|(i, o)| (i * RUN, o)) {
+            let n = out.len() / 8;
+            match from {
+                From::Yuv(m) => m.run([&planes[0][x..][..n], &planes[1][x..][..n], &planes[2][x..][..n]], &mut rgb),
+                From::Rgb => {
+                    for (i, s) in planes[0][x * 4..][..n * 4].chunks_exact(4).enumerate() {
+                        (rgb[0][i], rgb[1][i], rgb[2][i]) = (s[0], s[1], s[2]);
+                    }
+                }
+            }
+            self.run(&rgb, n, &mut f16s);
+            for (i, px) in out.chunks_exact_mut(8).enumerate() {
+                let a = match from {
+                    From::Yuv(_) => planes[3].get(x + i).copied(),
+                    From::Rgb => Some(planes[0][(x + i) * 4 + 3]),
+                };
+                let alpha = match a {
+                    None => 65535u16,
+                    Some(a) => {
+                        let fill = |v: i32| v + (v >> if depth == 8 { 8 } else { 16 });
+                        let v = fill(a as i32).clamp(0, 65535);
+                        f16::bits(v as f32 / 65535.0)
+                    }
+                };
+                for (c, o) in [f16s[0][i], f16s[1][i], f16s[2][i], alpha].into_iter().enumerate() {
+                    px[c * 2..][..2].copy_from_slice(&o.to_le_bytes());
+                }
+            }
+        }
+    }
+}
+
 /// Samples of a plane: its lines, and the spare ones swscale may write past them (`RGBA_TAIL_PAD`), or a plane's
 /// end would be written into the next one's beginning.
 pub fn plane(planes: usize, w: usize, h: usize) -> usize {
@@ -550,6 +733,96 @@ mod tests {
                     assert!((o[i] - d[i] * t).abs() < 1e-4, "{c:?} → {out:?}: a channel moved alone");
                 }
             }
+        }
+    }
+
+    /// t4142's deep half (hdr-sources-to-sdr D10): the deep gamut's constants derive from the
+    /// primaries, and the deep run keeps a neutral, keeps its order, never clips, and puts an
+    /// SDR white and a 203-nit white at 1.0 with a highlight past it (no tone map).
+    #[test]
+    fn t4142b_the_deep_constants_derive_and_the_deep_run_keeps_the_picture() {
+        let x2020 = to_xyz([(0.708, 0.292), (0.170, 0.797), (0.131, 0.046)]);
+        let to = inverse(x2020);
+        for (name, ours, primaries) in [
+            ("709", TO_2020_FROM_709, [(0.64, 0.33), (0.30, 0.60), (0.15, 0.06)]),
+            ("P3", TO_2020_FROM_P3, [(0.680, 0.320), (0.265, 0.690), (0.150, 0.060)]),
+        ] {
+            let from = to_xyz(primaries);
+            assert_eq!(ours.map(|r| r.iter().sum::<i32>()), [16384; 3], "{name} rows sum to one");
+            for r in 0..3 {
+                for c in 0..3 {
+                    let v: f64 = (0..3).map(|k| to[r][k] * from[k][c]).sum::<f64>() * 16384.0;
+                    assert!((v - ours[r][c] as f64).abs() <= 1.0, "{name} [{r}][{c}]: {v}");
+                }
+            }
+        }
+
+        let mut seed = 0x9E37_79B9_7F4A_7C15u64;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let mut out = [[0u16; RUN]; 3];
+        for path in [
+            Path::Pq { peak: 1000, from: Gamut::Bt2020 },
+            Path::Pq { peak: 10000, from: Gamut::P3 },
+            Path::Hlg { from: Gamut::Bt2020 },
+            Path::Wide { curve: Curve::Video, from: Gamut::Bt2020 },
+            Path::Wide { curve: Curve::Srgb, from: Gamut::P3 },
+            Path::Sdr,
+        ] {
+            let dm = DeepMap::of(path);
+            let mut last = -1.0f32;
+            for v in (0..=65535u16).step_by(17) {
+                let rgb = [[v; RUN], [v; RUN], [v; RUN]];
+                dm.run(&rgb, 1, &mut out);
+                let vals = out.map(|o| f16::f32_of(o[0]));
+                assert!(
+                    vals.iter().all(|v| v.is_finite() && *v >= 0.0),
+                    "{path:?}: a neutral {v} left the form: {vals:?}"
+                );
+                assert_eq!(vals[0], vals[1], "{path:?}: a neutral split");
+                assert_eq!(vals[1], vals[2], "{path:?}: a neutral split");
+                assert!(vals[0] >= last, "{path:?}: {v} steps down");
+                last = vals[0];
+            }
+            // random pixels: nothing leaves the form, nothing becomes a NaN
+            for _ in 0..512 {
+                let s: [[u16; RUN]; 3] =
+                    core::array::from_fn(|_| core::array::from_fn(|_| (next() >> 24) as u16));
+                dm.run(&s, RUN, &mut out);
+                for c in &out {
+                    for v in &c[..RUN.min(16)] {
+                        assert!(f16::f32_of(*v).is_finite(), "not finite at {path:?}");
+                    }
+                }
+            }
+        }
+        // landmarks through the run: a FULL-RANGE SDR source's white and black (Y 65535 /
+        // 0, chroma neutral — the widest white any SDR source makes)
+        let dm = DeepMap::of(Path::Sdr);
+        let m = Yuv::of(SourceMatrix::Bt709, true, 10);
+        let mut rgb = [[0u16; RUN]; 3];
+        let (y, c) = ([65535u16; RUN], [32768u16; RUN]);
+        m.run([&y, &c, &c], &mut rgb);
+        let mut out = [[0u16; RUN]; 3];
+        dm.run(&rgb, 1, &mut out);
+        assert_eq!([out[0][0], out[1][0], out[2][0]], [0x3c00; 3], "an SDR white is 1.0 exactly");
+        let y = [0u16; RUN];
+        m.run([&y, &c, &c], &mut rgb);
+        dm.run(&rgb, 1, &mut out);
+        assert_eq!([out[0][0], out[1][0], out[2][0]], [0u16; 3], "black is 0.0");
+
+        // a PQ source: 203 cd/m² at 1.0, a 1000 cd/m² highlight past it — no tone map
+        let dm = DeepMap::of(Path::Pq { peak: 1000, from: Gamut::Bt2020 });
+        for (nits, want, tol) in [(203.0, 1.0, 0.002), (1000.0, 4.926, 0.004)] {
+            let code = (nits_to_pq(nits) * 65535.0).round() as u16;
+            let rgb = [[code; RUN], [code; RUN], [code; RUN]];
+            dm.run(&rgb, 1, &mut out);
+            let v = f16::f32_of(out[0][0]);
+            assert!((v - want).abs() <= tol, "PQ {nits} cd/m² deep: {v}, want {want}");
         }
     }
 }

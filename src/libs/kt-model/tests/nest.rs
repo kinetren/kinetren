@@ -24,12 +24,13 @@ fn settings() -> ProjectSettings {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     }
 }
 
 fn clip(id: u64, media: u64, start: Tick, dur: Tick) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -280,6 +281,10 @@ fn t426_sequence_does_not_lag_behind_the_root() {
         // carries its own `levels` (D11), swapped with the root's by the entry's exchange
         levels: _,
         auto_level: _,
+        // the person's role palette (auto-ducking-by-role D3): a property of the DOCUMENT — a
+        // role on a thing is its NAME, so a reel's markers, areas and tracks (all swapped or
+        // carried by the reel) may name a palette entry without the reel owning one
+        roles: _,
         // --- convenience and markup: live only in the root ---
         markers: _,
         areas: _,
@@ -317,6 +322,8 @@ fn t426_sequence_does_not_lag_behind_the_root() {
         // is played by `settings`
         raster: _,
         fps: _,
+        // the reel's own picture precision (hdr-sources-to-sdr D8): a property of the REEL
+        precision: _,
         // the reel's own timeline (found-defects 986): swapped as its content is
         markers: _,
         areas: _,
@@ -875,6 +882,7 @@ fn t559_collapsing_under_an_area_layer_is_possible() {
     p.clips.push(clip(12, 1, LEN, LEN));
     p.ensure_tracks(LaneKind::Morph, 1);
     p.areas.push(MarkedArea {
+        role: None,
         name: "Piece".into(),
         start: Tick::ZERO,
         duration: Tick(2 * LEN.0),
@@ -1189,6 +1197,7 @@ fn foreign() -> Project {
     p.clips.push(clip(2, 2, LEN, LEN));
     p.clips.push(clip(3, 50, Tick(2 * LEN.0), LEN));
     p.areas.push(MarkedArea {
+        role: None,
         name: "Foreign region".into(),
         start: Tick::ZERO,
         duration: LEN,
@@ -1507,6 +1516,7 @@ fn t723_reel_settings_command_and_validation() {
         id: MediaId(100),
         raster: Some((1080, 1080)),
         fps: Some(12),
+        precision: None,
     })
     .expect("legal settings");
     let s = m.project().sequence(MediaId(100)).unwrap();
@@ -1516,18 +1526,19 @@ fn t723_reel_settings_command_and_validation() {
         m.apply(Command::SetSequenceSettings {
             id: MediaId(100),
             raster: Some((1081, 1080)),
-            fps: None
+            fps: None,
+            precision: None
         })
         .is_err()
     );
     assert!(
-        m.apply(Command::SetSequenceSettings { id: MediaId(100), raster: None, fps: Some(7) })
+        m.apply(Command::SetSequenceSettings { id: MediaId(100), raster: None, fps: Some(7), precision: None })
             .is_err()
     );
     assert_eq!(m.project().sequence(MediaId(100)).unwrap().raster, Some((1080, 1080)));
     // an unknown reel — a rejection
     assert!(
-        m.apply(Command::SetSequenceSettings { id: MediaId(999), raster: None, fps: None })
+        m.apply(Command::SetSequenceSettings { id: MediaId(999), raster: None, fps: None, precision: None })
             .is_err()
     );
     m.undo().unwrap();

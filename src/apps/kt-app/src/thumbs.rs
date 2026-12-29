@@ -27,7 +27,7 @@ pub fn thumb_quality(view: (f64, f64)) -> Quality {
     let (vw, vh) = (view.0.max(1.0), view.1.max(1.0));
     let k = (THUMB_W as f64 / vw).min(THUMB_H as f64 / vh);
     let even = |v: f64| ((v.round() as u32).max(2)) & !1;
-    Quality { width: even(vw * k), height: even(vh * k) }
+    Quality::new(even(vw * k), even(vh * k))
 }
 
 /// Placement of a thumb in a filmstrip cell: the picture fits by the cell's HEIGHT;
@@ -906,11 +906,11 @@ mod key_tests {
     /// (cache and goldens do not move). Placement in the cell centers it.
     #[test]
     fn t719_thumb_quality_follows_the_view_and_cell_fit_centres() {
-        assert_eq!(thumb_quality((1920.0, 1080.0)), Quality { width: 320, height: 180 });
-        assert_eq!(thumb_quality((1080.0, 1920.0)), Quality { width: 100, height: 180 });
-        assert_eq!(thumb_quality((768.0, 576.0)), Quality { width: 240, height: 180 });
-        assert_eq!(thumb_quality((640.0, 480.0)), Quality { width: 240, height: 180 });
-        assert_eq!(thumb_quality((4000.0, 3000.0)), Quality { width: 240, height: 180 });
+        assert_eq!(thumb_quality((1920.0, 1080.0)), Quality::new(320, 180));
+        assert_eq!(thumb_quality((1080.0, 1920.0)), Quality::new(100, 180));
+        assert_eq!(thumb_quality((768.0, 576.0)), Quality::new(240, 180));
+        assert_eq!(thumb_quality((640.0, 480.0)), Quality::new(240, 180));
+        assert_eq!(thumb_quality((4000.0, 3000.0)), Quality::new(240, 180));
         let q = thumb_quality((1.0, 1.0));
         assert!(q.width % 2 == 0 && q.height % 2 == 0 && q.width >= 2 && q.height >= 2);
         // a 16:9 cell of height 36: the wide thumb fills it entirely…
@@ -985,7 +985,7 @@ mod key_tests {
 
             conform: Default::default(),
 
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         });
         let svc = ThumbService::start(&project, None);
         let id = MediaId(99); // media is NOT in the service's map
@@ -1060,7 +1060,7 @@ mod key_tests {
             pitch_engine: Default::default(),
             default_shape: Default::default(),
             conform: Default::default(),
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         });
         let id = MediaId(1);
         project.media.push(kt_model::MediaRef::new(id, "gen:solid:c=2288ff"));
@@ -1120,7 +1120,7 @@ mod key_tests {
             pitch_engine: Default::default(),
             default_shape: Default::default(),
             conform: Default::default(),
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         });
         let id = MediaId(1);
         project.media.push(kt_model::MediaRef::new(id, file.to_string_lossy()));
@@ -1159,7 +1159,7 @@ mod key_tests {
 
             conform: Default::default(),
 
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         });
         let id = MediaId(1);
         project.media.push(kt_model::MediaRef::new(id, "gen:solid:c=ff8800"));
@@ -1230,7 +1230,7 @@ mod key_tests {
             pitch_engine: Default::default(),
             default_shape: Default::default(),
             conform: Default::default(),
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         });
         project.media.push(kt_model::MediaRef::new(id, &red));
         for project_path in [None, Some(dir.join("demo.ktren"))] {

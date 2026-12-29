@@ -34,13 +34,14 @@ fn names(ops: &[PlanOp]) -> Vec<String> {
             PlanOp::Load { reg, at } => format!("load{reg}@{at}"),
             PlanOp::Merge { idx, fg, .. } => format!("merge{idx}<{fg}"),
             PlanOp::Input { k, at } => format!("read{k}@{at}"),
+            PlanOp::Island { open } => format!("island{}", if *open { "open" } else { "close" }),
         })
         .collect()
 }
 
 fn graph_ops(fx: &[FxInstance], fx_in: &[SlotInputs]) -> Vec<String> {
     let g = lower(fx, fx_in);
-    names(&plan_graph_in(fx, g.as_ref(), &[], W, H, 1, W, H, 0.5, None, 90_000, &[], None).ops)
+    names(&plan_graph_in(fx, g.as_ref(), &[], W, H, 1, W, H, 0.5, None, 90_000, &[], None, false).ops)
 }
 
 /// Test t3203 (fx-graph-dag D3): the lowering's program for a branch after a zoom, a blur on one

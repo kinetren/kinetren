@@ -32,12 +32,13 @@ fn settings() -> ProjectSettings {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     }
 }
 
 fn clip(id: u64, media: u64, kind: ClipKind, lane: u32) -> ClipEvent {
     ClipEvent {
+        role: None,
         holds: Vec::new(),
         id: ClipId(id),
         link_group: None,

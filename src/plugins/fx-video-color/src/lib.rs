@@ -115,6 +115,9 @@ impl ColorGrade {
                 decl: Decl {
                     video_class: Some(VideoClass::PointWise),
                     gpu: Gpu::Wgsl(include_str!("color_grade.wgsl")),
+                    // the grade's brightness/contrast/saturation/hue are per-pixel math that
+                    // keeps its meaning past white (hdr-sources-to-sdr D12)
+                    extended: true,
                     ..Decl::default()
                 },
                 ui: UiDecl { name: "Color Grade", category_key: "fxreg.cat.color", keywords_key: "fxreg.kw.color_grade", variants: COLOR_GRADE_VARIANTS, ..UiDecl::default() },
@@ -252,6 +255,9 @@ impl Vignette {
                 decl: Decl {
                     video_class: Some(VideoClass::PointWise),
                     gpu: Gpu::Wgsl(include_str!("vignette.wgsl")),
+                    // the vignette's radius falloff is a per-pixel gain that keeps its meaning
+                    // past white (hdr-sources-to-sdr D12)
+                    extended: true,
                     positioned: true,
                     // the darkening's mask as a wire of its own (fx-graph-outputs D4), from a barrier that runs only
                     // while the wire is read: the line stays the fused tap (D12)
@@ -874,10 +880,12 @@ const COLOR_CURVES_VARIANTS: &[UiVariant] = &[
 
 /// RGB/Luma curves and curves by attribute (color-curves D4). The tone curves are four lookups and
 /// one integer scale (byte-exact by construction); the attribute stage runs in f32 behind a gate
-/// and is skipped while the five rows are at rest. The table's row layout is the design D4's:
+/// and is skipped while the five rows are at rest. The 8-bit table's row layout is the design D4's:
 /// 0..=255 the four tone maps by the input code, 256..=511 the hue functions by the hue (the A
 /// channel the Luma→Sat factor, read at the integer luma), 512..=767 the Sat→Sat factor by the
-/// saturation.
+/// saturation. The DEEP form (B.1): table 0 the four tone maps over the encoded extended range
+/// (4096 rows, two-row interpolation), table 1 the attribute rows, the pass its own
+/// (`color_curves_deep.wgsl`) — the highlight follows the curve past white.
 pub struct ColorCurves {
     m: Manifest,
 }
@@ -913,7 +921,12 @@ impl ColorCurves {
                 decl: Decl {
                     video_class: Some(VideoClass::Barrier),
                     gpu: Gpu::Barrier,
-                    tables: 1,
+                    tables: 2,
+                    // the tone maps run over the ENCODED EXTENDED range in a 16-bit chain — the
+                    // deep form of section B (color-curves B.1, the numbers measured into the
+                    // design's D4): the highlight a lifted luma pushes past white follows the
+                    // curve instead of the island's clip
+                    extended: true,
                     ..Decl::default()
                 },
                 ui: UiDecl { name: "Color Curves", category_key: "fxreg.cat.color", keywords_key: "fxreg.kw.color_curves", variants: COLOR_CURVES_VARIANTS, ..UiDecl::default() },
@@ -971,40 +984,96 @@ impl BarrierKernel for ColorCurves {
         &[include_str!("color_curves.wgsl")]
     }
 
+    /// The DEEP pass (color-curves B.1): the same two stages on the encoded edges — the tone
+    /// maps read by the two-row interpolation over the 4096-row table, the attribute stage on
+    /// the linear light (the numbers measured into the design's D4).
+    fn deep_shaders(&self) -> &'static [&'static str] {
+        &[include_str!("color_curves_deep.wgsl")]
+    }
+
     fn pass_names(&self) -> &'static [&'static str] {
         &["curves"]
     }
 
-    /// One pass: the picture and the table. `u0.z` — the attribute stage's gate: 1 while any of
-    /// the five rows is set, so a project without them is byte-exact.
+    /// One pass: the picture and the tables — table 0 the tone maps, table 1 the attribute rows
+    /// (B.1's `Decl.tables` 2; both bind, the 8-bit pass reads only table 0 as before).
+    /// `u0.z` — the attribute stage's gate: 1 while any of the five rows is set, so a project
+    /// without them is byte-exact.
     fn gpu_values_curves(&self, _values: &[f64], curves: kt_plugin_api::barrier::CurveRead<'_>, g: &GpuCtx, out: &mut Vec<Node>) {
         let gate = u32::from(ATTR_ROWS.iter().chain(std::iter::once(&HUE_ROW)).any(|n| curves(n).is_some()));
         out.push(Node::Pass {
             shader: 0,
-            inputs: [Slot::Src, Slot::Table(0), Slot::None],
+            inputs: [Slot::Src, Slot::Table(0), Slot::Table(1)],
             u: [g.w, g.h, gate, 0, 0, 0, 0, 0],
             f: [0.0; 8],
         });
     }
 
-    /// The table of 768 rows in f64 over the frozen math (design D4); a pure function of the rows.
-    fn table(&self, _i: u8, _values: &[f64], curves: kt_plugin_api::barrier::CurveRead<'_>, _cx: &GpuCtx) -> Vec<[f32; 4]> {
-        use kt_plugin_api::curve::{curve_at, CurveShape};
-        let mut rows = vec![[0.0f32; 4]; 768];
-        // the tone maps, by the input code; the identity at the defaults by construction
-        for c in 0..256usize {
-            rows[c] = [
-                Self::tone_code(curves, TONE_ROWS[1], c),
-                Self::tone_code(curves, TONE_ROWS[2], c),
-                Self::tone_code(curves, TONE_ROWS[3], c),
-                Self::tone_code(curves, TONE_ROWS[0], c),
-            ];
+    /// The tables in f64 over the frozen math (design D4); a pure function of the rows and the
+    /// plan's precision. Table 0 in the 8-bit form is today's 768 rows bit for bit; in the deep
+    /// form the 4096 tone rows over the encoded extended range. Table 1 — the attribute rows of
+    /// both forms.
+    fn table(&self, i: u8, _values: &[f64], curves: kt_plugin_api::barrier::CurveRead<'_>, cx: &GpuCtx) -> Vec<[f32; 4]> {
+        match (i, cx.deep) {
+            (0, false) => {
+                let mut rows = vec![[0.0f32; 4]; 768];
+                // the tone maps, by the input code; the identity at the defaults by construction
+                for c in 0..256usize {
+                    rows[c] = [
+                        Self::tone_code(curves, TONE_ROWS[1], c),
+                        Self::tone_code(curves, TONE_ROWS[2], c),
+                        Self::tone_code(curves, TONE_ROWS[3], c),
+                        Self::tone_code(curves, TONE_ROWS[0], c),
+                    ];
+                }
+                rows[256..].copy_from_slice(&Self::attr_rows(curves));
+                rows
+            }
+            (0, true) => {
+                // THE DEEP TONE MAPS (design D4): the rows' points and white-end slopes once,
+                // then the 4096 rows at 1/4-code steps — to white the curve's own value
+                // (unrounded), past it the slope continued in linear light; the identity's rows
+                // are collinear, its reads EXACT and the neutral whole by construction
+                let maps: Vec<(Vec<[f64; 2]>, f64)> = TONE_ROWS
+                    .iter()
+                    .map(|n| {
+                        let pts = Self::pts(curves, n, kt_plugin_api::curve::CurveShape::Tone);
+                        let s = Self::white_slope(&pts);
+                        (pts, s)
+                    })
+                    .collect();
+                let mut rows = vec![[0.0f32; 4]; kt_plugin_api::barrier::MAX_TABLE];
+                for (r, row) in rows.iter_mut().enumerate() {
+                    let e = r as f64 / 4.0;
+                    let ch = |k: usize| -> f32 {
+                        let (pts, s) = &maps[k];
+                        if e <= 255.0 {
+                            (kt_plugin_api::curve::curve_at(kt_plugin_api::curve::CurveShape::Tone, pts, e / 255.0) * 255.0) as f32
+                        } else {
+                            ((1.0 + s * ((e / 255.0).powf(2.4) - 1.0)).powf(1.0 / 2.4) * 255.0) as f32
+                        }
+                    };
+                    // the channels are red, green, blue, luma — TONE_ROWS stands [luma, red, green, blue]
+                    *row = [ch(1), ch(2), ch(3), ch(0)];
+                }
+                rows
+            }
+            (_, _) => Self::attr_rows(curves),
         }
+    }
+}
+
+impl ColorCurves {
+    /// The attribute rows of table 1 (and rows 256..768 of the 8-bit table): the hue rows
+    /// `[hue_hue, hue_sat, hue_lum, lum_sat]` by the hue, the Sat→Sat factor by the saturation.
+    fn attr_rows(curves: CurveRowFn<'_>) -> Vec<[f32; 4]> {
+        use kt_plugin_api::curve::{curve_at, CurveShape};
+        let mut rows = vec![[0.0f32; 4]; 512];
         // the hue functions, by the hue; the A channel the Luma→Sat factor (read at the luma)
         for hi in 0..256usize {
             let h = hi as f64 / 255.0;
             let shift = curve_at(CurveShape::Ring, &Self::pts(curves, HUE_ROW, CurveShape::Ring), h) - 0.5;
-            rows[256 + hi] = [
+            rows[hi] = [
                 (shift.clamp(-0.5, 0.5)) as f32,
                 Self::factor(curves, ATTR_ROWS[0], h),
                 Self::factor(curves, ATTR_ROWS[1], h),
@@ -1013,8 +1082,21 @@ impl BarrierKernel for ColorCurves {
         }
         // the Sat→Sat factor, by the saturation
         for si in 0..256usize {
-            rows[512 + si] = [Self::factor(curves, ATTR_ROWS[3], si as f64 / 255.0), 0.0, 0.0, 0.0];
+            rows[256 + si] = [Self::factor(curves, ATTR_ROWS[3], si as f64 / 255.0), 0.0, 0.0, 0.0];
         }
         rows
+    }
+
+    /// The white-end slope of a tone curve (design D4, B.1): the last segment's slope when the
+    /// white point stands at `x = 1` — the Hermite's end tangent IS that secant — and `0` when
+    /// it stands before, the curve holding `1.0` from the white point on. The identity gives 1:
+    /// the highlights pass whole at the defaults.
+    fn white_slope(pts: &[[f64; 2]]) -> f64 {
+        let n = pts.len();
+        if n >= 2 && pts[n - 1][0] >= 1.0 {
+            (1.0 - pts[n - 2][1]) / (1.0 - pts[n - 2][0])
+        } else {
+            0.0
+        }
     }
 }

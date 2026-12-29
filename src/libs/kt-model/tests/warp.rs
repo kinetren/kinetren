@@ -19,12 +19,13 @@ fn settings30() -> ProjectSettings {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     }
 }
 
 fn clip_with(rate_keys: Vec<AutoKey>) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         id: ClipId(1),
         link_group: None,
         kind: ClipKind::Audio,

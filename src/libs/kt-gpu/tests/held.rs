@@ -19,7 +19,7 @@ const COPY: &str = "@group(0) @binding(0) var<uniform> u: vec4<u32>;\n\
 
 fn frame(w: u32, h: u32) -> Arc<VideoFrame> {
     let rgba: Vec<u8> = (0..w * h * 4).map(|i| (i * 37 % 251) as u8).collect();
-    Arc::new(VideoFrame { pts: Tick(0), width: w, height: h, rgba: rgba.into_boxed_slice(), has_alpha: false })
+    Arc::new(VideoFrame::rgba8(Tick(0), w, h, rgba.into_boxed_slice(), false))
 }
 
 fn read_held(host: &dyn ComputeHost, init: Init<'_>) -> Result<Vec<u8>, String> {

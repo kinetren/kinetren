@@ -11,7 +11,8 @@ const SMALL: u64 = 1357;
 const BIG: u64 = 13_357;
 
 fn clip(id: u64, kind: ClipKind, lane: u32, at: i64) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -99,7 +100,7 @@ fn scene(n: u64) -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "a.mp4"));
     let solid = GeneratorKind::solid(1, 2, 3);
@@ -131,7 +132,8 @@ fn scene(n: u64) -> Project {
     p.transitions = [transition(1, 1, 9), transition(2, 3, 11)].into();
     p.morphers = [morpher(1, 0, &[9, 17]), morpher(2, 1, &[41])].into();
     p.cameras = [camera(1, 0), camera(2, 1)].into();
-    p.areas.push(MarkedArea { name: "area".into(), start: Tick(0), duration: Tick(S), lanes: vec![], color: None });
+    p.areas.push(MarkedArea {
+    role: None, name: "area".into(), start: Tick(0), duration: Tick(S), lanes: vec![], color: None });
     for (k, l) in [(LaneKind::Video, 4), (LaneKind::Audio, 4), (LaneKind::Morph, 2), (LaneKind::Camera, 2)] {
         p.ensure_tracks(k, l);
     }

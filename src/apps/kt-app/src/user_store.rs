@@ -540,8 +540,27 @@ pub struct ProjectView {
     pub cursor: i64,
 }
 
+/// The remembered starting values of a NEW auto-ducking (auto-ducking-by-role 3.1, rule 23: a
+/// tool remembers what was entered into it): what the person set last is what the next section
+/// starts from. The depth is NEGATIVE (0…−60), the raise positive (0…+12), the fades in ms.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DuckDefaults {
+    pub reduce_db: f64,
+    pub fade_ms: u32,
+    pub raise_db: f64,
+    pub title_fade_ms: u32,
+}
+
+impl Default for DuckDefaults {
+    fn default() -> Self {
+        DuckDefaults { reduce_db: -12.0, fade_ms: 250, raise_db: 6.0, title_fade_ms: 400 }
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Workspace {
+    /// The auto-ducking's remembered starting values (auto-ducking-by-role 3.1, rule 23).
+    pub ducking: DuckDefaults,
     /// 0 — not set: take the value from the project file (the first launch after
     /// the move) or the default.
     pub meters_w: f32,
@@ -651,6 +670,12 @@ pub fn load_workspace_at(path: &std::path::Path) -> Workspace {
         .unwrap_or_default();
     w.frame_size = v.get("frame_size").and_then(|x| x.as_str()).map(str::to_string);
     w.frame_dir = v.get("frame_dir").and_then(|x| x.as_str()).map(str::to_string);
+    if let Some(d) = v.get("ducking") {
+        w.ducking.reduce_db = d.get("reduce_db").and_then(|x| x.as_f64()).unwrap_or(-12.0);
+        w.ducking.fade_ms = d.get("fade_ms").and_then(|x| x.as_u64()).unwrap_or(250) as u32;
+        w.ducking.raise_db = d.get("raise_db").and_then(|x| x.as_f64()).unwrap_or(6.0);
+        w.ducking.title_fade_ms = d.get("title_fade_ms").and_then(|x| x.as_u64()).unwrap_or(400) as u32;
+    }
     if let Some(arr) = v.get("compliance_ignored").and_then(|x| x.as_array()) {
         for e in arr.iter().take(WORKSPACE_KEEP) {
             if let (Some(path), Some(keys)) = (e.get("project").and_then(|x| x.as_str()), e.get("findings").and_then(|x| x.as_array())) {
@@ -712,6 +737,14 @@ pub fn save_workspace_at(path: &std::path::Path, w: &Workspace) {
     if let Some(size) = &w.frame_size {
         doc["frame_size"] = serde_json::json!(size);
     }
+    // the auto-ducking's remembered starting values (auto-ducking-by-role 3.1): written always —
+    // the defaults are harmless to carry, and the person's last numbers are what rule 23 wants
+    doc["ducking"] = serde_json::json!({
+        "reduce_db": w.ducking.reduce_db,
+        "fade_ms": w.ducking.fade_ms,
+        "raise_db": w.ducking.raise_db,
+        "title_fade_ms": w.ducking.title_fade_ms,
+    });
     if let Some(dir) = &w.frame_dir {
         doc["frame_dir"] = serde_json::json!(dir);
     }

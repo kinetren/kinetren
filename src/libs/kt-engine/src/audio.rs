@@ -43,6 +43,26 @@ struct TrackStage {
     /// works as an ordinary compressor, as the spec says.
     /// (slot, the key track, its lane, only this event and its pieces — an event source).
     keys: Vec<(usize, kt_model::TrackId, u32, Option<kt_model::ClipId>)>,
+    /// AUTO-DUCKING (auto-ducking-by-role D1): the stage's own device — the solved compressor
+    /// rides LAST on the chain (its slot is `slot`), the key hears the SET (the key tracks'
+    /// lanes and the single role events, the keyed track excluded), and the title envelopes
+    /// multiply the stage's output. Every part of it lands in the stage's Debug, so the scene
+    /// (`scene_base`) moves when a mark moves or a rule changes — the kept mix cannot replay a
+    /// stale duck.
+    #[allow(clippy::type_complexity)]
+    duck: Option<DuckStage>,
+}
+
+#[derive(Debug, Clone)]
+struct DuckStage {
+    slot: usize,
+    /// (key track, its lane, only this event) — the same doors the slot keys use.
+    key: Vec<(kt_model::TrackId, u32, Option<kt_model::ClipId>)>,
+    /// (spans, the action, the fade in ticks) per "during" rule.
+    #[allow(clippy::type_complexity)]
+    titles: Vec<(Vec<kt_time::TickRange>, kt_model::TitleAction, i64)>,
+    /// The envelope's settle window in frames (track-stage-preroll: the byte-equal seek).
+    settle: i64,
 }
 
 /// A clip prepared for audio render (boundaries in 48 kHz frames).
@@ -836,8 +856,25 @@ impl AudioRenderer {
                 tracks.iter().filter(|t| t.kind == kt_model::LaneKind::Audio).enumerate()
             {
                 let lane = lane as u32;
-                let fx = t.active_fx();
-                let graph = kt_fx::ChainGraph { fx_in: t.active_fx_in(), reads: Vec::new() };
+                let mut fx = t.active_fx();
+                let mut graph = kt_fx::ChainGraph { fx_in: t.active_fx_in(), reads: Vec::new() };
+                // AUTO-DUCKING (auto-ducking-by-role D1): the device rides LAST, the person's
+                // chain stays theirs; a ducked track has a stage even with an empty chain
+                // (`Track::needs_audio_stage`). A graph keeps its canonical wiring (a default
+                // entry is the line continuation); a LINE stays the empty list — the node gets
+                // its key by slot index without any wiring.
+                let duck = t.ducking.as_ref().and_then(|d| {
+                    let slot_standalone = crate::ducking::duck_slot(d.content.reduce_db, d.content.fade_ms)?;
+                    fx.push(slot_standalone);
+                    if !graph.fx_in.is_empty() {
+                        graph.fx_in.push(Default::default());
+                    }
+                    let slot = fx.len() - 1;
+                    let key = crate::ducking::key_sources(effective, tracks, d, t.id);
+                    let titles = crate::ducking::title_spans(project, seq, effective, tracks, d);
+                    let settle = crate::ducking::settle_frames(d.content.fade_ms);
+                    Some(DuckStage { slot, key, titles, settle })
+                });
                 if !fx.is_empty() {
                     // keys are LIVE: the track exists and it is audio. The track number
                     // (lane) is computed by its rank among the audio tracks — in the same way
@@ -879,6 +916,7 @@ impl AudioRenderer {
                         fx,
                         graph,
                         keys,
+                        duck,
                     });
                 }
             }
@@ -1405,8 +1443,17 @@ impl AudioRenderer {
         let with_keys: Vec<(kt_model::TrackId, Vec<(kt_model::TrackId, u32)>)> = self
             .stages
             .iter()
-            .filter(|s| !s.keys.is_empty())
-            .map(|s| (s.id, s.keys.iter().map(|(_, k, lane, _)| (*k, *lane)).collect()))
+            .filter(|s| !s.keys.is_empty() || s.duck.is_some())
+            .map(|s| {
+                (
+                    s.id,
+                    s.keys
+                        .iter()
+                        .map(|(_, k, lane, _)| (*k, *lane))
+                        .chain(s.duck.iter().flat_map(|d| d.key.iter().map(|(k, l, _)| (*k, *l))))
+                        .collect(),
+                )
+            })
             .collect();
         for (target, keys) in &with_keys {
             let opts = self.opts;
@@ -1615,6 +1662,15 @@ impl AudioRenderer {
             let key = if only.is_some() { 0 } else { self.stages.iter().find(|k| k.id == *key_id).map_or(0, |k| reach(&k.fx, k.la)) };
             p = p.max(key + st.la);
         }
+        if let Some(d) = &st.duck {
+            // the duck's envelope must stand at its settled value before the first compared
+            // frame (the byte-equal seek): the attack regime's fixed point
+            p = p.max(d.settle + st.la);
+            for (key_id, _, only) in &d.key {
+                let key = if only.is_some() { 0 } else { self.stages.iter().find(|k| k.id == *key_id).map_or(0, |k| reach(&k.fx, k.la)) };
+                p = p.max(key + st.la);
+            }
+        }
         p
     }
 
@@ -1622,7 +1678,9 @@ impl AudioRenderer {
     fn stage_rings(&self, st: &TrackStage, win: &std::ops::Range<i64>) -> bool {
         self.active_clips(win).into_iter().any(|i| {
             let lane = self.clips[i].lane;
-            lane == st.lane || st.keys.iter().any(|(_, _, l, _)| *l == lane)
+            lane == st.lane
+                || st.keys.iter().any(|(_, _, l, _)| *l == lane)
+                || st.duck.as_ref().is_some_and(|d| d.key.iter().any(|(_, l, _)| *l == lane))
         })
     }
 
@@ -1659,7 +1717,7 @@ impl AudioRenderer {
             if let Some(p) = store.track_mut(st.id) {
                 p.reset();
             }
-            if !st.keys.is_empty() {
+            if !st.keys.is_empty() || st.duck.is_some() {
                 store.key_mut(st.id).reset_all();
             }
         }
@@ -1760,10 +1818,57 @@ impl AudioRenderer {
             }
             keybufs.push((*slot, kb));
         }
+        // THE DUCK'S KEY (auto-ducking-by-role D2): the SET summed in the build's order — the
+        // key tracks' lanes through their chains (the same doors the slot keys use), the role
+        // events as made — on the SAME window the synthetic slot processes (its delay is the
+        // person chain's look-ahead).
+        if let Some(d) = &st.duck {
+            // both buffers come out of the pool BEFORE the branch borrows the store (the warm
+            // render allocates nothing, and the borrow lasts the whole set)
+            let mut kb = store.pool().samples(frames * AUDIO_CHANNELS);
+            let mut part = store.pool().samples(frames * AUDIO_CHANNELS);
+            let delay = store.track_mut(st.id).map(|p| p.slot_delay(d.slot)).unwrap_or(0);
+            let kwin = (win.start - delay)..(win.end - delay);
+            {
+                let sub = store.key_mut(st.id);
+                for (key_id, key_lane, only) in &d.key {
+                    part.fill(0.0);
+                    self.sum_lane_of(*key_lane, *only, fetcher, sub, &kwin, &mut part, stats);
+                    if only.is_none()
+                        && let Some(p) = sub.track_mut(*key_id)
+                    {
+                        p.process(kwin.start, &mut part);
+                    }
+                    for (o, v) in kb.iter_mut().zip(part.iter()) {
+                        *o += *v;
+                    }
+                }
+            }
+            store.pool().give_samples(part);
+            keybufs.push((d.slot, kb));
+        }
         if let Some(p) = store.track_mut(st.id) {
             p.process_keyed(win.start, scratch, &|slot| {
                 keybufs.iter().find(|(s, _)| *s == slot).map(|(_, b)| &b[..])
             });
+        }
+        // THE TITLE ENVELOPES (D1): G(t) is a pure function of the spans — seek, loop and
+        // export agree by construction; the rules multiply (Title +6 over Sponsor's silence).
+        if let Some(d) = &st.duck
+            && !d.titles.is_empty()
+        {
+            for (i, fr) in scratch[..frames * AUDIO_CHANNELS].chunks_exact_mut(AUDIO_CHANNELS).enumerate() {
+                let mut g = 1.0f32;
+                for (spans, action, fade) in &d.titles {
+                    g *= crate::ducking::rule_gain(spans, action, *fade, range.start + i as i64);
+                    if g == 0.0 {
+                        break;
+                    }
+                }
+                for v in fr.iter_mut() {
+                    *v *= g;
+                }
+            }
         }
         store.pool().give_keys(keybufs);
     }

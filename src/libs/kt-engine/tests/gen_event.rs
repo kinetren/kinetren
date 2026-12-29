@@ -12,7 +12,7 @@ use kt_time::Tick;
 
 type Sources = Vec<(MediaId, Box<dyn MediaSource>)>;
 
-const Q: Quality = Quality { width: 96, height: 54 };
+const Q: Quality = Quality::new(96, 54);
 
 fn base() -> Project {
     Project::new(ProjectSettings {
@@ -26,7 +26,7 @@ fn base() -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     })
 }
 
@@ -40,7 +40,8 @@ fn title(text: &str) -> GeneratorKind {
 }
 
 fn clip(id: u64, lane: u32, start: i64, dur: i64, media: u64) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

@@ -12,7 +12,8 @@ use kt_time::{Tick, TickRange};
 const LEN: Tick = Tick(90_000);
 
 fn clip(id: u64, kind: ClipKind, lane: u32, start: Tick, dur: Tick) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -52,7 +53,7 @@ fn base() -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:sine:440"));
     p.media.push(MediaRef::new(MediaId(2), "synth:ramp"));
@@ -539,6 +540,7 @@ fn t247_named_areas_and_references() {
     p.ensure_tracks(LaneKind::Video, 2);
     p.clips.push(clip(20, ClipKind::Video, 1, Tick(0), LEN));
     p.areas.push(MarkedArea {
+        role: None,
         name: "final".into(),
         start: Tick(30_000),
         duration: Tick(30_000),
@@ -578,6 +580,7 @@ fn t247_named_areas_and_references() {
     // the command also rejects an occupied name, and an empty one
     assert!(matches!(
         mm.apply(Command::AddArea(MarkedArea {
+            role: None,
             name: "final".into(),
             start: Tick(0),
             duration: Tick(1_000),
@@ -671,6 +674,7 @@ fn t249_clipboard_carries_morphers_areas_and_marks() {
     let mut p = base();
     p.clips.push(clip(11, ClipKind::Video, 0, LEN, LEN));
     p.areas.push(MarkedArea {
+        role: None,
         name: "final".into(),
         start: Tick(0),
         duration: Tick(45_000),
@@ -802,10 +806,11 @@ fn t266_morph_layer_curves_rebase_to_target_material() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -904,7 +909,8 @@ fn t266_morph_layer_curves_rebase_to_target_material() {
 // ---------------------------------------------------------------------------
 
 fn warped(rate: f64, keys: Vec<AutoKey>, reversed: bool) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

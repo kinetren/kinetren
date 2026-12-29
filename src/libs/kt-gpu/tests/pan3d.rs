@@ -31,13 +31,7 @@ fn frame_with_marker(mx: u32, my: u32) -> Arc<VideoFrame> {
             rgba[i + 3] = 255;
         }
     }
-    Arc::new(VideoFrame {
-        pts: Tick(0),
-        width: W,
-        height: H,
-        rgba: rgba.into_boxed_slice(),
-        has_alpha: false,
-    })
+    Arc::new(VideoFrame::rgba8(Tick(0), W, H, rgba.into_boxed_slice(), false))
 }
 
 fn pan3d(pos_x: f64, scale: f64) -> FxInstance {
@@ -72,7 +66,7 @@ fn layer<'a>(fx: &'a [FxInstance], frame: &Arc<VideoFrame>, id: u64) -> PlanLaye
 }
 
 fn run(engine: &dyn VideoGpuExec, layers: Vec<PlanLayer<'_>>) -> Vec<u8> {
-    let plan = FramePlan { t: Tick(90_000), out_w: W, out_h: H, layers };
+    let plan = FramePlan { t: Tick(90_000), out_w: W, out_h: H, layers, deep: false };
     let mut out = Vec::new();
     let complete = engine.execute_into(&plan, &mut out).expect("GPU execute");
     assert!(complete);

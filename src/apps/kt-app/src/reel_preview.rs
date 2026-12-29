@@ -587,7 +587,7 @@ pub fn render_reel_preview(
 
     let end = kt_engine::export::project_range(p);
     let step = ReelPreviews::strip_step(end);
-    let q = Quality { width: REEL_THUMB_W, height: REEL_THUMB_H };
+    let q = Quality::new(REEL_THUMB_W, REEL_THUMB_H);
 
     // --- frames -------------------------------------------------------
     let mut facts = kt_engine::video::SourceFacts::default();
@@ -839,7 +839,7 @@ pub fn render_poster(
     kt_engine::export::adopt_sources(&cache, &mut video, src.iter().map(|(m, s)| (*m, s.as_ref())));
     // a following wand seed reads the player's path, as the preview does (wand-follow D4's walk)
     video.set_wand_paths(wand);
-    let q = Quality { width: POSTER_W, height: POSTER_H };
+    let q = Quality::new(POSTER_W, POSTER_H);
     let t = video.grid.align_floor(at);
     let mut buf = Vec::new();
     compose_offline_frame(ctl, &mut video, &mut src, &cache, t, q, &mut buf);
@@ -860,10 +860,11 @@ mod tests {
             pitch_engine: Default::default(),
             default_shape: Default::default(),
             conform: Default::default(),
-            settings_explicit: true,
+            settings_explicit: true, precision: Default::default(),
         });
         p.media.push(MediaRef::new(MediaId(1), path));
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -905,7 +906,7 @@ mod tests {
             return;
         }
         let ctl = crate::bg::BgCtl::from_flags(kt_time::sched::Token::new(), Default::default());
-        let q = kt_media::Quality { width: 160, height: 90 };
+        let q = kt_media::Quality::new(160, 90);
         let p = one_clip("synth:1");
         let mut video = kt_engine::VideoRenderer::new(&p);
         let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig { max_audio_bytes: 1, max_video_bytes: 16 << 20 });
@@ -1065,7 +1066,7 @@ mod strip_key_tests {
             pitch_engine: Default::default(),
             default_shape: Default::default(),
             conform: Default::default(),
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         });
         let dir = std::env::temp_dir().join(format!("kt-t2519-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);

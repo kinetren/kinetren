@@ -7,7 +7,7 @@ use kt_media::{MediaSource, Quality};
 use kt_model::demo::{DemoSources, demo_project};
 use kt_time::Tick;
 
-const Q: Quality = Quality { width: 320, height: 180 };
+const Q: Quality = Quality::new(320, 180);
 
 fn warmed(p: &kt_model::Project, ts: &[Tick]) -> (VideoRenderer, BurstCache) {
     warmed_at(p, ts, Q)
@@ -158,7 +158,7 @@ fn t1527_glow_and_a_new_size() {
     gpu.present(&plan, PresentOptions::default()).unwrap();
     assert_eq!(gpu.display_target().unwrap().generation, before.generation, "the same size");
     // the new size is a complete frame of that size: an incomplete one draws nothing at all
-    let half = Quality { width: 160, height: 90 };
+    let half = Quality::new(160, 90);
     let (video_h, cache_h) = warmed_at(&p, &[t], half);
     assert!(gpu.present(&video_h.frame_plan(&cache_h, t, half), PresentOptions::default()).unwrap());
     let after = gpu.display_target().unwrap();

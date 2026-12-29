@@ -11,9 +11,9 @@ use std::sync::{Arc, Condvar, Mutex};
 use crate::context::GpuInitError;
 use crate::engine::{
     COMMON, DISPLAY, GEOM_UNIFORM_BYTES, PIPE_COUNT, SHADERS, assembled_composite, assembled_shaders, geom_specialized,
-    plugin_barriers, plugin_taps, texture_entry,
+    deep_texture_entry, plugin_barriers, plugin_taps, texture_entry,
 };
-use crate::pool::{DISPLAY_FORMAT, FORMAT, WORD_FORMAT};
+use crate::pool::{DEEP_FORMAT, DISPLAY_FORMAT, FORMAT, WORD_FORMAT};
 use crate::warm::{Kit, Layout};
 
 /// A frame drew or dispatched a pipeline that was never warmed: its code compiled inside the
@@ -165,8 +165,88 @@ pub(crate) struct Compiled {
     /// dropped on every run of the worker, it was a device made, compiled for and destroyed on the shared screen again
     /// and again (found-defects 1187).
     shadow_dev: std::sync::OnceLock<Option<Box<Compiled>>>,
+    /// The DEEP pipes (hdr-sources-to-sdr D11): compiled when a plan of the form is first
+    /// asked — an 8-bit project compiles none. `None` — the device refused them (the reason is
+    /// in the trace), and the executor's deep path says so.
+    deep: std::sync::OnceLock<Option<DeepPipes>>,
     /// Taken in `drop` and declared LAST: the pipelines and the shadow drop inside the LLVM gate.
     drop_pass: Option<crate::llvm_gate::Pass>,
+}
+
+/// The compiled set of the deep form: its own bind group layout (`texture_2d<f32>`, read by
+/// `textureLoad` alone) and the twins compiled so far, in the tasks' order — the composite
+/// first, the rest as they land.
+pub(crate) struct DeepPipes {
+    /// Read by the executor's deep dispatch (D11: the bind group is built of this layout, the
+    /// composite pass is drawn with this pipeline).
+    pub layout: wgpu::BindGroupLayout,
+    pub composite: wgpu::RenderPipeline,
+    /// The deep display (D13.1): `to_sdr` — the BT.2390 tone map from the project's 1000, the
+    /// gamut to BT.709, into range, the encode — beside the display's own scale and
+    /// premultiplied write, into `Rgba8Unorm`. One text the display and the SDR-rendition
+    /// reads reuse (D12's to_sdr half).
+    pub display: wgpu::RenderPipeline,
+    /// The chain passes' deep twins, by `Pipe` index: `Some` where the twin is in this build —
+    /// the resolve gates refuse an op whose pipe is `None`. The texts are beside the 8-bit
+    /// ones (`<name>_deep.wgsl`); the mixed-coverage passes (matte, the mix by coverage) bind
+    /// their own layouts below — the coverage stays 8-bit uint (D15), the main deep layout
+    /// binds f32.
+    pub fixed: [Option<wgpu::RenderPipeline>; PIPE_COUNT],
+    /// The deep passes whose T1 is the 8-bit uint coverage (D15): the mask and the matte (the
+    /// matte's T1 is unused — the 8-bit dummy binds there). Their texts read the frame as f32
+    /// and the coverage as uint, so neither the 8-bit nor the deep main layout serves them.
+    pub layout_cov_a: wgpu::BindGroupLayout,
+    /// The mask's deep twin (`mask_deep.wgsl`, layout_cov_a, target `DEEP_FORMAT`).
+    pub mask: wgpu::RenderPipeline,
+    /// The Merge matte's deep twin (`matte_deep.wgsl`, layout_cov_a, target `FORMAT`: the
+    /// coverage is a uint texture in both forms, D15).
+    pub matte: wgpu::RenderPipeline,
+    /// The deep passes whose T2 is the 8-bit uint coverage (D15): the wet/dry mix by coverage
+    /// (a MaskMix, a matte's mix). The dry and wet frames are the deep f32.
+    pub layout_cov_b: wgpu::BindGroupLayout,
+    /// The coverage mix's deep twin (`layer_mix_cov_deep.wgsl`, layout_cov_b, target
+    /// `DEEP_FORMAT`).
+    pub layer_mix_cov: wgpu::RenderPipeline,
+    /// The deep geometry pass's layout (D11): the shared 1024-byte uniform, the input texture
+    /// f32 — the 8-bit geom layout binds u32.
+    pub layout_geom: wgpu::BindGroupLayout,
+    /// The deep geometry interpreter (`geom_fused_deep.wgsl` with the warp arms pasted, target
+    /// `DEEP_FORMAT`). No specialized shapes for the deep pass yet: the interpreter for every
+    /// program — correct everywhere; specialize after measuring (render-speed-no-card).
+    pub geom: wgpu::RenderPipeline,
+    /// The precision boundary's input-side layout (D15): the uniform and the 8-BIT uint input
+    /// (the sub-composite of an 8-bit reel), the deep stubs past it — the deep main layout
+    /// binds f32 everywhere and cannot take the from_sdr pass's input.
+    pub layout_sdr_in: wgpu::BindGroupLayout,
+    /// The boundary's `from_sdr` (`from_sdr.wgsl`, layout_sdr_in, target `DEEP_FORMAT`): an
+    /// 8-bit reel's sub-composite decoded into the deep form. The generator leaves' upload
+    /// decode (D15) runs it too.
+    pub from_sdr: wgpu::RenderPipeline,
+    /// The boundary's `to_sdr` (`to_sdr.wgsl`, the deep main layout, target `FORMAT`): a deep
+    /// reel's sub-composite handed over as the SDR rendition. The islands' open (D12) reuses
+    /// it.
+    pub to_sdr: wgpu::RenderPipeline,
+    /// The islands' close layout (D12): the uniform, the deep input at T0, the island's 8-bit
+    /// input and output as uint at T1/T2 — the close compares the codes.
+    pub layout_island: wgpu::BindGroupLayout,
+    /// The islands' close (`from_sdr_island.wgsl`, layout_island, target `DEEP_FORMAT`): the
+    /// island's output expanded to linear, the island's own input returning whole where its
+    /// kernel changed nothing.
+    pub from_sdr_island: wgpu::RenderPipeline,
+    /// The extended point-wise taps' DEEP own passes (D12), by the plugin tap index: `Some`
+    /// where the tap declares `Decl.extended` — the tap's text verbatim on the encoded edges.
+    /// `None` past it (the planner islands those; the resolve never dispatches one deep).
+    pub deep_taps: Vec<Option<wgpu::RenderPipeline>>,
+    /// THE EXTENDED BARRIERS' deep passes (color-curves B.1), by the plugin barrier index, then
+    /// by the pass: `Some` where `BarrierKernel::deep_shaders` gives a text — the pass runs its
+    /// own deep form on the encoded edges. `None` — the planner islands that op, the dispatch
+    /// never sees it.
+    pub deep_barriers: Vec<Vec<Option<wgpu::RenderPipeline>>>,
+    /// The DEEP table layouts, by the declared count (color-wheels D2's deep form): the uniform
+    /// and three f32 frame slots, then one float table entry per table at bindings 4…
+    pub deep_table_layouts: Vec<(u8, wgpu::BindGroupLayout, wgpu::PipelineLayout)>,
+    /// The 1×1 deep stub an unused slot binds (the warm paths), as `table_stub` is to tables.
+    pub stub: wgpu::TextureView,
 }
 
 impl Drop for Compiled {
@@ -537,9 +617,426 @@ impl Compiled {
             gl_gate: (info.backend == wgpu::Backend::Gl).then(|| Mutex::new(())),
             llvm_gated,
             shadow_dev: std::sync::OnceLock::new(),
+            deep: std::sync::OnceLock::new(),
             drop_pass: None,
         })
     }
+
+    /// The deep pipes of the device (hdr-sources-to-sdr D11): compiled on the first ask, an
+    /// 8-bit project never asks. `None` — the device refused them (the reason lands in the
+    /// trace), and the executor's deep path answers with it.
+    pub(crate) fn deep_pipes(&self) -> Option<&DeepPipes> {
+        self.deep
+            .get_or_init(|| self.compile_deep())
+            .as_ref()
+    }
+
+    fn compile_deep(&self) -> Option<DeepPipes> {
+        let role = self.role;
+        // the same two scopes as the 8-bit set: a text the backend's compiler rejects is an
+        // internal error, not a validation one (windows-build)
+        let internal_scope = self.device.push_error_scope(wgpu::ErrorFilter::Internal);
+        let err_scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let layout = self.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("kt-gpu deep layout"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: true,
+                        min_binding_size: wgpu::BufferSize::new(128),
+                    },
+                    count: None,
+                },
+                deep_texture_entry(1),
+                deep_texture_entry(2),
+                deep_texture_entry(3),
+            ],
+        });
+        let pipe_layout = self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("kt-gpu deep pipeline layout"),
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+        // the coverage's own layouts (D15): the coverage texture stays 8-bit uint beside the
+        // deep f32 frame — one where it is read at T1 (the mask, the matte), one where it is
+        // read at T2 (the wet/dry mix by coverage)
+        let cov_layout_entries = |t2_uint: bool| -> Vec<wgpu::BindGroupLayoutEntry> {
+            vec![
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: true,
+                        min_binding_size: wgpu::BufferSize::new(128),
+                    },
+                    count: None,
+                },
+                deep_texture_entry(1),
+                // the T2-cov shape: the wet frame stays f32 at T1, the coverage is the uint at T2
+                if t2_uint { deep_texture_entry(2) } else { texture_entry(2) },
+                if t2_uint { texture_entry(3) } else { deep_texture_entry(3) },
+            ]
+        };
+        let layout_cov_a = self.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("kt-gpu deep cov layout (T1)"),
+            entries: &cov_layout_entries(false),
+        });
+        let layout_cov_b = self.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("kt-gpu deep cov layout (T2)"),
+            entries: &cov_layout_entries(true),
+        });
+        // the deep text is self-contained (its header carries the bindings of the f32 form);
+        // the disk cache is the 8-bit set's — the deep pipes join its hash when their dispatch
+        // lands (the next stage), compiled fresh until then
+        let composite = render_pipe(
+            role,
+            self.llvm_gated,
+            &self.device,
+            &pipe_layout,
+            None,
+            "composite deep",
+            crate::engine::assembled_composite_deep(),
+            DEEP_FORMAT,
+        );
+        let display = render_pipe(
+            role,
+            self.llvm_gated,
+            &self.device,
+            &pipe_layout,
+            None,
+            "display deep",
+            include_str!("shaders/display_deep.wgsl").to_string(),
+            crate::pool::DISPLAY_FORMAT,
+        );
+        // the coverage passes' own pipeline layout (D15): the mask's twin reads the deep frame
+        // and the uint coverage; its target is the deep form
+        let cov_pipe_layout =
+            self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("kt-gpu deep cov pipeline layout"),
+                bind_group_layouts: &[Some(&layout_cov_a)],
+                immediate_size: 0,
+            });
+        let mask = render_pipe(
+            role,
+            self.llvm_gated,
+            &self.device,
+            &cov_pipe_layout,
+            None,
+            "mask deep",
+            include_str!("shaders/mask_deep.wgsl").to_string(),
+            DEEP_FORMAT,
+        );
+        // the matte's twin reads the deep matte frame and writes the uint coverage (FORMAT,
+        // as the 8-bit matte does); the mix-by-coverage twin sits on the T2 layout
+        let matte = render_pipe(
+            role,
+            self.llvm_gated,
+            &self.device,
+            &cov_pipe_layout,
+            None,
+            "matte deep",
+            include_str!("shaders/matte_deep.wgsl").to_string(),
+            crate::pool::FORMAT,
+        );
+        let cov_pipe_layout_t2 =
+            self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("kt-gpu deep cov pipeline layout (T2)"),
+                bind_group_layouts: &[Some(&layout_cov_b)],
+                immediate_size: 0,
+            });
+        let layer_mix_cov = render_pipe(
+            role,
+            self.llvm_gated,
+            &self.device,
+            &cov_pipe_layout_t2,
+            None,
+            "layer mix deep cov",
+            include_str!("shaders/layer_mix_cov_deep.wgsl").to_string(),
+            DEEP_FORMAT,
+        );
+        // the geometry's deep twin (D11): the shared 1024-byte uniform, the f32 input, the deep
+        // target — the same program encoding (`encode_geom`) as the 8-bit pass
+        let layout_geom = self.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("kt-gpu deep geom layout"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: true,
+                        min_binding_size: wgpu::BufferSize::new(GEOM_UNIFORM_BYTES as u64),
+                    },
+                    count: None,
+                },
+                deep_texture_entry(1),
+            ],
+        });
+        let geom_pipe_layout = self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("kt-gpu deep geom pipeline layout"),
+            bind_group_layouts: &[Some(&layout_geom)],
+            immediate_size: 0,
+        });
+        let geom = render_pipe(
+            role,
+            self.llvm_gated,
+            &self.device,
+            &geom_pipe_layout,
+            None,
+            "geom deep",
+            crate::engine::assembled_geom_deep(),
+            DEEP_FORMAT,
+        );
+        // the precision boundary's passes (D15): from_sdr reads the 8-bit sub-composite (its
+        // own layout: the input uint), to_sdr reads the deep one over the main layout
+        let layout_sdr_in =
+            self.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("kt-gpu deep sdr-in layout"),
+                entries: &[
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 0,
+                        visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Uniform,
+                            has_dynamic_offset: true,
+                            min_binding_size: wgpu::BufferSize::new(128),
+                        },
+                        count: None,
+                    },
+                    texture_entry(1),
+                    deep_texture_entry(2),
+                    deep_texture_entry(3),
+                ],
+            });
+        let sdr_in_pipe_layout =
+            self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("kt-gpu deep sdr-in pipeline layout"),
+                bind_group_layouts: &[Some(&layout_sdr_in)],
+                immediate_size: 0,
+            });
+        let from_sdr = render_pipe(
+            role,
+            self.llvm_gated,
+            &self.device,
+            &sdr_in_pipe_layout,
+            None,
+            "from sdr",
+            include_str!("shaders/from_sdr.wgsl").to_string(),
+            DEEP_FORMAT,
+        );
+        let to_sdr = render_pipe(
+            role,
+            self.llvm_gated,
+            &self.device,
+            &pipe_layout,
+            None,
+            "to sdr",
+            include_str!("shaders/to_sdr.wgsl").to_string(),
+            crate::pool::FORMAT,
+        );
+        // the islands' close (D12): the deep input beside the island's 8-bit input and output —
+        // the close compares the codes and gives the input's linear value back where nothing
+        // moved
+        let layout_island =
+            self.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("kt-gpu deep island layout"),
+                entries: &[
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 0,
+                        visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Uniform,
+                            has_dynamic_offset: true,
+                            min_binding_size: wgpu::BufferSize::new(128),
+                        },
+                        count: None,
+                    },
+                    deep_texture_entry(1),
+                    texture_entry(2),
+                    texture_entry(3),
+                ],
+            });
+        let island_pipe_layout =
+            self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("kt-gpu deep island pipeline layout"),
+                bind_group_layouts: &[Some(&layout_island)],
+                immediate_size: 0,
+            });
+        let from_sdr_island = render_pipe(
+            role,
+            self.llvm_gated,
+            &self.device,
+            &island_pipe_layout,
+            None,
+            "from sdr island",
+            include_str!("shaders/from_sdr_island.wgsl").to_string(),
+            DEEP_FORMAT,
+        );
+        // the extended point-wise taps' deep own passes (D12): the tap's text verbatim on the
+        // encoded edges, the deep main layout, the deep target — compiled here with the rest of
+        // the set (a frame never compiles)
+        let taps = crate::engine::plugin_taps();
+        let reg = kt_plugin_api::installed();
+        let mut deep_taps: Vec<Option<wgpu::RenderPipeline>> = Vec::with_capacity(taps.len());
+        for (id, wgsl) in &taps {
+            let ext = reg
+                .as_ref()
+                .and_then(|r| r.plugins().find(|p| &*p.manifest().id == *id))
+                .map_or(false, |p| p.manifest().decl.extended);
+            deep_taps.push(ext.then(|| {
+                render_pipe(
+                    role,
+                    self.llvm_gated,
+                    &self.device,
+                    &pipe_layout,
+                    None,
+                    "deep tap",
+                    crate::engine::deep_tap_text(id, wgsl),
+                    DEEP_FORMAT,
+                )
+            }));
+        }
+        // THE EXTENDED BARRIERS' deep passes (color-curves B.1): the plugin's own texts, one per
+        // pass that gives one, on the deep table layout of the declaration's count — a table pipe
+        // of the deep form binds its float tables beside the f32 frame. A pass without its deep
+        // text stays `None`: the planner islands that op (kt-fx plan), the dispatch never sees it.
+        let mut deep_table_layouts: Vec<(u8, wgpu::BindGroupLayout, wgpu::PipelineLayout)> = Vec::new();
+        let mut deep_table_layout = |count: u8| -> (wgpu::BindGroupLayout, wgpu::PipelineLayout) {
+            if let Some((_, bgl, pl)) = deep_table_layouts.iter().find(|(k, ..)| *k == count) {
+                return (bgl.clone(), pl.clone());
+            }
+            let mut entries = vec![
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: true,
+                        min_binding_size: wgpu::BufferSize::new(128),
+                    },
+                    count: None,
+                },
+                deep_texture_entry(1),
+                deep_texture_entry(2),
+                deep_texture_entry(3),
+            ];
+            for k in 0..count {
+                entries.push(wgpu::BindGroupLayoutEntry {
+                    binding: 4 + u32::from(k),
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                });
+            }
+            let bgl = self.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some(&format!("kt-gpu deep table {count} layout")),
+                entries: &entries,
+            });
+            let pl = self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some(&format!("kt-gpu deep table {count} pipe layout")),
+                bind_group_layouts: &[Some(&bgl)],
+                immediate_size: 0,
+            });
+            deep_table_layouts.push((count, bgl.clone(), pl.clone()));
+            (bgl, pl)
+        };
+        let barriers = crate::engine::plugin_barriers();
+        let mut deep_barriers: Vec<Vec<Option<wgpu::RenderPipeline>>> = Vec::with_capacity(barriers.len());
+        for (id, shaders, _) in &barriers {
+            let some = reg.as_ref().and_then(|r| r.plugins().find(|p| &*p.manifest().id == *id));
+            let ext = some.map_or(false, |p| p.manifest().decl.extended);
+            let tables = some.map_or(0, |p| p.manifest().decl.tables);
+            let texts: &[&str] = some.and_then(|p| p.barrier()).map_or(&[], |b| b.deep_shaders());
+            let mut pipes = Vec::with_capacity(shaders.len());
+            for (i, _) in shaders.iter().enumerate() {
+                pipes.push(ext.then(|| texts.get(i)).flatten().map(|text| {
+                    let pl = if tables > 0 { deep_table_layout(tables).1 } else { pipe_layout.clone() };
+                    render_pipe(
+                        role,
+                        self.llvm_gated,
+                        &self.device,
+                        &pl,
+                        None,
+                        "deep barrier",
+                        (*text).to_string(),
+                        DEEP_FORMAT,
+                    )
+                }));
+            }
+            deep_barriers.push(pipes);
+        }
+        // the scopes pop as the 8-bit build's: any device error of the three creations refuses
+        // the set, and the executor's deep path answers with it
+        // reverse order of the pushes
+        let validation = pollster::block_on(err_scope.pop());
+        let internal = pollster::block_on(internal_scope.pop());
+        let _llvm = self.llvm();
+        if internal.is_some() || validation.is_some() {
+            let why = internal.or(validation).map(|e| e.to_string()).unwrap_or_default();
+            kt_time::trace::ev(kt_time::trace::Ev::GpuStart)
+                .aux(1)
+                .b(why.len() as u64)
+                .emit();
+            eprintln!("kt-gpu: the deep pipes refused: {why}");
+            return None;
+        }
+        // the chain twins, by pipe: the texts beside the 8-bit ones; a missing entry is the
+        // resolve gates' refusal, never a missing pipeline at draw time
+        let deep_texts: [(usize, &str); 6] = [
+            (0, include_str!("shaders/resample_deep.wgsl")),
+            (1, include_str!("shaders/mirror_deep.wgsl")),
+            (3, include_str!("shaders/layer_mix_deep.wgsl")),
+            (4, include_str!("shaders/unpremul_deep.wgsl")),
+            (5, include_str!("shaders/premul_deep.wgsl")),
+            (6, include_str!("shaders/grid_tile_deep.wgsl")),
+        ];
+        let mut fixed: [Option<wgpu::RenderPipeline>; PIPE_COUNT] = Default::default();
+        for (i, text) in deep_texts {
+            fixed[i] = Some(render_pipe(
+                role,
+                self.llvm_gated,
+                &self.device,
+                &pipe_layout,
+                None,
+                "deep chain pipe",
+                text.to_string(),
+                DEEP_FORMAT,
+            ));
+        }
+        let stub = crate::pool::create_tex_as(&self.device, 1, 1, DEEP_FORMAT, "kt-gpu deep stub");
+        Some(DeepPipes {
+            layout,
+            composite,
+            display,
+            fixed,
+            layout_cov_a,
+            mask,
+            matte,
+            layout_cov_b,
+            layer_mix_cov,
+            layout_geom,
+            geom,
+            layout_sdr_in,
+            from_sdr,
+            to_sdr,
+            layout_island,
+            from_sdr_island,
+            deep_taps,
+            deep_barriers,
+            deep_table_layouts,
+            stub: stub.view,
+        })
+    }
+
+    /// On GL, pass the device's gate (gl-context-holder D4): wgpu-hal takes the adapter's ONE context
 
     /// On GL, pass the device's gate (gl-context-holder D4): wgpu-hal takes the adapter's ONE context
     /// lock in every call and panics after six seconds without it, on whichever thread waits. Our

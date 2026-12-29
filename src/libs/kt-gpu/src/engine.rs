@@ -182,9 +182,9 @@ pub(crate) fn surface_of(
     surface: &kt_engine::surface::Imported,
 ) -> Result<Arc<crate::surface::Surface>, GpuExecError> {
     if layout.pix != kt_engine::yuv::YuvPix::Nv12 {
-        return Err(GpuExecError::Unsupported("a surface that is not NV12"));
+        return Err(GpuExecError::Unsupported("a surface that is not NV12".into()));
     }
-    surface.clone().downcast().map_err(|_| GpuExecError::Unsupported("another executor's surface"))
+    surface.clone().downcast().map_err(|_| GpuExecError::Unsupported("another executor's surface".into()))
 }
 
 /// Frames drawn into surfaces and not yet handed to the encoder, at most (export-into-surface D4).
@@ -459,6 +459,11 @@ enum FxOp {
         key: u64,
         has_alpha: bool,
     },
+    /// THE 8-BIT ISLAND's edge (hdr-sources-to-sdr D12): `open` — the current frame crosses into
+    /// the SDR rendition (the tone map, one pass) and the ops that follow run their 8-bit
+    /// kernels; `close` — the island's output expands back to linear over the island's own
+    /// input (which returns whole where the kernel changed nothing).
+    IslandEdge { open: bool },
     /// Keep the current frame in a register (fx-graph-dag D3): a marker, like `Snapshot`.
     Hold {
         reg: usize,
@@ -501,13 +506,7 @@ fn coverage_frame(c: &kt_fx::mask::Coverage) -> (Arc<kt_media::VideoFrame>, u64)
         px[3] = 255;
     }
     let key = xxhash_rust::xxh3::xxh3_64(&c.cov) | (1u64 << 63);
-    let f = kt_media::VideoFrame {
-        pts: Tick::ZERO,
-        width: c.w,
-        height: c.h,
-        rgba: rgba.into_boxed_slice(),
-        has_alpha: false,
-    };
+    let f = kt_media::VideoFrame::rgba8(Tick::ZERO, c.w, c.h, rgba.into_boxed_slice(), false);
     (Arc::new(f), key)
 }
 
@@ -621,6 +620,9 @@ fn chain_ops(
     // the slots whose output is a read's frame, and each read's output (size, alpha) (D2)
     read_slots: &[usize],
     read_out: &[(u32, u32, bool)],
+    // the chain's precision (hdr-sources-to-sdr D12): a deep plan wraps every run of 8-bit
+    // effects in the islands' edges
+    deep: bool,
 ) -> ChainOps {
     let (mut w, mut h) = (src_w, src_h);
     // the maximum of INTERMEDIATE sizes (K×-segments, item 314): resolve_chain
@@ -665,6 +667,7 @@ fn chain_ops(
         t.0,
         &stops,
         lead,
+        deep,
     );
     // a register's frame: (size, the alpha fold there)
     // the plan's count: an output made beside its window holds the window's input in one more (fx-graph-outputs D12)
@@ -758,6 +761,10 @@ fn chain_ops(
     }
     // the plugin barrier op of the slot just made, which a `Hold { out }` attaches its register to
     let mut last_barrier: Option<usize> = None;
+    // the islands' interior (hdr-sources-to-sdr D12): an islanded slot's graph and tables take
+    // the 8-BIT form — its kernel runs 8-bit on the SDR rendition, whatever the plan's
+    // precision; only a slot the executor dispatches deep builds the deep form
+    let mut in_island = false;
     // each slot's further picture inputs (D11)
     let pins = plan.ins.clone();
     for (op_at, op) in plan.ops.into_iter().enumerate() {
@@ -780,7 +787,8 @@ fn chain_ops(
             kt_fx::plan::PlanOp::Input { at, .. } => Some((*at, *at + 1)),
             kt_fx::plan::PlanOp::Snapshot
             | kt_fx::plan::PlanOp::Hold { .. }
-            | kt_fx::plan::PlanOp::Load { .. } => None,
+            | kt_fx::plan::PlanOp::Load { .. }
+            | kt_fx::plan::PlanOp::Island { .. } => None,
         };
         let start = span.map(|(i, _)| i);
         // a graph step stands at the position of the next slot op: the masks completing the slot
@@ -959,6 +967,13 @@ fn chain_ops(
                     .collect();
                 ops.push(FxOp::TapRun { stages, pieces: Vec::new() });
             }
+            // THE 8-BIT ISLAND's edges (hdr-sources-to-sdr D12): the current frame crosses into
+            // the SDR rendition and back; the executor marks the form at the encoding, and the
+            // slots inside the pair build their graphs and tables 8-bit
+            kt_fx::plan::PlanOp::Island { open } => {
+                ops.push(FxOp::IslandEdge { open });
+                in_island = open;
+            }
             kt_fx::plan::PlanOp::Barrier { idx, res_scale } => match &fx[idx] {
                 // a barrier for outputs only (fx-graph-outputs D12) runs while a wire reads an output; else its tap
                 f @ FxInstance::Plugin(slot)
@@ -983,6 +998,7 @@ fn chain_ops(
                             .enumerate()
                             .filter(|(_, r)| r.is_some())
                             .fold(0u8, |m, (k, _)| m | 1 << k),
+                        deep: deep && !in_island,
                     };
                     let mut nodes = Vec::new();
                     // the slot's curve rows, by name (color-curves D2): None — the row is unset and
@@ -1116,6 +1132,11 @@ struct ChainSpec {
     /// A stream stage's extra outputs the chain reads (fx-graph-outputs D14), by output: `FxOp::HoldExtra` puts one
     /// in its register.
     extras: Vec<(u8, ExtraSrc)>,
+    /// The nested reel plan's OWN precision (hdr-sources-to-sdr D15) — the form the embedding
+    /// boundary's accumulator, unpremul and dummy are of, and whether the precision boundary
+    /// (`to_sdr`/`from_sdr`) stands between it and this chain. The parent's own form when the
+    /// chain's input is not a reel.
+    nest_deep: bool,
 }
 
 /// An extra output's picture where the executor finds it.
@@ -1305,6 +1326,13 @@ struct Inner {
     in_flight: std::collections::VecDeque<InFlight>,
     next_ticket: u64,
     dummy: Tex,
+    /// The 1×1 deep stub an unused slot of a deep pass binds (hdr-sources-to-sdr D11): the
+    /// deep layout validates every bound view's form.
+    deep_dummy: Tex,
+    /// The frame's FORM being encoded (D11): set by `encode_jobs`, read by the pass dispatch
+    /// (the pipeline and the bind layout), the acquires (the transients of the form) and
+    /// `bind_main`. The paths that must not run deep refuse before this is set.
+    deep_pass: bool,
     max_dim: u32,
     /// What each pass costs on the device (gpu-pass-cost).
     timer: Timer,
@@ -1398,6 +1426,10 @@ const GLOW_SIZE: (u32, u32) = (32, 18);
 enum Which {
     Fixed(Pipe),
     Plugin(usize),
+    /// THE EXTENDED BARRIER's deep pipe (color-curves B.1): `pipe` the plugin pipe index (the
+    /// telemetry's name and the table count), `owner` the barrier plugin in `plugin_barriers()`
+    /// order (its deep pipe list), `pass` the pass within the plugin's shaders.
+    BarrierDeep { pipe: usize, owner: usize, pass: u8 },
 }
 
 /// The transition plugins of the installed registry with their `trans_<id>` WGSL, in registration
@@ -1425,6 +1457,46 @@ pub fn assembled_composite() -> String {
     let marker = "    // @PLUGIN_TRANS_ARMS";
     let base = include_str!("shaders/composite.wgsl");
     assert!(base.contains(marker), "composite.wgsl lost its transition arm marker");
+    let mut arms = String::new();
+    let mut fns = String::new();
+    for (i, (id, wgsl)) in plugin_transitions().iter().enumerate() {
+        let mode = kt_engine::transitions::MODE_PLUGIN + i as u32;
+        arms.push_str(&format!("    if (mode == {mode}u) {{ return trans_{id}(uv, k); }}\n"));
+        fns.push_str(wgsl);
+        fns.push('\n');
+    }
+    base.replacen(marker, &format!("{arms}{marker}"), 1) + "\n" + &fns
+}
+
+/// The DEEP own pass of an extended point-wise tap (hdr-sources-to-sdr D12): the tap's text
+/// VERBATIM — its math reads the encoded values (`enc`: an SDR value lands on the number the
+/// 8-bit kernel reads, a highlight past 255; the alpha the coverage scale) — and the return is
+/// decoded once, no round, no clamp. Self-contained (the deep texts carry their own headers;
+/// COMMON's bindings are u32).
+pub(crate) fn deep_tap_text(id: &str, wgsl: &str) -> String {
+    format!(
+        "{wgsl}
+\
+        struct Params {{ u0: vec4<u32>, u1: vec4<u32>, f0: vec4<f32>, f1: vec4<f32>, m: mat4x4<f32> }};\
+        @group(0) @binding(0) var<uniform> P: Params;\
+        @group(0) @binding(1) var T0: texture_2d<f32>;\
+        @vertex\nfn vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {{\n    let x = f32(i32(vi / 2u)) * 4.0 - 1.0;\n    let y = f32(i32(vi & 1u)) * 4.0 - 1.0;\n    return vec4<f32>(x, y, 0.0, 1.0);\n}}\n\
+        fn enc_ch(x: f32) -> f32 {{ let s = select(-1.0, 1.0, x >= 0.0); return s * pow(abs(x), 1.0 / 2.4) * 255.0; }}\
+        fn dec_rgb(v: vec3<f32>) -> vec3<f32> {{ let s = select(vec3<f32>(-1.0), vec3<f32>(1.0), v >= vec3<f32>(0.0)); return s * pow(abs(v) / 255.0, vec3<f32>(2.4)); }}\
+        @fragment\nfn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {{\n    \
+        let t = textureLoad(T0, vec2<i32>(pos.xy), 0);\n    \
+        let v = tap_{id}(vec4<f32>(enc_ch(t.r), enc_ch(t.g), enc_ch(t.b), t.a * 255.0), P.f0, P.f1, floor(pos.xy));\n    \
+        return vec4<f32>(dec_rgb(v.rgb), v.a / 255.0);\n}}\n"
+    )
+}
+
+/// composite_deep.wgsl with the SAME arms and functions (D12): the deep kernels read the
+/// encoded extended form's scale — `samp` hands it, the fs decodes once at the edge — so the
+/// plugin `trans_<id>` texts are the 8-bit ones verbatim, and all kinds work at once.
+pub fn assembled_composite_deep() -> String {
+    let marker = "    // @PLUGIN_TRANS_ARMS";
+    let base = include_str!("shaders/composite_deep.wgsl");
+    assert!(base.contains(marker), "composite_deep.wgsl lost its transition arm marker");
     let mut arms = String::new();
     let mut fns = String::new();
     for (i, (id, wgsl)) in plugin_transitions().iter().enumerate() {
@@ -1596,14 +1668,39 @@ pub fn assembled_shaders() -> (String, Vec<String>) {
     (fused, own)
 }
 
+/// `geom_fused_deep.wgsl` with the warp plugins' arms pasted (D11.2) — a pure function of the
+/// registry, like the 8-bit fused text. The deep pass has NO specialized shapes yet (the
+/// interpreter for every program, correct everywhere; specialize after measuring,
+/// render-speed-no-card), and the absorbed point-wise taps are NOT dispatched deep — their
+/// encoded form (D12) is a later stage and the resolve gates refuse a program that carries any —
+/// so the tap arms stay empty here.
+pub fn assembled_geom_deep() -> String {
+    let warp_marker = "                // @PLUGIN_WARP_ARMS";
+    let base = include_str!("shaders/geom_fused_deep.wgsl");
+    assert_eq!(
+        base.matches(warp_marker).count(),
+        2,
+        "geom_fused_deep.wgsl lost a warp arm marker (both loops)"
+    );
+    let mut warp_fns = String::new();
+    let mut warp_arms = String::new();
+    for (i, (id, wgsl)) in plugin_warps().iter().enumerate() {
+        warp_arms.push_str(&format!(
+            "                if (mode == {i}u) {{ let q = warp_{id}(vec2<f32>(x, y), a, b); x = q.x; y = q.y; }}\n"
+        ));
+        warp_fns.push_str(wgsl);
+        warp_fns.push('\n');
+    }
+    base.replace(warp_marker, &format!("{warp_arms}{warp_marker}")) + "\n" + &warp_fns
+}
+
 /// The fused pass written out for one program shape (render-speed-no-card D4): `h` is the uniform's
 /// header, the shape of the program. `None` — a shape the interpreter keeps: a Fold or absorbed
 /// taps. The text is the interpreter's arms in the same order with their slots known, the
 /// coefficients still in the uniform, so the bytes are the same (t1766). The interpreter's loop
 /// over a run-time count and its table of varying slots cost a software rasterizer up to half this
 /// pass, and a camera puts this pass on nearly every frame of a project.
-pub(crate) fn geom_specialized(h: [u32; 4]) -> Option<String> {
-    let [n, kinds_lo, kinds_hi, ss] = h;
+pub(crate) fn geom_specialized(h: [u32; 4]) -> Option<String> {    let [n, kinds_lo, kinds_hi, ss] = h;
     let (mode, nx, ny, taps) = (ss & 0xff, (ss >> 8) & 0xff, (ss >> 16) & 0xff, ss >> 24);
     if taps != 0 || (mode == 0 && (nx == 0 || ny == 0)) {
         return None;
@@ -1965,6 +2062,7 @@ impl GpuFxEngine {
             mapped_at_creation: false,
         });
         let dummy = create_tex(&device, 1, 1, "kt-gpu dummy");
+        let deep_dummy = crate::pool::create_tex_as(&device, 1, 1, crate::pool::DEEP_FORMAT, "kt-gpu deep dummy");
         let max_dim = device.limits().max_texture_dimension_2d;
         let (names, owners) = plugin_pipe_names();
         let mut timer = Timer::new(&device, &queue, &info.name, names, owners);
@@ -2040,6 +2138,8 @@ impl GpuFxEngine {
                 in_flight: Default::default(),
                 next_ticket: 0,
                 dummy,
+                deep_dummy,
+                deep_pass: false,
                 max_dim,
                 timer,
                 host_owner: None,
@@ -2080,6 +2180,22 @@ pub(crate) fn texture_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
     }
 }
 
+/// The deep form's texture binding (hdr-sources-to-sdr D11): `texture_2d<f32>` read by
+/// `textureLoad` alone — unfilterable float, the binding the pool's `DEEP_FORMAT` targets
+/// answer and every native adapter renders.
+pub(crate) fn deep_texture_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: false },
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
+        count: None,
+    }
+}
+
 /// The preview's display target, for the UI to register with its renderer.
 #[derive(Clone)]
 pub struct DisplayTarget {
@@ -2094,6 +2210,13 @@ impl GpuFxEngine {
     /// Never waits for a composite: the target is published when `present` ends.
     pub fn display_target(&self) -> Option<DisplayTarget> {
         self.shown.lock().unwrap().0.clone()
+    }
+
+    /// The deep pipes compiled on this device (hdr-sources-to-sdr D11): a test seam — the
+    /// float text and its unfilterable layout validate on the adapter.
+    #[doc(hidden)]
+    pub fn deep_pipes_compiled(&self) -> bool {
+        self.compiled.deep_pipes().is_some()
     }
 
     /// The 32×18 ambient glow; `None` until a `present` asked for it.
@@ -2376,6 +2499,13 @@ impl VideoGpuExec for GpuFxEngine {
         plan: &FramePlan<'_>,
         id: u64,
     ) -> Result<Option<kt_fx::wand::WandPicture>, GpuExecError> {
+        // the wand's contours read the composite's BYTES (magic-wand-mask D3): the deep form's
+        // contours read the SDR rendition — the display's tone map is a later stage
+        if plan.deep {
+            return Err(GpuExecError::Unsupported(
+                "a deep plan: the wand's contours read the composite's bytes in the deep form, not in this build".into(),
+            ));
+        }
         self.yield_to_display();
         let _hold = crate::holds::within(self.role(), "wand_picture");
         let _gate = self.compiled.gl_gate();
@@ -2629,7 +2759,7 @@ impl VideoGpuExec for GpuFxEngine {
             Ok(s) => Ok(s),
             Err(e) => {
                 why = Err(e);
-                Err(GpuExecError::Unsupported("the surface"))
+                Err(GpuExecError::Unsupported("the surface".into()))
             }
         });
         why?;
@@ -2798,6 +2928,13 @@ impl Inner {
     /// composite and read back as the layout's packed planes (export-host-copy D3), or drawn into an
     /// encoder's surface and not read back at all (export-into-surface D3).
     fn submit_as(&mut self, plan: &FramePlan<'_>, to: Out<'_>) -> Result<u64, GpuExecError> {
+        // the export's form machinery (the readback into planes, the surface) is the 8-bit
+        // one; the deep export is 5.6's stage (hdr-sources-to-sdr D14)
+        if plan.deep {
+            return Err(GpuExecError::Unsupported(
+                "a deep plan: the export's 16-bit path is not in this build".into(),
+            ));
+        }
         let (ow, oh) = (plan.out_w, plan.out_h);
         let planes = match to {
             Out::Planes(l) => Some(l),
@@ -2884,7 +3021,7 @@ impl Inner {
         let mut enc = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu") });
-        let result = self.encode_jobs(&mut enc, &jobs, ow, oh);
+        let result = self.encode_jobs(&mut enc, &jobs, ow, oh, plan.deep);
         if let Out::Surface(l, s, measure) = to {
             let check = if measure {
                 self.reduce_for_checks(&mut enc, &result, ow, oh)
@@ -3022,7 +3159,7 @@ impl Inner {
         (mark, upload_before): (Instant, (u64, u64)),
     ) -> Result<u64, GpuExecError> {
         let around = crate::surface::barriers(&self.device, s)
-            .map_err(|_| GpuExecError::Unsupported("the surface's barriers are not recorded"))?;
+            .map_err(|_| GpuExecError::Unsupported("the surface's barriers are not recorded".into()))?;
         self.plane_passes(&mut enc, &result.view, l, s);
         self.timer.end(&mut enc, Role::Export, meta);
         kt_time::work::bump(kt_time::work::Work::DeviceSubmit);
@@ -3418,7 +3555,7 @@ impl Inner {
         let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("kt-gpu ahead"),
         });
-        let result = self.encode_jobs(&mut enc, &jobs, ow, oh);
+        let result = self.encode_jobs(&mut enc, &jobs, ow, oh, false);
         self.timer.end(&mut enc, Role::Preview, meta);
         kt_time::work::bump(kt_time::work::Work::DeviceSubmit);
         self.staged.flush(&self.queue, &self.arena);
@@ -3519,11 +3656,21 @@ impl Inner {
                     multiview_mask: None,
                 });
             } else {
-                let result = self.encode_jobs(&mut enc, &jobs, ow, oh);
-                self.pass_display(&mut enc, &result.view, &display, (ow, oh), (ow, oh));
+                let result = self.encode_jobs(&mut enc, &jobs, ow, oh, plan.deep);
+                // the deep composite is shown through to_sdr (D13.1); the display pass reads it
+                // with the deep form's pipeline, the glow's picks the same way
+                if plan.deep {
+                    self.pass_display_deep(&mut enc, &result.view, &display, (ow, oh), (ow, oh));
+                } else {
+                    self.pass_display(&mut enc, &result.view, &display, (ow, oh), (ow, oh));
+                }
                 if o.glow {
                     let glow = self.glow.as_ref().unwrap().view.clone();
-                    self.pass_display(&mut enc, &result.view, &glow, (ow, oh), GLOW_SIZE);
+                    if plan.deep {
+                        self.pass_display_deep(&mut enc, &result.view, &glow, (ow, oh), GLOW_SIZE);
+                    } else {
+                        self.pass_display(&mut enc, &result.view, &glow, (ow, oh), GLOW_SIZE);
+                    }
                 }
                 // a later frame writing the accumulator is ordered after this one on the queue;
                 // a complete one is kept whole for the next lap (cached-range-plays)
@@ -3558,7 +3705,7 @@ impl Inner {
 
     /// Show the composite kept under `key` with the display pass alone; `false` — it is not kept.
     fn present_kept(&mut self, key: u64, o: PresentOptions) -> bool {
-        let Some((kept, ow, oh)) = self.present_memo.get(key) else { return false };
+        let Some((kept, ow, oh, kept_deep)) = self.present_memo.get(key) else { return false };
         self.last_cost = Default::default();
         self.last_stages = Default::default();
         self.ensure_present_targets(ow, oh, o.glow);
@@ -3570,10 +3717,18 @@ impl Inner {
         let mut enc = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu") });
-        self.pass_display(&mut enc, &kept, &display, (ow, oh), (ow, oh));
+        if kept_deep {
+            self.pass_display_deep(&mut enc, &kept, &display, (ow, oh), (ow, oh));
+        } else {
+            self.pass_display(&mut enc, &kept, &display, (ow, oh), (ow, oh));
+        }
         if o.glow {
             let glow = self.glow.as_ref().unwrap().view.clone();
-            self.pass_display(&mut enc, &kept, &glow, (ow, oh), GLOW_SIZE);
+            if kept_deep {
+                self.pass_display_deep(&mut enc, &kept, &glow, (ow, oh), GLOW_SIZE);
+            } else {
+                self.pass_display(&mut enc, &kept, &glow, (ow, oh), GLOW_SIZE);
+            }
         }
         self.timer.end(&mut enc, Role::Preview, meta);
         kt_time::work::bump(kt_time::work::Work::DeviceSubmit);
@@ -3737,6 +3892,75 @@ impl Inner {
     }
 
     /// The display pass: integer composite → the Rgba8Unorm texture egui samples.
+    /// The DEEP display pass (hdr-sources-to-sdr D13.1): `to_sdr` — the tone map, the gamut,
+    /// into range, the encode — beside the display's own scale and premultiplied write, into
+    /// `Rgba8Unorm`. The same uniforms as the 8-bit display's.
+    fn pass_display_deep(
+        &mut self,
+        enc: &mut wgpu::CommandEncoder,
+        src: &wgpu::TextureView,
+        target: &wgpu::TextureView,
+        (sw, sh): (u32, u32),
+        (tw, th): (u32, u32),
+    ) {
+        let offset = self.slot as u64 * SLOT;
+        debug_assert!(self.slot < self.arena_slots, "uniform arena overflow");
+        self.slot += 1;
+        let u = UniformData { u: [sw, sh, tw, th, 0, 0, 0, 0], ..Default::default() };
+        self.stage(offset, &u.bytes());
+        let deep = self
+            .c
+            .deep_pipes()
+            .expect("a deep display with no deep pipes: the resolve gates let one through");
+        let stub = deep.stub.clone();
+        let bg = self.binds.get(
+            crate::binds::Layout::MainDeep,
+            [Some(src), Some(&stub), Some(&stub)],
+            || {
+                self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: None,
+                    layout: &deep.layout,
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                                buffer: &self.arena,
+                                offset: 0,
+                                size: wgpu::BufferSize::new(128),
+                            }),
+                        },
+                        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(src) },
+                        wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&stub) },
+                        wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&stub) },
+                    ],
+                })
+            },
+        );
+        let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: None,
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::DontCare(unsafe { wgpu::LoadOpDontCare::enabled() }),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: self.timer.pass(PassLabel::Fixed(if (tw, th) == GLOW_SIZE {
+                "glow deep"
+            } else {
+                "display deep"
+            })),
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        rp.set_pipeline(&deep.display);
+        rp.set_bind_group(0, &bg, &[offset as u32]);
+        rp.draw(0..3, 0..1);
+    }
+
     fn pass_display(
         &mut self,
         enc: &mut wgpu::CommandEncoder,
@@ -3811,6 +4035,13 @@ impl Inner {
             && let Some((tex, w, h)) = self.present_memo.get_texture(k)
             && (w, h) == (ow, oh)
         {
+            // a deep kept composite is Rgba16Float; its bytes are the SDR rendition's to read
+            // — the display's tone map is a later stage
+            if plan.deep {
+                return Err(GpuExecError::Unsupported(
+                    "a deep plan: the kept composite's bytes readback is not in this build".into(),
+                ));
+            }
             self.read_kept(&tex, ow, oh, out)?;
             self.last_stages.replayed = true;
             self.last_stages.copy_ns = mark.elapsed().as_nanos() as u64;
@@ -3835,7 +4066,10 @@ impl Inner {
             self.last_cost.add(j.cost());
         }
 
-        let n = (ow as usize) * (oh as usize) * 4;
+        // the readback's bytes are of the plan's FORM (hdr-sources-to-sdr D11): f16, `w·h·8`
+        let deep = plan.deep;
+        let cpp = if deep { 8usize } else { 4usize };
+        let n = (ow as usize) * (oh as usize) * cpp;
         if jobs.is_empty() {
             out.clear();
             out.resize(n, 0);
@@ -3869,11 +4103,11 @@ impl Inner {
         let mut enc = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu") });
-        let result = self.encode_jobs(&mut enc, &jobs, ow, oh);
+        let result = self.encode_jobs(&mut enc, &jobs, ow, oh, plan.deep);
         self.timer.end(&mut enc, self.readback_role(), meta);
 
         // --- readback ---
-        let padded_bpr = (ow * 4).next_multiple_of(256);
+        let padded_bpr = (ow * cpp as u32).next_multiple_of(256);
         let need = (padded_bpr as u64) * (oh as u64);
         let recreate = match &self.staging {
             Some((_, bpr, w, h)) => *bpr != padded_bpr || *w != ow || *h != oh,
@@ -3952,7 +4186,7 @@ impl Inner {
             })?;
             for row in 0..oh as usize {
                 let s = row * padded_bpr as usize;
-                out.extend_from_slice(&data[s..s + ow as usize * 4]);
+                out.extend_from_slice(&data[s..s + ow as usize * cpp]);
             }
         }
         staging.unmap();
@@ -4028,7 +4262,7 @@ impl Inner {
         let mut enc = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu held") });
-        let result = self.encode_jobs(&mut enc, &jobs, ow, oh);
+        let result = self.encode_jobs(&mut enc, &jobs, ow, oh, false);
         self.timer.end(&mut enc, Role::Offline, meta);
         // the texture's rows are copied at the copy's alignment; a width that is not one is packed
         // row by row on the device
@@ -4126,7 +4360,7 @@ impl Inner {
         let mut enc = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu wand") });
-        let mut cur = self.encode_jobs(&mut enc, jobs, sw, sh);
+        let mut cur = self.encode_jobs(&mut enc, jobs, sw, sh, false);
         let dummy = self.dummy.view.clone();
         let (mut w, mut h) = (sw, sh);
         for (tw, th) in steps {
@@ -4221,9 +4455,14 @@ impl Inner {
         jobs: &[Job],
         ow: u32,
         oh: u32,
+        deep: bool,
     ) -> Tex {
-        let acc_a = self.pool.acquire(&self.device, ow, oh);
-        let acc_b = self.pool.acquire(&self.device, ow, oh);
+        // the accumulators are of the plan's FORM (hdr-sources-to-sdr D11): the deep composite
+        // writes linear light into Rgba16Float
+        let acc_format = if deep { crate::pool::DEEP_FORMAT } else { FORMAT };
+        self.deep_pass = deep;
+        let acc_a = self.pool.acquire_as(&self.device, ow, oh, acc_format);
+        let acc_b = self.pool.acquire_as(&self.device, ow, oh, acc_format);
         let acc = [acc_a, acc_b];
         let mut cur = 0usize; // where the LAST composite pass wrote
         if jobs.is_empty() {
@@ -4236,7 +4475,7 @@ impl Inner {
             let target = 1 - cur;
             match job {
                 Job::Single { chain, alpha_k, scale, fade, blend_mode } => {
-                    let (view, owned) = self.encode_chain(enc, chain);
+                    let (view, owned) = self.encode_chain(enc, chain, deep);
                     // BLEND MODE (R.62): its own mode of the pass: the level
                     // goes into the kernel, not into the alpha (two axes, both after
                     // alpha). Normal takes the former branches.
@@ -4285,16 +4524,21 @@ impl Inner {
                             .unwrap_or_default(),
                     };
                     let acc_in = acc[cur].view.clone();
-                    let dummy = self.dummy.view.clone();
-                    let (t1, t2) = if swap { (&dummy, &view) } else { (&view, &dummy) };
-                    self.pass(enc, Pipe::Composite, &acc[target].view, &acc_in, t1, t2, u);
+                    let dummy_view =
+                        if deep { self.deep_dummy.view.clone() } else { self.dummy.view.clone() };
+                    let (t1, t2) = if swap { (&dummy_view, &view) } else { (&view, &dummy_view) };
+                    if deep {
+                        self.pass_deep(enc, &acc[target].view, &acc_in, t1, t2, u);
+                    } else {
+                        self.pass(enc, Pipe::Composite, &acc[target].view, &acc_in, t1, t2, u);
+                    }
                     for t in owned {
                         self.pool.release(t);
                     }
                 }
                 Job::Dissolve { a, b, k, alpha_k, mix } => {
-                    let (va, oa) = self.encode_chain(enc, a);
-                    let (vb, ob) = self.encode_chain(enc, b);
+                    let (va, oa) = self.encode_chain(enc, a, deep);
+                    let (vb, ob) = self.encode_chain(enc, b, deep);
                     let u = UniformData {
                         u: [
                             2,
@@ -4310,7 +4554,11 @@ impl Inner {
                         m: kt_engine::transitions::trans_ext(mix, *k),
                     };
                     let acc_in = acc[cur].view.clone();
-                    self.pass(enc, Pipe::Composite, &acc[target].view, &acc_in, &va, &vb, u);
+                    if deep {
+                        self.pass_deep(enc, &acc[target].view, &acc_in, &va, &vb, u);
+                    } else {
+                        self.pass(enc, Pipe::Composite, &acc[target].view, &acc_in, &va, &vb, u);
+                    }
                     for t in oa.into_iter().chain(ob) {
                         self.pool.release(t);
                     }
@@ -4411,6 +4659,42 @@ impl Inner {
         self.device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout, entries: &entries })
     }
 
+    /// [`Self::bind_tables`] of the DEEP form (color-curves B.1): the deep layout's f32 frame
+    /// slots beside the float tables — the same arena uniform, the same stub.
+    fn bind_tables_deep(
+        &self,
+        pipe: usize,
+        t0: &wgpu::TextureView,
+        t1: &wgpu::TextureView,
+        t2: &wgpu::TextureView,
+        tables: &[&wgpu::TextureView],
+    ) -> wgpu::BindGroup {
+        let n = self.c.plugin_tables[pipe];
+        let deep = self
+            .c
+            .deep_pipes()
+            .expect("a deep barrier with no deep pipes: the resolve gates let one through");
+        let (_, layout, _) = deep
+            .deep_table_layouts
+            .iter()
+            .find(|(k, ..)| *k == n)
+            .unwrap_or_else(|| panic!("a deep table pipe {pipe} of {n} without its deep layout"));
+        let mut entries = vec![
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &self.arena, offset: 0, size: wgpu::BufferSize::new(128) }),
+            },
+            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(t0) },
+            wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(t1) },
+            wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(t2) },
+        ];
+        for k in 0..n as usize {
+            let v = tables.get(k).copied().unwrap_or(&self.c.table_stub);
+            entries.push(wgpu::BindGroupEntry { binding: 4 + k as u32, resource: wgpu::BindingResource::TextureView(v) });
+        }
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout, entries: &entries })
+    }
+
     /// An ordinary pass's bind group over three textures, kept across frames (row 138).
     fn bind_main(
         &mut self,
@@ -4418,11 +4702,20 @@ impl Inner {
         t1: &wgpu::TextureView,
         t2: &wgpu::TextureView,
     ) -> wgpu::BindGroup {
-        let (device, layout, arena) = (&self.device, &self.c.layout, &self.arena);
+        // the frame's FORM (D11): the deep pass binds the float-unfilterable layout
+        let (device, layout, arena, kind) = if self.deep_pass {
+            let deep = self
+                .c
+                .deep_pipes()
+                .expect("a deep pass with no deep pipes: the resolve gates let one through");
+            (&self.device, &deep.layout, &self.arena, crate::binds::Layout::MainDeep)
+        } else {
+            (&self.device, &self.c.layout, &self.arena, crate::binds::Layout::Main)
+        };
         if self.per_pass {
             self.binds.clear();
         }
-        self.binds.get(crate::binds::Layout::Main, [Some(t0), Some(t1), Some(t2)], || {
+        self.binds.get(kind, [Some(t0), Some(t1), Some(t2)], || {
             device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: None,
                 layout,
@@ -4453,12 +4746,21 @@ impl Inner {
     }
 
     /// The geometry pass's (and a point-wise run's) bind group over its input, kept across frames.
+    /// The frame's FORM (D11): the deep pass binds the deep geom layout (the f32 input).
     fn bind_geom(&mut self, t0: &wgpu::TextureView) -> wgpu::BindGroup {
-        let (device, layout, arena) = (&self.device, &self.c.geom_layout, &self.arena);
+        let (device, layout, arena, kind) = if self.deep_pass {
+            let deep = self
+                .c
+                .deep_pipes()
+                .expect("a deep geometry pass with no deep pipes: the resolve gates let one through");
+            (&self.device, &deep.layout_geom, &self.arena, crate::binds::Layout::GeomDeep)
+        } else {
+            (&self.device, &self.c.geom_layout, &self.arena, crate::binds::Layout::Geom)
+        };
         if self.per_pass {
             self.binds.clear();
         }
-        self.binds.get(crate::binds::Layout::Geom, [Some(t0), None, None], || {
+        self.binds.get(kind, [Some(t0), None, None], || {
             device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: None,
                 layout,
@@ -4542,7 +4844,7 @@ impl Inner {
         for layer in &plan.layers {
             match layer {
                 PlanLayer::One { src, alpha_k, scale_alpha, fade } => {
-                    match self.resolve_chain(src, ow, oh, plan.t)? {
+                    match self.resolve_chain(src, ow, oh, plan.t, plan.deep)? {
                         None => complete = false,
                         Some((chain, fits, sub_ok)) => {
                             complete &= sub_ok;
@@ -4570,8 +4872,8 @@ impl Inner {
                     }
                 }
                 PlanLayer::Dissolve { a, b, k, alpha_k, mix } => {
-                    let ca = self.resolve_chain(a, ow, oh, plan.t)?;
-                    let cb = self.resolve_chain(b, ow, oh, plan.t)?;
+                    let ca = self.resolve_chain(a, ow, oh, plan.t, plan.deep)?;
+                    let cb = self.resolve_chain(b, ow, oh, plan.t, plan.deep)?;
                     complete &= ca.as_ref().map(|c| c.2).unwrap_or(true);
                     complete &= cb.as_ref().map(|c| c.2).unwrap_or(true);
                     match (ca, cb) {
@@ -4595,6 +4897,10 @@ impl Inner {
                 }
             }
         }
+        // THE DEEP GATES are gone (hdr-sources-to-sdr D11, D12): the chains' deep ops have
+        // their twins, the extended taps run on the encoded values, and every other effect is
+        // an ISLAND — the planner wrapped each run of 8-bit kernels in the islands' edges, the
+        // executor converts at them. Nothing left in a chain refuses deep.
         Ok((jobs, complete))
     }
 
@@ -4693,11 +4999,15 @@ impl Inner {
         ow: u32,
         oh: u32,
         t: Tick,
+        deep: bool,
     ) -> Result<Option<(ChainSpec, bool, bool)>, GpuExecError> {
         // EMBEDDING: the chain input is not a frame from the cache but a sub-composite. Its
         // texture does not exist now, and that is normal: `ChainSrc::Nest` carries
         // the jobs, and the texture appears at encoding.
         if let Some(n) = src.input.nest() {
+            // A REEL OF ANOTHER PRECISION (hdr-sources-to-sdr D15) crosses at the encoding:
+            // `to_sdr` (a deep reel in an 8-bit parent) or `from_sdr`'s decode (the reverse) —
+            // the boundary conversion runs there; the gate is gone.
             let (jobs, sub_ok) = self.resolve_plan(&n.plan)?;
             let (sw, sh) = (n.plan.out_w, n.plan.out_h);
             // a wand reads this sub-composite (a composition instance, a track — magic-wand-mask D3): from the contour
@@ -4735,8 +5045,12 @@ impl Inner {
             let (cw, ch) = fit.unwrap_or((sw, sh));
             let (mut ops, (fw, fh), ha, ha_known, (mw, mh)) =
                 // the sub-composite always has alpha (see below)
-                chain_ops(&src.fx, cw, ch, src.src_scale, ow, oh, src.u, t, src.cam3d, src.lead, true, &src.masks, wand.as_ref(), src.fx_in, &[], &[]);
-            self.bind_runs(&mut ops);
+                chain_ops(&src.fx, cw, ch, src.src_scale, ow, oh, src.u, t, src.cam3d, src.lead, true, &src.masks, wand.as_ref(), src.fx_in, &[], &[], deep);
+            // the islands' runs (D12): a deep TapRun stays unfused, each extended stage its
+            // own deep pass; bind_runs' shapes are the 8-bit fusion's
+            if !deep {
+                self.bind_runs(&mut ops);
+            }
             if fit.is_some() {
                 ops.insert(
                     0,
@@ -4759,6 +5073,7 @@ impl Inner {
                     reads: Vec::new(),
                     out: (fw, fh),
                     extras: Vec::new(),
+                    nest_deep: n.plan.deep,
                 },
                 (fw, fh) == (ow, oh),
                 sub_ok,
@@ -4779,7 +5094,7 @@ impl Inner {
         let mut read_slots = Vec::with_capacity(src.reads.len());
         let mut read_out = Vec::with_capacity(src.reads.len());
         for (slot, r) in &src.reads {
-            let Some((spec, _, _)) = self.resolve_chain(r, ow, oh, t)? else { return Ok(None) };
+            let Some((spec, _, _)) = self.resolve_chain(r, ow, oh, t, deep)? else { return Ok(None) };
             read_slots.push(*slot);
             read_out.push((spec.out.0, spec.out.1, spec.has_alpha));
             reads.push(spec);
@@ -4801,8 +5116,12 @@ impl Inner {
             src.fx_in,
             &read_slots,
             &read_out,
+            deep,
         );
-        self.bind_runs(&mut ops);
+        // the islands' runs (D12): a deep TapRun stays unfused (see the nest arm)
+        if !deep {
+            self.bind_runs(&mut ops);
+        }
         // The K×-gaps of the plan (item 314) MUST fit within the device texture limit;
         // if they do not, a clean TooLarge (the plan gets no picture)
         if mw > self.max_dim || mh > self.max_dim {
@@ -4824,12 +5143,14 @@ impl Inner {
                 None => return Ok(None),
             },
             (None, Some(frame)) => {
-                ChainSrc::Tex(self.upload.get_or_upload(&self.device, &self.queue, content, frame))
+                // the PLAN's precision (D15): an 8-bit generator or title frame of a deep plan
+                // is decoded at upload
+                ChainSrc::Tex(self.upload.get_or_upload(&self.device, &self.queue, content, frame, deep))
             }
             (None, None) => return Ok(None),
         };
         let fits = (fw, fh) == (ow, oh);
-        let extras = self.extra_srcs(src.input.outputs(), &ops, iw, ih);
+        let extras = self.extra_srcs(src.input.outputs(), &ops, iw, ih, deep);
         Ok(Some((
             ChainSpec {
                 ops,
@@ -4841,6 +5162,7 @@ impl Inner {
                 reads,
                 out: (fw, fh),
                 extras,
+                nest_deep: deep,
             },
             fits,
             true,
@@ -4856,6 +5178,7 @@ impl Inner {
         ops: &[FxOp],
         w: u32,
         h: u32,
+        deep: bool,
     ) -> Vec<(u8, ExtraSrc)> {
         use kt_plugin_api::stream::ExtraPic;
         let mut out = Vec::new();
@@ -4871,14 +5194,14 @@ impl Inner {
                     None => {
                         let bytes = held_extra_bytes(hb, e.w, e.h)
                             .unwrap_or_else(|| vec![0; (e.w * e.h * 4) as usize]);
-                        ExtraSrc::Tex(self.upload_extra(e.key, e.w, e.h, bytes), e.w, e.h)
+                        ExtraSrc::Tex(self.upload_extra(e.key, e.w, e.h, bytes, deep), e.w, e.h)
                     }
                 },
                 Some((ExtraPic::Bytes(b), e)) => {
-                    ExtraSrc::Tex(self.upload_extra(e.key, e.w, e.h, b.to_vec()), e.w, e.h)
+                    ExtraSrc::Tex(self.upload_extra(e.key, e.w, e.h, b.to_vec(), deep), e.w, e.h)
                 }
                 None => ExtraSrc::Tex(
-                    self.upload_extra(0x0E47_0000 ^ *k as u64, w, h, vec![0; (w * h * 4) as usize]),
+                    self.upload_extra(0x0E47_0000 ^ *k as u64, w, h, vec![0; (w * h * 4) as usize], deep),
                     w,
                     h,
                 ),
@@ -4889,19 +5212,23 @@ impl Inner {
     }
 
     /// An extra output's bytes as a texture, under its key (the upload cache's: an equal key is the same picture).
-    fn upload_extra(&mut self, key: u64, w: u32, h: u32, rgba: Vec<u8>) -> wgpu::TextureView {
-        let frame = kt_media::VideoFrame {
-            pts: kt_time::Tick(0),
-            width: w,
-            height: h,
-            rgba: rgba.into_boxed_slice(),
-            has_alpha: true,
-        };
+    fn upload_extra(
+        &mut self,
+        key: u64,
+        w: u32,
+        h: u32,
+        rgba: Vec<u8>,
+        deep: bool,
+    ) -> wgpu::TextureView {
+        let frame = kt_media::VideoFrame::rgba8(kt_time::Tick(0), w, h, rgba.into_boxed_slice(), true);
+        // THE STREAM STAGE's output beside a deep chain's picture (hdr-sources-to-sdr D12): the
+        // extras' registers are of the chain's form — the 8-bit extra decoded at the upload
         self.upload.get_or_upload(
             &self.device,
             &self.queue,
             kt_plugin_api::stream::mix(key, 0xE7_7A),
             &std::sync::Arc::new(frame),
+            deep,
         )
     }
 
@@ -4918,7 +5245,7 @@ impl Inner {
         }
         let frame = std::sync::Arc::new(held_frame(h)?);
         HELD_READ_BACK.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        Some(ChainSrc::Tex(self.upload.get_or_upload(&self.device, &self.queue, content, &frame)))
+        Some(ChainSrc::Tex(self.upload.get_or_upload(&self.device, &self.queue, content, &frame, false)))
     }
 
     /// One pass: the held planes into `target` (`w`×`h`, the engine's texture format).
@@ -4982,12 +5309,23 @@ impl Inner {
         rp.draw(0..3, 0..1);
     }
 
+    /// A transient of the frame's FORM being encoded (D11): the deep plan's transients are
+    /// `Rgba16Float`, the 8-bit plan's are `Rgba8Uint`.
+    fn acquire_form(&mut self, w: u32, h: u32) -> Tex {
+        if self.deep_pass {
+            self.pool.acquire_as(&self.device, w, h, crate::pool::DEEP_FORMAT)
+        } else {
+            self.pool.acquire(&self.device, w, h)
+        }
+    }
+
     /// Encodes the layer chain; returns the view of the result plus the transients,
     /// which cannot be returned to the pool before the composite pass.
     fn encode_chain(
         &mut self,
         enc: &mut wgpu::CommandEncoder,
         chain: &ChainSpec,
+        deep: bool,
     ) -> (wgpu::TextureView, Vec<Tex>) {
         let mut owned: Option<Tex> = None;
         let mut retired: Vec<Tex> = Vec::new();
@@ -4996,35 +5334,89 @@ impl Inner {
         let mut view = match &chain.src {
             ChainSrc::Tex(v) => v.clone(),
             ChainSrc::Held(hs) => {
-                let t = self.pool.acquire(&self.device, w, h);
-                self.convert_held(enc, &t.view, hs, w, h);
-                let v = t.view.clone();
-                retired.push(t);
-                v
+                if deep {
+                    // THE STREAM FRONT (hdr-sources-to-sdr D12): the stage's picture enters the
+                    // deep chain by from_sdr's decode — the planes' RGBA is the working space's
+                    // 8-bit bytes (the stage read the SDR rendition anyway)
+                    let sdr = self.pool.acquire(&self.device, w, h);
+                    self.convert_held(enc, &sdr.view, hs, w, h);
+                    let deep_tex = self.acquire_form(w, h);
+                    self.pass_from_sdr(enc, &deep_tex.view, &sdr.view);
+                    self.pool.release(sdr);
+                    let v = deep_tex.view.clone();
+                    retired.push(deep_tex);
+                    v
+                } else {
+                    let t = self.acquire_form(w, h);
+                    self.convert_held(enc, &t.view, hs, w, h);
+                    let v = t.view.clone();
+                    retired.push(t);
+                    v
+                }
             }
             ChainSrc::Nest(jobs) => {
-                let sub = self.encode_jobs(enc, jobs, w, h);
+                // THE REEL'S OWN FORM (D15): the jobs were resolved from the reel's plan — the
+                // accumulators, the passes and the dummy of the embedding boundary are of it,
+                // not of the parent's
+                let sub = self.encode_jobs(enc, jobs, w, h, chain.nest_deep);
                 // THE EMBEDDING BOUNDARY: the composite accumulator is premultiplied
                 // while the alpha is straight: exactly one conversion, a mirror of
-                // `kt_engine::video::unpremultiply` (shaders/unpremul.wgsl).
-                let straight = self.pool.acquire(&self.device, w, h);
-                let dummy = self.dummy.view.clone();
+                // `kt_engine::video::unpremultiply` (shaders/unpremul.wgsl), in the sub's form
+                self.deep_pass = chain.nest_deep;
+                let straight =
+                    if chain.nest_deep { self.acquire_form(w, h) } else { self.pool.acquire(&self.device, w, h) };
+                let dummy_sub = if chain.nest_deep {
+                    self.deep_dummy.view.clone()
+                } else {
+                    self.dummy.view.clone()
+                };
                 self.pass(
                     enc,
                     Pipe::Unpremul,
                     &straight.view,
                     &sub.view,
-                    &dummy,
-                    &dummy,
+                    &dummy_sub,
+                    &dummy_sub,
                     UniformData::default(),
                 );
-                let v = straight.view.clone();
                 self.pool.release(sub);
-                retired.push(straight);
-                v
+                // THE PRECISION BOUNDARY (hdr-sources-to-sdr D15): a reel of another precision
+                // crosses through `to_sdr` (a deep reel in an 8-bit parent) or `from_sdr`'s
+                // decode (an 8-bit reel in a deep parent: the SDR white 1.0) — one pass
+                if deep != chain.nest_deep {
+                    self.deep_pass = true; // the boundary passes are the deep set's
+                    let conv = if deep {
+                        self.acquire_form(w, h)
+                    } else {
+                        self.pool.acquire(&self.device, w, h)
+                    };
+                    if deep {
+                        self.pass_from_sdr(enc, &conv.view, &straight.view);
+                    } else {
+                        self.pass_to_sdr(enc, &conv.view, &straight.view);
+                    }
+                    self.pool.release(straight);
+                    self.deep_pass = deep;
+                    let v = conv.view.clone();
+                    retired.push(conv);
+                    v
+                } else {
+                    self.deep_pass = deep;
+                    let v = straight.view.clone();
+                    retired.push(straight);
+                    v
+                }
             }
         };
-        let dummy = self.dummy.view.clone();
+        // the dummy of the FRAME'S FORM (D11): the deep bind groups validate every bound
+        // view's form — an 8-bit dummy in a deep pass is a validation error. The islands
+        // (D12) switch the working form at their edges: the dummy follows.
+        let mut dummy = if deep { self.deep_dummy.view.clone() } else { self.dummy.view.clone() };
+        // THE 8-BIT ISLAND's state (D12): the island's deep input (held for the close; the Tex
+        // travels out of `owned` when the current frame is the chain's own), the island's SDR
+        // rendition (the close's T1) and the 8-bit output (T2)
+        let mut island_input: Option<(wgpu::TextureView, Option<Tex>)> = None;
+        let mut island_sdr: Option<Tex> = None;
         // the dry side of the mix (R.38 item 12): the snapshot of the state BEFORE the contribution
         // of the layer. The snapshot texture cannot go back to the pool before the mix itself.
         let mut snap: Option<(wgpu::TextureView, u32, u32, bool)> = None;
@@ -5041,12 +5433,52 @@ impl Inner {
         let mut read_views: Vec<(wgpu::TextureView, u32, u32)> =
             Vec::with_capacity(chain.reads.len());
         for r in &chain.reads {
-            let (v, transients) = self.encode_chain(enc, r);
+            let (v, transients) = self.encode_chain(enc, r, deep);
             retired.extend(transients);
             read_views.push((v, r.out.0, r.out.1));
         }
         for op in &chain.ops {
             match op {
+                // THE 8-BIT ISLAND's edges (hdr-sources-to-sdr D12): the current frame crosses
+                // into the SDR rendition and back, the working form and the dummy with it
+                FxOp::IslandEdge { open: true } => {
+                    // the deep input held for the close (its Tex travels out of `owned` when
+                    // the current frame is the chain's own; else the view is a longer-lived
+                    // texture — the upload's, a register's, the source's)
+                    let snap_tex = owned.take();
+                    island_input = Some((view.clone(), snap_tex));
+                    // the SDR rendition: the display's tone map into the straight working space
+                    let sdr = self.pool.acquire(&self.device, w, h);
+                    self.deep_pass = true;
+                    self.pass_to_sdr(enc, &sdr.view, &view);
+                    self.deep_pass = false;
+                    dummy = self.dummy.view.clone();
+                    view = sdr.view.clone();
+                    island_sdr = Some(sdr);
+                }
+                FxOp::IslandEdge { open: false } => {
+                    let Some((in_view, in_tex)) = island_input.take() else { continue };
+                    let sdr = island_sdr.take().expect("the island's SDR rendition");
+                    // the island's output: the last 8-bit op's result, or the rendition itself
+                    // (a conversion-only island — every pixel then reads as unmoved)
+                    let (out_view, out_tex) = match owned.take() {
+                        Some(t) => (t.view.clone(), Some(t)),
+                        None => (sdr.view.clone(), None),
+                    };
+                    self.deep_pass = true;
+                    let dst = self.acquire_form(w, h);
+                    self.pass_from_sdr_island(enc, &dst.view, &in_view, &sdr.view, &out_view);
+                    if let Some(t) = out_tex {
+                        self.pool.release(t);
+                    }
+                    self.pool.release(sdr);
+                    if let Some(t) = in_tex {
+                        self.pool.release(t);
+                    }
+                    dummy = self.deep_dummy.view.clone();
+                    view = dst.view.clone();
+                    owned = Some(dst);
+                }
                 FxOp::Input { k } => {
                     let Some((v, rw, rh)) = read_views.get(*k).cloned() else { continue };
                     if let Some(t) = owned.take() {
@@ -5086,32 +5518,66 @@ impl Inner {
                     }
                     match chain.extras.iter().find(|(o, _)| o == out).map(|(_, x)| x) {
                         Some(ExtraSrc::Tex(v, ew, eh)) => held[*reg] = Some((v.clone(), *ew, *eh)),
-                        // held on this device: its rows copied into a texture, nothing read back (D14, E4)
+                        // held on this device: its rows copied into a texture, nothing read back (D14, E4).
+                        // THE STAGE's output beside a deep chain's picture (hdr-sources-to-sdr
+                        // D12): the RGBA bytes land in the working space's 8 bits first, then
+                        // cross by from_sdr's decode — the register is of the chain's form
                         Some(ExtraSrc::Buf { buf, w: ew, h: eh }) => {
-                            let t = self.pool.acquire(&self.device, *ew, *eh);
-                            enc.copy_buffer_to_texture(
-                                wgpu::TexelCopyBufferInfo {
-                                    buffer: buf,
-                                    layout: wgpu::TexelCopyBufferLayout {
-                                        offset: 0,
-                                        bytes_per_row: Some(
-                                            kt_plugin_api::stream::extra_row_bytes(*ew),
-                                        ),
-                                        rows_per_image: Some(*eh),
+                            let sdr = self.pool.acquire(&self.device, *ew, *eh);
+                            let t = if self.deep_pass {
+                                let d = self.acquire_form(*ew, *eh);
+                                enc.copy_buffer_to_texture(
+                                    wgpu::TexelCopyBufferInfo {
+                                        buffer: buf,
+                                        layout: wgpu::TexelCopyBufferLayout {
+                                            offset: 0,
+                                            bytes_per_row: Some(
+                                                kt_plugin_api::stream::extra_row_bytes(*ew),
+                                            ),
+                                            rows_per_image: Some(*eh),
+                                        },
                                     },
-                                },
-                                wgpu::TexelCopyTextureInfo {
-                                    texture: &t.texture,
-                                    mip_level: 0,
-                                    origin: wgpu::Origin3d::ZERO,
-                                    aspect: wgpu::TextureAspect::All,
-                                },
-                                wgpu::Extent3d {
-                                    width: *ew,
-                                    height: *eh,
-                                    depth_or_array_layers: 1,
-                                },
-                            );
+                                    wgpu::TexelCopyTextureInfo {
+                                        texture: &sdr.texture,
+                                        mip_level: 0,
+                                        origin: wgpu::Origin3d::ZERO,
+                                        aspect: wgpu::TextureAspect::All,
+                                    },
+                                    wgpu::Extent3d {
+                                        width: *ew,
+                                        height: *eh,
+                                        depth_or_array_layers: 1,
+                                    },
+                                );
+                                self.pass_from_sdr(enc, &d.view, &sdr.view);
+                                self.pool.release(sdr);
+                                d
+                            } else {
+                                enc.copy_buffer_to_texture(
+                                    wgpu::TexelCopyBufferInfo {
+                                        buffer: buf,
+                                        layout: wgpu::TexelCopyBufferLayout {
+                                            offset: 0,
+                                            bytes_per_row: Some(
+                                                kt_plugin_api::stream::extra_row_bytes(*ew),
+                                            ),
+                                            rows_per_image: Some(*eh),
+                                        },
+                                    },
+                                    wgpu::TexelCopyTextureInfo {
+                                        texture: &sdr.texture,
+                                        mip_level: 0,
+                                        origin: wgpu::Origin3d::ZERO,
+                                        aspect: wgpu::TextureAspect::All,
+                                    },
+                                    wgpu::Extent3d {
+                                        width: *ew,
+                                        height: *eh,
+                                        depth_or_array_layers: 1,
+                                    },
+                                );
+                                sdr
+                            };
                             held[*reg] = Some((t.view.clone(), *ew, *eh));
                             held_tex[*reg] = Some(t);
                         }
@@ -5137,7 +5603,9 @@ impl Inner {
                         if (sw, sh) == (w, h) {
                             return v;
                         }
-                        let t = this.pool.acquire(&this.device, w, h);
+                        // the frame's FORM (D11): the fit's target is of the chain's form — an
+                        // 8-bit texture in a deep chain would fail the deep bind groups
+                        let t = this.acquire_form(w, h);
                         let u = UniformData {
                             u: [w, h, sw, sh, 0, 0, 0, 0],
                             f: [0.0, 0.0, sw as f32, sh as f32, 0.0, 0.0, 0.0, 0.0],
@@ -5156,13 +5624,18 @@ impl Inner {
                             .map(|(mv, mw, mh)| (fit(self, &mut retired, mv, mw, mh), by, ma))
                     });
                     // the Background at full level over a transparent accumulator, then the Foreground
-                    // by its mode at its level: the composite's own passes (the Merge law)
-                    let acc0 = self.pool.acquire(&self.device, w, h);
+                    // by its mode at its level: the composite's own passes (the Merge law). The
+                    // frame's FORM (D11): the deep chain draws the deep composite
+                    let acc0 = self.acquire_form(w, h);
                     let u = UniformData {
                         u: [0, 4096, *bg_alpha as u32, 0, 1, 0, 0, 0],
                         ..Default::default()
                     };
-                    self.pass(enc, Pipe::Composite, &acc0.view, &dummy, &view, &dummy, u);
+                    if self.deep_pass {
+                        self.pass_deep(enc, &acc0.view, &dummy, &view, &dummy, u);
+                    } else {
+                        self.pass(enc, Pipe::Composite, &acc0.view, &dummy, &view, &dummy, u);
+                    }
                     let level = if matte_view.is_some() { 4096 } else { *k };
                     let mode = if *blend_id != 0 {
                         4
@@ -5171,7 +5644,7 @@ impl Inner {
                     } else {
                         0
                     };
-                    let acc1 = self.pool.acquire(&self.device, w, h);
+                    let acc1 = self.acquire_form(w, h);
                     let u = UniformData {
                         u: [
                             mode,
@@ -5185,8 +5658,12 @@ impl Inner {
                         ],
                         ..Default::default()
                     };
-                    self.pass(enc, Pipe::Composite, &acc1.view, &acc0.view, &fg_view, &dummy, u);
-                    let merged = self.pool.acquire(&self.device, w, h);
+                    if self.deep_pass {
+                        self.pass_deep(enc, &acc1.view, &acc0.view, &fg_view, &dummy, u);
+                    } else {
+                        self.pass(enc, Pipe::Composite, &acc1.view, &acc0.view, &fg_view, &dummy, u);
+                    }
+                    let merged = self.acquire_form(w, h);
                     self.pass(
                         enc,
                         Pipe::Unpremul,
@@ -5207,26 +5684,73 @@ impl Inner {
                                 kt_model::MatteFrom::InvAlpha => 2,
                                 kt_model::MatteFrom::InvLuma => 3,
                             };
+                            // the COVERAGE is 8-bit uint in both forms (D15): `pool.acquire`,
+                            // never the chain's form
                             let cov = self.pool.acquire(&self.device, w, h);
                             let u = UniformData {
                                 u: [by, ma as u32, *k, 0, 0, 0, 0, 0],
                                 ..Default::default()
                             };
-                            self.pass(enc, Pipe::Matte, &cov.view, &mv, &dummy, &dummy, u);
-                            let out = self.pool.acquire(&self.device, w, h);
+                            if self.deep_pass {
+                                let pipe = self
+                                    .c
+                                    .deep_pipes()
+                                    .expect(
+                                        "a deep matte with no deep pipes: the resolve gates let one through",
+                                    )
+                                    .matte
+                                    .clone();
+                                // the coverage's uint slot takes the 8-bit dummy (unused)
+                                let dummy8 = self.dummy.view.clone();
+                                self.pass_deep_cov_t1(
+                                    enc,
+                                    &pipe,
+                                    "matte deep",
+                                    Pipe::Matte as usize,
+                                    &cov.view,
+                                    &mv,
+                                    &dummy8,
+                                    u,
+                                );
+                            } else {
+                                self.pass(enc, Pipe::Matte, &cov.view, &mv, &dummy, &dummy, u);
+                            }
+                            let out = self.acquire_form(w, h);
                             let u = UniformData {
                                 u: [0, *bg_alpha as u32, 1, 1, 0, 0, 0, 0],
                                 ..Default::default()
                             };
-                            self.pass(
-                                enc,
-                                Pipe::LayerMix,
-                                &out.view,
-                                &view,
-                                &merged.view,
-                                &cov.view,
-                                u,
-                            );
+                            if self.deep_pass {
+                                let pipe = self
+                                    .c
+                                    .deep_pipes()
+                                    .expect(
+                                        "a deep matte mix with no deep pipes: the resolve gates let one through",
+                                    )
+                                    .layer_mix_cov
+                                    .clone();
+                                self.pass_deep_cov_t2(
+                                    enc,
+                                    &pipe,
+                                    "layer mix deep cov",
+                                    Pipe::LayerMix as usize,
+                                    &out.view,
+                                    &view,
+                                    &merged.view,
+                                    &cov.view,
+                                    u,
+                                );
+                            } else {
+                                self.pass(
+                                    enc,
+                                    Pipe::LayerMix,
+                                    &out.view,
+                                    &view,
+                                    &merged.view,
+                                    &cov.view,
+                                    u,
+                                );
+                            }
                             self.pool.release(cov);
                             self.pool.release(merged);
                             out
@@ -5258,13 +5782,34 @@ impl Inner {
                     }
                 }
                 FxOp::MaskAlpha { cov, key, has_alpha } => {
-                    let cov_view = self.upload.get_or_upload(&self.device, &self.queue, *key, cov);
-                    let dst = self.pool.acquire(&self.device, w, h);
+                    // the COVERAGE stays 8-bit uint in both forms (D15): the upload never decodes it
+                    let cov_view = self.upload.get_or_upload(&self.device, &self.queue, *key, cov, false);
+                    let dst = self.acquire_form(w, h);
                     let u = UniformData {
                         u: [*has_alpha as u32, 0, 0, 0, 0, 0, 0, 0],
                         ..Default::default()
                     };
-                    self.pass(enc, Pipe::MaskAlpha, &dst.view, &view, &cov_view, &dummy, u);
+                    if self.deep_pass {
+                        // the coverage stays the 8-bit uint texture (D15): its own deep bind group
+                        let pipe = self
+                            .c
+                            .deep_pipes()
+                            .expect("a deep mask with no deep pipes: the resolve gates let one through")
+                            .mask
+                            .clone();
+                        self.pass_deep_cov_t1(
+                            enc,
+                            &pipe,
+                            "mask deep",
+                            Pipe::MaskAlpha as usize,
+                            &dst.view,
+                            &view,
+                            &cov_view,
+                            u,
+                        );
+                    } else {
+                        self.pass(enc, Pipe::MaskAlpha, &dst.view, &view, &cov_view, &dummy, u);
+                    }
                     if let Some(t) = owned.take() {
                         retired.push(t);
                     }
@@ -5276,7 +5821,7 @@ impl Inner {
                     let dry_fit = if (dw, dh) == (w, h) {
                         dry_view
                     } else {
-                        let fit = self.pool.acquire(&self.device, w, h);
+                        let fit = self.acquire_form(w, h);
                         let u = UniformData {
                             u: [w, h, dw, dh, 0, 0, 0, 0],
                             f: [0.0, 0.0, dw as f32, dh as f32, 0.0, 0.0, 0.0, 0.0],
@@ -5287,13 +5832,35 @@ impl Inner {
                         retired.push(fit);
                         v
                     };
-                    let cov_view = self.upload.get_or_upload(&self.device, &self.queue, *key, cov);
-                    let dst = self.pool.acquire(&self.device, w, h);
+                    // the COVERAGE stays 8-bit uint in both forms (D15): the upload never decodes it
+                    let cov_view = self.upload.get_or_upload(&self.device, &self.queue, *key, cov, false);
+                    let dst = self.acquire_form(w, h);
                     let u = UniformData {
                         u: [0, *dry_alpha as u32, *wet_alpha as u32, 1, 0, 0, 0, 0],
                         ..Default::default()
                     };
-                    self.pass(enc, Pipe::LayerMix, &dst.view, &dry_fit, &view, &cov_view, u);
+                    if self.deep_pass {
+                        // the coverage stays the 8-bit uint texture (D15): its own deep bind group
+                        let pipe = self
+                            .c
+                            .deep_pipes()
+                            .expect("a deep mask mix with no deep pipes: the resolve gates let one through")
+                            .layer_mix_cov
+                            .clone();
+                        self.pass_deep_cov_t2(
+                            enc,
+                            &pipe,
+                            "layer mix deep cov",
+                            Pipe::LayerMix as usize,
+                            &dst.view,
+                            &dry_fit,
+                            &view,
+                            &cov_view,
+                            u,
+                        );
+                    } else {
+                        self.pass(enc, Pipe::LayerMix, &dst.view, &dry_fit, &view, &cov_view, u);
+                    }
                     if let Some(t) = owned.take() {
                         retired.push(t);
                     }
@@ -5308,7 +5875,7 @@ impl Inner {
                     let dry_fit = if (dw, dh) == (w, h) {
                         dry_view
                     } else {
-                        let fit = self.pool.acquire(&self.device, w, h);
+                        let fit = self.acquire_form(w, h);
                         let u = UniformData {
                             u: [w, h, dw, dh, 0, 0, 0, 0],
                             f: [0.0, 0.0, dw as f32, dh as f32, 0.0, 0.0, 0.0, 0.0],
@@ -5319,7 +5886,7 @@ impl Inner {
                         retired.push(fit);
                         v
                     };
-                    let dst = self.pool.acquire(&self.device, w, h);
+                    let dst = self.acquire_form(w, h);
                     let u = UniformData {
                         u: [*k, dry_alpha as u32, wet_alpha as u32, 0, 0, 0, 0, 0],
                         ..Default::default()
@@ -5332,7 +5899,7 @@ impl Inner {
                     owned = Some(dst);
                 }
                 FxOp::Resample { tw, th, frame } => {
-                    let dst = self.pool.acquire(&self.device, *tw, *th);
+                    let dst = self.acquire_form(*tw, *th);
                     let u = UniformData {
                         u: [*tw, *th, w, h, 0, 0, 0, 0],
                         f: [
@@ -5357,7 +5924,7 @@ impl Inner {
                     owned = Some(dst);
                 }
                 FxOp::Mirror { h: fh, v: fv } => {
-                    let dst = self.pool.acquire(&self.device, w, h);
+                    let dst = self.acquire_form(w, h);
                     let u = UniformData {
                         u: [w, h, *fh as u32, *fv as u32, 0, 0, 0, 0],
                         ..Default::default()
@@ -5381,7 +5948,7 @@ impl Inner {
                         in_views[k] = Some(if (iw, ih) == (w, h) {
                             v
                         } else {
-                            let t = self.pool.acquire(&self.device, w, h);
+                            let t = self.acquire_form(w, h);
                             let u = UniformData {
                                 u: [w, h, iw, ih, 0, 0, 0, 0],
                                 f: [0.0, 0.0, iw as f32, ih as f32, 0.0, 0.0, 0.0, 0.0],
@@ -5437,12 +6004,25 @@ impl Inner {
                             }
                             Node::Out { out, shader, inputs, u, f } => {
                                 let i = *base + *shader as usize;
-                                let dst = self.pool.acquire_as(
-                                    &self.device,
-                                    w,
-                                    h,
-                                    if self.c.plugin_word[i] { WORD_FORMAT } else { FORMAT },
-                                );
+                                // THE EXTENDED BARRIER's deep pass (color-curves B.1): its deep
+                                // texts run with the chain's own form as the target — the deep
+                                // pipe of THIS pass, as a `Node::Pass` dispatches (the planner
+                                // only lets a pass with its deep text through, kt-fx plan)
+                                let which = if self.deep_pass {
+                                    Which::BarrierDeep { pipe: i, owner: *owner, pass: *shader }
+                                } else {
+                                    Which::Plugin(i)
+                                };
+                                let dst = if self.deep_pass {
+                                    self.acquire_form(w, h)
+                                } else {
+                                    self.pool.acquire_as(
+                                        &self.device,
+                                        w,
+                                        h,
+                                        if self.c.plugin_word[i] { WORD_FORMAT } else { FORMAT },
+                                    )
+                                };
                                 let (a, b, c) = (
                                     pick(&inputs[0], &prev),
                                     pick(&inputs[1], &prev),
@@ -5451,7 +6031,7 @@ impl Inner {
                                 let views: Vec<&wgpu::TextureView> = table_views.iter().collect();
                                 self.pass_which_tables(
                                     enc,
-                                    Which::Plugin(i),
+                                    which,
                                     &dst.view,
                                     &a,
                                     &b,
@@ -5503,7 +6083,14 @@ impl Inner {
                                     Node::PassAt { h: th, .. } => *th,
                                     _ => h,
                                 },
-                                Which::Plugin(*base + *shader as usize),
+                                // THE EXTENDED BARRIER's deep dispatch (color-curves B.1): the
+                                // deep pipe of THIS pass when the form is deep — the planner only
+                                // lets a pass with its deep text through (kt-fx plan)
+                                if self.deep_pass {
+                                    Which::BarrierDeep { pipe: *base + *shader as usize, owner: *owner, pass: *shader }
+                                } else {
+                                    Which::Plugin(*base + *shader as usize)
+                                },
                                 pick(&inputs[0], &prev),
                                 pick(&inputs[1], &prev),
                                 pick(&inputs[2], &prev),
@@ -5511,14 +6098,20 @@ impl Inner {
                             ),
                         };
                         let word = matches!(which, Which::Plugin(i) if self.c.plugin_word[i]);
-                        let dst = self.pool.acquire_as(
-                            &self.device,
-                            tw,
-                            th,
-                            if word { WORD_FORMAT } else { FORMAT },
-                        );
+                        // the deep form's own pipe (color-curves B.1): the chain's form as the
+                        // target; the 8-bit word passes keep theirs
+                        let dst = if self.deep_pass {
+                            self.acquire_form(tw, th)
+                        } else {
+                            self.pool.acquire_as(&self.device, tw, th, if word { WORD_FORMAT } else { FORMAT })
+                        };
                         let which_tables = match &which {
                             Which::Plugin(i) if self.c.plugin_tables.get(*i).copied().unwrap_or(0) > 0 => {
+                                Some(table_views.iter().collect::<Vec<&wgpu::TextureView>>())
+                            }
+                            Which::BarrierDeep { pipe, .. }
+                                if self.c.plugin_tables.get(*pipe).copied().unwrap_or(0) > 0 =>
+                            {
                                 Some(table_views.iter().collect::<Vec<&wgpu::TextureView>>())
                             }
                             _ => None,
@@ -5571,7 +6164,7 @@ impl Inner {
                     }
                 }
                 FxOp::PluginTap { idx, f, positioned } => {
-                    let dst = self.pool.acquire(&self.device, w, h);
+                    let dst = self.acquire_form(w, h);
                     let mut f = *f;
                     if *positioned {
                         // the barrier's stage is the pass's frame (D11.1)
@@ -5587,7 +6180,28 @@ impl Inner {
                     owned = Some(dst);
                 }
                 FxOp::TapRun { stages, pieces } => {
-                    debug_assert!(!pieces.is_empty(), "a run reaches the encoder bound");
+                    if pieces.is_empty() {
+                        // THE DEEP FORM (hdr-sources-to-sdr D12): each extended stage its own
+                        // deep pass on the encoded edges (the run's fusion is measured for the
+                        // 8 bits; deep runs unfused until measured). `bind_runs` left the
+                        // pieces empty for exactly this.
+                        for st in stages {
+                            let dst = self.acquire_form(w, h);
+                            let mut f = st.f;
+                            if st.positioned {
+                                f[6] = w as f32;
+                                f[7] = h as f32;
+                            }
+                            let u = UniformData { f, ..Default::default() };
+                            self.pass_which(enc, Which::Plugin(st.idx), &dst.view, &view, &dummy, &dummy, u);
+                            if let Some(t) = owned.take() {
+                                self.pool.release(t);
+                            }
+                            view = dst.view.clone();
+                            owned = Some(dst);
+                        }
+                        continue;
+                    }
                     for p in pieces {
                         let serial = self.run_serial;
                         self.run_serial = self.run_serial.wrapping_add(1);
@@ -5601,7 +6215,7 @@ impl Inner {
                         };
                         // the trial's fused pass, beside the frame's own passes (gpu-leftovers D2)
                         if let Some(pipe) = &p.shadow {
-                            let scratch = self.pool.acquire(&self.device, w, h);
+                            let scratch = self.acquire_form(w, h);
                             if let Some(pr) = probe(true) {
                                 self.timer.probe(pr);
                             }
@@ -5610,7 +6224,7 @@ impl Inner {
                             self.pool.release(scratch);
                         }
                         if let Some(pipe) = &p.fused {
-                            let dst = self.pool.acquire(&self.device, w, h);
+                            let dst = self.acquire_form(w, h);
                             let u = crate::runs::uniform(&stages[p.a..p.b], w, h);
                             self.pass_run(enc, pipe, p.b - p.a, &dst.view, &view, &u);
                             if let Some(t) = owned.take() {
@@ -5621,7 +6235,7 @@ impl Inner {
                             continue;
                         }
                         for st in &stages[p.a..p.b] {
-                            let dst = self.pool.acquire(&self.device, w, h);
+                            let dst = self.acquire_form(w, h);
                             let mut f = st.f;
                             if st.positioned {
                                 f[6] = w as f32;
@@ -5650,7 +6264,7 @@ impl Inner {
                 }
                 FxOp::GeomFused { prog } => {
                     debug_assert_eq!((prog.in_w, prog.in_h), (w, h), "geom run input dims");
-                    let dst = self.pool.acquire(&self.device, prog.out_w, prog.out_h);
+                    let dst = self.acquire_form(prog.out_w, prog.out_h);
                     let u = encode_geom(prog);
                     self.pass_geom(enc, &dst.view, &view, &u);
                     if let Some(t) = owned.take() {
@@ -5664,10 +6278,10 @@ impl Inner {
                 FxOp::GeomTile { prog, tile } => {
                     debug_assert_eq!((prog.in_w, prog.in_h), (w, h), "geom run input dims");
                     let spec = prog.tile.expect("a tile op carries a marked program");
-                    let cell = self.pool.acquire(&self.device, tile.out_w, tile.out_h);
+                    let cell = self.acquire_form(tile.out_w, tile.out_h);
                     let u = encode_geom(tile);
                     self.pass_geom(enc, &cell.view, &view, &u);
-                    let dst = self.pool.acquire(&self.device, prog.out_w, prog.out_h);
+                    let dst = self.acquire_form(prog.out_w, prog.out_h);
                     let u = UniformData {
                         u: [spec.offx, spec.offy, spec.cw, spec.ch, spec.cols, spec.rows, 0, 0],
                         ..Default::default()
@@ -5743,7 +6357,8 @@ impl Inner {
         t0: &wgpu::TextureView,
         u: &GeomUniform,
     ) {
-        self.cut_point(enc, PassLabel::Fixed("geometry"));
+        let label: &'static str = if self.deep_pass { "geometry deep" } else { "geometry" };
+        self.cut_point(enc, PassLabel::Fixed(label));
         let offset = self.slot as u64 * SLOT;
         debug_assert!(
             self.slot + GEOM_SLOT_UNITS <= self.arena_slots,
@@ -5752,13 +6367,14 @@ impl Inner {
         self.slot += GEOM_SLOT_UNITS;
         self.stage(offset, &u.bytes());
         // a shape without a warm pipeline of its own runs the interpreter, the same bytes (t1766),
-        // while the device's worker compiles it (pipeline-prewarm D4): a frame never compiles
-        let shaped = if self.geom_interpret { None } else { self.c.shape(u.h) };
+        // while the device's worker compiles it (pipeline-prewarm D4): a frame never compiles.
+        // The DEEP pass (D11) has no specialized shapes yet — the interpreter for every program,
+        // correct everywhere; specialize after measuring (render-speed-no-card).
+        let shaped = if self.deep_pass || self.geom_interpret { None } else { self.c.shape(u.h) };
         if shaped.is_none() {
             self.c.drawn(Slot::Geom);
         }
         let bg = self.bind_geom(t0);
-        let pipe = shaped.as_ref().unwrap_or(&self.c.geom_pipe);
         let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: None,
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -5771,11 +6387,19 @@ impl Inner {
                 },
             })],
             depth_stencil_attachment: None,
-            timestamp_writes: self.timer.pass(PassLabel::Fixed("geometry")),
+            timestamp_writes: self.timer.pass(PassLabel::Fixed(label)),
             occlusion_query_set: None,
             multiview_mask: None,
         });
-        rp.set_pipeline(pipe);
+        if self.deep_pass {
+            let deep = self
+                .c
+                .deep_pipes()
+                .expect("a deep geometry pass with no deep pipes: the resolve gates let one through");
+            rp.set_pipeline(&deep.geom);
+        } else {
+            rp.set_pipeline(shaped.as_ref().unwrap_or(&self.c.geom_pipe));
+        }
         rp.set_bind_group(0, &bg, &[offset as u32]);
         rp.draw(0..3, 0..1);
     }
@@ -5792,6 +6416,421 @@ impl Inner {
         u: UniformData,
     ) {
         self.pass_which(enc, Which::Fixed(pipe), target, t0, t1, t2, u)
+    }
+
+    /// The DEEP composite pass (hdr-sources-to-sdr D11): the same uniforms, the deep form's
+    /// pipeline (`composite_deep`, target `Rgba16Float`) and its own bind group over the
+    /// float-unfilterable layout.
+    fn pass_deep(
+        &mut self,
+        enc: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        t0: &wgpu::TextureView,
+        t1: &wgpu::TextureView,
+        t2: &wgpu::TextureView,
+        u: UniformData,
+    ) {
+        self.cut_point(enc, PassLabel::Fixed("composite deep"));
+        let offset = self.slot as u64 * SLOT;
+        debug_assert!(self.slot < self.arena_slots, "uniform arena overflow");
+        self.slot += 1;
+        self.stage(offset, &u.bytes());
+        let deep = self
+            .c
+            .deep_pipes()
+            .expect("a deep pass with no deep pipes: the resolve gates let one through");
+        let bg = self.binds.get(
+            crate::binds::Layout::MainDeep,
+            [Some(t0), Some(t1), Some(t2)],
+            || {
+                self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: None,
+                    layout: &deep.layout,
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                                buffer: &self.arena,
+                                offset: 0,
+                                size: wgpu::BufferSize::new(128),
+                            }),
+                        },
+                        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(t0) },
+                        wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(t1) },
+                        wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(t2) },
+                    ],
+                })
+            },
+        );
+        let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: None,
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::DontCare(unsafe { wgpu::LoadOpDontCare::enabled() }),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: self.timer.pass(PassLabel::Fixed("composite deep")),
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        self.c.drawn(Slot::Fixed(Pipe::Composite as usize));
+        rp.set_pipeline(&deep.composite);
+        rp.set_bind_group(0, &bg, &[offset as u32]);
+        rp.draw(0..3, 0..1);
+    }
+
+    /// THE 8-BIT ISLAND's close (hdr-sources-to-sdr D12): the island's output expanded back to
+    /// linear over the island's own deep input — where the island's kernel changed nothing (no
+    /// channel moved by more than one code), the input's linear value comes back whole. The
+    /// bind: the deep input at T0, the island's 8-bit input at T1, its output at T2.
+    fn pass_from_sdr_island(
+        &mut self,
+        enc: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        deep_in: &wgpu::TextureView,
+        sdr_in: &wgpu::TextureView,
+        sdr_out: &wgpu::TextureView,
+    ) {
+        self.cut_point(enc, PassLabel::Fixed("from sdr island"));
+        let offset = self.slot as u64 * SLOT;
+        debug_assert!(self.slot < self.arena_slots, "uniform arena overflow");
+        self.slot += 1;
+        self.stage(offset, &UniformData::default().bytes());
+        let deep = self
+            .c
+            .deep_pipes()
+            .expect("an island close with no deep pipes: the resolve gates let one through");
+        let layout = &deep.layout_island;
+        let device = &self.device;
+        let arena = &self.arena;
+        let bg = self.binds.get(
+            crate::binds::Layout::Island,
+            [Some(deep_in), Some(sdr_in), Some(sdr_out)],
+            || {
+                device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: None,
+                    layout,
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                                buffer: arena,
+                                offset: 0,
+                                size: wgpu::BufferSize::new(128),
+                            }),
+                        },
+                        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(deep_in) },
+                        wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(sdr_in) },
+                        wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(sdr_out) },
+                    ],
+                })
+            },
+        );
+        let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: None,
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::DontCare(unsafe { wgpu::LoadOpDontCare::enabled() }),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: self.timer.pass(PassLabel::Fixed("from sdr island")),
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        self.c.drawn(Slot::Fixed(Pipe::Unpremul as usize));
+        rp.set_pipeline(&deep.from_sdr_island);
+        rp.set_bind_group(0, &bg, &[offset as u32]);
+        rp.draw(0..3, 0..1);
+    }
+
+    /// THE PRECISION BOUNDARY's `from_sdr` (hdr-sources-to-sdr D15): an 8-bit reel's
+    /// sub-composite (straight bytes) decoded into the deep form — 1:1, over the sdr-in layout
+    /// (the input binds uint; the deep main layout binds f32 everywhere).
+    fn pass_from_sdr(
+        &mut self,
+        enc: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        input: &wgpu::TextureView,
+    ) {
+        self.cut_point(enc, PassLabel::Fixed("from sdr"));
+        let offset = self.slot as u64 * SLOT;
+        debug_assert!(self.slot < self.arena_slots, "uniform arena overflow");
+        self.slot += 1;
+        self.stage(offset, &UniformData::default().bytes());
+        let deep = self
+            .c
+            .deep_pipes()
+            .expect("a deep boundary pass with no deep pipes: the resolve gates let one through");
+        let layout = &deep.layout_sdr_in;
+        let stub = deep.stub.clone();
+        let device = &self.device;
+        let arena = &self.arena;
+        let bg = self.binds.get(
+            crate::binds::Layout::SdrIn,
+            [Some(input), Some(&stub), Some(&stub)],
+            || {
+                device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: None,
+                    layout,
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                                buffer: arena,
+                                offset: 0,
+                                size: wgpu::BufferSize::new(128),
+                            }),
+                        },
+                        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(input) },
+                        wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&stub) },
+                        wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&stub) },
+                    ],
+                })
+            },
+        );
+        let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: None,
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::DontCare(unsafe { wgpu::LoadOpDontCare::enabled() }),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: self.timer.pass(PassLabel::Fixed("from sdr")),
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        self.c.drawn(Slot::Fixed(Pipe::Unpremul as usize));
+        rp.set_pipeline(&deep.from_sdr);
+        rp.set_bind_group(0, &bg, &[offset as u32]);
+        rp.draw(0..3, 0..1);
+    }
+
+    /// THE PRECISION BOUNDARY's `to_sdr` (hdr-sources-to-sdr D15): a deep reel's sub-composite
+    /// handed over as the SDR rendition — 1:1 into the straight 8-bit working space, over the
+    /// deep main layout (the input binds f32).
+    fn pass_to_sdr(
+        &mut self,
+        enc: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        input: &wgpu::TextureView,
+    ) {
+        self.cut_point(enc, PassLabel::Fixed("to sdr"));
+        let offset = self.slot as u64 * SLOT;
+        debug_assert!(self.slot < self.arena_slots, "uniform arena overflow");
+        self.slot += 1;
+        self.stage(offset, &UniformData::default().bytes());
+        let deep = self
+            .c
+            .deep_pipes()
+            .expect("a deep boundary pass with no deep pipes: the resolve gates let one through");
+        let stub = deep.stub.clone();
+        let device = &self.device;
+        let arena = &self.arena;
+        let bg = self.binds.get(
+            crate::binds::Layout::MainDeep,
+            [Some(input), Some(&stub), Some(&stub)],
+            || {
+                device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: None,
+                    layout: &deep.layout,
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                                buffer: arena,
+                                offset: 0,
+                                size: wgpu::BufferSize::new(128),
+                            }),
+                        },
+                        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(input) },
+                        wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&stub) },
+                        wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&stub) },
+                    ],
+                })
+            },
+        );
+        let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: None,
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::DontCare(unsafe { wgpu::LoadOpDontCare::enabled() }),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: self.timer.pass(PassLabel::Fixed("to sdr")),
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        self.c.drawn(Slot::Fixed(Pipe::Unpremul as usize));
+        rp.set_pipeline(&deep.to_sdr);
+        rp.set_bind_group(0, &bg, &[offset as u32]);
+        rp.draw(0..3, 0..1);
+    }
+
+    /// A DEEP chain pass whose T1 is the 8-bit uint coverage (hdr-sources-to-sdr D15): the frame
+    /// is the deep f32, the coverage stays the CPU rasterizer's `Rgba8Uint` — the deep layout
+    /// binds f32 everywhere, so the pass binds `DeepPipes::layout_cov_a` (the deep stub at the
+    /// unused T2; the layout validates every bound view's form). `pipe` is the twin's pipeline
+    /// (cloned: an `Arc` under the hood), `slot` its `Pipe` for the warm flags.
+    #[allow(clippy::too_many_arguments)]
+    fn pass_deep_cov_t1(
+        &mut self,
+        enc: &mut wgpu::CommandEncoder,
+        pipe: &wgpu::RenderPipeline,
+        label: &'static str,
+        slot: usize,
+        target: &wgpu::TextureView,
+        frame: &wgpu::TextureView,
+        cov: &wgpu::TextureView,
+        u: UniformData,
+    ) {
+        self.cut_point(enc, PassLabel::Fixed(label));
+        let offset = self.slot as u64 * SLOT;
+        debug_assert!(self.slot < self.arena_slots, "uniform arena overflow");
+        self.slot += 1;
+        self.stage(offset, &u.bytes());
+        let deep = self
+            .c
+            .deep_pipes()
+            .expect("a deep pass with no deep pipes: the resolve gates let one through");
+        let layout = &deep.layout_cov_a;
+        let stub = deep.stub.clone();
+        let device = &self.device;
+        let arena = &self.arena;
+        let bg = self.binds.get(
+            crate::binds::Layout::DeepCovT1,
+            [Some(frame), Some(cov), Some(&stub)],
+            || {
+                device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: None,
+                    layout,
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                                buffer: arena,
+                                offset: 0,
+                                size: wgpu::BufferSize::new(128),
+                            }),
+                        },
+                        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(frame) },
+                        wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(cov) },
+                        wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&stub) },
+                    ],
+                })
+            },
+        );
+        let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: None,
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::DontCare(unsafe { wgpu::LoadOpDontCare::enabled() }),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: self.timer.pass(PassLabel::Fixed(label)),
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        self.c.drawn(Slot::Fixed(slot));
+        rp.set_pipeline(pipe);
+        rp.set_bind_group(0, &bg, &[offset as u32]);
+        rp.draw(0..3, 0..1);
+    }
+
+    /// The T2 shape of [`Self::pass_deep_cov_t1`]: the coverage's uint texture binds at T2 (the
+    /// wet/dry mix by coverage — a MaskMix, a matte's mix).
+    #[allow(clippy::too_many_arguments)]
+    fn pass_deep_cov_t2(
+        &mut self,
+        enc: &mut wgpu::CommandEncoder,
+        pipe: &wgpu::RenderPipeline,
+        label: &'static str,
+        slot: usize,
+        target: &wgpu::TextureView,
+        dry: &wgpu::TextureView,
+        wet: &wgpu::TextureView,
+        cov: &wgpu::TextureView,
+        u: UniformData,
+    ) {
+        self.cut_point(enc, PassLabel::Fixed(label));
+        let offset = self.slot as u64 * SLOT;
+        debug_assert!(self.slot < self.arena_slots, "uniform arena overflow");
+        self.slot += 1;
+        self.stage(offset, &u.bytes());
+        let deep = self
+            .c
+            .deep_pipes()
+            .expect("a deep pass with no deep pipes: the resolve gates let one through");
+        let layout = &deep.layout_cov_b;
+        let device = &self.device;
+        let arena = &self.arena;
+        let bg = self.binds.get(
+            crate::binds::Layout::DeepCovT2,
+            [Some(dry), Some(wet), Some(cov)],
+            || {
+                device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: None,
+                    layout,
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                                buffer: arena,
+                                offset: 0,
+                                size: wgpu::BufferSize::new(128),
+                            }),
+                        },
+                        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(dry) },
+                        wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(wet) },
+                        wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(cov) },
+                    ],
+                })
+            },
+        );
+        let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: None,
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::DontCare(unsafe { wgpu::LoadOpDontCare::enabled() }),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: self.timer.pass(PassLabel::Fixed(label)),
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        self.c.drawn(Slot::Fixed(slot));
+        rp.set_pipeline(pipe);
+        rp.set_bind_group(0, &bg, &[offset as u32]);
+        rp.draw(0..3, 0..1);
     }
 
     /// `pass` over a fixed pipe or an assembled plugin pipe (plugin-api-stage1, D5).
@@ -5827,6 +6866,7 @@ impl Inner {
             (Which::Fixed(pipe), Some(owner)) => PassLabel::Host(owner, pipe.name()),
             (Which::Fixed(pipe), None) => PassLabel::Fixed(pipe.name()),
             (Which::Plugin(i), _) => PassLabel::Plugin(i),
+            (Which::BarrierDeep { pipe, .. }, _) => PassLabel::Plugin(pipe),
         };
         self.cut_point(enc, label);
         let offset = self.slot as u64 * SLOT;
@@ -5836,6 +6876,9 @@ impl Inner {
         let bg = match which {
             Which::Plugin(i) if self.c.plugin_tables.get(i).copied().unwrap_or(0) > 0 => {
                 self.bind_tables(i, t0, t1, t2, tables)
+            }
+            Which::BarrierDeep { pipe, .. } if self.c.plugin_tables.get(pipe).copied().unwrap_or(0) > 0 => {
+                self.bind_tables_deep(pipe, t0, t1, t2, tables)
             }
             _ => self.bind_main(t0, t1, t2),
         };
@@ -5859,11 +6902,56 @@ impl Inner {
         match which {
             Which::Fixed(pipe) => {
                 self.c.drawn(Slot::Fixed(pipe as usize));
-                rp.set_pipeline(&self.c.pipes[pipe as usize])
+                // the frame's FORM (hdr-sources-to-sdr D11): the deep pass draws the twin from
+                // DeepPipes — the resolve gates refused any op whose twin is missing
+                if self.deep_pass {
+                    let deep = self
+                        .c
+                        .deep_pipes()
+                        .expect("a deep pass with no deep pipes: the resolve gates let one through");
+                    rp.set_pipeline(
+                        deep.fixed[pipe as usize]
+                            .as_ref()
+                            .expect("the resolve gates refused an op whose twin is missing"),
+                    );
+                } else {
+                    rp.set_pipeline(&self.c.pipes[pipe as usize])
+                }
             }
             Which::Plugin(i) => {
                 self.c.drawn(Slot::Plugin(i));
-                rp.set_pipeline(&self.c.plugin_pipes[i])
+                if self.deep_pass {
+                    // THE EXTENDED TAP's deep own pass (hdr-sources-to-sdr D12): the tap's text
+                    // on the encoded edges — the planner islands every non-extended one, and
+                    // the deep set compiled a pipe for each extended tap
+                    let deep = self
+                        .c
+                        .deep_pipes()
+                        .expect("a deep pass with no deep pipes: the resolve gates let one through");
+                    rp.set_pipeline(
+                        deep.deep_taps.get(i)
+                            .and_then(|t| t.as_ref())
+                            .expect("an extended tap has its deep pipe: the planner islands the rest"),
+                    );
+                } else {
+                    rp.set_pipeline(&self.c.plugin_pipes[i])
+                }
+            }
+            Which::BarrierDeep { pipe, owner, pass } => {
+                self.c.drawn(Slot::Plugin(pipe));
+                debug_assert!(self.deep_pass, "a deep barrier pipe outside the deep form");
+                // THE EXTENDED BARRIER's deep own pass (color-curves B.1): the plugin's deep
+                // text on the encoded edges — the planner islands every pass without one
+                let deep = self
+                    .c
+                    .deep_pipes()
+                    .expect("a deep pass with no deep pipes: the resolve gates let one through");
+                rp.set_pipeline(
+                    deep.deep_barriers.get(owner)
+                        .and_then(|p| p.get(pass as usize))
+                        .and_then(|p| p.as_ref())
+                        .expect("an extended barrier's pass has its deep text: the planner islands the rest"),
+                );
             }
         }
         rp.set_bind_group(0, &bg, &[offset as u32]);
@@ -6023,13 +7111,7 @@ fn held_frame(h: &kt_engine::video_plan::HeldLayer) -> Option<kt_media::VideoFra
         o.h as usize,
         &mut rgba,
     );
-    Some(kt_media::VideoFrame {
-        pts: h.pts,
-        width: o.w,
-        height: o.h,
-        rgba: rgba.into_boxed_slice(),
-        has_alpha: false,
-    })
+    Some(kt_media::VideoFrame::rgba8(h.pts, o.w, o.h, rgba.into_boxed_slice(), false))
 }
 
 /// A held extra output read back through the compute host (fx-graph-outputs D14), its rows unpadded: the not-shared
@@ -6358,5 +7440,51 @@ mod lost_refusal_tests {
                 "the site's refusal sets no flag"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod island_planning_tests {
+    use super::*;
+
+    /// The islands' edges in the planner (hdr-sources-to-sdr D12): a deep plan wraps every run
+    /// of 8-bit kernels in one Island pair (adjacent islands share the conversion); the
+    /// extended taps and the geometry stand bare; an 8-bit chain's plan carries no Island at
+    /// all.
+    #[test]
+    fn t3888_the_planner_groups_the_islands() {
+        kt_plugins_builtin::install();
+        let grade = FxInstance::plugin("color_grade").expect("color_grade is a built-in");
+        let poster = FxInstance::plugin("posterize").expect("posterize is a built-in");
+        let blur = FxInstance::plugin("blur").expect("blur is a built-in");
+        // grade(deep) + posterize(island) + blur(island) + grade(deep): ONE island pair around
+        // the two 8-bit slots
+        let fx = vec![grade.clone(), poster.clone(), blur.clone(), grade.clone()];
+        let plan = kt_fx::plan::plan_chain_in(&fx, 64, 64, 1, 64, 64, 0.5, None, 0, &[], None, true);
+        let mut opens = 0;
+        let mut closes = 0;
+        for (k, op) in plan.ops.iter().enumerate() {
+            match op {
+                kt_fx::plan::PlanOp::Island { open: true } => {
+                    opens += 1;
+                    assert_eq!(k, 1, "the island opens right after the deep grade");
+                }
+                kt_fx::plan::PlanOp::Island { open: false } => {
+                    closes += 1;
+                    assert_eq!(k, 4, "the island closes before the last grade");
+                }
+                _ => {}
+            }
+        }
+        assert_eq!((opens, closes), (1, 1), "adjacent islands share one conversion");
+        // an 8-bit chain's plan: no Island at all
+        let plan8 = kt_fx::plan::plan_chain_in(&fx, 64, 64, 1, 64, 64, 0.5, None, 0, &[], None, false);
+        assert!(
+            plan8.ops.iter().all(|o| !matches!(o, kt_fx::plan::PlanOp::Island { .. })),
+            "an 8-bit chain's plan is untouched by the islands"
+        );
+        // the mark: the island slots say so
+        assert!(kt_fx::plan::is_island_effect(&poster) && kt_fx::plan::is_island_effect(&blur));
+        assert!(!kt_fx::plan::is_island_effect(&grade));
     }
 }

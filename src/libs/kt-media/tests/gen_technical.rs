@@ -12,7 +12,7 @@ fn kind(id: &str) -> GeneratorKind {
 }
 
 fn frame(src: &mut GeneratorSource, t: i64, w: u32, h: u32) -> Vec<u8> {
-    src.read_video_frame(Tick(t), Some(Quality { width: w, height: h })).expect("a frame").rgba.to_vec()
+    src.read_video_frame(Tick(t), Some(Quality::new(w, h))).expect("a frame").rgba.to_vec()
 }
 
 fn px(f: &[u8], w: u32, x: u32, y: u32) -> [u8; 4] {

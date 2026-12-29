@@ -12,7 +12,8 @@ use kt_otio::{AtomicFs, Retained, save_project, write_atomic_with};
 use kt_time::Tick;
 
 fn clip(id: u64, media: u64, start: i64, dur: i64) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -51,7 +52,7 @@ fn nested_scene(inner: u64, uses2: u64, uses1: u64) -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "media/m1.mp4"));
     let mut next = 1000u64;

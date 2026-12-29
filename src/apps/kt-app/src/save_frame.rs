@@ -352,7 +352,7 @@ impl KtApp {
         let stem = file.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
         let dir = file.parent().map(|d| d.join(format!("{stem} frames"))).unwrap_or_default();
         let name = frame_file_name(Some(&stem), marker_at(&project, at, project.settings.fps).as_deref(), at, project.settings.fps, "png");
-        let key = self.player.moment_key_at(at, kt_media::Quality { width: size.0, height: size.1 });
+        let key = self.player.moment_key_at(at, kt_media::Quality::new(size.0, size.1));
         let base = file.parent().map(|b| b.to_path_buf());
         let project = crate::render_dialog::resolved(project, base.as_deref());
         self.frame_save.into_bin =
@@ -382,7 +382,7 @@ impl KtApp {
             return;
         }
         let base = self.project_path.as_deref().and_then(|p| p.parent()).map(|b| b.to_path_buf());
-        let key = self.player.moment_key_at(origin.at, kt_media::Quality { width: origin.size.0, height: origin.size.1 });
+        let key = self.player.moment_key_at(origin.at, kt_media::Quality::new(origin.size.0, origin.size.1));
         // a NEW file named by its key (spec-features' C1): the old picture stays where the undo finds it
         let doc_path = keyed_path(&m.path, key);
         let path = std::path::PathBuf::from(crate::util::resolve_media_path(base.as_deref(), &doc_path));
@@ -408,7 +408,7 @@ impl KtApp {
             let Some(o) = m.still_of else { continue };
             let own = kt_engine::still::still_in_own_moment(&doc, m.id, &o);
             let now = (o.sync != kt_model::StillSync::Off && !own && o.reel == editing)
-                .then(|| self.player.moment_key_at(o.at, kt_media::Quality { width: o.size.0, height: o.size.1 }));
+                .then(|| self.player.moment_key_at(o.at, kt_media::Quality::new(o.size.0, o.size.1)));
             let changed = now.is_some_and(|k| k != o.key);
             let failed = now.is_some_and(|k| self.frame_save.failed.get(&m.id).is_some_and(|(f, _)| *f == k));
             self.frame_save.states.insert(m.id, StillState { changed, own, failed });
@@ -837,7 +837,7 @@ pub(crate) fn spawn_frame_job(
         let engine = kt_gpu::export_engine()? as std::sync::Arc<dyn kt_engine::VideoGpuExec>;
         // the frame's wand paths are laid first, as a render's (wand-follow D4): the file is the preview's picture
         let backends = kt_engine::ExportBackends { video_gpu: Some(engine), wand: Some(wand), ..Default::default() };
-        let target = kt_media::Quality { width: w, height: h };
+        let target = kt_media::Quality::new(w, h);
         let still =
             kt_engine::still::render_still(&project, sources, target, at, &backends, ctl.cancel_flag()).map_err(|e| e.to_string())?;
         let bytes = if alpha { kt_engine::still::encode_still_alpha(&still) } else { kt_engine::still::encode_still(&still, kind) };

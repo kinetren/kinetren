@@ -589,10 +589,11 @@ fn t4100_the_checkbox_turns_card_decoding_off_and_on() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), file.to_string_lossy()));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -642,7 +643,7 @@ fn t4100_the_checkbox_turns_card_decoding_off_and_on() {
                 h.step();
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
-            h.state().player.set_preview_quality(kt_media::Quality { width: size, height: size / 2 });
+            h.state().player.set_preview_quality(kt_media::Quality::new(size, size / 2));
             h.state().player.seek(Tick(3000));
             loop {
                 h.step();

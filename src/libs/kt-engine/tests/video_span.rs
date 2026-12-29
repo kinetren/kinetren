@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 
 const FRAME_STEP: i64 = TICK_HZ / 30; // 30 fps
-const Q: Quality = Quality { width: 64, height: 36 };
+const Q: Quality = Quality::new(64, 36);
 
 fn wait_idle(w: &MediaWorker) {
     let deadline = kt_time::test_deadline();

@@ -6,7 +6,7 @@ fn main() {
     let step = 90_000 / 30;
     for i in 0..60i64 {
         let k = kt_time::Tick(i * step);
-        match src.read_video_frame(k, Some(kt_media::Quality { width: 160, height: 90 })) {
+        match src.read_video_frame(k, Some(kt_media::Quality::new(160, 90))) {
             Ok(f) => {
                 if i % 20 == 0 {
                     eprintln!("key {i}: pts {:?} ok", f.pts);

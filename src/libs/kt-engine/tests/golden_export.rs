@@ -35,7 +35,7 @@ fn golden_project() -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     for (id, path) in
         [(1, "synth:ramp"), (2, "synth:dc:0.5"), (3, "synth:impulse"), (4, "synth:ramp")]
@@ -45,7 +45,8 @@ fn golden_project() -> Project {
     let sec = 90_000i64;
     p.clips = vec![
         // concatenation end-to-end (the ramp continues the source)
-        ClipEvent { holds: Vec::new(),
+        ClipEvent {
+            role: None, holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -74,7 +75,8 @@ fn golden_project() -> Project {
         // R.24: the former overlap [1.5 s, 2 s) is converted to an end-to-end join C = 1.75 s +
         // a transition (the window is the same) — the render bytes must match the old
         // GOLDEN (the cornerstone check of the conversion, t136)
-        ClipEvent { holds: Vec::new(),
+        ClipEvent {
+            role: None, holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -101,7 +103,8 @@ fn golden_project() -> Project {
             fx_in: Vec::new(),
         },
         // crossfade: DC through the transition with the second ramp clip
-        ClipEvent { holds: Vec::new(),
+        ClipEvent {
+            role: None, holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -128,7 +131,8 @@ fn golden_project() -> Project {
             fx_in: Vec::new(),
         },
         // slowed with automation + reverb on a separate track
-        ClipEvent { holds: Vec::new(),
+        ClipEvent {
+            role: None, holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -178,7 +182,8 @@ fn golden_project() -> Project {
             fx_in: Vec::new(),
         },
         // video: two layers with overlap (z-composite)
-        ClipEvent { holds: Vec::new(),
+        ClipEvent {
+            role: None, holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -204,7 +209,8 @@ fn golden_project() -> Project {
             fx_off: false,
             fx_in: Vec::new(),
         },
-        ClipEvent { holds: Vec::new(),
+        ClipEvent {
+            role: None, holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -276,7 +282,7 @@ fn run_export_streams() -> (Vec<f32>, Vec<Vec<u8>>) {
         Ok(())
     })
     .unwrap();
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
     let mut video = Vec::new();
     let vstats = kt_gpu::testkit::render(&p, all_sources(), q, |rgba| {
         video.push(rgba.to_vec());
@@ -395,7 +401,7 @@ fn t11_preview_equals_export_frame() {
     // Frame No. 17 of the export stream == the preview composite of the same moment
     // at the same Quality (a single render path).
     let p = golden_project();
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
     let target = 17usize;
     let mut captured: Option<Vec<u8>> = None;
     let mut n = 0usize;
@@ -449,7 +455,7 @@ fn t67_preview_equals_export_with_fx_cold_and_warm() {
         ];
     }
     p.validate().unwrap();
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
     let target = 17usize;
     let mut captured: Option<Vec<u8>> = None;
     let mut n = 0usize;
@@ -501,12 +507,13 @@ fn generator_project() -> (Project, Sources) {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:dc:0.25"));
     // R.59, stage 2: the media path holds the KIND, the values are on the event
     p.media.push(MediaRef::new(MediaId(2), "gen:solid"));
-    let clip = |id: u64, lane: u32, start: i64, dur: i64, media: u64| ClipEvent { holds: Vec::new(),
+    let clip = |id: u64, lane: u32, start: i64, dur: i64, media: u64| ClipEvent {
+        role: None, holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -556,7 +563,7 @@ fn t479_generator_preview_equals_export() {
         return;
     }
     kt_plugins_builtin::install();
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
     let target = 17usize; // a frame inside the solid's zone (t >= 30_000)
     let run = || {
         let (p, sources) = generator_project();
@@ -624,7 +631,7 @@ fn t715_vertical_source_gets_fields_in_export() {
     p.clips.retain(|c| c.id == ClipId(5));
     p.transitions.clear();
     p.morphers.clear();
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
     let src: Vec<(MediaId, Box<dyn MediaSource>)> = vec![(
         MediaId(1),
         Box::new(
@@ -702,8 +709,8 @@ fn t728b_export_in_another_resolution_is_similar_to_preview() {
         let w = q.width as f64;
         (lit.len() as f64 / w, (lit[0] + lit[lit.len() - 1]) as f64 / 2.0 / w)
     };
-    let (frac_a, mid_a) = profile(Quality { width: 1920, height: 1080 });
-    let (frac_b, mid_b) = profile(Quality { width: 1280, height: 720 });
+    let (frac_a, mid_a) = profile(Quality::new(1920, 1080));
+    let (frac_b, mid_b) = profile(Quality::new(1280, 720));
     // “fit” 36×64 in 16:9: fill width = 36/64 · 9/16 = 0.3164 of the canvas
     let want = 36.0 / 64.0 * 9.0 / 16.0;
     assert!((frac_a - want).abs() < 2.0 / 1080.0, "1080p: share {frac_a} ≠ {want}");

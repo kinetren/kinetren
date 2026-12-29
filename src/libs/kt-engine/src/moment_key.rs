@@ -166,6 +166,11 @@ fn put_plan(h: &mut Xxh3, plan: &FramePlan<'_>) {
     h.update(&plan.t.0.to_le_bytes());
     h.update(&plan.out_w.to_le_bytes());
     h.update(&plan.out_h.to_le_bytes());
+    // the FORM, only when set (hdr-sources-to-sdr D8): an 8-bit plan's key is byte for
+    // byte the former one
+    if plan.deep {
+        h.update(b"deep");
+    }
     for layer in &plan.layers {
         match layer {
             PlanLayer::One { src, alpha_k, scale_alpha, fade } => {

@@ -810,7 +810,7 @@ pub(crate) mod tests {
 
             conform: Default::default(),
 
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         });
         let svc = crate::thumbs::ThumbService::start(&project, None);
         svc.add_media(MediaId(3), fixture("testsrc_h264.mp4"));
