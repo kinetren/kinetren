@@ -1152,6 +1152,11 @@ pub struct Sequence {
     /// (a frame is held, no blending). `None` — the project. Does not affect sound.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fps: Option<u32>,
+    /// The reel's OWN picture precision (hdr-sources-to-sdr D8): `None` — "As the project".
+    /// A composition left unset takes the project's. Written when set, of either value —
+    /// an 8-bit pin inside a 16-bit project must survive the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub precision: Option<Precision>,
     /// The markers and named areas of the reel's OWN timeline (found-defects 986, kkt-26.11.29 F8): they lie in its
     /// time and on its tracks. Swapped with the root's when it is entered, as its events are.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1190,6 +1195,7 @@ impl Sequence {
             multicam: None,
             raster: None,
             fps: None,
+            precision: None,
             markers: Vec::new(),
             areas: Vec::new(),
             timeline_end: None,
@@ -4308,6 +4314,33 @@ pub enum PitchEngine {
     Vocoder,
 }
 
+/// The picture precision of a project or a composition (hdr-sources-to-sdr D8, the owner's
+/// kkt-26.11.20 A25 line 33: "нужно от настроек проекта-композиции определять, если включено
+/// то тракт f16 чтобы было нормально, если нет - то быстрый i8"). `Eight` — today's fast
+/// 8-bit path; `Deep` — the 16-bit float path that keeps an HDR source's highlights and bits.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Precision {
+    #[default]
+    Eight,
+    Deep,
+}
+
+impl Precision {
+    pub const fn is_default(&self) -> bool {
+        matches!(self, Precision::Eight)
+    }
+
+    /// The deep form ("16-bit float (HDR)").
+    pub const fn is_deep(&self) -> bool {
+        matches!(self, Precision::Deep)
+    }
+}
+
+fn is_default_precision(p: &Precision) -> bool {
+    p.is_default()
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProjectSettings {
     pub fps: u32,
@@ -4339,6 +4372,11 @@ pub struct ProjectSettings {
     /// decision is not touched by placement). `false` is not written.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub settings_explicit: bool,
+    /// The picture precision (hdr-sources-to-sdr D8). Not a property of an event or a track.
+    /// Written to the file ONLY when it is 16-bit — an 8-bit project is byte-identical to
+    /// before, and the field raises the format by content (`PROJECT_FILE_VERSION_DEEP`).
+    #[serde(default, skip_serializing_if = "is_default_precision")]
+    pub precision: Precision,
 }
 
 fn is_default_rule(r: &ConformRule) -> bool {
@@ -7517,6 +7555,13 @@ impl Project {
                 .iter()
                 .chain(self.sequences.iter().flat_map(|s| s.clips.iter()))
                 .any(|c| c.overrides.iter().any(|o| crate::multicam::is_reserved(o.pub_id)))
+    }
+
+    /// The picture precision set past the default anywhere (hdr-sources-to-sdr D8): the
+    /// project's is 16-bit, or a composition carries its own of either value — an 8-bit pin
+    /// inside a 16-bit project must survive the file, so any `Some` raises the format.
+    pub fn has_deep(&self) -> bool {
+        self.settings.precision.is_deep() || self.sequences.iter().any(|s| s.precision.is_some())
     }
 
     pub fn has_levels(&self) -> bool {

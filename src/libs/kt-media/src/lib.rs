@@ -51,10 +51,31 @@ impl MediaInfo {
 
 /// The requested video quality (the size at which the decoder returns a frame).
 /// `None` = the source's full resolution. Part of the cache key.
+/// `deep` — the plan's FORM (hdr-sources-to-sdr D8): the 16-bit float path's requests are
+/// another form of the same size, so it travels with every request, burst key, coverage
+/// question and `layers_at` row, and "the order is the read" holds with no second rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Quality {
     pub width: u32,
     pub height: u32,
+    pub deep: bool,
+}
+
+impl Quality {
+    /// A quality of the size given, at the form every source decodes today (the 8-bit one).
+    pub const fn new(width: u32, height: u32) -> Quality {
+        Quality { width, height, deep: false }
+    }
+
+    /// The same quality at another SIZE, its form kept: what every derived decode size uses.
+    pub const fn at(self, width: u32, height: u32) -> Quality {
+        Quality { width, height, deep: self.deep }
+    }
+
+    /// The same size at the FORM given: what the plan applies to its request (D8).
+    pub const fn with_deep(self, deep: bool) -> Quality {
+        Quality { width: self.width, height: self.height, deep }
+    }
 }
 
 /// Audio burst: exactly `AUDIO_BURST_FRAMES` frames, 48 kHz stereo f32 interleaved.
@@ -72,7 +93,9 @@ impl AudioBurst {
     }
 }
 
-/// Video frame: RGBA8; premultiplied alpha is not required at this level.
+/// Video frame; premultiplied alpha is not required at this level. `rgba` stays the byte
+/// box: `w·h·4` at [`Form::Rgba8`], f16 bits and `w·h·8` at [`Form::Rgba16F`] (D10) — the
+/// frame carries which, and every reader of the pixels asks it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VideoFrame {
     pub pts: Tick,
@@ -80,6 +103,28 @@ pub struct VideoFrame {
     pub height: u32,
     pub rgba: Box<[u8]>,
     pub has_alpha: bool,
+    pub form: Form,
+}
+
+/// The pixel FORM of a frame's `rgba` box (hdr-sources-to-sdr D10): the working space's
+/// 8-bit codes, or the deep decode's f16 of linear BT.2020, straight alpha.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Form {
+    Rgba8,
+    Rgba16F,
+}
+
+impl VideoFrame {
+    /// A frame at the 8-bit form — the only form a source returns unless the request was
+    /// deep; the deep form names itself with [`VideoFrame::rgba16f`] (hdr-sources-to-sdr D10).
+    pub fn rgba8(pts: Tick, width: u32, height: u32, rgba: Box<[u8]>, has_alpha: bool) -> VideoFrame {
+        VideoFrame { pts, width, height, rgba, has_alpha, form: Form::Rgba8 }
+    }
+
+    /// A frame at the DEEP form: `rgba` holds f16 bits, `w·h·8` bytes of the same box (D10).
+    pub fn rgba16f(pts: Tick, width: u32, height: u32, rgba: Box<[u8]>, has_alpha: bool) -> VideoFrame {
+        VideoFrame { pts, width, height, rgba, has_alpha, form: Form::Rgba16F }
+    }
 }
 
 /// Media source. Implementations: `FfmpegSource` (feature `ffmpeg`, M3),

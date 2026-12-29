@@ -118,7 +118,7 @@ fn t3440_a_copy_of_fractional_and_variable_rates_is_the_original() {
         );
         assert_eq!((src.info().duration, src.info().width, src.info().height), (orig.info().duration, 320, 180));
         assert_ne!(src.identity(), orig.identity(), "another name in the memory and on disk");
-        let q = Some(Quality { width: 80, height: 44 });
+        let q = Some(Quality::new(80, 44));
         for step in [3600, 3000, 3754] {
             for i in 0..40 {
                 let t = Tick(i * step);

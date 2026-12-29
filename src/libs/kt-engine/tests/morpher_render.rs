@@ -41,7 +41,7 @@ fn project_with_clip(media: MediaId, source_in: Tick, fx: Vec<FxInstance>) -> Pr
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:sine:440"));
     p.media.push(MediaRef::new(MediaId(2), "synth:ramp"));

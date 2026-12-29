@@ -43,7 +43,7 @@ fn t3639_the_render_thread_says_the_region_it_starts_with() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:sine"));
     p.clips.push(ClipEvent {

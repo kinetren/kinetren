@@ -33,7 +33,7 @@ fn stack(layers: u64) -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: true,
+        settings_explicit: true, precision: Default::default(),
     });
     for i in 0..layers {
         p.media.push(MediaRef::new(MediaId(i + 1), "checker"));
@@ -70,7 +70,7 @@ fn stack(layers: u64) -> Project {
     p
 }
 
-const Q: Quality = Quality { width: 1920, height: 1080 };
+const Q: Quality = Quality::new(1920, 1080);
 const BUDGET: usize = 128 << 20;
 
 fn bytes(wants: &[(MediaId, Tick, Quality)]) -> usize {
@@ -153,7 +153,7 @@ fn t1418_passed_look_ahead_is_withdrawn() {
         served: served.clone(),
     };
     let worker = MediaWorker::spawn(MediaId(1), Box::new(source), cache.clone());
-    let q = Quality { width: 64, height: 36 };
+    let q = Quality::new(64, 36);
     let step = SEC / 25;
     // the worker is busy with a slow burst while the queue is filled and edited
     worker.submit(DecodeRequest {
@@ -172,7 +172,7 @@ fn t1418_passed_look_ahead_is_withdrawn() {
     worker.submit(DecodeRequest {
         kind: RequestKind::video_on_grid(
             Tick(3 * step),
-            Some(Quality { width: 32, height: 18 }),
+            Some(Quality::new(32, 18)),
             step,
         ),
         prio: Priority::Playback,

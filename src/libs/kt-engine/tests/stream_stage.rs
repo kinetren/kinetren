@@ -68,7 +68,7 @@ impl MediaSource for Tex {
         Ok(AudioBurst::silence(idx))
     }
     fn read_video_frame(&mut self, pts: Tick, quality: Option<Quality>) -> Result<VideoFrame, MediaError> {
-        let q = quality.unwrap_or(Quality { width: 64, height: 36 });
+        let q = quality.unwrap_or(Quality::new(64, 36));
         let dx = self.speed * (pts.0 / STEP) as i32;
         let seed = self.seed;
         let lat = |x: i32, y: i32, c: u32| -> i32 {
@@ -86,7 +86,7 @@ impl MediaSource for Tex {
                 }
             }
         }
-        Ok(VideoFrame { pts, width: q.width, height: q.height, rgba: rgba.into_boxed_slice(), has_alpha: false })
+        Ok(VideoFrame::rgba8(pts, q.width, q.height, rgba.into_boxed_slice(), false))
     }
     fn keyframe_before(&self, pts: Tick) -> Option<Tick> {
         Some(Tick(pts.0.max(0)))
@@ -140,7 +140,7 @@ fn project_with(mosh: bool, reset_at: Option<i64>, gate: f64) -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     p.media.push(MediaRef::new(MediaId(2), "synth:2"));
@@ -176,7 +176,7 @@ fn sources() -> Vec<(MediaId, Box<dyn MediaSource>)> {
     vec![(MediaId(1), Box::new(Tex::new(1, 0))), (MediaId(2), Box::new(Tex::new(2, 2)))]
 }
 
-const Q: Quality = Quality { width: 160, height: 90 };
+const Q: Quality = Quality::new(160, 90);
 
 fn renderer(p: &Project) -> VideoRenderer {
     let mut vr = VideoRenderer::new(p);
@@ -384,7 +384,7 @@ impl MediaSource for Baked {
         let plan = kt_engine::chain_plan(f.clone(), &chain, 1, 0.0, pts, None);
         let mut out = vec![];
         assert!(kt_gpu::testkit::engine().execute_once(&plan, &mut out).unwrap());
-        Ok(VideoFrame { pts, width: f.width, height: f.height, rgba: out.into_boxed_slice(), has_alpha: false })
+        Ok(VideoFrame::rgba8(pts, f.width, f.height, out.into_boxed_slice(), false))
     }
     fn keyframe_before(&self, pts: Tick) -> Option<Tick> {
         self.tex.keyframe_before(pts)
@@ -626,7 +626,7 @@ impl MediaSource for BakedWith {
         let plan = kt_engine::chain_plan(f.clone(), &self.fx, 1, 0.0, pts, None);
         let mut out = vec![];
         assert!(kt_gpu::testkit::engine().execute_once(&plan, &mut out).unwrap());
-        Ok(VideoFrame { pts, width: f.width, height: f.height, rgba: out.into_boxed_slice(), has_alpha: false })
+        Ok(VideoFrame::rgba8(pts, f.width, f.height, out.into_boxed_slice(), false))
     }
     fn keyframe_before(&self, pts: Tick) -> Option<Tick> {
         self.tex.keyframe_before(pts)

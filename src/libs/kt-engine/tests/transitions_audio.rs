@@ -25,7 +25,7 @@ fn project(clips: Vec<ClipEvent>) -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     let mut ids: Vec<MediaId> = clips.iter().map(|c| c.media).collect();
     ids.sort();

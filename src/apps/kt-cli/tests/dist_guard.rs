@@ -537,7 +537,7 @@ fn t935_the_mime_database_tells_our_project_from_kotlin() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     std::fs::write(files.join("film.ktren"), kt_model::project_file::to_text(&p, None)).unwrap();
     std::fs::write(files.join("Main.kt"), "package demo\n\nfun main() {\n    println(\"hi\")\n}\n")

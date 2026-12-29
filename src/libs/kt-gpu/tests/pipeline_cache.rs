@@ -45,6 +45,7 @@ fn compose(engine: &GpuFxEngine, frame: &Arc<VideoFrame>, cases: &[Vec<FxInstanc
                 out_w: W,
                 out_h: H,
                 layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }],
+        deep: false,
             };
             let mut out = Vec::new();
             engine.execute_once(&plan, &mut out).expect("execute");
@@ -71,7 +72,7 @@ fn t2125_the_disk_tier_changes_no_byte() {
         .collect();
     let ids: Vec<String> = cases.iter().map(|c| c[0].tag().to_string()).collect();
     let rgba: Vec<u8> = (0..W * H).flat_map(|i| [(i % W) as u8, (i / W) as u8, (i * 11 % 251) as u8, 255]).collect();
-    let frame = Arc::new(VideoFrame { pts: Tick(0), width: W, height: H, rgba: rgba.into_boxed_slice(), has_alpha: false });
+    let frame = Arc::new(VideoFrame::rgba8(Tick(0), W, H, rgba.into_boxed_slice(), false));
     let reference = compose(&plain, &frame, &cases);
     drop(plain);
 

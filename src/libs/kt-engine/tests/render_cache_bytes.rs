@@ -21,7 +21,7 @@ fn player(root: &std::path::Path) -> Option<(Player, Vec<Tick>)> {
     let sources: Vec<(kt_model::MediaId, Box<dyn MediaSource>)> =
         p.media.iter().map(|m| (m.id, kt_media::factory::open_pseudo(&m.path).unwrap().unwrap())).collect();
     let (player, _ring) = Player::new(p, sources);
-    player.set_preview_quality(Quality { width: 160, height: 90 });
+    player.set_preview_quality(Quality::new(160, 90));
     player.set_video_gpu(Some(gpu));
     player.render_cache().set_heavy_for_tests(Some(1));
     // the picture is the disk's: a loaded machine reads it past the frame's bound (gpu-waits-named)

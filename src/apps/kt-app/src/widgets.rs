@@ -2475,6 +2475,10 @@ pub struct ChainEdit<'a> {
     /// The chain belongs to an event: its nodes offer the Viewer (fx-graph D11). A layer's or a
     /// track's chain has no one event to cut, so no dead item is offered there (rule 9).
     pub viewer: bool,
+    /// The chain's precision (hdr-sources-to-sdr D12): the islands' slots carry the "8-bit"
+    /// mark in a deep chain (a person who asked for nothing sees nothing — an 8-bit chain's
+    /// nodes stay unmarked).
+    pub deep: bool,
 }
 
 /// One read-only box after a chain (fx-graph v1c).

@@ -738,7 +738,7 @@ impl kt_media::MediaSource for GoneDisc {
         Ok(kt_media::AudioBurst::silence(idx))
     }
     fn read_video_frame(&mut self, pts: kt_time::Tick, q: Option<kt_media::Quality>) -> Result<kt_media::VideoFrame, kt_media::MediaError> {
-        let q = q.unwrap_or(kt_media::Quality { width: self.info.width, height: self.info.height });
+        let q = q.unwrap_or(kt_media::Quality::new(self.info.width, self.info.height));
         let (cx, cy, r) = (q.width as f64 / 2.0, q.height as f64 / 2.0, q.height as f64 / 8.0);
         let mut rgba = vec![0u8; (q.width * q.height * 4) as usize];
         for y in 0..q.height {
@@ -755,7 +755,7 @@ impl kt_media::MediaSource for GoneDisc {
                 rgba[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], 255]);
             }
         }
-        Ok(kt_media::VideoFrame { pts, width: q.width, height: q.height, rgba: rgba.into_boxed_slice(), has_alpha: false })
+        Ok(kt_media::VideoFrame::rgba8(pts, q.width, q.height, rgba.into_boxed_slice(), false))
     }
     fn keyframe_before(&self, pts: kt_time::Tick) -> Option<kt_time::Tick> {
         Some(kt_time::Tick(pts.0.max(0)))
@@ -782,7 +782,7 @@ impl kt_media::MediaSource for HidingDisc {
         Ok(kt_media::AudioBurst::silence(idx))
     }
     fn read_video_frame(&mut self, pts: kt_time::Tick, q: Option<kt_media::Quality>) -> Result<kt_media::VideoFrame, kt_media::MediaError> {
-        let q = q.unwrap_or(kt_media::Quality { width: self.info.width, height: self.info.height });
+        let q = q.unwrap_or(kt_media::Quality::new(self.info.width, self.info.height));
         let (cx, cy, r) = (q.width as f64 / 2.0, q.height as f64 / 2.0, q.height as f64 / 8.0);
         let hidden = self.hide.iter().any(|(a, b)| pts.0 >= *a && pts.0 < *b);
         let mut rgba = vec![0u8; (q.width * q.height * 4) as usize];
@@ -800,7 +800,7 @@ impl kt_media::MediaSource for HidingDisc {
                 rgba[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], 255]);
             }
         }
-        Ok(kt_media::VideoFrame { pts, width: q.width, height: q.height, rgba: rgba.into_boxed_slice(), has_alpha: false })
+        Ok(kt_media::VideoFrame::rgba8(pts, q.width, q.height, rgba.into_boxed_slice(), false))
     }
     fn keyframe_before(&self, pts: kt_time::Tick) -> Option<kt_time::Tick> {
         Some(kt_time::Tick(pts.0.max(0)))
@@ -830,7 +830,7 @@ impl kt_media::MediaSource for CutGoneDisc {
         if pts.0 >= self.fail {
             return Err(kt_media::MediaError::Decode("cut".into()));
         }
-        let q = q.unwrap_or(kt_media::Quality { width: self.info.width, height: self.info.height });
+        let q = q.unwrap_or(kt_media::Quality::new(self.info.width, self.info.height));
         let (cx, cy, r) = (q.width as f64 / 2.0, q.height as f64 / 2.0, q.height as f64 / 8.0);
         let mut rgba = vec![0u8; (q.width * q.height * 4) as usize];
         for y in 0..q.height {
@@ -847,7 +847,7 @@ impl kt_media::MediaSource for CutGoneDisc {
                 rgba[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], 255]);
             }
         }
-        Ok(kt_media::VideoFrame { pts, width: q.width, height: q.height, rgba: rgba.into_boxed_slice(), has_alpha: false })
+        Ok(kt_media::VideoFrame::rgba8(pts, q.width, q.height, rgba.into_boxed_slice(), false))
     }
     fn keyframe_before(&self, pts: kt_time::Tick) -> Option<kt_time::Tick> {
         Some(kt_time::Tick(pts.0.max(0)))

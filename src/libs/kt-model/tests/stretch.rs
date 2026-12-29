@@ -45,7 +45,7 @@ fn base() -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef { id: MediaId(1), path: "a.mp4".into(), duration: Some(Tick(10 * S)), still_of: None });
     p.ensure_tracks(LaneKind::Video, 1);

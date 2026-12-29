@@ -459,9 +459,13 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
                 });
             // v14 (shape-masks): masks on an event, a slot or a track
             let has_v14 = p.has_masks();
+            // v24 (hdr-sources-to-sdr D8): the picture precision — an old build drops the
+            // field on its rewrite and would draw a 16-bit project in 8 bits
+            if p.has_deep() {
+                crate::meta::KT_META_V24
             // v23 (program-loudness-levels): the computed levels and the person's parts beside them,
             // or the switch — an old build drops the levels on its next export and plays another mix
-            if p.has_levels() {
+            } else if p.has_levels() {
                 crate::meta::KT_META_V23
             // v22 (wand-follow D6, found-defects 1256): a wand seed switched off
             } else if p.a_wand_switched_off() {
@@ -534,6 +538,8 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
                 .then_some(p.settings.default_shape),
             conform: (p.settings.conform != Default::default()).then_some(p.settings.conform),
             settings_explicit: p.settings.settings_explicit,
+            // hdr-sources-to-sdr D8: the default (8-bit) is not written
+            precision: (p.settings.precision != Default::default()).then_some(p.settings.precision),
         }),
         transport: (p.region.is_some() || p.loop_enabled).then(|| KtTransport {
             region: p.region.map(|r| (r.start.0, r.end.0)),
@@ -1440,6 +1446,10 @@ fn nest_to_otio(
     if let Some(f) = seq.fps {
         crate::meta::kt_entry_mut(&mut meta).insert("fps".into(), Value::from(f));
     }
+    // the reel's own picture precision (hdr-sources-to-sdr D8) — only when it is set
+    if let Some(prec) = seq.precision {
+        crate::meta::kt_entry_mut(&mut meta).insert("precision".into(), serde_json::json!(prec));
+    }
     Stack {
         name: seq.name.clone(),
         children,
@@ -1694,6 +1704,7 @@ pub fn timeline_to_project(tl: &Timeline, base_dir: Option<&Path>) -> Result<Pro
             default_shape: s.default_shape.unwrap_or_default(),
             conform: s.conform.unwrap_or_default(),
             settings_explicit: s.settings_explicit,
+            precision: s.precision.unwrap_or_default(),
         })
         .unwrap_or_else(|| {
             notices.push("imported with default project settings".into());
@@ -1705,7 +1716,7 @@ pub fn timeline_to_project(tl: &Timeline, base_dir: Option<&Path>) -> Result<Pro
                 pitch_engine: Default::default(),
                 conform: Default::default(),
                 settings_explicit: false,
-                default_shape: Default::default(),
+                default_shape: Default::default(), precision: Default::default(),
             }
         });
     let mut p = Project::new(settings);
@@ -3012,6 +3023,9 @@ fn read_reel_settings(metadata: &Map<String, Value>, seq: &mut Sequence) {
     let Some(kt) = metadata.get(crate::meta::KT_NS).and_then(|v| v.as_object()) else {
         return;
     };
+    if let Some(pr) = kt.get("precision") {
+        seq.precision = serde_json::from_value::<kt_model::Precision>(pr.clone()).ok();
+    }
     if let Some(r) = kt.get("raster").and_then(|v| v.as_array())
         && r.len() == 2
         && let (Some(w), Some(h)) = (r[0].as_u64(), r[1].as_u64())

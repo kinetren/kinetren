@@ -379,13 +379,7 @@ pub fn simulate_video_playback(
     let mut t = video.grid.align_floor(from);
     while t < to {
         for (m, pts, dq) in video_prefetch_pass(video, cache, t, q, None) {
-            let frame = kt_media::VideoFrame {
-                pts,
-                width: dq.width,
-                height: dq.height,
-                rgba: vec![0u8; frame_bytes(dq)].into_boxed_slice(),
-                has_alpha: false,
-            };
+            let frame = kt_media::VideoFrame::rgba8(pts, dq.width, dq.height, vec![0u8; frame_bytes(dq)].into_boxed_slice(), false);
             cache.insert_video_span(
                 source_id(m),
                 Some(dq),

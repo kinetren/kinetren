@@ -140,7 +140,7 @@ fn project() -> Project {
         pitch_engine: PitchEngine::Wsola,
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     for id in [1u64, 2, 3] {
         p.media.push(MediaRef::new(MediaId(id), format!("synth:{id}")));

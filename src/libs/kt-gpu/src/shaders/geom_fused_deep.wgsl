@@ -1,0 +1,332 @@
+// The DEEP twin of geom_fused.wgsl (hdr-sources-to-sdr D11): the same inverse program over the
+// linear-light f32 texels — the final bilinear WITHOUT the round and the 0..255 clamp (linear
+// light is unbounded), the short-circuit values in the deep form (outside the Fold grid: opaque
+// black = alpha 1.0; outside the quad/bounds: transparent). The uniform, the primitive kinds,
+// the supersampling and the warp arms are the 8-bit text's; the program builder (kt-fx) is
+// shared and untouched. The absorbed pointwise taps (R.45) are NOT dispatched deep: their
+// encoded form (D12) is a later stage, and the resolve gates refuse a program that carries any
+// — the tap arms stay empty here. The deep pass has NO specialized shapes yet (the interpreter
+// for every program, correct everywhere; specialize after measuring, render-speed-no-card).
+//
+// Primitives (kind in 4 bits in h.y|h.z, data are vec4 slots one after another):
+//   0 Affine: (ax, bx, ay, by)                          — 1 slot
+//   1 Clamp:  (x0, x1, y0, y1), a disabled axis ±1e30  — 1 slot
+//   2 Fold:   (gw, gh, cw, ch) + (in_w, in_h, 0, 0)     — 2 slots
+//   3 Proj:   three rows of the inverse homography      — 3 slots
+//   5 Bounds: (x0, x1, y0, y1) — transparent outside the frame — 1 slot
+
+struct GeomParams {
+    // x: number of primitives, y|z: kinds (4 bits per primitive, up to 16),
+    // w: supersampling (mode | nx<<8 | ny<<16)
+    h: vec4<u32>,
+    // src_w, src_h (the input frame of the series), out_w, out_h
+    d: vec4<u32>,
+    p: array<vec4<f32>, 62>,
+};
+
+@group(0) @binding(0) var<uniform> G: GeomParams;
+@group(0) @binding(1) var T0: texture_2d<f32>;
+
+// Fullscreen triangle: as in common.wgsl.
+@vertex
+fn vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
+    let x = f32(i32(vi / 2u)) * 4.0 - 1.0;
+    let y = f32(i32(vi & 1u)) * 4.0 - 1.0;
+    return vec4<f32>(x, y, 0.0, 1.0);
+}
+
+// The reverse chain of primitives: (x, y, dead), dead: 0 — alive,
+// 1 — opaque black (outside the Fold grid), 2 — transparent (Proj/Bounds).
+fn geo_map(px: f32, py: f32) -> vec3<f32> {
+    var x = px;
+    var y = py;
+    var dead = 0.0;
+    var cur = 0u;
+    let n = G.h.x;
+    for (var i = 0u; i < n; i = i + 1u) {
+        let kind = (select(G.h.z, G.h.y, i < 8u) >> ((i % 8u) * 4u)) & 0xfu;
+        if (kind == 0u) { // Affine
+            let a = G.p[cur];
+            cur = cur + 1u;
+            if (dead == 0.0) {
+                x = a.x * x + a.y;
+                y = a.z * y + a.w;
+            }
+        } else if (kind == 1u) { // Clamp (the Pan “plateau” at zoom<1 / Stretch)
+            let c = G.p[cur];
+            cur = cur + 1u;
+            if (dead == 0.0) {
+                x = clamp(x, c.x, c.y);
+                y = clamp(y, c.z, c.w);
+            }
+        } else if (kind == 2u) { // Fold (EventGrid)
+            let g = G.p[cur];
+            let s = G.p[cur + 1u];
+            cur = cur + 2u;
+            if (dead == 0.0) {
+                if (x < 0.0 || y < 0.0 || x >= g.x || y >= g.y) {
+                    dead = 1.0;
+                } else {
+                    let kx = floor(x / g.z);
+                    x = (x - kx * g.z) / g.z * s.x - 0.5;
+                    let ky = floor(y / g.w);
+                    y = (y - ky * g.w) / g.w * s.y - 0.5;
+                }
+            }
+        } else if (kind == 3u) { // Proj (Pan3d): input in centre-space, a mirror of kt_fx::geom
+            let r0 = G.p[cur];
+            let r1 = G.p[cur + 1u];
+            let r2 = G.p[cur + 2u];
+            cur = cur + 3u;
+            if (dead == 0.0) {
+                let tx = r0.x * x + r0.y * y + r0.z;
+                let ty = r1.x * x + r1.y * y + r1.z;
+                let tz = r2.x * x + r2.y * y + r2.z;
+                if (tz <= 0.0) { // behind the camera (clipping of the rasterizer)
+                    dead = 2.0;
+                } else {
+                    let qx = tx / tz;
+                    let qy = ty / tz;
+                    if (qx < 0.0 || qx > 1.0 || qy < 0.0 || qy > 1.0) {
+                        dead = 2.0; // outside the quad — transparent
+                    } else {
+                        x = qx;
+                        y = qy;
+                    }
+                }
+            }
+        } else if (kind == 5u) { // Bounds (R.62): a mirror of kt_fx::geom::map_pos
+            let b = G.p[cur];
+            cur = cur + 1u;
+            if (dead == 0.0) {
+                if (x < b.x || x > b.y || y < b.z || y > b.w) {
+                    dead = 2.0; // outside the frame — transparent
+                }
+            }
+        } else if (kind == 4u) { // Warp (R.47): a warp plugin's map (D11.2), its arm assembled by kt-gpu
+            let a = G.p[cur];
+            let b = G.p[cur + 1u];
+            cur = cur + 2u;
+            if (dead == 0.0) {
+                let mode = u32(a.x);
+                // @PLUGIN_WARP_ARMS
+            }
+        }
+    }
+    return vec3<f32>(x, y, dead);
+}
+
+// The final bilinear WITHOUT rounding: verbatim as resample_deep.wgsl.
+fn bilin(mx: f32, my: f32) -> vec4<f32> {
+    let sw = i32(G.d.x);
+    let sh = i32(G.d.y);
+    let xf = floor(mx);
+    let yf = floor(my);
+    let fx = mx - xf;
+    let fy = my - yf;
+    let xi0 = i32(xf);
+    let yi0 = i32(yf);
+    var acc = vec4<f32>(0.0);
+    for (var dy = 0; dy < 2; dy = dy + 1) {
+        let wy = select(fy, 1.0 - fy, dy == 0);
+        let yi = clamp(yi0 + dy, 0, sh - 1);
+        for (var dx = 0; dx < 2; dx = dx + 1) {
+            let wx = select(fx, 1.0 - fx, dx == 0);
+            let xi = clamp(xi0 + dx, 0, sw - 1);
+            acc = acc + textureLoad(T0, vec2<i32>(xi, yi), 0) * (wy * wx);
+        }
+    }
+    return acc;
+}
+
+// A subtap without rounding: short-circuits or the bilinear; the deep dead values.
+fn geo_tap(m: vec3<f32>) -> vec4<f32> {
+    if (m.z == 1.0) {
+        return vec4<f32>(0.0, 0.0, 0.0, 1.0);
+    }
+    if (m.z == 2.0) {
+        return vec4<f32>(0.0, 0.0, 0.0, 0.0);
+    }
+    return bilin(m.x, m.y);
+}
+
+// meta of the i-th tap op: kind | after_prim<<2 | color<<7 | special<<8.
+fn tap_meta(i: u32) -> u32 {
+    return bitcast<u32>(G.p[46u + i * 2u].x);
+}
+
+// A subtap WITH absorbed pointwise ops (R.45, item 312): never dispatched deep (the resolve
+// gates refuse a program with taps — the encoded form of D12 is a later stage); kept so the
+// text stays the twin of the 8-bit one.
+fn geo_sample(px: f32, py: f32) -> vec4<f32> {
+    let tap_count = (G.h.w >> 24u) & 0xffu;
+    var rec: array<vec2<f32>, 8>;
+    var x = px;
+    var y = py;
+    var dead = 0.0;
+    var cur = 0u;
+    // the taps lie with DECREASING after_prim: the cursor walks from the end of the list
+    var tcur = tap_count;
+    loop {
+        if (tcur == 0u) { break; }
+        if (((tap_meta(tcur - 1u) >> 4u) & 0x1fu) != 0u) { break; }
+        rec[tcur - 1u] = vec2<f32>(x, y);
+        tcur = tcur - 1u;
+    }
+    var applied = 0u;
+    let n = G.h.x;
+    for (var i = 0u; i < n; i = i + 1u) {
+        let kind = (select(G.h.z, G.h.y, i < 8u) >> ((i % 8u) * 4u)) & 0xfu;
+        if (kind == 0u) {
+            let a = G.p[cur];
+            cur = cur + 1u;
+            if (dead == 0.0) {
+                x = a.x * x + a.y;
+                y = a.z * y + a.w;
+            }
+        } else if (kind == 1u) {
+            let c = G.p[cur];
+            cur = cur + 1u;
+            if (dead == 0.0) {
+                x = clamp(x, c.x, c.y);
+                y = clamp(y, c.z, c.w);
+            }
+        } else if (kind == 2u) {
+            let g = G.p[cur];
+            let sdim = G.p[cur + 1u];
+            cur = cur + 2u;
+            if (dead == 0.0) {
+                if (x < 0.0 || y < 0.0 || x >= g.x || y >= g.y) {
+                    dead = 1.0;
+                } else {
+                    let kx = floor(x / g.z);
+                    x = (x - kx * g.z) / g.z * sdim.x - 0.5;
+                    let ky = floor(y / g.w);
+                    y = (y - ky * g.w) / g.w * sdim.y - 0.5;
+                }
+            }
+        } else if (kind == 3u) {
+            let r0 = G.p[cur];
+            let r1 = G.p[cur + 1u];
+            let r2 = G.p[cur + 2u];
+            cur = cur + 3u;
+            if (dead == 0.0) {
+                let tx = r0.x * x + r0.y * y + r0.z;
+                let ty = r1.x * x + r1.y * y + r1.z;
+                let tz = r2.x * x + r2.y * y + r2.z;
+                if (tz <= 0.0) {
+                    dead = 2.0;
+                } else {
+                    let qx = tx / tz;
+                    let qy = ty / tz;
+                    if (qx < 0.0 || qx > 1.0 || qy < 0.0 || qy > 1.0) {
+                        dead = 2.0;
+                    } else {
+                        x = qx;
+                        y = qy;
+                    }
+                }
+            }
+        } else if (kind == 5u) { // Bounds (R.62): a mirror of kt_fx::geom::map_pos
+            let b = G.p[cur];
+            cur = cur + 1u;
+            if (dead == 0.0) {
+                if (x < b.x || x > b.y || y < b.z || y > b.w) {
+                    dead = 2.0; // outside the frame — transparent
+                }
+            }
+        } else if (kind == 4u) { // Warp (R.47): a warp plugin's map (D11.2), its arm assembled by kt-gpu
+            let a = G.p[cur];
+            let b = G.p[cur + 1u];
+            cur = cur + 2u;
+            if (dead == 0.0) {
+                let mode = u32(a.x);
+                // @PLUGIN_WARP_ARMS
+            }
+        }
+        if (dead == 0.0) {
+            applied = i + 1u;
+            loop {
+                if (tcur == 0u) { break; }
+                if (((tap_meta(tcur - 1u) >> 4u) & 0x1fu) != applied) { break; }
+                rec[tcur - 1u] = vec2<f32>(x, y);
+                tcur = tcur - 1u;
+            }
+        }
+    }
+    var v: vec4<f32>;
+    if (dead == 1.0) {
+        v = vec4<f32>(0.0, 0.0, 0.0, 1.0);
+    } else if (dead == 2.0) {
+        v = vec4<f32>(0.0);
+    } else {
+        v = bilin(x, y);
+    }
+    // ops in chain order; on a short-circuit at the prim d, the ops
+    // with after_prim <= d stay alive. Never dispatched deep: the arms stay empty.
+    for (var t = 0u; t < tap_count; t = t + 1u) {
+        let tm = tap_meta(t);
+        if (((tm >> 4u) & 0x1fu) > applied) { continue; }
+        let a = G.p[46u + t * 2u];
+        let b = G.p[47u + t * 2u];
+        let tap_kind = tm & 0xfu;
+        if (false) {
+        // @PLUGIN_TAP_ARMS: the deep build pastes none — a program with taps is refused
+        } else {
+            // unknown tap kind: the value is not touched (lock Kv1)
+        }
+    }
+    return v;
+}
+
+// The number of subtaps per axis: the ss_taps FORMULA, one to one.
+fn ss_taps(len: f32) -> u32 {
+    let q = floor(len * 32.0 + 0.5) / 32.0;
+    return clamp(u32(ceil(q)), 1u, 4u);
+}
+
+// The length of the image of a unit step along an axis: a dead straight probe is replaced
+// by the INVERSE one (a mirror of kt_fx::geom::probe_taps); if both are dead, or the centre is dead, it is one tap.
+fn probe_axis(c0: vec3<f32>, ox: f32, oy: f32, dx: f32, dy: f32) -> f32 {
+    if (c0.z != 0.0) {
+        return 1.0;
+    }
+    let fwd = geo_map(ox + dx, oy + dy);
+    if (fwd.z == 0.0) {
+        return length(c0.xy - fwd.xy);
+    }
+    let back = geo_map(ox - dx, oy - dy);
+    if (back.z == 0.0) {
+        return length(c0.xy - back.xy);
+    }
+    return 1.0;
+}
+
+@fragment
+fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+    let o = floor(pos.xy);
+    let mode = G.h.w & 0xffu;
+    var nx = (G.h.w >> 8u) & 0xffu;
+    var ny = (G.h.w >> 16u) & 0xffu;
+    if (mode == 1u) { // Proj series: the Jacobian per pixel
+        let c0 = geo_map(o.x, o.y);
+        nx = ss_taps(probe_axis(c0, o.x, o.y, 1.0, 0.0));
+        ny = ss_taps(probe_axis(c0, o.x, o.y, 0.0, 1.0));
+    }
+    let tap_count = (G.h.w >> 24u) & 0xffu;
+    var acc = vec4<f32>(0.0);
+    for (var j = 0u; j < ny; j = j + 1u) {
+        let sy = o.y - 0.5 + (f32(j) + 0.5) / f32(ny);
+        for (var i = 0u; i < nx; i = i + 1u) {
+            let sx = o.x - 0.5 + (f32(i) + 0.5) / f32(nx);
+            if (tap_count == 0u) {
+                // the R.44 path: without absorbed ops, byte for byte as before
+                acc = acc + geo_tap(geo_map(sx, sy));
+            } else {
+                acc = acc + geo_sample(sx, sy);
+            }
+        }
+    }
+    // the average, NO round and NO clamp: the deep target holds the linear light whole
+    return acc / f32(nx * ny);
+}

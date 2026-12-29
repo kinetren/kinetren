@@ -2138,7 +2138,7 @@ fn t139_move_plan_crossfade_and_clamp() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     // the behavior of R.24/R.26 lives in the mode WITHOUT layering (R.28)
     p.overlap_layers = false;
@@ -2836,7 +2836,7 @@ fn t150_project_io_is_otio() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     let otio = dir.join("ok.ktren");
     std::fs::write(&otio, crate::app::project_text_of(&p, &Default::default(), None))
@@ -3006,7 +3006,7 @@ fn t172_blocked_gesture_is_an_error_not_a_pale_hint() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.overlap_layers = false; // blocking is possible only in this mode
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
@@ -4185,7 +4185,7 @@ fn t211_returned_source_replaces_its_placeholder() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     // a “vanished” file: the name of a synth source that is not on disk — on
     // opening it does not open, and by the time of its return it becomes valid
@@ -4276,7 +4276,7 @@ fn t2541_a_returned_file_gets_its_waveform() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     let file = dir.join("later.flac");
     p.media.push(MediaRef::new(MediaId(1), file.to_string_lossy()));
@@ -4371,7 +4371,7 @@ fn t210_render_with_missing_sources_warns_and_runs() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.media.push(MediaRef::new(MediaId(2), "gone.mp4"));
@@ -4417,7 +4417,7 @@ fn t210_render_with_missing_sources_warns_and_runs() {
     let mut sources = sources;
     let (_, src) = sources.iter_mut().find(|(id, _)| *id == MediaId(2)).unwrap();
     let f = src
-        .read_video_frame(Tick(0), Some(kt_media::Quality { width: 320, height: 180 }))
+        .read_video_frame(Tick(0), Some(kt_media::Quality::new(320, 180)))
         .expect("the placeholder must return a frame");
     assert!(f.rgba.iter().any(|b| *b != 0), "the placeholder frame is empty");
 
@@ -4465,7 +4465,7 @@ fn t209_missing_source_opens_with_placeholder_and_notices() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "no-such-clip.mp4"));
     p.media.push(MediaRef::new(MediaId(2), "also-gone.wav"));
@@ -4688,7 +4688,7 @@ fn t204_multi_drag_moves_the_whole_block() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     let clip = |id: u64, start: i64| ClipEvent {
@@ -5979,7 +5979,7 @@ fn t367_restore_puts_work_in_editor_and_repeats() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     for i in 1..=3 {
         p.media.push(MediaRef::new(MediaId(i), format!("synth:{i}")));
@@ -6031,7 +6031,7 @@ fn t367_restore_puts_work_in_editor_and_repeats() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     }));
     assert_eq!(app.model.project().media.len(), 0);
     app.offer_recovery_list(
@@ -6159,7 +6159,7 @@ fn t1077_restore_raises_the_restored_sources() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     };
     // the lesson: media 1 is a procedural source
     let mut lesson = Project::new(settings());
@@ -6593,7 +6593,7 @@ pub(crate) fn generator_pixel_after(
     after: u64,
 ) -> Option<([u8; 3], u64)> {
     let app = h.state();
-    let q = kt_media::Quality { width: 64, height: 36 };
+    let q = kt_media::Quality::new(64, 36);
     let idx = kt_engine::video::video_cache_idx(kt_time::Tick(0));
     let sid = kt_engine::source_id(id);
     let deadline = kt_time::test_deadline();
@@ -14394,7 +14394,7 @@ fn t722b_project_rule_change_repaints_the_paused_preview() {
         app.player.add_media(MediaId(1), src);
         // the preview canvas is in the PROJECT proportions (the settings window does this
         // itself; here the settings are substituted around it)
-        app.player.set_preview_quality(kt_media::Quality { width: 36, height: 64 });
+        app.player.set_preview_quality(kt_media::Quality::new(36, 64));
         app.player.seek(Tick(30_000));
     }
     step_until(&mut h, "the preview's picture", |a| a.preview_key.is_some_and(|k| k.2));
@@ -18174,7 +18174,7 @@ fn t795_reel_frames_reach_the_disk_and_cancel_is_not_a_failure() {
             pitch_engine: Default::default(),
             default_shape: Default::default(),
             conform: Default::default(),
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         })
     };
     assert!(svc.request(key, p(), None, None), "the first request must get into the queue");
@@ -18324,7 +18324,7 @@ fn harness_still_of(
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), img.to_string_lossy().to_string()));
     let mut c = sample_clip(ClipId(1));
@@ -18547,7 +18547,7 @@ fn t797_added_media_path_becomes_absolute() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), img.to_string_lossy().to_string()));
     let mut c = sample_clip(ClipId(1));
@@ -18636,7 +18636,7 @@ fn t815_recovery_of_a_nested_scene_is_orders_of_magnitude_smaller() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:Ramp"));
     let mut next = 1000u64;
@@ -21938,7 +21938,7 @@ fn t2903_the_window_states_the_size_and_the_prediction() {
     p.timeline_end = Some(kt_time::Tick(from + 4 * 90_000));
     p.region = Some(kt_model::Region { start: kt_time::Tick(from), end: kt_time::Tick(from + 4 * 90_000) });
     h.state_mut().model = kt_model::TimelineModel::new(p);
-    h.state().player.set_preview_quality(kt_media::Quality { width: 640, height: 360 });
+    h.state().player.set_preview_quality(kt_media::Quality::new(640, 360));
     render_settings_scene(&mut h);
     h.state_mut().render_setup.resolution = Some((1920, 1080));
     h.state_mut().render_setup.fps = Some(25);
@@ -23150,7 +23150,7 @@ fn t3681_a_reversed_events_warm_material_is_drawn_where_it_is_shown() {
     let mut qs: Vec<kt_media::Quality> =
         app.player.video_decode_qualities().into_iter().filter(|(id, _)| *id == c.id).map(|(_, q)| q).collect();
     qs.push(app.player.preview_quality());
-    let frame = std::sync::Arc::new(kt_media::VideoFrame { pts: c.source_in, width: 2, height: 2, rgba: vec![0; 16].into(), has_alpha: false });
+    let frame = std::sync::Arc::new(kt_media::VideoFrame::rgba8(c.source_in, 2, 2, vec![0; 16].into(), false));
     for q in qs {
         app.player.cache.insert_video_span(src, Some(q), c.source_in.0, 30_000, frame.clone());
     }
@@ -24027,7 +24027,7 @@ fn former_project(tag: &str) -> (std::path::PathBuf, std::path::PathBuf) {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "media/shot.mp4"));
     let path = dir.join("old.kt");

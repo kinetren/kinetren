@@ -405,6 +405,9 @@ pub struct RgbaFrame {
     pub rgba: Vec<u8>,
     /// A device decoded it: its way to memory, ns. `None` — the processor did.
     pub from_device: Option<u64>,
+    /// The DEEP form (hdr-sources-to-sdr D10): `rgba` is f16 of linear BT.2020, straight
+    /// alpha, `w·h·8` bytes; otherwise RGBA8 of the working space, `w·h·4`.
+    pub deep: bool,
 }
 
 /// A stream's own side data: FFmpeg 6.0 keeps it on the stream (6.1 mirrors it there), 7 and later in the codec's
@@ -1463,12 +1466,13 @@ impl Source {
         pts: Tick,
         width: u32,
         height: u32,
+        deep: bool,
     ) -> Result<RgbaFrame, FfError> {
         match self {
-            Source::V6(s) => s.read_video_frame(pts, width, height),
-            Source::V7(s) => s.read_video_frame(pts, width, height),
-            Source::V8(s) => s.read_video_frame(pts, width, height),
-            Source::V9(s) => s.read_video_frame(pts, width, height),
+            Source::V6(s) => s.read_video_frame(pts, width, height, deep),
+            Source::V7(s) => s.read_video_frame(pts, width, height, deep),
+            Source::V8(s) => s.read_video_frame(pts, width, height, deep),
+            Source::V9(s) => s.read_video_frame(pts, width, height, deep),
         }
     }
 
@@ -1478,13 +1482,14 @@ impl Source {
         keys: &[Tick],
         width: u32,
         height: u32,
+        deep: bool,
         emit: &mut dyn FnMut(Tick, RgbaFrame),
     ) -> Result<(), FfError> {
         match self {
-            Source::V6(s) => s.read_video_span(keys, width, height, emit),
-            Source::V7(s) => s.read_video_span(keys, width, height, emit),
-            Source::V8(s) => s.read_video_span(keys, width, height, emit),
-            Source::V9(s) => s.read_video_span(keys, width, height, emit),
+            Source::V6(s) => s.read_video_span(keys, width, height, deep, emit),
+            Source::V7(s) => s.read_video_span(keys, width, height, deep, emit),
+            Source::V8(s) => s.read_video_span(keys, width, height, deep, emit),
+            Source::V9(s) => s.read_video_span(keys, width, height, deep, emit),
         }
     }
 
@@ -1521,7 +1526,7 @@ impl Source {
     /// A span at several sizes in one forward pass (export-throughput D7).
     pub fn read_video_span_sizes(
         &mut self,
-        keys: &[(Tick, u32, u32)],
+        keys: &[(Tick, u32, u32, bool)],
         emit: &mut dyn FnMut(Tick, (u32, u32), RgbaFrame),
     ) -> Result<(), FfError> {
         match self {

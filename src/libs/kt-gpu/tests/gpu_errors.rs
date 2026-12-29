@@ -63,13 +63,7 @@ fn t2721_a_frames_own_error_is_its_error() {
 }
 
 fn plan(w: u32, h: u32, bytes: usize, id: u64) -> FramePlan<'static> {
-    let fr = std::sync::Arc::new(kt_media::VideoFrame {
-        pts: Tick(0),
-        width: w,
-        height: h,
-        rgba: vec![200u8; bytes].into_boxed_slice(),
-        has_alpha: false,
-    });
+    let fr = std::sync::Arc::new(kt_media::VideoFrame::rgba8(Tick(0), w, h, vec![200u8; bytes].into_boxed_slice(), false));
     let src = kt_engine::LayerSrc {
         source: kt_cache::SourceId(id),
         cache_idx: 0,
@@ -89,5 +83,5 @@ fn plan(w: u32, h: u32, bytes: usize, id: u64) -> FramePlan<'static> {
         fx_in: &[],
         reads: Vec::new(),
     };
-    FramePlan { t: Tick(90_000), out_w: w, out_h: h, layers: vec![kt_engine::PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }] }
+    FramePlan { t: Tick(90_000), out_w: w, out_h: h, layers: vec![kt_engine::PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }], deep: false }
 }

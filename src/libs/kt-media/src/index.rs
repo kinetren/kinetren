@@ -28,6 +28,12 @@ pub const THUMB_PIXELS_VERSION: u32 = 3;
 /// only moves the name of those (`MediaSource::identity`). 2: the last columns (found-defects 4).
 pub const DECODE_PIXELS_VERSION: u32 = 2;
 
+/// The DEEP leaves' twin of `DECODE_PIXELS_VERSION` (hdr-sources-to-sdr D8): what converts a
+/// picture for a 16-bit plan — the mapping pipeline without the tone map, which is
+/// `HDR_MAP_VERSION + 1` (`kt_ffmpeg::hdr`). The engine sees kt-media, not the decoder, so
+/// the number is spelled out here; the feature build pins the tie at compile time (ffmpeg.rs).
+pub const DEEP_PIXELS_VERSION: u32 = 2;
+
 // the kinds of entry files and their versions: a version moves one kind only
 const PEAKS: (&[u8; 4], u32) = (b"PEAK", 1);
 const PACKETS: (&[u8; 4], u32) = (b"PKTS", 1);

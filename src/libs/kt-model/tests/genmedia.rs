@@ -180,7 +180,7 @@ fn t475_set_media_path_command() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(kt_model::MediaRef::new(MediaId(1), "gen:solid"));
     p.clips.push(ClipEvent {
@@ -477,7 +477,7 @@ fn t657_generator_values_are_validated_against_the_media() {
 
             conform: Default::default(),
 
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         });
         p.media.push(MediaRef::new(MediaId(1), "gen:solid"));
         p.media.push(MediaRef::new(MediaId(2), "movie.mp4"));

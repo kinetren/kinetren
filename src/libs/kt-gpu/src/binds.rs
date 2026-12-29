@@ -22,8 +22,24 @@ pub const CAP: usize = 256;
 pub enum Layout {
     /// The ordinary passes: the 128-byte uniform and three textures.
     Main,
+    /// The deep passes (hdr-sources-to-sdr D11): the same shape, the f32 textures.
+    MainDeep,
+    /// The deep pass whose T1 is the 8-bit uint coverage (D15: the mask): the deep f32 frame at
+    /// T0, the coverage's uint texture at T1, the deep stub at T2.
+    DeepCovT1,
+    /// The deep pass whose T2 is the 8-bit uint coverage (D15: the mix by coverage — a MaskMix,
+    /// a matte's mix): the deep f32 dry at T0, the wet at T1, the coverage's uint texture at T2.
+    DeepCovT2,
+    /// The precision boundary's `from_sdr` (D15): the uniform and the 8-BIT uint input at T0,
+    /// the deep stubs past it — the deep main layout binds f32 everywhere.
+    SdrIn,
+    /// The islands' close (D12): the deep input at T0 (f32), the island's 8-bit input and
+    /// output as uint at T1/T2 — the close compares the codes.
+    Island,
     /// The geometry pass and the point-wise runs: the 1024-byte uniform and one texture.
     Geom,
+    /// The deep geometry pass (hdr-sources-to-sdr D11): the same 1024-byte uniform, the f32 input.
+    GeomDeep,
 }
 
 /// A bind group's key: its layout and the views it binds (`None` past the layout's textures).

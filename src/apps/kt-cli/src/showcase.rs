@@ -267,7 +267,7 @@ pub fn build(src: &[Source], heavy: bool) -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: true,
+        settings_explicit: true, precision: Default::default(),
     });
     let n = src.len();
     // the montage, the picture-in-picture and the inserts take pictures;

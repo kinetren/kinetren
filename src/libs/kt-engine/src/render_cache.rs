@@ -873,7 +873,10 @@ impl Made {
         let mut h = Xxh3::new();
         h.update(&self.decoder.to_le_bytes());
         h.update(&self.composite.to_le_bytes());
-        h.update(&self.pixels.to_le_bytes());
+        // the deep leaves' twin of the decode's conversion (hdr-sources-to-sdr D8): a
+        // 16-bit plan's pictures are another conversion of the same file, so its salt
+        // moves with the deep conversion, never with the 8-bit one
+        h.update(&if plan.deep { kt_media::index::DEEP_PIXELS_VERSION } else { self.pixels }.to_le_bytes());
         for (f, id) in used {
             let family = if f == 0 { Family::Fx } else { Family::Transition };
             h.update(id.as_bytes());
@@ -2794,7 +2797,7 @@ mod tests {
         let store = Arc::new(DiskStore::open(folder, "warm|test", None, Arc::new(RawSegments)).unwrap());
         let rc = Arc::new(RenderCache::default());
         let dk = DiskKey { key: 5, salt: 7 };
-        let state: StateKey = (1, (1, 1), kt_media::Quality { width: w, height: h }, None);
+        let state: StateKey = (1, (1, 1), kt_media::Quality::new(w, h), None);
         rc.offers.lock().unwrap().push_back(Offer { t: 0, dk, key: 5, step: 3600, state, store: store.clone(), display, playing: true });
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let writer = {
@@ -2889,7 +2892,7 @@ mod tests {
         let folder = Folder::open(&dir.path().join("kinetren-cache")).unwrap();
         let store = Arc::new(DiskStore::open(folder, "empty|test", None, Arc::new(RawSegments)).unwrap());
         let rc = Arc::new(RenderCache::default());
-        let state: StateKey = (1, (1, 1), kt_media::Quality { width: 32, height: 16 }, None);
+        let state: StateKey = (1, (1, 1), kt_media::Quality::new(32, 16), None);
         rc.offers.lock().unwrap().push_back(Offer { t: 7200, dk: DiskKey { key: 9, salt: 7 }, key: 90, step: 3600, state, store, display, playing: true });
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let writer = {

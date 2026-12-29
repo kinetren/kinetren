@@ -19,7 +19,7 @@ fn base_project() -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:Ramp"));
     for (id, start) in [(1u64, 0i64), (2, 48_000), (3, 96_000)] {

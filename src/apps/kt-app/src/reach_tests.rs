@@ -3423,7 +3423,7 @@ fn t783_older_project_goes_through_import_and_open_names_the_door() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:Ramp"));
     p.clips.push(ClipEvent {
@@ -4678,7 +4678,7 @@ fn r70_project() -> kt_model::Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:Ramp"));
     let mut s = Sequence::new(MediaId(100), "Intro");
@@ -5253,7 +5253,7 @@ fn t850_ffmpeg_window_from_not_found_to_playing() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(kt_model::MediaRef::new(kt_model::MediaId(1), &video));
     p.clips.push(crate::layout_tests::sample_clip(kt_model::ClipId(1)));
@@ -9013,7 +9013,7 @@ fn t3447_a_heavy_range_survives_an_edit_beside_it_and_the_store_says_so() {
     let app = h.state_mut();
     app.project_path = Some(dir.join("film.ktren"));
     let root = app.cache_folder().unwrap();
-    app.player.set_preview_quality(kt_media::Quality { width: 160, height: 90 });
+    app.player.set_preview_quality(kt_media::Quality::new(160, 90));
     let mut p = kt_model::demo::demo_project(kt_model::demo::DemoSources::Generators);
     // the heavy event, and a title two seconds after it, on one row
     let mut heavy = p.clips.iter().find(|c| c.kind == kt_model::ClipKind::Video).expect("a picture").clone();

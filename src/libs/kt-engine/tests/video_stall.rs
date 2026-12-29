@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 
 const STEP: i64 = TICK_HZ / 30;
-const Q: Quality = Quality { width: 64, height: 36 };
+const Q: Quality = Quality::new(64, 36);
 
 /// Test 27 (item 19): “slow 4K” + a constant stream of Playback requests for the
 /// current frame (imitating an incomplete preview). Previously Playback singles

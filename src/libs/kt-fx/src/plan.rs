@@ -63,6 +63,32 @@ pub enum PlanOp {
     Merge { idx: usize, fg: usize, matte: Option<(usize, kt_model::MatteFrom)> },
     /// Slot `at` is a time kind in an arm: its output is read `k`'s finished frame (design D2).
     Input { k: usize, at: usize },
+    /// The 8-BIT ISLAND's edges (hdr-sources-to-sdr D12, deep plans only — an 8-bit chain's plan
+    /// never carries one): `open` — the current frame crosses into the SDR rendition (the
+    /// display's tone map, one pass) and the ops that follow run their 8-bit kernels;
+    /// `close` — the island's output is expanded back to linear, the island's own input
+    /// returning whole where its kernel changed nothing. Adjacent island slots share one
+    /// conversion (open … close around the whole run).
+    Island { open: bool },
+}
+
+/// Whether the slot runs 8-BIT inside a 16-bit chain — the chain row's "8-bit" mark
+/// (hdr-sources-to-sdr D12): a point-wise tap that does not declare `Decl.extended`, or a
+/// barrier kernel. The geometry, the layer mix, the extended taps and the registers run in
+/// float; the planner wraps every run of island slots in one `PlanOp::Island` pair.
+pub fn is_island_effect(f: &FxInstance) -> bool {
+    match f {
+        FxInstance::Plugin(slot) => {
+            let m = slot.manifest();
+            !m.decl.extended
+        }
+        _ => false,
+    }
+}
+
+/// Whether a point-wise stage runs DEEP on the encoded values (`Decl.extended`).
+fn tap_is_extended(f: &FxInstance) -> bool {
+    matches!(f, FxInstance::Plugin(slot) if slot.manifest().decl.extended)
 }
 
 /// A graph step the lowering puts before a slot (fx-graph-dag D3).
@@ -432,6 +458,7 @@ fn segment(
     lead: Option<LeadCtx>,
     graph: Option<&Lowered>,
     input_wh: &[(u32, u32)],
+    deep: bool,
 ) -> Vec<RawKind> {
     let (mow, moh) = (out_w.max(2), out_h.max(2));
     let (mut w, mut h) = (in_w, in_h);
@@ -496,7 +523,17 @@ fn segment(
             // the former step-by-step). The programs are tiny, the rebuild is cheap.
             let mut max_geo = MAX_GEO_STEPS;
             let (j, exec) = loop {
-                let j = run_window_end(fx, idx, stops, max_geo, lead, out_w, out_h);
+                let mut j = run_window_end(fx, idx, stops, max_geo, lead, out_w, out_h);
+                if deep {
+                    // THE 16-BIT FORM DOES NOT ABSORB (hdr-sources-to-sdr D12): a point-wise
+                    // stage inside the window keeps its own pass — an extended tap runs on the
+                    // encoded values as its own deep pass (the absorbed form would apply it per
+                    // subtap inside the float program), a non-extended one becomes the island's
+                    // own slot. The 8-bit plan absorbs as always (its bytes do not move).
+                    if let Some(k) = fx[idx..j].iter().position(|g| is_pointwise(g)) {
+                        j = idx + k;
+                    }
+                }
                 let steps: Vec<&FxInstance> = fx[idx..j]
                     .iter()
                     .filter(|g| is_geo_active(g, lead, out_w, out_h) || is_pointwise(g))
@@ -554,7 +591,15 @@ fn segment(
         if fuses_in_runs(f) {
             // two or more fusable point-wise stages: one generated pass (fused-pointwise-runs)
             let (end, n) = point_run_end(fx, idx, stops, lead, out_w, out_h);
-            if n >= 2 {
+            // THE 16-BIT FORM SPLITS AT THE CLASS BOUNDARY (hdr-sources-to-sdr D12): a run of
+            // extended taps runs deep as one fused pass; the first non-extended stage leaves it
+            // (it is the island's own slot) — the mixed run would fuse the island's kernel into
+            // the deep pass
+            let mut end = end;
+            if deep && fx[idx..end].iter().any(|g| !tap_is_extended(g)) {
+                end = idx + 1;
+            }
+            if end - idx >= 2 {
                 raw.push(RawKind::PointRun { i: idx, j: end });
                 idx = end;
                 continue;
@@ -621,7 +666,7 @@ pub fn chain_head_zoom_in(
             _ => None,
         })
         .collect();
-    let raw = segment(fx, out_w, out_h, out_w, out_h, u, cam3d, 0, &stops, lead, None, &[]);
+    let raw = segment(fx, out_w, out_h, out_w, out_h, u, cam3d, 0, &stops, lead, None, &[], false);
     let (_, head) = tail_zooms(&raw);
     head.0.max(head.1).max(1.0)
 }
@@ -648,7 +693,7 @@ pub fn plan_chain(
     burst_index: i64,
     stops: &[usize],
 ) -> ChainPlan {
-    plan_chain_in(fx, in_w, in_h, in_scale, out_w, out_h, u, cam3d, burst_index, stops, None)
+    plan_chain_in(fx, in_w, in_h, in_scale, out_w, out_h, u, cam3d, burst_index, stops, None, false)
 }
 
 /// The same with the context of the leading “Geometry” node (R.62): both backends
@@ -666,8 +711,9 @@ pub fn plan_chain_in(
     burst_index: i64,
     stops: &[usize],
     lead: Option<LeadCtx>,
+    deep: bool,
 ) -> ChainPlan {
-    plan_graph_in(fx, None, &[], in_w, in_h, in_scale, out_w, out_h, u, cam3d, burst_index, stops, lead)
+    plan_graph_in(fx, None, &[], in_w, in_h, in_scale, out_w, out_h, u, cam3d, burst_index, stops, lead, deep)
 }
 
 /// The same for a chain graph (fx-graph-dag D3): `graph` is `lower`'s program (`None` — a line,
@@ -690,8 +736,9 @@ pub fn plan_graph_in(
     burst_index: i64,
     stops: &[usize],
     lead: Option<LeadCtx>,
+    deep: bool,
 ) -> ChainPlan {
-    let plan = |g: Option<&Lowered>| plan_graph_cut(fx, g, input_wh, in_w, in_h, in_scale, out_w, out_h, u, cam3d, burst_index, stops, lead);
+    let plan = |g: Option<&Lowered>| plan_graph_cut(fx, g, input_wh, in_w, in_h, in_scale, out_w, out_h, u, cam3d, burst_index, stops, lead, deep);
     let cut = plan(graph);
     match graph {
         Some(g) if in_scale <= 1 => outputs_beside(fx, g, cut, |g2| plan(Some(g2))),
@@ -712,7 +759,7 @@ pub fn reads_beside(fx: &[FxInstance], fx_in: &[kt_model::SlotInputs], slot: usi
     w.push(SlotInputs { main: FxIn::Slot(fx.len().saturating_sub(1) as _), second: Some(FxIn::Out(slot as _, out)), ..Default::default() });
     let g = lower(&fx2, &w);
     let (rw, rh) = (1280, 720);
-    plan_graph_in(&fx2, g.as_ref(), &[], rw, rh, 1, rw, rh, 0.5, None, 0, &[], None).beside == Some(slot)
+    plan_graph_in(&fx2, g.as_ref(), &[], rw, rh, 1, rw, rh, 0.5, None, 0, &[], None, false).beside == Some(slot)
 }
 
 /// The chain position a slot op starts at.
@@ -800,6 +847,7 @@ fn outputs_beside(fx: &[FxInstance], g: &Lowered, mut cut: ChainPlan, plan: impl
 
 /// `plan_graph_in` with every graph position a stop, the outputs made where their slots stand.
 #[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)]
 fn plan_graph_cut(
     fx: &[FxInstance],
     graph: Option<&Lowered>,
@@ -814,6 +862,7 @@ fn plan_graph_cut(
     burst_index: i64,
     stops: &[usize],
     lead: Option<LeadCtx>,
+    deep: bool,
 ) -> ChainPlan {
     let (mow, moh) = (out_w.max(2), out_h.max(2));
     let s = in_scale.max(1);
@@ -825,7 +874,7 @@ fn plan_graph_cut(
     debug_assert!(s == 1 || !stops.contains(&0), "leading stop forbids a decode stage");
 
     // --- A: segmentation and 1× programs (items 311-312) ---
-    let mut raw = segment(fx, in_w / s, in_h / s, out_w, out_h, u, cam3d, burst_index, stops, lead, graph, input_wh);
+    let mut raw = segment(fx, in_w / s, in_h / s, out_w, out_h, u, cam3d, burst_index, stops, lead, graph, input_wh, deep);
     // The step is the clip's maximum over its length, and THIS moment may have nothing that brings it
     // back to 1x: a zoom curve at 1, slots that are all identity (found-defects 843). Nothing then ends at
     // the canvas; the frame comes back first, through the identity placement, so the picture is the limit
@@ -888,6 +937,7 @@ fn plan_graph_cut(
                 RawKind::Input { k, at } => ops.push(PlanOp::Input { k, at }),
             }
         }
+        let ops = mark_islands(ops, fx, deep);
         return ChainPlan { ops, ins: graph.map(|g| g.ins.clone()).unwrap_or_default(), regs: graph.map_or(0, |g| g.regs), beside: None };
     }
     let mut ops = Vec::with_capacity(raw.len());
@@ -976,7 +1026,42 @@ fn plan_graph_cut(
             }
         }
     }
+    let ops = mark_islands(ops, fx, deep);
     ChainPlan { ops, ins: graph.map(|g| g.ins.clone()).unwrap_or_default(), regs: graph.map_or(0, |g| g.regs), beside: None }
+}
+
+/// The islands' edges (hdr-sources-to-sdr D12), deep plans only: `PlanOp::Island { open }`
+/// before and `{ close }` after every run of island slots — a barrier kernel or a point-wise
+/// tap without `Decl.extended`. Adjacent island slots share ONE conversion (one pair around the
+/// whole run); a deep op between two runs forces its own pair. An 8-bit chain's plan is
+/// untouched (`deep == false` adds nothing). A single extended tap at a barrier position is a
+/// `Barrier` op that is NOT an island — the executor dispatches it deep.
+fn mark_islands(mut ops: Vec<PlanOp>, fx: &[FxInstance], deep: bool) -> Vec<PlanOp> {
+    if !deep {
+        return ops;
+    }
+    let is_island_op = |o: &PlanOp| match o {
+        PlanOp::Barrier { idx, .. } => is_island_effect(&fx[*idx]),
+        PlanOp::PointRun { i, j, .. } => (*i..*j).any(|k| is_island_effect(&fx[k])),
+        _ => false,
+    };
+    let mut out = Vec::with_capacity(ops.len() + 4);
+    let mut open = false;
+    for o in ops.drain(..) {
+        let island = is_island_op(&o);
+        if island && !open {
+            out.push(PlanOp::Island { open: true });
+            open = true;
+        } else if !island && open {
+            out.push(PlanOp::Island { open: false });
+            open = false;
+        }
+        out.push(o);
+    }
+    if open {
+        out.push(PlanOp::Island { open: false });
+    }
+    out
 }
 
 fn graph_op(st: &GraphStep, at: usize) -> PlanOp {

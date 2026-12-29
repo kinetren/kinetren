@@ -52,7 +52,7 @@ fn nested_scene(inner: u64, uses2: u64, uses1: u64) -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "media/m1.mp4"));
     let mut next = 1000u64;

@@ -24,7 +24,7 @@ fn project() -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     for id in [1u64, 2] {
         p.media.push(MediaRef::new(MediaId(id), "synth:ramp"));
@@ -95,7 +95,7 @@ fn kept_bytes(display: &kt_gpu::GpuFxEngine, plan: &kt_engine::FramePlan<'_>) ->
 fn t2922_a_moment_kept_on_the_device_is_the_displays_own_composite() {
     kt_plugins_builtin::install();
     let (Some(a), Some(b), Some(c), Some(other)) = (test_engine(), test_engine(), test_engine(), test_engine()) else { return };
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
     let p = project();
     let video = VideoRenderer::new(&p);
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
@@ -148,7 +148,7 @@ fn t2922_a_moment_kept_on_the_device_is_the_displays_own_composite() {
 fn t2929_the_producers_engine_reports_its_device_time() {
     kt_plugins_builtin::install();
     let Some(a) = test_engine() else { return };
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
     let p = project();
     let video = VideoRenderer::new(&p);
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());

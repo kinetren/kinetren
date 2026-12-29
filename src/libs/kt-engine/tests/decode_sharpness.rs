@@ -54,7 +54,7 @@ impl MediaSource for Checker {
         pts: Tick,
         quality: Option<Quality>,
     ) -> Result<VideoFrame, MediaError> {
-        let q = quality.unwrap_or(Quality { width: NW, height: NH });
+        let q = quality.unwrap_or(Quality::new(NW, NH));
         let (w, h) = (q.width.max(2) & !1, q.height.max(2) & !1);
         let mut rgba = vec![0u8; (w * h * 4) as usize];
         for x in 0..w {
@@ -73,7 +73,7 @@ impl MediaSource for Checker {
                 rgba[i + 3] = 255;
             }
         }
-        Ok(VideoFrame { pts, width: w, height: h, rgba: rgba.into_boxed_slice(), has_alpha: false })
+        Ok(VideoFrame::rgba8(pts, w, h, rgba.into_boxed_slice(), false))
     }
 
     fn keyframe_before(&self, pts: Tick) -> Option<Tick> {
@@ -109,7 +109,7 @@ fn project(fx: Vec<FxInstance>) -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "checker"));
     p.clips.push(ClipEvent {
@@ -151,7 +151,7 @@ fn first_frame(p: &Project) -> Vec<u8> {
     kt_engine::export::render_raw_video_range_with(
         p,
         sources,
-        Quality { width: W, height: H },
+        Quality::new(W, H),
         Some((Tick(0), Tick(3000))),
         &kt_gpu::testkit::backends(),
         &cancel,

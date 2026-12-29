@@ -98,7 +98,7 @@ use kt_model::*;
 use kt_time::Tick;
 
 const SEC: i64 = 90_000;
-const Q: kt_media::Quality = kt_media::Quality { width: 160, height: 90 };
+const Q: kt_media::Quality = kt_media::Quality::new(160, 90);
 
 fn clip(id: u64, media: u64, start: i64, dur: i64, fx: Vec<FxInstance>) -> ClipEvent {
     ClipEvent {
@@ -142,7 +142,7 @@ fn mosh_clips() -> (Project, Vec<ClipEvent>) {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     p.media.push(MediaRef::new(MediaId(2), "synth:2"));

@@ -141,7 +141,7 @@ impl GopSource {
                 rgba[i + 2] = (255 - v) as u8;
             }
         }
-        VideoFrame { pts: Tick(pts), width: q.width, height: q.height, rgba: rgba.into_boxed_slice(), has_alpha: false }
+        VideoFrame::rgba8(Tick(pts), q.width, q.height, rgba.into_boxed_slice(), false)
     }
 }
 
@@ -154,7 +154,7 @@ impl MediaSource for GopSource {
     }
     fn read_video_frame(&mut self, p: Tick, q: Option<Quality>) -> Result<VideoFrame, MediaError> {
         self.reach(p.0);
-        Ok(GopSource::frame(p.0, q.unwrap_or(Quality { width: 64, height: 36 })))
+        Ok(GopSource::frame(p.0, q.unwrap_or(Quality::new(64, 36))))
     }
     fn keyframe_before(&self, p: Tick) -> Option<Tick> {
         Some(Tick(p.0 - p.0.rem_euclid(GOP * STEP)))
@@ -171,7 +171,7 @@ fn wait_idle(w: &MediaWorker) {
 
 fn video(pts: i64) -> DecodeRequest {
     DecodeRequest {
-        kind: RequestKind::video_on_grid(Tick(pts), Some(Quality { width: 64, height: 36 }), STEP),
+        kind: RequestKind::video_on_grid(Tick(pts), Some(Quality::new(64, 36)), STEP),
         prio: Priority::Playback,
         generation: 0,
     }
@@ -303,7 +303,7 @@ fn mosh_project() -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     p.media.push(MediaRef::new(MediaId(2), "synth:2"));
@@ -319,7 +319,7 @@ fn mosh_project() -> Project {
     p
 }
 
-const Q: Quality = Quality { width: 160, height: 90 };
+const Q: Quality = Quality::new(160, 90);
 
 fn renderer(p: &Project, pacing: Option<StreamPacing>) -> VideoRenderer {
     let mut vr = VideoRenderer::new(p);

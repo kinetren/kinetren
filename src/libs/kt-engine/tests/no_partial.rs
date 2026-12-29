@@ -15,7 +15,7 @@ use kt_model::demo::{DemoSources, demo_project};
 use kt_model::*;
 use kt_time::Tick;
 
-const Q: Quality = Quality { width: 320, height: 180 };
+const Q: Quality = Quality::new(320, 180);
 
 /// t2531: `FramePlan::starved` is true exactly while a layer of the plan lacks its frame: a cold
 /// cache, a cache holding all but one frame, and a warm one.
@@ -88,7 +88,7 @@ fn tone_project() -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     p.clips.push(ClipEvent {

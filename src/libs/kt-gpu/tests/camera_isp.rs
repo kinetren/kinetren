@@ -39,7 +39,7 @@ fn frame(alpha: bool) -> Arc<VideoFrame> {
             rgba[i + 3] = if alpha { ((x * 5 + y * 3) % 256) as u8 } else { 255 };
         }
     }
-    Arc::new(VideoFrame { pts: Tick(0), width: W, height: H, rgba: rgba.into_boxed_slice(), has_alpha: alpha })
+    Arc::new(VideoFrame::rgba8(Tick(0), W, H, rgba.into_boxed_slice(), alpha))
 }
 
 fn run(engine: &dyn VideoGpuExec, id: u64, fx: Vec<FxInstance>, alpha: bool) -> (Vec<u8>, Vec<u8>) {
@@ -80,6 +80,7 @@ fn run_frame(
         out_w: w,
         out_h: h,
         layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }],
+        deep: false,
     };
     let mut cpu = Vec::new();
     let cc = kt_gpu::reference::next(&mut cpu);
@@ -163,7 +164,7 @@ fn t1430_the_frame_edges_are_picture_not_smears() {
             rgba[i..i + 4].copy_from_slice(&[v, v.saturating_sub(10), v.saturating_sub(20), 255]);
         }
     }
-    let fr = Arc::new(VideoFrame { pts: Tick(0), width: w, height: h, rgba: rgba.into_boxed_slice(), has_alpha: false });
+    let fr = Arc::new(VideoFrame::rgba8(Tick(0), w, h, rgba.into_boxed_slice(), false));
     let mut forms = vec![("defaults".to_string(), defaults.clone())];
     for v in m.ui.variants {
         let mut vals = defaults.clone();
@@ -250,7 +251,7 @@ fn camera_isp_gpu_cost_per_1080p_frame() {
     let f = FxInstance::plugin_with("camera_isp", &vals).expect("the kind");
     let run = |id: u64| {
         let rgba: Vec<u8> = (0..w * h).flat_map(|i| [(i % w) as u8, (i / w) as u8, (i / 7 + id as u32) as u8, 255]).collect();
-        let fr = Arc::new(VideoFrame { pts: Tick(0), width: w, height: h, rgba: rgba.into_boxed_slice(), has_alpha: false });
+        let fr = Arc::new(VideoFrame::rgba8(Tick(0), w, h, rgba.into_boxed_slice(), false));
         let src = LayerSrc {
             source: SourceId(id),
             cache_idx: 0,
@@ -275,6 +276,7 @@ fn camera_isp_gpu_cost_per_1080p_frame() {
             out_w: w,
             out_h: h,
             layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }],
+        deep: false,
         };
         let mut out = Vec::new();
         engine.execute_into(&p, &mut out).expect("GPU execute");
@@ -309,7 +311,7 @@ fn gpu_bytes(engine: &kt_gpu::GpuFxEngine, id: u64, fx: &[FxInstance], fr: &Arc<
         fx_in: &[],
         reads: Vec::new(),
     };
-    let p = FramePlan { t: Tick(90_000), out_w: w, out_h: h, layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }] };
+    let p = FramePlan { t: Tick(90_000), out_w: w, out_h: h, layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }], deep: false };
     let mut out = Vec::new();
     engine.execute_measured(&p, &mut out).expect("GPU execute");
     out
@@ -408,7 +410,7 @@ fn t2311_the_sensor_grid_form_costs_less() {
         let (x, y) = (i as u32 % w, i as u32 / w);
         p.copy_from_slice(&[(x * 255 / w) as u8, (y * 255 / h) as u8, ((x ^ y) & 255) as u8, 255]);
     }
-    let fr = Arc::new(VideoFrame { pts: Tick(0), width: w, height: h, rgba: rgba.into_boxed_slice(), has_alpha: false });
+    let fr = Arc::new(VideoFrame::rgba8(Tick(0), w, h, rgba.into_boxed_slice(), false));
     let cam = FxInstance::plugin("camera_isp").expect("the kind");
     let (fx, k) = at_k(&cam, 2, w, h);
     assert_eq!(k, 2);
@@ -526,7 +528,7 @@ fn gpu_bytes_wired(engine: &kt_gpu::GpuFxEngine, id: u64, fx: &[FxInstance], fx_
         fx_in,
         reads: Vec::new(),
     };
-    let p = FramePlan { t: Tick(90_000), out_w: w, out_h: h, layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }] };
+    let p = FramePlan { t: Tick(90_000), out_w: w, out_h: h, layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }], deep: false };
     let mut out = Vec::new();
     engine.execute_measured(&p, &mut out).expect("GPU execute");
     out
@@ -553,7 +555,7 @@ fn t4307k2_a_read_stage_output_leaves_the_camera_s_k() {
         kt_model::SlotInputs { main: kt_model::FxIn::Slot(2), second: Some(kt_model::FxIn::Out(1, 6)), ..Default::default() },
     ];
     let g = kt_fx::plan::lower(&wired, &fx_in);
-    let plan = kt_fx::plan::plan_graph_in(&wired, g.as_ref(), &[], W, H, 1, W, H, 0.5, None, 90_000, &[], None);
+    let plan = kt_fx::plan::plan_graph_in(&wired, g.as_ref(), &[], W, H, 1, W, H, 0.5, None, 90_000, &[], None, false);
     let ks: Vec<u32> = plan
         .ops
         .iter()

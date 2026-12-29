@@ -14,6 +14,7 @@ pub mod curve;
 pub mod cpu;
 pub mod curves;
 pub mod dsp;
+pub mod f16;
 pub mod generator;
 pub mod geo;
 pub mod math;
@@ -994,6 +995,15 @@ pub struct Decl {
     /// it too): 0 — none (every plugin today but the tables' owners). The kernel answers
     /// [`BarrierKernel::table`] for each; the registry refuses a table no pass reads.
     pub tables: u8,
+    /// The point-wise tap goes BEYOND WHITE (hdr-sources-to-sdr D12): its per-pixel math is
+    /// meaningful on the working space's linear light past 1.0, so in a 16-bit chain it runs its
+    /// own text on the encoded values (`enc(x) = sign(x)·|x|^(1/2.4)·255`) with no round and no
+    /// clamp, decoded once at its run's end — no second text. `false` (the default) — the effect
+    /// is an island in a 16-bit chain: the SDR rendition in, its 8-bit kernel, expanded back.
+    /// Declared per kind after its math was read one by one: color_grade and vignette (the
+    /// per-pixel monotone math survives past white); the tables, the thresholds, the channel
+    /// routing and the look-defining noise stay islands.
+    pub extended: bool,
     /// The AUDIO half of a simulated device (sim-audio-pairs): declared by a VIDEO kind, the id of
     /// the audio-effect kind that records the same device's sound. The two share ONE passport (one
     /// device, one set of physical rows), the model mirrors the pair across an A/V link group, and
@@ -1119,6 +1129,7 @@ impl Default for Decl {
             legacy_fields: &[],
             alpha: barrier::AlphaRel::Preserves,
             tables: 0,
+            extended: false,
             pair: None,
             foreign_rows: &[],
             fresh: &[],

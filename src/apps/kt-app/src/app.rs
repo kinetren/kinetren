@@ -1007,7 +1007,7 @@ impl KtApp {
 
             conform: Default::default(),
 
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         })
     }
 
@@ -2457,7 +2457,7 @@ impl KtApp {
             .ok()
             .and_then(|s| Some((s.split_once('x')?.0.parse().ok()?, s.split_once('x')?.1.parse().ok()?)))
         {
-            app.player.set_preview_quality(kt_media::Quality { width: w, height: h });
+            app.player.set_preview_quality(kt_media::Quality::new(w, h));
         }
         // KT_AUTOPLAY=1 — play at once (perf debugging without input)
         if std::env::var_os("KT_AUTOPLAY").is_some() {
@@ -12837,7 +12837,7 @@ pub fn preview_quality_for(w: u32, h: u32, f: f32) -> kt_media::Quality {
             }
         }
     }
-    kt_media::Quality { width: best.0, height: best.1 }
+    kt_media::Quality::new(best.0, best.1)
 }
 
 pub fn preview_key_tick(grid: kt_time::FpsGrid, t: Tick) -> i64 {
@@ -15765,7 +15765,7 @@ mod repaint_tests {
 
             conform: Default::default(),
 
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         });
         p.media.push(MediaRef::new(MediaId(1), "/tmp/Interview.mp4"));
         p.markers.push(Marker::named(Tick(5000), "Intro"));
@@ -15825,7 +15825,7 @@ mod repaint_tests {
 
             conform: Default::default(),
 
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         });
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         let clip = |id: u64, start: i64, dur: i64| ClipEvent {
@@ -15894,7 +15894,7 @@ mod repaint_tests {
 
             conform: Default::default(),
 
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         });
         assert_eq!(stop_points(&empty, |_| true), vec![0]);
     }

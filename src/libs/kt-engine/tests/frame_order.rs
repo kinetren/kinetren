@@ -29,6 +29,7 @@ fn project(fps: u32, reversed: bool) -> Project {
         conform: Default::default(),
 
         settings_explicit: false,
+        precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     p.clips.push(ClipEvent {
@@ -73,7 +74,7 @@ fn sources(src_fps: u32) -> Vec<(MediaId, Box<dyn MediaSource>)> {
 /// Source frame numbers that reached the output (colour encodes the number).
 fn rendered_indices(project_fps: u32, src_fps: u32, reversed: bool) -> Vec<i64> {
     let p = project(project_fps, reversed);
-    let q = kt_media::Quality { width: 64, height: 36 };
+    let q = kt_media::Quality::new(64, 36);
     let mut out = Vec::new();
     kt_gpu::testkit::render(&p, sources(src_fps), q, |rgba| {
         let idx = rgba[0] as i64 | (rgba[1] as i64) << 8 | (rgba[2] as i64) << 16;
@@ -228,7 +229,7 @@ fn t116_export_has_no_black_frames_at_large_quality() {
     // not “blackness” (index 0 is black by itself), but a MISSING LAYER and
     // a gap in the sequence of indices.
     let p = project(30, false);
-    let q = kt_media::Quality { width: 640, height: 360 };
+    let q = kt_media::Quality::new(640, 360);
     let mut idx: Vec<i64> = Vec::new();
     let stats = kt_gpu::testkit::render(&p, sources(25), q, |rgba| {
         idx.push(rgba[0] as i64 | (rgba[1] as i64) << 8 | (rgba[2] as i64) << 16);

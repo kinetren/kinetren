@@ -19,6 +19,7 @@ const SEC: i64 = 48_000;
 
 fn settings() -> ProjectSettings {
     ProjectSettings {
+        precision: Default::default(),
         fps: 30,
         width: 640,
         height: 360,

@@ -8,7 +8,7 @@ use kt_model::*;
 use kt_time::Tick;
 use std::sync::Arc;
 
-const Q: Quality = Quality { width: 96, height: 54 };
+const Q: Quality = Quality::new(96, 54);
 const STEP: i64 = 3000;
 
 fn project() -> Project {
@@ -20,7 +20,7 @@ fn project() -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     })
 }
 
@@ -66,8 +66,8 @@ fn decode(video: &VideoRenderer, cache: &kt_cache::BurstCache, srcs: &mut [(Medi
 /// Evict all the cache holds by other frames.
 fn crowd_out(cache: &kt_cache::BurstCache, bytes: usize) {
     for i in 0..(bytes / (256 * 256 * 4) + 4) as i64 {
-        let f = kt_media::VideoFrame { pts: Tick(i), width: 256, height: 256, rgba: vec![0; 256 * 256 * 4].into_boxed_slice(), has_alpha: false };
-        cache.insert_video(kt_cache::SourceId(999), Some(Quality { width: 256, height: 256 }), i, f.into());
+        let f = kt_media::VideoFrame::rgba8(Tick(i), 256, 256, vec![0; 256 * 256 * 4].into_boxed_slice(), false);
+        cache.insert_video(kt_cache::SourceId(999), Some(Quality::new(256, 256)), i, f.into());
     }
 }
 
@@ -274,7 +274,7 @@ impl MediaSource for Tex {
         Ok(kt_media::AudioBurst::silence(idx))
     }
     fn read_video_frame(&mut self, p: Tick, q: Option<Quality>) -> Result<kt_media::VideoFrame, kt_media::MediaError> {
-        let q = q.unwrap_or(Quality { width: 320, height: 180 });
+        let q = q.unwrap_or(Quality::new(320, 180));
         let k = (p.0 / STEP) as u32;
         let mut rgba = vec![255u8; (q.width * q.height * 4) as usize];
         for y in 0..q.height {
@@ -284,7 +284,7 @@ impl MediaSource for Tex {
                 (rgba[i], rgba[i + 1], rgba[i + 2]) = (v as u8, (v * 3 % 251) as u8, (255 - v) as u8);
             }
         }
-        Ok(kt_media::VideoFrame { pts: p, width: q.width, height: q.height, rgba: rgba.into_boxed_slice(), has_alpha: false })
+        Ok(kt_media::VideoFrame::rgba8(p, q.width, q.height, rgba.into_boxed_slice(), false))
     }
     fn keyframe_before(&self, p: Tick) -> Option<Tick> {
         Some(p)
@@ -470,7 +470,7 @@ fn loop_player(opacity: f32) -> Option<(Player, Project, Vec<Tick>)> {
     let srcs = sources(&p);
     let config = kt_cache::CacheConfig { max_audio_bytes: 16 << 20, max_video_bytes: BASE };
     let (player, _ring) = Player::with_cache(p.clone(), srcs, config);
-    player.set_preview_quality(Quality { width: 320, height: 180 });
+    player.set_preview_quality(Quality::new(320, 180));
     player.set_video_gpu(Some(exec));
     let grid = player.video_grid();
     let start = grid.align_floor(Tick(4 * 90_000));
@@ -541,7 +541,7 @@ static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 fn t4112_a_loop_plays_from_its_kept_composites_without_its_sources() {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let Some((player, p, moments)) = loop_player(0.52) else { return };
-    let frames = kt_engine::loop_frame_bytes(&VideoRenderer::new(&p), Quality { width: 320, height: 180 }, (moments[0].0, moments[39].0), usize::MAX);
+    let frames = kt_engine::loop_frame_bytes(&VideoRenderer::new(&p), Quality::new(320, 180), (moments[0].0, moments[39].0), usize::MAX);
     assert!(frames > BASE, "scene guard: the loop fits the base ({frames})");
     lap(&player, &moments);
     wait("the loop was never kept whole", || kept(&player, &moments) == moments.len());
@@ -611,10 +611,10 @@ fn t3608_a_moment_kept_at_one_quality_is_not_kept_at_another() {
         std::mem::replace(&mut last, decodes()) == decodes()
     });
     let d0 = decodes();
-    player.set_preview_quality(Quality { width: 256, height: 144 });
+    player.set_preview_quality(Quality::new(256, 144));
     assert_eq!(kept(&player, &moments), 0, "the bars draw what another quality kept");
     wait("the window never asked the new quality's frames", || decodes() > d0);
-    player.set_preview_quality(Quality { width: 320, height: 180 });
+    player.set_preview_quality(Quality::new(320, 180));
     assert!(matches!(player.present_preview(moments[5], SHOW), Some((_, true))), "still held by the executor");
 }
 

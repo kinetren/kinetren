@@ -57,7 +57,7 @@ fn project() -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     let tone = sound_kind("tone", &[("freq", 1000.0), ("level", -20.0)]);
     let beep = sound_kind("beep", &[("freq", 2000.0), ("level", -12.0), ("period", 0.5), ("length", 20.0)]);

@@ -141,7 +141,7 @@ fn settings30() -> ProjectSettings {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     }
 }
 

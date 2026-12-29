@@ -23,7 +23,7 @@ fn title_project() -> (Project, Sources) {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     let mut title = GeneratorKind::default_text();
     if let GeneratorKind::Text { text, bold, size, fill_r, fill_g, fill_b, .. } = &mut title {
@@ -81,7 +81,7 @@ fn title_project() -> (Project, Sources) {
 /// The title's export, frame by frame (320×180 RGBA).
 fn run_frames() -> Vec<Vec<u8>> {
     let (p, sources) = title_project();
-    let q = Quality { width: 320, height: 180 };
+    let q = Quality::new(320, 180);
     let mut all = Vec::new();
     kt_gpu::testkit::render(&p, sources, q, |rgba| {
         all.push(rgba.to_vec());
@@ -145,7 +145,7 @@ fn t485_title_preview_equals_export() {
     kt_plugins_builtin::install();
     let export_frame = run_frames().swap_remove(7);
     let (p, sources) = title_project();
-    let q = Quality { width: 320, height: 180 };
+    let q = Quality::new(320, 180);
     let video = VideoRenderer::new(&p);
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
     let t = Tick(7 * 3000);

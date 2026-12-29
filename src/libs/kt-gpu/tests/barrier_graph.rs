@@ -100,7 +100,7 @@ fn frame(alpha: bool) -> Arc<VideoFrame> {
             rgba[i + 3] = if alpha { ((x * 5 + y * 3) % 256) as u8 } else { 255 };
         }
     }
-    Arc::new(VideoFrame { pts: Tick(0), width: W, height: H, rgba: rgba.into_boxed_slice(), has_alpha: alpha })
+    Arc::new(VideoFrame::rgba8(Tick(0), W, H, rgba.into_boxed_slice(), alpha))
 }
 
 /// One layer of `fx` over `frame` on both executors: (cpu, gpu).
@@ -132,6 +132,7 @@ fn run(engine: &dyn VideoGpuExec, id: u64, fx: Vec<FxInstance>, alpha: bool) -> 
         out_w: W,
         out_h: H,
         layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }],
+        deep: false,
     };
     let (mut cpu, mut gpu) = (Vec::new(), Vec::new());
     let cc = kt_gpu::reference::next(&mut cpu);

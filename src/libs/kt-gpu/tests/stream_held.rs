@@ -65,7 +65,7 @@ fn planes(pw: u32, ph: u32, seed: u32) -> ([Vec<u8>; 3], [Held; 3]) {
 fn compose(e: &dyn VideoGpuExec, held: &[Held; 3], bytes: &[Vec<u8>; 3], pw: u32, ph: u32, w: u32, h: u32, as_held: bool) -> Vec<u8> {
     let mut rgba = Vec::new();
     planes_to_rgba(&bytes[0], &bytes[1], &bytes[2], pw as usize, w as usize, h as usize, &mut rgba);
-    let frame = Arc::new(VideoFrame { pts: Tick(0), width: w, height: h, rgba: rgba.into_boxed_slice(), has_alpha: false });
+    let frame = Arc::new(VideoFrame::rgba8(Tick(0), w, h, rgba.into_boxed_slice(), false));
     let mut plan = kt_engine::chain_plan(frame, &[], 3, 0.0, Tick(0), None);
     if as_held {
         let PlanLayer::One { src, .. } = &mut plan.layers[0] else { unreachable!() };

@@ -43,7 +43,7 @@ fn sample() -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "media/a.mp4"));
     p.media.push(MediaRef::new(MediaId(2), "media/b.mp4"));

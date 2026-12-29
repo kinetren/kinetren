@@ -41,7 +41,7 @@ fn settings() -> ProjectSettings {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     }
 }
 
@@ -192,7 +192,7 @@ fn t435_law_e_video_and_preview_equals_export() {
         return;
     }
     kt_plugins_builtin::install();
-    let q = Quality { width: 64, height: 36 };
+    let q = Quality::new(64, 36);
     let (a, b) = (decomposed(ClipKind::Video), nested(ClipKind::Video));
     let mut differs_from_black = false;
     // every frame of all three segments: the tail outside, both children inside
@@ -216,7 +216,7 @@ fn t435_law_e_video_and_preview_equals_export() {
 #[test]
 fn t436_nest_orders_the_same_frames_and_costs_the_same() {
     kt_plugins_builtin::install();
-    let q = Quality { width: 64, height: 36 };
+    let q = Quality::new(64, 36);
     let (a, b) = (decomposed(ClipKind::Video), nested(ClipKind::Video));
     let va = VideoRenderer::new(&a);
     let vb = VideoRenderer::new(&b);
@@ -318,7 +318,7 @@ fn t438_law_g_level_on_the_nest_is_not_level_on_each_child() {
         return;
     }
     kt_plugins_builtin::install();
-    let q = Quality { width: 64, height: 36 };
+    let q = Quality::new(64, 36);
     let t = Tick(FRAME * 20); // inside the overlap
     let (nested_half, _) = (render_video(&nest_with(0.5, vec![]), t, q).0, ());
     let spread_half = render_video(&spread_with(0.5, vec![]), t, q).0;
@@ -351,7 +351,7 @@ fn t439_semi_transparent_subcomposite_is_not_twice_as_dark() {
     // stores PREMULTIPLIED RGB with STRAIGHT alpha, while
     // `alpha_over` expects straight. Feeding a sub-composite back into a composite without
     // conversion — the picture is twice as dark EXACTLY at the semi-transparent spots.
-    let q = Quality { width: 64, height: 36 };
+    let q = Quality::new(64, 36);
     let t = Tick(FRAME * 5);
 
     // background below, semi-transparent child inside the reel above
@@ -423,7 +423,7 @@ fn t440_a_chain_on_the_nest_acts_on_the_assembled_picture() {
         return;
     }
     kt_plugins_builtin::install();
-    let q = Quality { width: 64, height: 36 };
+    let q = Quality::new(64, 36);
     let t = Tick(FRAME * 20);
     // Posterization is NONLINEAR: quantizing a mix of two colors is not a mix of their
     // quantizations. A linear effect (blur, level) on flat frames would show nothing, and the test
@@ -476,7 +476,7 @@ fn t442_editing_inside_the_reel_invalidates_the_instance() {
         return;
     }
     kt_plugins_builtin::install();
-    let q = Quality { width: 64, height: 36 };
+    let q = Quality::new(64, 36);
     let t = Tick(FRAME * 20);
     // chain ON THE INSTANCE: precisely its post-FX frame is memoized, and
     // it is exactly that which would become stale
@@ -680,7 +680,7 @@ fn zooming_nest(zoom: f64) -> Project {
 #[test]
 fn t450_nest_decode_stage_is_a_property_of_the_reel() {
     kt_plugins_builtin::install();
-    let q = Quality { width: 64, height: 36 };
+    let q = Quality::new(64, 36);
     let t = Tick(FRAME * 5);
 
     // without zoom, step 1 — the old path
@@ -740,7 +740,7 @@ fn t451_nest_costs_its_subcomposite_in_the_chunk_budget() {
 #[test]
 fn t452_nest_warmth_is_the_intersection_of_its_children() {
     kt_plugins_builtin::install();
-    let q = Quality { width: 64, height: 36 };
+    let q = Quality::new(64, 36);
     let p = nest_with(1.0, vec![]);
     let v = VideoRenderer::new(&p);
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
@@ -1166,7 +1166,7 @@ fn mean_level(f: &[u8]) -> f64 {
         / n as f64
 }
 
-const QV: Quality = Quality { width: 64, height: 36 };
+const QV: Quality = Quality::new(64, 36);
 
 /// Test 579 (R.56, item 448): a slowed reel animates in HALF STEPS.
 ///
@@ -1542,7 +1542,7 @@ fn t631_every_instance_of_a_reel_renders() {
         return;
     }
     kt_plugins_builtin::install();
-    let q = Quality { width: 64, height: 36 };
+    let q = Quality::new(64, 36);
     let t_zoom = Tick(FRAME * 5);
     // an empty chain; only a barrier without resample; the leading layer strength —
     // exactly what the morpher layer puts on an instance with an empty chain
@@ -1578,7 +1578,7 @@ fn t631b_chain_input_is_the_instances_own() {
         return;
     }
     kt_plugins_builtin::install();
-    let q = Quality { width: 64, height: 36 };
+    let q = Quality::new(64, 36);
     let t_zoom = Tick(FRAME * 5);
 
     // (a) INPUT EQUALS STEP — the old path, byte-for-byte. The twin's chain
@@ -1601,7 +1601,7 @@ fn t631b_chain_input_is_the_instances_own() {
     // is computed independently: the reel's content is rendered by the root at 3×Quality
     // and fitted with the same bilinear filter.
     let fitted = render_checker(&twin_reel(3.0, vec![]), T_TWIN, q).0;
-    let big = Quality { width: q.width * 3, height: q.height * 3 };
+    let big = Quality::new(q.width * 3, q.height * 3);
     let mut content = base();
     content.clips = vec![ev(2, ClipKind::Video, 0, Tick(0), PART, 1)].into();
     content.ensure_tracks(kt_model::LaneKind::Video, 1);
@@ -1624,7 +1624,7 @@ fn t631b_chain_input_is_the_instances_own() {
     // the FITTING happened at all: the twin's chain input is below the step
     assert_eq!(
         VideoRenderer::new(&twin_reel(3.0, vec![])).layers_at(T_TWIN, q)[0].2,
-        Quality { width: q.width * 3, height: q.height * 3 },
+        Quality::new(q.width * 3, q.height * 3),
         "the content of the reel is ordered NOT at the step — there would be nothing to inscribe"
     );
 }
@@ -1635,7 +1635,7 @@ fn t631c_reel_stage_rides_in_the_postfx_key() {
         return;
     }
     kt_plugins_builtin::install();
-    let q = Quality { width: 64, height: 36 };
+    let q = Quality::new(64, 36);
     // ONE cache for both renders: first the reel without the zooming twin (step
     // 1), then with it (step 3). The twin's chain input is 1× in both cases,
     // `fx_hash` is the same — the key must tell the frames apart.
@@ -1686,7 +1686,7 @@ fn t723_reel_with_its_own_raster_is_conformed_like_a_file() {
         return;
     }
     kt_plugins_builtin::install();
-    let q = Quality { width: 64, height: 36 };
+    let q = Quality::new(64, 36);
     let mut p = nested(ClipKind::Video);
     let before = kt_engine::content_hash(&p, MediaId(100));
     p.sequences[0].raster = Some((36, 36));
@@ -1769,7 +1769,7 @@ fn t725_own_settings_leave_law_e() {
         return;
     }
     kt_plugins_builtin::install();
-    let q = Quality { width: 64, height: 36 };
+    let q = Quality::new(64, 36);
     let plain = decomposed(ClipKind::Video);
     let mut own = nested(ClipKind::Video);
     let t = Tick(PART.0 + FRAME * 3);
@@ -1868,7 +1868,7 @@ fn t441_hunger_crosses_the_boundary() {
     if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
         return;
     }
-    let q = Quality { width: 64, height: 36 };
+    let q = Quality::new(64, 36);
     let t = Tick(FRAME * 20);
     let p = nest_with(1.0, vec![]);
     let seq = MediaId(100);

@@ -53,7 +53,7 @@ fn project(clips: Vec<ClipEvent>) -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     for m in 1..=3 {
         p.media.push(MediaRef::new(MediaId(m), format!("synth:{m}")));
