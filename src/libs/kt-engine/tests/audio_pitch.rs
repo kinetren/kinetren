@@ -32,6 +32,7 @@ fn project(fx: Vec<FxInstance>, auto: Vec<Vec<ParamCurve>>, engine: PitchEngine)
     p.media.push(MediaRef::new(MediaId(1), "synth:tone"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

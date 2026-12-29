@@ -337,6 +337,7 @@ fn still_event(id: ClipId, media: MediaId, lane: u32, start: Tick, len: Tick, li
     ClipEvent {
         role: None,
         holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

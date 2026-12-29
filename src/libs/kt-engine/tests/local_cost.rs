@@ -29,6 +29,7 @@ fn project(fx: FxInstance, auto: Vec<ParamCurve>, pattern: &str) -> Project {
     p.media.push(MediaRef::new(MediaId(1), pattern));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

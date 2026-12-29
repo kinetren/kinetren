@@ -22,7 +22,7 @@ fn settings() -> ProjectSettings {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     }
 }
 
@@ -35,6 +35,7 @@ fn clip(id: u64, kind: ClipKind, lane: u32, fx: Vec<FxInstance>) -> ClipEvent {
     ClipEvent {
         role: None,
         holds: Vec::new(),
+        trackers: Vec::new(),
         id: ClipId(id),
         link_group: None,
         kind,
@@ -191,8 +192,10 @@ fn t3918_roles_and_ducking_are_written_by_content() {
     let back = from_text(&t).unwrap();
     assert_eq!(back.project, p, "the new rows read back equal");
 
-    // a build that reads up to the previous ceiling refuses the file, naming the version
-    let above = PROJECT_FILE_VERSION_DUCKING + 1;
+    // a build that reads up to the previous ceiling refuses the file, naming the version.
+    // The ceiling moved with the re-grounding: point-tracker took 23 beside the ducking's
+    // 22, so "above the ceiling" walks THIS build's READS (the sibling tests' form).
+    let above = PROJECT_FILE_READS + 1;
     let newer = t.replace(&format!("\"kinetren\": {PROJECT_FILE_VERSION_DUCKING}"), &format!("\"kinetren\": {above}"));
     assert!(matches!(from_text(&newer), Err(ProjectFileError::TooNew { version }) if version == above));
     const { assert!(PROJECT_FILE_READS >= PROJECT_FILE_VERSION_DUCKING, "this build reads what it writes") };

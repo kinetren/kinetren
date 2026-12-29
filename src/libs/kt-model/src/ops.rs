@@ -1488,6 +1488,7 @@ pub fn create_multicam(
     let mk_instance = |id: ClipId, kind: ClipKind, media: MediaId, group: GroupId| ClipEvent {
         role: None,
         holds: Vec::new(),
+        trackers: Vec::new(),
         id,
         link_group: Some(group),
         kind,
@@ -1989,6 +1990,7 @@ pub fn collapse_into_sequence(
         }
         cmds.push(Command::AddClip(ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -2176,6 +2178,7 @@ pub fn expand_instance(p: &Project, id: ClipId, n: NestIds<'_>) -> (Vec<Command>
             cameras,
             frame_step,
             &|m| p.default_gen_for(m),
+            crate::links::Canvas { size: (p.settings.width as f64, p.settings.height as f64), rule: p.settings.conform },
             Some(&nested),
             patched.multicam.as_ref(),
             &patched.tracks,
@@ -2567,6 +2570,7 @@ pub fn import_as_sequences(
         *n.clip += 1;
         cmds.push(Command::AddClip(ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

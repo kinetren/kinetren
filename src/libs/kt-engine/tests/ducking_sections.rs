@@ -35,6 +35,7 @@ fn clip(id: u64, kind: ClipKind, lane: u32, start_s: f64, dur_s: f64, media: u64
     ClipEvent {
         role: None,
         holds: Vec::new(),
+        trackers: Vec::new(),
         id: ClipId(id),
         link_group: None,
         kind,

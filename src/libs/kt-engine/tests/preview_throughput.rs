@@ -303,6 +303,7 @@ impl MediaSource for AudioLog {
 fn clip(id: u64, lane: u32, geometry: EventGeometry) -> ClipEvent {
     ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

@@ -21,6 +21,7 @@ fn sample_project() -> Project {
     p.media.push(MediaRef::new(MediaId(1), "clips/a.mp4"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -48,6 +49,7 @@ fn sample_project() -> Project {
     });
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

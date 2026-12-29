@@ -148,6 +148,13 @@ pub enum ParamOwner {
     Angle {
         what: crate::multicam::AngleWhat,
     },
+    /// A TRACKER of the event (point-tracker D2): its channels — the point's place on
+    /// the canvas and in the source, the confidence, with two points the turn and the
+    /// scale, the inverse ones — read from the samples per material tick. The id is per
+    /// event, the address names the event first (`<event>/tracker<id>/<channel>`).
+    Tracker {
+        id: crate::tracker::TrackerId,
+    },
 }
 
 /// Address of a property INSIDE a reel. Glued to `ClipId`, so it survives
@@ -275,6 +282,7 @@ pub fn apply_overrides(
     cameras: &mut Events<CameraEvent>,
     frame_step: i64,
     default_gen: &dyn Fn(MediaId) -> Option<GeneratorKind>,
+    canvas: crate::links::Canvas,
     nested: Option<crate::links::NestedOf<'_>>,
     multicam: Option<&crate::multicam::Multicam>,
     tracks: &[crate::project::Track],
@@ -305,6 +313,7 @@ pub fn apply_overrides(
                 duration: Tick(end.max(frame_step)),
                 reversed: false,
                 frame_step,
+                canvas,
             };
             let mut resolved = ov.clone();
             for c in &mut resolved.curves {
@@ -375,6 +384,9 @@ fn apply_one(
     }
     let Some(c) = clips.edit_where(|c| c.id == p.target.clip) else { return };
     match &p.target.owner {
+        // a tracker's channels are the samples' (computed, hand-corrected content):
+        // no handle writes into one, the value is dropped (point-tracker D8)
+        ParamOwner::Tracker { .. } => (),
         ParamOwner::FxSlot { slot } => {
             let Some(fx) = c.fx.get_mut(*slot) else { return };
             fx.set_value(name, &value);

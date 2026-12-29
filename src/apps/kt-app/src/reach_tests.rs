@@ -227,6 +227,14 @@ const NOT_FROM_UI: &[(&str, &str)] = &[
     // fx-graph-dag v2a: the model, the file and the OTIO door carry a chain's wiring; the node
     // editor's branch gestures that send these arrive with v2d (task 4.2 removes both rows), and v2a
     // is merged only together with the stages that run and draw a graph
+    // point-tracker 1.1: the tracking session's ONE command — the run keeps its samples in
+    // the job and lands them at the end or at the stop (design D4). The doors are task 4.1's
+    // tracker row of the effects window and the preview's right click; the row removes
+    // itself when that stage lands, as the fx-graph-dag rows did
+    (
+        "SetTrackers",
+        "the tracking session's doors are point-tracker task 4.1 (the tracker row of the event's          effects window and the preview's right click); this model stage carries only the command          and its validation, so the session cannot be sent yet",
+    ),
 ];
 
 /// Test 252 (R.38): there are no orphaned commands.
@@ -344,6 +352,7 @@ fn scene(
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         p.clips.push(ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -666,6 +675,7 @@ fn t254_click_is_a_click() {
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -759,6 +769,7 @@ fn t547_gallery_click_reaches_the_model() {
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -1085,6 +1096,7 @@ fn picker_harness(
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -1343,6 +1355,7 @@ fn strip_metrics(file: &str) -> (f32, Vec<PaintedText>) {
     p.media.push(MediaRef::new(MediaId(2), format!("/tmp/{file}")));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -3084,6 +3097,7 @@ pub(crate) fn window_openers() -> Vec<(&'static str, OpenWin, Closes)> {
                 let mk = |id: u64, kind: ClipKind, media: u64, start: i64| ClipEvent {
                     role: None,
                     holds: Vec::new(), id: ClipId(id), link_group: None, kind, lane: 0,
+                    trackers: Vec::new(),
                     start: Tick(start), duration: Tick(90_000), source_in: Tick::ZERO,
                     media: MediaId(media), gain_db: 0.0, reversed: false, fx: Vec::new(),
                     fx_bypass: Vec::new(), fx_auto: Vec::new(), opacity: 1.0, fx_off: false,
@@ -3428,6 +3442,7 @@ fn t783_older_project_goes_through_import_and_open_names_the_door() {
     p.media.push(MediaRef::new(MediaId(1), "synth:Ramp"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -4645,6 +4660,7 @@ fn r70_project() -> kt_model::Project {
     use kt_time::Tick;
     let clip = |id: u64, media: u64, start: i64, dur: i64| ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -5864,6 +5880,7 @@ fn t917_slowed_event_copies_pastes_and_splits() {
             for (id, kind) in [(1u64, ClipKind::Video), (2, ClipKind::Audio)] {
                 p.clips.push(ClipEvent {
                     role: None, holds: Vec::new(),
+        trackers: Vec::new(),
                     r#gen: None,
                     gen_auto: Vec::new(),
                     gen_source: None,
@@ -6042,6 +6059,7 @@ fn t912_morpher_picker_offers_audio_effects() {
             for (id, kind) in [(1u64, ClipKind::Video), (2, ClipKind::Audio)] {
                 p.clips.push(ClipEvent {
                     role: None, holds: Vec::new(),
+        trackers: Vec::new(),
                     r#gen: None,
                     gen_auto: Vec::new(),
                     gen_source: None,
@@ -6692,6 +6710,7 @@ fn t976_a_test_door_plugin_reaches_the_picker_and_no_reference_list() {
             p.media.push(MediaRef::new(MediaId(1), "synth:1"));
             p.clips.push(ClipEvent {
                 role: None, holds: Vec::new(),
+        trackers: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -9384,6 +9403,7 @@ fn handle_scene(fx: kt_model::FxInstance) -> egui_kittest::Harness<'static, crat
         p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
         p.clips.push(ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

@@ -40,6 +40,7 @@ fn title_project() -> (Project, Sources) {
     p.media.push(MediaRef::new(MediaId(2), gen_kind_path(&title)));
     let clip = |id: u64, lane: u32, media: u64| ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

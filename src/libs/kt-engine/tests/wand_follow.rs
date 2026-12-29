@@ -395,6 +395,7 @@ fn event(id: u64, lane: u32, media: MediaId, start: i64, source_in: i64, frames:
     ClipEvent {
         role: None,
         holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

@@ -23,6 +23,7 @@ fn base_project() -> TimelineModel {
     p.media.push(MediaRef::new(MediaId(2), "synth:ramp"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -50,6 +51,7 @@ fn base_project() -> TimelineModel {
     });
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

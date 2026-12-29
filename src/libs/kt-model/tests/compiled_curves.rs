@@ -8,6 +8,9 @@ use kt_time::Tick;
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
+/// The tests that never read a tracker's canvas channels stand on a synthetic one.
+const CANVAS: kt_model::Canvas = kt_model::Canvas { size: (640.0, 360.0), rule: kt_model::ConformRule::Fit };
+
 // ---- a counting allocator: bytes allocated on THIS thread --------------------------------------
 
 struct Counting;
@@ -359,6 +362,7 @@ fn t2102_a_sampled_profile_costs_its_points_not_points_times_names() {
 fn warped(keys: Vec<AutoKey>, source: CurveSource) -> ClipEvent {
     ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         id: ClipId(1),
         link_group: None,
         kind: ClipKind::Audio,
@@ -508,7 +512,7 @@ fn t2109_derived_curves_resolve_to_the_interpreted_values() {
     let text = "k * (1 + 0.3 * sin(t * 2)) + noise(t * 10) * 0.01";
     c.fx_auto = vec![vec![ParamCurve { param: "depth".into(), keys: under.clone(), source: CurveSource::Formula { expr: text.into() } }]];
     let c_cell: shared::Events<ClipEvent> = [c.clone()].into();
-    let resolved = resolve_derived(&c_cell, step, None);
+    let resolved = resolve_derived(&c_cell, step, CANVAS, None);
     let keys = &resolved[0].fx_auto[0][0].keys;
     assert!(resolved[0].fx_auto[0][0].source.is_keys());
     assert!(keys.len() > 800);
@@ -528,7 +532,7 @@ fn t2109_derived_curves_resolve_to_the_interpreted_values() {
     // a reel whose only derived curve is a speed formula layer resolves nothing: borrowed
     let speed = warped(Vec::new(), CurveSource::Formula { expr: "1 + 0.5 * sin(t)".into() });
     let speed_cell: shared::Events<ClipEvent> = [speed.clone()].into();
-    assert!(matches!(resolve_derived(&speed_cell, step, None), std::borrow::Cow::Borrowed(_)));
+    assert!(matches!(resolve_derived(&speed_cell, step, CANVAS, None), std::borrow::Cow::Borrowed(_)));
 }
 
 // ---- t2110: a stream stage's slot equals the whole plan's slot ----------------------------------

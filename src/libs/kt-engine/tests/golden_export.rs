@@ -47,6 +47,7 @@ fn golden_project() -> Project {
         // concatenation end-to-end (the ramp continues the source)
         ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -77,6 +78,7 @@ fn golden_project() -> Project {
         // GOLDEN (the cornerstone check of the conversion, t136)
         ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -105,6 +107,7 @@ fn golden_project() -> Project {
         // crossfade: DC through the transition with the second ramp clip
         ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -133,6 +136,7 @@ fn golden_project() -> Project {
         // slowed with automation + reverb on a separate track
         ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -184,6 +188,7 @@ fn golden_project() -> Project {
         // video: two layers with overlap (z-composite)
         ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -211,6 +216,7 @@ fn golden_project() -> Project {
         },
         ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -514,6 +520,7 @@ fn generator_project() -> (Project, Sources) {
     p.media.push(MediaRef::new(MediaId(2), "gen:solid"));
     let clip = |id: u64, lane: u32, start: i64, dur: i64, media: u64| ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

@@ -27,6 +27,7 @@ fn project(fps: u32) -> Project {
     for (id, kind) in [(1u64, ClipKind::Video), (2, ClipKind::Audio)] {
         p.clips.push(ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

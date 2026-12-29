@@ -152,12 +152,22 @@ pub const PROJECT_FILE_VERSION_LEVELS: u32 = 20;
 /// would draw and export a 16-bit project in 8 bits, and drop a composition's 8-bit pin on
 /// its next save — so it is told the version and refuses.
 pub const PROJECT_FILE_VERSION_DEEP: u32 = 22;
+/// A tracker on an event (point-tracker D6): the samples are the event's own content, and
+/// an older build would drop them on its next save — it is told the version and refuses.
+/// The design's "20 today" moved twice (LEVELS took 20, multicam took 21); the design's
+/// own rule stands — the apply reads `PROJECT_FILE_READS` and adds one. The branch took 22
+/// on its ground (READS was the multicam's 21); the re-grounding merge found the ducking
+/// and the deep versions both landed at 22 beside it, so the same rule was applied once
+/// more on the merged ground: the trackers take the next free, 23.
+pub const PROJECT_FILE_VERSION_TRACKERS: u32 = 23;
 /// The highest version this build reads.
-pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_DEEP;
+pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_TRACKERS;
 
 /// The version this project needs — by its content.
 pub fn version_for(project: &Project) -> u32 {
-    if project.has_deep() {
+    if project.has_trackers() {
+        PROJECT_FILE_VERSION_TRACKERS
+    } else if project.has_deep() {
         PROJECT_FILE_VERSION_DEEP
     } else if project.has_ducking() {
         PROJECT_FILE_VERSION_DUCKING

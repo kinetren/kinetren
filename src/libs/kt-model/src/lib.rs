@@ -19,10 +19,12 @@ pub mod links;
 pub mod lint;
 pub mod loudness;
 pub mod mask;
+pub mod mask_carry;
 pub mod model;
 pub mod multicam;
 pub mod plugin_slot;
 pub mod ops;
+pub mod placement;
 pub mod project;
 pub mod project_file;
 pub mod published;
@@ -32,6 +34,8 @@ pub mod stretch;
 pub mod shared;
 pub mod sources;
 pub mod slot_addr;
+pub mod tracker;
+pub mod tracker_apply;
 pub mod warp;
 
 pub use autoplan::*;
@@ -41,8 +45,8 @@ pub use genmedia::*;
 pub use loudness::*;
 pub use mask::*;
 pub use links::{
-    LinkCtx, LinkPath, LinkSource, NestedOf, derived_at, formula_preview, read_link, resolve_derived,
-    stop_value,
+    Canvas, LinkCtx, LinkPath, LinkSource, NestedOf, derived_at, formula_preview, read_link,
+    resolve_derived, stop_value,
 };
 pub use model::*;
 pub use multicam::*;
@@ -52,4 +56,5 @@ pub use stretch::StretchEdge;
 pub use ripple::{RipplePlan, RippleRefusal, RippleScope, RippleTracks, close_gaps, moves_row, ripple_plan, rippled_delete, rippled_spans, rippled_region_cut, roll_batch, slide_batch};
 pub use published::*;
 pub use roles::*;
+pub use tracker::*;
 pub use warp::*;

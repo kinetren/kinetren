@@ -2013,7 +2013,13 @@ pub fn param_row_bound_ex<P: HasParams + ?Sized>(
         let resolver = |inst: &kt_model::ClipEvent, id: kt_model::PubId, at: kt_time::Tick| {
             door.doc.instance_value_at(inst, id, at)
         };
-        kt_model::derived_at(&door.doc.clips, me_clip, &bind.curves[ci], door.frame_step, bind.at, Some(&resolver))
+        {
+            let canvas = kt_model::links::Canvas {
+                size: (door.doc.settings.width as f64, door.doc.settings.height as f64),
+                rule: door.doc.settings.conform,
+            };
+            kt_model::derived_at(&door.doc.clips, me_clip, &bind.curves[ci], door.frame_step, bind.at, canvas, Some(&resolver))
+        }
     });
     let c = &mut bind.curves[ci];
     // DISPLAY — already within the spec bounds (R.67): `DragValue`/`Slider` with

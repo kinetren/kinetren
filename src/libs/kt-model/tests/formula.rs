@@ -10,6 +10,9 @@
 use kt_model::{Formula, FormulaErrorKind};
 use std::collections::BTreeMap;
 
+/// The tests that never read a tracker's canvas channels stand on a synthetic one.
+const CANVAS: kt_model::Canvas = kt_model::Canvas { size: (640.0, 360.0), rule: kt_model::ConformRule::Fit };
+
 fn vars(pairs: &[(&str, f64)]) -> BTreeMap<String, f64> {
     pairs.iter().map(|(k, v)| ((*k).to_string(), *v)).collect()
 }
@@ -125,6 +128,7 @@ fn t784_formula_time_counts_from_material_start_everywhere() {
     };
     let clip = ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -152,7 +156,7 @@ fn t784_formula_time_counts_from_material_start_everywhere() {
     };
     let step = 3000;
     let clip_cell: shared::Events<ClipEvent> = [clip.clone()].into();
-    let out = resolve_derived(&clip_cell, step, None);
+    let out = resolve_derived(&clip_cell, step, CANVAS, None);
     let rendered = &out[0].fx_auto[0][0].keys;
     let at = Tick(12 * 90_000);
     let v = curve_value(rendered, at);
