@@ -1172,7 +1172,7 @@ fn t4919_the_curves_slot_in_a_chain() {
     let curved = compose(&project(), vec![curves_slot(&[("luma", S_CURVE)])]);
     let p = kt_plugin_api::installed().unwrap().get(kt_plugin_api::Family::Fx, "color_curves").unwrap();
     let b = p.barrier().unwrap();
-    let g = kt_plugin_api::barrier::GpuCtx { w: 64, h: 36, res_scale: 1, alpha: Some(true), src_has_alpha: true, burst_index: 0, outputs: 0, inputs: 0 };
+    let g = kt_plugin_api::barrier::GpuCtx { w: 64, h: 36, res_scale: 1, alpha: Some(true), src_has_alpha: true, burst_index: 0, outputs: 0, inputs: 0, deep: false };
     let curves: kt_plugin_api::barrier::CurveRead = &|n| (n == "luma").then(|| S_CURVE.to_vec());
     let table = b.table(0, &[], curves, &g);
     let mut want = plain.clone();

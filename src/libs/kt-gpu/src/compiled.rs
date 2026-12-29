@@ -237,6 +237,14 @@ pub(crate) struct DeepPipes {
     /// where the tap declares `Decl.extended` — the tap's text verbatim on the encoded edges.
     /// `None` past it (the planner islands those; the resolve never dispatches one deep).
     pub deep_taps: Vec<Option<wgpu::RenderPipeline>>,
+    /// THE EXTENDED BARRIERS' deep passes (color-curves B.1), by the plugin barrier index, then
+    /// by the pass: `Some` where `BarrierKernel::deep_shaders` gives a text — the pass runs its
+    /// own deep form on the encoded edges. `None` — the planner islands that op, the dispatch
+    /// never sees it.
+    pub deep_barriers: Vec<Vec<Option<wgpu::RenderPipeline>>>,
+    /// The DEEP table layouts, by the declared count (color-wheels D2's deep form): the uniform
+    /// and three f32 frame slots, then one float table entry per table at bindings 4…
+    pub deep_table_layouts: Vec<(u8, wgpu::BindGroupLayout, wgpu::PipelineLayout)>,
     /// The 1×1 deep stub an unused slot binds (the warm paths), as `table_stub` is to tables.
     pub stub: wgpu::TextureView,
 }
@@ -892,6 +900,79 @@ impl Compiled {
                 )
             }));
         }
+        // THE EXTENDED BARRIERS' deep passes (color-curves B.1): the plugin's own texts, one per
+        // pass that gives one, on the deep table layout of the declaration's count — a table pipe
+        // of the deep form binds its float tables beside the f32 frame. A pass without its deep
+        // text stays `None`: the planner islands that op (kt-fx plan), the dispatch never sees it.
+        let mut deep_table_layouts: Vec<(u8, wgpu::BindGroupLayout, wgpu::PipelineLayout)> = Vec::new();
+        let mut deep_table_layout = |count: u8| -> (wgpu::BindGroupLayout, wgpu::PipelineLayout) {
+            if let Some((_, bgl, pl)) = deep_table_layouts.iter().find(|(k, ..)| *k == count) {
+                return (bgl.clone(), pl.clone());
+            }
+            let mut entries = vec![
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: true,
+                        min_binding_size: wgpu::BufferSize::new(128),
+                    },
+                    count: None,
+                },
+                deep_texture_entry(1),
+                deep_texture_entry(2),
+                deep_texture_entry(3),
+            ];
+            for k in 0..count {
+                entries.push(wgpu::BindGroupLayoutEntry {
+                    binding: 4 + u32::from(k),
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                });
+            }
+            let bgl = self.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some(&format!("kt-gpu deep table {count} layout")),
+                entries: &entries,
+            });
+            let pl = self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some(&format!("kt-gpu deep table {count} pipe layout")),
+                bind_group_layouts: &[Some(&bgl)],
+                immediate_size: 0,
+            });
+            deep_table_layouts.push((count, bgl.clone(), pl.clone()));
+            (bgl, pl)
+        };
+        let barriers = crate::engine::plugin_barriers();
+        let mut deep_barriers: Vec<Vec<Option<wgpu::RenderPipeline>>> = Vec::with_capacity(barriers.len());
+        for (id, shaders, _) in &barriers {
+            let some = reg.as_ref().and_then(|r| r.plugins().find(|p| &*p.manifest().id == *id));
+            let ext = some.map_or(false, |p| p.manifest().decl.extended);
+            let tables = some.map_or(0, |p| p.manifest().decl.tables);
+            let texts: &[&str] = some.and_then(|p| p.barrier()).map_or(&[], |b| b.deep_shaders());
+            let mut pipes = Vec::with_capacity(shaders.len());
+            for (i, _) in shaders.iter().enumerate() {
+                pipes.push(ext.then(|| texts.get(i)).flatten().map(|text| {
+                    let pl = if tables > 0 { deep_table_layout(tables).1 } else { pipe_layout.clone() };
+                    render_pipe(
+                        role,
+                        self.llvm_gated,
+                        &self.device,
+                        &pl,
+                        None,
+                        "deep barrier",
+                        (*text).to_string(),
+                        DEEP_FORMAT,
+                    )
+                }));
+            }
+            deep_barriers.push(pipes);
+        }
         // the scopes pop as the 8-bit build's: any device error of the three creations refuses
         // the set, and the executor's deep path answers with it
         // reverse order of the pushes
@@ -949,6 +1030,8 @@ impl Compiled {
             layout_island,
             from_sdr_island,
             deep_taps,
+            deep_barriers,
+            deep_table_layouts,
             stub: stub.view,
         })
     }
