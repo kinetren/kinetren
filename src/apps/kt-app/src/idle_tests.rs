@@ -448,7 +448,8 @@ fn t2813_an_open_render_settings_window_costs_nothing_at_rest() {
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     let fx = vec![FxInstance::plugin("datamosh").expect("datamosh"), FxInstance::plugin("vhs_tape").expect("vhs_tape")];
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -537,7 +538,8 @@ fn t3003_an_open_node_editor_costs_nothing_at_rest() {
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     let fx = ["datamosh", "vhs_tape", "camera_isp"].iter().map(|id| FxInstance::plugin(id).expect(id)).collect::<Vec<_>>();
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -678,7 +680,8 @@ fn t3221_an_open_branched_graph_costs_nothing_at_rest() {
     let from = |main: FxIn| SlotInputs { main, ..Default::default() };
     let onto = |main: FxIn| SlotInputs { main, second: Some(FxIn::Prev), matte: None, ..Default::default() };
     let fx_in = vec![from(FxIn::Prev), from(FxIn::Source), onto(FxIn::Slot(0)), from(FxIn::Source), onto(FxIn::Slot(2)), from(FxIn::Prev)];
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -861,7 +864,8 @@ fn mosh_scene(mut p: kt_model::Project) -> kt_model::Project {
     for (name, v) in [("lines", 0.0), ("before", 0.0), ("mosh", 1.0), ("gop", 12.0)] {
         assert!(mosh.set_param(name, v), "{name}");
     }
-    let clip = |id: u64, start: i64, fx: Vec<FxInstance>| ClipEvent { holds: Vec::new(),
+    let clip = |id: u64, start: i64, fx: Vec<FxInstance>| ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -922,7 +926,8 @@ fn t3822_a_paused_mosh_on_one_device_costs_nothing() {
     for (name, v) in [("lines", 0.0), ("before", 12.0), ("mosh", 1.0), ("gop", 12.0)] {
         assert!(mosh.set_param(name, v), "{name}");
     }
-    let clip = |id: u64, start: i64, fx: Vec<FxInstance>| ClipEvent { holds: Vec::new(),
+    let clip = |id: u64, start: i64, fx: Vec<FxInstance>| ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -1026,7 +1031,7 @@ fn t3843_the_program_at_rest_after_cyclic_writing_costs_nothing() {
     let folder = Folder::open(&root).unwrap();
     folder.set_protect_for_tests(Some(Duration::ZERO));
     let app = h.state_mut();
-    app.player.set_preview_quality(kt_media::Quality { width: 160, height: 90 });
+    app.player.set_preview_quality(kt_media::Quality::new(160, 90));
     folder.set_cap(8 * 160 * 90 * 4);
     let p = kt_model::demo::demo_project(kt_model::demo::DemoSources::Generators);
     app.model = kt_model::TimelineModel::new(p);
@@ -1368,7 +1373,8 @@ fn t4447_four_canvases_open_cost_nothing_at_rest() {
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     let mut fx = vec![FxInstance::blur(8)];
     fx.extend(["datamosh", "vhs_tape", "camera_isp"].iter().map(|id| FxInstance::plugin(id).expect(id)));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),

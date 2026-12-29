@@ -25,12 +25,13 @@ fn settings(engine: PitchEngine) -> ProjectSettings {
         pitch_engine: engine,
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     }
 }
 
 fn event(id: u64, start: i64, len: i64, source_in: i64, fx: Vec<FxInstance>) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),

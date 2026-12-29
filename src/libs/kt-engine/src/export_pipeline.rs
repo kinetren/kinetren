@@ -1568,7 +1568,7 @@ mod tests {
         kt_plugins_builtin::install();
         let p = kt_model::demo::demo_project(kt_model::demo::DemoSources::Synth);
         let video = VideoRenderer::new(&p);
-        let q = Quality { width: 320, height: 180 };
+        let q = Quality::new(320, 180);
         let frame = 320 * 180 * 4;
         // the budget of one frame of the worst moment
         let limit = (video.max_concurrent_layers() + 1) * frame;

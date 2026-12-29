@@ -10,7 +10,7 @@ const H: u32 = 180;
 
 fn ops(fx: &[FxInstance], fx_in: &[SlotInputs]) -> Vec<String> {
     let g = lower(fx, fx_in);
-    plan_graph_in(fx, g.as_ref(), &[], W, H, 1, W, H, 0.5, None, 90_000, &[], None)
+    plan_graph_in(fx, g.as_ref(), &[], W, H, 1, W, H, 0.5, None, 90_000, &[], None, false)
         .ops
         .iter()
         .map(|o| match o {
@@ -24,6 +24,7 @@ fn ops(fx: &[FxInstance], fx_in: &[SlotInputs]) -> Vec<String> {
             PlanOp::Load { reg, .. } => format!("load{reg}"),
             PlanOp::Merge { idx, fg, matte } => format!("merge{idx}<{fg}{}", matte.map_or(String::new(), |(r, by)| format!(" matte{r}:{by:?}"))),
             PlanOp::Input { k, .. } => format!("read{k}"),
+            PlanOp::Island { open } => format!("island{}", if *open { "open" } else { "close" }),
         })
         .collect()
 }

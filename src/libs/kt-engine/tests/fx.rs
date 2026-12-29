@@ -35,10 +35,11 @@ fn fx_project(fx: Vec<FxInstance>, pattern_path: &str, dur_frames: i64) -> Proje
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), pattern_path));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -291,7 +292,8 @@ fn t6_graph_rebuild_mid_tail_preserves_state() {
 
     let mut p2 = p1.clone();
     p2.media.push(MediaRef::new(MediaId(2), "synth:silence"));
-    p2.clips.push(ClipEvent { holds: Vec::new(),
+    p2.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -1080,7 +1082,7 @@ mod curves_chain {
     use kt_model::*;
     use kt_time::Tick;
 
-    pub const Q: Quality = Quality { width: 64, height: 36 };
+    pub const Q: Quality = Quality::new(64, 36);
 
     pub fn project() -> Project {
         let mut p = Project::new(ProjectSettings {
@@ -1091,10 +1093,11 @@ mod curves_chain {
             pitch_engine: Default::default(),
             default_shape: Default::default(),
             conform: Default::default(),
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         });
         p.media.push(MediaRef::new(MediaId(1), "synth:silence"));
         let c = ClipEvent {
+            role: None,
             holds: Vec::new(),
         trackers: Vec::new(),
             r#gen: None,

@@ -6,9 +6,9 @@
 //! this crate knows nothing about the exchange format and must not.
 
 use kt_model::project_file::{
-    EXTENSION, FileKind, MARKER, PROJECT_FILE_READS, PROJECT_FILE_VERSION, PROJECT_FILE_VERSION_LEVELS,
-    PROJECT_FILE_VERSION_MULTICAM, PROJECT_FILE_VERSION_TRACKERS, ProjectFileError, from_text,
-    is_project_file, to_text, version_for,
+    EXTENSION, FileKind, MARKER, PROJECT_FILE_READS, PROJECT_FILE_VERSION, PROJECT_FILE_VERSION_DEEP,
+    PROJECT_FILE_VERSION_LEVELS, PROJECT_FILE_VERSION_MULTICAM, PROJECT_FILE_VERSION_TRACKERS,
+    ProjectFileError, from_text, is_project_file, to_text, version_for,
 };
 use kt_model::*;
 use kt_time::Tick;
@@ -22,12 +22,13 @@ fn settings() -> ProjectSettings {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     }
 }
 
 fn clip(id: u64, media: u64, start: i64, dur: i64) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -383,12 +384,13 @@ fn multicam_project() -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     p.media.push(MediaRef::new(MediaId(2), "synth:2"));
     let mut s = Sequence::new(MediaId(100), "Shot");
     let mk = |id: u64, media: u64, kind: ClipKind, lane: u32| ClipEvent {
+        role: None,
         holds: Vec::new(),
         trackers: Vec::new(),
         id: ClipId(id),
@@ -464,11 +466,13 @@ fn t5115_multicam_raises_the_file_by_content() {
         &text[..text.find(MARKER).map(|i| i + 40).unwrap_or(60)]
     );
     // this build WRITES and READS the version; and its refusal by the number is the
-    // TooNew mechanics t812 proves. The ceiling moved since this guard was written:
-    // point-tracker took 22 (t3525 proves its own ladder), so READS no longer names
-    // the multicam's 21 — it names the highest THIS build reads, which is the point.
+    // TooNew mechanics t812 proves. The ceiling moved twice since this guard was
+    // written: hdr-sources-to-sdr took 22 (the deep beside the ducking) and
+    // point-tracker took the next free 23 on the re-grounded tree (t3525 proves its
+    // own ladder), so READS names the highest THIS build reads — the trackers'.
     assert_eq!(PROJECT_FILE_READS, PROJECT_FILE_VERSION_TRACKERS);
     assert_eq!(PROJECT_FILE_VERSION_MULTICAM, PROJECT_FILE_VERSION_LEVELS + 1);
+    assert_eq!(PROJECT_FILE_VERSION_DEEP, PROJECT_FILE_VERSION_MULTICAM + 1);
     // the round trip reads back and validates
     let back = from_text(&text).expect("our own file reads");
     assert!(back.project.sequence(MediaId(100)).unwrap().multicam.is_some());
@@ -499,7 +503,7 @@ fn t5115_multicam_raises_the_file_by_content() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     let plain_text = to_text(&plain, None);
     assert!(plain_text.contains(&format!("\"{MARKER}\": {PROJECT_FILE_VERSION}")));
@@ -572,10 +576,12 @@ fn t3525_trackers_raise_the_file_by_content() {
     p.validate().expect("the scene validates");
     // the version by content: the tracker raises the file
     assert_eq!(version_for(&p), PROJECT_FILE_VERSION_TRACKERS);
-    // the next free version: the ladder's previous content version was the multicam's 21
+    // the next free version: the branch took 22 on its ground (READS was the multicam's
+    // 21); the re-grounding merge found the ducking and the deep versions both landed at
+    // 22 beside it, so the design's own rule was applied once more on the merged ground
     // (t5115's own precedent: the new constant is the previous one plus one; READS now
     // names the highest THIS build reads, which is the tracker's itself)
-    assert_eq!(PROJECT_FILE_VERSION_TRACKERS, PROJECT_FILE_VERSION_MULTICAM + 1, "the next free version");
+    assert_eq!(PROJECT_FILE_VERSION_TRACKERS, PROJECT_FILE_VERSION_DEEP + 1, "the next free version");
     assert_eq!(PROJECT_FILE_READS, PROJECT_FILE_VERSION_TRACKERS);
     let text = to_text(&p, None);
     assert!(
@@ -623,4 +629,58 @@ fn t3525_trackers_raise_the_file_by_content() {
     assert_eq!(version_for(&plain), PROJECT_FILE_VERSION);
     let plain_text = to_text(&plain, None);
     assert!(plain_text.contains(&format!("\"{MARKER}\": {PROJECT_FILE_VERSION}")));
+}
+
+// ---- t3878 / t3879. the picture precision raises the file by content (hdr-sources-to-sdr D8) --
+
+/// t3878 — an 8-bit project is BYTE-IDENTICAL: the precision rides the file only when it is
+/// 16-bit; switched through the model it is an edit, and undo returns the former bytes.
+#[test]
+fn t3878_an_eight_bit_project_stays_byte_identical_and_undo_returns_it() {
+    let p = rich_project();
+    p.validate().expect("the scene validates");
+    let text = to_text(&p, None);
+    assert!(!text.contains("precision"), "an 8-bit project names no precision");
+    assert_eq!(version_for(&p), PROJECT_FILE_VERSION, "no field, no version raise");
+
+    // the setting is a model edit (the settings window's command), and it changes the file
+    let mut m = TimelineModel::new(p.clone());
+    let mut settings = p.settings.clone();
+    settings.precision = Precision::Deep;
+    m.apply(Command::SetSettings { settings }).expect("the setting applies");
+    let deep_text = to_text(m.project(), None);
+    assert_ne!(deep_text, text, "a 16-bit project is written in the new format");
+    m.undo().expect("the setting is one edit");
+    assert_eq!(to_text(m.project(), None), text, "undo returns the 8-bit bytes");
+}
+
+/// t3879 — a 16-bit project with one composition pinned 8-bit is written in the NEW format
+/// (22) by content, and the file round-trips BOTH precisions. The previous build's ceiling
+/// was 21: its refusal by the number is the TooNew mechanics t812 proves.
+#[test]
+fn t3879_a_deep_project_raises_the_format_and_round_trips_both_precisions() {
+    let mut p = rich_project();
+    p.validate().expect("the scene validates");
+    p.settings.precision = Precision::Deep;
+    p.sequences[0].precision = Some(Precision::Eight);
+    let text = to_text(&p, None);
+    assert!(
+        text.contains(&format!("\"{MARKER}\": 22")),
+        "a deep project carries version 22: {}",
+        &text[..text.find(MARKER).map(|i| i + 40).unwrap_or(60)]
+    );
+    assert!(text.contains("\"precision\""), "the field is in the file");
+    assert_eq!(version_for(&p), 22);
+    // READS moved with the re-grounding: this build WRITES the deep's 22 and READS up to
+    // the trackers' ceiling (the point-tracker's 23, the next free after the deep)
+    assert_eq!(PROJECT_FILE_VERSION_DEEP, 22);
+    assert_eq!(PROJECT_FILE_READS, PROJECT_FILE_VERSION_TRACKERS);
+
+    // the round trip reads both precisions back
+    let back = from_text(&text).expect("our own file reads");
+    assert_eq!(back.project.settings.precision, Precision::Deep);
+    assert_eq!(back.project.sequences[0].precision, Some(Precision::Eight));
+
+    // and a second save is byte-stable
+    assert_eq!(to_text(&back.project, None), text);
 }

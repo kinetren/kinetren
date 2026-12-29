@@ -44,6 +44,7 @@ fn frame_of(inverted: bool) -> Arc<kt_media::VideoFrame> {
         height: H,
         rgba: rgba.into_boxed_slice(),
         has_alpha: false,
+        form: kt_media::Form::Rgba8,
     })
 }
 
@@ -59,10 +60,11 @@ fn scene() -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     let mk = |id: u64, lane: u32| ClipEvent {
+        role: None,
         holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
@@ -179,7 +181,7 @@ fn static_twin(p: &Project, t: Tick) -> Project {
 
 fn compose(p: &Project, t: Tick, cache: &kt_cache::BurstCache) -> Vec<u8> {
     let vr = VideoRenderer::new(p);
-    let q = kt_media::Quality { width: W, height: H };
+    let q = kt_media::Quality { width: W, height: H, deep: false };
     for (media, src_pts, q) in vr.layers_at(t, q) {
         cache.insert_video(
             kt_engine::source_id(media),

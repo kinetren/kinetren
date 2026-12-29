@@ -43,12 +43,13 @@ fn sample() -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "media/a.mp4"));
     p.media.push(MediaRef::new(MediaId(2), "media/b.mp4"));
     for (id, start, src, media) in [(1u64, 0i64, 0i64, 1u64), (2, 90_000, 30_000, 2)] {
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
         trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),

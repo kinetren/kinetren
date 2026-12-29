@@ -497,11 +497,12 @@ fn project_with(fx: Vec<FxInstance>) -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     let n = fx.len();
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -1066,7 +1067,7 @@ fn t3561_the_key_model_is_written_by_content() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.ensure_tracks(LaneKind::Video, 1);
     let key = FxInstance::plugin_with("greenscreen", &[0.0, 255.0, 0.0, 70.0, 25.0, 0.5]).unwrap();

@@ -6,7 +6,7 @@ use kt_media::{AudioBurst, MediaError, MediaInfo, MediaSource, Quality, VideoFra
 use kt_model::*;
 use kt_time::Tick;
 
-const Q: Quality = Quality { width: 128, height: 72 };
+const Q: Quality = Quality::new(128, 72);
 const FRAME: i64 = 3_000;
 const WALL: u8 = 140;
 const BALL: [u8; 3] = [220, 30, 30];
@@ -47,7 +47,7 @@ impl MediaSource for Ball {
                 rgba[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], 255]);
             }
         }
-        Ok(VideoFrame { pts: Tick(k * FRAME), width: q.width, height: q.height, rgba: rgba.into_boxed_slice(), has_alpha: false })
+        Ok(VideoFrame::rgba8(Tick(k * FRAME), q.width, q.height, rgba.into_boxed_slice(), false))
     }
     fn keyframe_before(&self, pts: Tick) -> Option<Tick> {
         Some(Tick(pts.0.max(0)))
@@ -63,12 +63,13 @@ fn settings() -> ProjectSettings {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     }
 }
 
 fn clip() -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -265,7 +266,7 @@ fn t3542_a_wand_in_a_list_at_two_decode_sizes() {
     let p = project(vec![wand, ell.clone()], vec![]);
     let t = Tick(30 * FRAME);
     let one = compose_at(&p, Q, t);
-    let two = compose_at(&p, Quality { width: Q.width * 2, height: Q.height * 2 }, t);
+    let two = compose_at(&p, Quality::new(Q.width * 2, Q.height * 2), t);
     let a1 = |x: u32, y: u32| one[((y * Q.width + x) * 4 + 3) as usize] as i32;
     // the larger size, box-reduced to the smaller
     let a2 = |x: u32, y: u32| {

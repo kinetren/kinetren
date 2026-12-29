@@ -263,7 +263,7 @@ impl MediaSource for SyntheticSource {
                 st.video_backward_reads.fetch_add(1, Relaxed);
             }
         }
-        let q = quality.unwrap_or(Quality { width: 64, height: 36 });
+        let q = quality.unwrap_or(Quality::new(64, 36));
         // Without its own grid: the frame is uniquely determined by pts (color = tick
         // number). With its own grid: floor on the source grid, color = the source frame's
         // NUMBER (item 14, round 14).
@@ -283,13 +283,7 @@ impl MediaSource for SyntheticSource {
         for c in rgba.chunks_exact_mut(4) {
             c.copy_from_slice(&px);
         }
-        Ok(VideoFrame {
-            pts: out_pts,
-            width: q.width,
-            height: q.height,
-            rgba: rgba.into_boxed_slice(),
-            has_alpha: false,
-        })
+        Ok(VideoFrame::rgba8(out_pts, q.width, q.height, rgba.into_boxed_slice(), false))
     }
 
     fn keyframe_before(&self, pts: Tick) -> Option<Tick> {
@@ -356,7 +350,7 @@ impl MediaSource for CheckerSource {
         quality: Option<Quality>,
     ) -> Result<VideoFrame, MediaError> {
         let (nw, nh) = self.native;
-        let q = quality.unwrap_or(Quality { width: nw, height: nh });
+        let q = quality.unwrap_or(Quality::new(nw, nh));
         let (w, h) = (q.width.max(2) & !1, q.height.max(2) & !1);
         let mut rgba = vec![0u8; (w * h * 4) as usize];
         for x in 0..w {
@@ -377,7 +371,7 @@ impl MediaSource for CheckerSource {
                 rgba[i + 3] = 255;
             }
         }
-        Ok(VideoFrame { pts, width: w, height: h, rgba: rgba.into_boxed_slice(), has_alpha: false })
+        Ok(VideoFrame::rgba8(pts, w, h, rgba.into_boxed_slice(), false))
     }
 
     fn keyframe_before(&self, pts: Tick) -> Option<Tick> {

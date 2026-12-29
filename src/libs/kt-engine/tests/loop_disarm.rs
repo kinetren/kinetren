@@ -38,7 +38,7 @@ fn project_with_audio_clips(clips: Vec<ClipEvent>) -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     let mut media_ids: Vec<MediaId> = clips.iter().map(|c| c.media).collect();
     media_ids.sort();
@@ -59,7 +59,8 @@ fn audio_clip(
     src_in_f: i64,
     media: u64,
 ) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),

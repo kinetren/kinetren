@@ -1152,6 +1152,11 @@ pub struct Sequence {
     /// (a frame is held, no blending). `None` — the project. Does not affect sound.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fps: Option<u32>,
+    /// The reel's OWN picture precision (hdr-sources-to-sdr D8): `None` — "As the project".
+    /// A composition left unset takes the project's. Written when set, of either value —
+    /// an 8-bit pin inside a 16-bit project must survive the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub precision: Option<Precision>,
     /// The markers and named areas of the reel's OWN timeline (found-defects 986, kkt-26.11.29 F8): they lie in its
     /// time and on its tracks. Swapped with the root's when it is entered, as its events are.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1190,6 +1195,7 @@ impl Sequence {
             multicam: None,
             raster: None,
             fps: None,
+            precision: None,
             markers: Vec::new(),
             areas: Vec::new(),
             timeline_end: None,
@@ -1519,6 +1525,11 @@ pub struct Project {
     /// switched on sounds exactly as before it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub auto_level: bool,
+    /// The person's own roles with their colours (auto-ducking-by-role D3); the built-ins are
+    /// `roles::BUILTIN_ROLES` and need no entry — a role on a thing is its NAME, so a palette
+    /// entry may come and go without moving what is marked. Not written while empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub roles: Vec<crate::roles::RoleDef>,
 }
 
 fn default_true() -> bool {
@@ -3204,6 +3215,10 @@ pub struct MarkedArea {
     /// Color of OTIO-compatible markers; the UI draws in its own style.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// A role the person marked the area with (auto-ducking-by-role D3): the area's own span is
+    /// a section of the rules that read the role. `None` is not written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
 }
 
 impl MarkedArea {
@@ -3576,6 +3591,15 @@ pub struct Track {
     /// One-to-one: an audio track is the sound of at most one video track.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sound: Option<TrackId>,
+    /// A role the person marked the track with (auto-ducking-by-role D9.1): every event on it,
+    /// now and later, carries it unless it has its own. `None` is not written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    /// The track's auto-ducking (auto-ducking-by-role D1): the content rule (down under the key,
+    /// back in the pauses) and the "during the marked spans" rules. An AUDIO track only
+    /// (`roles::ducking_track_ok`); `None` — off, and not written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ducking: Option<crate::roles::Ducking>,
 }
 
 /// Whether `video` may name `sound` as its sound track (track-device-sound): nothing, or an audio
@@ -3629,6 +3653,8 @@ impl Track {
             fx_auto: Vec::new(),
             masks: Vec::new(),
             sound: None,
+            role: None,
+            ducking: None,
             fx_in: Vec::new(),
         }
     }
@@ -3690,9 +3716,12 @@ impl Track {
     /// Does the track need a STAGE in the audio mix (sum → chain → level →
     /// muting): without it events are summed into the output in the former order —
     /// byte-for-byte (GOLDEN_AUDIO). Solo is decided by the caller (a set by kind).
+    /// Auto-ducking (auto-ducking-by-role D1) is a stage device of its own: the
+    /// compressor and the title envelopes ride the stage, so a ducked track has one
+    /// even with an empty chain.
     pub fn needs_audio_stage(&self) -> bool {
         self.kind == LaneKind::Audio
-            && (self.mute || self.gain_db != 0.0 || !self.active_fx().is_empty())
+            && (self.mute || self.gain_db != 0.0 || !self.active_fx().is_empty() || self.ducking.is_some())
     }
 
     /// Does a video track need a stage (an implicit reel in the plan): chain,
@@ -4285,6 +4314,33 @@ pub enum PitchEngine {
     Vocoder,
 }
 
+/// The picture precision of a project or a composition (hdr-sources-to-sdr D8, the owner's
+/// kkt-26.11.20 A25 line 33: "нужно от настроек проекта-композиции определять, если включено
+/// то тракт f16 чтобы было нормально, если нет - то быстрый i8"). `Eight` — today's fast
+/// 8-bit path; `Deep` — the 16-bit float path that keeps an HDR source's highlights and bits.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Precision {
+    #[default]
+    Eight,
+    Deep,
+}
+
+impl Precision {
+    pub const fn is_default(&self) -> bool {
+        matches!(self, Precision::Eight)
+    }
+
+    /// The deep form ("16-bit float (HDR)").
+    pub const fn is_deep(&self) -> bool {
+        matches!(self, Precision::Deep)
+    }
+}
+
+fn is_default_precision(p: &Precision) -> bool {
+    p.is_default()
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProjectSettings {
     pub fps: u32,
@@ -4316,6 +4372,11 @@ pub struct ProjectSettings {
     /// decision is not touched by placement). `false` is not written.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub settings_explicit: bool,
+    /// The picture precision (hdr-sources-to-sdr D8). Not a property of an event or a track.
+    /// Written to the file ONLY when it is 16-bit — an 8-bit project is byte-identical to
+    /// before, and the field raises the format by content (`PROJECT_FILE_VERSION_DEEP`).
+    #[serde(default, skip_serializing_if = "is_default_precision")]
+    pub precision: Precision,
 }
 
 fn is_default_rule(r: &ConformRule) -> bool {
@@ -4506,6 +4567,12 @@ pub struct ClipEvent {
     /// stand, not overlapping; empty — not written (format 17 by content).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub holds: Vec<Hold>,
+    /// A role the person marked the event with (auto-ducking-by-role D3): on an event of ANY
+    /// kind; what it marks is a section of the rules that read the role. The effective role is
+    /// this one, else the track's (`roles::effective_role`). `None` is not written — old files
+    /// are byte-stable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
     /// The event's trackers (point-tracker D1): points or a plane that follow the picture,
     /// their samples per material frame project content behind one pointer. Empty — not
     /// written: an untracked event is byte for byte as before. Split gives both halves the
@@ -7508,6 +7575,13 @@ impl Project {
                 .any(|c| c.overrides.iter().any(|o| crate::multicam::is_reserved(o.pub_id)))
     }
 
+    /// The picture precision set past the default anywhere (hdr-sources-to-sdr D8): the
+    /// project's is 16-bit, or a composition carries its own of either value — an 8-bit pin
+    /// inside a 16-bit project must survive the file, so any `Some` raises the format.
+    pub fn has_deep(&self) -> bool {
+        self.settings.precision.is_deep() || self.sequences.iter().any(|s| s.precision.is_some())
+    }
+
     pub fn has_levels(&self) -> bool {
         // the stage TOO: its new form has no `gain_db` row, so a build of 19 or older fails to
         // PARSE the file instead of refusing it as a future one - the version is what tells it
@@ -7516,6 +7590,22 @@ impl Project {
             || self.auto_level
             || self.sequences.iter().any(|s| !s.levels.is_empty())
             || self.program.is_some()
+    }
+
+    /// Roles on things, the person's own role palette, or auto-ducking on a track
+    /// (auto-ducking-by-role D6): the file's content version. An older build reads an event, a
+    /// track and an area without the role and a track without the rules — it would drop them
+    /// all on its next save and the sections would fall silent. A range marker's role rides
+    /// `has_marker_kinds` (its kind is `Section`, not the person's own).
+    pub fn has_ducking(&self) -> bool {
+        let clip = |c: &ClipEvent| c.role.is_some();
+        let track = |t: &Track| t.role.is_some() || t.ducking.is_some();
+        let reel = |clips: &Events<ClipEvent>, tracks: &[Track], areas: &[MarkedArea]| {
+            clips.iter().any(clip) || tracks.iter().any(track) || areas.iter().any(|a| a.role.is_some())
+        };
+        !self.roles.is_empty()
+            || reel(&self.clips, &self.tracks, &self.areas)
+            || self.sequences.iter().any(|s| reel(&s.clips, &s.tracks, &s.areas))
     }
 
     /// A wand seed that does not follow the picture (wand-follow D6): format 19 by content.
@@ -7569,6 +7659,7 @@ impl Project {
             program: None,
             levels: Vec::new(),
             auto_level: false,
+            roles: Vec::new(),
         }
     }
 

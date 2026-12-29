@@ -1045,13 +1045,15 @@ impl Source {
         pts: Tick,
         width: u32,
         height: u32,
+        deep: bool,
     ) -> Result<RgbaFrame, FfError> {
+        let out = crate::hdr::OutOf::into_out(deep);
         let api = self.api;
         let v = self.video.as_mut().ok_or(FfError::OutOfRange)?;
         let target_ts = v.target_ts(api, pts);
         v.prepare_for(api, target_ts, &self.index.video_keyframes)?;
         let frame = v.frame_for(api, target_ts)?;
-        v.to_rgba(api, frame, width, height)
+        v.to_rgba(api, frame, width, height, out)
     }
 
     /// Span decode: a frame for EACH key from `keys` (strictly increasing) in
@@ -1064,8 +1066,10 @@ impl Source {
         keys: &[Tick],
         width: u32,
         height: u32,
+        deep: bool,
         emit: &mut dyn FnMut(Tick, RgbaFrame),
     ) -> Result<(), FfError> {
+        let out = crate::hdr::OutOf::into_out(deep);
         let api = self.api;
         let v = self.video.as_mut().ok_or(FfError::OutOfRange)?;
         if keys.is_empty() {
@@ -1077,7 +1081,7 @@ impl Source {
         for k in keys {
             let target = v.target_ts(api, *k);
             let frame = v.frame_for(api, target)?;
-            let rgba = v.to_rgba(api, frame, width, height)?;
+            let rgba = v.to_rgba(api, frame, width, height, out)?;
             emit(*k, rgba);
         }
         Ok(())
@@ -1090,7 +1094,7 @@ impl Source {
     /// chunk, the second time after a backward seek that recreates the decoder.
     pub fn read_video_span_sizes(
         &mut self,
-        keys: &[(Tick, u32, u32)],
+        keys: &[(Tick, u32, u32, bool)],
         emit: &mut dyn FnMut(Tick, (u32, u32), RgbaFrame),
     ) -> Result<(), FfError> {
         let r = self.span_sizes(keys, emit);
@@ -1104,7 +1108,7 @@ impl Source {
 
     fn span_sizes(
         &mut self,
-        keys: &[(Tick, u32, u32)],
+        keys: &[(Tick, u32, u32, bool)],
         emit: &mut dyn FnMut(Tick, (u32, u32), RgbaFrame),
     ) -> Result<(), FfError> {
         let api = self.api;
@@ -1126,8 +1130,8 @@ impl Source {
             v.prepare_for(api, target, &self.index.video_keyframes)?;
             let frame = v.frame_for(api, target)?;
             while i < keys.len() && keys[i].0 == k {
-                let (_, w, h) = keys[i];
-                let rgba = v.to_rgba(api, frame, w, h)?;
+                let (_, w, h, deep) = keys[i];
+                let rgba = v.to_rgba(api, frame, w, h, crate::hdr::OutOf::into_out(deep))?;
                 emit(k, (w, h), rgba);
                 i += 1;
             }
@@ -1156,7 +1160,7 @@ impl Source {
         let v = self.video.as_mut().ok_or(FfError::OutOfRange)?;
         let Some(frame) = v.decode_next_frame(api)? else { return Ok(None) };
         let pts = v.last_pts.unwrap_or(0) - v.start_time;
-        let rgba = v.to_rgba(api, frame, w, h);
+        let rgba = v.to_rgba(api, frame, w, h, crate::hdr::Out::Sdr);
         let mut f = frame;
         unsafe { (api.av_frame_free)(&mut f) };
         Ok(Some((pts, rgba?)))
@@ -2078,8 +2082,9 @@ impl VideoPath {
         frame: *mut ffi::AVFrame,
         width: u32,
         height: u32,
+        out: crate::hdr::Out,
     ) -> Result<RgbaFrame, FfError> {
-        self.rgba.convert(api, frame, width, height, self.start_time, self.time_base)
+        self.rgba.convert(api, frame, width, height, self.start_time, self.time_base, out)
     }
 
     /// `read_video_span_sizes` with the conversions on `threads` threads (render-speed-no-card
@@ -2090,7 +2095,7 @@ impl VideoPath {
     fn span_sizes_threaded(
         &mut self,
         api: &'static Api,
-        keys: &[(Tick, u32, u32)],
+        keys: &[(Tick, u32, u32, bool)],
         index: &[i64],
         threads: usize,
         emit: &mut dyn FnMut(Tick, (u32, u32), RgbaFrame),
@@ -2098,7 +2103,7 @@ impl VideoPath {
         struct Job {
             seq: usize,
             frame: FrameRef,
-            size: (u32, u32),
+            size: (u32, u32, bool),
         }
         while self.span_rgba.len() < threads {
             self.span_rgba.push(Rgba::new(self.rgba.stream_colour, self.rgba.peak));
@@ -2116,7 +2121,7 @@ impl VideoPath {
                         let next = job_rx.lock().unwrap().recv();
                         let Ok(Job { seq, frame, size }) = next else { break };
                         let mut f = frame.0;
-                        let r = rgba.convert(api, f, size.0, size.1, start_time, time_base);
+                        let r = rgba.convert(api, f, size.0, size.1, start_time, time_base, crate::hdr::OutOf::into_out(size.2));
                         unsafe { (api.av_frame_free)(&mut f) };
                         if done_tx.send((seq, r)).is_err() {
                             break;
@@ -2135,8 +2140,8 @@ impl VideoPath {
                     let Some(r) = parked.remove(next) else { break };
                     match r {
                         Ok(rgba) => {
-                            let (k, w, h) = keys[*next];
-                            emit(k, (w, h), rgba);
+                            let (k, ..) = keys[*next];
+                            emit(k, (keys[*next].1, keys[*next].2), rgba);
                         }
                         Err(e) => *failed = Err(e),
                     }
@@ -2156,9 +2161,9 @@ impl VideoPath {
                     }
                 };
                 while i < keys.len() && keys[i].0 == k {
-                    let (_, w, h) = keys[i];
+                    let (_, w, h, deep) = keys[i];
                     let frame = FrameRef(unsafe { (api.av_frame_clone)(frame) });
-                    if job_tx.send(Job { seq: i, frame, size: (w, h) }).is_err() {
+                    if job_tx.send(Job { seq: i, frame, size: (w, h, deep) }).is_err() {
                         break;
                     }
                     i += 1;
@@ -2213,6 +2218,7 @@ impl Rgba {
         height: u32,
         start_time: i64,
         time_base: ffi::AVRational,
+        out: crate::hdr::Out,
     ) -> Result<RgbaFrame, FfError> {
         let f = unsafe { &*frame };
         let (dst_w, dst_h) = (
@@ -2224,10 +2230,11 @@ impl Rgba {
         let tags = picture_tags(f, self.stream_colour);
         let kind = kind_of(api, f.format);
         let path = tags.path(kind, self.peak);
-        // a mapped picture is only scaled here, to 16 bits: its matrix is the map's (hdr-sources-to-sdr D3)
-        let (colour, target) = match (path, kind) {
-            (colour::Path::Sdr, _) => (conversion_colour(api, f, tags), ffi::AV_PIX_FMT_RGBA),
-            (_, Some(Kind::Rgb)) => (None, ffi::AV_PIX_FMT_RGBA64LE),
+        // a mapped picture is only scaled here, to 16 bits: its matrix is the map's (hdr-sources-to-sdr D3).
+        // A DEEP request scales EVERY picture to 16 bits, an SDR one too: its form is linear light (D10)
+        let (colour, target) = match (path, kind, out) {
+            (colour::Path::Sdr, _, crate::hdr::Out::Sdr) => (conversion_colour(api, f, tags), ffi::AV_PIX_FMT_RGBA),
+            (_, Some(Kind::Rgb), _) => (None, ffi::AV_PIX_FMT_RGBA64LE),
             _ if alpha_and_depth(api, f.format).0 => (None, ffi::AV_PIX_FMT_YUVA444P16LE),
             _ => (None, ffi::AV_PIX_FMT_YUV444P16LE),
         };
@@ -2286,7 +2293,7 @@ impl Rgba {
             self.sws_key = key;
         }
         let mark = std::time::Instant::now();
-        let rgba = if path == colour::Path::Sdr {
+        let rgba = if path == colour::Path::Sdr && out == crate::hdr::Out::Sdr {
             sws_to_rgba(
                 api,
                 self.sws,
@@ -2296,6 +2303,24 @@ impl Rgba {
                 dst_w as usize,
                 dst_h as usize,
             )?
+        } else if out == crate::hdr::Out::Deep {
+            // the deep form: the same 16-bit scale, the same matrix, linear light into the
+            // working space's BT.2020, no tone map, exact f16 (hdr-sources-to-sdr D10)
+            let (alpha, depth) = alpha_and_depth(api, f.format);
+            let planes = match (kind, alpha) {
+                (Some(Kind::Rgb), _) => 1,
+                (_, true) => 4,
+                _ => 3,
+            };
+            let from = match kind {
+                Some(Kind::Rgb) => crate::hdr::From::Rgb,
+                _ => {
+                    let c = picture_colour(f, tags.of_path(path));
+                    crate::hdr::From::Yuv(crate::hdr::Yuv::of(c.matrix, c.full_range, depth))
+                }
+            };
+            sws_to_deep(api, self.sws, f, planes, dst_w as usize, dst_h as usize, &mut self.deep)?;
+            crate::hdr::DeepMap::of(path).picture(from, depth, &self.deep, planes, dst_w as usize, dst_h as usize)
         } else {
             let (alpha, depth) = alpha_and_depth(api, f.format);
             let planes = match (kind, alpha) {
@@ -2336,7 +2361,14 @@ impl Rgba {
         let pts_tick =
             Tick(unsafe { (api.av_rescale_q)(rel, time_base, tb(1, TICK_HZ as i32)) });
         let from_device = (f.opaque as usize as u64).checked_sub(1);
-        Ok(RgbaFrame { pts: pts_tick, width: dst_w as u32, height: dst_h as u32, rgba, from_device })
+        Ok(RgbaFrame {
+            pts: pts_tick,
+            width: dst_w as u32,
+            height: dst_h as u32,
+            rgba,
+            from_device,
+            deep: out == crate::hdr::Out::Deep,
+        })
     }
 }
 

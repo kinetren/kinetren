@@ -17,7 +17,7 @@ fn base() -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "a.mp4"));
     // A/V pair 0..90000 + a single audio 90000..180000
@@ -38,7 +38,8 @@ fn clip(
     dur: i64,
     src_in: i64,
 ) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -467,7 +468,7 @@ fn t89_named_markers() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     // an old project: markers are just numbers
     p.markers = vec![Marker::at(Tick(5000)), Marker::at(Tick(1000))];

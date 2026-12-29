@@ -65,7 +65,8 @@ fn fx_scene(fx: FxInstance, audio: bool) -> Harness<'static, KtApp> {
     let app = h.state_mut();
     crate::layout_tests::edit_project(app, |p| {
         p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
         trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),

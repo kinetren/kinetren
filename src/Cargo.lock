@@ -1553,7 +1553,14 @@ dependencies = [
 name = "fx-video-color"
 version = "0.1.0"
 dependencies = [
+ "kt-engine",
+ "kt-fx",
+ "kt-gpu",
+ "kt-media",
+ "kt-model",
  "kt-plugin-api",
+ "kt-plugins-builtin",
+ "kt-time",
 ]
 
 [[package]]

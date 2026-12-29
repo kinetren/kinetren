@@ -19,7 +19,8 @@ fn sound_kind(tag: &str, values: &[(&str, f64)]) -> GeneratorKind {
 }
 
 fn event(id: u64, lane: u32, start: i64, dur: i64, media: u64, kind: GeneratorKind) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: Some(kind),
         gen_auto: Vec::new(),
@@ -57,7 +58,7 @@ fn project() -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     let tone = sound_kind("tone", &[("freq", 1000.0), ("level", -20.0)]);
     let beep = sound_kind("beep", &[("freq", 2000.0), ("level", -12.0), ("period", 0.5), ("length", 20.0)]);

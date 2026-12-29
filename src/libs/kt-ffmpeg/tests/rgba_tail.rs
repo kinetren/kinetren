@@ -77,7 +77,7 @@ fn t4159_the_last_columns_are_the_pictures() {
         m.finish().unwrap();
         let mut s = kt_ffmpeg::Source::open(&path.to_string_lossy()).unwrap();
         for (dw, dh) in [(w, h), (32 + past, 20), (128 + past, 72), (1080, 608)] {
-            let f = s.read_video_frame(kt_time::Tick(0), dw, dh).unwrap();
+            let f = s.read_video_frame(kt_time::Tick(0), dw, dh, false).unwrap();
             assert_eq!(f.rgba.len(), (dw * dh * 4) as usize);
             let first = &f.rgba[..4];
             for (i, px) in f.rgba.chunks_exact(4).enumerate() {

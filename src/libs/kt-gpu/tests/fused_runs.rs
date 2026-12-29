@@ -42,7 +42,7 @@ fn frame(alpha: bool) -> Arc<VideoFrame> {
             [(x * 255 / W) as u8, (y * 255 / H) as u8, ((x ^ y) & 0xff) as u8, if alpha { (x % 200) as u8 + 55 } else { 255 }]
         })
         .collect();
-    Arc::new(VideoFrame { pts: Tick(0), width: W, height: H, rgba: rgba.into_boxed_slice(), has_alpha: alpha })
+    Arc::new(VideoFrame::rgba8(Tick(0), W, H, rgba.into_boxed_slice(), alpha))
 }
 
 fn plan<'a>(f: &Arc<VideoFrame>, fx: &'a [FxInstance]) -> FramePlan<'a> {
@@ -65,7 +65,7 @@ fn plan<'a>(f: &Arc<VideoFrame>, fx: &'a [FxInstance]) -> FramePlan<'a> {
         fx_in: &[],
         reads: Vec::new(),
     };
-    FramePlan { t: Tick(3000), out_w: W, out_h: H, layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }] }
+    FramePlan { t: Tick(3000), out_w: W, out_h: H, layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }], deep: false }
 }
 
 /// The plugin at its defaults, or with every numeric row moved 37 % of the way to its top.
@@ -228,10 +228,11 @@ fn project() -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips = vec![ClipEvent { holds: Vec::new(),
+    p.clips = vec![ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -272,7 +273,7 @@ fn t2197_preview_equals_export_with_a_run() {
     let _g = COUNTERS.lock().unwrap_or_else(|e| e.into_inner());
     kt_plugins_builtin::install();
     let p = project();
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
     let target = 11usize;
     let mut frames = Vec::new();
     let mut software = false;

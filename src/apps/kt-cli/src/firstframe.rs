@@ -91,7 +91,7 @@ pub fn run(args: &[String]) -> i32 {
         }
     }
     let rgba: Vec<u8> = (0..w * h).flat_map(|i| [(i % w) as u8, (i / w) as u8, (i * 7 % 251) as u8, 255]).collect();
-    let frame = Arc::new(VideoFrame { pts: Tick(0), width: w, height: h, rgba: rgba.into_boxed_slice(), has_alpha: false });
+    let frame = Arc::new(VideoFrame::rgba8(Tick(0), w, h, rgba.into_boxed_slice(), false));
     let mut out = Vec::new();
     let mut tick = 0i64;
     let mut compose = |fx: &[FxInstance]| {
@@ -120,6 +120,7 @@ pub fn run(args: &[String]) -> i32 {
             out_w: w,
             out_h: h,
             layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }],
+        deep: false,
         };
         let t = Instant::now();
         let _ = engine.execute_once(&plan, &mut out);

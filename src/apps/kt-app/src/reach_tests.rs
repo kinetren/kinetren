@@ -219,6 +219,11 @@ fn production_corpus() -> Vec<(String, String)> {
 /// word “TODO”. Once it is wired to the UI, it must be removed from here (otherwise the list will
 /// cover everything within a year and stop meaning anything).
 const NOT_FROM_UI: &[(&str, &str)] = &[
+    // auto-ducking-by-role: SetRole and SetDucking now have their lines (3.1's Auto-ducking
+    // section and 3.1a's marking gestures — the chip, the Role menu, "Mark the region as", the
+    // brush); their rows died with them, as SetAngle's did. SetRoles waits for the person's
+    // role palette editor, which no task has drawn yet.
+    ("SetRoles", "the person's role palette editor (a later section of the change) sends it; the model half of the change landed first"),
     // fx-graph-dag v2a: the model, the file and the OTIO door carry a chain's wiring; the node
     // editor's branch gestures that send these arrive with v2d (task 4.2 removes both rows), and v2a
     // is merged only together with the stages that run and draw a graph
@@ -345,7 +350,8 @@ fn scene(
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
         trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
@@ -422,6 +428,7 @@ fn scene(
         }
         p.markers.push(Marker::named(Tick(60_000), "marker"));
         p.areas.push(MarkedArea {
+            role: None,
             name: "area".into(),
             start: Tick(120_000),
             duration: Tick(50_000),
@@ -666,7 +673,8 @@ fn t254_click_is_a_click() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -759,7 +767,8 @@ fn t547_gallery_click_reaches_the_model() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -1085,7 +1094,8 @@ fn picker_harness(
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -1343,7 +1353,8 @@ fn strip_metrics(file: &str) -> (f32, Vec<PaintedText>) {
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.media.push(MediaRef::new(MediaId(2), format!("/tmp/{file}")));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -3084,8 +3095,9 @@ pub(crate) fn window_openers() -> Vec<(&'static str, OpenWin, Closes)> {
             crate::layout_tests::edit_project(app, |p| {
                 use kt_model::*;
                 let mk = |id: u64, kind: ClipKind, media: u64, start: i64| ClipEvent {
-                    holds: Vec::new(),
-        trackers: Vec::new(), id: ClipId(id), link_group: None, kind, lane: 0,
+                    role: None,
+                    holds: Vec::new(), id: ClipId(id), link_group: None, kind, lane: 0,
+                    trackers: Vec::new(),
                     start: Tick(start), duration: Tick(90_000), source_in: Tick::ZERO,
                     media: MediaId(media), gain_db: 0.0, reversed: false, fx: Vec::new(),
                     fx_bypass: Vec::new(), fx_auto: Vec::new(), opacity: 1.0, fx_off: false,
@@ -3425,10 +3437,11 @@ fn t783_older_project_goes_through_import_and_open_names_the_door() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:Ramp"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -4645,7 +4658,8 @@ finally:
 fn r70_project() -> kt_model::Project {
     use kt_model::*;
     use kt_time::Tick;
-    let clip = |id: u64, media: u64, start: i64, dur: i64| ClipEvent { holds: Vec::new(),
+    let clip = |id: u64, media: u64, start: i64, dur: i64| ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -4680,7 +4694,7 @@ fn r70_project() -> kt_model::Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:Ramp"));
     let mut s = Sequence::new(MediaId(100), "Intro");
@@ -5255,7 +5269,7 @@ fn t850_ffmpeg_window_from_not_found_to_playing() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(kt_model::MediaRef::new(kt_model::MediaId(1), &video));
     p.clips.push(crate::layout_tests::sample_clip(kt_model::ClipId(1)));
@@ -5864,7 +5878,8 @@ fn t917_slowed_event_copies_pastes_and_splits() {
             p.media.push(MediaRef::new(MediaId(1), "synth:1"));
             p.ensure_tracks(LaneKind::Audio, 1);
             for (id, kind) in [(1u64, ClipKind::Video), (2, ClipKind::Audio)] {
-                p.clips.push(ClipEvent { holds: Vec::new(),
+                p.clips.push(ClipEvent {
+                    role: None, holds: Vec::new(),
         trackers: Vec::new(),
                     r#gen: None,
                     gen_auto: Vec::new(),
@@ -6042,7 +6057,8 @@ fn t912_morpher_picker_offers_audio_effects() {
             p.ensure_tracks(LaneKind::Audio, 1);
             p.ensure_tracks(LaneKind::Morph, 1);
             for (id, kind) in [(1u64, ClipKind::Video), (2, ClipKind::Audio)] {
-                p.clips.push(ClipEvent { holds: Vec::new(),
+                p.clips.push(ClipEvent {
+                    role: None, holds: Vec::new(),
         trackers: Vec::new(),
                     r#gen: None,
                     gen_auto: Vec::new(),
@@ -6692,7 +6708,8 @@ fn t976_a_test_door_plugin_reaches_the_picker_and_no_reference_list() {
         let app = h.state_mut();
         crate::layout_tests::edit_project(app, |p| {
             p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-            p.clips.push(ClipEvent { holds: Vec::new(),
+            p.clips.push(ClipEvent {
+                role: None, holds: Vec::new(),
         trackers: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
@@ -9015,7 +9032,7 @@ fn t3447_a_heavy_range_survives_an_edit_beside_it_and_the_store_says_so() {
     let app = h.state_mut();
     app.project_path = Some(dir.join("film.ktren"));
     let root = app.cache_folder().unwrap();
-    app.player.set_preview_quality(kt_media::Quality { width: 160, height: 90 });
+    app.player.set_preview_quality(kt_media::Quality::new(160, 90));
     let mut p = kt_model::demo::demo_project(kt_model::demo::DemoSources::Generators);
     // the heavy event, and a title two seconds after it, on one row
     let mut heavy = p.clips.iter().find(|c| c.kind == kt_model::ClipKind::Video).expect("a picture").clone();
@@ -9384,7 +9401,8 @@ fn handle_scene(fx: kt_model::FxInstance) -> egui_kittest::Harness<'static, crat
     let app = h.state_mut();
     crate::layout_tests::edit_project(app, |p| {
         p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
         trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
@@ -11767,4 +11785,511 @@ fn t5107_the_bindings_section_lists_shows_and_removes() {
         "the no-bindings line stands outside the window's body: {:?} against {body2:?}",
         none_line.rect
     );
+}
+
+// ---- auto-ducking-by-role: the section (t3915) ----
+
+/// t3915 (ui-reach): the person opens Auto-ducking on the background track from the row menu,
+/// ticks the two speech tracks as the key (the −12 stays), picks "Raise by 6 dB" during titles —
+/// the window's edits are the model's (one session, one undo), and the bands appear: the curve
+/// dips under the speech and rises over the still marked Title. The delta's PATH, on our scene.
+#[test]
+fn t3915_set_up_the_sections_by_mouse() {
+    let mut h = crate::layout_tests::harness_ducking_scene();
+    let depth = h.state().model.undo_depth();
+    let music = {
+        let p = h.state().model.project();
+        p.tracks.iter().find(|t| t.name == "Музыка").unwrap().id
+    };
+    let s1 = {
+        let p = h.state().model.project();
+        p.tracks.iter().find(|t| t.name == "Речь 1").unwrap().id
+    };
+    let s2 = {
+        let p = h.state().model.project();
+        p.tracks.iter().find(|t| t.name == "Речь 2").unwrap().id
+    };
+
+    // the row menu of the background track carries the industry name (rule 21)
+    let g = h.state().tl_geom.clone().expect("geometry");
+    let audio_rank = h
+        .state()
+        .model
+        .project()
+        .tracks
+        .iter()
+        .filter(|t| t.kind == kt_model::LaneKind::Audio)
+        .position(|t| t.name == "Музыка")
+        .expect("the music track is not on the board") as u32;
+    let mrow = g.row_of((kt_model::LaneKind::Audio, audio_rank)).expect("the music row");
+    let pos = egui::pos2(g.rect.left() - 30.0, g.row_center_y(mrow));
+    crate::reach_tests::right_click(&mut h, pos);
+    let r = crate::widgets::field_probe::rect_of("track.menu.ducking")
+        .unwrap_or_else(|| panic!("the row menu has no Auto-ducking item"));
+    h.drag_at(r.center());
+    h.step();
+    h.drop_at(r.center());
+    h.step();
+    h.step();
+
+    // THE SECTION: the key list carries the named tracks; tick the two speech tracks.
+    // The section sits IN the body's scroll (windows-fill-their-area): give the window room
+    // by its corner FIRST — a press below the fold is lost
+    let layer = egui::LayerId::new(egui::Order::Middle, egui::Id::new(("track_window", music.0)));
+    crate::window_fill_tests::enlarge(&mut h, layer, 700.0, 1360.0);
+    h.step();
+    h.step();
+    // the section reaches below the fold: the wheel over the body scrolls it into view
+    let wr = crate::window_fill_tests::window_rect(&h, layer);
+    h.hover_at(egui::pos2(wr.center().x, wr.top() + 300.0));
+    h.step();
+    for _ in 0..8 {
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -60.0),
+            modifiers: egui::Modifiers::NONE,
+            phase: egui::TouchPhase::Move,
+        });
+        h.step();
+    }
+    // the rects from before the drag and the scroll are stale: the section moved
+    crate::widgets::field_probe::clear_seen();
+    h.step();
+    for name in ["duck.key", "duck.reduce"] {
+        crate::widgets::field_probe::forget(name);
+    }
+    h.step();
+    let reduce = crate::widgets::field_probe::rect_of("duck.reduce")
+        .unwrap_or_else(|| panic!("the Auto-ducking section is not in the track window"));
+    assert!(reduce.width() > 10.0, "the section's Down-by control is not drawn");
+
+    // THE KEY SET lives in a multi-select combo (the R.65's own widget class): open it, tick
+    // the two speech tracks, close it by the combo (the popup stays open for the next tick)
+    crate::widgets::field_probe::forget("duck.key.tracks");
+    h.step();
+    let combo = crate::widgets::field_probe::rect_of("duck.key.tracks")
+        .unwrap_or_else(|| panic!("the key set has no combo"));
+    h.drag_at(combo.center());
+    h.step();
+    h.drop_at(combo.center());
+    h.step();
+    h.step();
+    for (probe, id) in [(format!("duck.key.{}", s1.0).leak(), s1), (format!("duck.key.{}", s2.0).leak(), s2)] {
+        let _ = id;
+        crate::widgets::field_probe::forget(probe);
+        h.step();
+        let r = crate::widgets::field_probe::rect_of(probe)
+            .unwrap_or_else(|| panic!("the key list has no {probe}"));
+        h.drag_at(r.center());
+        h.step();
+        h.drop_at(r.center());
+        h.step();
+        h.step();
+        let mut keys: Vec<String> = crate::widgets::field_probe::seen().into_iter().map(|(n, _)| n).filter(|k| k.starts_with("duck")).collect();
+        keys.sort();
+        eprintln!("AFTER {probe}: {keys:?}");
+    }
+    h.drag_at(combo.center());
+    h.step();
+    h.drop_at(combo.center());
+    h.step();
+    h.step();
+    {
+        let d = h.state().model.project().track(music).unwrap().ducking.clone();
+        let d = d.expect("ticking the key tracks did not create the ducking");
+        assert_eq!(d.content.key.tracks, vec![s1, s2], "the key set is not the two speech tracks");
+        assert_eq!(d.content.reduce_db, -12.0, "the default reduction is not −12");
+    }
+
+    // DURING TITLES: the action row's chips (the industry's words in Russian, the
+    // harness runs in Russian — harness_lang_dt)
+    let mut seen = false;
+    let deadline = kt_time::test_deadline();
+    while std::time::Instant::now() < deadline && !seen {
+        h.step();
+        seen = crate::widgets::field_probe::rect_of("duck.act.0.1").is_some();
+    }
+    assert!(seen, "the action picker's Raise chip is not drawn");
+    crate::widgets::field_probe::forget("duck.act.0.1");
+    h.step();
+    let r = crate::widgets::field_probe::rect_of("duck.act.0.1").expect("the Raise chip vanished");
+    h.drag_at(r.center());
+    h.step();
+    h.drop_at(r.center());
+    h.step();
+    h.step();
+    {
+        let d = h.state().model.project().track(music).unwrap().ducking.clone().expect("the ducking vanished");
+        let Some(first) = d.titles.first() else { panic!("no title rule") };
+        assert_eq!(first.roles, vec![kt_model::ROLE_TITLE.to_string()], "the rule is not on Title");
+        assert!(matches!(first.rule, kt_model::TitleAction::Raise(x) if (x - 6.0).abs() < 1e-9), "the raise is not +6: {:?}", first.rule);
+    }
+
+    // THE BANDS: the curve for the background track lands and dips/rises as the rules say
+    let mut seen = None;
+    let deadline = kt_time::test_deadline();
+    while std::time::Instant::now() < deadline {
+        h.step();
+        if let Some(c) = h.state().band_curve_of(music) {
+            seen = Some(c);
+            break;
+        }
+    }
+    let curve = seen.expect("the band curve never landed");
+    // the scene is SHORT (the events end at 0.667 s): the key is on from the start, the still's
+    // raise [0.33, 1.0) rides over the duck, and the band relaxes toward unity at the tail
+    let at = |sec: f64| curve[(sec * 48_000.0 / 1024.0).min((curve.len() - 1) as f64) as usize] as f64;
+    if std::env::var("KT_BAND_DEBUG").is_ok() {
+        let pts: Vec<String> = (0..curve.len()).map(|i| format!("{:.3}", curve[i])).collect();
+        eprintln!("band curve ({}): {}", curve.len(), pts.join(" "));
+    }
+    let under = at(0.15);
+    assert!((under - 0.251).abs() < 0.04, "under the speech the band is −12 dB (0.251): {under}");
+    let risen = at(0.5);
+    assert!((risen - 0.5).abs() < 0.08, "over the marked title the band is the duck + 6 dB (0.5): {risen}");
+    let tail = curve[curve.len() - 1] as f64;
+    assert!(tail > under + 0.2, "the band relaxes toward unity at the tail: {tail} against {under}");
+
+    // ONE UNDO takes the whole session's edits back
+    let steps = h.state().model.undo_depth() - depth;
+    for _ in 0..steps {
+        h.state_mut().undo();
+    }
+    h.step();
+    assert!(
+        h.state().model.project().track(music).unwrap().ducking.is_none(),
+        "the undo did not take the ducking back"
+    );
+
+    // CANCEL (the field's own contract — "Cancel rolls back the WHOLE session"): the clause
+    // above is Ctrl+Z, not the window's button. The session continues: the window is still
+    // open, tick the key once more — the model carries the ducking live — and Cancel must
+    // return it to the snapshot taken at opening (None here).
+    crate::widgets::field_probe::forget("duck.key.tracks");
+    h.step();
+    let combo = crate::widgets::field_probe::rect_of("duck.key.tracks")
+        .unwrap_or_else(|| panic!("the key set's combo is gone after the undo"));
+    h.drag_at(combo.center());
+    h.step();
+    h.drop_at(combo.center());
+    h.step();
+    h.step();
+    let probe: &'static str = format!("duck.key.{}", s1.0).leak();
+    crate::widgets::field_probe::forget(probe);
+    h.step();
+    let r = crate::widgets::field_probe::rect_of(probe)
+        .unwrap_or_else(|| panic!("the key list has no {probe} after the undo"));
+    h.drag_at(r.center());
+    h.step();
+    h.drop_at(r.center());
+    h.step();
+    h.step();
+    assert!(
+        h.state().model.project().track(music).unwrap().ducking.is_some(),
+        "ticking the key after the undo did not set the ducking again"
+    );
+    let r = crate::widgets::field_probe::rect_of("track.cancel")
+        .unwrap_or_else(|| panic!("the track window has no Cancel"));
+    h.drag_at(r.center());
+    h.step();
+    h.drop_at(r.center());
+    h.step();
+    h.step();
+    assert!(
+        h.state().model.project().track(music).unwrap().ducking.is_none(),
+        "Cancel did not roll the ducking back — the field's contract is the WHOLE session"
+    );
+}
+
+/// t4300 (auto-ducking-by-role 3.1a): marking is one gesture on anything (D9). The track's
+/// chip, the selection's Role menu, "Mark the region as" on the ruler and the brush each mark
+/// in ONE undo step and say so in the status line; the strip shows the role on every marked
+/// thing; the section lists the count and "Show" selects; a new event on the marked track
+/// carries the role (effective, D9.1).
+#[test]
+fn t4300_marking_is_one_gesture_on_anything() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = crate::layout_tests::harness_marking_scene();
+    let depth = h.state().model.undo_depth();
+    let press = |h: &mut egui_kittest::Harness<'static, crate::app::KtApp>, r: egui::Rect| {
+        h.drag_at(r.center());
+        h.step();
+        h.drop_at(r.center());
+        h.step();
+    };
+    let (tit, music, still, inst, sound, cards) = {
+        let d = h.state().model.document();
+        let tit = d.tracks.iter().find(|t| t.name == "Титры").unwrap().id;
+        let music = d.tracks.iter().find(|t| t.name == "Музыка").unwrap().id;
+        let seq = d.sequences.iter().next().expect("the collapsed reel").id;
+        let inst = d.clips.iter().find(|c| c.media == seq).map(|c| c.id).unwrap();
+        (tit, music, kt_model::ClipId(1), inst, kt_model::ClipId(7), [kt_model::ClipId(2), kt_model::ClipId(3), kt_model::ClipId(4)])
+    };
+
+    // 1. THE TRACK'S CHIP (D9.1): click it, pick Титул — the track carries the role and the
+    // events on it carry it effectively
+    let g = h.state().tl_geom.clone().expect("geometry");
+    let vrow = g.row_of((kt_model::LaneKind::Video, 0)).expect("the video row");
+    crate::widgets::field_probe::forget("track.v1.rolechip");
+    h.step();
+    let chip = crate::widgets::field_probe::rect_of("track.v1.rolechip")
+        .unwrap_or_else(|| panic!("the role chip is not on the track header"));
+    press(&mut h, chip);
+    let pick = crate::widgets::field_probe::rect_of("role.pick.title")
+        .unwrap_or_else(|| panic!("the role picker has no Титул"));
+    press(&mut h, pick);
+    {
+        let p = h.state().model.project();
+        let t = p.tracks.iter().find(|t| t.id == tit).unwrap();
+        assert_eq!(t.role.as_deref(), Some(kt_model::ROLE_TITLE), "the chip did not mark the track");
+        let still = p.clips.iter().find(|c| c.id == still).unwrap();
+        assert_eq!(
+            kt_model::effective_role(p, still).as_deref(),
+            Some(kt_model::ROLE_TITLE),
+            "the still does not carry the track's role"
+        );
+    }
+    assert_eq!(h.state().model.undo_depth() - depth, 1, "the chip's marking is not one undo step");
+
+    // 2. THE SELECTION'S MENU (D9.2): a still, a composition instance and a sound together —
+    // ONE SetRole is one undo step, and the status line says what was marked
+    {
+        let sel = &mut h.state_mut().selected;
+        *sel = [still, inst, sound].into_iter().collect();
+    }
+    h.step();
+    let at = egui::pos2(g.tick_to_x(45_000), g.row_center_y(vrow));
+    crate::reach_tests::right_click(&mut h, at);
+    let role_item = crate::widgets::field_probe::rect_of("clip.menu.role")
+        .unwrap_or_else(|| panic!("the clip menu has no Role item"));
+    press(&mut h, role_item);
+    let pick = crate::widgets::field_probe::rect_of("role.pick.title")
+        .unwrap_or_else(|| panic!("the Role submenu has no Титул"));
+    press(&mut h, pick);
+    {
+        let p = h.state().model.project();
+        for id in [still, inst, sound] {
+            let c = p.clips.iter().find(|c| c.id == id).unwrap();
+            assert_eq!(c.role.as_deref(), Some(kt_model::ROLE_TITLE), "clip {:?} was not marked", id);
+        }
+    }
+    assert_eq!(h.state().model.undo_depth() - depth, 2, "the menu's marking is not one undo step");
+    assert!(
+        h.state().status.is_some(),
+        "the marking did not say what it marked"
+    );
+
+    // 3. THE RULER (D9.3): "Mark the region as" → Титул — a range marker with the role
+    let at = egui::pos2(g.tick_to_x(216_000), g.rect.top() + 8.0);
+    crate::reach_tests::right_click(&mut h, at);
+    let mark = crate::widgets::field_probe::rect_of("tl.mark_region_as")
+        .unwrap_or_else(|| panic!("the ruler menu has no Mark-the-region-as"));
+    press(&mut h, mark);
+    let pick = crate::widgets::field_probe::rect_of("role.pick.title")
+        .unwrap_or_else(|| panic!("the Mark-the-region-as submenu has no Титул"));
+    press(&mut h, pick);
+    {
+        let p = h.state().model.project();
+        let m = p.markers.iter().find(|m| m.t.0 == 108_000).expect("no marker over the region");
+        assert_eq!(m.duration.0, 108_000, "the marker does not span the region");
+        assert_eq!(
+            m.kind,
+            kt_model::MarkerKind::Section { role: kt_model::ROLE_TITLE.to_string() },
+            "the marker does not carry the role"
+        );
+    }
+    assert_eq!(h.state().model.undo_depth() - depth, 3, "the ruler's marking is not one undo step");
+
+    // 4. THE BRUSH (D9.4): Alt+click the chip carries Титул; each click on an event marks it,
+    // one undo step each; Esc puts the brush down (rule 38)
+    crate::widgets::field_probe::forget("track.v1.rolechip");
+    h.step();
+    let chip = crate::widgets::field_probe::rect_of("track.v1.rolechip")
+        .unwrap_or_else(|| panic!("the role chip vanished"));
+    h.event(egui::Event::ModifiersChanged(egui::Modifiers::ALT));
+    h.step();
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton {
+            pos: chip.center(),
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::ALT,
+        });
+        h.step();
+    }
+    h.event(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+    h.step();
+    for (i, card) in cards.iter().enumerate() {
+        let c = h.state().model.project().clips.iter().find(|c| c.id == *card).unwrap().clone();
+        let mid = c.start.0 + c.duration.0 / 2;
+        let at = egui::pos2(g.tick_to_x(mid), g.row_center_y(vrow));
+        press(&mut h, egui::Rect::from_center_size(at, egui::vec2(2.0, 2.0)));
+        let p = h.state().model.project();
+        let c = p.clips.iter().find(|c| c.id == *card).unwrap();
+        assert_eq!(c.role.as_deref(), Some(kt_model::ROLE_TITLE), "the brush did not mark card {i}");
+    }
+    assert_eq!(
+        h.state().model.undo_depth() - depth,
+        6,
+        "the brush's clicks are not one undo step each"
+    );
+    h.key_press(egui::Key::Escape);
+    h.step();
+    // a click now is an ordinary click: the model untouched (rule 38)
+    let d = h.state().model.undo_depth();
+    let c = h.state().model.project().clips.iter().find(|c| c.id == cards[0]).unwrap().clone();
+    let mid = c.start.0 + c.duration.0 / 2;
+    let at = egui::pos2(g.tick_to_x(mid), g.row_center_y(vrow));
+    press(&mut h, egui::Rect::from_center_size(at, egui::vec2(2.0, 2.0)));
+    assert_eq!(h.state().model.undo_depth(), d, "a click after Esc edited the model");
+
+    // 5. THE STRIP (D9.5): every marked thing shows its role's colour
+    for id in [still, inst, sound, cards[0], cards[1], cards[2]] {
+        let probe: &'static str = format!("clip.role.strip.{}", id.0).leak();
+        crate::widgets::field_probe::forget(probe);
+        h.step();
+        assert!(
+            crate::widgets::field_probe::rect_of(probe).is_some(),
+            "the role strip is not drawn on clip {}",
+            id.0
+        );
+    }
+
+    // 6. THE SECTION (D9.5): it lists Титул with the count of marked things and Show selects
+    // them; a role with nothing marked says so
+    let arow = {
+        let audio_rank = h
+            .state()
+            .model
+            .project()
+            .tracks
+            .iter()
+            .filter(|t| t.kind == kt_model::LaneKind::Audio)
+            .position(|t| t.name == "Музыка")
+            .expect("no Музыка row") as u32;
+        g.row_of((kt_model::LaneKind::Audio, audio_rank)).expect("the music row")
+    };
+    let at = egui::pos2(g.rect.left() - 30.0, g.row_center_y(arow));
+    crate::reach_tests::right_click(&mut h, at);
+    let props = crate::widgets::field_probe::rect_of("track.menu.props")
+        .unwrap_or_else(|| panic!("the row menu has no Properties"));
+    press(&mut h, props);
+    // the marked list sits IN the body's scroll: give the window room by its corner, then the
+    // wheel over the body brings the list into view
+    let layer = egui::LayerId::new(egui::Order::Middle, egui::Id::new(("track_window", music.0)));
+    crate::window_fill_tests::enlarge(&mut h, layer, 700.0, 1360.0);
+    h.step();
+    h.step();
+    let wr = crate::window_fill_tests::window_rect(&h, layer);
+    h.hover_at(egui::pos2(wr.center().x, wr.top() + 300.0));
+    h.step();
+    for _ in 0..8 {
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -60.0),
+            modifiers: egui::Modifiers::NONE,
+            phase: egui::TouchPhase::Move,
+        });
+        h.step();
+    }
+    crate::widgets::field_probe::clear_seen();
+    h.step();
+    let mut seen = false;
+    let deadline = kt_time::test_deadline();
+    while std::time::Instant::now() < deadline && !seen {
+        h.step();
+        seen = h.query_all_by_label_contains("помечено: 8").next().is_some();
+    }
+    assert!(seen, "the section does not list Титул with the count of marked things");
+    let show = crate::widgets::field_probe::rect_of("duck.show.title")
+        .unwrap_or_else(|| panic!("the section has no Show for Титул"));
+    press(&mut h, show);
+    {
+        let sel = h.state().selected.clone();
+        for id in [still, inst, sound, cards[0], cards[1], cards[2]] {
+            assert!(sel.contains(&id), "Show did not select clip {}", id.0);
+        }
+    }
+    let none = h.query_all_by_label_contains("ничего не помечено").next().is_some();
+    assert!(none, "a role with nothing marked does not say so");
+
+    // 7. A NEW EVENT ON THE MARKED TRACK CARRIES THE ROLE (D9.1): a double click on a bin card
+    // places at the playhead, on the first video row — "Титры". The window comes down first:
+    // it stands over the bin and takes the click
+    {
+        let r = crate::widgets::field_probe::rect_of("track.close")
+            .unwrap_or_else(|| panic!("the track window has no Close"));
+        press(&mut h, r);
+    }
+    h.state_mut().player.seek(kt_time::Tick(396_000));
+    h.step();
+    let card = h
+        .state()
+        .bin_card_rect(kt_model::MediaId(1))
+        .expect("the bin has no card for the still's media");
+    // the proper double-click gesture (t514's helper): the cadence is the check's own
+    crate::layout_tests::double_click_at(&mut h, card.center());
+    // the place runs over the media lane: the clip lands within a few frames
+    crate::layout_tests::step_until(&mut h, "the bin's double click placed a clip", |app| {
+        app.model.project().clips.iter().any(|c| c.start.0 == 396_000)
+    });
+    {
+        let p = h.state().model.project();
+        let landed = p
+            .clips
+            .iter()
+            .find(|c| c.start.0 == 396_000)
+            .expect("the bin's double click placed nothing");
+        assert_eq!(
+            kt_model::effective_role(p, landed).as_deref(),
+            Some(kt_model::ROLE_TITLE),
+            "the new event on the marked track does not carry the role"
+        );
+    }
+
+    // 8. THE NAMED AREA (D3/D7/D9.2): a role on a named area is the same ONE gesture — the
+    // area's context menu carries Role, the marking lands through mark_things (one undo
+    // step), the area carries the role, and the section's count counts it (marked_count
+    // counts areas). The area sits over a pause, so its outline is grabbable (the body
+    // belongs to the events under it).
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.areas.push(kt_model::MarkedArea {
+            role: None,
+            name: "затишье".into(),
+            // over the video pause (90..225 s ticks), clear of the region's edges —
+            // the outline is the grab, and the body belongs to the events under it
+            start: kt_time::Tick(150_000),
+            duration: kt_time::Tick(40_000),
+            lanes: vec![(kt_model::LaneKind::Video, 0)],
+            color: None,
+        });
+        p.validate().expect("the staged area validates");
+        app.model = kt_model::TimelineModel::new(p);
+    }
+    h.step();
+    h.step();
+    let depth2 = h.state().model.undo_depth();
+    let g2 = h.state().tl_geom.clone().expect("geometry");
+    let vrow2 = g2.row_of((kt_model::LaneKind::Video, 0)).expect("the video row");
+    crate::reach_tests::right_click(&mut h, egui::pos2(g2.tick_to_x(165_000), g2.row_top(vrow2) + 1.0));
+    let role_item = crate::widgets::field_probe::rect_of("area.menu.role")
+        .unwrap_or_else(|| panic!("the area menu has no Role item"));
+    press(&mut h, role_item);
+    let pick = crate::widgets::field_probe::rect_of("role.pick.title")
+        .unwrap_or_else(|| panic!("the area's Role submenu has no Титул"));
+    press(&mut h, pick);
+    {
+        let p = h.state().model.project();
+        let a = p.areas.iter().find(|a| a.name == "затишье").expect("the staged area vanished");
+        assert_eq!(a.role.as_deref(), Some(kt_model::ROLE_TITLE), "the area did not take the role");
+        assert_eq!(
+            kt_model::marked_count(p, kt_model::ROLE_TITLE),
+            9,
+            "the marked area is not counted among the marked things"
+        );
+    }
+    assert_eq!(h.state().model.undo_depth() - depth2, 1, "the area's marking is not one undo step");
+    assert!(h.state().status.is_some(), "the area's marking did not say what it marked");
 }

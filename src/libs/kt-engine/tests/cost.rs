@@ -63,12 +63,13 @@ fn base(n: u64) -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.ensure_tracks(kt_model::LaneKind::Audio, n.max(1) as u32);
     for i in 0..n {
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
         trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
@@ -103,7 +104,8 @@ fn base(n: u64) -> Project {
 /// The same events plus `extra` DISTANT ones — a minute away from them, on a shared track.
 fn with_distant(mut p: Project, extra: u64) -> Project {
     for i in 0..extra {
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
         trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),

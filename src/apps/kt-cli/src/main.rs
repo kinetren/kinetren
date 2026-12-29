@@ -157,7 +157,7 @@ fn graph_lines(fx: &[kt_model::FxInstance], fx_in: &[kt_model::fx_graph::SlotInp
 fn decode_check(project: &Project, from: f64, to: f64) -> i32 {
     use kt_media::MediaSource;
     let video = kt_engine::VideoRenderer::new(project);
-    let q = kt_media::Quality { width: project.settings.width.max(2), height: project.settings.height.max(2) };
+    let q = kt_media::Quality::new(project.settings.width.max(2), project.settings.height.max(2));
     let at = |s: f64| Tick((s * kt_time::TICK_HZ as f64) as i64);
     let mut keys: std::collections::BTreeMap<u64, std::collections::BTreeSet<Tick>> = Default::default();
     for (m, pts, _) in video.wanted_frames(kt_time::TickRange::new(at(from), at(to)), q) {
@@ -601,10 +601,7 @@ fn probe_range(
     // of a clip is a function of the chain, the native size of the file and Quality, and when
     // “zoom still smears” — look here first
     println!("\n-- video decode order --");
-    let q = kt_media::Quality {
-        width: project.settings.width.max(2) & !1,
-        height: project.settings.height.max(2) & !1,
-    };
+    let q = kt_media::Quality::new(project.settings.width.max(2) & !1, project.settings.height.max(2) & !1);
     let facts = project_path.map(|p| media_facts(project, p)).unwrap_or_default();
     let vr = kt_engine::VideoRenderer::new_with_facts(project, &facts);
     println!("  quality (project): {}x{}", q.width, q.height);
@@ -813,9 +810,9 @@ fn probe_prefetch(project: &Project, facts: &kt_engine::SourceFacts, t0: Tick, t
     println!("\n-- video prefetch window (cache {} MB, no decoding) --", budget >> 20);
     // the player's starting preview, then the preview menu's 1/2 and 1/1
     for q in [
-        kt_media::Quality { width: 640, height: 360 },
-        kt_media::Quality { width: (pw / 2) & !1, height: (ph / 2) & !1 },
-        kt_media::Quality { width: pw & !1, height: ph & !1 },
+        kt_media::Quality::new(640, 360),
+        kt_media::Quality::new((pw / 2) & !1, (ph / 2) & !1),
+        kt_media::Quality::new(pw & !1, ph & !1),
     ] {
         let (mut worst_bytes, mut worst_frames, mut worst_t) = (0usize, 0, t0);
         let mut t = video.grid.align_floor(t0);
@@ -867,7 +864,7 @@ fn probe_video_cost(project: &Project, path: &str, t0: Tick, t1: Tick) -> Result
         }
     }
     let mut video = kt_engine::VideoRenderer::new_with_facts(project, &facts);
-    let q = kt_media::Quality { width: project.settings.width, height: project.settings.height };
+    let q = kt_media::Quality::new(project.settings.width, project.settings.height);
     let cache = std::sync::Arc::new(kt_cache::BurstCache::new(kt_cache::CacheConfig {
         max_audio_bytes: 1,
         max_video_bytes: 2 << 30,
@@ -984,7 +981,7 @@ fn decode_all(path: &str) -> Result<(usize, kt_time::Tick), String> {
     let count = (info.duration.0 / step.max(1)).max(1);
     let keys: Vec<kt_time::Tick> = (0..count).map(|i| kt_time::Tick(i * step)).collect();
     let mut seen = 0usize;
-    src.read_video_span(&keys, Some(kt_media::Quality { width: 64, height: 36 }), &mut |_, _| {
+    src.read_video_span(&keys, Some(kt_media::Quality::new(64, 36)), &mut |_, _| {
         seen += 1
     })
     .map_err(|e| e.to_string())?;
@@ -1135,10 +1132,7 @@ fn pause_scan(
     let end = to.unwrap_or(kt_engine::export::project_range(project).0 as f64 / kt_time::TICK_HZ as f64);
     let (player, _ring) = kt_engine::Player::new(project.clone(), sources);
     player.wand_follow().set_config(Some(wand_config(path)));
-    let q = size.unwrap_or(kt_media::Quality {
-        width: project.settings.width,
-        height: project.settings.height,
-    });
+    let q = size.unwrap_or(kt_media::Quality::new(project.settings.width, project.settings.height));
     player.set_preview_quality(q);
     let gpu = kt_gpu::GpuContext::new_headless()
         .and_then(kt_gpu::GpuFxEngine::new)
@@ -1259,10 +1253,7 @@ fn preview_run(
     }
     let (player, ring) = kt_engine::Player::new(project.clone(), sources);
     player.wand_follow().set_config(Some(wand_config(path)));
-    let q = size.unwrap_or(kt_media::Quality {
-        width: project.settings.width,
-        height: project.settings.height,
-    });
+    let q = size.unwrap_or(kt_media::Quality::new(project.settings.width, project.settings.height));
     player.set_preview_quality(q);
     let gpu = kt_gpu::GpuFxEngine::new(display).map_err(|e| format!("no video device: {e}"))?;
     let backend = {
@@ -1800,7 +1791,7 @@ fn run(args: &[String]) -> i32 {
 
                 conform: Default::default(),
 
-                settings_explicit: false,
+                settings_explicit: false, precision: Default::default(),
             });
             let out = project_text(&p, &Retained::default());
             if let Err(c) = write_project(path, &out, force) {
@@ -2056,7 +2047,7 @@ fn run(args: &[String]) -> i32 {
             };
             let opt = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1));
             let size = opt("--size").and_then(|s| s.split_once('x')).and_then(|(w, h)| {
-                Some(kt_media::Quality { width: w.parse().ok()?, height: h.parse().ok()? })
+                Some(kt_media::Quality::new(w.parse().ok()?, h.parse().ok()?))
             });
             let ui_ms = opt("--ui-ms").and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
             let free = args.iter().any(|a| a == "--free-running");
@@ -2095,8 +2086,8 @@ fn run(args: &[String]) -> i32 {
             let far = opt("--far").and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
             let q = opt("--size")
                 .and_then(|s| s.split_once('x'))
-                .and_then(|(w, h)| Some(kt_media::Quality { width: w.parse().ok()?, height: h.parse().ok()? }))
-                .unwrap_or(kt_media::Quality { width: 640, height: 360 });
+                .and_then(|(w, h)| Some(kt_media::Quality::new(w.parse().ok()?, h.parse().ok()?)))
+                .unwrap_or(kt_media::Quality::new(640, 360));
             match framecost::run(&project, from, to, far, q) {
                 Ok(()) => 0,
                 Err(e) => {
@@ -2149,7 +2140,7 @@ fn run(args: &[String]) -> i32 {
             };
             let opt = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1));
             let size = opt("--size").and_then(|s| s.split_once('x')).and_then(|(w, h)| {
-                Some(kt_media::Quality { width: w.parse().ok()?, height: h.parse().ok()? })
+                Some(kt_media::Quality::new(w.parse().ok()?, h.parse().ok()?))
             });
             let laps = opt("--laps").and_then(|s| s.parse::<usize>().ok()).unwrap_or(2);
             let sized = args.iter().any(|a| a == "--loop");
@@ -2179,7 +2170,7 @@ fn run(args: &[String]) -> i32 {
             };
             let opt = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1));
             let size = opt("--size").and_then(|s| s.split_once('x')).and_then(|(w, h)| {
-                Some(kt_media::Quality { width: w.parse().ok()?, height: h.parse().ok()? })
+                Some(kt_media::Quality::new(w.parse().ok()?, h.parse().ok()?))
             });
             let wait = opt("--wait-s").and_then(|s| s.parse::<f64>().ok()).unwrap_or(4.0);
             let from = opt("--from").and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
@@ -2277,7 +2268,7 @@ fn run(args: &[String]) -> i32 {
             };
             let backends = kt_engine::ExportBackends { video_gpu, wand: Some(wand_follow(input)), ..Default::default() };
             let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-            let target = kt_media::Quality { width: size.0, height: size.1 };
+            let target = kt_media::Quality::new(size.0, size.1);
             let still = match kt_engine::still::render_still(&project, sources, target, kt_time::Tick::from_secs_f64(at), &backends, &cancel) {
                 Ok(s) => s,
                 Err(e) => {

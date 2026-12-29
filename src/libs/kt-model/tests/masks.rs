@@ -12,7 +12,8 @@ const FRAME: i64 = 3000;
 
 fn clip(id: u64, kind: ClipKind) -> ClipEvent {
     kt_plugins_builtin::install();
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         id: ClipId(id),
         link_group: None,
@@ -51,7 +52,7 @@ fn project() -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     p.ensure_tracks(LaneKind::Video, 1);

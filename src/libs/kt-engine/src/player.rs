@@ -646,7 +646,7 @@ impl Player {
                 .expect("spawn audio render")
         };
 
-        let preview_quality = Arc::new(Mutex::new(Quality { width: 640, height: 360 }));
+        let preview_quality = Arc::new(Mutex::new(Quality::new(640, 360)));
         let shown: Shown = Arc::new(Mutex::new(std::collections::BTreeMap::new()));
         let video_cost = Arc::new(Mutex::new(VideoCost::default()));
         let preview_costs = Arc::new(Mutex::new(crate::preview_cost::PreviewCosts::default()));
@@ -2126,7 +2126,7 @@ impl PreviewParts {
             w.withdraw_video(Priority::Playback, |pts, wq| {
                 layers
                     .iter()
-                    .any(|(m, p, dq)| m == media && p.0 == pts && wq == Some((dq.width, dq.height)))
+                    .any(|(m, p, dq)| m == media && p.0 == pts && wq == Some(*dq))
             });
         }
         let n_layers = layers.len();
@@ -2446,7 +2446,7 @@ impl PreviewParts {
             .layers_at(t, q)
             .into_iter()
             .filter(|(media, pts, dq)| !self.cache.contains_video(source_id(*media), Some(*dq), video_cache_idx(*pts)))
-            .filter(|(media, pts, dq)| workers.get(media).is_some_and(|w| w.outstanding(pts.0, Some((dq.width, dq.height)))))
+            .filter(|(media, pts, dq)| workers.get(media).is_some_and(|w| w.outstanding(pts.0, Some(*dq))))
             .count()
     }
 
@@ -4864,10 +4864,10 @@ fn prefetch_loop(
         // would be decoded behind the playhead into an entry nobody reads, in the time the
         // frames ahead need (video-prefetch-thrash). The look-ahead requests are this
         // loop's alone — Playback ones (the frame on screen) are not touched.
-        type Keys = std::collections::HashSet<(i64, (u32, u32))>;
+        type Keys = std::collections::HashSet<(i64, Quality)>;
         let mut keep: HashMap<MediaId, Keys> = HashMap::new();
         for (media, src_pts, dq) in &missing {
-            keep.entry(*media).or_default().insert((src_pts.0, (dq.width, dq.height)));
+            keep.entry(*media).or_default().insert((src_pts.0, *dq));
         }
         for (media, w) in workers.iter() {
             let k = keep.get(media);
@@ -5552,11 +5552,11 @@ mod forget_kept_tests {
             pitch_engine: Default::default(),
             default_shape: Default::default(),
             conform: Default::default(),
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         });
         let (player, _ring) = Player::new(p, vec![]);
         let parts = player.preview_parts();
-        let q = Quality { width: 320, height: 180 };
+        let q = Quality::new(320, 180);
         let (t, u) = (90_000, 93_000);
         parts.note_kept(Tick(t), 11, q);
         parts.note_kept(Tick(u), 21, q);

@@ -88,6 +88,26 @@ pub(crate) fn harness_lang_dt(lang: crate::i18n::Lang, step_dt: Option<f32>) -> 
     h
 }
 
+/// A harness of a GIVEN size with the scenes' frame step: the Auto-ducking section sits in
+/// the track window's body scroll, and the window's enlarge clamps to the SCREEN — the
+/// ducking scenes need a taller screen for the section's controls to be pressable.
+pub(crate) fn harness_sized_dt(w: f32, h: f32, step_dt: Option<f32>) -> Harness<'static, KtApp> {
+    crate::i18n::set_lang(crate::i18n::Lang::Ru);
+    let mut app = KtApp::new_empty(None);
+    app.recovery_on_drop = false;
+    app.workspace_file =
+        Some(std::env::temp_dir().join(format!("kt-ws-{}-{:p}.json", std::process::id(), &app)));
+    let mut b = Harness::builder().with_size(egui::vec2(w, h));
+    if let Some(dt) = step_dt {
+        b = b.with_step_dt(dt);
+    }
+    let mut hh = b.build_ui_state(|ui, app: &mut KtApp| app.draw_all(ui), app);
+    crate::icons::install_fonts(&hh.ctx);
+    hh.step();
+    hh.step();
+    hh
+}
+
 /// A harness of a GIVEN size (R.66): the form contract is checked in a LOW
 /// window — where the content is certainly taller than the screen and the window must
 /// scroll, while the action buttons stay in view.
@@ -445,7 +465,8 @@ fn t94_forward_navigation_advances() {
         // a project with stop points NOT multiple of the audio grid: 1000, 4000, 7000
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
         trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
@@ -533,7 +554,8 @@ fn t95_clip_drag_snaps_to_neighbour() {
             let mut p = app.model.project().clone();
             p.media.push(MediaRef::new(MediaId(1), "synth:1"));
             for (n, start) in [(1u64, 0i64), (2, FAR)] {
-                p.clips.push(ClipEvent { holds: Vec::new(),
+                p.clips.push(ClipEvent {
+                    role: None, holds: Vec::new(),
         trackers: Vec::new(),
                     r#gen: None,
                     gen_auto: Vec::new(),
@@ -1327,7 +1349,8 @@ fn t122_insert_lane_after_clicked_row() {
         let mut p = app.model.project().clone();
         p.ensure_tracks(kt_model::LaneKind::Audio, 3);
         p.media.push(kt_model::MediaRef::new(kt_model::MediaId(1), "synth:1"));
-        p.clips.push(kt_model::ClipEvent { holds: Vec::new(),
+        p.clips.push(kt_model::ClipEvent {
+            role: None, holds: Vec::new(),
         trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
@@ -1425,7 +1448,8 @@ fn t120_space_hold_boosts_playback() {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
         trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
@@ -1560,7 +1584,8 @@ fn t119_shift_nav_drags_region() {
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         for (i, start) in [90_000i64, 270_000, 450_000].into_iter().enumerate() {
-            p.clips.push(ClipEvent { holds: Vec::new(),
+            p.clips.push(ClipEvent {
+                role: None, holds: Vec::new(),
         trackers: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
@@ -2080,7 +2105,8 @@ fn t139_move_plan_crossfade_and_clamp() {
     use kt_model::*;
     use kt_time::Tick;
 
-    let clip = |id: u64, lane: u32, start: i64, dur: i64| ClipEvent { holds: Vec::new(),
+    let clip = |id: u64, lane: u32, start: i64, dur: i64| ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -2118,7 +2144,7 @@ fn t139_move_plan_crossfade_and_clamp() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     // the behavior of R.24/R.26 lives in the mode WITHOUT layering (R.28)
     p.overlap_layers = false;
@@ -2191,7 +2217,8 @@ fn t139_drag_overlap_creates_crossfade() {
         p.overlap_layers = false;
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         for (n, start) in [(1u64, 0i64), (2, 200_000)] {
-            p.clips.push(ClipEvent { holds: Vec::new(),
+            p.clips.push(ClipEvent {
+                role: None, holds: Vec::new(),
         trackers: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
@@ -2277,7 +2304,8 @@ fn t140_transition_edge_and_body_drags() {
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         for (n, start, src) in [(1u64, 0i64, 0i64), (2, 90_000, 30_000)] {
-            p.clips.push(ClipEvent { holds: Vec::new(),
+            p.clips.push(ClipEvent {
+                role: None, holds: Vec::new(),
         trackers: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
@@ -2401,7 +2429,8 @@ fn t163_overlap_drag_changes_nothing_but_position() {
             (2, ClipKind::Audio, 0, Some(GroupId(1))),
             (3, ClipKind::Video, 200_000, None),
         ] {
-            p.clips.push(ClipEvent { holds: Vec::new(),
+            p.clips.push(ClipEvent {
+                role: None, holds: Vec::new(),
         trackers: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
@@ -2505,7 +2534,8 @@ fn t160_pulling_apart_restores_trimmed_material() {
         p.overlap_layers = false;
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         for (n, start) in [(1u64, 0i64), (2, 200_000)] {
-            p.clips.push(ClipEvent { holds: Vec::new(),
+            p.clips.push(ClipEvent {
+                role: None, holds: Vec::new(),
         trackers: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
@@ -2601,7 +2631,8 @@ fn t157_fade_edge_drag_without_neighbour() {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
         trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
@@ -2816,7 +2847,7 @@ fn t150_project_io_is_otio() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     let otio = dir.join("ok.ktren");
     std::fs::write(&otio, crate::app::project_text_of(&p, &Default::default(), None))
@@ -2844,7 +2875,8 @@ fn t169_preview_material_shifts_only_on_trim_start() {
     use kt_model::*;
     use kt_time::Tick;
 
-    let orig = ClipEvent { holds: Vec::new(),
+    let orig = ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -2986,13 +3018,14 @@ fn t172_blocked_gesture_is_an_error_not_a_pale_hint() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.overlap_layers = false; // blocking is possible only in this mode
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     // clips 2 and 3 stand butt to butt: any hit between them is an overlap of TWO
     for (n, start) in [(1u64, 0i64), (2, 200_000), (3, 250_000)] {
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
         trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
@@ -3115,7 +3148,8 @@ fn t173_corner_fade_and_level_gestures() {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
         trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
@@ -3247,7 +3281,8 @@ fn t176_audio_and_video_share_one_level_line() {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
         trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
@@ -3413,7 +3448,8 @@ fn t221_automation_widget_maps_material_and_keeps_input_stable() {
     const STEP: i64 = 3000; // 30 fps
 
     // direct clip: material = timeline shifted by the entry point
-    let mut c = ClipEvent { holds: Vec::new(),
+    let mut c = ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -3521,7 +3557,8 @@ fn t219_one_window_for_the_whole_link_group() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    let clip = |id: u64, kind: ClipKind, lane: u32| ClipEvent { holds: Vec::new(),
+    let clip = |id: u64, kind: ClipKind, lane: u32| ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -3605,7 +3642,8 @@ fn t218_morpher_source_field_takes_files_and_reverts() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -3702,7 +3740,8 @@ fn t217_one_chain_widget_for_events_and_morphers() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(9), "synth:ramp"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -3808,7 +3847,8 @@ fn t193_fx_editor_automation_coalesces_into_one_undo() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(9), "synth:ramp"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -3967,7 +4007,8 @@ pub(crate) fn harness_three_clips_dt(
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         for (i, start) in [0i64, 100_000, 200_000].iter().enumerate() {
-            p.clips.push(ClipEvent { holds: Vec::new(),
+            p.clips.push(ClipEvent {
+                role: None, holds: Vec::new(),
         trackers: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
@@ -4165,12 +4206,13 @@ fn t211_returned_source_replaces_its_placeholder() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     // a “vanished” file: the name of a synth source that is not on disk — on
     // opening it does not open, and by the time of its return it becomes valid
     p.media.push(MediaRef::new(MediaId(1), "later.mp4"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -4256,11 +4298,12 @@ fn t2541_a_returned_file_gets_its_waveform() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     let file = dir.join("later.flac");
     p.media.push(MediaRef::new(MediaId(1), file.to_string_lossy()));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -4351,11 +4394,12 @@ fn t210_render_with_missing_sources_warns_and_runs() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.media.push(MediaRef::new(MediaId(2), "gone.mp4"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -4397,7 +4441,7 @@ fn t210_render_with_missing_sources_warns_and_runs() {
     let mut sources = sources;
     let (_, src) = sources.iter_mut().find(|(id, _)| *id == MediaId(2)).unwrap();
     let f = src
-        .read_video_frame(Tick(0), Some(kt_media::Quality { width: 320, height: 180 }))
+        .read_video_frame(Tick(0), Some(kt_media::Quality::new(320, 180)))
         .expect("the placeholder must return a frame");
     assert!(f.rgba.iter().any(|b| *b != 0), "the placeholder frame is empty");
 
@@ -4445,11 +4489,12 @@ fn t209_missing_source_opens_with_placeholder_and_notices() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "no-such-clip.mp4"));
     p.media.push(MediaRef::new(MediaId(2), "also-gone.wav"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -4668,10 +4713,11 @@ fn t204_multi_drag_moves_the_whole_block() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-    let clip = |id: u64, start: i64| ClipEvent { holds: Vec::new(),
+    let clip = |id: u64, start: i64| ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -4857,7 +4903,8 @@ fn t200_coalesced_edits_bump_revision_and_keep_dirty() {
     app.project_path = Some(target.clone());
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(9), "synth:ramp"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -5155,7 +5202,7 @@ fn t391_workspace_falls_back_to_file_and_project_keeps_its_own() {
 /// Double click at a point. egui’s click history is shared per window, so the harness step
 /// must be short (0.02 s), otherwise two clicks drift apart in time and add up to two single clicks
 /// (trap of item 232).
-fn double_click_at(h: &mut Harness<'_, KtApp>, pos: egui::Pos2) {
+pub(crate) fn double_click_at(h: &mut Harness<'_, KtApp>, pos: egui::Pos2) {
     // egui’s click history is shared per window: two gestures in a row add up to a
     // TRIPLE click, and the second “double” never happens at all (trap of item 232).
     // We let the double-click window expire.
@@ -5296,6 +5343,7 @@ fn t393_menu_accelerator_promises_only_what_the_key_does() {
         // the area is FREE of events: its outline cannot be grabbed under a clip —
         // the clip wins there, and that is correct
         p.areas.push(MarkedArea {
+            role: None,
             name: "scene 3".into(),
             start: Tick(300_000),
             duration: Tick(50_000),
@@ -5608,7 +5656,8 @@ fn t376_clip_ids_are_not_reused_within_a_session() {
     app.model.apply(Command::AddMedia { id: MediaId(1), path: "synth:ramp".into() }).unwrap();
 
     let make = |app: &mut crate::app::KtApp, id: u64| {
-        app.apply(Command::AddClip(ClipEvent { holds: Vec::new(),
+        app.apply(Command::AddClip(ClipEvent {
+            role: None, holds: Vec::new(),
         trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
@@ -5958,7 +6007,7 @@ fn t367_restore_puts_work_in_editor_and_repeats() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     for i in 1..=3 {
         p.media.push(MediaRef::new(MediaId(i), format!("synth:{i}")));
@@ -6010,7 +6059,7 @@ fn t367_restore_puts_work_in_editor_and_repeats() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     }));
     assert_eq!(app.model.project().media.len(), 0);
     app.offer_recovery_list(
@@ -6138,7 +6187,7 @@ fn t1077_restore_raises_the_restored_sources() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     };
     // the lesson: media 1 is a procedural source
     let mut lesson = Project::new(settings());
@@ -6572,7 +6621,7 @@ pub(crate) fn generator_pixel_after(
     after: u64,
 ) -> Option<([u8; 3], u64)> {
     let app = h.state();
-    let q = kt_media::Quality { width: 64, height: 36 };
+    let q = kt_media::Quality::new(64, 36);
     let idx = kt_engine::video::video_cache_idx(kt_time::Tick(0));
     let sid = kt_engine::source_id(id);
     let deadline = kt_time::test_deadline();
@@ -7278,7 +7327,8 @@ fn t242_morph_editor_shows_target_mode_and_timing() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -7377,7 +7427,8 @@ fn t244_morpher_has_one_chain_with_pinned_head() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -7537,7 +7588,8 @@ fn t246_thin_row_is_clickable_and_zoom_anchor_holds() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -7697,6 +7749,7 @@ fn t250_paste_prefix_dialog() {
     // an area in the buffer — the window appears
     let mut p = app.model.project().clone();
     p.areas.push(MarkedArea {
+        role: None,
         name: "final".into(),
         start: kt_time::Tick(0),
         duration: kt_time::Tick(90_000),
@@ -7765,7 +7818,8 @@ fn t248_video_warp_shows_only_what_matters() {
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     for (id, kind) in [(1u64, ClipKind::Video), (2, ClipKind::Audio)] {
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
         trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
@@ -7831,7 +7885,8 @@ fn t249_previews_follow_the_warp() {
     use kt_time::Tick;
     const SEC: i64 = 90_000;
 
-    let clip = |fx: Vec<FxInstance>, reversed: bool| ClipEvent { holds: Vec::new(),
+    let clip = |fx: Vec<FxInstance>, reversed: bool| ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -7919,7 +7974,8 @@ fn t258_morph_layer_reuses_lane_and_honours_region() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -8301,7 +8357,8 @@ fn t265_automation_axis_and_field_bind() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -8942,7 +8999,8 @@ fn t281_typed_key_value_reaches_the_model() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(9), "synth:ramp"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -9050,7 +9108,8 @@ fn t286_region_edits_do_not_rebuild_the_engine() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -9187,7 +9246,8 @@ fn t343_paste_chain_into_morpher_carries_curves() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -9267,7 +9327,8 @@ pub(crate) fn harness_with_fx_window() -> egui_kittest::Harness<'static, crate::
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -9331,7 +9392,8 @@ pub(crate) fn harness_with_fx_window_two_slots() -> egui_kittest::Harness<'stati
 /// A sample event with one field to replace (R.67, t790).
 pub(crate) fn sample_clip(id: kt_model::ClipId) -> kt_model::ClipEvent {
     use kt_model::*;
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -9495,7 +9557,8 @@ fn harness_with_eq_window() -> egui_kittest::Harness<'static, crate::app::KtApp>
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -10087,7 +10150,8 @@ fn t460_fade_handle_redrag_keeps_kind() {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
         trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
@@ -10190,7 +10254,8 @@ fn t460b_overlap_redrag_keeps_kind() {
         p.overlap_layers = false;
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         for (n, start, src_in) in [(1u64, 0i64, 0i64), (2, 90_000, 20_000)] {
-            p.clips.push(ClipEvent { holds: Vec::new(),
+            p.clips.push(ClipEvent {
+                role: None, holds: Vec::new(),
         trackers: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
@@ -13944,7 +14009,8 @@ fn t716b_lead_geometry_in_the_chain_editor() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -14335,7 +14401,8 @@ fn t722b_project_rule_change_repaints_the_paused_preview() {
         p.settings.width = 36;
         p.settings.height = 64;
         p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
         trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
@@ -14372,7 +14439,7 @@ fn t722b_project_rule_change_repaints_the_paused_preview() {
         app.player.add_media(MediaId(1), src);
         // the preview canvas is in the PROJECT proportions (the settings window does this
         // itself; here the settings are substituted around it)
-        app.player.set_preview_quality(kt_media::Quality { width: 36, height: 64 });
+        app.player.set_preview_quality(kt_media::Quality::new(36, 64));
         app.player.seek(Tick(30_000));
     }
     step_until(&mut h, "the preview's picture", |a| a.preview_key.is_some_and(|k| k.2));
@@ -15151,7 +15218,8 @@ fn t749_formula_is_typed_whole_and_drawn() {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-        let mut c = ClipEvent { holds: Vec::new(),
+        let mut c = ClipEvent {
+            role: None, holds: Vec::new(),
         trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
@@ -15442,7 +15510,8 @@ fn t751_the_menu_target_is_latched_on_press() {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
         trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
@@ -18153,7 +18222,7 @@ fn t795_reel_frames_reach_the_disk_and_cancel_is_not_a_failure() {
             pitch_engine: Default::default(),
             default_shape: Default::default(),
             conform: Default::default(),
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         })
     };
     assert!(svc.request(key, p(), None, None), "the first request must get into the queue");
@@ -18303,7 +18372,7 @@ fn harness_still_of(
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), img.to_string_lossy().to_string()));
     let mut c = sample_clip(ClipId(1));
@@ -18526,7 +18595,7 @@ fn t797_added_media_path_becomes_absolute() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), img.to_string_lossy().to_string()));
     let mut c = sample_clip(ClipId(1));
@@ -18579,7 +18648,8 @@ fn thread_cpu_time() -> std::time::Duration {
 fn t815_recovery_of_a_nested_scene_is_orders_of_magnitude_smaller() {
     use kt_model::*;
     use kt_time::Tick;
-    let clip = |id: u64, media: u64, start: i64, dur: i64| ClipEvent { holds: Vec::new(),
+    let clip = |id: u64, media: u64, start: i64, dur: i64| ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -18615,7 +18685,7 @@ fn t815_recovery_of_a_nested_scene_is_orders_of_magnitude_smaller() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:Ramp"));
     let mut next = 1000u64;
@@ -18784,7 +18854,8 @@ fn t905_preview_follows_the_loop_when_play_starts_outside() {
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         p.media.push(MediaRef::new(MediaId(2), "synth:2"));
         for (i, start) in [0i64, 270_000].into_iter().enumerate() {
-            p.clips.push(ClipEvent { holds: Vec::new(),
+            p.clips.push(ClipEvent {
+                role: None, holds: Vec::new(),
         trackers: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
@@ -18940,7 +19011,8 @@ pub(crate) fn owner_morpher_scene(h: &mut Harness<'static, KtApp>) {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -18969,6 +19041,7 @@ pub(crate) fn owner_morpher_scene(h: &mut Harness<'static, KtApp>) {
     });
     for (i, name) in ["intro", "finale"].iter().enumerate() {
         p.areas.push(MarkedArea {
+            role: None,
             name: name.to_string(),
             start: kt_time::Tick(i as i64 * 300_000),
             duration: kt_time::Tick(200_000),
@@ -19100,7 +19173,8 @@ pub(crate) fn transition_scene(h: &mut Harness<'static, KtApp>) {
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     for (i, start) in [0i64, 50_000].iter().enumerate() {
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
         trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
@@ -19266,7 +19340,8 @@ fn t914_speed_curve_shape_menu_offers_every_shape() {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
         trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
@@ -21916,7 +21991,7 @@ fn t2903_the_window_states_the_size_and_the_prediction() {
     p.timeline_end = Some(kt_time::Tick(from + 4 * 90_000));
     p.region = Some(kt_model::Region { start: kt_time::Tick(from), end: kt_time::Tick(from + 4 * 90_000) });
     h.state_mut().model = kt_model::TimelineModel::new(p);
-    h.state().player.set_preview_quality(kt_media::Quality { width: 640, height: 360 });
+    h.state().player.set_preview_quality(kt_media::Quality::new(640, 360));
     render_settings_scene(&mut h);
     h.state_mut().render_setup.resolution = Some((1920, 1080));
     h.state_mut().render_setup.fps = Some(25);
@@ -23128,7 +23203,7 @@ fn t3681_a_reversed_events_warm_material_is_drawn_where_it_is_shown() {
     let mut qs: Vec<kt_media::Quality> =
         app.player.video_decode_qualities().into_iter().filter(|(id, _)| *id == c.id).map(|(_, q)| q).collect();
     qs.push(app.player.preview_quality());
-    let frame = std::sync::Arc::new(kt_media::VideoFrame { pts: c.source_in, width: 2, height: 2, rgba: vec![0; 16].into(), has_alpha: false });
+    let frame = std::sync::Arc::new(kt_media::VideoFrame::rgba8(c.source_in, 2, 2, vec![0; 16].into(), false));
     for q in qs {
         app.player.cache.insert_video_span(src, Some(q), c.source_in.0, 30_000, frame.clone());
     }
@@ -23315,7 +23390,8 @@ fn faded_events(tpp: f64, fade: i64) -> Harness<'static, KtApp> {
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         for (id, kind) in [(1, ClipKind::Video), (2, ClipKind::Audio)] {
-            p.clips.push(ClipEvent { holds: Vec::new(),
+            p.clips.push(ClipEvent {
+                role: None, holds: Vec::new(),
         trackers: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
@@ -24005,7 +24081,7 @@ fn former_project(tag: &str) -> (std::path::PathBuf, std::path::PathBuf) {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "media/shot.mp4"));
     let path = dir.join("old.kt");
@@ -24156,7 +24232,8 @@ fn harness_chapters(secs: i64, at: &[i64]) -> Harness<'static, KtApp> {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
         trackers: Vec::new(),
             r#gen: None,
             gen_source: None,
@@ -25420,6 +25497,7 @@ fn harness_with_curves_window(step_dt: Option<f32>) -> egui_kittest::Harness<'st
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:silence"));
     p.clips.push(ClipEvent {
+        role: None,
         holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
@@ -25721,8 +25799,9 @@ fn mc_harness_scene() -> Harness<'static, crate::app::KtApp> {
     let ctx = h.ctx.clone();
     crate::layout_tests::edit_project(h.state_mut(), |p| {
         let mk = |id: u64, kind: ClipKind, media: u64, start: i64| ClipEvent {
-            holds: Vec::new(),
-        trackers: Vec::new(), id: ClipId(id), link_group: None, kind, lane: 0,
+            role: None,
+            holds: Vec::new(), id: ClipId(id), link_group: None, kind, lane: 0,
+            trackers: Vec::new(),
             start: Tick(start), duration: Tick(90_000), source_in: Tick::ZERO,
             media: MediaId(media), gain_db: 0.0, reversed: false, fx: Vec::new(),
             fx_bypass: Vec::new(), fx_auto: Vec::new(), opacity: 1.0, fx_off: false,
@@ -25794,6 +25873,11 @@ fn mc_harness_scene() -> Harness<'static, crate::app::KtApp> {
 /// the viewer withdraws the angles' keys.
 #[test]
 fn t5120_the_cells_compose_once_per_revision_and_are_withdrawn() {
+    // the cells are COMPOSED reel renders: no adapter stands - nothing to prove
+    // (the no-gpu gate class; the Linux test job's llvmpipe runs it)
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
     let mut h = mc_harness_scene();
     h.state_mut().mc_viewer_open();
     h.step();
@@ -25815,7 +25899,25 @@ fn t5120_the_cells_compose_once_per_revision_and_are_withdrawn() {
                 .is_some_and(|rp| rp.strip.is_some())
         })
     });
-    let renders_after_open = h.state().reel_previews.renders();
+    // the strips render one at a time on the lane, and each cell's first moment
+    // composite follows its strip: the entry can stand before its render
+    // completes, so the count settles later on a slower box - wait for the count
+    // to stand still through a whole quiet stretch (the condition is the wait;
+    // the clock only bounds it), then demand zero growth from there
+    let deadline = kt_time::test_deadline();
+    let mut stable = 0;
+    let mut last = h.state().reel_previews.renders();
+    while stable < 40 && std::time::Instant::now() < deadline {
+        h.step();
+        let now = h.state().reel_previews.renders();
+        if now == last {
+            stable += 1;
+        } else {
+            stable = 0;
+            last = now;
+        }
+    }
+    let renders_after_open = last;
     assert!(
         renders_after_open >= 2,
         "each angle's ordinary reel render was asked: {renders_after_open}"
@@ -25929,6 +26031,11 @@ fn t5121_the_create_window_folds_the_cameras() {
 /// clears the session.
 #[test]
 fn t5122_the_grid_states() {
+    // the cells' composed pictures need a working adapter: no adapter stands -
+    // nothing to prove (the no-gpu gate class; the Linux job's llvmpipe runs it)
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
     let mut h = mc_harness_scene();
     h.state_mut().mc_viewer_open();
     h.step();
@@ -26052,4 +26159,241 @@ fn t5123_the_digits_and_their_gate() {
     dig(&mut h, egui::Key::Num1, false);
     dig(&mut h, egui::Key::Num2, true);
     assert_eq!(pieces(&h), before, "outside the gate a digit does nothing");
+}
+
+// ---- auto-ducking-by-role: the section's scene (t3915) ----
+
+/// The Auto-ducking scene: three NAMED audio tracks (the background "Музыка" and the two key
+/// tracks "Речь 1"/"Речь 2"), a still marked Title over the middle, a range marker marked Title
+/// over a pause — the delta's t3915 scene, on synth sources.
+pub(crate) fn harness_ducking_scene() -> Harness<'static, KtApp> {
+    use kt_model::*;
+    use kt_time::Tick;
+    let mut h = harness_sized_dt(1440.0, 1400.0, Some(0.02));
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        // the key's level: two summed speech DCs of 0.05 = 0.1 peak = −20 dBFS — the level the
+        // closed form gives exactly −12 at; the background DC 0.3
+        for (id, path) in [(1, "synth:dc:0.3"), (2, "synth:dc:0.05"), (3, "synth:dc:0.05"), (4, "synth:silence")] {
+            p.media.push(MediaRef::new(MediaId(id), path));
+        }
+        let mut ev = |id: u64, kind: ClipKind, lane: u32, start: i64, media: u64| ClipEvent {
+            role: None,
+            holds: Vec::new(),
+            trackers: Vec::new(),
+            r#gen: None,
+            gen_auto: Vec::new(),
+            gen_source: None,
+            overrides: Vec::new(),
+            geometry: Default::default(),
+            geometry_pos: 0,
+            geometry_auto: Vec::new(),
+            masks: Default::default(),
+            id: ClipId(id),
+            link_group: None,
+            kind,
+            lane,
+            start: Tick(start),
+            duration: Tick(60_000),
+            source_in: Tick(0),
+            media: MediaId(media),
+            gain_db: 0.0,
+            reversed: false,
+            fx: Vec::new(),
+            fx_bypass: Vec::new(),
+            fx_auto: Vec::new(),
+            opacity: 1.0,
+            fx_off: false,
+            fx_in: Vec::new(),
+        };
+        // the background 0..2 s, the keys 0..2 s on their own lanes, the still marked Title 0.5..1.5
+        p.clips.push(ev(1, ClipKind::Audio, 0, 0, 1));
+        p.clips.push(ev(2, ClipKind::Audio, 1, 0, 2));
+        p.clips.push(ev(3, ClipKind::Audio, 2, 0, 3));
+        p.clips.push(ev(4, ClipKind::Video, 0, 30_000, 4));
+        p.ensure_tracks(LaneKind::Audio, 3);
+        p.validate().unwrap();
+        let mut m = TimelineModel::new(p);
+        for (rank, name) in [(0usize, "Музыка"), (1, "Речь 1"), (2, "Речь 2")] {
+            let t = m.project().track_at(LaneKind::Audio, rank as u32).unwrap();
+            m.apply(Command::SetTrackProps { id: t.id, props: TrackProps { name: name.into(), ..t.props() } })
+                .unwrap();
+        }
+        m.apply(Command::SetRole {
+            clips: vec![ClipId(4)],
+            tracks: vec![],
+            markers: vec![],
+            areas: vec![],
+            role: Some(ROLE_TITLE.to_string()),
+        })
+        .unwrap();
+        m.apply(Command::AddMarker { at: Tick(60_000), duration: Tick(30_000) }).unwrap();
+        m.apply(Command::SetRole {
+            clips: vec![],
+            tracks: vec![],
+            markers: vec![Tick(60_000)],
+            areas: vec![],
+            role: Some(ROLE_TITLE.to_string()),
+        })
+        .unwrap();
+        app.model = m;
+        app.view_start = 0.0;
+        app.ticks_per_px = 1000.0;
+        app.player.seek(Tick(0));
+    }
+    h.step();
+    h.step();
+    h
+}
+
+/// Test 3917 (auto-ducking-by-role 3.2, D8): nothing runs at rest. The ducking set by the
+/// model (the gesture's product is t3915's check), the curve landed once — and a paused
+/// project under a moving mouse starts no analysis job and replays the cached curve.
+#[test]
+fn t3917_nothing_runs_at_rest() {
+    let mut h = harness_ducking_scene();
+    let (music, s1, s2) = {
+        let p = h.state().model.project();
+        let id = |name: &str| p.tracks.iter().find(|t| t.name == name).unwrap().id;
+        (id("Музыка"), id("Речь 1"), id("Речь 2"))
+    };
+    h.state_mut()
+        .apply(kt_model::Command::SetDucking {
+            track: music,
+            ducking: Some(kt_model::Ducking {
+                content: kt_model::ContentRule {
+                    reduce_db: -12.0,
+                    fade_ms: 250,
+                    key: kt_model::KeySet { tracks: vec![s1, s2], roles: Vec::new() },
+                },
+                titles: vec![kt_model::roles::TitleRule::titled()],
+            }),
+        });
+    // the curve lands (the harness seam computes it the frame the drawing asks)
+    let g = h.state().tl_geom.clone().expect("geometry");
+    let arow = {
+        let rank = h
+            .state()
+            .model
+            .project()
+            .tracks
+            .iter()
+            .filter(|t| t.kind == kt_model::LaneKind::Audio)
+            .position(|t| t.name == "Музыка")
+            .unwrap() as u32;
+        g.row_of((kt_model::LaneKind::Audio, rank)).expect("the music row")
+    };
+    let over_the_band = egui::pos2(g.rect.left() + 100.0, g.row_center_y(arow));
+    crate::layout_tests::step_until(&mut h, "the band curve never landed", |app| {
+        app.band_curve_of(music).is_some()
+    });
+    let first = h.state().band_curve_of(music).expect("the curve vanished");
+    let rev = h.state().model.revision();
+
+    // THE REST: paused, the mouse moving over the bands — no job starts, no recompute
+    for i in 0..100 {
+        h.hover_at(over_the_band + egui::vec2((i % 7) as f32 * 3.0, 0.0));
+        h.step();
+        assert!(
+            !h.state().bands.busy(),
+            "frame {i}: an analysis job started at rest (the id asked: {:?})",
+            h.state().bands.busy()
+        );
+    }
+    let again = h.state().band_curve_of(music).expect("the curve vanished");
+    assert!(
+        std::sync::Arc::ptr_eq(&first, &again),
+        "the band recomputed at rest: the frames do not replay the cached curve"
+    );
+    assert_eq!(h.state().model.revision(), rev, "the rest edited the model");
+}
+
+// ---- auto-ducking-by-role: the marking scene (t4300) ----
+
+/// The marking scene (D9): a video track "Титры" — the chip's track — carrying a still and three
+/// cards, audio "Музыка" (the Auto-ducking section's door) and "Речь" with an event COLLAPSED
+/// into a composition instance and a plain sound beside it — the Role menu's selection is a
+/// still, an instance and a sound. A region stands over a pause. NOTHING is marked to start
+/// (nothing is guessed, D9): the marking is the test's to do.
+pub(crate) fn harness_marking_scene() -> Harness<'static, KtApp> {
+    use kt_model::*;
+    use kt_time::Tick;
+    let mut h = harness_sized_dt(1440.0, 1400.0, Some(0.02));
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        for (id, path) in [(1, "synth:silence"), (2, "synth:dc:0.3"), (3, "synth:dc:0.05")] {
+            p.media.push(MediaRef::new(MediaId(id), path));
+        }
+        let mut ev = |id: u64, kind: ClipKind, lane: u32, start: i64, dur: i64, media: u64| ClipEvent {
+            role: None,
+            holds: Vec::new(),
+            trackers: Vec::new(),
+            r#gen: None,
+            gen_auto: Vec::new(),
+            gen_source: None,
+            overrides: Vec::new(),
+            geometry: Default::default(),
+            geometry_pos: 0,
+            geometry_auto: Vec::new(),
+            masks: Default::default(),
+            id: ClipId(id),
+            link_group: None,
+            kind,
+            lane,
+            start: Tick(start),
+            duration: Tick(dur),
+            source_in: Tick(0),
+            media: MediaId(media),
+            gain_db: 0.0,
+            reversed: false,
+            fx: Vec::new(),
+            fx_bypass: Vec::new(),
+            fx_auto: Vec::new(),
+            opacity: 1.0,
+            fx_off: false,
+            fx_in: Vec::new(),
+        };
+        // the still 0..1 s and the three cards over 2.5..3.75 s on "Титры"; the music 0..2 s;
+        // the speech 0..2 s and the plain sound 2..3 s on "Речь"
+        p.clips.push(ev(1, ClipKind::Video, 0, 0, 90_000, 1));
+        p.clips.push(ev(2, ClipKind::Video, 0, 225_000, 27_000, 1));
+        p.clips.push(ev(3, ClipKind::Video, 0, 270_000, 27_000, 1));
+        p.clips.push(ev(4, ClipKind::Video, 0, 315_000, 27_000, 1));
+        p.clips.push(ev(5, ClipKind::Audio, 0, 0, 180_000, 2));
+        p.clips.push(ev(6, ClipKind::Audio, 1, 0, 180_000, 3));
+        p.clips.push(ev(7, ClipKind::Audio, 1, 180_000, 90_000, 3));
+        p.ensure_tracks(LaneKind::Audio, 2);
+        p.ensure_tracks(LaneKind::Video, 1);
+        p.validate().unwrap();
+        let mut m = TimelineModel::new(p);
+        for (rank, name) in [(0usize, "Музыка"), (1, "Речь")] {
+            let t = m.project().track_at(LaneKind::Audio, rank as u32).unwrap();
+            m.apply(Command::SetTrackProps { id: t.id, props: TrackProps { name: name.into(), ..t.props() } })
+                .unwrap();
+        }
+        let t = m.project().track_at(LaneKind::Video, 0).unwrap();
+        m.apply(Command::SetTrackProps { id: t.id, props: TrackProps { name: "Титры".into(), ..t.props() } })
+            .unwrap();
+        app.model = m;
+        app.select_only(ClipId(6));
+    }
+    // the speech becomes the composition instance the Role menu marks (a still, an instance and
+    // a sound together)
+    h.step();
+    h.state_mut().collapse_selection();
+    h.step();
+    h.step();
+    {
+        let app = h.state_mut();
+        // the region over the video pause (1.2..2.4 s)
+        app.model
+            .set_region(Some(kt_model::Region { start: Tick(108_000), end: Tick(216_000) }));
+        app.view_start = 0.0;
+        app.ticks_per_px = 1000.0;
+    }
+    h.step();
+    h.step();
+    h
 }

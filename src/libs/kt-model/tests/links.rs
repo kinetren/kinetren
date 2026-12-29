@@ -15,7 +15,8 @@ const SEC: i64 = 90_000;
 const FRAME: i64 = SEC / 30;
 
 fn clip(id: u64, start: i64, dur: i64, src_in: i64) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         id: ClipId(id),
         link_group: None,
@@ -53,7 +54,7 @@ fn base() -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     p.ensure_tracks(LaneKind::Video, 1);

@@ -12,7 +12,7 @@ fn player(p: &kt_model::Project) -> Player {
         .map(|m| (m.id, kt_media::factory::open_pseudo(&m.path).unwrap().unwrap()))
         .collect();
     let (player, _ring) = Player::new(p.clone(), sources);
-    player.set_preview_quality(Quality { width: 320, height: 180 });
+    player.set_preview_quality(Quality::new(320, 180));
     player
 }
 

@@ -99,6 +99,14 @@ pub enum Cmd {
     PlaceOnTop = 57,
     /// frame-hold-kinds D4: the frame shown as a still card, and a 2 s event of it on the clipboard.
     CopyFrame = 58,
+    /// auto-ducking-by-role D9.2: the marking commands — `Role 1…5` name the built-ins
+    /// (Dialogue, Music, Effects, Ambience, Title) and mark the selection with one. UNBOUND in
+    /// every style: no key of the person's moves until he binds it here (D9's own words).
+    Role1 = 59,
+    Role2 = 60,
+    Role3 = 61,
+    Role4 = 62,
+    Role5 = 63,
 }
 
 /// The groups of the key list, in the order a person reads them.
@@ -128,6 +136,11 @@ impl Group {
 /// `(command, group, name)`: every command, in list order. Full catalog paths: t125 looks a key up
 /// by its path.
 pub const COMMANDS: &[(Cmd, Group, Text)] = &[
+    (Cmd::Role1, Group::Edit, k::controls::ROLE_DIALOGUE),
+    (Cmd::Role2, Group::Edit, k::controls::ROLE_MUSIC),
+    (Cmd::Role3, Group::Edit, k::controls::ROLE_EFFECTS),
+    (Cmd::Role4, Group::Edit, k::controls::ROLE_AMBIENCE),
+    (Cmd::Role5, Group::Edit, k::controls::ROLE_TITLE),
     (Cmd::PlayPause, Group::Transport, k::controls::cmd::PLAY_PAUSE),
     (Cmd::NavPrev, Group::Transport, k::controls::cmd::NAV_PREV),
     (Cmd::NavNext, Group::Transport, k::controls::cmd::NAV_NEXT),
@@ -190,7 +203,7 @@ pub const COMMANDS: &[(Cmd, Group, Text)] = &[
 ];
 
 /// The number of commands: one past the highest frozen number.
-pub(crate) const CMD_COUNT: usize = 59;
+pub(crate) const CMD_COUNT: usize = 64;
 
 fn cmd_from(code: u8) -> Option<Cmd> {
     COMMANDS.iter().map(|c| c.0).find(|c| *c as u8 == code)

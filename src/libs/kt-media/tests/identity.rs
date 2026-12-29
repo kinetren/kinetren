@@ -97,7 +97,7 @@ fn t4111_a_file_is_its_name_size_and_time_as_it_was_opened() {
     let long = fixture.with_file_name("testsrc_12s.mp4");
     let b = dir.path().join("b.mp4");
     std::fs::copy(&long, &b).unwrap();
-    let q = Some(kt_media::Quality { width: 80, height: 44 });
+    let q = Some(kt_media::Quality::new(80, 44));
     let (mut src, mut old) = (open(&b), open(&long));
     src.read_video_frame(Tick(9 * 90_000), q).unwrap();
     std::fs::copy(&fixture, dir.path().join("new.mp4")).unwrap();
@@ -166,7 +166,7 @@ fn t4143_only_a_mapped_source_is_renamed() {
     let tmp = tempfile::tempdir().unwrap();
     let b = tmp.path().join("b.mp4");
     std::fs::copy(dir.join("out/hdr_pq_late.mp4"), &b).unwrap();
-    let q = Some(kt_media::Quality { width: 64, height: 16 });
+    let q = Some(kt_media::Quality::new(64, 16));
     let mut src = open(&b);
     src.read_video_frame(Tick(7 * 9000), q).unwrap();
     src.read_video_frame(Tick(0), q).unwrap();

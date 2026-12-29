@@ -39,7 +39,7 @@ fn plan<'a>(f: &Arc<VideoFrame>, fx: &'a [FxInstance], w: u32, h: u32) -> FrameP
         fx_in: &[],
         reads: Vec::new(),
     };
-    FramePlan { t: Tick(3000), out_w: w, out_h: h, layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }] }
+    FramePlan { t: Tick(3000), out_w: w, out_h: h, layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }], deep: false }
 }
 
 /// The stage `i` of a chain: the colour family in turn, every numeric row a third of the way up.
@@ -74,7 +74,7 @@ pub fn run(args: &[String]) -> i32 {
     let rgba: Vec<u8> = (0..w * h)
         .flat_map(|i| [(i % w * 255 / w) as u8, (i / w * 255 / h) as u8, (((i % w) ^ (i / w)) & 0xff) as u8, 255])
         .collect();
-    let frame = Arc::new(VideoFrame { pts: Tick(0), width: w, height: h, rgba: rgba.into_boxed_slice(), has_alpha: false });
+    let frame = Arc::new(VideoFrame::rgba8(Tick(0), w, h, rgba.into_boxed_slice(), false));
     let plain = plan(&frame, &[], w, h);
     let px = w as f64 * h as f64;
     let mut out = Vec::new();

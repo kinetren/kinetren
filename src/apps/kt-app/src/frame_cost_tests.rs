@@ -16,7 +16,8 @@ use kt_time::Tick;
 const OFF_VIEW: i64 = 20_000_000;
 
 fn event(id: u64, kind: ClipKind, lane: u32, start: i64, media: u64) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -234,4 +235,122 @@ fn t4436_a_look_adds_no_work_to_a_frame() {
         assert_eq!(a, ours, "{:?}: the look changed a frame's work", c.look);
         assert_eq!(a, b, "{:?}: 2000 events outside the view changed a frame's work under the look", c.look);
     }
+}
+
+// ---- auto-ducking-by-role 3.3: the section's frame does not follow the project ----------
+
+/// The Auto-ducking scene for the frame-cost instrument: the ducking scene's three audio
+/// tracks with the section's rules set on the background, and `off` events outside the view
+/// on the same track (the t1914 class: the section's per-frame walks are per role over the
+/// whole track's content — the project must not follow into the frame).
+fn ducking_cost_scene(off: usize) -> Harness<'static, KtApp> {
+    let mut h = crate::layout_tests::harness_ducking_scene();
+    {
+        let app = h.state_mut();
+        let music = app
+            .model
+            .project()
+            .tracks
+            .iter()
+            .find(|t| t.name == "Музыка")
+            .unwrap()
+            .id;
+        let duck = kt_model::Ducking {
+            content: kt_model::ContentRule {
+                reduce_db: -12.0,
+                fade_ms: 250,
+                key: kt_model::KeySet {
+                    tracks: vec![music],
+                    roles: Vec::new(),
+                },
+            },
+            titles: vec![kt_model::roles::TitleRule::titled()],
+        };
+        app.apply(kt_model::Command::SetDucking { track: music, ducking: Some(duck) });
+        let mut p = app.model.project().clone();
+        let mut id = 100u64;
+        for i in 0..off {
+            id += 1;
+            let mut c = kt_model::ClipEvent {
+                role: None,
+                holds: Vec::new(),
+                trackers: Vec::new(),
+                r#gen: None,
+                gen_auto: Vec::new(),
+                gen_source: None,
+                overrides: Vec::new(),
+                geometry: Default::default(),
+                geometry_pos: 0,
+                geometry_auto: Vec::new(),
+                masks: Default::default(),
+                id: kt_model::ClipId(id),
+                link_group: None,
+                kind: kt_model::ClipKind::Audio,
+                lane: 0,
+                start: kt_time::Tick(20_000_000 + (i as i64 / 2) * 60_000),
+                duration: kt_time::Tick(50_000),
+                source_in: kt_time::Tick(0),
+                media: kt_model::MediaId(1),
+                gain_db: 0.0,
+                reversed: false,
+                fx: Vec::new(),
+                fx_bypass: Vec::new(),
+                fx_auto: Vec::new(),
+                opacity: 1.0,
+                fx_off: false,
+                fx_in: Vec::new(),
+            };
+            c.role = Some("Фон".into());
+            p.clips.push(c);
+        }
+        app.model = kt_model::TimelineModel::new(p);
+        app.model_rev += 1;
+        app.player.seek(kt_time::Tick(0));
+    }
+    // the track window OPEN on the background track: the section's per-frame walks, if any,
+    // run under this harness's frames
+    {
+        let app = h.state_mut();
+        let music = app
+            .model
+            .project()
+            .tracks
+            .iter()
+            .find(|t| t.name == "Музыка")
+            .unwrap()
+            .id;
+        app.open_track_window(music);
+    }
+    for _ in 0..4 {
+        h.step();
+    }
+    assert!(
+        h.state()
+            .track_win
+            .as_ref()
+            .is_some_and(|w| w.open),
+        "the track window did not open"
+    );
+    h
+}
+
+/// t4301 (auto-ducking-by-role 3.3): the section's open frame does not follow the project.
+/// The section's marked list counts the marked things per role — the count's walk over the
+/// whole track content runs per frame while the window stands; on the owner's rule (the rest
+/// cost is measured, not assumed) the walk must not reach the frame: a ducked project with
+/// 20000 events outside the view costs a frame the same as the small one (the t1914 form).
+#[test]
+fn t4301_the_sections_frame_does_not_follow_the_project() {
+    crate::alone::own_process!();
+    let mut small = ducking_cost_scene(0);
+    let mut big = ducking_cost_scene(20_000);
+    let costs = frame_costs(&mut [&mut small, &mut big]);
+    let (a, b) = (costs[0], costs[1]);
+    assert!(
+        (b as f64) < (a as f64) * 3.0,
+        "with the Auto-ducking section open ten frames cost {:.1} ms with 20000 events \
+         outside the view against {:.1} ms without",
+        b as f64 / 1e6,
+        a as f64 / 1e6
+    );
 }

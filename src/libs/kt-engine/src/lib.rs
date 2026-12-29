@@ -6,6 +6,7 @@
 //! Ahead: M7 (export). Architecture and thread ownership — docs/architecture.md.
 
 pub mod audio;
+pub mod ducking;
 pub mod builds;
 pub mod copies;
 pub mod export;

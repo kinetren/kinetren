@@ -40,13 +40,7 @@ fn frame(w: u32, h: u32, alpha: bool, tint: u8) -> Arc<VideoFrame> {
             rgba[i + 3] = if alpha { ((x * 5 + y * 3) % 256) as u8 } else { 255 };
         }
     }
-    Arc::new(VideoFrame {
-        pts: Tick(0),
-        width: w,
-        height: h,
-        rgba: rgba.into_boxed_slice(),
-        has_alpha: alpha,
-    })
+    Arc::new(VideoFrame::rgba8(Tick(0), w, h, rgba.into_boxed_slice(), alpha))
 }
 
 struct Src {
@@ -110,7 +104,7 @@ fn one(src: &Src, alpha_k: u32, scale_alpha: bool) -> PlanLayer<'_> {
 }
 
 fn plan<'a>(t: i64, layers: Vec<PlanLayer<'a>>) -> FramePlan<'a> {
-    FramePlan { t: Tick(t), out_w: W, out_h: H, layers }
+    FramePlan { t: Tick(t), out_w: W, out_h: H, layers, deep: false }
 }
 
 /// CPU against GPU on one plan; returns (cpu, gpu, complete_cpu,
@@ -152,7 +146,7 @@ fn t1766_a_shape_of_its_own_gives_the_interpreters_bytes() {
         for alpha in [false, true] {
             let f = frame(320, 180, alpha, i as u8 * 17);
             let src = Src::new(1766, Some(f), fx.clone());
-            let plan = FramePlan { t: Tick(i as i64), out_w: 320, out_h: 180, layers: vec![one(&src, 4096, false)] };
+            let plan = FramePlan { t: Tick(i as i64), out_w: 320, out_h: 180, layers: vec![one(&src, 4096, false)], deep: false };
             let (mut shaped, mut read) = (Vec::new(), Vec::new());
             engine.interpret_geometry(false);
             // the first frame of a shape runs the interpreter while the shape compiles on the
@@ -1182,6 +1176,7 @@ fn t944_one_tile_on_the_gpu_is_the_full_pass() {
                 out_w: w,
                 out_h: h,
                 layers: vec![one(s, 4096, false)],
+        deep: false,
             }
         }
         let (cpu, gpu, cc, cg) = run_both(engine.as_ref(), &at(&tiled, w, h));

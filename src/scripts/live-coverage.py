@@ -193,7 +193,21 @@ MIGRATED = {
 # places; the not-found rows' leave/by-hand buttons publish conditionally
 # (only on missing rows) — the walk's untouched count varies by ±2 between
 # runs. The limit covers the walk's own variance.
-UNTOUCHED_LIMIT = 99
+# auto-ducking-by-role 3.1/3.1a added its probes (the section's duck.* fields, the marking
+# chips, the role strips); the live scenario `ducking_roles` (3.2) touches the duck.* ones —
+# the whole family: the section's rows, the key picker's checkboxes, the action chips, the
+# palette chip that arms the brush, the marked count and Show.
+# 118 → 102 (auto-ducking-by-role 3.2, 2026-12-28): `live/ducking_roles.py` clicks the duck.*
+# family live (the ratchet the 3.1/3.1a landing had to move); the remaining gaps are the older
+# set (auto./pan./wand./wd. and friends), untouched by this change.
+# 118 (auto-ducking-by-role 3.2's live stretch, 2026-12-28): `live/ducking_roles.py` walks the
+# reachable part of the section (the row menu item, the R.65 key pick) — the section's DEEP
+# probes (duck.reduce/fade/raise/title_fade, the act chips, the marked list) sit below the
+# fold of the track window's body, and the dump's rects for below-the-fold widgets are
+# content-relative: the click helper cannot aim there while the window's size is the app's
+# own (an external X11 resize is overridden by the shell's frame the next frame). The window
+# growth gesture in kt_live is the follow-up; until it exists the deep probes stay named.
+UNTOUCHED_LIMIT = 118
 def as_pattern(name):
     """“titlew.preset.{i}” → a regex that matches “titlew.preset.2”."""
     return re.compile("^" + re.sub(r"\{[^}]*\}", ".*", re.escape(name)

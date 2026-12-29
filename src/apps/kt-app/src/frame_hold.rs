@@ -335,6 +335,7 @@ fn alone(p: &mut kt_model::Project, video: ClipId) {
 /// A video event of a still picture: `len` long at `start` on `lane`, with nothing on it.
 fn still_event(id: ClipId, media: MediaId, lane: u32, start: Tick, len: Tick, link_group: Option<GroupId>) -> ClipEvent {
     ClipEvent {
+        role: None,
         holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,

@@ -17,6 +17,7 @@ const VIEW: (f64, f64) = (1280.0, 720.0);
 
 fn clip(id: u64, kind: ClipKind) -> ClipEvent {
     ClipEvent {
+        role: None,
         holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
@@ -57,7 +58,7 @@ fn tracked_project() -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     let mut ev = clip(1, ClipKind::Video);

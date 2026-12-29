@@ -11,7 +11,8 @@ const SEC: i64 = 48_000;
 const BUILD_HOLD_MS: u64 = 500;
 
 fn clip(id: u64, start: i64, dur: i64) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -50,7 +51,7 @@ fn project(n: u64) -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:sine"));
     p.clips = (0..n).map(|i| clip(i + 1, i as i64 * SEC / 8, SEC / 4)).collect();

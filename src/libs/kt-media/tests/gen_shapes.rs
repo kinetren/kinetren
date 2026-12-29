@@ -11,7 +11,7 @@ const H: u32 = 90;
 
 fn frame(k: &GeneratorKind, t: i64) -> Vec<u8> {
     let mut src = GeneratorSource::new(k.clone());
-    src.read_video_frame(Tick(t), Some(Quality { width: W, height: H })).expect("a frame").rgba.to_vec()
+    src.read_video_frame(Tick(t), Some(Quality::new(W, H))).expect("a frame").rgba.to_vec()
 }
 
 fn a(f: &[u8], x: u32, y: u32) -> u8 {

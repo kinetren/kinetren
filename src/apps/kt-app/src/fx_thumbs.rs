@@ -671,13 +671,7 @@ pub(crate) fn render_job(job: &FxThumbJob) -> egui::ColorImage {
     // computation at the REFERENCE size, storage at the cell size (item 428)
     let mut rgba = vec![0u8; (REF_W * REF_H * 4) as usize];
     kt_fx::video::fit_into(&base, REF_W, REF_H, &mut rgba);
-    let frame = kt_media::VideoFrame {
-        pts: kt_time::Tick::ZERO,
-        width: REF_W,
-        height: REF_H,
-        rgba: rgba.clone().into_boxed_slice(),
-        has_alpha: base.has_alpha,
-    };
+    let frame = kt_media::VideoFrame::rgba8(kt_time::Tick::ZERO, REF_W, REF_H, rgba.clone().into_boxed_slice(), base.has_alpha);
     if let Some(engine) = kt_gpu::side_engine() {
         use kt_engine::VideoGpuExec as _;
         let hash = recipe_hash(&job.chain, job.u, job.burst_index, job.cam3d);
@@ -917,7 +911,7 @@ pub(crate) fn render_scene(
     }
     let Some(sc) = slot.as_mut() else { return SceneOut::Incomplete };
     let Some(p) = with_candidate(&scene.project, scene.place, extra, swap) else { return SceneOut::Incomplete };
-    let q = kt_media::Quality { width: REF_W, height: REF_H };
+    let q = kt_media::Quality::new(REF_W, REF_H);
     let full = match compose_scene(sc, scene, &p, q, stop) {
         Ok(f) => f,
         Err(out) => return out,
@@ -1315,7 +1309,8 @@ mod tests {
     // ---- scene cells (chain-everywhere) ------------------------------------------------------
 
     fn clip_at(id: u64, media: u64, lane: u32, start: i64, dur: i64, fx: Vec<FxInstance>) -> kt_model::ClipEvent {
-        kt_model::ClipEvent { holds: Vec::new(),
+        kt_model::ClipEvent {
+            role: None, holds: Vec::new(),
         trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
@@ -1353,7 +1348,7 @@ mod tests {
             pitch_engine: Default::default(),
             default_shape: Default::default(),
             conform: Default::default(),
-            settings_explicit: true,
+            settings_explicit: true, precision: Default::default(),
         });
         p.media.push(kt_model::MediaRef::new(MediaId(1), "synth:ramp"));
         p.media.push(kt_model::MediaRef::new(MediaId(2), "synth:impulse"));
@@ -1387,7 +1382,7 @@ mod tests {
         }
         let mut video = crate::reel_preview::offline_renderer(p, &facts);
         let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig { max_audio_bytes: 1, max_video_bytes: 64 << 20 });
-        let q = kt_media::Quality { width: REF_W, height: REF_H };
+        let q = kt_media::Quality::new(REF_W, REF_H);
         let t = video.grid.align_floor(kt_time::Tick(t));
         let mut buf = Vec::new();
         crate::reel_preview::compose_offline_frame(&ctl, &mut video, &mut src, &cache, t, q, &mut buf);

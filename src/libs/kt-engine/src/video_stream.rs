@@ -588,12 +588,13 @@ fn stream_coded(c: &VideoClip, st: &StreamStage, quality: Quality) -> (u32, u32)
 /// `stream_quality` from the layer's base size, the codec's `lines`, whether the kernel carries and
 /// whether slots run in front of the stage.
 fn input_quality(base: Quality, lines: u32, carried: bool, front: bool) -> Quality {
-    let layer = Quality { width: base.width.max(16), height: base.height.max(16) };
+    // the FORM travels with the size (hdr-sources-to-sdr D8)
+    let layer = base.at(base.width.max(16), base.height.max(16));
     if carried || (front && lines.max(16) > layer.height) {
         return layer;
     }
     let (width, height) = kt_plugin_api::stream::coded_size(lines, (base.width, base.height));
-    Quality { width, height }
+    base.at(width, height)
 }
 
 fn ceil_div(a: i64, b: i64) -> i64 {
@@ -958,7 +959,7 @@ pub(super) fn key_only(
 ) -> Option<(Option<Arc<VideoFrame>>, u64)> {
     let cs = ClipStream::new(clip, st, grid, quality, None, &|of| cache.idents(of));
     let key = st.kernel().key(&st.values, &cs, cs.pos(t))?;
-    let frame = VideoFrame { pts, width: dq.width, height: dq.height, rgba: Box::new([]), has_alpha: false };
+    let frame = VideoFrame::rgba8(pts, dq.width, dq.height, Box::new([]), false);
     Some((Some(Arc::new(frame)), key))
 }
 
@@ -1051,7 +1052,7 @@ pub(super) fn run(
         kt_fx::video::fit_into(&src, dq.width, dq.height, &mut rgba);
         rgba
     };
-    let frame = VideoFrame { pts, width: dq.width, height: dq.height, rgba: rgba.into_boxed_slice(), has_alpha: false };
+    let frame = VideoFrame::rgba8(pts, dq.width, dq.height, rgba.into_boxed_slice(), false);
     let extra = if wanted != 0 { k.render_outputs(&st.values, &cs, n, memo, wanted, false) } else { Vec::new() };
     (Some(Arc::new(frame)), out.key, None, extra)
 }
@@ -1069,7 +1070,7 @@ mod tests {
     /// run above it or when the kernel carries its picture.
     #[test]
     fn t2974_input_follows_the_layer() {
-        let q = |width, height| Quality { width, height };
+        let q = |width, height| Quality::new(width, height);
         let (preview, project) = (q(640, 360), q(1920, 1080));
         for (lines, soft_p, soft_e) in [(144, q(256, 144), q(256, 144)), (720, q(640, 360), q(1280, 720)), (1080, q(640, 360), q(1920, 1080))] {
             assert_eq!(input_quality(preview, lines, false, true), soft_p, "soft {lines} in the preview, a front");

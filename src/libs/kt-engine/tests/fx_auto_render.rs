@@ -24,13 +24,7 @@ fn frame() -> Arc<kt_media::VideoFrame> {
             rgba[i + 3] = 255;
         }
     }
-    Arc::new(kt_media::VideoFrame {
-        pts: Tick(0),
-        width: W,
-        height: H,
-        rgba: rgba.into_boxed_slice(),
-        has_alpha: false,
-    })
+    Arc::new(kt_media::VideoFrame::rgba8(Tick(0), W, H, rgba.into_boxed_slice(), false))
 }
 
 fn project(fx: Vec<FxInstance>, auto: Vec<Vec<ParamCurve>>) -> Project {
@@ -45,10 +39,11 @@ fn project(fx: Vec<FxInstance>, auto: Vec<Vec<ParamCurve>>) -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -81,7 +76,7 @@ fn project(fx: Vec<FxInstance>, auto: Vec<Vec<ParamCurve>>) -> Project {
 
 fn compose(p: &Project, t: Tick, cache: &kt_cache::BurstCache) -> (Vec<u8>, bool) {
     let vr = VideoRenderer::new(p);
-    let q = kt_media::Quality { width: W, height: H };
+    let q = kt_media::Quality::new(W, H);
     for (media, src_pts, q) in vr.layers_at(t, q) {
         cache.insert_video(
             kt_engine::source_id(media),

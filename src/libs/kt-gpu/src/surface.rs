@@ -104,7 +104,7 @@ impl Bare {
 
 impl kt_engine::VideoGpuExec for Bare {
     fn execute_into(&self, _: &kt_engine::FramePlan<'_>, _: &mut Vec<u8>) -> Result<bool, kt_engine::GpuExecError> {
-        Err(kt_engine::GpuExecError::Unsupported("the trial composes nothing"))
+        Err(kt_engine::GpuExecError::Unsupported("the trial composes nothing".into()))
     }
     fn info(&self) -> &kt_engine::GpuBackendInfo {
         &self.info

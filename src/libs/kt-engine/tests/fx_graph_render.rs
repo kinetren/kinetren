@@ -23,12 +23,13 @@ fn frame() -> Arc<kt_media::VideoFrame> {
             rgba[i + 3] = 255;
         }
     }
-    Arc::new(kt_media::VideoFrame { pts: Tick(0), width: W, height: H, rgba: rgba.into_boxed_slice(), has_alpha: false })
+    Arc::new(kt_media::VideoFrame::rgba8(Tick(0), W, H, rgba.into_boxed_slice(), false))
 }
 
 fn clip(id: u64, lane: u32, fx: Vec<FxInstance>, fx_in: Vec<SlotInputs>, blend: BlendMode) -> (ClipEvent, BlendMode) {
     (
-        ClipEvent { holds: Vec::new(),
+        ClipEvent {
+            role: None, holds: Vec::new(),
         trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
@@ -68,7 +69,7 @@ fn project(clips: Vec<(ClipEvent, BlendMode)>) -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     let lanes = clips.iter().map(|(c, _)| c.lane + 1).max().unwrap_or(1);
@@ -85,7 +86,7 @@ fn project(clips: Vec<(ClipEvent, BlendMode)>) -> Project {
 }
 
 fn warm(vr: &VideoRenderer, cache: &kt_cache::BurstCache, t: Tick) {
-    let q = kt_media::Quality { width: W, height: H };
+    let q = kt_media::Quality::new(W, H);
     for (media, src_pts, q) in vr.layers_at(t, q) {
         cache.insert_video(kt_engine::source_id(media), Some(q), kt_engine::video::video_cache_idx(src_pts), frame());
     }
@@ -95,7 +96,7 @@ fn compose(p: &Project, t: Tick) -> Vec<u8> {
     let vr = VideoRenderer::new(p);
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
     warm(&vr, &cache, t);
-    let q = kt_media::Quality { width: W, height: H };
+    let q = kt_media::Quality::new(W, H);
     let (out, complete) = kt_gpu::testkit::compose(&vr, &cache, t, q);
     assert!(complete, "the frame did not compose complete");
     out
@@ -162,7 +163,7 @@ fn t3201_highlights_blurred_and_laid_back() {
     let vr = VideoRenderer::new(&p);
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
     warm(&vr, &cache, t);
-    let q = kt_media::Quality { width: W, height: H };
+    let q = kt_media::Quality::new(W, H);
     let (cold, c1) = kt_gpu::testkit::compose(&vr, &cache, t, q);
     let (again, c2) = kt_gpu::testkit::compose(&vr, &cache, t, q);
     assert!(c1 && c2);
@@ -195,7 +196,7 @@ fn t3208_the_keys_see_the_wiring() {
     warm(&VideoRenderer::new(&project(vec![clip(1, 0, vec![], vec![], BlendMode::Normal)])), &cache, t);
     let key = |p: &Project| {
         let vr = VideoRenderer::new(p);
-        let plan = vr.frame_plan(&cache, t, kt_media::Quality { width: W, height: H });
+        let plan = vr.frame_plan(&cache, t, kt_media::Quality::new(W, H));
         kt_engine::moment_key::moment_key(&plan)
     };
     kt_plugins_builtin::install();
@@ -270,13 +271,13 @@ fn frame_at(pts: Tick) -> Arc<kt_media::VideoFrame> {
         px[0] = px[0].wrapping_add(tint);
         px[2] = px[2].wrapping_sub(tint);
     }
-    Arc::new(kt_media::VideoFrame { pts: Tick(0), width: W, height: H, rgba: rgba.into_boxed_slice(), has_alpha: false })
+    Arc::new(kt_media::VideoFrame::rgba8(Tick(0), W, H, rgba.into_boxed_slice(), false))
 }
 
 fn compose_timed(p: &Project, t: Tick) -> (Vec<u8>, Vec<(MediaId, Tick, kt_media::Quality)>) {
     let vr = VideoRenderer::new(p);
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
-    let q = kt_media::Quality { width: W, height: H };
+    let q = kt_media::Quality::new(W, H);
     let keys = vr.layers_at(t, q);
     for (media, src_pts, dq) in &keys {
         cache.insert_video(kt_engine::source_id(*media), Some(*dq), kt_engine::video::video_cache_idx(*src_pts), frame_at(*src_pts));
@@ -329,7 +330,7 @@ fn t3226_the_read_law() {
 #[test]
 fn t3227_the_order_sees_both_reads() {
     kt_plugins_builtin::install();
-    let q = kt_media::Quality { width: W, height: H };
+    let q = kt_media::Quality::new(W, H);
     let t = Tick(SPAN / 2);
     let (fx, fx_in) = arm_graph();
     let graph = VideoRenderer::new(&project(vec![clip(1, 0, fx, fx_in, BlendMode::Normal)]));
@@ -348,7 +349,7 @@ fn t3227_the_order_sees_both_reads() {
 #[test]
 fn t3205_a_graph_without_a_time_kind_in_an_arm_reads_as_the_line() {
     kt_plugins_builtin::install();
-    let q = kt_media::Quality { width: W, height: H };
+    let q = kt_media::Quality::new(W, H);
     let natives = std::collections::HashMap::from([(MediaId(1), (W * 4, H * 4))]);
     let build = |p: &Project| VideoRenderer::new_with_natives(p, &natives);
     let zoomed = |fx: Vec<FxInstance>, w: Vec<SlotInputs>| {
@@ -526,7 +527,7 @@ fn t3396_a_tracks_chain_runs_its_graph() {
     warm(&VideoRenderer::new(&project(vec![clip(1, 0, vec![], vec![], BlendMode::Normal)])), &cache, t);
     let key = |p: &Project| {
         let vr = VideoRenderer::new(p);
-        kt_engine::moment_key::moment_key(&vr.frame_plan(&cache, t, kt_media::Quality { width: W, height: H }))
+        kt_engine::moment_key::moment_key(&vr.frame_plan(&cache, t, kt_media::Quality::new(W, H)))
     };
     kt_plugins_builtin::install();
     let (fx, wires) = arms();
@@ -612,7 +613,7 @@ fn t3257_a_layers_speed_over_a_branched_event() {
     c.fx.push(slowed.clone());
     // what `effective_clips` hands on (a command refuses it in an event's own chain)
     let t = Tick(SPAN / 2);
-    let q = kt_media::Quality { width: W, height: H };
+    let q = kt_media::Quality::new(W, H);
     let with = |c: ClipEvent| {
         let mut p = project(vec![clip(1, 0, vec![], vec![], BlendMode::Normal)]);
         p.clips[0] = c;

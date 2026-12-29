@@ -304,7 +304,7 @@ fn t146_schema_versions() {
             pitch_engine: Default::default(),
             default_shape: Default::default(),
             conform: Default::default(),
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         }),
         None,
     );
@@ -445,7 +445,7 @@ fn t856_a_path_from_the_other_os_stays_as_written() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     proj.media.push(kt_model::MediaRef::new(kt_model::MediaId(1), foreign));
     let base = std::env::temp_dir();

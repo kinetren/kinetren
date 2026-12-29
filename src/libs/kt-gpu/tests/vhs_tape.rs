@@ -34,7 +34,7 @@ fn frame(alpha: bool) -> Arc<VideoFrame> {
             rgba[i + 3] = if alpha { (x * 255 / (W - 1)) as u8 } else { 255 };
         }
     }
-    Arc::new(VideoFrame { pts: Tick(0), width: W, height: H, rgba: rgba.into_boxed_slice(), has_alpha: alpha })
+    Arc::new(VideoFrame::rgba8(Tick(0), W, H, rgba.into_boxed_slice(), alpha))
 }
 
 struct Src {
@@ -74,6 +74,7 @@ fn run(engine: &dyn VideoGpuExec, src: &Src, t: i64) -> (Vec<u8>, Vec<u8>) {
         out_w: W,
         out_h: H,
         layers: vec![PlanLayer::One { src: src.layer(), alpha_k: 4096, scale_alpha: false, fade: None }],
+        deep: false,
     };
     let mut cpu = Vec::new();
     assert!(kt_gpu::reference::next(&mut cpu), "CPU incomplete");

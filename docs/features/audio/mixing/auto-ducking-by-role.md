@@ -1,7 +1,7 @@
 ---
 id: F-AUD-007
 title: Auto-ducking by the role of a clip — music under speech, titles over the background
-status: candidate
+status: accepted
 priority: B
 cost: M
 category: audio/mixing
@@ -96,58 +96,26 @@ ducking" and "ducker"; the editor rows are [NOT VERIFIED] for the same reason.
 
 ## How it fits Kinotrain
 
-### What already exists
-
-- The compressor with a key input (R.65, capability `audio-fx`): the live sidechain, keyed by ONE audio track
-  (`src/libs/kt-model/src/project.rs`, `sidechain_keys`), in the track window as two compressors
-  (`src/apps/kt-app/src/track_window.rs`).
-- Track objects with chains (R.62 B), the level line of an event, curves with one automation widget.
-- The analysis lane (`src/apps/kt-app/src/analysis.rs`) for background audio passes (loudness, sync).
-
-### What is missing
-
-- A role on the track and the event; a key that is "every event of these roles"; a ducking form in dB; the drawn
-  reduction; the boost/mute rules of the owner's sections.
-
-### What hinders
-
-- The key today is a track id (`RowRole::SidechainKey`); a role key needs a mix of matching events computed in the
-  render thread before the background's chain — the same order rule as a track key (the key renders first).
-
-### Which invariants it touches
-
-- **1, 2, 3** — the key mix is f32 48 kHz on the render thread; the compressor keeps its state across edits.
-- **6, 11** — no new clock; the same bytes every run.
-- **12** — the drawn reduction is computed once per revision on the analysis lane, never in a frame.
-- UI rules 21 (the industry name "Auto-ducking"), 23 (the form remembers), 24 (one compressor, not a copy).
-- CAPABILITY: openspec/specs/audio-fx/
+CAPABILITY: openspec/specs/audio-fx/
+Done in `auto-ducking-by-role` (sections 1–3, 2026-12-29): the roles a person marks events, tracks and named areas with (the palette, a range marker's role as its Section kind); a track's auto-ducking rules (the content key of tracks and roles, the raise/mute/leave/only-in title rules, the depth and centred fades); the duck computed in the engine's audio stage beside R.65's keyed compressor with the person's gain edits folding on top; `.kt` v22 by content; nothing at rest. The design's history lives in `openspec/changes/auto-ducking-by-role/design.md`. Named follow-ups: the export carries the roles and rules (OTIO), and Convert-to-volume-curve waits for the gain-automation ground.
 
 ## Estimate
 
 | What | Answer |
 |---|---|
-| Scope | M |
-| Where | kt-model (roles, the role key), kt-engine (role key mix), kt-app (roles, the ducking form, the drawn reduction) |
-| Project format | yes: roles and role keys — a `.kt` version by content |
-| Tests | the role key equals a track key on the same material; moving speech to another track changes nothing |
-| Depends on | F-AUD-002 (the keyed compressor), F-AUD-004 (track chains) |
-| Breaks compatibility | no (new rows by content) |
+| Scope | B — the roles model and palette, a track's ducking rules, the engine's duck stage, the track window's section, the marking gestures |
+| Where | kt-model (`roles`, `Ducking`, `validate`), kt-engine (`audio.rs` the DuckStage, `ducking.rs`), kt-fx (the band over EnvFollower), kt-app (the section, the gestures, the strips) |
+| Project format | v22 by content (`has_ducking`) |
+| Tests | t3914 the cycles, t3918 the format byte-equal, t3915 the section and the Cancel, t4300 the marking gestures and the areas, t3917/t4301 the rest cost |
+| Depends on | R.65 (done), program-loudness-levels (done, the marks' ground) |
+| Breaks compatibility | no — a project without ducking stays byte-identical under v22 |
 
 ## Verdict
 
-Take it as the owner's sections, by the industry's word "Auto-ducking": during CONTENT the background ducks under the
-content's sound (keyed by several tracks or by roles); during a TITLE the background is either raised or muted while
-the title's own sound plays — the sections are what the person MARKED with a role — on anything, never by an event's kind (2026-11-29) — and marking is one gesture.
-The automatic gain is drawn on the background, and the person's own level keys add on top of it (hand edits kept
-across re-edits).
+Landed as marked-anything ducking: the person marks roles wherever they live (events, tracks, named areas), the track's rules (raise/mute/leave/only-in, centred fades, the closed form exact to −60) duck the music under speech while the person's gain edits fold on top, and nothing computes at rest. Convert-to-volume-curve is a named follow-up (the events have no gain-automation ground yet — the band's bake needs it); the export carries the roles and rules in a later slice. The palette editor (custom roles) is deferred with the model and format serving them whole.
 
 ## Sources
 
-- `docs/ktprompts/v26.10.txt` lines 84–88 (N3); registry `v26.10-index.md` N3; `docs/user-feedback.md`
-  question 10 of 2026-10-30.
-- F-AUD-002 `audio/processing/compressor-and-limiter.md` (Premiere's ducking snapshot, Resolve's Ducker).
-- (src 1) Adobe, "Automatic audio ducking" tutorial: https://www.adobe.com/learn/premiere-pro/web/automatic-audio-ducking (search result, 2026-11-29)
-- (src 2) Adobe community, "Feature request: add ducking for any tag or a track": https://community.adobe.com/feature-requests-730/feature-request-add-ducking-for-any-tag-or-a-track-1328346 ; "Essential Sound ducking won't generate keyframes when target clip is soloed": https://community.adobe.com/bug-reports-728/essential-sound-ducking-won-t-generate-keyframes-when-target-clip-is-soloed-1331816
-- (src 3) Indiana University training, "Adjust audio using Essential Sound": https://ittrainingcontent.iu.edu/training/proba/files/pc/adjust-audio-using-essential-sound.c.html
-- (src 4) Blackmagic, Fairlight overview: https://blackmagicdesign.com/fairlight ; Larry Jordan, "Automatically duck background music under dialog in DaVinci Resolve": https://larryjordan.com/articles/automatically-duck-background-music-under-dialog-in-davinci-resolve/ ; Boris FX blog: https://borisfx.com/blog/davinci-resolve-audio-ducking-tutorial-in-5-steps/
-- (src 5) Final Cut Pro User Guide (12.3), roles and audio lanes: https://support.apple.com/guide/final-cut-pro/verb71cbb80/mac ; "Create custom roles": https://support.apple.com/kb/PH12651
+- `v26.10-index.md` N3 (lines 84–88): «auto-mute/boost of the background by sections (title/content)».
+- The owner, 2026-10-30, question 10: by clip type, like Premiere's Auto-Ducking — a role on the event/track; the program builds an ordinary editable volume curve of the background. Today's ducking (R.65) is «not intuitive at all… very dumb» — the round revises its UX.
+- `kkt-26.11.29` E1, E2: marks on anything, only the marked things.

@@ -13,7 +13,8 @@ fn fx(id: &str) -> FxInstance {
 }
 
 fn event(id: u64, kind: ClipKind, media: MediaId, fx: Vec<FxInstance>) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
         trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
@@ -62,7 +63,7 @@ fn project() -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "a.mp4"));
     let mut a = event(1, ClipKind::Video, MediaId(1), vec![fx("blur"), fx("glow"), fx("vignette")]);

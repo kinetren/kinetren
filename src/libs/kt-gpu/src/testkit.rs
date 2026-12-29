@@ -164,7 +164,7 @@ pub fn mix(dst: &mut Vec<u8>, a: &VideoFrame, b: &VideoFrame, k: u32, m: TransMi
         reads: Vec::new(),
     };
     let layers = vec![PlanLayer::Dissolve { a: side(a, 1), b: side(b, 2), k, alpha_k: 4096, mix: m }];
-    let plan = FramePlan { t: Tick(0), out_w: a.width, out_h: a.height, layers };
+    let plan = FramePlan { t: Tick(0), out_w: a.width, out_h: a.height, layers, deep: false };
     engine().execute_into(&plan, dst).expect("GPU execute");
 }
 
@@ -225,13 +225,7 @@ fn chain_plan<'a>(fx: &'a [FxInstance], frame: Frame, ctx: &VideoFxCtx) -> Frame
         content,
         leaf: Default::default(),
         src_scale: ctx.in_scale,
-        input: LayerInput::Frame(Some(Arc::new(VideoFrame {
-            pts: Tick(0),
-            width: frame.w,
-            height: frame.h,
-            rgba: frame.rgba.into_boxed_slice(),
-            has_alpha: frame.has_alpha,
-        }))),
+        input: LayerInput::Frame(Some(Arc::new(VideoFrame::rgba8(Tick(0), frame.w, frame.h, frame.rgba.into_boxed_slice(), frame.has_alpha)))),
         fx: kt_engine::LayerChain::Borrowed(fx),
         event: 0,
         fx_hash: hash,
@@ -245,7 +239,7 @@ fn chain_plan<'a>(fx: &'a [FxInstance], frame: Frame, ctx: &VideoFxCtx) -> Frame
         reads: Vec::new(),
     };
     let layers = vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }];
-    FramePlan { t: Tick(ctx.burst_index), out_w: ctx.out_w, out_h: ctx.out_h, layers }
+    FramePlan { t: Tick(ctx.burst_index), out_w: ctx.out_w, out_h: ctx.out_h, layers, deep: false }
 }
 
 /// Two ordinary textures as an encoder's surface (export-into-surface): what a test draws into instead of

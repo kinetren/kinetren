@@ -222,7 +222,7 @@ pub mod ffmpeg {
             let f = self
                 .src
                 // the middle of the frame: its own time is rounded to a millisecond, either way
-                .read_video_frame(Tick(index as i64 * self.step + self.step / 2), Some(Quality { width: w, height: h }))
+                .read_video_frame(Tick(index as i64 * self.step + self.step / 2), Some(Quality::new(w, h)))
                 .map_err(|e| format!("{e:?}"))?;
             if (f.width, f.height) != (w, h) {
                 return Err(format!("a frame of {}×{} in a {w}×{h} segment", f.width, f.height));

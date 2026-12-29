@@ -13,7 +13,7 @@ use kt_time::mem::Tenant;
 use std::sync::{Arc, Mutex};
 
 static ONE: Mutex<()> = Mutex::new(());
-const Q: Quality = Quality { width: 160, height: 90 };
+const Q: Quality = Quality::new(160, 90);
 const SHOW: PresentOptions = PresentOptions { glow: false };
 
 fn sources(p: &Project) -> std::collections::HashMap<MediaId, Box<dyn MediaSource>> {

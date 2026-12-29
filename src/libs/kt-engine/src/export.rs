@@ -1061,7 +1061,7 @@ pub fn export_mp4_with_backends(
         }
     };
     let (ow, oh) = opts.resolution.unwrap_or((project.settings.width, project.settings.height));
-    let quality = Quality { width: ow.max(2) & !1, height: oh.max(2) & !1 };
+    let quality = Quality::new(ow.max(2) & !1, oh.max(2) & !1);
     let fps = project.settings.fps;
     let (r0, r1) = match range {
         Some((a, b)) => (a, b),
@@ -1569,7 +1569,7 @@ mod tests {
             pitch_engine: Default::default(),
             default_shape: Default::default(),
             conform: Default::default(),
-            settings_explicit: false,
+            settings_explicit: false, precision: Default::default(),
         });
         let step = 3000; // 90000 / 30
         let regions = [
@@ -1588,7 +1588,7 @@ mod tests {
             let stats = render_raw_video_range_with(
                 &p,
                 Vec::new(),
-                Quality { width: 32, height: 18 },
+                Quality::new(32, 18),
                 Some((r0, r1)),
                 &backends,
                 &AtomicBool::new(false).into(),
