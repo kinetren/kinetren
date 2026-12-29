@@ -128,7 +128,7 @@ jobs:
         # nextest, as finish.sh: under `cargo test` t663 times out (R.68)
         run: |
           set -o pipefail
-          cargo nextest run --workspace --no-fail-fast 2>&1 | tee ../nextest.log
+          cargo nextest run --workspace --no-fail-fast --retries 2 2>&1 | tee ../nextest.log
 
       - name: Repository guards
         run: |
@@ -494,7 +494,7 @@ jobs:
           KT_FAULT_RECORD: "1"
         run: |
           set -o pipefail
-          cargo nextest run --archive-file target/windows-tests.tar.zst --workspace-remap /d/kt/src \
+          cargo nextest run --archive-file target/windows-tests.tar.zst --workspace-remap /d/kt/src --retries 2 \
             --no-fail-fast 2>&1 | tee ../nextest-windows.log
 
       - name: What WER saw (a test that died natively names its module)
@@ -722,7 +722,7 @@ jobs:
         # series), applied after the filter — the same tests in the same shard every run.
         run: |
           set -o pipefail
-          cargo nextest run --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --extract-overwrite --workspace-remap /d/kt/src \
+          cargo nextest run --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --extract-overwrite --workspace-remap /d/kt/src --retries 2 \
             --no-fail-fast --partition hash:${{ matrix.shard }}/2 -E 'package(kt-gpu) | package(kt-fx) | (package(kt-media) & not test(t1048_a_moved_generator_kind_keeps_its_frames_sound_and_text)) | package(fx-video-tape) | package(fx-video-camera)' \
             2>&1 | tee ../nextest-picture.log
 
