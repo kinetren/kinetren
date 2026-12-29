@@ -236,3 +236,70 @@ fn t3891_posterize_is_an_island_and_the_wipe_keeps_the_highlights() {
     let px40 = (45 * w as usize + 40) as usize;
     assert_eq!(out8, rgba8, "the 8-bit run of the same chain equals its own bytes");
 }
+
+/// t4925 (color-curves B.2, hdr-sources-to-sdr D15): on a deep plan the colour a person picks is
+/// THE SDR RENDITION'S — the shown bytes the display pass paints (D13.1), not the deep
+/// composite's linear values: the eyedropper reads the screen, and the screen shows the
+/// rendition. The curves slot at its defaults changes nothing shown: the deep plan carrying it
+/// shows byte for byte what the plain deep plan shows — the SDR white at the D3 table's 230
+/// (not the 255 a naive composite-byte read would give) and the past-white highlight ordered
+/// above the white, rolled by the same display tone map.
+#[test]
+fn t4925_the_deep_plan_shows_the_sdr_rendition_the_pick_takes() {
+    use kt_engine::PresentOptions;
+    kt_plugins_builtin::install();
+    let Some(engine) = test_engine() else { return };
+    let (w, h) = (96u32, 16u32);
+    // three patches as t4923's source: the 0.3 grey, the SDR white 1.0, the 1.5 highlight
+    let mut rgba = Vec::with_capacity((w * h * 8) as usize);
+    let patch = |x: u32| match x {
+        0..=31 => [0.3f32, 0.3, 0.3],
+        32..=63 => [1.0, 1.0, 1.0],
+        _ => [1.5, 1.5, 1.5],
+    };
+    for _y in 0..h {
+        for x in 0..w {
+            for v in patch(x) {
+                rgba.extend_from_slice(&kt_plugin_api::f16::bits(v).to_le_bytes());
+            }
+            rgba.extend_from_slice(&kt_plugin_api::f16::bits(1.0f32).to_le_bytes());
+        }
+    }
+    let f = kt_media::VideoFrame::rgba16f(Tick(0), w, h, rgba.into_boxed_slice(), true);
+    let curves = || {
+        vec![FxInstance::Plugin(
+            kt_model::PluginSlot::new(kt_plugin_api::Family::Fx, "color_curves")
+                .expect("color_curves is built in"),
+        )]
+    };
+    let chain = |fx: Vec<FxInstance>, id: u64| {
+        let mut s = layer(&f, id);
+        s.fx = LayerChain::Owned(fx);
+        s.fx_hash = 800 + id;
+        s
+    };
+    let run = |fx: Vec<FxInstance>, id: u64| {
+        let deep = FramePlan {
+            t: Tick(0),
+            out_w: w,
+            out_h: h,
+            layers: vec![PlanLayer::One { src: chain(fx, id), alpha_k: 4096, scale_alpha: false, fade: None }],
+            deep: true,
+        };
+        let shown = engine.present(&deep, PresentOptions::default()).expect("the deep present runs");
+        assert!(shown, "the frame is complete");
+        engine.read_display().expect("the display target holds the frame")
+    };
+    let plain = run(Vec::new(), 6);
+    let with_curves = run(curves(), 7);
+    // the neutral curves change no shown byte (t4917's rule, on the deep plan's display)
+    assert_eq!(plain, with_curves, "the neutral curves slot shows what the plain deep plan shows");
+    // THE RENDITION the pick takes: the SDR white is the D3 table's 230 — not the 255 the
+    // composite's own bytes would read — and the past-white highlight shows above the white,
+    // rolled by the same display tone map (the deep values never appear as themselves)
+    let at = |x: u32| with_curves[(8 * w + x) as usize * 4];
+    let (grey, white, peak) = (at(16), at(48), at(80));
+    assert!((white as i32 - 230).abs() <= 3, "the SDR white shows at the rendition's 230: {white}");
+    assert!(white < peak, "the 1.5 highlight shows above the white: {white} < {peak}");
+    assert!(grey > 10 && grey < white, "the grey shows between black and white: {grey}");
+}
