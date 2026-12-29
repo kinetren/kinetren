@@ -91,6 +91,26 @@ fn tap_is_extended(f: &FxInstance) -> bool {
     matches!(f, FxInstance::Plugin(slot) if slot.manifest().decl.extended)
 }
 
+/// Whether an EXTENDED effect's barrier graph still runs 8-bit: a pass that gives no deep text
+/// ([`kt_plugin_api::barrier::BarrierKernel::deep_shaders`]) cannot run in the 16-bit chain, so the
+/// op islands even though the effect is declared extended (color-curves B.1; the kind's own tap
+/// keeps its deep pipe — the declaration is per effect, this list is per pass). The graph of a
+/// barrier-for-outputs kind runs only while a wire reads an output (fx-graph-outputs D12): with
+/// none read it gives no pass, and no edge is needed around it.
+fn barrier_lacks_deep(f: &FxInstance, outputs: u8) -> bool {
+    match f {
+        FxInstance::Plugin(slot) => {
+            if slot.manifest().decl.barrier_for_outputs && outputs == 0 {
+                return false;
+            }
+            slot.plugin()
+                .and_then(|p| p.barrier())
+                .is_some_and(|b| b.deep_shaders().len() < b.shaders().len())
+        }
+        _ => false,
+    }
+}
+
 /// A graph step the lowering puts before a slot (fx-graph-dag D3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GraphStep {
@@ -1035,20 +1055,43 @@ fn plan_graph_cut(
 /// tap without `Decl.extended`. Adjacent island slots share ONE conversion (one pair around the
 /// whole run); a deep op between two runs forces its own pair. An 8-bit chain's plan is
 /// untouched (`deep == false` adds nothing). A single extended tap at a barrier position is a
-/// `Barrier` op that is NOT an island — the executor dispatches it deep.
+/// `Barrier` op that is NOT an island — the executor dispatches it deep — UNLESS the pass has no
+/// deep text (`barrier_lacks_deep`, color-curves B.1): the extended effect's barrier graph then
+/// islands, the kind's own tap still running deep.
 fn mark_islands(mut ops: Vec<PlanOp>, fx: &[FxInstance], deep: bool) -> Vec<PlanOp> {
     if !deep {
         return ops;
     }
-    let is_island_op = |o: &PlanOp| match o {
-        PlanOp::Barrier { idx, .. } => is_island_effect(&fx[*idx]),
+    // the extra outputs each barrier op gives (fx-graph-outputs D2), the derivation the executor
+    // runs on the marked ops: a `Hold { out }` keeps the output of the Barrier op just before it,
+    // keyed by the op's place — the same slot can stand twice (fx-graph-outputs D12, D13.5)
+    let mut outputs_wanted: std::collections::HashMap<usize, u8> = std::collections::HashMap::new();
+    {
+        let mut slot = None;
+        for (at, op) in ops.iter().enumerate() {
+            match op {
+                PlanOp::Barrier { .. } => slot = Some(at),
+                PlanOp::Hold { out, .. } if *out > 0 => {
+                    if let Some(i) = slot {
+                        *outputs_wanted.entry(i).or_default() |= 1 << (*out - 1);
+                    }
+                }
+                PlanOp::Hold { .. } | PlanOp::Load { .. } | PlanOp::Snapshot => {}
+                _ => slot = None,
+            }
+        }
+    }
+    let is_island_op = |at: usize, o: &PlanOp| match o {
+        PlanOp::Barrier { idx, .. } => {
+            is_island_effect(&fx[*idx]) || barrier_lacks_deep(&fx[*idx], outputs_wanted.get(&at).copied().unwrap_or(0))
+        }
         PlanOp::PointRun { i, j, .. } => (*i..*j).any(|k| is_island_effect(&fx[k])),
         _ => false,
     };
     let mut out = Vec::with_capacity(ops.len() + 4);
     let mut open = false;
-    for o in ops.drain(..) {
-        let island = is_island_op(&o);
+    for (at, o) in ops.drain(..).enumerate() {
+        let island = is_island_op(at, &o);
         if island && !open {
             out.push(PlanOp::Island { open: true });
             open = true;

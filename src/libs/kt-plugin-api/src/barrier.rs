@@ -67,6 +67,11 @@ pub struct GpuCtx {
     /// The node's further picture inputs that are wired, a bit per input (bit `k` for [`Slot::In`]`(k)`; fx-graph-outputs
     /// D11): a graph reads only those.
     pub inputs: u8,
+    /// THE PLAN'S PRECISION (hdr-sources-to-sdr D11, color-curves B.1): the graph and the tables take
+    /// the deep form when it is set — the frame is the linear-light working space, an extended kernel
+    /// reads the encoded extended values, and a table covers its extended range. `false` — the 8-bit
+    /// form, whose graphs and tables are today's.
+    pub deep: bool,
 }
 
 impl GpuCtx {
@@ -172,6 +177,15 @@ pub trait BarrierKernel: Send + Sync {
     /// one plan. The default — no table.
     fn table(&self, _i: u8, _values: &[f64], _curves: CurveRead<'_>, _cx: &GpuCtx) -> Vec<[f32; 4]> {
         Vec::new()
+    }
+    /// The DEEP forms of the passes (hdr-sources-to-sdr D12, color-curves B.1): one self-contained
+    /// text per entry of [`Self::shaders`] whose pass can run in a 16-bit chain — reading the
+    /// encoded extended values, writing the linear light. An extended kernel whose pass has no deep
+    /// text here never runs that pass deep: the PLANNER islands the barrier op (kt_fx::plan; the
+    /// kind's own tap keeps its deep pipe — that declaration is per effect, this list is per pass).
+    /// Empty — the default (the 8-bit texts of every built-in today but the curves).
+    fn deep_shaders(&self) -> &'static [&'static str] {
+        &[]
     }
 }
 

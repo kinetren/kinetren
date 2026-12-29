@@ -368,7 +368,7 @@ fn t2310_the_sensor_grid_form_is_the_frame_grid_forms_bytes() {
     }
     // the sensor graph renders its sensor passes at ⌈frame/K⌉, and only the last at the frame
     let mut nodes = Vec::new();
-    let g = kt_plugin_api::barrier::GpuCtx { w: 194, h: 110, res_scale: 4, alpha: None, src_has_alpha: false, burst_index: 0, outputs: 0, inputs: 0 };
+    let g = kt_plugin_api::barrier::GpuCtx { w: 194, h: 110, res_scale: 4, alpha: None, src_has_alpha: false, burst_index: 0, outputs: 0, inputs: 0, deep: false };
     cam.barrier().expect("a barrier").gpu_values(&defaults, &g, &mut nodes);
     let at: Vec<(u32, u32)> =
         nodes.iter().filter_map(|n| if let kt_plugin_api::barrier::Node::PassAt { w, h, .. } = n { Some((*w, *h)) } else { None }).collect();
@@ -469,7 +469,7 @@ fn t2683_the_curve_table_is_the_per_tap_forms_bytes() {
     let defaults = kt_plugin_api::ParamValues::defaults(&m.passport).0;
     let row = |n: &str| m.passport.iter().position(|s| s.name == n).expect("a row");
     // the table is in the graph only with defocus and a non-linear source
-    let g = kt_plugin_api::barrier::GpuCtx { w: 96, h: 54, res_scale: 1, alpha: None, src_has_alpha: false, burst_index: 0, outputs: 0, inputs: 0 };
+    let g = kt_plugin_api::barrier::GpuCtx { w: 96, h: 54, res_scale: 1, alpha: None, src_has_alpha: false, burst_index: 0, outputs: 0, inputs: 0, deep: false };
     let tables = |vals: &[f64]| {
         let mut nodes = Vec::new();
         cam.barrier().expect("a barrier").gpu_values(vals, &g, &mut nodes);
@@ -569,7 +569,7 @@ fn t4307k2_a_read_stage_output_leaves_the_camera_s_k() {
     let kind = reg.get(kt_plugin_api::Family::Fx, "camera_isp").expect("camera_isp");
     let defaults = kt_plugin_api::ParamValues::defaults(&kind.manifest().passport).0;
     let mut nodes = Vec::new();
-    let gx = kt_plugin_api::barrier::GpuCtx { w: 194, h: 110, res_scale: 2, alpha: None, src_has_alpha: false, burst_index: 0, outputs: 1 << 5, inputs: 0 };
+    let gx = kt_plugin_api::barrier::GpuCtx { w: 194, h: 110, res_scale: 2, alpha: None, src_has_alpha: false, burst_index: 0, outputs: 1 << 5, inputs: 0, deep: false };
     kind.barrier().expect("a barrier").gpu_values(&defaults, &gx, &mut nodes);
     assert!(!nodes.iter().any(|n| matches!(n, kt_plugin_api::barrier::Node::PassAt { w, .. } if *w != 256)), "a pass on the sensor grid with an output read: {nodes:?}");
     assert!(nodes.iter().any(|n| matches!(n, kt_plugin_api::barrier::Node::Out { out: 6, .. })), "no luma output");

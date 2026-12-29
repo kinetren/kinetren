@@ -339,7 +339,7 @@ fn t3335_every_field_that_makes_another_picture_moves_the_key() {
 }
 
 fn gpu_ctx(burst_index: i64) -> kt_plugin_api::barrier::GpuCtx {
-    kt_plugin_api::barrier::GpuCtx { w: 64, h: 36, res_scale: 1, alpha: None, src_has_alpha: false, burst_index, outputs: 0, inputs: 0 }
+    kt_plugin_api::barrier::GpuCtx { w: 64, h: 36, res_scale: 1, alpha: None, src_has_alpha: false, burst_index, outputs: 0, inputs: 0, deep: false }
 }
 
 /// The passport's defaults, every row at its floor and every row at its top.

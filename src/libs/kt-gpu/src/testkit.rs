@@ -177,6 +177,51 @@ pub fn chain(fx: &[FxInstance], frame: Frame, ctx: &VideoFxCtx) -> Frame {
     Frame { w: ctx.out_w, h: ctx.out_h, rgba, has_alpha }
 }
 
+/// A DEEP frame from f32 pixels (the tests of the 16-bit path): linear-light RGBA, the f16 bits of
+/// the tests' own mirror (`kt_plugin_api::f16`).
+pub fn deep_frame(w: u32, h: u32, px: impl Fn(u32, u32) -> [f32; 4]) -> VideoFrame {
+    let mut rgba = Vec::with_capacity((w * h * 8) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            for v in px(x, y) {
+                rgba.extend_from_slice(&kt_plugin_api::f16::bits(v).to_le_bytes());
+            }
+        }
+    }
+    VideoFrame::rgba16f(Tick(0), w, h, rgba.into_boxed_slice(), true)
+}
+
+/// A chain over one deep frame, through the composite (hdr-sources-to-sdr D11): the plan is DEEP,
+/// the chain's own form comes back — the f16 bytes, 8 a pixel.
+pub fn chain_deep(fx: &[FxInstance], frame: VideoFrame, ctx: &VideoFxCtx) -> Vec<u8> {
+    let hash = xxhash_rust::xxh3::xxh3_64(format!("{fx:?}").as_bytes());
+    let (w, h) = (frame.width, frame.height);
+    let src = LayerSrc {
+        source: SourceId(3),
+        cache_idx: 0,
+        content: xxhash_rust::xxh3::xxh3_64(&frame.rgba),
+        leaf: Default::default(),
+        src_scale: ctx.in_scale,
+        input: LayerInput::Frame(Some(Arc::new(frame))),
+        fx: kt_engine::LayerChain::Borrowed(fx),
+        event: 0,
+        fx_hash: hash,
+        u: ctx.u,
+        cam3d: ctx.cam3d,
+        blend: None,
+        blend_mode: kt_model::BlendMode::Normal,
+        lead: ctx.lead,
+        masks: Vec::new(),
+        fx_in: &[],
+        reads: Vec::new(),
+    };
+    let layers = vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }];
+    let plan = FramePlan { t: Tick(ctx.burst_index), out_w: ctx.out_w, out_h: ctx.out_h, layers, deep: true };
+    let mut out = Vec::new();
+    engine().execute_into(&plan, &mut out).expect("GPU execute");
+    out
+}
+
 /// A chain GRAPH over one frame, through the composite (fx-graph-dag): `fx_in` aligned with `fx`.
 pub fn graph(fx: &[FxInstance], fx_in: &[kt_model::SlotInputs], frame: Frame, ctx: &VideoFxCtx) -> Frame {
     let mut plan = chain_plan(fx, frame, ctx);

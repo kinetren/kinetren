@@ -119,11 +119,33 @@
 
 ## B. The 16-bit path — after hdr-sources-to-sdr 5.4
 
-- [ ] B.1 the deep form: the four tone maps over the encoded extended range (4096 rows, two-row
+- [x] B.1 the deep form: the four tone maps over the encoded extended range (4096 rows, two-row
   interpolation), the attribute stage on linear light, `Decl.extended`; measured, written into D4 before
   the test; t4923 (`src/libs/kt-fx/tests/video_fx.rs`)
-- [ ] B.2 the eyedropper on a deep plan takes the SDR rendition's colour (hdr D15); GOLDEN_VIDEO and every
+  - As-built (the executor of section B, on the 5.4 base fd18b5a3a): the red committed at 0ece08ed1 and
+    shown by run (1 failed at "color_curves is declared extended", 0 passed); the deep form landed at
+    6f6eca9ce — `Decl.extended`, tables 2 (table 0 deep 4096 rows over the encoded range, 8-bit 768 bit
+    for bit; table 1 the attribute rows in both contexts), `color_curves_deep.wgsl` (the two-row
+    interpolation at `code*4`, the integer-luma formula in f32, the scale unrounded, ONE decode, the
+    attribute stage on the linear light with the value factor unclamped past 1.0),
+    `BarrierKernel::deep_shaders` + `GpuCtx.deep` (kt-plugin-api), the planner islands an extended
+    barrier whose pass lacks its deep text (`barrier_lacks_deep`; a barrier-for-outputs kind with no
+    wire reading an output gives no pass), the executor's `Which::BarrierDeep` dispatch (Pass/PassAt and
+    Node::Out, the deep table layouts and bind groups) and the ISLAND INTERIOR building 8-bit
+    (`chain_ops` tracks the island span — an islanded kernel's graphs and tables are the 8-bit ones
+    whatever the plan's precision). The test tail is ONE coherent block (the predecessor's mid-write
+    double edit untangled, its content kept). Gate: the five touched crates 1074/1074 passed under
+    heavy.sh, clippy 0 errors; GOLDEN_VIDEO and every 8-bit reference untouched
+- [x] B.2 the eyedropper on a deep plan takes the SDR rendition's colour (hdr D15); GOLDEN_VIDEO and every
   8-bit reference untouched; commit
+  - As-built: t4925 (`src/plugins/fx-video-color/tests/precision.rs`, beside t3890/t3891) holds the
+    deep-specific half at the level a test can reach: a deep plan through `present` + `read_display`
+    shows the SDR rendition (D13.1) — the neutral curves slot changes no shown byte, the SDR white at
+    the D3 table's 230 (not the 255 a composite-byte read would give), the past-white highlight ordered
+    above the white. The pick itself reads the SCREEN (x11rb / GetPixel) — the rendition by
+    construction, one code path whatever the plan's precision (the pick path has no `deep` branch:
+    eyedropper.rs, curve_editor.rs); t4921 (the placement, 8-bit) stands untouched. GOLDEN_VIDEO and
+    every 8-bit reference untouched
 
 ## C. Close
 
@@ -135,3 +157,4 @@
 - [x] C.2 `src/scripts/finish.sh` (the orchestrator, 2026-12-27 on the merged tree): the version captured **kt26.12.27-310a513b**; the run itself red - rows 1487 (the libtest deadlock cluster SIGTERMed) and 1488 (the stage failures) filed, the cure is their own work item. B.1–B.2 BLOCKED on B.1–B.2 BLOCKED on
   `hdr-sources-to-sdr` 5.4 (its tasks 5.1–5.4 are unchecked at the branch base — no `Decl.extended`
   exists); the reserved t4923 and the deep form are that change's landing, per design D1
+  - As-built: the 5.4 base landed (fd18b5a3a); B.1–B.2 unblocked and done — see section B

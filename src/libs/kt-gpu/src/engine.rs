@@ -761,6 +761,10 @@ fn chain_ops(
     }
     // the plugin barrier op of the slot just made, which a `Hold { out }` attaches its register to
     let mut last_barrier: Option<usize> = None;
+    // the islands' interior (hdr-sources-to-sdr D12): an islanded slot's graph and tables take
+    // the 8-BIT form — its kernel runs 8-bit on the SDR rendition, whatever the plan's
+    // precision; only a slot the executor dispatches deep builds the deep form
+    let mut in_island = false;
     // each slot's further picture inputs (D11)
     let pins = plan.ins.clone();
     for (op_at, op) in plan.ops.into_iter().enumerate() {
@@ -964,9 +968,11 @@ fn chain_ops(
                 ops.push(FxOp::TapRun { stages, pieces: Vec::new() });
             }
             // THE 8-BIT ISLAND's edges (hdr-sources-to-sdr D12): the current frame crosses into
-            // the SDR rendition and back; the executor marks the form at the encoding
+            // the SDR rendition and back; the executor marks the form at the encoding, and the
+            // slots inside the pair build their graphs and tables 8-bit
             kt_fx::plan::PlanOp::Island { open } => {
                 ops.push(FxOp::IslandEdge { open });
+                in_island = open;
             }
             kt_fx::plan::PlanOp::Barrier { idx, res_scale } => match &fx[idx] {
                 // a barrier for outputs only (fx-graph-outputs D12) runs while a wire reads an output; else its tap
@@ -992,6 +998,7 @@ fn chain_ops(
                             .enumerate()
                             .filter(|(_, r)| r.is_some())
                             .fold(0u8, |m, (k, _)| m | 1 << k),
+                        deep: deep && !in_island,
                     };
                     let mut nodes = Vec::new();
                     // the slot's curve rows, by name (color-curves D2): None — the row is unset and
@@ -1419,6 +1426,10 @@ const GLOW_SIZE: (u32, u32) = (32, 18);
 enum Which {
     Fixed(Pipe),
     Plugin(usize),
+    /// THE EXTENDED BARRIER's deep pipe (color-curves B.1): `pipe` the plugin pipe index (the
+    /// telemetry's name and the table count), `owner` the barrier plugin in `plugin_barriers()`
+    /// order (its deep pipe list), `pass` the pass within the plugin's shaders.
+    BarrierDeep { pipe: usize, owner: usize, pass: u8 },
 }
 
 /// The transition plugins of the installed registry with their `trans_<id>` WGSL, in registration
@@ -4648,6 +4659,42 @@ impl Inner {
         self.device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout, entries: &entries })
     }
 
+    /// [`Self::bind_tables`] of the DEEP form (color-curves B.1): the deep layout's f32 frame
+    /// slots beside the float tables — the same arena uniform, the same stub.
+    fn bind_tables_deep(
+        &self,
+        pipe: usize,
+        t0: &wgpu::TextureView,
+        t1: &wgpu::TextureView,
+        t2: &wgpu::TextureView,
+        tables: &[&wgpu::TextureView],
+    ) -> wgpu::BindGroup {
+        let n = self.c.plugin_tables[pipe];
+        let deep = self
+            .c
+            .deep_pipes()
+            .expect("a deep barrier with no deep pipes: the resolve gates let one through");
+        let (_, layout, _) = deep
+            .deep_table_layouts
+            .iter()
+            .find(|(k, ..)| *k == n)
+            .unwrap_or_else(|| panic!("a deep table pipe {pipe} of {n} without its deep layout"));
+        let mut entries = vec![
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &self.arena, offset: 0, size: wgpu::BufferSize::new(128) }),
+            },
+            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(t0) },
+            wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(t1) },
+            wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(t2) },
+        ];
+        for k in 0..n as usize {
+            let v = tables.get(k).copied().unwrap_or(&self.c.table_stub);
+            entries.push(wgpu::BindGroupEntry { binding: 4 + k as u32, resource: wgpu::BindingResource::TextureView(v) });
+        }
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout, entries: &entries })
+    }
+
     /// An ordinary pass's bind group over three textures, kept across frames (row 138).
     fn bind_main(
         &mut self,
@@ -5957,12 +6004,25 @@ impl Inner {
                             }
                             Node::Out { out, shader, inputs, u, f } => {
                                 let i = *base + *shader as usize;
-                                let dst = self.pool.acquire_as(
-                                    &self.device,
-                                    w,
-                                    h,
-                                    if self.c.plugin_word[i] { WORD_FORMAT } else { FORMAT },
-                                );
+                                // THE EXTENDED BARRIER's deep pass (color-curves B.1): its deep
+                                // texts run with the chain's own form as the target — the deep
+                                // pipe of THIS pass, as a `Node::Pass` dispatches (the planner
+                                // only lets a pass with its deep text through, kt-fx plan)
+                                let which = if self.deep_pass {
+                                    Which::BarrierDeep { pipe: i, owner: *owner, pass: *shader }
+                                } else {
+                                    Which::Plugin(i)
+                                };
+                                let dst = if self.deep_pass {
+                                    self.acquire_form(w, h)
+                                } else {
+                                    self.pool.acquire_as(
+                                        &self.device,
+                                        w,
+                                        h,
+                                        if self.c.plugin_word[i] { WORD_FORMAT } else { FORMAT },
+                                    )
+                                };
                                 let (a, b, c) = (
                                     pick(&inputs[0], &prev),
                                     pick(&inputs[1], &prev),
@@ -5971,7 +6031,7 @@ impl Inner {
                                 let views: Vec<&wgpu::TextureView> = table_views.iter().collect();
                                 self.pass_which_tables(
                                     enc,
-                                    Which::Plugin(i),
+                                    which,
                                     &dst.view,
                                     &a,
                                     &b,
@@ -6023,7 +6083,14 @@ impl Inner {
                                     Node::PassAt { h: th, .. } => *th,
                                     _ => h,
                                 },
-                                Which::Plugin(*base + *shader as usize),
+                                // THE EXTENDED BARRIER's deep dispatch (color-curves B.1): the
+                                // deep pipe of THIS pass when the form is deep — the planner only
+                                // lets a pass with its deep text through (kt-fx plan)
+                                if self.deep_pass {
+                                    Which::BarrierDeep { pipe: *base + *shader as usize, owner: *owner, pass: *shader }
+                                } else {
+                                    Which::Plugin(*base + *shader as usize)
+                                },
                                 pick(&inputs[0], &prev),
                                 pick(&inputs[1], &prev),
                                 pick(&inputs[2], &prev),
@@ -6031,14 +6098,20 @@ impl Inner {
                             ),
                         };
                         let word = matches!(which, Which::Plugin(i) if self.c.plugin_word[i]);
-                        let dst = self.pool.acquire_as(
-                            &self.device,
-                            tw,
-                            th,
-                            if word { WORD_FORMAT } else { FORMAT },
-                        );
+                        // the deep form's own pipe (color-curves B.1): the chain's form as the
+                        // target; the 8-bit word passes keep theirs
+                        let dst = if self.deep_pass {
+                            self.acquire_form(tw, th)
+                        } else {
+                            self.pool.acquire_as(&self.device, tw, th, if word { WORD_FORMAT } else { FORMAT })
+                        };
                         let which_tables = match &which {
                             Which::Plugin(i) if self.c.plugin_tables.get(*i).copied().unwrap_or(0) > 0 => {
+                                Some(table_views.iter().collect::<Vec<&wgpu::TextureView>>())
+                            }
+                            Which::BarrierDeep { pipe, .. }
+                                if self.c.plugin_tables.get(*pipe).copied().unwrap_or(0) > 0 =>
+                            {
                                 Some(table_views.iter().collect::<Vec<&wgpu::TextureView>>())
                             }
                             _ => None,
@@ -6793,6 +6866,7 @@ impl Inner {
             (Which::Fixed(pipe), Some(owner)) => PassLabel::Host(owner, pipe.name()),
             (Which::Fixed(pipe), None) => PassLabel::Fixed(pipe.name()),
             (Which::Plugin(i), _) => PassLabel::Plugin(i),
+            (Which::BarrierDeep { pipe, .. }, _) => PassLabel::Plugin(pipe),
         };
         self.cut_point(enc, label);
         let offset = self.slot as u64 * SLOT;
@@ -6802,6 +6876,9 @@ impl Inner {
         let bg = match which {
             Which::Plugin(i) if self.c.plugin_tables.get(i).copied().unwrap_or(0) > 0 => {
                 self.bind_tables(i, t0, t1, t2, tables)
+            }
+            Which::BarrierDeep { pipe, .. } if self.c.plugin_tables.get(pipe).copied().unwrap_or(0) > 0 => {
+                self.bind_tables_deep(pipe, t0, t1, t2, tables)
             }
             _ => self.bind_main(t0, t1, t2),
         };
@@ -6859,6 +6936,22 @@ impl Inner {
                 } else {
                     rp.set_pipeline(&self.c.plugin_pipes[i])
                 }
+            }
+            Which::BarrierDeep { pipe, owner, pass } => {
+                self.c.drawn(Slot::Plugin(pipe));
+                debug_assert!(self.deep_pass, "a deep barrier pipe outside the deep form");
+                // THE EXTENDED BARRIER's deep own pass (color-curves B.1): the plugin's deep
+                // text on the encoded edges — the planner islands every pass without one
+                let deep = self
+                    .c
+                    .deep_pipes()
+                    .expect("a deep pass with no deep pipes: the resolve gates let one through");
+                rp.set_pipeline(
+                    deep.deep_barriers.get(owner)
+                        .and_then(|p| p.get(pass as usize))
+                        .and_then(|p| p.as_ref())
+                        .expect("an extended barrier's pass has its deep text: the planner islands the rest"),
+                );
             }
         }
         rp.set_bind_group(0, &bg, &[offset as u32]);

@@ -136,6 +136,43 @@ midtones" (`luma`: `(0,0), (0.5,0.58), (1,1)`), "Faded" (`luma`: `(0,0.06), (1,0
 **The deep form (section B).** Rows 0–255 become 4096 rows over the encoded extended range (color-wheels D4);
 the attribute stage works on the linear light; the numbers are measured at B.
 
+**The deep form as built (B.1, measured 2026-12-28 — the numbers are the contract).**
+
+- **The past-white extension.** A tone map continues past white by the curve's own slope at the white
+  point, in linear light: for the linear input `x > 1`, `out = 1 + s·(x − 1)` where `s` is the last
+  segment's slope `(1 − yₙ₋₁)/(1 − xₙ₋₁)` when the white point stands at `x = 1`, and `0` when it
+  stands before (the curve holds `1.0` from the white point on — its gain at white is 0). The identity
+  continues as the identity (`s = 1`), so the default passes the highlights whole; the S-curve's
+  `s = 0.8` lets a 1.5 highlight come back at 1.4 — "the values above 1.0 follow the curve" (the
+  delta's scenario). At the black end the tone curve is `0` left of the first point, as on the 8-bit
+  path. (A linear-light slope and the code-space slope are the same number at white — `enc'·dec' = 1`
+  there — and the extension is cut in linear light, where the working space lives.)
+- **The table.** `Decl.tables` is 2. Table 0 in the deep context: 4096 rows over the encoded extended
+  range, row `r` at the code `r/4` (`0 .. 1024`), channels `[red, green, blue, luma]`, each value the
+  map's ENCODED output as `f32` (unrounded; `MAX_TABLE` exactly). Above the range the last row; below
+  0, row 0. Table 1, in BOTH contexts: 512 rows — the hue rows at `0..=255` (`[hue_hue, hue_sat,
+  hue_lum, lum_sat]`), the saturation rows at `256..=511` (`[sat_sat, 0, 0, 0]`). Table 0 in the
+  8-bit context is today's 768 rows, bit for bit. BOTH graphs bind both tables (`[Src, Table(0),
+  Table(1)]`) — `check_graph` refuses a declared table no pass reads, and the 8-bit pass reads only
+  binding 4, so its bytes do not move; the extra texture is 512 rows uploaded by the bytes' hash.
+- **The pass** (`color_curves_deep.wgsl`, self-contained like the deep taps'): `enc` at the read, the
+  tone stage on the encoded values — the two-row interpolation at the index `code·4`, the same
+  integer-luma formula `(77r + 150g + 29b)/256` in `f32`, the scale `ly/y` with no round (the 8-bit
+  path keeps its integer round half up) — then ONE decode to linear and the attribute stage on the
+  linear light: the HSV of the decoded stage-1 colour, the hue and saturation indices as on the 8-bit
+  path (`round(h·255)`, `round(s·255)`, clamped), the Luma→Sat index the linear BT.709 luma
+  `0.2126R + 0.7152G + 0.0722B` scaled to codes and clamped, the saturation clamped `0..1`, the value
+  factor UNCLAMPED past 1.0 (a lifted highlight scales), written linear with the alpha through.
+- **The measured numbers.** Row step `1/4` code; the two-row interpolation against the exact f64 map:
+  worst `0.00011` code (the S-curve over `0..1023.75`; the identity row set is collinear, its read
+  EXACT for every code — the neutral passes the table bit for bit). Past `1023.75` the last row
+  holds (a ≤ `0.25`-code clamp, linear-relative `8·10⁻⁴` at the top — inside `FrameTol::DEEP`). The
+  whole pass against its f64 mirror: ~`10⁻⁷`; the `enc`/`dec` edges' f32 round trip ≤ `2.7·10⁻⁷`; the
+  f16 store has the last word (its step at 1.4 is `3.9·10⁻⁴`). The test holds `0.002` absolute at the
+  probes — the t3890 class. An SDR pixel moves within one code of the 8-bit path's result (the rows
+  unrounded and the scale unrounded: ≤ 0.5 code each); the two forms are two paths, each held to its
+  own class.
+
 ## D5. The curve editor
 
 **Where.** The effects window's form of the slot, where the faces stand (`fx_editor.rs:2385`–`:2391`): the

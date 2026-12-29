@@ -1970,6 +1970,7 @@ impl Registry {
                                 burst_index: 0,
                                 outputs,
                                 inputs,
+                                deep: false,
                             };
                             let mut nodes = Vec::new();
                             let curves: barrier::CurveRead = &|_| None;
@@ -1989,7 +1990,7 @@ impl Registry {
                     // rows, the same count for one values-and-plan (asked at the defaults and the top)
                     if m.decl.tables > 0 {
                         let curves: barrier::CurveRead = &|_| None;
-                        let g = barrier::GpuCtx { w: 64, h: 36, res_scale: 1, alpha: Some(true), src_has_alpha: true, burst_index: 0, outputs: 0, inputs: 0 };
+                        let g = barrier::GpuCtx { w: 64, h: 36, res_scale: 1, alpha: Some(true), src_has_alpha: true, burst_index: 0, outputs: 0, inputs: 0, deep: false };
                         let counts = |vals: &ParamValues| -> Vec<usize> {
                             (0..m.decl.tables).map(|i| b.table(i, &vals.0, &curves, &g).len()).collect()
                         };
