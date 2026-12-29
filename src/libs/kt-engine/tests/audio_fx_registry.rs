@@ -32,6 +32,7 @@ fn project(fx: Vec<FxInstance>, auto: Vec<Vec<ParamCurve>>, reversed: bool) -> P
     p.media.push(MediaRef::new(MediaId(1), "synth:clicks"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -544,6 +545,7 @@ fn t327_print_dense_chain_cost() {
     for i in 0..7 {
         p.clips.push(ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -629,6 +631,7 @@ fn bench_pitch_cost() {
         p.media.push(MediaRef::new(MediaId(1), "synth:clicks"));
         p.clips.push(ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

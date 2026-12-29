@@ -39,6 +39,7 @@ fn stack(layers: u64) -> Project {
         p.media.push(MediaRef::new(MediaId(i + 1), "checker"));
         p.clips.push(ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

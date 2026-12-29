@@ -9107,6 +9107,7 @@ impl KtApp {
             first.get_or_insert(id);
             cmds.push(Command::AddClip(kt_model::ClipEvent {
                 role: None, holds: Vec::new(),
+        trackers: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -9293,6 +9294,7 @@ impl KtApp {
             };
             cmds.push(Command::AddClip(ClipEvent {
                 role: None, holds: Vec::new(),
+        trackers: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -11753,6 +11755,7 @@ impl KtApp {
                 &mut cams,
                 frame_step,
                 &|m| p.default_gen_for(m),
+                kt_model::Canvas { size: (p.settings.width as f64, p.settings.height as f64), rule: p.settings.conform },
                 None,
                 mc.as_ref(),
                 &p.tracks,
@@ -15830,6 +15833,7 @@ mod repaint_tests {
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         let clip = |id: u64, start: i64, dur: i64| ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

@@ -31,6 +31,7 @@ fn direct() -> DirectFetcher {
 fn clip(id: u64, kind: ClipKind, start: Tick, dur: Tick) -> ClipEvent {
     ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

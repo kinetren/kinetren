@@ -28,6 +28,7 @@ fn settings() -> ProjectSettings {
 fn event(fx: Vec<FxInstance>, fx_in: Vec<SlotInputs>) -> ClipEvent {
     ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

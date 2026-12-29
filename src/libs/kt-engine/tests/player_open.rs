@@ -13,6 +13,7 @@ const BUILD_HOLD_MS: u64 = 500;
 fn clip(id: u64, start: i64, dur: i64) -> ClipEvent {
     ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

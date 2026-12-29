@@ -63,6 +63,7 @@ fn project(clips: Vec<ClipEvent>) -> Project {
 fn clip(id: u64, media: u64, lane: u32, start: i64, dur: i64, fx: Vec<FxInstance>) -> ClipEvent {
     ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

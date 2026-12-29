@@ -225,14 +225,45 @@ struct ClipMaskPlan {
     /// `picture`'s and each slot's list compiled for the frame (frame-work-by-edit, row 169).
     picture_plan: Option<kt_model::MasksPlan>,
     slot_plans: Vec<kt_model::MasksPlan>,
+    /// The attached masks' rides (point-tracker 3.2, design D5): one per mask with
+    /// `Mask.attached` — the tracker carried from the resolved clips, the reference
+    /// basis at the ride's tick, the tracker's material mapping. Empty — nothing rides.
+    carries: Vec<kt_model::mask_carry::Carry>,
 }
 
 impl ClipMaskPlan {
     /// The event's mask list at chain positions; `None` for an event without masks.
-    fn of(c: &kt_model::ClipEvent) -> Option<Arc<ClipMaskPlan>> {
+    /// `clips` — the RESOLVED list (the tracker's carrier lives there); `canvas` — the
+    /// composite's logical raster the carried motion is measured in; `step` — the
+    /// project's frame step (the rides' material mapping walks the same grid the
+    /// renderer does).
+    fn of(c: &kt_model::ClipEvent, clips: &kt_model::shared::Events<kt_model::ClipEvent>, canvas: (f64, f64), step: i64) -> Option<Arc<ClipMaskPlan>> {
         if c.kind != ClipKind::Video || c.masks.is_empty() {
             return None;
         }
+        let carries: Vec<kt_model::mask_carry::Carry> = c
+            .masks
+            .iter()
+            .filter_map(|(_, m)| m.attached.as_ref().map(|a| (m.id, a)))
+            .filter_map(|(id, a)| {
+                let carrier = clips.iter().find(|x| x.id == a.event)?;
+                let tracker = carrier.trackers.iter().find(|t| t.id == a.tracker)?;
+                let basis = kt_model::mask_carry::basis_at(carrier, tracker, a.ref_tick, canvas)?;
+                Some(kt_model::mask_carry::Carry {
+                    mask_id: id,
+                    carrier: carrier.clone(),
+                    tracker: tracker.clone(),
+                    ref_tick: a.ref_tick,
+                    basis,
+                    step,
+                    canvas,
+                    masked_source_in: c.source_in,
+                    masked_start: c.start,
+                    masked_duration: c.duration,
+                    masked_reversed: c.reversed,
+                })
+            })
+            .collect();
         // the SAME counting as `materialize_lead`: active slots, then the node at `pos`
         let active: Vec<usize> = if c.fx_off {
             Vec::new()
@@ -254,7 +285,7 @@ impl ClipMaskPlan {
             slots.push((m, list.to_vec(), m > pos));
         }
         let picture = (!c.masks.picture.is_empty()).then(|| (pos + 1, c.masks.picture.clone()));
-        ClipMaskPlan::some(picture, slots)
+        ClipMaskPlan::some(picture, slots, carries)
     }
 
     /// The masks of a read's line (fx-graph-dag D2): its slots are `keep` of the materialized chain,
@@ -263,14 +294,14 @@ impl ClipMaskPlan {
         let at = |m: usize| keep.iter().position(|k| *k == m);
         let picture = self.picture.as_ref().and_then(|(p, l)| Some((at(p.checked_sub(1)?)? + 1, l.clone())));
         let slots: Vec<_> = self.slots.iter().filter_map(|(m, l, f)| Some((at(*m)?, l.clone(), *f))).collect();
-        ClipMaskPlan::some(picture, slots)
+        ClipMaskPlan::some(picture, slots, self.carries.clone())
     }
 
     /// The masks of the layer's own program when its reads run the slots `gone`: a read's finished frame
     /// comes with its masks on.
     fn without(&self, gone: &[usize]) -> Option<Arc<ClipMaskPlan>> {
         let slots = self.slots.iter().filter(|(m, ..)| !gone.contains(m)).cloned().collect();
-        ClipMaskPlan::some(self.picture.clone(), slots)
+        ClipMaskPlan::some(self.picture.clone(), slots, self.carries.clone())
     }
 
     /// A wand among the masks (magic-wand-mask D3): the layer's source frame is read for it.
@@ -278,13 +309,44 @@ impl ClipMaskPlan {
         self.picture.iter().map(|(_, l)| l).chain(self.slots.iter().map(|(_, l, _)| l)).any(|l| l.iter().any(|m| m.shape.is_wand()))
     }
 
-    fn some(picture: Option<(usize, Vec<kt_model::Mask>)>, slots: Vec<(usize, Vec<kt_model::Mask>, bool)>) -> Option<Arc<ClipMaskPlan>> {
+    fn some(picture: Option<(usize, Vec<kt_model::Mask>)>, slots: Vec<(usize, Vec<kt_model::Mask>, bool)>, carries: Vec<kt_model::mask_carry::Carry>) -> Option<Arc<ClipMaskPlan>> {
         if picture.is_none() && slots.is_empty() {
             return None;
         }
         let picture_plan = picture.as_ref().map(|(_, l)| kt_model::MasksPlan::of(l));
         let slot_plans = slots.iter().map(|(_, l, _)| kt_model::MasksPlan::of(l)).collect();
-        Some(Arc::new(ClipMaskPlan { picture, slots, picture_plan, slot_plans }))
+        Some(Arc::new(ClipMaskPlan { picture, slots, picture_plan, slot_plans, carries }))
+    }
+
+    /// The mask list at `mat` with the rides applied AFTER the own curves (D5): a mask
+    /// with `attached` has its points carried by the tracker's motion since ref_tick.
+    /// No ride — the plan's own list, its Arc handed on (found-defects 1500: the clone
+    /// first written here put a Vec<Mask> copy on every masked frame; the ride's cost is
+    /// the ride's alone).
+    fn carried_list(&self, plan: &kt_model::MasksPlan, mat: Tick) -> Arc<Vec<kt_model::Mask>> {
+        if self.carries.is_empty() {
+            return plan.at(mat);
+        }
+        let list: Vec<kt_model::Mask> = plan.at(mat).as_ref().clone();
+        let view = (self.carries[0].canvas.0.max(1.0), self.carries[0].canvas.1.max(1.0));
+        let collected: Vec<kt_model::Mask> = list
+            .into_iter()
+            .map(|m| match self.carries.iter().find(|c| c.mask_id == m.id) {
+                Some(c) => {
+                    let motion = kt_model::mask_carry::motion_at(&c.carrier, &c.tracker, &c.basis, c.tracker_mat(mat), c.canvas)
+                        .unwrap_or(kt_model::mask_carry::Motion {
+                            shift: (0.0, 0.0),
+                            angle: 0.0,
+                            scale: 1.0,
+                            anchor: c.basis.anchor,
+                            homo: None,
+                        });
+                    kt_model::mask_carry::carried(&m, &motion, view)
+                }
+                None => m,
+            })
+            .collect();
+        Arc::new(collected)
     }
 
     /// The application points at the material tick `mat`.
@@ -295,7 +357,7 @@ impl ClipMaskPlan {
                 wand_found: None, // set by follow_seeds where a following seed's fact is at hand
                 at: from + 1,
                 kind: kt_fx::mask::MaskOpKind::Mix { from: *from },
-                masks: plan.at(mat),
+                masks: self.carried_list(plan, mat),
                 follow_lead: *follow,
                 project_h,
                 pixels: None,
@@ -306,7 +368,7 @@ impl ClipMaskPlan {
                 wand_found: None, // set by follow_seeds where a following seed's fact is at hand
                 at: *at,
                 kind: kt_fx::mask::MaskOpKind::Alpha,
-                masks: plan.at(mat),
+                masks: self.carried_list(plan, mat),
                 follow_lead: true,
                 project_h,
                 pixels: None,
@@ -1562,7 +1624,12 @@ impl VideoRenderer {
                 // move because of a change in the addressing method.
                 let auto_plan = kt_model::AutoPlan::compile(&fx, &auto);
                 // masks (shape-masks) join the key only when present: maskless keys stay
-                let masks = ClipMaskPlan::of(c);
+                let masks = ClipMaskPlan::of(
+                    c,
+                    effective,
+                    (project.settings.width as f64, project.settings.height as f64),
+                    90_000 / project.settings.fps.max(1) as i64,
+                );
                 let fx_hash = if masks.is_some() {
                     xxhash_rust::xxh3::xxh3_64(format!("{fx_hash}|{:?}", c.masks).as_bytes())
                 } else {

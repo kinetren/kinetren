@@ -1311,6 +1311,7 @@ mod tests {
     fn clip_at(id: u64, media: u64, lane: u32, start: i64, dur: i64, fx: Vec<FxInstance>) -> kt_model::ClipEvent {
         kt_model::ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

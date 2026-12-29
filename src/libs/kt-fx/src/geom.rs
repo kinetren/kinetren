@@ -15,7 +15,7 @@
 //! sanctioned by the owner (docs/user-feedback.md R.44).
 
 use kt_plugin_api::math::FrozenMath;
-use crate::conform::{ConformRule, LeadCtx};
+use crate::conform::LeadCtx;
 use kt_model::FxInstance;
 
 /// The ceiling of geo steps in one fused pass: a longer series is cut into
@@ -105,86 +105,16 @@ pub fn is_geo_active(f: &FxInstance, lead: Option<LeadCtx>, out_w: u32, out_h: u
     is_geo(f) && !geometry_is_identity_in(f, lead, out_w, out_h)
 }
 
-/// Diagonal affine map of index-space: `x_in = ax·x + bx` (the linear part of all
-/// our 2D geo FX is axis-aligned; there are no rotations).
-#[derive(Debug, Clone, Copy)]
-pub struct Aff {
-    pub ax: f64,
-    pub bx: f64,
-    pub ay: f64,
-    pub by: f64,
-}
-
-impl Aff {
-    pub const IDENTITY: Aff = Aff { ax: 1.0, bx: 0.0, ay: 1.0, by: 0.0 };
-    fn is_identity(&self) -> bool {
-        self.ax == 1.0 && self.bx == 0.0 && self.ay == 1.0 && self.by == 0.0
-    }
-    /// Composition `m ∘ self` (first self, then m) — computed in f64 at
-    /// construction; the GPU receives ALREADY multiplied coefficients (a single
-    /// rounding to f32, the risk of f32-chain drift is removed).
-    fn then(&self, m: &Aff) -> Aff {
-        Aff {
-            ax: m.ax * self.ax,
-            bx: m.ax * self.bx + m.bx,
-            ay: m.ay * self.ay,
-            by: m.ay * self.by + m.by,
-        }
-    }
-}
-
-/// PLACEMENT of the “Geometry” node on the canvas (R.64): the frame, rotation and anchor
-/// in canvas coordinates (logical output px) plus the crop window of the INPUT.
-///
-/// This is the ONLY placement arithmetic in the program: the geo program of the render builds its
-/// affine/homography from it, and the interface draws the frame from it too. A second copy of the
-/// formulas would silently diverge from the first — exactly the class of defects because of which the
-/// rule of the slice in R.39 was reduced to
-/// `clip_slice`.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Placement {
-    /// Top-left of the frame on the canvas (before rotation).
-    pub ox: f64,
-    pub oy: f64,
-    /// Size of the frame on the canvas.
-    pub dw: f64,
-    pub dh: f64,
-    /// Rotation around the anchor, degrees (as in the model).
-    pub rot_deg: f64,
-    /// Anchor point on the canvas — the center of rotation and scale.
-    pub anchor: (f64, f64),
-    /// Crop window in the INPUT frame: (x0, y0, w, h) in input px.
-    pub crop_in: (f64, f64, f64, f64),
-}
-
-impl Placement {
-    /// The four corners of the frame ON THE CANVAS, taking rotation into account: TL, TR, BR, BL.
-    /// It is exactly these that the interface draws, and the anchor tests check against them:
-    /// “the picture did not shift” is about the rotated quad, not about the
-    /// axis-aligned rectangle.
-    pub fn corners(&self) -> [(f64, f64); 4] {
-        let (c, s) = (self.rot_deg.to_radians().fcos(), self.rot_deg.to_radians().fsin());
-        let (ax, ay) = self.anchor;
-        let raw = [
-            (self.ox, self.oy),
-            (self.ox + self.dw, self.oy),
-            (self.ox + self.dw, self.oy + self.dh),
-            (self.ox, self.oy + self.dh),
-        ];
-        raw.map(|(x, y)| {
-            let (dx, dy) = (x - ax, y - ay);
-            (ax + c * dx - s * dy, ay + s * dx + c * dy)
-        })
-    }
-
-    /// Center of the frame on the canvas (coincides with the center of the rotated quad).
-    pub fn center(&self) -> (f64, f64) {
-        let cs = self.corners();
-        ((cs[0].0 + cs[2].0) / 2.0, (cs[0].1 + cs[2].1) / 2.0)
-    }
-}
+/// The placement's arithmetic lives IN kt-model since point-tracker 1.2 (`kt_model::placement`):
+/// a link that reads a tracker's canvas channels resolves in the model through the same
+/// numbers, and a second copy of the formulas would silently diverge from the first (R.64).
+/// The types keep their paths here — `kt_fx::geom::Aff`/`Placement` — by the re-export.
+pub use kt_model::placement::{Aff, Placement};
 
 /// Placement of the “Geometry” node on the canvas. `None` — not a geometry node.
+///
+/// The node's numbers are read here; the arithmetic itself is
+/// `kt_model::placement::geometry_placement_num` — ONE placement in the program (R.64).
 ///
 /// `in_size` — the logical size of the INPUT frame of the step (px), `canvas` —
 /// the logical output size. The leading node takes the frame by the conform rule
@@ -212,37 +142,21 @@ pub fn geometry_placement(
     else {
         return None;
     };
-    let (l, t, r, b) = (
-        crop_l.clamp(0.0, 0.95),
-        crop_t.clamp(0.0, 0.95),
-        crop_r.clamp(0.0, 0.95),
-        crop_b.clamp(0.0, 0.95),
-    );
-    let kx = (1.0 - l - r).max(0.05);
-    let ky = (1.0 - t - b).max(0.05);
-    let (iw, ih) = (in_size.0.max(1.0), in_size.1.max(1.0));
-    let (cx0, cy0, cw, ch) = (l * iw, t * ih, kx * iw, ky * ih);
-    let (fw_, fh_) = (canvas.0.max(2.0), canvas.1.max(2.0));
-    let dest = if *is_lead {
-        let lc = lead.unwrap_or(LeadCtx::new(None, ConformRule::Stretch));
-        lc.dest(lc.view.map(|(vw, vh)| (vw * kx, vh * ky)), (fw_, fh_))
-    } else {
-        (cw, ch)
+    let nums = kt_model::placement::GeometryNums {
+        crop_l: *crop_l,
+        crop_t: *crop_t,
+        crop_r: *crop_r,
+        crop_b: *crop_b,
+        pos_x: *pos_x,
+        pos_y: *pos_y,
+        zoom: *zoom,
+        rot: *rot,
+        anchor_x: *anchor_x,
+        anchor_y: *anchor_y,
+        lead: *is_lead,
     };
-    let z = zoom.clamp(0.05, 32.0);
-    let (dw, dh) = ((dest.0 * z).max(1e-6), (dest.1 * z).max(1e-6));
-    let ccx = fw_ / 2.0 + pos_x.clamp(-2.0, 2.0) * fw_;
-    let ccy = fh_ / 2.0 + pos_y.clamp(-2.0, 2.0) * fh_;
-    let (ox, oy) = (ccx - dw / 2.0, ccy - dh / 2.0);
-    Some(Placement {
-        ox,
-        oy,
-        dw,
-        dh,
-        rot_deg: *rot,
-        anchor: (ox + anchor_x.clamp(0.0, 1.0) * dw, oy + anchor_y.clamp(0.0, 1.0) * dh),
-        crop_in: (cx0, cy0, cw, ch),
-    })
+    let lead_nums = lead.map(|lc| kt_model::placement::LeadNums { view: lc.view, rule: lc.rule, raster: lc.raster });
+    kt_model::placement::geometry_placement_num(nums, lead_nums, in_size, canvas)
 }
 
 /// Handle of the transform frame (R.64). Corners and sides — scale, `Rot` —

@@ -27,6 +27,7 @@ fn project(clips: Vec<ClipEvent>) -> Project {
 fn clip(id: u64, start: i64, frames: i64, source_in: i64, gain_db: f32) -> ClipEvent {
     ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

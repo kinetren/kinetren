@@ -14,6 +14,7 @@ const LEN: Tick = Tick(90_000);
 fn clip(id: u64, kind: ClipKind, lane: u32, start: Tick, dur: Tick) -> ClipEvent {
     ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -811,6 +812,7 @@ fn t266_morph_layer_curves_rebase_to_target_material() {
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -911,6 +913,7 @@ fn t266_morph_layer_curves_rebase_to_target_material() {
 fn warped(rate: f64, keys: Vec<AutoKey>, reversed: bool) -> ClipEvent {
     ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

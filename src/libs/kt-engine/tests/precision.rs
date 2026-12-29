@@ -27,6 +27,7 @@ fn settings() -> ProjectSettings {
 
 fn clip(id: u64, lane: u32, media: u64) -> ClipEvent {
     ClipEvent { role: Default::default(), holds: Vec::new(),
+    trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -229,6 +230,7 @@ fn t3896_compositions_of_two_precisions_meet_at_the_boundary() {
 
     fn clip(id: u64, lane: u32, media: u64) -> ClipEvent {
         ClipEvent { role: Default::default(), holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

@@ -70,6 +70,7 @@ fn base(n: u64) -> Project {
     for i in 0..n {
         p.clips.push(ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -105,6 +106,7 @@ fn with_distant(mut p: Project, extra: u64) -> Project {
     for i in 0..extra {
         p.clips.push(ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

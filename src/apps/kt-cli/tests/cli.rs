@@ -335,6 +335,7 @@ fn t307_relative_media_paths_resolve_once() {
     p.media.push(kt_model::MediaRef::new(kt_model::MediaId(1), "clip.mp4"));
     p.clips.push(kt_model::ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -1049,6 +1050,7 @@ fn t940_probe_conform_line_is_the_render_s() {
     for (id, media, lane) in [(1u64, 1u64, 0u32), (2, 2, 1)] {
         p.clips.push(ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -1141,6 +1143,7 @@ fn owner_grid_case() -> kt_model::Project {
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -1830,6 +1833,7 @@ fn mosh_case(src: &std::path::Path) -> kt_model::Project {
     const SEC: i64 = 90_000;
     let clip = |id: u64, media: u64, start: i64, fx: Vec<kt_model::FxInstance>| ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -2025,6 +2029,7 @@ fn t4368_chapters_are_printed_and_written() {
     p.media.push(kt_model::MediaRef::new(kt_model::MediaId(1), "synth:ramp"));
     p.clips.push(kt_model::ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

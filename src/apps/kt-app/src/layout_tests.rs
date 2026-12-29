@@ -467,6 +467,7 @@ fn t94_forward_navigation_advances() {
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         p.clips.push(ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -555,6 +556,7 @@ fn t95_clip_drag_snaps_to_neighbour() {
             for (n, start) in [(1u64, 0i64), (2, FAR)] {
                 p.clips.push(ClipEvent {
                     role: None, holds: Vec::new(),
+        trackers: Vec::new(),
                     r#gen: None,
                     gen_auto: Vec::new(),
                     gen_source: None,
@@ -1349,6 +1351,7 @@ fn t122_insert_lane_after_clicked_row() {
         p.media.push(kt_model::MediaRef::new(kt_model::MediaId(1), "synth:1"));
         p.clips.push(kt_model::ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -1447,6 +1450,7 @@ fn t120_space_hold_boosts_playback() {
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         p.clips.push(ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -1582,6 +1586,7 @@ fn t119_shift_nav_drags_region() {
         for (i, start) in [90_000i64, 270_000, 450_000].into_iter().enumerate() {
             p.clips.push(ClipEvent {
                 role: None, holds: Vec::new(),
+        trackers: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -2102,6 +2107,7 @@ fn t139_move_plan_crossfade_and_clamp() {
 
     let clip = |id: u64, lane: u32, start: i64, dur: i64| ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -2213,6 +2219,7 @@ fn t139_drag_overlap_creates_crossfade() {
         for (n, start) in [(1u64, 0i64), (2, 200_000)] {
             p.clips.push(ClipEvent {
                 role: None, holds: Vec::new(),
+        trackers: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -2299,6 +2306,7 @@ fn t140_transition_edge_and_body_drags() {
         for (n, start, src) in [(1u64, 0i64, 0i64), (2, 90_000, 30_000)] {
             p.clips.push(ClipEvent {
                 role: None, holds: Vec::new(),
+        trackers: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -2423,6 +2431,7 @@ fn t163_overlap_drag_changes_nothing_but_position() {
         ] {
             p.clips.push(ClipEvent {
                 role: None, holds: Vec::new(),
+        trackers: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -2527,6 +2536,7 @@ fn t160_pulling_apart_restores_trimmed_material() {
         for (n, start) in [(1u64, 0i64), (2, 200_000)] {
             p.clips.push(ClipEvent {
                 role: None, holds: Vec::new(),
+        trackers: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -2623,6 +2633,7 @@ fn t157_fade_edge_drag_without_neighbour() {
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         p.clips.push(ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -2866,6 +2877,7 @@ fn t169_preview_material_shifts_only_on_trim_start() {
 
     let orig = ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -3014,6 +3026,7 @@ fn t172_blocked_gesture_is_an_error_not_a_pale_hint() {
     for (n, start) in [(1u64, 0i64), (2, 200_000), (3, 250_000)] {
         p.clips.push(ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -3137,6 +3150,7 @@ fn t173_corner_fade_and_level_gestures() {
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         p.clips.push(ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -3269,6 +3283,7 @@ fn t176_audio_and_video_share_one_level_line() {
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         p.clips.push(ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -3435,6 +3450,7 @@ fn t221_automation_widget_maps_material_and_keeps_input_stable() {
     // direct clip: material = timeline shifted by the entry point
     let mut c = ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -3543,6 +3559,7 @@ fn t219_one_window_for_the_whole_link_group() {
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     let clip = |id: u64, kind: ClipKind, lane: u32| ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -3627,6 +3644,7 @@ fn t218_morpher_source_field_takes_files_and_reverts() {
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -3724,6 +3742,7 @@ fn t217_one_chain_widget_for_events_and_morphers() {
     p.media.push(MediaRef::new(MediaId(9), "synth:ramp"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -3830,6 +3849,7 @@ fn t193_fx_editor_automation_coalesces_into_one_undo() {
     p.media.push(MediaRef::new(MediaId(9), "synth:ramp"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -3989,6 +4009,7 @@ pub(crate) fn harness_three_clips_dt(
         for (i, start) in [0i64, 100_000, 200_000].iter().enumerate() {
             p.clips.push(ClipEvent {
                 role: None, holds: Vec::new(),
+        trackers: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -4192,6 +4213,7 @@ fn t211_returned_source_replaces_its_placeholder() {
     p.media.push(MediaRef::new(MediaId(1), "later.mp4"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -4282,6 +4304,7 @@ fn t2541_a_returned_file_gets_its_waveform() {
     p.media.push(MediaRef::new(MediaId(1), file.to_string_lossy()));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -4377,6 +4400,7 @@ fn t210_render_with_missing_sources_warns_and_runs() {
     p.media.push(MediaRef::new(MediaId(2), "gone.mp4"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -4471,6 +4495,7 @@ fn t209_missing_source_opens_with_placeholder_and_notices() {
     p.media.push(MediaRef::new(MediaId(2), "also-gone.wav"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -4693,6 +4718,7 @@ fn t204_multi_drag_moves_the_whole_block() {
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     let clip = |id: u64, start: i64| ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -4879,6 +4905,7 @@ fn t200_coalesced_edits_bump_revision_and_keep_dirty() {
     p.media.push(MediaRef::new(MediaId(9), "synth:ramp"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -5631,6 +5658,7 @@ fn t376_clip_ids_are_not_reused_within_a_session() {
     let make = |app: &mut crate::app::KtApp, id: u64| {
         app.apply(Command::AddClip(ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -7301,6 +7329,7 @@ fn t242_morph_editor_shows_target_mode_and_timing() {
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -7400,6 +7429,7 @@ fn t244_morpher_has_one_chain_with_pinned_head() {
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -7560,6 +7590,7 @@ fn t246_thin_row_is_clickable_and_zoom_anchor_holds() {
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -7789,6 +7820,7 @@ fn t248_video_warp_shows_only_what_matters() {
     for (id, kind) in [(1u64, ClipKind::Video), (2, ClipKind::Audio)] {
         p.clips.push(ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -7855,6 +7887,7 @@ fn t249_previews_follow_the_warp() {
 
     let clip = |fx: Vec<FxInstance>, reversed: bool| ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -7943,6 +7976,7 @@ fn t258_morph_layer_reuses_lane_and_honours_region() {
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -8325,6 +8359,7 @@ fn t265_automation_axis_and_field_bind() {
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -8966,6 +9001,7 @@ fn t281_typed_key_value_reaches_the_model() {
     p.media.push(MediaRef::new(MediaId(9), "synth:ramp"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -9074,6 +9110,7 @@ fn t286_region_edits_do_not_rebuild_the_engine() {
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -9211,6 +9248,7 @@ fn t343_paste_chain_into_morpher_carries_curves() {
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -9291,6 +9329,7 @@ pub(crate) fn harness_with_fx_window() -> egui_kittest::Harness<'static, crate::
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -9355,6 +9394,7 @@ pub(crate) fn sample_clip(id: kt_model::ClipId) -> kt_model::ClipEvent {
     use kt_model::*;
     ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -9519,6 +9559,7 @@ fn harness_with_eq_window() -> egui_kittest::Harness<'static, crate::app::KtApp>
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -10111,6 +10152,7 @@ fn t460_fade_handle_redrag_keeps_kind() {
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         p.clips.push(ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -10214,6 +10256,7 @@ fn t460b_overlap_redrag_keeps_kind() {
         for (n, start, src_in) in [(1u64, 0i64, 0i64), (2, 90_000, 20_000)] {
             p.clips.push(ClipEvent {
                 role: None, holds: Vec::new(),
+        trackers: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -13968,6 +14011,7 @@ fn t716b_lead_geometry_in_the_chain_editor() {
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -14359,6 +14403,7 @@ fn t722b_project_rule_change_repaints_the_paused_preview() {
         p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
         p.clips.push(ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -15175,6 +15220,7 @@ fn t749_formula_is_typed_whole_and_drawn() {
         p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
         let mut c = ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -15466,6 +15512,7 @@ fn t751_the_menu_target_is_latched_on_press() {
         p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
         p.clips.push(ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -16269,7 +16316,8 @@ fn t3260_the_frame_follows_a_geometry_formula() {
     let after = body_pos(&h, clip);
     assert!(after.x > before.x + 5.0, "the frame did not move: {before:?} -> {after:?}");
     let p = h.state().model.project();
-    let door = resolve_derived(&p.clips, 90_000 / p.settings.fps as i64, None);
+    let canvas = kt_model::Canvas { size: (p.settings.width as f64, p.settings.height as f64), rule: p.settings.conform };
+    let door = resolve_derived(&p.clips, 90_000 / p.settings.fps as i64, canvas, None);
     let c = door.iter().find(|c| c.id == clip).expect("event");
     assert_eq!(curve_value(&c.geometry_auto[0].keys, c.source_in), 0.2, "what the engine builds from");
 }
@@ -18602,6 +18650,7 @@ fn t815_recovery_of_a_nested_scene_is_orders_of_magnitude_smaller() {
     use kt_time::Tick;
     let clip = |id: u64, media: u64, start: i64, dur: i64| ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -18807,6 +18856,7 @@ fn t905_preview_follows_the_loop_when_play_starts_outside() {
         for (i, start) in [0i64, 270_000].into_iter().enumerate() {
             p.clips.push(ClipEvent {
                 role: None, holds: Vec::new(),
+        trackers: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -18963,6 +19013,7 @@ pub(crate) fn owner_morpher_scene(h: &mut Harness<'static, KtApp>) {
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -19124,6 +19175,7 @@ pub(crate) fn transition_scene(h: &mut Harness<'static, KtApp>) {
     for (i, start) in [0i64, 50_000].iter().enumerate() {
         p.clips.push(ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -19290,6 +19342,7 @@ fn t914_speed_curve_shape_menu_offers_every_shape() {
         p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
         p.clips.push(ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -23339,6 +23392,7 @@ fn faded_events(tpp: f64, fade: i64) -> Harness<'static, KtApp> {
         for (id, kind) in [(1, ClipKind::Video), (2, ClipKind::Audio)] {
             p.clips.push(ClipEvent {
                 role: None, holds: Vec::new(),
+        trackers: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -24180,6 +24234,7 @@ fn harness_chapters(secs: i64, at: &[i64]) -> Harness<'static, KtApp> {
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         p.clips.push(ClipEvent {
             role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_source: None,
             gen_auto: Vec::new(),
@@ -25444,6 +25499,7 @@ fn harness_with_curves_window(step_dt: Option<f32>) -> egui_kittest::Harness<'st
     p.clips.push(ClipEvent {
         role: None,
         holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -25745,6 +25801,7 @@ fn mc_harness_scene() -> Harness<'static, crate::app::KtApp> {
         let mk = |id: u64, kind: ClipKind, media: u64, start: i64| ClipEvent {
             role: None,
             holds: Vec::new(), id: ClipId(id), link_group: None, kind, lane: 0,
+            trackers: Vec::new(),
             start: Tick(start), duration: Tick(90_000), source_in: Tick::ZERO,
             media: MediaId(media), gain_db: 0.0, reversed: false, fx: Vec::new(),
             fx_bypass: Vec::new(), fx_auto: Vec::new(), opacity: 1.0, fx_off: false,
@@ -26124,6 +26181,7 @@ pub(crate) fn harness_ducking_scene() -> Harness<'static, KtApp> {
         let mut ev = |id: u64, kind: ClipKind, lane: u32, start: i64, media: u64| ClipEvent {
             role: None,
             holds: Vec::new(),
+            trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -26271,6 +26329,7 @@ pub(crate) fn harness_marking_scene() -> Harness<'static, KtApp> {
         let mut ev = |id: u64, kind: ClipKind, lane: u32, start: i64, dur: i64, media: u64| ClipEvent {
             role: None,
             holds: Vec::new(),
+            trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

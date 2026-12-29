@@ -8,6 +8,9 @@
 use kt_model::*;
 use kt_time::Tick;
 
+/// The tests that never read a tracker's canvas channels stand on a synthetic one.
+const CANVAS: kt_model::Canvas = kt_model::Canvas { size: (640.0, 360.0), rule: kt_model::ConformRule::Fit };
+
 const LEN: Tick = Tick(90_000);
 
 fn settings30() -> ProjectSettings {
@@ -26,6 +29,7 @@ fn settings30() -> ProjectSettings {
 fn clip_with(rate_keys: Vec<AutoKey>) -> ClipEvent {
     ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         id: ClipId(1),
         link_group: None,
         kind: ClipKind::Audio,
@@ -191,7 +195,7 @@ fn t913_speed_takes_every_shape_and_the_map_follows_it() {
         }
         // the raw event and the resolved event read the same profile
         let c_cell: shared::Events<ClipEvent> = [c.clone()].into();
-        let resolved = resolve_derived(&c_cell, 3_000, None);
+        let resolved = resolve_derived(&c_cell, 3_000, CANVAS, None);
         let r = clip_warp(&resolved[0]).expect("the resolved event warps");
         if r.prof() != warp.prof() || r.used() != warp.used() {
             problems.push(format!("{name}: the raw and the resolved event read different profiles"));
@@ -223,7 +227,7 @@ fn t913_speed_takes_every_shape_and_the_map_follows_it() {
                     ));
                 }
                 let layer_cell: shared::Events<ClipEvent> = [layer.clone()].into();
-                let resolved = resolve_derived(&layer_cell, 3_000, None);
+                let resolved = resolve_derived(&layer_cell, 3_000, CANVAS, None);
                 if clip_warp(&resolved[0]).map(|r| r.prof().to_vec()) != Some(w.prof().to_vec()) {
                     problems.push("formula layer: the raw and the resolved event read different profiles".into());
                 }

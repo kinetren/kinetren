@@ -2763,6 +2763,7 @@ fn read_foreign_nest(
     };
     let make = |id: ClipId, kind: ClipKind, lane: u32| ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -3121,6 +3122,7 @@ fn read_nest(
     let start = meta.as_ref().and_then(|m| m.start).map(Tick).unwrap_or(start);
     Ok(ClipEvent {
         role: None, holds: meta.as_ref().map(|m| m.holds.clone()).unwrap_or_default(),
+        trackers: Vec::new(),
         r#gen: None,
         // Overrides of the reel’s INSTANCE — from our envelope (R.59,
         // stage 3). A foreign file does not carry them and cannot.
@@ -3346,6 +3348,7 @@ fn clip_from_otio(
     };
     let mut ev = ClipEvent {
         role: None, holds: meta.as_ref().map(|m| m.holds.clone()).unwrap_or_default(),
+        trackers: Vec::new(),
         // There is nothing to override on an ordinary event (`validate` requires this
         // too): the set is empty by construction.
         overrides: Vec::new(),

@@ -22,6 +22,7 @@ fn project_with(gain_db: f32, secs: f64) -> Project {
     p.media.push(MediaRef::new(MediaId(1), "synth:sine:1000"));
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

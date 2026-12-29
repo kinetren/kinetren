@@ -18,6 +18,7 @@ const OFF_VIEW: i64 = 20_000_000;
 fn event(id: u64, kind: ClipKind, lane: u32, start: i64, media: u64) -> ClipEvent {
     ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -273,6 +274,7 @@ fn ducking_cost_scene(off: usize) -> Harness<'static, KtApp> {
             let mut c = kt_model::ClipEvent {
                 role: None,
                 holds: Vec::new(),
+                trackers: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,

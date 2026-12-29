@@ -503,6 +503,7 @@ fn project_with(fx: Vec<FxInstance>) -> Project {
     let n = fx.len();
     p.clips.push(ClipEvent {
         role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
