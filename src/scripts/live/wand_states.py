@@ -639,10 +639,7 @@ def main(out):
         poll_step(0.6)
         app.key("space")
         poll_step(0.6)
-        # DIAGNOSTIC (one run): the bell's lines verbatim, before and after the wait
-        print(f"DIAG notices before: {app.geom().get('notices', [])}")
         app.until(lambda: notices_fresh("gives no frame"), timeout=45.0)
-        print(f"DIAG notices after: {app.geom().get('notices', [])}")
         stops = notices_fresh("gives no frame")
         app.expect(len(stops) == 1, f"one notice names the stop: {stops}")
         app.click_probe("bell", "the notices")
