@@ -180,10 +180,10 @@ def main(out):
             and kills the run — so a menu that did not stand is escaped and taken again, and the
             route's death is a Failure, not a crash."""
             yl = app.lane_y("video", clip.get("lane", 0), frac=0.5)
-            g = geometry()
-            # the x inside the clip AND inside the window (the file wand's cut ends at the
-            # timeline's right edge; its middle is the window's last pixel)
-            xm = min(app.x_at(clip["start"] + clip["duration"] // 2), g["x"] + g["w"] - 80.0)
+            # the x inside the clip AND inside the TIMELINE (the meters' panel takes the window's
+            # middle-right; the timeline's own right edge is the dump's `timeline.right`)
+            tl_right = app.geom().get("timeline", {}).get("right", 1400.0)
+            xm = min(app.x_at(clip["start"] + clip["duration"] // 2), tl_right - 40.0)
             for _ in range(3):
                 app.click(xm, yl)
                 poll_step(0.3)
@@ -220,8 +220,11 @@ def main(out):
             timeline's right edge, and its middle is the last pixel of the window — a press
             there takes the window's border, not the event."""
             yl = app.lane_y("video", clip.get("lane", 0), frac=0.5)
-            g = geometry()
-            xm = min(app.x_at(clip["start"] + clip["duration"] // 2), g["x"] + g["w"] - 80.0)
+            # the x inside the clip AND inside the TIMELINE: the timeline ends at the window's
+            # middle-right (the meters' panel takes the rest), and the file wand's cut runs to
+            # the timeline's right edge — its middle maps into the meters
+            tl_right = app.geom().get("timeline", {}).get("right", 1400.0)
+            xm = min(app.x_at(clip["start"] + clip["duration"] // 2), tl_right - 40.0)
             app.click(xm, yl)
             poll_step(0.2)
             app.drag(xm, yl, xm + 6.0, yl, steps=3)
