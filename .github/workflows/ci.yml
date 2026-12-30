@@ -433,6 +433,22 @@ jobs:
     defaults:
       run:
         shell: bash
+    # Sharded ×2 after the nightly picture job's form (owner, 2026-12-30, on the CI's speed:
+    # «давай всё делаем»): the Linux `test` shards (run 52743810585: 17.1 / 19.8 / 21.4 / 21.9
+    # minutes) left the push wall on the Windows chain — `windows-build` 11.3 minutes, then one
+    # `windows-test`: the 3.3-GB archive download, the unpack and 2847 tests on the runner's four
+    # cores, about 12 minutes together. Each shard takes its half by nextest's hash partition
+    # (`hash:1/2`, `hash:2/2` — a hash of binary id and test name, the same tests in the same
+    # shard every run) and runs the WHOLE preparation itself: the download, the sums check, the
+    # junction, WER — two runners pay it twice, but side by side, and the test phase halves
+    # (about 5–6 minutes off the push wall). The shards are independently green/red
+    # (`fail-fast: false`), and a failed run's artifacts carry the shard in their names — one
+    # artifact name is one upload.
+    strategy:
+      # a shard's red must not cancel its sibling: the jobs are independently green/red
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v4
 
@@ -514,7 +530,7 @@ jobs:
         run: |
           set -o pipefail
           cargo nextest run --archive-file target/windows-tests.tar.zst --workspace-remap /d/kt/src --retries 2 \
-            --no-fail-fast 2>&1 | tee ../nextest-windows.log
+            --no-fail-fast --partition hash:${{ matrix.shard }}/2 2>&1 | tee ../nextest-windows.log
 
       - name: What WER saw (a test that died natively names its module)
         # The Application log's errors since the LocalDumps step: Id 1000 — the faulting application,
@@ -546,10 +562,12 @@ jobs:
       - name: Upload the dumps of a failed run
         # WER's mini dumps and the Application log beside them (found-defects 860): the faulting module
         # and its offset are in the log above, the stacks in the dumps. Kept as the test log is.
+        # Per shard: the shards write into `wer-dumps/` on their own runners, and one artifact
+        # name is one upload (as the picture job's logs are).
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: wer-windows-dumps
+          name: wer-dumps-shard-${{ matrix.shard }}
           path: |
             wer-dumps/
             wer-application.log
@@ -560,7 +578,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: nextest-windows-log
+          name: nextest-windows-log-shard-${{ matrix.shard }}
           path: nextest-windows.log
           retention-days: 3
 
