@@ -184,8 +184,11 @@ reasons and history are in the `design.md` next to it. Here — one line each, t
   the command in the user slice `kinetren-heavy.slice` (the machine's memory less 10 GB, no swap) and a slice per
   session (14 GB), runtime properties only, with `oom_score_adj` 1000 so a global OOM ends heavy work, never the
   desktop. finish.sh, live-check.sh, release-build.sh and the container tests enter it themselves (t3685).
-  CARGO_BUILD_JOBS and NEXTEST_TEST_THREADS follow the session's bound when unset. A script or a stage that
-  exits 75 did NOT run: `heavy.sh` found no room for its container beside the other sessions' work.
+  CARGO_BUILD_JOBS and NEXTEST_TEST_THREADS follow the session's bound when unset. When `sccache` is on the PATH,
+  `heavy.sh` makes it the rustc wrapper: the dependencies' artifacts are kept by the hash of their inputs, so a new
+  worktree's first build compiles only its own crates (every worktree keeps its own `target`; `KT_NO_SCCACHE=1` runs
+  uncached). A script or a stage that exits 75 did NOT run: `heavy.sh` found no room for its container beside the
+  other sessions' work.
 - **The GUI binary is never started by an agent** — not `cargo run -p kt-app`, not `target/debug/kinetren`, not
   even with `--version` (2026-11-08, 16:40: the orchestrator ran `target/release/kinetren --version` to print the
   version; the GUI has no `--version`: it took the word for a file, opened its window on the owner's desktop with

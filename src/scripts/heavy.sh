@@ -58,6 +58,22 @@ if [ "$avail_g" -lt "$session_g" ] && [ -z "${KT_HEAVY_INSIDE:-}" ]; then
 fi
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$((session_g * 2 / 3 > 1 ? session_g * 2 / 3 : 1))}"
 export NEXTEST_TEST_THREADS="${NEXTEST_TEST_THREADS:-$CARGO_BUILD_JOBS}"
+# The workshop's rustc cache (2026-12-30, the owner's «как работу ускорить?»): sccache keeps the DEPENDENCIES'
+# artifacts by the hash of their inputs, so a new worktree's first build compiles only its own crates — the registry
+# crates come from the cache in seconds. Every worktree keeps its own target: a shared target directory is unsound
+# here, cargo names a workspace crate's artifact by its path RELATIVE to the workspace root (the same
+# libkt_engine-<hash>.rlib in two worktrees, measured 2026-12-30), so two worktrees would write one slot and one
+# could take the other's rlib for fresh. The cache's place and size are the machine's (~/.config/sccache/config),
+# never a condition of what ships: the containers take no RUSTC_WRAPPER from the host, and cargo's incremental units
+# (the workspace's own crates) pass through uncached. The server starts OUTSIDE the scope: started from within the
+# command, it stays in that scope under its ceiling. KT_NO_SCCACHE=1 runs uncached; without sccache on the PATH
+# nothing changes.
+if [ -z "${RUSTC_WRAPPER:-}" ] && [ -z "${KT_NO_SCCACHE:-}" ] && command -v sccache > /dev/null 2>&1; then
+    export RUSTC_WRAPPER="$(command -v sccache)"
+fi
+if [ -n "${RUSTC_WRAPPER:-}" ] && [ "${RUSTC_WRAPPER##*/}" = sccache ] && [ -z "${KT_HEAVY_INSIDE:-}" ]; then
+    "$RUSTC_WRAPPER" --start-server > /dev/null 2>&1 || true
+fi
 has_systemd() {
     command -v systemd-run > /dev/null && systemctl --user show-environment > /dev/null 2>&1
 }
