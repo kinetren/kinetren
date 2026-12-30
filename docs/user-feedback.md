@@ -3515,3 +3515,33 @@ violated by the section the change added, not a new demand:
   for `schedule:` (03:00 UTC nightly) + `workflow_dispatch:` (his on-demand button from the UI). The push wall becomes
   max(test, windows-build + windows-test) ≈ 25–50 min (windows-build's artifact feeds both pipelines — it carries no
   gate). The shard ×2 stays on the nightly: harmless there, and it caps the timeout risk.
+
+## 2026-12-30 — the CI and the tests reviewed: what was done dumb; the build by components
+
+«давай проревезируем ci и тесты - есть ли что-то что мы делаем тупо и бессмыслено?
+отправь исследовать агентов на glm 5.3 flash high подешевле.»
+
+- **Three read-only reviewers on the cheap model** (his word above), one per slice: the CI's wall and the jobs'
+  duplicates; where the suite's minutes go; the local ritual, the guards and the Windows jobs.
+- **What the review found and he took with one word** — «давай всё делаем»:
+  - the push's wall WAS the `test` job (37–40 minutes, 33–36 of them 3002 tests on one runner; the slowest are
+    kt-gpu's on the software Vulkan) → the job is sharded ×4 by nextest's hash partition;
+  - `continue-on-error` on the nightly `windows-picture` — "until its first green run" — stood after weeks of
+    green nights → the flag is lifted: a red night must look red;
+  - `finish-budget.py`'s budget of R.68 (300 s) was every run's overrun (stage 30: 2803 s) → one hour, his choice
+    of "raise it to the real one";
+  - two dead scripts (`fetch-ffmpeg-headers.sh` — no caller in the repository; `executor-watch.py` — it read Claude
+    Code's transcripts) → deleted.
+- **Left alone on purpose**: the python guards that `finish.sh` and the CI call directly beside the tests that
+  call the same scripts (under a minute against contracts that name both doors); `live-coverage.py`'s
+  `UNTOUCHED_LIMIT` (his ratchet).
+- **The workshop's own speed, the same day**: a merge rule chosen by the diff (4 minutes on a change without a
+  crate, where whole suites took 15–25); `sccache` in front of rustc through `heavy.sh` (a fresh worktree's first
+  build: 25 minutes → about 11) — one shared `CARGO_TARGET_DIR` was NOT taken: cargo names a workspace crate's
+  artifact by its path relative to the workspace root, so two worktrees would write one slot.
+- **His next request, the same day**: «и у нас запрос же был на сборку через компоненты, чтобы были lib.so разные
+  которые используются уже exe файлами чтобы меньше собирать всё.» — an experiment is measured before anything
+  changes in the build: the warm cost of one edit with today's static rlibs against a prototype where the
+  workspace's libraries are built as `dylib`s and the workshop links with `-C prefer-dynamic` (the release
+  container clears `RUSTFLAGS`, so what ships stays one static binary — invariant No. 10 untouched). The numbers
+  and the recommendation go to him before a change is proposed.

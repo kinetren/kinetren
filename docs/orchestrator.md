@@ -123,9 +123,11 @@ for the owner and another 50 minutes unmerged, while the last word to him was "t
   on a session already idle fires at once. A session id does not take a subscription, and a session
   still starting is not listed yet. The tool's reply must say "Subscribed"; a failure is fixed
   before the turn ends. Between notices, `list_sessions` is checked on every turn.
-- **A watcher runs while any executor runs**: `python3 src/scripts/executor-watch.py <worktree
-  names>` in the background; its exit wakes the orchestrator, which reads the report, handles it and
-  starts the watcher again. An idle notice alone is not enough: it also fires on a pause with a
+- **A watcher ran while any executor ran** (the Claude Code orchestra): `python3 src/scripts/executor-watch.py <worktree
+  names>` in the background; its exit woke the orchestrator, which read the report, handled it and
+  started the watcher again. The script left on 2026-12-30 (the CI review, the owner's «давай всё делаем»): it read
+  Claude Code's transcripts and had no work in ZCode. Its lesson stands: an idle notice alone is not enough — it
+  also fires on a pause with a
   background test run, and the real end then passes unseen (2026-11-04: `sim-audio-pairs` stood
   2 h 18 min, hours after this very section was written).
 - **"Working" is a measured claim.** Any statement of who works comes from
@@ -158,7 +160,8 @@ stay; the tools differ:
   for the end of its turn: nothing reaches a working chat at once.
 - **The wake is `WaitSessions`** on the chat's last operation, five minutes at a time, in a loop; `ListSessions` says
   who is idle between the waits. The old tools (`SendMessage` with `notify_when_idle`, `ListAgents`,
-  `mcp__ccd_session_mgmt__list_sessions`) do not exist here, and `src/scripts/executor-watch.py` reads Claude Code's
+  `mcp__ccd_session_mgmt__list_sessions`) do not exist here, and `src/scripts/executor-watch.py` (deleted
+  2026-12-30) read Claude Code's
   transcripts. The lesson of "Never let a stopped executor stand" stands whole: a turn that ends on "waiting for the
   build" is not a report — read the chat's last message (`ReadSession`) and `ps` for its worktree before saying it
   stopped.
