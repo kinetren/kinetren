@@ -2741,7 +2741,6 @@ fit = "Fit"
 hint = "Preview zoom: Ctrl+wheel zooms around the pointer, the wheel and a middle drag move the picture, Shift+0 fits it"
 handle_off = "A handle is off the preview: zoom the preview out (Ctrl+wheel)"
 
-
 [notice]
 wand_stopped = "“{0}”: the magic wand stopped at {1} — the file gives no frame there"
 wand_not_followed = "“{0}”: the magic wand does not follow — {1}"

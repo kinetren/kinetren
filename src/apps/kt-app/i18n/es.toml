@@ -2734,7 +2734,6 @@ fit = "Ajustar"
 hint = "Zoom de la vista previa: Ctrl+rueda alrededor del puntero, la rueda y el botón central mueven la imagen, Shift+0 la ajusta"
 handle_off = "Un tirador está fuera de la vista previa: aléjela (Ctrl+rueda)"
 
-
 [notice]
 wand_stopped = "«{0}»: la varita mágica se detuvo en {1} — el archivo no da fotogramas aquí"
 wand_not_followed = "«{0}»: la varita mágica no tiene seguimiento — {1}"
