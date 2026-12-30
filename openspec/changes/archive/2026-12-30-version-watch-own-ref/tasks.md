@@ -38,11 +38,14 @@
   -E 'test(/i18n_tests::/) | test(/reach_tests::/) | test(/font_tests::t100_/)'` — units and
   seconds recorded; the numbers go into the capability's `design.md` and this change's D2
 - [x] 3.2 AFTER: same utime, same two commands — kt-version Fresh, nothing rebuilds
-- [ ] 3.3 own commit still rebuilds the version: after the commit, `heavy.sh cargo build -p
-  kt-version -v` runs `…/build-script-build`
+- [x] 3.3 own commit still rebuilds the version: after the commit, `heavy.sh cargo build -p
+  kt-version -v` runs `…/build-script-build` (3.42 s, `Compiling kt-version`; the trigger is
+  the commit's change of the branch's loose ref — no source moved)
 - [x] 3.4 the capability's `design.md` gains the decision paragraph (D2's numbers included)
 
 ## 4. Close
 
-- [ ] 4.1 `openspec validate --all --strict` green; archive without `.openspec.yaml`; the
-  merge rule (`src/scripts/merge-rule.sh`) green on the tree
+- [x] 4.1 `openspec validate --all --strict` green (83/83); archive without `.openspec.yaml`
+  (2026-12-30-version-watch-own-ref); the merge rule green on the tip c7db9f24f: kt-version +
+  kt-cli 130/130 in 96 s, kt-app's readers 152/152 in 74 s, clippy rc 0 in 2 s, validate rc 0
+  in 1 s
