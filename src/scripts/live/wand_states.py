@@ -629,7 +629,10 @@ def main(out):
         app.expect(app.has_probe("preview.wand_state", tries=24), "the corner line says the stop")
         app.until(lambda: not app.has_probe("preview.loading", tries=1), timeout=45.0)
         app.expect(not app.has_probe("preview.loading", tries=2), "the picture is shown past the cut")
+        # DIAGNOSTIC (one run): the bell's lines verbatim, before and after the wait
+        print(f"DIAG notices before: {app.geom().get('notices', [])}")
         app.until(lambda: notices_fresh("gives no frame"), timeout=45.0)
+        print(f"DIAG notices after: {app.geom().get('notices', [])}")
         stops = notices_fresh("gives no frame")
         app.expect(len(stops) == 1, f"one notice names the stop: {stops}")
         app.click_probe("bell", "the notices")
