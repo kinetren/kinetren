@@ -247,6 +247,11 @@ impl MediaSource for CopySource {
         Some(SourceIdent::of(&format!("copy|{:x}|{:x}", o.key, c.key)))
     }
 
+    /// The pictures are the copy's reads: the copy's own extent is the honest one.
+    fn video_end(&self) -> Option<Tick> {
+        self.copy.video_end()
+    }
+
     /// The sound is the original's: a kept mix stays when the copy comes or goes.
     fn sound_identity(&self) -> Option<SourceIdent> {
         self.original.identity()

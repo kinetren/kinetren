@@ -209,7 +209,7 @@ block); each red on the code before by construction — the words and the line d
   already guarded whole (t4626/t4626b: no pass work, no composed frame, no repaint with the rows open); t4824 holds the same for
   the STATES walk's line — the new drawing of 4.4. **Red first by construction** (the test
   is new; on the code before neither the probe nor the walk exists). **Green solo**: t4824 7.3–20.1 s over three runs.
-- [ ] 4.7 the live scenario `wand_states` on the showcase with wands (s5's `kt-cli showcase --wands`), on copies of the sources it
+- [x] 4.7 the live scenario `wand_states` on the showcase with wands (s5's `kt-cli showcase --wands`), on copies of the sources it
   touches: eight steps, a screenshot each — the owner's evidence (C33; checklist 26); with it the What's new sentence (D10) and the
   owner's row C31's sentence, the card's line
   **As built (2026-12-30, branch `agent-wandfollow-1`) — THE EIGHT STEPS WALK; THE STOP'S BELL LINE IS OWED (found-defects 1523).**
@@ -249,4 +249,14 @@ block); each red on the code before by construction — the words and the line d
   again), and step 8's corner line with the stop and the picture past the cut. **The one open question:** the bell never says the
   stop — the verbatim dumps of the bell's list across a 45 s wait (with the D4 pause wake in between) hold no stop line while the
   stop's corner line stands on the same frames; recorded as found-defects 1523 — the tick waits for it.
+  **FOUND-DEFECTS 1523 CLOSED (2026-12-30, the same session):** the corner line of step 8 read "Lost at …", not the stop — the
+  bell was innocent. The holder answers the ticks past a cut with its last frame (`kt-ffmpeg` `frame_for`'s EOF hold,
+  render-speed-no-card D1), so no tick was missing, no span was cut, and the pass laid the whole span with the tracker's losses
+  past the cut. Cure: `MediaSource::video_end()` (the pictures' real reach, the packet scan's last video packet plus one frame) —
+  the pass (`FileFrames::read`, and `Compose::fill` for a composition's inner files) leaves the ticks past it unanswered, the span
+  is laid to its cut, and the stop is said — the row, the corner line and the bell's one Warn with the button. t5420
+  (`src/apps/kt-app/src/mask_tests.rs`); the scenario's step 8 green whole, one notice naming the stop and its button going to
+  the cut's frame. The branch's review found beside it and the same commit cures: the bell's forgetting stood after the
+  empty-map early return, so a wand off an EMPTIED map was never said again when it came back — forgotten on the empty map
+  too (t5421).
 - [ ] 4.8 `src/scripts/finish.sh` (orchestrator), version in the report

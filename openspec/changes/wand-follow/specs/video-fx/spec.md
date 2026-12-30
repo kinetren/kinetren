@@ -28,7 +28,7 @@ Why: the owner, kkt-26.12.05 H23 — "нормальный magic wand котор
 - **TEST** t4622b (`src/libs/kt-engine/tests/wand_follow.rs`)
 
 #### Scenario: A span the source cuts short is asked once per build
-- **WHEN** a seed keyed at frame 30 lies on an event whose source gives its frames to frame 39 and fails from frame 40 on, and the pass runs; then the project is changed so that a new build stands
+- **WHEN** a seed keyed at frame 30 lies on an event whose source gives its frames to frame 39 and fails from frame 40 on — or names its data's end at frame 39 while its holder answers the ticks past it with the last frame (render-speed-no-card D1; a copy cut short under the running program keeps its header's duration, found-defects 1523) — and the pass runs; then the project is changed so that a new build stands
 - **THEN** the pass lays the backward span (frames 0–30), reads the forward one to the cut (frames 30–39) and asks it no more while the build stands — 41 frames read, not one more in 400 ms; from the cut the forward span is KEPT, its frames 40–59 lost at frame 39's position, so the picture is shown there and the seed is lost — never a frame whose path is not known (wand-follow D10; before it the whole span was unknown and the preview held Loading there); the row says the wand stopped at the cut — laid, no percentage, the time of frame 40 in the error style — while frame 10 has its path; the new build asks the cut span once more (51 frames read in all); the wand's row shows no percentage while the build stands and asks for no repaint
 - **TEST** t4807 (`src/libs/kt-engine/tests/wand_follow.rs`; rewritten by D10's task 4.3), t4822 (`src/libs/kt-engine/tests/wand_follow.rs`), t4626b (`src/apps/kt-app/src/idle_tests.rs`)
 
@@ -137,10 +137,10 @@ checklist 9, 10, 13, 16, 33, 34. wand-follow D10; found-defects 1265.
 - **TEST** t4818 (`src/apps/kt-app/src/mask_tests.rs`), planned live scenario `wand_states`
 
 #### Scenario: A span the source cuts short is shown and said
-- **WHEN** the pass gives a span up — the source gives its frames to frame 39 and none from frame 40 — and the playhead stands at or past the cut; then the file is whole again
+- **WHEN** the pass gives a span up — the source gives its frames to frame 39 and none from frame 40 (its holder answering the ticks past the end with the last frame is the same cut: the source gives no frame there, found-defects 1523) — and the playhead stands at or past the cut; then the file is whole again
 - **THEN** the picture is shown from the cut and the seed holds frame 39's position; the mask row says "Stopped at" with frame 40's time in the error style, a click goes there; the picture's lower corner says that time and that the file gives no frame there; the bell holds ONE notice naming the event, with a button that goes to it; the file whole — the row tracks, then is laid, and the lines go with nothing said
 - **PATH** an event whose file ends before it does → play past the cut → the picture is there, the wand stands where it was last seen, and over the lower corner a red line: "Stopped at … — the file gives no frame there" → open the bell → one line names the event, with a button → click it → the playhead is at the cut and the event is selected → make the file whole → the line goes, the row says "Tracking its region: N %", then nothing
-- **TEST** t4820 (`src/apps/kt-app/src/mask_tests.rs`), t4822 (`src/libs/kt-engine/tests/wand_follow.rs`), planned live scenario `wand_states`
+- **TEST** t4820 (`src/apps/kt-app/src/mask_tests.rs`), t4822 (`src/libs/kt-engine/tests/wand_follow.rs`), t5420 (`src/apps/kt-app/src/mask_tests.rs`; the holder's EOF answer, found-defects 1523), planned live scenario `wand_states`
 
 #### Scenario: A wand the pass cannot follow says why, standing
 - **WHEN** an instance's wand is given to a pass with no executor for its picture, or a file inside its composition cannot be opened; then the cause goes

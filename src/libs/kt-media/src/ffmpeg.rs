@@ -554,6 +554,10 @@ impl MediaSource for FfmpegSource {
         self.inner.keyframe_before(pts)
     }
 
+    fn video_end(&self) -> Option<Tick> {
+        self.inner.video_end()
+    }
+
     fn read_video_span(
         &mut self,
         keys: &[Tick],

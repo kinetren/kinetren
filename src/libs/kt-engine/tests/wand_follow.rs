@@ -1246,6 +1246,9 @@ fn t4841_an_export_s_cut_lands_in_the_pass_s_gave_up_set() {
 /// numbers are count ÷ time.
 #[test]
 fn t4812_the_pass_counts_its_frames_and_builds() {
+    // the work counters are the process's one set: the suite's other passes running beside it
+    // would land in this test's subtraction (alone's own rule)
+    alone::own_process!();
     use kt_time::work::{Work, count, times};
     let p = project(across, &[30]);
     let player = player(&p, across);

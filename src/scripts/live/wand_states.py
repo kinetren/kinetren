@@ -642,13 +642,19 @@ def main(out):
         app.until(lambda: notices_fresh("gives no frame"), timeout=45.0)
         stops = notices_fresh("gives no frame")
         app.expect(len(stops) == 1, f"one notice names the stop: {stops}")
-        app.click_probe("bell", "the notices")
+        # the bell's window stands OPEN from step 6 (its “Go there” click did not close it): the
+        # blind click here would CLOSE it and the button's probe would be gone — open only when
+        # the button is not already on the picture
+        if not app.has_probe(f"notices.go_there.{file_clip['id']}", tries=2):
+            app.click_probe("bell", "the notices")
         app.expect(app.has_probe(f"notices.go_there.{file_clip['id']}", tries=6), "the stop's notice has its button")
         app.step("stopped", "the source cut short: “Stopped at …”, the picture shown, one notice")
         app.click_probe(f"notices.go_there.{file_clip['id']}", "Go there")
         poll_step(0.6)
         now = app.playhead()
-        app.expect(ev_s + ev_len * 0.3 < now <= ev_s + ev_len * 0.8,
+        # the playhead is in TICKS: the window's bounds are seconds of the timeline — convert
+        lo, hi = (ev_s + ev_len * 0.3) * SEC, (ev_s + ev_len * 0.8) * SEC
+        app.expect(lo < now <= hi,
                    f"the button went to the cut's frame: the playhead at {now / SEC:.1f} s")
         return app.done()
 

@@ -6117,6 +6117,10 @@ impl KtApp {
     fn wand_bell_watch(&mut self) {
         let snapshot = self.player.wand_follow().states();
         if snapshot.is_empty() {
+            // a wand off the map is forgotten (the retain below) — also when the WHOLE map is
+            // empty: the early return used to keep every key, and the wand back with the same
+            // finding (an undo away) was never said again (the review of the branch, t5421)
+            self.wand_said.clear();
             return;
         }
         let fps = self.model.doc().settings.fps;

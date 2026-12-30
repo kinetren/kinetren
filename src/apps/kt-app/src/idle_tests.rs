@@ -3204,6 +3204,9 @@ fn t4670_the_notice_and_the_performance_line_name_the_source() {
 ///   lines → a harness with no loss: no record
 #[test]
 fn t4664_the_journal_holds_one_gpu_loss_record_and_a_line_per_attempt() {
+    // the journal file is the process's one set (kt-test-data-<pid>): another loss test's
+    // records running beside this one would land in its delta (alone's own rule, as t4668-t4670)
+    crate::alone::own_process!();
     // the journal file is the test's own data dir (kt-test-data-<pid>): the count before
     let path = crate::journal::path();
     let count_in = |needle: &str| {
