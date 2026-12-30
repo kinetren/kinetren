@@ -212,7 +212,7 @@ block); each red on the code before by construction — the words and the line d
 - [ ] 4.7 the live scenario `wand_states` on the showcase with wands (s5's `kt-cli showcase --wands`), on copies of the sources it
   touches: eight steps, a screenshot each — the owner's evidence (C33; checklist 26); with it the What's new sentence (D10) and the
   owner's row C31's sentence, the card's line
-  **As built (2026-12-28, branch `agent-wandfollow-1`) — THE SCENARIO IS WRITTEN AND WALKS; THE SINGLE GREEN PASS IS OWED.**
+  **As built (2026-12-30, branch `agent-wandfollow-1`) — THE EIGHT STEPS WALK; THE STOP'S BELL LINE IS OWED (found-defects 1523).**
   `src/scripts/live/wand_states.py` (committed on this branch): the eight steps of D10 on the showcase with wands, on COPIES of the
   sources (the pool's files and the owner's media untouched). The fixture of steps 1–4 is ANIMATED NOISE (`wand-states-noise.mp4`,
   the pool's own way): the delta's step-3 loss made certain the way D10 names first — the wand's own tolerance narrowed until the
@@ -229,11 +229,24 @@ block); each red on the code before by construction — the words and the line d
   (the lane fix — the showcase's first video row is TITLES, the noise cuts live on MAIN), the seeds and the ring stand, the corner
   line carries the Lost sentence, the row's red word, the refusal's line, the "Not followed" state, the bell's "Go there" button
   works ("the button went to the instance" passed), "the lines went with the cause", "a refused wand waits for nothing", "the
-  picture is shown past the cut". **What is OWED for the tick:** ONE pass green end to end. The blocker is the scenario's own
-  probe reads in the arm_and_seed window: the ring's and the contour's probes are not registered by the harness's reads while the
-  screenshots show them standing — the wand overlay's notes reach the geom's fields late (the frozen dump at rest, the overlay's
-  pass), a live-probe tail, not a product defect (the harness's t4817–t4824 hold the same states; `masks.row.0.state_word`,
-  `preview.wand_state`, `masks.row.0.follow_pct` ARE read green by the runs). The next session: make arm_and_seed's verification
-  read the model's truth instead of the overlay's probes (the fx window's Masks row is open at that moment — the row's wand entry
-  is the same model), or teach the overlay's notes to the reads; the rest of the scenario is green and waits only for it.
+  picture is shown past the cut".
+  **What the runs of 2026-12-30 cured, each a finding of its own** (the walks of ten more runs; the red folders keep the evidence):
+  the arm is its own gate now — the picture's menu given three right-clicks and the armed overlay (`mask.picture`) verified before
+  the seed's click, a bare click being the transport's play/pause; the wake for a published edit presses the clip's OWN body on its
+  OWN lane and clamps to the timeline's own right edge (`timeline.right` of the geom dump — the meters' panel takes the rest of the
+  window); the fx and track windows close before the next step's reads (the per-window `masks.row.0.*` probes share names, and an
+  open window takes the next step's timeline gestures); the event's “Effects…” menu is verified before anything is clicked in it;
+  the words of step 1 are read at the cut's FAR end (a span lays from its key outward — the key's own frame is laid first) on a 4K
+  noise fixture: the screenshot of the 720p try shows the row's “Lost at 00:00:10.426” — at the analysis 960×540 the per-pixel
+  noise is bare grain, the tracker loses the seed at once, and a LOST wand holds no word at all; from 4K the analysis sees an
+  averaged mottle the tracker follows and the lay is seconds long; every editing drag releases the pass's gesture gate the way the
+  person's own gesture does — a seek to a moment no wand's span covers composes complete and runs the preview's frame path that
+  closes the gate; step 6 renames the sources by the RESOLVED truth (the instance's overrides resolve the reel's clip to a file the
+  doc's reel does not name — the pass's own opens, printed by a temporary diagnostic, named it), and step 8's truncation cuts a
+  faststart re-mux of the pool's 12 s files (an index at the tail dies with the tail; a source that cannot open refuses nothing).
+  **Where the walks stand:** steps 1–7 green whole (the word, the laid row, the loss line and its hover, the track's row, the
+  refusal's line and row word, ONE notice with the event-named button going to the instance, the file back with nothing said
+  again), and step 8's corner line with the stop and the picture past the cut. **The one open question:** the bell never says the
+  stop — the verbatim dumps of the bell's list across a 45 s wait (with the D4 pause wake in between) hold no stop line while the
+  stop's corner line stands on the same frames; recorded as found-defects 1523 — the tick waits for it.
 - [ ] 4.8 `src/scripts/finish.sh` (orchestrator), version in the report
