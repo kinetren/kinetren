@@ -2721,3 +2721,129 @@ fn t4801_agents_md_names_what_exists() {
     }
     assert!(quoted >= 4, "AGENTS.md names {quoted} headings in quotes; the root's rules, kt-app's section, its checklist and its classes were 4");
 }
+
+// ---- finish-ci-green: `finish.sh --ci-green <run id>` --------------------------
+//
+// The owner, 2026-12-30, on skipping the Linux suite when CI is green on the same sha: «да 1 и 4
+// согласен». The gate asks the public runs API itself and refuses BEFORE the first stage; the
+// skipped stage keeps its line in the budget through the same timed wrapper, naming the run.
+
+/// Runs `src/scripts/finish.sh` as the catchers may: `KT_HEAVY_INSIDE=1` (a refusal costs nothing —
+/// the door t3685 checks the script's wrap by) and `KT_FINISH_RUNS_API` pointing at a stand-in
+/// whose files are NAMED BY THE RUN ID (the script appends the id to the prefix). Returns
+/// (exit code, combined output).
+fn finish_ci_green(api_dir: &Path, args: &[&str]) -> (i32, String) {
+    let out = Command::new("bash")
+        .arg(repo().join("src/scripts/finish.sh"))
+        .args(args)
+        .env("KT_HEAVY_INSIDE", "1")
+        .env("KT_FINISH_RUNS_API", format!("file://{}/", api_dir.display()))
+        .output()
+        .expect("bash for finish.sh");
+    let text = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+    (out.status.code().unwrap_or(-1), text)
+}
+
+/// t5400 (finish-ci-green): a `--ci-green` run that proves nothing is refused BEFORE the first
+/// stage. The refusals run on the real script: each exits 2, names its reason, prints no stage
+/// header and no build line, and leaves `target/finish-times.txt` untouched. The answers come from
+/// the stand-in API (no network, no rate limit — the same door as t801's substitute scenario
+/// directory); the gate also stands before the machine lock in the script's text, so a refusal
+/// waits for nobody.
+#[test]
+fn t5400_a_run_that_proves_nothing_is_refused_before_the_first_stage() {
+    if cfg!(windows) {
+        eprintln!("t5400 not run: the refusals run the stage's bash script, not the wine suite");
+        return;
+    }
+    let times = repo().join("src/target/finish-times.txt");
+    let before = std::fs::read(&times).ok();
+    let tree_sha = String::from_utf8(
+        Command::new("git").args(["rev-parse", "HEAD"]).current_dir(repo()).output().unwrap().stdout,
+    ).unwrap().trim().to_string();
+    let api = std::env::temp_dir().join(format!("kt-finish-green-t5400-{}", std::process::id()));
+    std::fs::create_dir_all(&api).unwrap();
+    // the canned answers: not finished; finished red; green on ANOTHER sha; the absent id answers
+    // "cannot fetch"
+    std::fs::write(api.join("11111111111"), format!(r#"{{"status": "in_progress", "conclusion": null, "head_sha": "{tree_sha}"}}"#)).unwrap();
+    std::fs::write(api.join("22222222222"), format!(r#"{{"status": "completed", "conclusion": "failure", "head_sha": "{tree_sha}"}}"#)).unwrap();
+    std::fs::write(api.join("33333333333"), r#"{"status": "completed", "conclusion": "success", "head_sha": "998e4c4f4deadbeef998e4c4f4deadbeef998e4c"}"#).unwrap();
+
+    let cases: &[(&[&str], &str)] = &[
+        (&["--ci-green"], "give the CI run id"),
+        (&["--ci-green", "12ab"], "the run id is a number"),
+        (&["--ci-green", "44444444444"], "cannot fetch run"),
+        (&["--ci-green", "11111111111"], "is not finished"),
+        (&["--ci-green", "22222222222"], "is not green"),
+        (&["--ci-green", "33333333333"], "a green run on another sha proves nothing"),
+    ];
+    for (args, must_name) in cases {
+        let (code, text) = finish_ci_green(&api, args);
+        assert_eq!(code, 2, "{args:?}: a refusal exits 2, got {code}: {text}");
+        assert!(text.contains("--ci-green refused"), "{args:?}: the refusal names itself: {text}");
+        assert!(text.contains(must_name), "{args:?}: the refusal must name `{must_name}`: {text}");
+        assert!(!text.contains("== "), "{args:?}: a refusal must happen before the first stage header: {text}");
+        assert!(!text.contains("build of what the user runs"), "{args:?}: a refusal must happen before the build: {text}");
+    }
+    let after = std::fs::read(&times).ok();
+    assert_eq!(before, after, "a refusal must not touch target/finish-times.txt");
+    std::fs::remove_dir_all(&api).unwrap();
+
+    // the gate stands before the machine lock in the script's text: a refusal waits for nobody
+    let finish = std::fs::read_to_string(repo().join("src/scripts/finish.sh")).unwrap();
+    let gate = finish.find("--ci-green refused").expect("the gate's refusals");
+    let lock = finish.find("kinetren-finish.lock").expect("the machine lock");
+    assert!(gate < lock, "the --ci-green gate must stand before the machine lock: a refusal waits for nobody");
+}
+
+/// t5401 (finish-ci-green): with the flag the workshop stage is not run here, and it cannot
+/// vanish in silence: the skip branch stands BEFORE the suite call and goes through the SAME
+/// timed wrapper (`stage … true` — the guard `finish-budget.py --check-script` holds one law
+/// about stage headers), its name carries the run and the sha, the verdict line and the
+/// `finish-status` line name the run (`workspace not-run`, never a silent ok).
+#[test]
+fn t5401_with_the_flag_the_suite_is_skipped_by_name() {
+    let finish = std::fs::read_to_string(repo().join("src/scripts/finish.sh")).unwrap();
+    let skip = finish.find(r#"stage "workshop tests (skipped: CI run"#)
+        .expect("the skipped stage goes through the timed wrapper");
+    let suite = finish.find(r#"elif stage_log "workshop tests""#).expect("the suite call");
+    assert!(skip < suite, "the skip branch must stand before the suite call: with the flag the suite is not run");
+    assert!(finish.contains(r#"workshop tests (skipped: CI run $CI_GREEN_RUN green on ${CI_GREEN_SHA:0:8})" true"#),
+        "the skip's wrapper call must name the run and the sha in the stage's name");
+    assert!(finish.contains("the suite ran in CI on this sha; --ci-green"),
+        "the skipped stage's verdict line must name why");
+    assert!(finish.contains(r#"printf 'workspace\tnot-run\t%s\n' "$WS_SKIPPED""#),
+        "finish-status must say workspace not-run with the run — a job that did not run is never a silent ok");
+    // the skip stands only behind the flag's check; the wrapper is the timed one (t800's selftest
+    // keeps the table's arithmetic on such a line)
+    assert!(finish.contains("if [ -n \"${CI_GREEN_RUN:-}\" ]; then"), "the skip branch must be guarded by the flag alone");
+}
+
+/// t5402 (finish-ci-green): without the flag the script is the old script. The suite runs through
+/// `stage_log` with `WS_CMD` as before; the gate stands only behind the flag's check; an unknown
+/// key is refused with the same words as before (run for proof — the refusal happens in the
+/// argument parser, before everything).
+#[test]
+fn t5402_without_the_flag_nothing_changes() {
+    if cfg!(windows) {
+        eprintln!("t5402 not run: the refusal runs the stage's bash script, not the wine suite");
+        return;
+    }
+    let finish = std::fs::read_to_string(repo().join("src/scripts/finish.sh")).unwrap();
+    // the suite's old path is intact: WS_CMD is chosen first, the stage call keeps its name
+    assert!(finish.contains("WS_CMD=(cargo nextest run --workspace --no-fail-fast)"), "the nextest suite call moved");
+    assert!(finish.contains(r#"elif stage_log "workshop tests" "${WS_CMD[@]}"; then"#),
+        "without the flag the suite runs through stage_log as before");
+    assert!(finish.contains(r#"echo "workshop tests: ok""#), "the suite's verdict line moved");
+    // and the refusal still runs: an unknown key exits 2 before any stage header
+    let out = Command::new("bash")
+        .arg(repo().join("src/scripts/finish.sh"))
+        .arg("--bogus")
+        .env("KT_HEAVY_INSIDE", "1")
+        .output()
+        .expect("bash for finish.sh");
+    let text = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(2), "an unknown key exits 2: {text}");
+    assert!(text.contains("unknown key: --bogus"), "the old refusal's words moved: {text}");
+    assert!(!text.contains("== "), "the unknown key must be refused before any stage header: {text}");
+}
