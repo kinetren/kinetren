@@ -181,13 +181,17 @@ block); each red on the code before by construction — the words and the line d
   pass there. **Green solo** (2026-12-28): t4819 1.2–3.0 s over three runs.
   **The shown filter (2026-12-30, the branch's review; D10's "on the tracks that are shown"):** the walk now reads
   «shown» as the composite's own rule from the model facts (the engine's `silent_lane`, the plan's silent skip and
-  its alpha weights): a hidden track, a zero track level and a whole upper piece (full levels, Normal, maskless, no
-  transition window on it, the identity geometry, pixels the model promises opaque) hold no line, and an event
+  its alpha weights; the composite's FOREGROUND is the smaller lane number — `video.rs`'s composition order): a
+  hidden track, a zero track level and a whole piece in front (a lower-lane event at full levels, Normal, maskless,
+  no transition window on it, the identity geometry, pixels the model promises opaque) hold no line, and an event
   inside a composition is asked through the chain of instances standing over the frame; the reading errs by hiding
   — the row and the bell carry the cause meanwhile, and the line never stands over a foreign frame
   (`save_frame.rs`, the walk's own helpers; `wand_wait_pct` keeps no filter by design — the frame waits for THIS
   wand's path). t5440–t5443 (`mask_tests.rs`): red on the lines before (0 of 4 — the line stood over a muted
-  track, a zero-level track and a whole upper piece), green after (4 of 4, 2.3–6.5 s).
+  track, a zero-level track and a whole covering piece), green after (4 of 4, 2.3–6.5 s). The first live
+  `wand_states` run under the filter caught the direction read backwards (covers looked for a HIGHER lane, the
+  timeline row's order, and the showcase's background lane hid every line — the red folder
+  `wand_states.red-20261230-234658`); the direction is the composite's, and the rerun is the eight steps green.
 - [x] 4.5 the bell: one Warn when the pass finds a wand not followed or stopped — `notice.wand_stopped`,
   `notice.wand_not_followed` ×5 — with the button "Go there" (a `NoticeAction` of its own: the playhead to the frame, the event
   selected); said once per finding and again when it comes back; a loss not noticed; nothing of a wand's state in the status line

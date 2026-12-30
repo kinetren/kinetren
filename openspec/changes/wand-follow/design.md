@@ -822,10 +822,12 @@ masks that follows (one snapshot of the map per repaint — the engine gives it,
 interface thread, D5's rule of spec-features' A3). Several wands in a state at one frame: their lines stack, three at most, the third
 ending with "+N" of the rest. **«Shown» (as built, the branch's review of 2026-12-30): the composite's own rule read from the model facts
 the walk already holds** — the event's video track not muted, not voted out by a solo and above zero level (`video.rs`'s `silent_lane`,
-the plan's silent skip and its alpha weights), and nothing the composite paints WHOLE over the frame above it: an upper video event at
-full level, no masks, no transition window on it and the identity geometry, on a track shown, full-level, Normal and maskless, with pixels
-the model promises opaque (a generator whose kind declares no alpha; a file's frame is whole in practice); an event inside a composition
-is asked through the chain of instances standing over the frame, each shown and uncovered. A cover the model cannot promise whole leaves
+the plan's silent skip and its alpha weights), and nothing the composite paints WHOLE over the frame in front of it: a video event on a
+LOWER lane number (the composite's foreground is lane 0, the background the large lanes — `video.rs`'s composition order; the live
+scenario's own cover check reads the same) at full level, no masks, no transition window on it and the identity geometry, on a track
+shown, full-level, Normal and maskless, with pixels the model promises opaque (a generator whose kind declares no alpha; a file's frame
+is whole in practice); an event inside a composition is asked through the chain of instances standing over the frame, each shown and
+uncovered. A cover the model cannot promise whole leaves
 the line standing — the line errs by hiding (the row and the bell carry the cause meanwhile), never by standing over a foreign frame; the
 reel's own layers are not walked (the interface asks no plan on the UI thread — D5's rule). t5440–t5443.
 

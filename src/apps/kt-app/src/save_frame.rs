@@ -870,7 +870,9 @@ fn lane_shown(tracks: &[kt_model::Track], solo_on: bool, lane: u32) -> bool {
         .is_none_or(|t| !t.mute && !(solo_on && !t.solo) && t.opacity > 0.0)
 }
 
-/// Whether a piece the composite paints WHOLE over the frame's cell stands above `lane`: its track
+/// Whether a piece the composite paints WHOLE over the frame's cell stands above `lane` — the
+/// composite's foreground is the SMALLER lane number (`video.rs`: the background first, the large
+/// lanes; the foreground, lane 0, last; the live scenario's own cover check reads the same): its track
 /// shown, at full level, Normal, without masks of its own; the event at full level, no masks, the
 /// identity geometry, no transition window on it, and pixels the model promises opaque — a generator
 /// whose kind declares no alpha; a file's frame is whole in practice. A mask, a fade window, a
@@ -886,7 +888,7 @@ fn covered_over(
 ) -> bool {
     clips.iter().any(|o| {
         o.kind == kt_model::ClipKind::Video
-            && o.lane > lane
+            && o.lane < lane
             && o.start.0 < cell.1
             && cell.0 < o.start.0 + o.duration.0
             && lane_shown(tracks, solo_on, o.lane)

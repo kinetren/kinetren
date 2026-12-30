@@ -1374,12 +1374,15 @@ fn t5441_a_zero_level_track_holds_no_corner_line() {
     );
 }
 
-/// Test t5442 (the branch's review of D10's walk): a WHOLE piece above. An upper-lane video event the
-/// composite paints whole over the frame — a file at full level on a shown, full-level, Normal track,
-/// the identity geometry, no masks, no transition — covers the wand's picture entirely, and the loss
-/// line does not stand over a frame that is not the wand's; take the piece away — the line stands.
-/// - **PATH** the loss past the seed → a solid file event over the whole frame on the track above → the
-///   corner line is gone → the covering event taken away → the red line at the picture's lower left again
+/// Test t5442 (the branch's review of D10's walk): a WHOLE piece over it. The composite's foreground is
+/// the SMALLER lane number (`video.rs`: the background, the large lanes, first; lane 0, the foreground,
+/// last — the live scenario's own cover check reads the same), so a file event on the lane BELOW the
+/// wand's, at full level on a shown, full-level, Normal track, the identity geometry, no masks, no
+/// transition, paints the whole frame over the wand's picture, and the loss line does not stand over a
+/// frame that is not the wand's; take the piece away — the line stands.
+/// - **PATH** the loss past the seed → the wand's event on the lane above a solid file piece covering
+///   the whole frame → the corner line is gone → the covering piece taken away → the red line at the
+///   picture's lower left again
 #[test]
 fn t5442_a_whole_piece_above_holds_no_corner_line() {
     if crate::layout_tests::no_device() {
@@ -1392,13 +1395,23 @@ fn t5442_a_whole_piece_above_holds_no_corner_line() {
     settle_preview(&mut h);
     assert!(
         crate::widgets::field_probe::rect_of("preview.wand_state").is_some(),
-        "scene guard: the line stands with nothing above"
+        "scene guard: the line stands with nothing over it"
     );
-    // the cover: the ramp file on the lane above, whole over the frame's cell
+    // the instance's wand off (its own loss line would stand beside the file wand's whatever covers
+    // whom), then the wand's event on lane 2 — the lane the composite draws OVER the cover — and the
+    // cover: the ramp file on the NEW lane 1, whose track is maskless (the scene's own lane-0 track
+    // carries the track wand's mask, and a masked track is no promised cover)
+    {
+        let mut m = h.state().model.clip(scene.inst).unwrap().masks.clone();
+        m.picture.clear();
+        assert!(h.state_mut().apply(Command::SetMasks { id: scene.inst, masks: m }), "the instance took no edit");
+    }
     {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
-        p.ensure_tracks(kt_model::LaneKind::Video, 2);
+        p.ensure_tracks(kt_model::LaneKind::Video, 3);
+        let moved = p.clips.edit_where(|c| c.id == scene.clip).expect("scene guard: the wand's event");
+        moved.lane = 2;
         p.clips.push(kt_model::ClipEvent {
             role: None,
             holds: Vec::new(),
@@ -1440,7 +1453,7 @@ fn t5442_a_whole_piece_above_holds_no_corner_line() {
     settle_preview(&mut h);
     assert!(
         crate::widgets::field_probe::rect_of("preview.wand_state").is_none(),
-        "a line stood over a frame a whole upper piece paints"
+        "a line stood over a frame a whole piece paints"
     );
     // the piece away: the wand's picture is on the screen again
     {
