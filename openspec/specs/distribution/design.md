@@ -253,6 +253,22 @@ works in `$HOME`. Details: `openspec/changes/archive/2026-11-03-ci-flatpak-scree
 - **Rejected:** the whole `refs/heads` — shared by every parallel session's worktree, each of their
   commits would relink this tree; parsing the `.git` file by hand — git is already needed for the
   version string, and `rev-parse` also handles `GIT_DIR`, submodules and relative `gitdir:`.
+- **Revision (version-watch-own-ref, 2026-12-30): `packed-refs` left the watch list.** The shared
+  `.git/packed-refs` of this repository is rewritten by the life of other checkouts — the
+  orchestrator's merge into the packed `master` (its mtime 18:37:23 was the moment of the merge
+  022fbbd29), `git branch -d` of a packed entry, `git pack-refs` of one branch (`--include`, git
+  2.43) or of all — and each rewrite reran this build script in every worktree at once. Measured on
+  this tree (warm, nothing else moved): `cargo build -p kt-cli` recompiled kt-version (the script
+  ran again) and kt-cli in 5.4 s, and the kt-app readers (`cargo nextest run -p kt-app --no-run -E
+  'test(/i18n_tests::/) | test(/reach_tests::/) | test(/font_tests::t100_/)'`) recompiled kt-app in
+  53.5 s — a price every tree paid after every merge. A change of THIS checkout's commit never
+  needs that file: git writes the branch's loose file even from the packed-only state (git 2.43.0:
+  a commit, `update-ref`, a fetch fast-forward — the loose file appears and the stale packed entry
+  stays, shadowed; `packed-refs` itself is not rewritten), and a detached HEAD changes the watched
+  HEAD file. After the revision the same utime of the shared `packed-refs` leaves kt-version Fresh,
+  and a commit in the tree still reruns the script. Nothing else in the workspace watches git state
+  (the other build scripts watch their own generated files and folders; the scripts ask git at run
+  time and cache nothing) — the class has this one inhabitant.
 
 ## The off switch moved to File › Preferences… (welcome-window-and-settings, archived 2026-11-02)
 
