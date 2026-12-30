@@ -3545,6 +3545,13 @@ violated by the section the change added, not a new demand:
   workspace's libraries are built as `dylib`s and the workshop links with `-C prefer-dynamic` (the release
   container clears `RUSTFLAGS`, so what ships stays one static binary — invariant No. 10 untouched). The numbers
   and the recommendation go to him before a change is proposed.
+- **The two levers that needed his word, and his word — «да 1 и 4 согласен»** (the same day, after the first sharded
+  run: 17.1/19.8/21.4/21.9 minutes):
+  - the parameters of the suite's poles may change — `t2023` and `t2120` judge counters, not pixels, and rendered
+    1080p for 344 s and 96 s on the software adapter: they render 640×360, and the poles start first
+    (`src/.config/nextest.toml`);
+  - `finish.sh` may skip the Linux workspace suite when the CI is green on the same sha (the suite ran four times
+    on one commit — the executor, the merge, finish.sh, the CI).
 - **The suite's fourth run, the same review**: asked whether `finish.sh` may leave out the Linux suite when CI has
   just run it green on the same sha (one commit carried the suite four times: the executor's run, the merge rule's,
   `finish.sh`'s stage, CI's) — **«да 1 и 4 согласен»**. `finish.sh --ci-green <run id>` asks the public runs API

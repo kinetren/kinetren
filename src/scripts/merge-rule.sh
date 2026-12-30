@@ -11,7 +11,8 @@
 #   - staged: the index against <base> (master by default);
 #   - else the tip: the merge base of <base> and HEAD against HEAD.
 # From the paths (scripts/merge-plan.py): the workspace members touched — the crates whose directories hold the
-# paths — and every member that depends on them, transitively. `cargo nextest run` runs THOSE members whole.
+# paths — and every member that depends on them, transitively (a member's own `tests/` touch it alone: its
+# dependents consume its library, not its test files). `cargo nextest run` runs THOSE members whole.
 # Whatever the diff, always:
 #   - kt-cli whole: the catchers that read the sources, the workflows and the scripts (dist_guard, readme_guard,
 #     name_guard);
@@ -100,12 +101,14 @@ fi
 
 sel=()
 for m in $members; do sel+=(-p "$m"); done
+# the members on one line with a space at each end, so a first or last name is found as a whole word
+flat=" $(echo "$members" | tr '\n' ' ') "
 readers=1
-case " $members " in
+case "$flat" in
     *" kt-cli "*) ;;
     *) sel+=(-p kt-cli) ;;
 esac
-case " $members " in
+case "$flat" in
     *" kt-app "*) readers=0 ;;
 esac
 
