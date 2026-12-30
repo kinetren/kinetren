@@ -252,7 +252,13 @@ reasons and history are in the `design.md` next to it. Here — one line each, t
   `finish.sh` runs once per STAGE on the merged tree, by the orchestrator** (owner, 2026-11-03:
   "finish.sh надо прогнать после каждой стадии, а не на каждом окончании отдельного запроса"): an
   executor ends with the tests of its specs, `cargo test` of what it touched, clippy, its own live
-  scenario — not finish.sh; target-prune is the session's, in ZCode the orchestrator's. The orchestrator's
+  scenario — not finish.sh; target-prune is the session's, in ZCode the orchestrator's. **`--ci-green <run id>`** (the
+  owner, 2026-12-30: «да 1 и 4 согласен» — one commit carried the Linux suite four times): after his push and a green
+  CI run on master's sha, the finish run may go as `finish.sh --ci-green <run id>` — the script itself asks the public
+  runs API and refuses before the first stage unless the run is green on this tree's `HEAD`; the workshop stage then
+  keeps its 0 s line in the cost table naming the run, and the rest of the run (build, live scenarios, the CI's
+  container stages, guards) is as usual. It runs in the worktree standing on that sha — never in the main checkout,
+  whose `.claude/worktrees` the walking guards read as sources. The orchestrator's
   instructions: `docs/orchestrator.md`.
 - **The dev profile keeps `debug = 1`** (change ci-speedup, D8): line tables and function names,
   as the release profiles. Full debug info took the target from 14 GB to 27 GB, and an edit that

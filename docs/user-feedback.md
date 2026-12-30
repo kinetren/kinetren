@@ -3552,3 +3552,7 @@ violated by the section the change added, not a new demand:
     (`src/.config/nextest.toml`);
   - `finish.sh` may skip the Linux workspace suite when the CI is green on the same sha (the suite ran four times
     on one commit — the executor, the merge, finish.sh, the CI).
+- **The suite's fourth run, the same review**: asked whether `finish.sh` may leave out the Linux suite when CI has
+  just run it green on the same sha (one commit carried the suite four times: the executor's run, the merge rule's,
+  `finish.sh`'s stage, CI's) — **«да 1 и 4 согласен»**. `finish.sh --ci-green <run id>` asks the public runs API
+  itself and skips the suite only for a green run on this exact sha; every refusal happens before the first stage.
