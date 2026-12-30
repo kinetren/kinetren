@@ -144,36 +144,119 @@ def main(out):
         win_geom = geometry
 
         def fx_row_of(clip):
-            """The effects window of `clip`, its Masks row in view."""
-            app.click(app.x_at(clip["start"] + clip["duration"] // 2), y)
-            poll_step(0.3)
-            app.right_click(app.x_at(clip["start"] + clip["duration"] // 2), y)
-            app.click_probe("tl.fx", "item “Effects…” of the event")
-            app.click_probe("fx.slot.0", "the Geometry node")
-            app.scroll_probe_into_view("masks.row.0.follow", "grp.masks", "the wand's row", below="fx.done")
+            """The effects window of `clip`, its Masks row in view. The click presses the clip's
+            OWN lane (the instance of step 6 stands on the titles lane; the main lane's piece at
+            the same x is another event, and its window would answer for the wrong wand). The
+            event's menu is VERIFIED before anything is clicked in it: a click_probe on a stale
+            rect (the previous window's, the dump frozen at rest) is a press outside the program
+            and kills the run — so a menu that did not stand is escaped and taken again, and the
+            route's death is a Failure, not a crash."""
+            yl = app.lane_y("video", clip.get("lane", 0), frac=0.5)
+            xm = app.x_at(clip["start"] + clip["duration"] // 2)
+            for _ in range(3):
+                app.click(xm, yl)
+                poll_step(0.3)
+                app.right_click(xm, yl)
+                if app.has_probe("tl.fx", tries=8):
+                    app.click_probe("tl.fx", "item “Effects…” of the event")
+                    app.click_probe("fx.slot.0", "the Geometry node")
+                    app.scroll_probe_into_view("masks.row.0.follow", "grp.masks", "the wand's row", below="fx.done")
+                    return
+                app.key("Escape")
+                poll_step(0.3)
+            raise Failure(f"the event's “Effects…” menu never stood for the clip at {xm:.0f}px")
 
-        def arm_and_seed(clip, x, y):
-            """Arm the wand's tool from the preview's menu and put a seed at the pointer. The event
-            is SELECTED first — the controls' own word names the armed tool's need ("select one
-            video event to get its frame"); without a selection the picture's click is play/pause
-            and the transport's own state is the verdict: played — pause (Space) and retry. The
-            click is verified by the seed's RING (`mask.tol`) — the ring stands with the seed what
-            the region's own probe may not (the noise's region can be empty at the default
-            tolerance while the seed lives). The fx window opens over the picture's LEFT: the
-            picture's gestures here go to its RIGHT half."""
+        def jiggle(x, y):
+            """A two-pixel pointer motion (the W4 precedent, found-defects 1488(b)): a parked
+            pointer leaves the program frameless at rest — the notes of a frame drawn after the
+            park never reach the frozen geom until SOMETHING moves. Two pixels of motion at every
+            park start the frames now. A probe read pokes the stand itself (has_probe's
+            wait_frame), so this rides only where a read must run LONG — never before it: each
+            hover settles, and a lay's word window (the pass lays a 2.4-second cut in under a
+            second) closes while the pointer travels."""
+            app.hover(x, y)
+            app.hover(x + 2.0, y)
+            app.hover(x, y)
+
+        def nudge_clip(clip):
+            """A published edit that cannot miss: the clip's OWN body on its OWN lane is pressed,
+            dragged six pixels aside and back. The former wake anchored on `doc["clips"][0]` —
+            the showcase's first clip is an AUDIO one, and its middle at 0.5 s pressed the GAP
+            between the main-lane pieces: no edit, no build, no wake, and the pass never
+            re-opened the renamed (or truncated) file, so no refusal and no stop were ever
+            published (the run of 2026-12-30). A build wakes the pass (wand-follow D4)."""
+            yl = app.lane_y("video", clip.get("lane", 0), frac=0.5)
+            xm = app.x_at(clip["start"] + clip["duration"] // 2)
+            app.click(xm, yl)
+            poll_step(0.2)
+            app.drag(xm, yl, xm + 6.0, yl, steps=3)
+            poll_step(0.4)
+            app.drag(xm + 6.0, yl, xm, yl, steps=3)
+            poll_step(0.4)
+
+        def arm_and_seed(clip, sx, sy, words):
+            """Arm the wand's tool from the preview's menu and put a seed at the pointer. The
+            event is SELECTED first — the click presses the clip's body ON THE MAIN LANE (the
+            enclosing `y`; the function's own `sx, sy` name the SEED's spot on the picture and
+            nothing else — a select aimed at the seed's spot lands on the picture, plays, and
+            every later gesture works on an unselected event). The controls' own word names the
+            armed tool's need ("select one video event to get its frame"); without a selection
+            the picture's click is play/pause and the transport's own state is the verdict:
+            played — pause (Space) and retry.
+
+            THE ARM IS ITS OWN GATE, read before any seed: the menu is given THREE right-clicks
+            (wand_flow's proven arm — under the pass's lay a popup's frame may not come), the
+            tool's overlay (`mask.picture`, the armed overlay's own rect, standing only where the
+            owner is live AND the frame is drawn) is waited for before the click, and a click is
+            made ONLY with the tool armed — a bare click on the picture is the transport's
+            play/pause, it never makes a seed, and the play it starts would smear every later
+            gesture. The click is verified by the seed's RING (`mask.tol`) — the ring stands with
+            the seed what the region's own probe may not (the noise's region can be empty at the
+            default tolerance while the seed lives) — and the read JIGGLES the pointer at the seed
+            first: the ring read while the pointer hovers the seed (the W4 lesson), not after the
+            park. The seed's own lay re-opens the wait: the ring read waits through it the same
+            way — and THE LOADING WORD OF STEP 1 RIDES IN THE SAME LOOP: the seed's lay is the
+            delta's "frame not laid yet", the scrim's word stands while it runs (it needs no
+            window), and the loop's convergence covers that window. The ROW's percentage needs
+            the row in view — the nudge below opens it and re-lays five times, a window each."""
             for _ in range(3):
                 app.click(app.x_at(clip["start"] + clip["duration"] // 2), y)
                 poll_step(0.3)
-                app.right_click(x, y)
-                if app.has_probe("mask.menu", tries=8):
-                    app.click_probe("mask.menu", "Mask")
-                    app.click_probe("mask.menu.wand", "Mask → Magic wand")
+                menu = False
+                for _ in range(3):
+                    app.right_click(sx, sy)
+                    if app.has_probe("mask.menu", tries=8):
+                        menu = True
+                        break
+                    app.key("Escape")
+                    poll_step(0.3)
+                if not menu:
+                    # the menu never stood: the next gesture would be the transport's — pause
+                    # (the verdict of a click that played) and take the attempt anew
+                    if app.playing():
+                        app.key("space")
+                        poll_step(0.3)
+                    continue
+                app.click_probe("mask.menu", "Mask")
+                app.click_probe("mask.menu.wand", "Mask → Magic wand")
                 poll_step(0.2)
-                app.click(x, y)
-                # the seed's own evidence: the region's contour stands at once (wand_flow's read),
-                # the ring's handle with it — either names the seed landed
-                if app.has_probe("mask.contour.0", tries=20) or app.has_probe("mask.tol", tries=20):
-                    return True
+                # the armed tool's own evidence, read before the seed: the overlay stands where
+                # the owner is live AND the frame under the seek is drawn — the click with the
+                # frame still composing is the transport's play/pause, not a seed
+                if not app.has_probe("mask.picture", tries=20):
+                    if app.playing():
+                        app.key("space")
+                        poll_step(0.3)
+                    continue
+                app.click(sx, sy)
+                for _ in range(8):
+                    # THE WORD FIRST: the seed's lay opens at once (the publish of the not-yet-laid
+                    # key), and the window is the lay's own length — read, then wake
+                    if app.has_probe("preview.wand_tracking", tries=2):
+                        words["tracking"] = True
+                    jiggle(sx, sy)
+                    if app.has_probe("mask.tol", tries=4) or app.has_probe("mask.contour.0", tries=4):
+                        return True
                 if app.playing():
                     # the bare click played: pause, then give the arm another try
                     app.key("space")
@@ -244,29 +327,46 @@ def main(out):
         # the wand and its seed, ONE arm_and_seed at the picture's RIGHT half (the fx window opens
         # over the left once it is up). The first lay runs behind the window's gestures
         sx, sy = cx + 180, cy
-        app.expect(arm_and_seed(disc_clip, sx, sy), "the wand made on the noise: its ring stands")
+        said = {"tracking": False, "pct": False}
+        app.expect(arm_and_seed(disc_clip, sx, sy, said), "the wand made on the noise: its ring stands")
         fx_row_of(disc_clip)
         seek_to(spot_t + 0.4)  # spot_t is not None: the Failure above stopped otherwise
         # the words while the ROW stands in view: the pass lays fast on a 2.4-second cut, so the
-        # first lay is over by now — the ring is NUDGED outward a few pixels (the row's own paired
-        # gesture): the tolerance moves, the pass lays AGAIN, and the word and the percentage are
-        # read in the wait, together
+        # first lay is over by now — the ring is NUDGED outward in SMALL steps (the row's own
+        # paired gesture): each step moves the tolerance, the pass lays AGAIN, and the word and
+        # the percentage are read in the wait after it — five windows, not one, for a lay this
+        # fixture lays in about a second
         tol = field_named("mask.tol")
         app.expect(tol is not None, "the tolerance ring's handle is on the picture")
-        said = {"tracking": False, "pct": False}
+        nudge = None
 
         def both_words():
+            # THE READS FIRST: each has_probe pokes the stand and polls the dumps at once — the
+            # word window (the re-lay after the ring's release, under a second) is read while it
+            # stands. The two-pixel motion comes only after a missed round, as the wake of the
+            # next one (the W4 precedent). The spot exists only where the ring was found (the
+            # expect above records a miss and the run goes on — the words are read plain then)
             if app.has_probe("preview.wand_tracking", tries=1):
                 said["tracking"] = True
             if app.has_probe("masks.row.0.follow_pct", tries=1):
                 said["pct"] = True
+            if nudge is not None and not (said["tracking"] and said["pct"]):
+                jiggle(nudge[0], nudge[1])
             return said["tracking"] and said["pct"]
 
         if tol:
             g = win_geom()
             tx, ty = g["x"] + tol["x"] + tol["w"] / 2, g["y"] + tol["y"] + tol["h"] / 2
-            app.drag(tx, ty, tx + 24.0, ty, steps=6, before_release=both_words)
-        app.until(both_words, timeout=30.0)
+            nudge = (tx + 12.0, ty)
+            for _ in range(5):
+                # the drag HOLDS the wand's gesture gate (the pass parks while the button is down
+                # and the mask edit stands): the words stand only AFTER the release — the read is
+                # the until below, never a before_release
+                app.drag(nudge[0] - 12.0, ty, nudge[0], ty, steps=3)
+                if app.until(both_words, timeout=6.0):
+                    break
+                nudge = (nudge[0] + 12.0, ty)
+        app.until(both_words, timeout=10.0)
         app.step("tracking", "the wand made: the row's percentage; the Loading word says what it waits for")
         app.expect(said["tracking"], "the scrim names the wand's wait where Loading is written")
         app.expect(said["pct"], "the new wand's row shows “Tracking its region: N %”")
@@ -285,7 +385,9 @@ def main(out):
         # 3) the loss made certain the delta's own way: the ring narrowed onto the seed — the noise
         # keeps no colour at a near-zero tolerance, the pass lays the span lost from the seed's
         # frame. The tool is armed from the click above and the fresh seed's ring stands: the
-        # handle is DRAGGED onto the seed — a drag, never a bare press
+        # handle is DRAGGED onto the seed — a drag, never a bare press. The ring read JIGGLES the
+        # pointer at the seed first (the W4 lesson: the read while the thing stands)
+        jiggle(sx, sy)
         tol = field_named("mask.tol")
         app.expect(tol is not None, "the tolerance ring's handle is on the picture")
         if tol:
@@ -294,6 +396,7 @@ def main(out):
             app.drag(tx, ty, sx, sy, steps=10)
         deadline = time.time() + 90.0
         while time.time() < deadline:
+            jiggle(sx, sy)
             if app.has_probe("preview.wand_state", tries=1):
                 break
             poll_step(0.5)
@@ -317,15 +420,23 @@ def main(out):
         g = win_geom()
         app.hover(g["x"] + 1000.0, g["y"] + g["h"] - 10.0)
         poll_step(0.4)
+        # the noise window closes here: the Masks row's probes are per-window and all bear the
+        # SAME names (`masks.row.0.*`) — a second window open beside it answers the later reads
+        # with whichever window's row the dump carried (run 4's "Not followed" was this window's
+        # "Lost at" line, not the instance's word)
+        app.click_probe("fx.done", "the effects window's Done")
+        poll_step(0.4)
 
         # 5) a track's wand: the greyed switch and "Stands still" — the showcase's static wand
         # stands on the FIRST video track (TITLES), and the row menu opens from the row's GUTTER
         # (the header zone at the timeline's left; the body's right-click on an event opens the
-        # event's menu instead)
+        # event's menu instead). The zone is the stretch LEFT OF `timeline.left` — tick 0, the
+        # events' origin, sits at `left`, so +40 lands INSIDE the first event; the aim is the
+        # zone's middle
         g5 = win_geom()
         tl_left = app.geom().get("timeline", {}).get("left", 0.0)
         y_titles = app.lane_y("video", 0, frac=0.6)
-        app.right_click(g5["x"] + int(tl_left) + 40, y_titles)
+        app.right_click(g5["x"] + max(12.0, tl_left * 0.5), y_titles)
         app.click_probe("track.menu.props", "the track header's menu → properties")
         poll_step(0.4)
         app.scroll_probe_into_view("masks.row.0.follow", "grp.masks", "the track's wand row", below=None, tries=16)
@@ -337,10 +448,19 @@ def main(out):
             said = app.geom().get("status", "")
             app.expect("stand still" in said or "composition" in said, f"the track's hover: {said!r}")
         app.step("track", "a track's wand: the greyed switch and “Stands still”, its hover")
-        app.key("Escape")
+        # the window goes the scenarios' proven way (idle.py, track.py): Esc's cascade answer
+        # depends on what holds the focus, and a window left open answers the NEXT step's reads —
+        # its own Masks row bears the SAME `masks.row.0.*` names
+        if app.has_probe("track.close", tries=4):
+            app.click_probe("track.close", "the track window's Close")
+        else:
+            app.key("Escape")
         poll_step(0.3)
 
-        # 6) the instance's wand with a file inside the composition renamed away
+        # 6) the instance's wand with a file inside the composition renamed away. The OWNER of the
+        # wand is picked by its own mask: the showcase cuts several instances of the reel and the
+        # wand lives on ONE of them (the mid-edit one at 24 s) — the first instance of the doc
+        # (at 0 s) carries none, and a refusal of a wand-less event is refused by nobody
         doc = doc_of(out)
         paths = {m["id"]: m.get("path", "") for m in doc.get("media", [])}
         reels = {s["id"]: s for s in doc.get("sequences", [])}
@@ -349,18 +469,29 @@ def main(out):
         app.expect(bool(inner_paths), f"the composition reads files: {inner_paths}")
         gone = os.path.join(out, "renamed-away.bin")
         os.rename(inner_paths[0], gone)
+        inst_clip = next((c for c in doc["clips"] if c["media"] in reels and c.get("masks")), None)
+        app.expect(inst_clip is not None, "the showcase's instance wand found on a cut of the reel")
+        if inst_clip is None:
+            raise Failure("no instance of the reel carries the showcase's wand")
         # a build published (an edit): the pass re-opens the file and refuses the wand
-        app.click(app.x_at(doc["clips"][0]["start"] + SEC // 2), y)
-        app.drag(app.x_at(doc["clips"][0]["start"] + SEC // 2), y, app.x_at(doc["clips"][0]["start"] + SEC // 2) + 6, y, steps=4)
-        poll_step(0.5)
-        app.drag(app.x_at(doc["clips"][0]["start"] + SEC // 2) + 6, y, app.x_at(doc["clips"][0]["start"] + SEC // 2), y, steps=4)
-        inst_clip = next(c for c in doc["clips"] if c["media"] in reels)
+        nudge_clip(inst_clip)
+        # DIAGNOSTIC (one run): did the rename stand, and what does the pass hold after it
+        print(f"DIAG source gone: {not os.path.exists(inner_paths[0])} "
+              f"gone-file here: {os.path.exists(gone)}")
         fx_row_of(inst_clip)
         inst_start = inst_clip["start"] / SEC
         inst_len = inst_clip["duration"] / SEC
         seek_to(inst_start + min(inst_len / 2, max(inst_len - 1.0, 0.5)))
         poll_step(0.5)
-        app.expect(app.has_probe("preview.wand_state", tries=12), "the reason's sentence stands on the picture")
+        # DIAGNOSTIC (one run): the pass's truth panel for the edited wand + every notice, raw
+        for i in range(6):
+            poll_step(2.0)
+            panel = {p: app.has_probe(p, tries=2) for p in
+                     ("preview.wand_state", "masks.row.0.state_word", "masks.row.0.follow_pct",
+                      "wd.st", "wd.laid", "wd.lost", "wd.stop")}
+            notices = app.geom().get("notices", [])
+            print(f"DIAG t+{i * 2}s panel={panel} notices={notices}")
+        app.expect(app.has_probe("preview.wand_state", tries=24), "the reason's sentence stands on the picture")
         app.expect(app.has_probe("masks.row.0.state_word", tries=4), "the row says “Not followed” in red")
         said_loading = app.has_probe("preview.wand_tracking", tries=2)
         app.expect(not said_loading, "a refused wand waits for nothing: no tracking word")
@@ -390,8 +521,7 @@ def main(out):
 
         # 7) the file back: "Tracking …", then laid — the lines gone, nothing said
         os.rename(gone, inner_paths[0])
-        app.drag(app.x_at(doc["clips"][0]["start"] + SEC // 2), y, app.x_at(doc["clips"][0]["start"] + SEC // 2) + 6, y, steps=4)
-        poll_step(0.5)
+        nudge_clip(inst_clip)
         said_pct = app.until(lambda: app.has_probe("masks.row.0.follow_pct", tries=1), timeout=30.0)
         if not said_pct:
             seek_to(inst_start + min(inst_len / 2, max(inst_len - 1.0, 0.5)))
@@ -405,14 +535,24 @@ def main(out):
         notices2 = notices_fresh("does not follow")
         app.expect(len(notices2) == 1, f"nothing said again while it laid back: {notices2}")
         app.step("file-back", "the file back: tracked, then laid — the lines gone, nothing said")
+        # the instance's window closes here: its Masks row bears the SAME `masks.row.0.*` names
+        # as the next step's, and an open window over the timeline takes the next step's timeline
+        # gestures (the click presses the window, the event's menu never stands)
+        app.click_probe("fx.done", "the effects window's Done")
+        poll_step(0.4)
 
-        # 8) the source gives no frame past a cut: the file wand's copy truncated under the program —
-        # at the section's HALF, so the cut lands inside the event's own span whatever its offset
+        # 8) the source gives no frame past a cut: the FILE WAND's own copy truncated under the
+        # program — at the section's HALF, so the cut lands inside the event's own span whatever
+        # its offset. The event is picked by its mask again: several cuts share the file kinds,
+        # and the showcase's wand lives on ONE of them
         doc = save_doc(app, out)
         paths = {m["id"]: m.get("path", "") for m in doc.get("media", [])}
-        file_clips = [c for c in doc["clips"] if c["kind"] == "video" and not c.get("gen")
+        file_clips = [c for c in doc["clips"] if c["kind"] == "video" and not c.get("gen") and c.get("masks")
                       and os.path.basename(paths.get(c["media"], "")).startswith(("muxed", "testsrc", "square"))]
-        file_clip = max(file_clips, key=lambda c: c["duration"])
+        file_clip = max(file_clips, key=lambda c: c["duration"], default=None)
+        app.expect(file_clip is not None, "the showcase's file wand found on a file's cut")
+        if file_clip is None:
+            raise Failure("no file's cut carries the showcase's wand")
         fpath = paths[file_clip["media"]]
         fpath = fpath if os.path.isabs(fpath) else os.path.join(out, fpath)
         app.expect(os.path.exists(fpath), f"the file wand's copy is here: {fpath}")
@@ -427,13 +567,12 @@ def main(out):
         with open(fpath, "r+b") as f:
             f.truncate(cut_bytes)
         # a build published: the pass re-opens the shorter source and stops at its cut
-        app.click(app.x_at(doc["clips"][0]["start"] + SEC // 2), y)
-        app.drag(app.x_at(doc["clips"][0]["start"] + SEC // 2), y, app.x_at(doc["clips"][0]["start"] + SEC // 2) + 6, y, steps=4)
+        nudge_clip(file_clip)
         fx_row_of(file_clip)
         seek_to(ev_s + ev_len * 0.8)
         poll_step(1.0)
         app.expect(not app.has_probe("preview.loading", tries=2), "the picture is shown past the cut")
-        app.expect(app.has_probe("preview.wand_state", tries=8), "the corner line says the stop")
+        app.expect(app.has_probe("preview.wand_state", tries=24), "the corner line says the stop")
         app.until(lambda: notices_fresh("gives no frame"), timeout=30.0)
         stops = notices_fresh("gives no frame")
         app.expect(len(stops) == 1, f"one notice names the stop: {stops}")
