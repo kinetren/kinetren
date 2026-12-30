@@ -1,7 +1,7 @@
 //! t2023 (gpu-pass-cost; capabilities `video-plan`, `video-fx`): after warm-up a frame creates no
 //! texture, buffer or pipeline — every video effect of the registry at its defaults and at each of
 //! its presets, and the heavy stack of the owner's project (VHS Tape and Camera ISP over two more
-//! layers), through the readback path and the preview's present path, at 1080p. Its own test
+//! layers), through the readback path and the preview's present path, at 640×360. Its own test
 //! binary: the counter is process-wide. Without a wgpu adapter: skip with a printout.
 
 use std::sync::Arc;
@@ -13,8 +13,11 @@ use kt_media::VideoFrame;
 use kt_model::FxInstance;
 use kt_time::Tick;
 
-const W: u32 = 1920;
-const H: u32 = 1080;
+// The size is what the software adapter pays in fill rate, not what the test judges: its counters read
+// no pixel (the owner's word at the CI review, 2026-12-30 — at 1080p the test took 344 s on the runner
+// and ended the suite alone, 2.9 minutes after its last other test).
+const W: u32 = 640;
+const H: u32 = 360;
 
 fn layer<'a>(f: &Arc<VideoFrame>, fx: &'a [FxInstance], id: u64) -> LayerSrc<'a> {
     LayerSrc {

@@ -6,8 +6,10 @@ line) come in the environment as MERGE_RULE_PATHS.
 
 A path belongs to the member whose manifest directory is the longest prefix of it (`src/libs/<crate>`,
 `src/apps/<crate>`). A member that depends on a touched member is touched too, transitively: a kt-model edit
-reaches kt-engine, kt-app and the plugins. The workspace's own Cargo.toml, Cargo.lock, .cargo/config.toml or
-rust-toolchain file under src/ touches EVERY member — there the closure cannot be trusted.
+reaches kt-engine, kt-app and the plugins — unless the path lies under the member's own `tests/` or `benches/`:
+its dependents consume its library, not its test files, so those touch the member alone. The workspace's own
+Cargo.toml, Cargo.lock, .cargo/config.toml or rust-toolchain file under src/ touches EVERY member — there the
+closure cannot be trusted.
 
 Prints one member per line, none when the diff stays outside the members (docs, scripts, workflows). With
 --why each line is `member  <-  what pulled it in` (the diff's own paths for the first, a dependent's name
@@ -36,6 +38,7 @@ def main() -> int:
     names = set(member_dir)
 
     touched = {}  # name -> why
+    own_only = set()  # a member whose own tests changed: tested whole, but nothing downstream consumes them
     everything = False
     for path in paths:
         if path in EVERYTHING or path.startswith("src/rust-toolchain"):
@@ -46,6 +49,8 @@ def main() -> int:
                 best = name
         if best is not None:
             touched.setdefault(best, "the diff")
+            if path.startswith((member_dir[best] + "/tests/", member_dir[best] + "/benches/")):
+                own_only.add(best)
     if everything:
         for name in sorted(names):
             print(f"{name}  <-  the diff touches the workspace's manifest, lock, cargo config or toolchain" if why else name)
@@ -57,7 +62,7 @@ def main() -> int:
             if d.get("source") is None and d["name"] in names:
                 depends_on[p["name"]].add(d["name"])
     result = dict(touched)
-    frontier = list(touched)
+    frontier = [n for n in touched if n not in own_only]
     while frontier:
         cur = frontier.pop()
         for name in sorted(names):

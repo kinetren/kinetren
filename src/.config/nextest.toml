@@ -12,8 +12,17 @@ slow-timeout = { period = "60s", terminate-after = 15 }
 filter = 'test(t399_) | test(t1171_)'
 priority = 20
 
+# The suite's new poles (2026-12-30, the CI review of the job log of 998e4c4f4): kt-gpu's on the software
+# adapter ended the run alone — t2023 took 344 s and finished 2.9 minutes after its last other test — and
+# nextest starts the binaries by name, so kt-gpu's 1227 test-seconds landed in the last 7.9 minutes of an
+# emptying machine. They start with the poles above (t2023 and t2120 render 640×360 since the same day);
+# the tests around a minute join the ten.
 [[profile.default.overrides]]
-filter = 'test(t918_) | test(t923_) | test(t290_) | test(t1185_) | test(t947_) | test(t1113_)'
+filter = 'test(t2023_) | test(t2120_) | test(t1601_)'
+priority = 20
+
+[[profile.default.overrides]]
+filter = 'test(t918_) | test(t923_) | test(t290_) | test(t1185_) | test(t947_) | test(t1113_) | test(t2313_) | test(t2314_) | test(t2337_) | test(t4535_) | test(t2559_)'
 priority = 10
 
 # A ratio of device time on a software device is a ratio of processor time: under a full parallel

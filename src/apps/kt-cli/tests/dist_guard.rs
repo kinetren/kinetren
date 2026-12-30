@@ -93,6 +93,13 @@ const FILES: &[&str] = &[
     "src/libs/kt-engine/tests/pitch_edges.rs",
     "src/libs/kt-gpu/tests/camera_isp.rs",
     "src/libs/kt-gpu/tests/compute_start.rs",
+    // the suite's poles, started first since 2026-12-30 (the CI review): a file of each of them
+    "src/libs/kt-gpu/tests/no_creation.rs",
+    "src/libs/kt-gpu/tests/prewarm.rs",
+    "src/libs/kt-gpu/tests/local_cost.rs",
+    "src/libs/kt-gpu/tests/arbiter.rs",
+    "src/libs/kt-engine/tests/export_pipeline.rs",
+    "src/apps/kt-app/src/idle_tests.rs",
     // the plays against the bench's wall-clock device that run with the machine (render-starve, row 933)
     "src/libs/kt-engine/tests/mix_player.rs",
     "src/libs/kt-engine/tests/start_pass.rs",
