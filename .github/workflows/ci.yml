@@ -67,6 +67,20 @@ jobs:
     # push and pull requests only: the nightly (03:00 UTC) and a manual dispatch run
     # windows-build and windows-picture alone (owner, 2026-12-27: «давай переносить»)
     if: github.event_name == 'push' || github.event_name == 'pull_request'
+    strategy:
+      # Sharded ×4 (owner, 2026-12-30: «проревизируем ci и тесты - есть ли что-то, что мы делаем тупо и
+      # бессмыслено?»): this job WAS the push's whole wall — 37–40 minutes in the last pushes, 33–36 of them
+      # the tests: 3002 tests, a 100-minute sum of test time over a 28.7-minute run (3.5 tests at once on
+      # the average, four cores). The tests are split by nextest's hash partition (`hash:<shard>/4` — the
+      # form windows-picture took on 2026-12-27; one shard's red names its own tests), every shard runs the
+      # whole setup (the cache makes the build 2.5 minutes; the test binaries compile 4.8). The slowest
+      # tests are kt-gpu's on the software Vulkan (t2023 344 s, t2120 96 s, t2313/t2314 62–65 s), and
+      # t2023 ends the run 2.9 minutes after its last other test: the shards' balance is read on the first
+      # runs before anything is moved out of the push.
+      # a shard's red must not cancel its siblings: the jobs are independently green/red
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
 
@@ -128,7 +142,7 @@ jobs:
         # nextest, as finish.sh: under `cargo test` t663 times out (R.68)
         run: |
           set -o pipefail
-          cargo nextest run --workspace --no-fail-fast --retries 2 2>&1 | tee ../nextest.log
+          cargo nextest run --workspace --no-fail-fast --retries 2 --partition hash:${{ matrix.shard }}/4 2>&1 | tee ../nextest.log
 
       - name: Repository guards
         run: |
@@ -144,7 +158,8 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: nextest-log
+          # per shard: the four shards write the same file, and one artifact name is one upload
+          name: nextest-log-shard-${{ matrix.shard }}
           path: nextest.log
           retention-days: 3
 
