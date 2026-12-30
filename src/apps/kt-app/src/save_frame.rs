@@ -592,17 +592,25 @@ impl KtApp {
         // event holds (nothing of the frame is wrong — the cause stands while it stands); a loss and a stop stand
         // inside their run. "Holds" is the event taking part in the SHOWN frame — its cell [key, key+step), the
         // key aligned to the grid: a seek quantizes to the audio grid and can land a couple of ticks before an
-        // event whose first frame straddles the cell, and the refusal must not blink there
+        // event whose first frame straddles the cell, and the refusal must not blink there. The walk is "on the
+        // tracks that are shown" (D10): `event_shown` is the composite's own rule read from the model facts, so a
+        // wand on a hidden track, at a zero level or wholly under a full piece puts no line over a foreign frame
         let doc = self.model.doc();
         let fps = doc.settings.fps;
         let grid = self.player.video_grid();
         let step = grid.frame_step().max(1);
         let key = crate::app::preview_key_tick(grid, playhead);
+        let cell = (key, key + step);
+        let solo_on = doc.tracks.iter().any(|t| t.kind == kt_model::LaneKind::Video && t.solo);
         let mut lines: Vec<(String, Option<kt_time::Tick>, kt_engine::wand_follow::MaskAt)> = Vec::new();
         for (at, st) in follow.states() {
             if let Some(why) = st.unfollowed {
                 let holds = doc.clips.iter().any(|c| {
-                    c.id == at.0 && c.start.0 < key + step && key < (c.start + c.duration).0
+                    c.id == at.0
+                        && c.start.0 < key + step
+                        && key < (c.start + c.duration).0
+                        && lane_shown(&doc.tracks, solo_on, c.lane)
+                        && !covered_over(&doc.clips, &doc.tracks, &doc.transitions, solo_on, c.lane, cell)
                 });
                 if !holds {
                     continue;
@@ -613,6 +621,9 @@ impl KtApp {
                 };
                 lines.push((sentence.to_string(), None, at));
             } else if let Some(run) = follow.state_at_frame(at, playhead) {
+                if !event_shown(doc, solo_on, at.0, cell, kt_model::MAX_NEST_DEPTH) {
+                    continue;
+                }
                 let word = if run.stopped { k::preview::WAND_STOPPED } else { k::preview::WAND_LOST };
                 let text = crate::tf!(word, crate::util::format_timecode(run.start, fps));
                 lines.push((text, Some(run.start), at));
@@ -840,6 +851,114 @@ impl KtApp {
             self.set_still_sync(id, sync);
         }
     }
+}
+
+// D10's walk is "on the tracks that are shown", and «shown» is the composite's own rule read from the
+// model facts the walk already holds — the engine builds the plan by the same ones (`video.rs`'s
+// `silent_lane`, the plan's silent skip and its alpha weights). The line must never stand over a
+// FOREIGN frame — a frame the wand's picture does not reach — so the reading errs by hiding the line:
+// only a piece the model paints WHOLE over the frame removes it, everything it cannot promise whole
+// leaves the line standing (the row and the bell carry the cause meanwhile). The review's gap: the
+// line stood for any event whose span held the frame — on a hidden track, at a zero level or wholly
+// under an upper full piece.
+
+/// Whether the video lane `lane` of this level reaches the composite: not muted, not voted out by a
+/// solo, level above zero. No explicit track of the level — an old project's implicit lane — is shown.
+fn lane_shown(tracks: &[kt_model::Track], solo_on: bool, lane: u32) -> bool {
+    kt_model::track_index(tracks, kt_model::LaneKind::Video, lane)
+        .map(|i| &tracks[i])
+        .is_none_or(|t| !t.mute && !(solo_on && !t.solo) && t.opacity > 0.0)
+}
+
+/// Whether a piece the composite paints WHOLE over the frame's cell stands above `lane`: its track
+/// shown, at full level, Normal, without masks of its own; the event at full level, no masks, the
+/// identity geometry, no transition window on it, and pixels the model promises opaque — a generator
+/// whose kind declares no alpha; a file's frame is whole in practice. A mask, a fade window, a
+/// partial level, a moved geometry, a title's own alpha — anything that may leave a part of the
+/// frame through — is not a whole piece, and the line stays.
+fn covered_over(
+    clips: &kt_model::shared::Events<kt_model::ClipEvent>,
+    tracks: &[kt_model::Track],
+    transitions: &kt_model::shared::Events<kt_model::TransitionEvent>,
+    solo_on: bool,
+    lane: u32,
+    cell: (i64, i64),
+) -> bool {
+    clips.iter().any(|o| {
+        o.kind == kt_model::ClipKind::Video
+            && o.lane > lane
+            && o.start.0 < cell.1
+            && cell.0 < o.start.0 + o.duration.0
+            && lane_shown(tracks, solo_on, o.lane)
+            && kt_model::track_index(tracks, kt_model::LaneKind::Video, o.lane)
+                .map(|i| &tracks[i])
+                .is_none_or(|t| t.opacity >= 1.0 && t.blend == kt_model::BlendMode::Normal && t.masks.is_empty())
+            && o.opacity >= 1.0
+            && o.masks.is_empty()
+            && o.geometry == kt_model::EventGeometry::default()
+            && !transitions.iter().any(|t| t.a == Some(o.id) || t.b == Some(o.id))
+            && match &o.r#gen {
+                Some(k) => !kt_media::generator::kind_has_alpha(k),
+                None => true,
+            }
+    })
+}
+
+/// Whether the event's picture reaches the screen at the frame's cell. A root event: its own track
+/// shown and nothing whole over it. An event inside a composition: its own reel track shown, and an
+/// instance of that reel stands over the frame — a root one by its own facts, a nested one through
+/// its own chain, bounded by the model's nest depth. The pass mapped the shown frame into this
+/// event's span itself (`state_at_frame`); the reel's own layers are not walked — the interface asks
+/// no plan on the UI thread (D5's rule), the walk holds the model facts only.
+fn event_shown(
+    doc: &Project,
+    solo_on: bool,
+    id: kt_model::ClipId,
+    cell: (i64, i64),
+    depth: usize,
+) -> bool {
+    if let Some(c) = doc.clips.iter().find(|c| c.id == id) {
+        return lane_shown(&doc.tracks, solo_on, c.lane)
+            && !covered_over(&doc.clips, &doc.tracks, &doc.transitions, solo_on, c.lane, cell);
+    }
+    if depth == 0 {
+        return false;
+    }
+    doc.sequences.iter().any(|s| {
+        s.clips.iter().find(|c| c.id == id).is_some_and(|c| {
+            let solo = s.tracks.iter().any(|t| t.kind == kt_model::LaneKind::Video && t.solo);
+            lane_shown(&s.tracks, solo, c.lane) && instance_over(doc, solo_on, s.id, cell, depth - 1)
+        })
+    })
+}
+
+/// Whether an instance of the reel `seq` stands over the frame's cell shown: a root instance by its
+/// own facts (track shown, nothing whole over it), a nested one by its reel's track alone.
+fn instance_over(doc: &Project, solo_on: bool, seq: kt_model::MediaId, cell: (i64, i64), depth: usize) -> bool {
+    let over = |i: &kt_model::ClipEvent| {
+        i.kind == kt_model::ClipKind::Video
+            && i.media == seq
+            && i.start.0 < cell.1
+            && cell.0 < i.start.0 + i.duration.0
+    };
+    if doc
+        .clips
+        .iter()
+        .any(|i| over(i) && lane_shown(&doc.tracks, solo_on, i.lane) && !covered_over(&doc.clips, &doc.tracks, &doc.transitions, solo_on, i.lane, cell))
+    {
+        return true;
+    }
+    if depth == 0 {
+        return false;
+    }
+    doc.sequences.iter().any(|outer| {
+        let solo = outer.tracks.iter().any(|t| t.kind == kt_model::LaneKind::Video && t.solo);
+        outer.clips.iter().any(|i| {
+            over(i)
+                && lane_shown(&outer.tracks, solo, i.lane)
+                && instance_over(doc, solo_on, outer.id, cell, depth - 1)
+        })
+    })
 }
 
 /// `dir/name`, or `name-2`, `-3`… when taken: a card's file never replaces another's.

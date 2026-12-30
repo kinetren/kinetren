@@ -820,7 +820,14 @@ cause may flash. K2 of kkt-26.11.10b (line 3) is the same rule for the preview: 
 the interface walks the events whose span holds the frame on screen, on the tracks that are shown, and asks `mask_state` of each of their
 masks that follows (one snapshot of the map per repaint — the engine gives it, `WandFollow::states()`; the plan's walk is not asked on the
 interface thread, D5's rule of spec-features' A3). Several wands in a state at one frame: their lines stack, three at most, the third
-ending with "+N" of the rest.
+ending with "+N" of the rest. **«Shown» (as built, the branch's review of 2026-12-30): the composite's own rule read from the model facts
+the walk already holds** — the event's video track not muted, not voted out by a solo and above zero level (`video.rs`'s `silent_lane`,
+the plan's silent skip and its alpha weights), and nothing the composite paints WHOLE over the frame above it: an upper video event at
+full level, no masks, no transition window on it and the identity geometry, on a track shown, full-level, Normal and maskless, with pixels
+the model promises opaque (a generator whose kind declares no alpha; a file's frame is whole in practice); an event inside a composition
+is asked through the chain of instances standing over the frame, each shown and uncovered. A cover the model cannot promise whole leaves
+the line standing — the line errs by hiding (the row and the bell carry the cause meanwhile), never by standing over a foreign frame; the
+reel's own layers are not walked (the interface asks no plan on the UI thread — D5's rule). t5440–t5443.
 
 **The states.** One text per state; where each stands, and until when. Red (`app::HINT_ERROR`) is an impossibility — shown as an error, never
 as a faded hint (checklist 16); amber (`theme::BADGE_ON`, the analysis bar's colour) is a hold; the plain text is a job.

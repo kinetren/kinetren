@@ -1256,6 +1256,232 @@ fn t4819_the_corner_line_names_the_state_on_the_frame() {
     settle(&mut h);
 }
 
+/// The preview stood still: the composites stopped and nothing is asked (t4819's settle, shared by the
+/// shown-walk tests t5440–t5443).
+fn settle_preview(h: &mut Harness<'static, KtApp>) {
+    let deadline = kt_time::test_deadline();
+    loop {
+        let before = h.state().composites;
+        h.step();
+        if h.state().composites == before && h.state().preview_asked.is_none() {
+            return;
+        }
+        assert!(std::time::Instant::now() < deadline, "the preview never stood still");
+    }
+}
+
+/// The scene's file wand laid again after a model edit, its loss published: the pass re-lays on the new
+/// build and the loss comes back (the opener of `wands_scene` stays).
+fn scene_loss(h: &mut Harness<'static, KtApp>, scene: &WandsScene) -> kt_time::Tick {
+    let deadline = kt_time::test_deadline();
+    loop {
+        h.step();
+        let st = h.state().player.wand_follow().mask_state((scene.clip, None, scene.mask));
+        if let Some(lost) = st.filter(|s| s.laid).and_then(|s| s.lost_at) {
+            return lost;
+        }
+        assert!(std::time::Instant::now() < deadline, "the pass never laid the wand again: {st:?}");
+    }
+}
+
+/// The video track's props set through the model's own door (`SetTrackProps`), so the revision, the
+/// caches and the player's version move as a person's eye toggle does.
+fn set_track(h: &mut Harness<'static, KtApp>, lane: u32, f: impl FnOnce(&mut kt_model::TrackProps)) {
+    let tid = h.state().model.project().track_at(kt_model::LaneKind::Video, lane).unwrap().id;
+    let mut props = h.state().model.project().track_at(kt_model::LaneKind::Video, lane).unwrap().props();
+    f(&mut props);
+    assert!(h.state_mut().apply(Command::SetTrackProps { id: tid, props }), "the track took no props");
+}
+
+/// Test t5440 (the branch's review of D10's walk, "on the tracks that are shown"): the EYE. The wand's
+/// loss is a fact the row keeps naming, but the picture's line stands only where the wand's picture
+/// reaches the screen: with the video track muted no line stands over the frame (the composite is the
+/// canvas, the frame is not the wand's), and with the eye back the line stands again.
+/// - **PATH** the loss past the seed → mute the track's eye → the corner line is gone → the eye back →
+///   the red line at the picture's lower left again
+#[test]
+fn t5440_a_hidden_track_holds_no_corner_line() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, scene) = crate::mask_tests::wands_scene(None);
+    let step = h.state().player.video_grid().frame_step();
+    let lost = scene_loss(&mut h, &scene);
+    h.state_mut().player.seek(kt_time::Tick(lost.0 + 2 * step));
+    settle_preview(&mut h);
+    assert!(
+        crate::widgets::field_probe::rect_of("preview.wand_state").is_some(),
+        "scene guard: the line stands on the shown track"
+    );
+    // the eye off: the track's picture leaves the composite, the line goes with it
+    set_track(&mut h, 0, |p| p.mute = true);
+    crate::widgets::field_probe::clear_seen();
+    let lost = scene_loss(&mut h, &scene);
+    h.state_mut().player.seek(kt_time::Tick(lost.0 + 2 * step));
+    settle_preview(&mut h);
+    assert!(
+        crate::widgets::field_probe::rect_of("preview.wand_state").is_none(),
+        "a line stood over a frame the muted track does not reach"
+    );
+    // the eye back: the line stands again
+    set_track(&mut h, 0, |p| p.mute = false);
+    crate::widgets::field_probe::clear_seen();
+    let lost = scene_loss(&mut h, &scene);
+    h.state_mut().player.seek(kt_time::Tick(lost.0 + 2 * step));
+    settle_preview(&mut h);
+    assert!(
+        crate::widgets::field_probe::rect_of("preview.wand_state").is_some(),
+        "the shown track's loss holds no line"
+    );
+}
+
+/// Test t5441 (the branch's review of D10's walk): the track's LEVEL at zero. A track the composite
+/// weights by zero draws nothing of its events, so the wand's loss line does not stand there; the
+/// level back — the line stands again.
+/// - **PATH** the loss past the seed → the track's level to zero → the corner line is gone → the level
+///   back → the red line at the picture's lower left again
+#[test]
+fn t5441_a_zero_level_track_holds_no_corner_line() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, scene) = crate::mask_tests::wands_scene(None);
+    let step = h.state().player.video_grid().frame_step();
+    let lost = scene_loss(&mut h, &scene);
+    h.state_mut().player.seek(kt_time::Tick(lost.0 + 2 * step));
+    settle_preview(&mut h);
+    assert!(
+        crate::widgets::field_probe::rect_of("preview.wand_state").is_some(),
+        "scene guard: the line stands at a full level"
+    );
+    set_track(&mut h, 0, |p| p.opacity = 0.0);
+    crate::widgets::field_probe::clear_seen();
+    let lost = scene_loss(&mut h, &scene);
+    h.state_mut().player.seek(kt_time::Tick(lost.0 + 2 * step));
+    settle_preview(&mut h);
+    assert!(
+        crate::widgets::field_probe::rect_of("preview.wand_state").is_none(),
+        "a line stood over a frame the zero-level track does not reach"
+    );
+    set_track(&mut h, 0, |p| p.opacity = 1.0);
+    crate::widgets::field_probe::clear_seen();
+    let lost = scene_loss(&mut h, &scene);
+    h.state_mut().player.seek(kt_time::Tick(lost.0 + 2 * step));
+    settle_preview(&mut h);
+    assert!(
+        crate::widgets::field_probe::rect_of("preview.wand_state").is_some(),
+        "the shown track's loss holds no line"
+    );
+}
+
+/// Test t5442 (the branch's review of D10's walk): a WHOLE piece above. An upper-lane video event the
+/// composite paints whole over the frame — a file at full level on a shown, full-level, Normal track,
+/// the identity geometry, no masks, no transition — covers the wand's picture entirely, and the loss
+/// line does not stand over a frame that is not the wand's; take the piece away — the line stands.
+/// - **PATH** the loss past the seed → a solid file event over the whole frame on the track above → the
+///   corner line is gone → the covering event taken away → the red line at the picture's lower left again
+#[test]
+fn t5442_a_whole_piece_above_holds_no_corner_line() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, scene) = crate::mask_tests::wands_scene(None);
+    let step = h.state().player.video_grid().frame_step();
+    let lost = scene_loss(&mut h, &scene);
+    h.state_mut().player.seek(kt_time::Tick(lost.0 + 2 * step));
+    settle_preview(&mut h);
+    assert!(
+        crate::widgets::field_probe::rect_of("preview.wand_state").is_some(),
+        "scene guard: the line stands with nothing above"
+    );
+    // the cover: the ramp file on the lane above, whole over the frame's cell
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.ensure_tracks(kt_model::LaneKind::Video, 2);
+        p.clips.push(kt_model::ClipEvent {
+            role: None,
+            holds: Vec::new(),
+            trackers: Vec::new(),
+            r#gen: None,
+            gen_auto: Vec::new(),
+            gen_source: None,
+            overrides: Vec::new(),
+            geometry: Default::default(),
+            geometry_pos: 0,
+            geometry_auto: Vec::new(),
+            masks: Default::default(),
+            id: kt_model::ClipId(90),
+            link_group: None,
+            kind: kt_model::ClipKind::Video,
+            lane: 1,
+            start: kt_time::Tick(0),
+            duration: kt_time::Tick(400_000_000),
+            source_in: kt_time::Tick(0),
+            media: kt_model::MediaId(1),
+            gain_db: 0.0,
+            reversed: false,
+            fx: vec![],
+            fx_bypass: vec![],
+            fx_auto: vec![],
+            opacity: 1.0,
+            fx_off: false,
+            fx_in: Vec::new(),
+        });
+        p.validate().unwrap();
+        app.model = kt_model::TimelineModel::new(p);
+        app.model_rev += 1;
+        app.sync_media_sources();
+    }
+    h.step();
+    crate::widgets::field_probe::clear_seen();
+    let lost = scene_loss(&mut h, &scene);
+    h.state_mut().player.seek(kt_time::Tick(lost.0 + 2 * step));
+    settle_preview(&mut h);
+    assert!(
+        crate::widgets::field_probe::rect_of("preview.wand_state").is_none(),
+        "a line stood over a frame a whole upper piece paints"
+    );
+    // the piece away: the wand's picture is on the screen again
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.clips.retain(|c| c.id != kt_model::ClipId(90));
+        p.validate().unwrap();
+        app.model = kt_model::TimelineModel::new(p);
+        app.model_rev += 1;
+        app.sync_media_sources();
+    }
+    h.step();
+    crate::widgets::field_probe::clear_seen();
+    let lost = scene_loss(&mut h, &scene);
+    h.state_mut().player.seek(kt_time::Tick(lost.0 + 2 * step));
+    settle_preview(&mut h);
+    assert!(
+        crate::widgets::field_probe::rect_of("preview.wand_state").is_some(),
+        "the uncovered loss holds no line"
+    );
+}
+
+/// Test t5443 (the branch's review of D10's walk): the positive control of the shown-walk — a shown,
+/// open track with nothing whole above keeps the line exactly as t4819 holds it; the filter may take
+/// the line away only where the wand's picture does not reach the screen.
+/// - **PATH** the loss past the seed on a shown track, nothing above → the red corner line stands at the
+///   picture's lower left, and the click still goes to the run's start
+#[test]
+fn t5443_a_shown_open_track_keeps_the_corner_line() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, scene) = crate::mask_tests::wands_scene(None);
+    let step = h.state().player.video_grid().frame_step();
+    let lost = scene_loss(&mut h, &scene);
+    h.state_mut().player.seek(kt_time::Tick(lost.0 + 2 * step));
+    settle_preview(&mut h);
+    let line = crate::widgets::field_probe::rect_of("preview.wand_state").expect("the shown track's loss holds no line");
+    assert!(h.state().preview_img_rect.contains(line.left_bottom()), "the line is not over the picture");
+}
+
 /// The bell's word of a stop and of a refusal, as the pass publishes them (t4820/t4821 read these).
 fn wand_notice(h: &Harness<'static, KtApp>, name: &str) -> usize {
     h.state().notices.iter().filter(|n| n.text.contains(name)).count()
