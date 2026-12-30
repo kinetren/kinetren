@@ -55,6 +55,6 @@
 ## 5. The checks
 
 - [x] 5.1 `openspec validate --all --strict` green
-- [ ] 5.2 kt-cli whole (t5400–t5402 among the catchers), kt-app's `reach_tests` (t800's selftest
+- [x] 5.2 kt-cli whole (t5400–t5402 among the catchers), kt-app's `reach_tests` (t800's selftest
   case), clippy — through `src/scripts/merge-rule.sh` on the tip (no crate in the diff, so this is
   the whole required set); the full finish run with the flag NOT run here — the orchestrator's
