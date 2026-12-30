@@ -144,6 +144,20 @@ def selftest():
     report([("live scenarios", 120, 1)], out=buf)
     assert "RED" in buf.getvalue(), buf.getvalue()
 
+    # 3b) a stage skipped by `finish.sh --ci-green` (the owner, 2026-12-30: the suite is CI's
+    #     when CI ran it green on the same sha) keeps its line through the same wrapper: the
+    #     table names the skipped stage AND the run that stands for it, at 0 s, and stays green —
+    #     a stage cannot vanish from the table in silence
+    buf = io.StringIO()
+    report(
+        [("workshop tests (skipped: CI run 52743810585 green on ab6dd92c)", 0, 0),
+         ("build of what the user runs", 43, 0)],
+        out=buf,
+    )
+    said = buf.getvalue()
+    assert "skipped" in said and "52743810585" in said, said
+    assert "WARNING" not in said and "within budget" in said, said
+
     # 4) broken accounting is red, not “zero stages”
     for rows, what in ((None, "no file"), ("", "empty file")):
         import tempfile
@@ -184,7 +198,7 @@ def selftest():
         else:
             raise AssertionError("the guard did not notice a stage outside the wrapper")
 
-    print("finish-budget: self-check green (overrun, budget, red stage, "
+    print("finish-budget: self-check green (overrun, budget, red stage, skipped stage's line, "
           "broken accounting, stage outside the wrapper)")
 
 
