@@ -2756,11 +2756,20 @@ fn finish_ci_green(api_dir: &Path, args: &[&str]) -> (i32, String) {
 /// header and no build line, and leaves `target/finish-times.txt` untouched. The answers come from
 /// the stand-in API (no network, no rate limit — the same door as t801's substitute scenario
 /// directory); the gate also stands before the machine lock in the script's text, so a refusal
-/// waits for nobody.
+/// waits for nobody. The gate asks `git rev-parse HEAD` itself, and the FFmpeg 9 test image carries
+/// no git (`packaging/Dockerfile`: python3 for the repository guards, no git) — there the refusals
+/// cannot be told apart and the test says why it did not run; the Linux test job runs it (the
+/// ffmpeg9 job's red of 2026-12-30, run 52810680876: the first catcher under this selection that
+/// calls git).
 #[test]
 fn t5400_a_run_that_proves_nothing_is_refused_before_the_first_stage() {
     if cfg!(windows) {
         eprintln!("t5400 not run: the refusals run the stage's bash script, not the wine suite");
+        return;
+    }
+    let have_git = Command::new("sh").args(["-c", "command -v git"]).output().is_ok_and(|o| o.status.success());
+    if !have_git {
+        eprintln!("t5400 not run: no git on this machine — the script's gate asks git rev-parse HEAD");
         return;
     }
     let times = repo().join("src/target/finish-times.txt");
