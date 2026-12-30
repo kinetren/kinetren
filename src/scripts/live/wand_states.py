@@ -152,7 +152,10 @@ def main(out):
             and kills the run — so a menu that did not stand is escaped and taken again, and the
             route's death is a Failure, not a crash."""
             yl = app.lane_y("video", clip.get("lane", 0), frac=0.5)
-            xm = app.x_at(clip["start"] + clip["duration"] // 2)
+            g = geometry()
+            # the x inside the clip AND inside the window (the file wand's cut ends at the
+            # timeline's right edge; its middle is the window's last pixel)
+            xm = min(app.x_at(clip["start"] + clip["duration"] // 2), g["x"] + g["w"] - 80.0)
             for _ in range(3):
                 app.click(xm, yl)
                 poll_step(0.3)
@@ -184,15 +187,27 @@ def main(out):
             the showcase's first clip is an AUDIO one, and its middle at 0.5 s pressed the GAP
             between the main-lane pieces: no edit, no build, no wake, and the pass never
             re-opened the renamed (or truncated) file, so no refusal and no stop were ever
-            published (the run of 2026-12-30). A build wakes the pass (wand-follow D4)."""
+            published (the run of 2026-12-30). A build wakes the pass (wand-follow D4). The
+            gesture's x stays INSIDE the program's window: the file wand's cut runs to the
+            timeline's right edge, and its middle is the last pixel of the window — a press
+            there takes the window's border, not the event."""
             yl = app.lane_y("video", clip.get("lane", 0), frac=0.5)
-            xm = app.x_at(clip["start"] + clip["duration"] // 2)
+            g = geometry()
+            xm = min(app.x_at(clip["start"] + clip["duration"] // 2), g["x"] + g["w"] - 80.0)
             app.click(xm, yl)
             poll_step(0.2)
             app.drag(xm, yl, xm + 6.0, yl, steps=3)
             poll_step(0.4)
             app.drag(xm + 6.0, yl, xm, yl, steps=3)
             poll_step(0.4)
+            # RELEASE THE GESTURE GATE: the drag's button-down opens the pass's gate (a mask edit
+            # stands), and the gate closes on a frame that runs the preview's frame path — which
+            # needs a COMPOSED frame. The nudged event's own frame cannot compose until the pass
+            # lays it again — the pass and the frame wait on each other, and the gate stands. A
+            # seek to a moment no wand's span covers composes complete at once: the frame path
+            # runs, the gate closes, its closing edge wakes the pass — the look that reads the
+            # renamed (or truncated) file happens here
+            seek_to(2.0)
 
         def arm_and_seed(clip, sx, sy, words):
             """Arm the wand's tool from the preview's menu and put a seed at the pointer. The
@@ -330,7 +345,11 @@ def main(out):
         said = {"tracking": False, "pct": False}
         app.expect(arm_and_seed(disc_clip, sx, sy, said), "the wand made on the noise: its ring stands")
         fx_row_of(disc_clip)
-        seek_to(spot_t + 0.4)  # spot_t is not None: the Failure above stopped otherwise
+        # the WORDS' place: the playhead at the cut's FAR END. The pass lays a span from its key
+        # outward, so the key's own frame is laid first — the word's window at the key is the
+        # lay's first milliseconds. At the far end the frames lay LAST: every re-lay the nudges
+        # below open holds the word there for the lay's whole length
+        seek_to(spot_clip["start"] / SEC + spot_clip["duration"] / SEC - 0.3)
         # the words while the ROW stands in view: the pass lays fast on a 2.4-second cut, so the
         # first lay is over by now — the ring is NUDGED outward in SMALL steps (the row's own
         # paired gesture): each step moves the tolerance, the pass lays AGAIN, and the word and
@@ -394,6 +413,10 @@ def main(out):
             g = win_geom()
             tx, ty = g["x"] + tol["x"] + tol["w"] / 2, g["y"] + tol["y"] + tol["h"] / 2
             app.drag(tx, ty, sx, sy, steps=10)
+        # the drag's gate released the same way the nudge's is: a frame no wand's span covers
+        # composes complete, the frame path runs, the gate closes, the pass lays the loss
+        seek_to(2.0)
+        seek_to(spot_t + 0.4)  # spot_t is not None: the Failure above stopped otherwise
         deadline = time.time() + 90.0
         while time.time() < deadline:
             jiggle(sx, sy)
