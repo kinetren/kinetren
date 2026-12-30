@@ -122,9 +122,13 @@ jobs:
 
       - name: Build kinetren and kt-cli
         # what people run, as the first stage of finish.sh; the live-framework
-        # guards look for target/debug/kinetren
+        # guards look for target/debug/kinetren. The whole workspace, not `-p kt-app -p kt-cli`
+        # (2026-12-30, the CI review): a `-p` selection unifies features over the chosen packages
+        # only, `--workspace` over every member — after the narrower build nextest recompiled 36 of
+        # the same crates (4.8 minutes of compile after a 2.5-minute build). One selection for both
+        # steps: the build compiles what the test step needs, and nextest compiles the tests alone.
         working-directory: src
-        run: cargo build -p kt-app -p kt-cli
+        run: cargo build --workspace
 
       - name: Clippy
         working-directory: src
@@ -563,10 +567,13 @@ jobs:
   windows-picture:
     # The composite on Windows (gpu-render-hardening, D4): the runner has only WARP, which the engine
     # refuses, so a real Vulkan device comes from Mesa's lavapipe, pinned by hash. `continue-on-error`
-    # until its first green run on the real runner: it could not be tried from outside GitHub, and its
-    # first run was red by two causes (found-defects 855: the driver named by a variable the loader
-    # ignores, and no FFmpeg for Windows; the FFmpeg step and the registry step below are their fix,
-    # change windows-picture-icd-registry). Sharded ×2 (owner, 2026-12-27, the CI pipeline's length —
+    # stood until its first green run on the real runner: it could not be tried from outside GitHub,
+    # and its first run was red by two causes (found-defects 855: the driver named by a variable the
+    # loader ignores, and no FFmpeg for Windows; the FFmpeg step and the registry step below are their
+    # fix, change windows-picture-icd-registry). The flag left on 2026-12-30 (the owner's word at the
+    # CI review, «давай всё делаем»): the nights since are green on both shards (run 52501059422,
+    # 25.6 and 26.0 minutes), and a red night must look red. Sharded ×2 (owner, 2026-12-27, the CI
+    # pipeline's length —
     # the survey: the suite is CPU-saturated, kt-gpu 77 % of its test-sum, the job's wall 53.5 min):
     # the tests are split by nextest's hash partition (`hash:1/2` / `hash:2/2` — one shard's red says
     # its own tests), the shards are independently green/red, each runs the whole setup. The timeout
@@ -577,7 +584,6 @@ jobs:
     needs: windows-build
     runs-on: windows-latest
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    continue-on-error: true
     timeout-minutes: 90
     defaults:
       run:

@@ -6,8 +6,10 @@ slow to run, we need to think of something”. The measurement showed that the v
 takes 21 minutes, but NO stage named its own cost — there was nothing to say
 about what to speed up, and the degradation was visible to no one.
 
-The budget is 300 s (five minutes, set by the owner). An overrun IS PRINTED and
-is marked, but does NOT make the run red: otherwise the budget would become a knife against
+The budget is 3600 s (one hour — the owner's word of 2026-12-30, «давай всё делаем», at the CI and
+tests review). R.68 set it at 300 s, five minutes; the suite grew threefold since (1078 tests then,
+3002 now) and every run overran — stage 30 cost 2803 s — so the mark said nothing. An overrun IS
+PRINTED and is marked, but does NOT make the run red: otherwise the budget would become a knife against
 the set of checks, and the rule “tests from the specs are not weakened” outweighs the budget
 (see openspec/specs/durability/spec.md).
 
@@ -21,7 +23,7 @@ import re
 import sys
 from pathlib import Path
 
-BUDGET = 300  # s; five minutes — the owner’s decision (R.68)
+BUDGET = 3600  # s; one hour — the owner’s word of 2026-12-30 (R.68 had 300: five minutes)
 
 
 class Bad(Exception):
@@ -124,8 +126,9 @@ def selftest():
     import io
 
     # 1) overrun: named the most expensive stage and the size of the search
+    #    (the arithmetic against R.68's five minutes; the default budget is the owner's hour)
     buf = io.StringIO()
-    report([("live scenarios", 1012, 0), ("workshop", 259, 0)], out=buf)
+    report([("live scenarios", 1012, 0), ("workshop", 259, 0)], budget=300, out=buf)
     said = buf.getvalue()
     assert "WARNING" in said and "live scenarios" in said, said
     assert "by 971 s" in said, said  # 1012 + 259 - 300
