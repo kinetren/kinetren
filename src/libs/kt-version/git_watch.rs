@@ -1,7 +1,8 @@
 //! Which files decide the commit the version names (worktree-version-and-thumb-lock).
 //!
 //! Shared by `build.rs` (it prints them as `cargo:rerun-if-changed`) and the crate's test
-//! (`tests/git_watch.rs`, t1170): the test builds the layouts and asserts what is watched.
+//! (`tests/git_watch.rs`, t1170, t5410): the test builds the layouts and asserts what is
+//! watched.
 //!
 //! The former rule watched `../../../.git/HEAD` and `.git/refs/heads`. In a git WORKTREE `.git`
 //! is a FILE (`gitdir: <main>/.git/worktrees/<name>`), so neither path existed, nothing was
@@ -9,13 +10,20 @@
 //! while `finish.sh` printed `b6c8f121` — the "stale program" class `finish.sh` exists against.
 //!
 //! git itself names the two directories (`rev-parse --git-dir`, `--git-common-dir`): HEAD lives
-//! in the first, the refs and `packed-refs` in the second (in a plain checkout both are `.git`).
-//! Watched: that HEAD, the loose file of the branch it points to, and `packed-refs`. A branch
-//! that is only packed has no loose file yet; then its parent directory is watched, where
-//! the next commit creates it. Only paths that exist are returned: cargo reruns a build
-//! script on EVERY build for a missing path, and a rerun here relinks every binary. Not the
-//! whole `refs/heads`: in a worktree it is shared with every other session, and each of
-//! their commits would relink this tree.
+//! in the first, the refs in the second (in a plain checkout both are `.git`). Watched: that
+//! HEAD and the loose file of the branch it points to. A branch that is only packed has no
+//! loose file yet; then its parent directory is watched, where the next commit creates it —
+//! git writes the loose file even from the packed-only state, a commit, `update-ref` and a
+//! fetch fast-forward alike (checked with git 2.43, version-watch-own-ref). `packed-refs` is
+//! deliberately NOT watched: the file is shared by every worktree and is rewritten by the
+//! repository's life outside this checkout — `git pack-refs` (of one branch or of all),
+//! deleting a branch whose entry sits packed, a merge into the packed `master` — and every
+//! such rewrite reran this script in every tree at once, relinking kt-version and everything
+//! behind its fingerprint (the merge of 2026-12-30 18:37 moved the shared packed-refs and a
+//! clean tree rebuilt). Only paths that exist are returned: cargo reruns a build script on
+//! EVERY build for a missing path, and a rerun here relinks every binary. Not the whole
+//! `refs/heads`: in a worktree it is shared with every other session, and each of their
+//! commits would relink this tree.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -61,7 +69,8 @@ pub fn watch_paths(dir: &Path) -> Vec<PathBuf> {
             }
         }
     }
-    out.push(common.join("packed-refs"));
+    // no `packed-refs` here (the module comment says why): it moves with the repository's
+    // life, not with this checkout's commit
     out.retain(|p| p.exists());
     out
 }

@@ -29,8 +29,9 @@ fn main() {
     // rebuild on a change of commit and on an external substitution of the version
     println!("cargo:rerun-if-env-changed=KT_VERSION_FULL");
     println!("cargo:rerun-if-env-changed=KT_VERSION_SHORT");
-    // the HEAD of THIS checkout, its branch ref and packed-refs — in a worktree too, where
-    // `.git` is a file (git_watch.rs); a build without git watches nothing
+    // the HEAD of THIS checkout and its branch ref (while the branch is packed only, the
+    // directory that receives its loose file) — in a worktree too, where `.git` is a file
+    // (git_watch.rs); a build without git watches nothing
     for p in git_watch::watch_paths(Path::new(".")) {
         println!("cargo:rerun-if-changed={}", p.display());
     }
