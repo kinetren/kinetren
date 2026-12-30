@@ -1,6 +1,6 @@
 //! t2120 (pipeline-prewarm; capabilities `video-plan`, `plugins`): after the prewarm of what a project
 //! reaches, a frame compiles nothing — every video effect of the registry at its defaults and at each
-//! preset, and the heavy stack, through the readback path and the preview's present path at 1080p,
+//! preset, and the heavy stack, through the readback path and the preview's present path at 640×360,
 //! draw no pipeline that was not warmed (`cold_draws`) and create none (`pipelines_in_frame`). Its own
 //! test binary: the counters are process-wide, and its tests take `COUNTERS` in turn. Without a wgpu
 //! adapter: skip with a printout.
@@ -20,8 +20,10 @@ use kt_time::Tick;
 
 static COUNTERS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-const W: u32 = 1920;
-const H: u32 = 1080;
+// The size is the fill rate the software adapter pays, not what the counters judge (the owner's word
+// at the CI review, 2026-12-30; t2023 in no_creation.rs says it at length).
+const W: u32 = 640;
+const H: u32 = 360;
 
 fn layer<'a>(f: &Arc<VideoFrame>, fx: &'a [FxInstance], id: u64) -> LayerSrc<'a> {
     LayerSrc {
