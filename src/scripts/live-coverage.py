@@ -207,7 +207,13 @@ MIGRATED = {
 # content-relative: the click helper cannot aim there while the window's size is the app's
 # own (an external X11 resize is overridden by the shell's frame the next frame). The window
 # growth gesture in kt_live is the follow-up; until it exists the deep probes stay named.
-UNTOUCHED_LIMIT = 118
+# 118 → 114 (wand-follow 4.7's live run `wand_states`, 2026-12-30): the guard's own count on the
+# branch the scenario runs on. The run's aims — the corner line (`preview.wand_state`), the
+# tracking word, the row's follow percent and its hover, the track row's word
+# (`masks.row.{i}.track_line`), the refusals' words and their "Go there" buttons — took the count
+# down; the eight of the loss-state instrument panel (`wd.*`, `wand.corner.diag`) the run READS
+# (a tuple-iterated has_probe), which the counter cannot see, so they stay named here.
+UNTOUCHED_LIMIT = 114
 def as_pattern(name):
     """“titlew.preset.{i}” → a regex that matches “titlew.preset.2”."""
     return re.compile("^" + re.sub(r"\{[^}]*\}", ".*", re.escape(name)

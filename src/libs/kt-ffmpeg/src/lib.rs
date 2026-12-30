@@ -1547,6 +1547,19 @@ impl Source {
         }
     }
 
+    /// The tick the file's pictures really reach: the last video packet's pts plus one frame of
+    /// it. A tick past this is answered by the holder's last frame (`frame_for`'s EOF hold,
+    /// render-speed-no-card D1) — a picture the file does not carry at that tick; a TRACKER asks
+    /// it before it takes an answer for a span's ticks (found-defects 1523).
+    pub fn video_end(&self) -> Option<Tick> {
+        match self {
+            Source::V6(s) => s.video_end(),
+            Source::V7(s) => s.video_end(),
+            Source::V8(s) => s.video_end(),
+            Source::V9(s) => s.video_end(),
+        }
+    }
+
     /// The video stream's time base (num, den).
     pub fn video_time_base(&self) -> Option<(i32, i32)> {
         match self {

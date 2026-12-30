@@ -231,12 +231,12 @@ def main(out):
         # outside the follow's reach — the D2's documented "no wider hunt": the re-entry stays
         # the person's key, and the corner's words say so ("put a key where the light changed,
         # or widen the tolerance"). The chip therefore STANDS from the loss on
-        app.expect(app.has_probe("wand.corner", tries=4), "the corner line stands at the lost frames")
+        app.expect(app.has_probe("preview.wand_state", tries=4), "the corner line stands at the lost frames")
         app.expect(not app.has_probe("mask.contour.0", tries=2), "the region is empty: no outline past the column")
         # the edge's half (tasks 4.1's step 5): the loss run runs to the material's end
         seek_to(7.0)
         poll_step(0.4)
-        app.expect(app.has_probe("wand.corner", tries=12), "the corner line says the loss past the picture's edge")
+        app.expect(app.has_probe("preview.wand_state", tries=12), "the corner line says the loss past the picture's edge")
         app.expect(not app.has_probe("mask.contour.0", tries=2), "the region is empty past the edge: no outline")
         app.step("loss", "past the column and past the edge — the region empty, the corner line says the loss and the way out")
 

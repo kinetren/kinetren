@@ -505,10 +505,11 @@ impl KtApp {
     }
 
     /// A running save over the preview (checklist 35): "saving the frame 00:00:03:00…" and its cancel, at the picture's
-    /// bottom left — not in the status line, where a hover hint covers a notice.
-    pub(crate) fn draw_frame_saving(&mut self, ui: &mut egui::Ui, painter: &egui::Painter, shown: egui::Rect) {
+    /// bottom left — not in the status line, where a hover hint covers a notice. Answers the chip's rect when it drew,
+    /// so the wand's corner line (drawn beside it) stands ABOVE it while the save runs.
+    pub(crate) fn draw_frame_saving(&mut self, ui: &mut egui::Ui, painter: &egui::Painter, shown: egui::Rect) -> Option<egui::Rect> {
         let running = self.frame_save.job.as_ref().is_some_and(|j| j.is_running()) || self.frame_save.update.is_some();
-        let Some(at) = self.frame_save.running_at.filter(|_| running) else { return };
+        let at = self.frame_save.running_at.filter(|_| running)?;
         let fps = self.model.doc().settings.fps;
         let text = crate::tf!(k::frame::SAVING_AT, crate::util::format_timecode(at, fps));
         let font = egui::FontId::proportional(13.0);
@@ -531,84 +532,140 @@ impl KtApp {
         if r.clicked() {
             self.cancel_frame_save();
         }
+        Some(back)
     }
 
-    /// The wand's loss line over the picture's lower left corner (wand-rework task 3.1's line half;
-    /// wand-follow 4.4's place, beside the save chip): the RUN the frame on screen stands in — the loss's or
-    /// the stop's word with that run's start, a click goes to the run's start. Past the re-find (no run) no
-    /// line stands — a frame the follow holds again carries no loss line; the row keeps the earliest loss as
-    /// its standing word. The line follows the wand being edited (`mask_ctl`); a running save keeps the chip's
-    /// place (the chip replaces the line while it runs).
-    pub(crate) fn draw_wand_corner(&mut self, ui: &mut egui::Ui, painter: &egui::Painter, shown: egui::Rect) {
-        let save_running = self.frame_save.job.as_ref().is_some_and(|j| j.is_running()) || self.frame_save.update.is_some();
-        if save_running {
-            return;
-        }
-        let Some(edit) = self.mask_ctl.as_ref() else {
-            crate::widgets::field_probe::note("wand.corner.diag", egui::Rect::from_pos(egui::pos2(1.0, 1.0)));
-            return;
-        };
-        let Some(mask) = edit.mask else {
-            crate::widgets::field_probe::note("wand.corner.diag", egui::Rect::from_pos(egui::pos2(2.0, 1.0)));
-            return;
-        };
-        let Some(at) = crate::masks::wand_at(edit.owner, mask) else {
-            crate::widgets::field_probe::note("wand.corner.diag", egui::Rect::from_pos(egui::pos2(3.0, 1.0)));
-            return;
-        };
+    /// The wand's state line over the picture's lower left corner (wand-follow D10's place 1, tasks 4.4/4.6; beside
+    /// the frame save's chip, its place and style): ONE snapshot of the published map per repaint — every looked-at
+    /// wand whose state stands ON THE FRAME ON SCREEN — each its word in the error colour, elided to the picture's
+    /// width, whole on hover; a click goes where the state has a place to go. A refusal (not followed) names its
+    /// cause's whole sentence and has no place to go — the bell's button has; a loss and a stop stand inside their
+    /// run, the click seeks its start; past the re-find (no run) no line stands. Lines stack, three at most, the
+    /// third ending with "+N" of the rest; with a running frame save BOTH stand, the wand's above the save's chip.
+    /// Drawn where the chip is drawn (`draw_preview`), so it stands in the detached preview as the chip does.
+    /// Nothing here asks a wake or a frame: the line is drawn at a repaint that came for another reason (its rest is
+    /// t4824's). Probe `preview.wand_state` — each line's own rect; the instrument panel of found-defects 1486's run
+    /// (`wd.*`, `wand.corner.diag`) reads the edited wand beside it.
+    pub(crate) fn draw_wand_corner(
+        &mut self,
+        ui: &mut egui::Ui,
+        painter: &egui::Painter,
+        shown: egui::Rect,
+        save_chip: Option<egui::Rect>,
+    ) {
         // a display consumer reads the DISPLAY playhead (the shown frame), not the raw one
         let playhead = self.player.video_playhead();
         let follow = self.player.wand_follow();
-        let st = follow.mask_state(at);
-        let val = |v: bool| if v { 1.0 } else { 0.0 };
-        crate::widgets::field_probe::note("wd.st", egui::Rect::from_pos(egui::pos2(val(st.is_some()), 1.0)));
-        if let Some(s) = &st {
-            crate::widgets::field_probe::note("wd.laid", egui::Rect::from_pos(egui::pos2(val(s.laid), 1.0)));
-            crate::widgets::field_probe::note("wd.lost", egui::Rect::from_pos(egui::pos2(val(s.lost_at.is_some()), 1.0)));
-            crate::widgets::field_probe::note("wd.stop", egui::Rect::from_pos(egui::pos2(val(s.stopped_at.is_some()), 1.0)));
-        }
-        let runs_n = follow.lost_runs(at).len() as f32;
-        crate::widgets::field_probe::note("wd.runs", egui::Rect::from_pos(egui::pos2(runs_n, 1.0)));
-        if let Some(memo) = self.wand_path_memo.as_ref() {
-            let mut frames = 0.0f32;
-            let mut lost = 0.0f32;
-            for (_, ps) in memo.paths.iter() {
-                for p in ps {
-                    for (tick, smp) in &p.frames {
-                        frames += 1.0;
-                        if smp.lost {
-                            lost += 1.0;
+        // the instrument panel the coverage guard's row names, read for the wand being edited
+        if let Some(edit) = self.mask_ctl.as_ref()
+            && let Some(mask) = edit.mask
+            && let Some(at) = crate::masks::wand_at(edit.owner, mask)
+        {
+            let st = follow.mask_state(at);
+            let val = |v: bool| if v { 1.0 } else { 0.0 };
+            crate::widgets::field_probe::note("wd.st", egui::Rect::from_pos(egui::pos2(val(st.is_some()), 1.0)));
+            if let Some(s) = &st {
+                crate::widgets::field_probe::note("wd.laid", egui::Rect::from_pos(egui::pos2(val(s.laid), 1.0)));
+                crate::widgets::field_probe::note("wd.lost", egui::Rect::from_pos(egui::pos2(val(s.lost_at.is_some()), 1.0)));
+                crate::widgets::field_probe::note("wd.stop", egui::Rect::from_pos(egui::pos2(val(s.stopped_at.is_some()), 1.0)));
+            }
+            let runs_n = follow.lost_runs(at).len() as f32;
+            crate::widgets::field_probe::note("wd.runs", egui::Rect::from_pos(egui::pos2(runs_n, 1.0)));
+            if let Some(memo) = self.wand_path_memo.as_ref() {
+                let mut frames = 0.0f32;
+                let mut lost = 0.0f32;
+                for (_, ps) in memo.paths.iter() {
+                    for p in ps {
+                        for (_tick, smp) in &p.frames {
+                            frames += 1.0;
+                            if smp.lost {
+                                lost += 1.0;
+                            }
                         }
-                        let _ = tick;
                     }
                 }
+                crate::widgets::field_probe::note("wd.pframes", egui::Rect::from_pos(egui::pos2(frames, 1.0)));
+                crate::widgets::field_probe::note("wd.plost", egui::Rect::from_pos(egui::pos2(lost, 1.0)));
             }
-            crate::widgets::field_probe::note("wd.pframes", egui::Rect::from_pos(egui::pos2(frames, 1.0)));
-            crate::widgets::field_probe::note("wd.plost", egui::Rect::from_pos(egui::pos2(lost, 1.0)));
         }
-        let Some(run) = follow.state_at_frame(at, playhead) else {
-            crate::widgets::field_probe::note("wand.corner.diag", egui::Rect::from_pos(egui::pos2(4.0, 1.0)));
-            return;
-        };
-        let fps = self.model.doc().settings.fps;
-        let (word, hint) = if run.stopped {
-            (k::preview::WAND_STOPPED, k::masks::FOLLOW_STOPPED_HINT)
-        } else {
-            (k::preview::WAND_LOST, k::masks::FOLLOW_LOST_HINT)
-        };
-        let text = crate::tf!(word, crate::util::format_timecode(run.start, fps));
+        // the frame on screen's states, ONE snapshot of the map (D10's walk): a refusal stands on every frame its
+        // event holds (nothing of the frame is wrong — the cause stands while it stands); a loss and a stop stand
+        // inside their run. "Holds" is the event taking part in the SHOWN frame — its cell [key, key+step), the
+        // key aligned to the grid: a seek quantizes to the audio grid and can land a couple of ticks before an
+        // event whose first frame straddles the cell, and the refusal must not blink there. The walk is "on the
+        // tracks that are shown" (D10): `event_shown` is the composite's own rule read from the model facts, so a
+        // wand on a hidden track, at a zero level or wholly under a full piece puts no line over a foreign frame
+        let doc = self.model.doc();
+        let fps = doc.settings.fps;
+        let grid = self.player.video_grid();
+        let step = grid.frame_step().max(1);
+        let key = crate::app::preview_key_tick(grid, playhead);
+        let cell = (key, key + step);
+        let solo_on = doc.tracks.iter().any(|t| t.kind == kt_model::LaneKind::Video && t.solo);
+        let mut lines: Vec<(String, Option<kt_time::Tick>, kt_engine::wand_follow::MaskAt)> = Vec::new();
+        for (at, st) in follow.states() {
+            if let Some(why) = st.unfollowed {
+                let holds = doc.clips.iter().any(|c| {
+                    c.id == at.0
+                        && c.start.0 < key + step
+                        && key < (c.start + c.duration).0
+                        && lane_shown(&doc.tracks, solo_on, c.lane)
+                        && !covered_over(&doc.clips, &doc.tracks, &doc.transitions, solo_on, c.lane, cell)
+                });
+                if !holds {
+                    continue;
+                }
+                let sentence = match why {
+                    kt_engine::wand_follow::Unfollowed::Composition => tr(k::masks::FOLLOW_OFF_COMPOSITION),
+                    kt_engine::wand_follow::Unfollowed::Executor => tr(k::masks::FOLLOW_OFF_EXECUTOR),
+                };
+                lines.push((sentence.to_string(), None, at));
+            } else if let Some(run) = follow.state_at_frame(at, playhead) {
+                if !event_shown(doc, solo_on, at.0, cell, kt_model::MAX_NEST_DEPTH) {
+                    continue;
+                }
+                let word = if run.stopped { k::preview::WAND_STOPPED } else { k::preview::WAND_LOST };
+                let text = crate::tf!(word, crate::util::format_timecode(run.start, fps));
+                lines.push((text, Some(run.start), at));
+            }
+        }
+        lines.sort_by_key(|l| ((l.2).0 .0, (l.2).1, (l.2).2));
+        let count = lines.len();
+        crate::widgets::field_probe::note("wand.corner.diag", egui::Rect::from_pos(egui::pos2(count as f32, 1.0)));
+        if count > 3 {
+            lines.truncate(3);
+            if let Some(last) = lines.last_mut() {
+                last.0.push_str(&format!(" +{}", count - 3));
+            }
+        }
         let font = egui::FontId::proportional(13.0);
-        let g = painter.layout_no_wrap(text, font.clone(), crate::app::HINT_ERROR);
-        let at_pt = shown.left_bottom() + egui::vec2(10.0, -14.0 - g.size().y);
-        let text_rect = egui::Rect::from_min_size(at_pt, g.size());
-        let back = text_rect.expand(5.0);
-        painter.rect_filled(back, 3.0, egui::Color32::from_black_alpha(190));
-        painter.galley(at_pt, g, crate::app::HINT_ERROR);
-        crate::widgets::field_probe::note("wand.corner", back);
-        let r = ui.interact(back, egui::Id::new("wand-corner"), egui::Sense::click());
-        let r = self.hint(r, tr(hint));
-        if r.clicked() {
-            self.player.seek(run.start);
+        let wide = (shown.width() - 20.0).max(40.0);
+        // the stacking goes up from the chip's place: the lowest line where the single one stood, above the save's
+        // chip while it runs (both stand, the wand's above)
+        let mut bottom = match save_chip {
+            Some(chip) => chip.top() - 6.0,
+            None => shown.bottom() - 14.0,
+        };
+        for (text, click_to, at) in &lines {
+            let g = crate::widgets::elide_galley(painter, text.clone(), font.clone(), crate::app::HINT_ERROR, wide);
+            bottom -= g.size().y;
+            let at_pt = egui::pos2(shown.left() + 10.0, bottom);
+            let back = egui::Rect::from_min_size(at_pt, g.size()).expand(5.0);
+            painter.rect_filled(back, 3.0, egui::Color32::from_black_alpha(190));
+            painter.galley(at_pt, g.clone(), crate::app::HINT_ERROR);
+            crate::widgets::field_probe::note("preview.wand_state", back);
+            let r = ui.interact(
+                back,
+                egui::Id::new(("wand-corner", (at.0).0, at.1, at.2)),
+                egui::Sense::click(),
+            );
+            let r = crate::app::hint_when(&mut self.hover_hint, r, || text.clone());
+            if let Some(t) = click_to
+                && r.clicked()
+            {
+                self.player.seek(*t);
+            }
+            bottom -= 4.0;
         }
     }
 
@@ -794,6 +851,116 @@ impl KtApp {
             self.set_still_sync(id, sync);
         }
     }
+}
+
+// D10's walk is "on the tracks that are shown", and «shown» is the composite's own rule read from the
+// model facts the walk already holds — the engine builds the plan by the same ones (`video.rs`'s
+// `silent_lane`, the plan's silent skip and its alpha weights). The line must never stand over a
+// FOREIGN frame — a frame the wand's picture does not reach — so the reading errs by hiding the line:
+// only a piece the model paints WHOLE over the frame removes it, everything it cannot promise whole
+// leaves the line standing (the row and the bell carry the cause meanwhile). The review's gap: the
+// line stood for any event whose span held the frame — on a hidden track, at a zero level or wholly
+// under an upper full piece.
+
+/// Whether the video lane `lane` of this level reaches the composite: not muted, not voted out by a
+/// solo, level above zero. No explicit track of the level — an old project's implicit lane — is shown.
+fn lane_shown(tracks: &[kt_model::Track], solo_on: bool, lane: u32) -> bool {
+    kt_model::track_index(tracks, kt_model::LaneKind::Video, lane)
+        .map(|i| &tracks[i])
+        .is_none_or(|t| !t.mute && !(solo_on && !t.solo) && t.opacity > 0.0)
+}
+
+/// Whether a piece the composite paints WHOLE over the frame's cell stands above `lane` — the
+/// composite's foreground is the SMALLER lane number (`video.rs`: the background first, the large
+/// lanes; the foreground, lane 0, last; the live scenario's own cover check reads the same): its track
+/// shown, at full level, Normal, without masks of its own; the event at full level, no masks, the
+/// identity geometry, no transition window on it, and pixels the model promises opaque — a generator
+/// whose kind declares no alpha; a file's frame is whole in practice. A mask, a fade window, a
+/// partial level, a moved geometry, a title's own alpha — anything that may leave a part of the
+/// frame through — is not a whole piece, and the line stays.
+fn covered_over(
+    clips: &kt_model::shared::Events<kt_model::ClipEvent>,
+    tracks: &[kt_model::Track],
+    transitions: &kt_model::shared::Events<kt_model::TransitionEvent>,
+    solo_on: bool,
+    lane: u32,
+    cell: (i64, i64),
+) -> bool {
+    clips.iter().any(|o| {
+        o.kind == kt_model::ClipKind::Video
+            && o.lane < lane
+            && o.start.0 < cell.1
+            && cell.0 < o.start.0 + o.duration.0
+            && lane_shown(tracks, solo_on, o.lane)
+            && kt_model::track_index(tracks, kt_model::LaneKind::Video, o.lane)
+                .map(|i| &tracks[i])
+                .is_none_or(|t| t.opacity >= 1.0 && t.blend == kt_model::BlendMode::Normal && t.masks.is_empty())
+            && o.opacity >= 1.0
+            && o.masks.is_empty()
+            && o.geometry == kt_model::EventGeometry::default()
+            && !transitions.iter().any(|t| t.a == Some(o.id) || t.b == Some(o.id))
+            && match &o.r#gen {
+                Some(k) => !kt_media::generator::kind_has_alpha(k),
+                None => true,
+            }
+    })
+}
+
+/// Whether the event's picture reaches the screen at the frame's cell. A root event: its own track
+/// shown and nothing whole over it. An event inside a composition: its own reel track shown, and an
+/// instance of that reel stands over the frame — a root one by its own facts, a nested one through
+/// its own chain, bounded by the model's nest depth. The pass mapped the shown frame into this
+/// event's span itself (`state_at_frame`); the reel's own layers are not walked — the interface asks
+/// no plan on the UI thread (D5's rule), the walk holds the model facts only.
+fn event_shown(
+    doc: &Project,
+    solo_on: bool,
+    id: kt_model::ClipId,
+    cell: (i64, i64),
+    depth: usize,
+) -> bool {
+    if let Some(c) = doc.clips.iter().find(|c| c.id == id) {
+        return lane_shown(&doc.tracks, solo_on, c.lane)
+            && !covered_over(&doc.clips, &doc.tracks, &doc.transitions, solo_on, c.lane, cell);
+    }
+    if depth == 0 {
+        return false;
+    }
+    doc.sequences.iter().any(|s| {
+        s.clips.iter().find(|c| c.id == id).is_some_and(|c| {
+            let solo = s.tracks.iter().any(|t| t.kind == kt_model::LaneKind::Video && t.solo);
+            lane_shown(&s.tracks, solo, c.lane) && instance_over(doc, solo_on, s.id, cell, depth - 1)
+        })
+    })
+}
+
+/// Whether an instance of the reel `seq` stands over the frame's cell shown: a root instance by its
+/// own facts (track shown, nothing whole over it), a nested one by its reel's track alone.
+fn instance_over(doc: &Project, solo_on: bool, seq: kt_model::MediaId, cell: (i64, i64), depth: usize) -> bool {
+    let over = |i: &kt_model::ClipEvent| {
+        i.kind == kt_model::ClipKind::Video
+            && i.media == seq
+            && i.start.0 < cell.1
+            && cell.0 < i.start.0 + i.duration.0
+    };
+    if doc
+        .clips
+        .iter()
+        .any(|i| over(i) && lane_shown(&doc.tracks, solo_on, i.lane) && !covered_over(&doc.clips, &doc.tracks, &doc.transitions, solo_on, i.lane, cell))
+    {
+        return true;
+    }
+    if depth == 0 {
+        return false;
+    }
+    doc.sequences.iter().any(|outer| {
+        let solo = outer.tracks.iter().any(|t| t.kind == kt_model::LaneKind::Video && t.solo);
+        outer.clips.iter().any(|i| {
+            over(i)
+                && lane_shown(&outer.tracks, solo, i.lane)
+                && instance_over(doc, solo_on, outer.id, cell, depth - 1)
+        })
+    })
 }
 
 /// `dir/name`, or `name-2`, `-3`… when taken: a card's file never replaces another's.

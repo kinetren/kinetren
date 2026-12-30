@@ -981,10 +981,925 @@ fn t4817_the_row_names_the_wand_s_state() {
     assert!(egui_kittest::kittest::NodeT::accesskit_node(&h.get_by_label(follow)).is_disabled(), "the switch is not greyed without an executor");
 }
 
+/// The disc of `GoneDisc`, slow on its first reads: the pass lays with a real wait, so a frame whose
+/// path is unknown holds the scrim while the words on it are read (t4818). The reads are counted —
+/// the wait ends after `left` reads, and the pass lays the rest fast.
+struct SlowDisc {
+    inner: Box<dyn kt_media::MediaSource>,
+    left: std::sync::atomic::AtomicU32,
+}
+
+impl kt_media::MediaSource for SlowDisc {
+    fn info(&self) -> &kt_media::MediaInfo {
+        self.inner.info()
+    }
+    fn identity(&self) -> Option<kt_media::SourceIdent> {
+        self.inner.identity()
+    }
+    fn read_audio_burst(&mut self, idx: i64) -> Result<kt_media::AudioBurst, kt_media::MediaError> {
+        self.inner.read_audio_burst(idx)
+    }
+    fn read_video_frame(&mut self, pts: kt_time::Tick, q: Option<kt_media::Quality>) -> Result<kt_media::VideoFrame, kt_media::MediaError> {
+        if self.left.load(std::sync::atomic::Ordering::Acquire) > 0 {
+            self.left.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        self.inner.read_video_frame(pts, q)
+    }
+    fn keyframe_before(&self, pts: kt_time::Tick) -> Option<kt_time::Tick> {
+        self.inner.keyframe_before(pts)
+    }
+}
+
+/// Test t4818 (wand-follow D10's 4.2, K2): a frame that waits for a following wand's path says what it
+/// waits for where Loading is written — "Loading… — tracking the wand's region: N %", AFTER the sound
+/// device's wait and the catch-up, whose words keep their places; nothing of it once the picture came.
+/// The state-setting of the catch-up and of the device's wait is t2415's and t3673's documented form;
+/// the wand's tracking state is the scene's own (the pass is really laying, slowed by `SlowDisc`).
+/// - **PATH** make a wand on the disc, the playhead a frame past its key → while the pass lays: the
+///   scrim reads the wand's words, not plain "Loading…" → with a catch-up live: the catch-up's words,
+///   not the wand's → with the device standing in its open: the device's words → the pass laid: the
+///   picture, no scrim at all
+#[test]
+fn t4818_loading_names_the_wand_s_wait_where_loading_is() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl_file();
+    let owner = MaskOwner::Picture(clip);
+    let c = h.state().model.clip(clip).cloned().expect("event");
+    let step = h.state().player.video_grid().frame_step();
+    let key_at = h.state().mask_curve_at(owner);
+    // the wand's source: the wall-and-disc pattern, its first four reads 250 ms each — the pass is
+    // laying while the test reads the words
+    let opener: kt_engine::wand_follow::Open = std::sync::Arc::new(|p| {
+        let named = kt_media::factory::open_pseudo(p)?.ok()?;
+        Some(Box::new(SlowDisc {
+            inner: named,
+            left: std::sync::atomic::AtomicU32::new(4),
+        }) as Box<dyn kt_media::MediaSource>)
+    });
+    h.state().player.wand_follow().set_config(Some(kt_engine::wand_follow::Config {
+        open: opener,
+        root: None,
+        executor: Some(std::sync::Arc::new(kt_gpu::wand_engine)),
+    }));
+    // the wand on the disc, keyed at the cursor's frame — the person's gesture
+    preview_menu(&mut h, crate::i18n::tr(crate::i18n::k::masks::WAND));
+    let s = at(&h, owner, (0.5, 0.5));
+    click_at(&mut h, s, egui::Modifiers::NONE);
+    let wand = picture(&h, clip)[0].clone();
+    let MaskShape::Wand { seeds, .. } = &wand.shape else { unreachable!() };
+    assert!(seeds.iter().all(|s| s.follow), "scene guard: the wand follows");
+    // the frame the test reads: two frames past the key — the key's own frame is complete from the
+    // key alone (wand-follow D3), a frame past it waits for the path. The event holds it (a scene guard)
+    let at = kt_time::Tick(key_at.0 + 2 * step);
+    assert!(c.start.0 <= at.0 && at.0 < (c.start + c.duration).0, "scene guard: the frame is inside the event");
+    h.state_mut().player.seek(at);
+    let texts = |h: &Harness<'static, KtApp>| crate::reach_tests::painted_texts(h);
+    let prefix = crate::i18n::tr(crate::i18n::k::preview::WAND_TRACKING)
+        .split("{0}")
+        .next()
+        .unwrap()
+        .to_string();
+    let loading = crate::i18n::tr(crate::i18n::k::perf::LOADING).to_string();
+    let catching = crate::tf!(crate::i18n::k::perf::LOADING_CATCHING_UP, 5);
+    let device = crate::i18n::tr(crate::i18n::k::perf::WAITING_SOUND_DEVICE).to_string();
+    // while the pass lays: the scrim names the wand's wait
+    let deadline = kt_time::test_deadline();
+    let mut wand_said = false;
+    while std::time::Instant::now() < deadline {
+        h.step();
+        if texts(&h).iter().any(|t| t.src.starts_with(&prefix)) {
+            wand_said = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(120));
+    }
+    assert!(wand_said, "the scrim never said the wand's wait");
+    assert!(
+        !texts(&h).iter().any(|t| t.src == loading),
+        "plain Loading stood beside the wand's words: one text in Loading's place"
+    );
+    // the causes before it keep theirs: a catch-up live — its words, not the wand's
+    h.state_mut().preview_catching_up = 5;
+    h.step();
+    assert!(
+        texts(&h).iter().any(|t| t.src == catching),
+        "the catch-up's words did not stand while it was live"
+    );
+    assert!(
+        !texts(&h).iter().any(|t| t.src.starts_with(&prefix)),
+        "the wand's words took the catch-up's place"
+    );
+    h.state_mut().preview_catching_up = 0;
+    // the device's wait — its words first (t3673's form: a PLAY whose device stands in its open;
+    // the frame recomputes the wait from the play and the device each frame)
+    let ord = std::sync::atomic::Ordering::Release;
+    h.state().player.transport.set_playing(true);
+    h.state().player.shared.device_waiting.store(true, ord);
+    h.state_mut().device_wait_since = Some(std::time::Instant::now() - std::time::Duration::from_secs(3));
+    h.step();
+    assert!(
+        texts(&h).iter().any(|t| t.src == device),
+        "the device's words did not stand while it waited"
+    );
+    assert!(
+        !texts(&h).iter().any(|t| t.src.starts_with(&prefix)),
+        "the wand's words took the device's place"
+    );
+    h.state().player.shared.device_waiting.store(false, ord);
+    h.state().player.transport.set_playing(false);
+    h.state_mut().device_wait_since = None;
+    // laid: the picture comes, and nothing of the wait stands at all
+    let deadline = kt_time::test_deadline();
+    while h
+        .state()
+        .player
+        .wand_follow()
+        .mask_state((clip, None, wand.id))
+        .is_none_or(|s| !s.laid)
+    {
+        h.step();
+        assert!(std::time::Instant::now() < deadline, "the pass never laid the wand");
+    }
+    let deadline = kt_time::test_deadline();
+    loop {
+        // draw until a frame lands no composite and no ask (t2415's read-only-then)
+        let before = h.state().composites;
+        h.step();
+        if h.state().composites == before && h.state().preview_asked.is_none() {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "the preview never stood still");
+    }
+    assert!(
+        !texts(&h).iter().any(|t| t.src.starts_with(&prefix) || t.src == loading),
+        "a word of the wait stood after the picture came"
+    );
+}
+
+/// Test t4819 (wand-follow D10's 4.4, the owner's C33): the picture's corner line — at the lower left, the frame
+/// save's chip's place and style. Past the loss it stands in the error colour with the whole sentence; before the
+/// loss no line; a click on it goes to the run's start; with a running frame save BOTH stand, the wand's above the
+/// save's chip; the line is cut to the picture's width and whole on hover (the hover holds the line's own text);
+/// the detached preview carries it as the chip does. The refusal's sentence on the line is t4821's case of the same
+/// walk; the rest of it is t4824's.
+/// - **PATH** play past the loss → the red line at the picture's lower corner → hover it: the status line repeats
+///   the sentence → click it: the playhead at the run's start → step back before the loss: no line → "Save frame as
+///   image": the chip and the line above it
+#[test]
+fn t4819_the_corner_line_names_the_state_on_the_frame() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl_file();
+    let owner = MaskOwner::Picture(clip);
+    let step = h.state().player.video_grid().frame_step();
+    let key_at = h.state().mask_curve_at(owner);
+    let gone = key_at.0 + 5 * step;
+    let opener: kt_engine::wand_follow::Open = std::sync::Arc::new(move |p| {
+        let named = kt_media::factory::open_pseudo(p)?.ok()?;
+        Some(Box::new(GoneDisc { info: named.info().clone(), ident: named.identity(), gone }) as Box<dyn kt_media::MediaSource>)
+    });
+    h.state().player.wand_follow().set_config(Some(kt_engine::wand_follow::Config {
+        open: opener,
+        root: None,
+        executor: Some(std::sync::Arc::new(kt_gpu::wand_engine)),
+    }));
+    preview_menu(&mut h, crate::i18n::tr(crate::i18n::k::masks::WAND));
+    let s = at(&h, owner, (0.5, 0.5));
+    click_at(&mut h, s, egui::Modifiers::NONE);
+    let wand = picture(&h, clip)[0].clone();
+    // laid, with the loss published: the walk reads the map, not the row
+    let deadline = kt_time::test_deadline();
+    let st = loop {
+        h.step();
+        let st = h.state().player.wand_follow().mask_state((clip, None, wand.id));
+        if let Some(st) = st.filter(|s| s.laid) {
+            break st;
+        }
+        assert!(std::time::Instant::now() < deadline, "the pass never laid the wand: {st:?}");
+    };
+    let lost = st.lost_at.expect("scene guard: the disc's loss is published");
+    let shown = |h: &Harness<'static, KtApp>| h.state().preview_img_rect;
+    let texts = |h: &Harness<'static, KtApp>| crate::reach_tests::painted_texts(h);
+    let settle = |h: &mut Harness<'static, KtApp>| {
+        let deadline = kt_time::test_deadline();
+        loop {
+            let before = h.state().composites;
+            h.step();
+            if h.state().composites == before && h.state().preview_asked.is_none() {
+                return;
+            }
+            assert!(std::time::Instant::now() < deadline, "the preview never stood still");
+        }
+    };
+    // past the loss: the line at the picture's lower left, in the error colour
+    h.state_mut().player.seek(kt_time::Tick(lost.0 + 2 * step));
+    settle(&mut h);
+    let line = crate::widgets::field_probe::rect_of("preview.wand_state").expect("the corner line stands past the loss");
+    assert!(
+        shown(&h).contains(line.left_bottom()) && line.bottom() > shown(&h).bottom() - 40.0,
+        "the line stands at the picture's lower left: {line:?} in {:?}",
+        shown(&h)
+    );
+    let sentence = crate::tf!(
+        crate::i18n::k::preview::WAND_LOST,
+        crate::util::format_timecode(lost, h.state().model.project().settings.fps)
+    );
+    assert!(
+        texts(&h).iter().any(|t| t.src == sentence),
+        "the line carries the whole sentence"
+    );
+    // the hover: the status line repeats the sentence
+    h.hover_at(line.center());
+    h.step();
+    h.step();
+    assert_eq!(h.state().status_line_shown.0, sentence, "the hover does not repeat the sentence");
+    // the click goes to the run's start
+    click_at(&mut h, line.center(), egui::Modifiers::NONE);
+    h.step();
+    h.step();
+    let now = h.state().player.transport.playhead();
+    assert!((now.0 - lost.0).abs() < step / 2, "the line's click went to {now:?}, the loss is at {lost:?}");
+    // before the loss: no line (the probe map cleared: it holds what frames noted since clear_seen)
+    h.state_mut().player.seek(kt_time::Tick(lost.0 - 2 * step));
+    crate::widgets::field_probe::clear_seen();
+    settle(&mut h);
+    assert!(
+        crate::widgets::field_probe::rect_of("preview.wand_state").is_none(),
+        "a frame before the loss carries a line"
+    );
+    // with a running frame save BOTH stand, the wand's above the save's chip
+    h.state_mut().player.seek(kt_time::Tick(lost.0 + 2 * step));
+    crate::widgets::field_probe::clear_seen();
+    settle(&mut h);
+    let pick = std::env::temp_dir().join(format!("kt-t4819-{}.png", std::process::id()));
+    let _ = std::fs::remove_file(&pick);
+    h.state_mut().frame_save.test_pick = Some(pick.clone());
+    h.state_mut().save_frame(crate::save_frame::FrameSize::Full);
+    h.step();
+    let chip = crate::widgets::field_probe::rect_of("frame.saving").expect("the save's chip stands while the job runs");
+    let line = crate::widgets::field_probe::rect_of("preview.wand_state").expect("the line stands beside the chip");
+    assert!(line.top() < chip.top(), "the wand's line is not above the save's chip: {line:?} over {chip:?}");
+    let _ = std::fs::remove_file(&pick);
+    // the detached preview carries it as the chip does (the same `draw_preview` body)
+    h.state_mut().preview_detached = true;
+    crate::widgets::field_probe::clear_seen();
+    settle(&mut h);
+    assert!(
+        crate::widgets::field_probe::rect_of("preview.wand_state").is_some(),
+        "the detached preview has no corner line"
+    );
+    h.state_mut().preview_detached = false;
+    settle(&mut h);
+}
+
+/// The preview stood still: the composites stopped and nothing is asked (t4819's settle, shared by the
+/// shown-walk tests t5440–t5443).
+fn settle_preview(h: &mut Harness<'static, KtApp>) {
+    let deadline = kt_time::test_deadline();
+    loop {
+        let before = h.state().composites;
+        h.step();
+        if h.state().composites == before && h.state().preview_asked.is_none() {
+            return;
+        }
+        assert!(std::time::Instant::now() < deadline, "the preview never stood still");
+    }
+}
+
+/// The scene's file wand laid again after a model edit, its loss published: the pass re-lays on the new
+/// build and the loss comes back (the opener of `wands_scene` stays).
+fn scene_loss(h: &mut Harness<'static, KtApp>, scene: &WandsScene) -> kt_time::Tick {
+    let deadline = kt_time::test_deadline();
+    loop {
+        h.step();
+        let st = h.state().player.wand_follow().mask_state((scene.clip, None, scene.mask));
+        if let Some(lost) = st.filter(|s| s.laid).and_then(|s| s.lost_at) {
+            return lost;
+        }
+        assert!(std::time::Instant::now() < deadline, "the pass never laid the wand again: {st:?}");
+    }
+}
+
+/// The video track's props set through the model's own door (`SetTrackProps`), so the revision, the
+/// caches and the player's version move as a person's eye toggle does.
+fn set_track(h: &mut Harness<'static, KtApp>, lane: u32, f: impl FnOnce(&mut kt_model::TrackProps)) {
+    let tid = h.state().model.project().track_at(kt_model::LaneKind::Video, lane).unwrap().id;
+    let mut props = h.state().model.project().track_at(kt_model::LaneKind::Video, lane).unwrap().props();
+    f(&mut props);
+    assert!(h.state_mut().apply(Command::SetTrackProps { id: tid, props }), "the track took no props");
+}
+
+/// Test t5440 (the branch's review of D10's walk, "on the tracks that are shown"): the EYE. The wand's
+/// loss is a fact the row keeps naming, but the picture's line stands only where the wand's picture
+/// reaches the screen: with the video track muted no line stands over the frame (the composite is the
+/// canvas, the frame is not the wand's), and with the eye back the line stands again.
+/// - **PATH** the loss past the seed → mute the track's eye → the corner line is gone → the eye back →
+///   the red line at the picture's lower left again
+#[test]
+fn t5440_a_hidden_track_holds_no_corner_line() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, scene) = crate::mask_tests::wands_scene(None);
+    let step = h.state().player.video_grid().frame_step();
+    let lost = scene_loss(&mut h, &scene);
+    h.state_mut().player.seek(kt_time::Tick(lost.0 + 2 * step));
+    settle_preview(&mut h);
+    assert!(
+        crate::widgets::field_probe::rect_of("preview.wand_state").is_some(),
+        "scene guard: the line stands on the shown track"
+    );
+    // the eye off: the track's picture leaves the composite, the line goes with it
+    set_track(&mut h, 0, |p| p.mute = true);
+    crate::widgets::field_probe::clear_seen();
+    let lost = scene_loss(&mut h, &scene);
+    h.state_mut().player.seek(kt_time::Tick(lost.0 + 2 * step));
+    settle_preview(&mut h);
+    assert!(
+        crate::widgets::field_probe::rect_of("preview.wand_state").is_none(),
+        "a line stood over a frame the muted track does not reach"
+    );
+    // the eye back: the line stands again
+    set_track(&mut h, 0, |p| p.mute = false);
+    crate::widgets::field_probe::clear_seen();
+    let lost = scene_loss(&mut h, &scene);
+    h.state_mut().player.seek(kt_time::Tick(lost.0 + 2 * step));
+    settle_preview(&mut h);
+    assert!(
+        crate::widgets::field_probe::rect_of("preview.wand_state").is_some(),
+        "the shown track's loss holds no line"
+    );
+}
+
+/// Test t5441 (the branch's review of D10's walk): the track's LEVEL at zero. A track the composite
+/// weights by zero draws nothing of its events, so the wand's loss line does not stand there; the
+/// level back — the line stands again.
+/// - **PATH** the loss past the seed → the track's level to zero → the corner line is gone → the level
+///   back → the red line at the picture's lower left again
+#[test]
+fn t5441_a_zero_level_track_holds_no_corner_line() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, scene) = crate::mask_tests::wands_scene(None);
+    let step = h.state().player.video_grid().frame_step();
+    let lost = scene_loss(&mut h, &scene);
+    h.state_mut().player.seek(kt_time::Tick(lost.0 + 2 * step));
+    settle_preview(&mut h);
+    assert!(
+        crate::widgets::field_probe::rect_of("preview.wand_state").is_some(),
+        "scene guard: the line stands at a full level"
+    );
+    set_track(&mut h, 0, |p| p.opacity = 0.0);
+    crate::widgets::field_probe::clear_seen();
+    let lost = scene_loss(&mut h, &scene);
+    h.state_mut().player.seek(kt_time::Tick(lost.0 + 2 * step));
+    settle_preview(&mut h);
+    assert!(
+        crate::widgets::field_probe::rect_of("preview.wand_state").is_none(),
+        "a line stood over a frame the zero-level track does not reach"
+    );
+    set_track(&mut h, 0, |p| p.opacity = 1.0);
+    crate::widgets::field_probe::clear_seen();
+    let lost = scene_loss(&mut h, &scene);
+    h.state_mut().player.seek(kt_time::Tick(lost.0 + 2 * step));
+    settle_preview(&mut h);
+    assert!(
+        crate::widgets::field_probe::rect_of("preview.wand_state").is_some(),
+        "the shown track's loss holds no line"
+    );
+}
+
+/// Test t5442 (the branch's review of D10's walk): a WHOLE piece over it. The composite's foreground is
+/// the SMALLER lane number (`video.rs`: the background, the large lanes, first; lane 0, the foreground,
+/// last — the live scenario's own cover check reads the same), so a file event on the lane BELOW the
+/// wand's, at full level on a shown, full-level, Normal track, the identity geometry, no masks, no
+/// transition, paints the whole frame over the wand's picture, and the loss line does not stand over a
+/// frame that is not the wand's; take the piece away — the line stands.
+/// - **PATH** the loss past the seed → the wand's event on the lane above a solid file piece covering
+///   the whole frame → the corner line is gone → the covering piece taken away → the red line at the
+///   picture's lower left again
+#[test]
+fn t5442_a_whole_piece_above_holds_no_corner_line() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, scene) = crate::mask_tests::wands_scene(None);
+    let step = h.state().player.video_grid().frame_step();
+    let lost = scene_loss(&mut h, &scene);
+    h.state_mut().player.seek(kt_time::Tick(lost.0 + 2 * step));
+    settle_preview(&mut h);
+    assert!(
+        crate::widgets::field_probe::rect_of("preview.wand_state").is_some(),
+        "scene guard: the line stands with nothing over it"
+    );
+    // the instance's wand off (its own loss line would stand beside the file wand's whatever covers
+    // whom), then the wand's event on lane 2 — the lane the composite draws OVER the cover — and the
+    // cover: the ramp file on the NEW lane 1, whose track is maskless (the scene's own lane-0 track
+    // carries the track wand's mask, and a masked track is no promised cover)
+    {
+        let mut m = h.state().model.clip(scene.inst).unwrap().masks.clone();
+        m.picture.clear();
+        assert!(h.state_mut().apply(Command::SetMasks { id: scene.inst, masks: m }), "the instance took no edit");
+    }
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.ensure_tracks(kt_model::LaneKind::Video, 3);
+        let moved = p.clips.edit_where(|c| c.id == scene.clip).expect("scene guard: the wand's event");
+        moved.lane = 2;
+        p.clips.push(kt_model::ClipEvent {
+            role: None,
+            holds: Vec::new(),
+            trackers: Vec::new(),
+            r#gen: None,
+            gen_auto: Vec::new(),
+            gen_source: None,
+            overrides: Vec::new(),
+            geometry: Default::default(),
+            geometry_pos: 0,
+            geometry_auto: Vec::new(),
+            masks: Default::default(),
+            id: kt_model::ClipId(90),
+            link_group: None,
+            kind: kt_model::ClipKind::Video,
+            lane: 1,
+            start: kt_time::Tick(0),
+            duration: kt_time::Tick(400_000_000),
+            source_in: kt_time::Tick(0),
+            media: kt_model::MediaId(1),
+            gain_db: 0.0,
+            reversed: false,
+            fx: vec![],
+            fx_bypass: vec![],
+            fx_auto: vec![],
+            opacity: 1.0,
+            fx_off: false,
+            fx_in: Vec::new(),
+        });
+        p.validate().unwrap();
+        app.model = kt_model::TimelineModel::new(p);
+        app.model_rev += 1;
+        app.sync_media_sources();
+    }
+    h.step();
+    crate::widgets::field_probe::clear_seen();
+    let lost = scene_loss(&mut h, &scene);
+    h.state_mut().player.seek(kt_time::Tick(lost.0 + 2 * step));
+    settle_preview(&mut h);
+    assert!(
+        crate::widgets::field_probe::rect_of("preview.wand_state").is_none(),
+        "a line stood over a frame a whole piece paints"
+    );
+    // the piece away: the wand's picture is on the screen again
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.clips.retain(|c| c.id != kt_model::ClipId(90));
+        p.validate().unwrap();
+        app.model = kt_model::TimelineModel::new(p);
+        app.model_rev += 1;
+        app.sync_media_sources();
+    }
+    h.step();
+    crate::widgets::field_probe::clear_seen();
+    let lost = scene_loss(&mut h, &scene);
+    h.state_mut().player.seek(kt_time::Tick(lost.0 + 2 * step));
+    settle_preview(&mut h);
+    assert!(
+        crate::widgets::field_probe::rect_of("preview.wand_state").is_some(),
+        "the uncovered loss holds no line"
+    );
+}
+
+/// Test t5443 (the branch's review of D10's walk): the positive control of the shown-walk — a shown,
+/// open track with nothing whole above keeps the line exactly as t4819 holds it; the filter may take
+/// the line away only where the wand's picture does not reach the screen.
+/// - **PATH** the loss past the seed on a shown track, nothing above → the red corner line stands at the
+///   picture's lower left, and the click still goes to the run's start
+#[test]
+fn t5443_a_shown_open_track_keeps_the_corner_line() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, scene) = crate::mask_tests::wands_scene(None);
+    let step = h.state().player.video_grid().frame_step();
+    let lost = scene_loss(&mut h, &scene);
+    h.state_mut().player.seek(kt_time::Tick(lost.0 + 2 * step));
+    settle_preview(&mut h);
+    let line = crate::widgets::field_probe::rect_of("preview.wand_state").expect("the shown track's loss holds no line");
+    assert!(h.state().preview_img_rect.contains(line.left_bottom()), "the line is not over the picture");
+}
+
+/// The bell's word of a stop and of a refusal, as the pass publishes them (t4820/t4821 read these).
+fn wand_notice(h: &Harness<'static, KtApp>, name: &str) -> usize {
+    h.state().notices.iter().filter(|n| n.text.contains(name)).count()
+}
+
+/// Test t4820 (wand-follow D10's 4.5): a STOP is said in the bell ONCE — one Warn naming the event
+/// and the cut's time, with the button “Go there” that seeks the cut and selects the event; the
+/// picture is shown past the cut (no Loading), the corner line stands; the file whole again — the
+/// row tracks, then is laid, the lines go, and nothing is said again.
+/// - **PATH** an event whose file ends before it does → play past the cut → the picture is there,
+///   the wand stands where it was last seen, and over the lower corner a red line: “Stopped at …”
+///   → open the bell → one line names the event, with a button → click it → the playhead is at the
+///   cut and the event is selected → make the file whole → the line goes, the row says “Tracking
+///   its region: N %”, then nothing
+#[test]
+fn t4820_a_stop_is_said_once_with_a_button_that_goes_there() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, scene) = crate::mask_tests::wands_scene(Some(5));
+    let step = h.state().player.video_grid().frame_step();
+    let deadline = kt_time::test_deadline();
+    let st = loop {
+        h.step();
+        let st = h.state().player.wand_follow().mask_state((scene.clip, None, scene.mask));
+        if let Some(st) = st.filter(|s| s.given_up) {
+            break st;
+        }
+        assert!(std::time::Instant::now() < deadline, "the pass never said the span is stopped: {st:?}");
+    };
+    let cut = st.stopped_at.expect("the stopped span says where it stopped");
+    h.step();
+    h.step();
+    // ONE Warn naming the event and the cut's time, with the button to the event
+    let said = crate::tf!(
+        crate::i18n::k::notice::WAND_STOPPED,
+        h.state().event_name(scene.clip),
+        crate::util::format_timecode(cut, h.state().model.project().settings.fps)
+    );
+    assert_eq!(wand_notice(&h, &said), 1, "the bell does not hold ONE notice of the stop");
+    let notice = h.state().notices.iter().find(|n| n.text == said).expect("the notice");
+    assert_eq!(
+        notice.action,
+        Some(crate::app::NoticeAction::GoThere(scene.clip, cut)),
+        "the notice's button does not go to the event at the cut"
+    );
+    // the picture is shown past the cut, no Loading, and the corner line stands
+    h.state_mut().player.seek(kt_time::Tick(cut.0 + 2 * step));
+    crate::widgets::field_probe::clear_seen();
+    let deadline = kt_time::test_deadline();
+    loop {
+        let before = h.state().composites;
+        h.step();
+        if h.state().composites == before && h.state().preview_asked.is_none() {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "the preview never stood still");
+    }
+    let texts = |h: &Harness<'static, KtApp>| crate::reach_tests::painted_texts(h);
+    assert!(
+        !texts(&h).iter().any(|t| t.src == crate::i18n::tr(crate::i18n::k::perf::LOADING)),
+        "the frame past the cut holds Loading"
+    );
+    assert!(
+        crate::widgets::field_probe::rect_of("preview.wand_state").is_some(),
+        "the corner line does not stand past the cut"
+    );
+    // the button: the playhead to the cut, the event selected. The scene's instance wand stopped
+    // beside this one (one opener for every source), so the bell holds two findings: the button is
+    // pressed by its own place, whose name carries the event
+    h.state_mut().notices_open = true;
+    h.step();
+    let go = crate::widgets::field_probe::rect_of(&format!("notices.go_there.{}", scene.clip.0))
+        .expect("the stop's notice has no “Go there” button");
+    click_at(&mut h, go.center(), egui::Modifiers::NONE);
+    h.step();
+    h.step();
+    let now = h.state().player.transport.playhead();
+    assert!((now.0 - cut.0).abs() < step / 2, "the button went to {now:?}, the cut is at {cut:?}");
+    assert!(h.state().selected.contains(&scene.clip), "the button did not select the event");
+    // the file whole again (a whole opener + a real edit: the build moves, the pass lays the span again)
+    let opener: kt_engine::wand_follow::Open = std::sync::Arc::new(|p| {
+        let named = kt_media::factory::open_pseudo(p)?.ok()?;
+        Some(named)
+    });
+    h.state().player.wand_follow().set_config(Some(kt_engine::wand_follow::Config {
+        open: opener,
+        root: None,
+        executor: Some(std::sync::Arc::new(kt_gpu::wand_engine)),
+    }));
+    let mut masks = h.state().model.clip(scene.clip).unwrap().masks.clone();
+    if let MaskShape::Wand { tol, .. } = &mut masks.picture[0].shape {
+        *tol += 1.0;
+    }
+    assert!(h.state_mut().apply(Command::SetMasks { id: scene.clip, masks }), "the edit refused");
+    // BOTH following wands of the scene lay again (one opener for every source): the lines go when
+    // the LAST of them is resolved — the instance's spans lay beside the file's
+    let laid = |a: &KtApp, c: kt_model::ClipId| {
+        a.player
+            .wand_follow()
+            .mask_state((c, None, scene.mask))
+            .is_some_and(|s| s.laid && !s.given_up)
+    };
+    let deadline = kt_time::test_deadline();
+    while !laid(h.state(), scene.clip) || !laid(h.state(), scene.inst) {
+        h.step();
+        assert!(std::time::Instant::now() < deadline, "the pass never laid the whole span again");
+    }
+    // the STOP's words go: at the seed's own frame the follow holds (the key's frame is complete
+    // from the key alone), and no "Stopped at" sentence stands on the picture. A tracking LOSS of
+    // this synthetic scene may still name its own frame — the ramp's colour drifts on a healthy
+    // source too; the file's cut is what went away (stopped_at cleared, no gave-up fill)
+    h.state_mut().player.seek(scene.key_tl);
+    crate::widgets::field_probe::clear_seen();
+    let deadline = kt_time::test_deadline();
+    loop {
+        let before = h.state().composites;
+        h.step();
+        if h.state().composites == before && h.state().preview_asked.is_none() {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "the preview never stood still");
+    }
+    assert!(
+        crate::widgets::field_probe::rect_of("preview.wand_state").is_none(),
+        "a line stood at the seed's own frame after the span was laid again"
+    );
+    assert!(
+        !crate::reach_tests::painted_texts(&h)
+            .iter()
+            .any(|t| t.src.starts_with(crate::i18n::tr(crate::i18n::k::preview::WAND_STOPPED).split("{0}").next().unwrap())),
+        "a stopped sentence stood after the span was laid again"
+    );
+    assert_eq!(wand_notice(&h, &said), 1, "the bell said the stop again while it laid back");
+}
+
+/// Test t4821 (wand-follow D10's 4.5): a wand the pass CANNOT follow says why standing — the row's
+/// line, the corner line's whole sentence, and ONE notice with the button; the cause gone — the row
+/// tracks, the lines go.
+/// - **PATH** an instance's mask row → its switch is greyed and the row says “Not followed” in red
+///   → over the picture's lower corner the reason stands in red → open the bell → one line with a
+///   button → click it → the playhead is at the instance and it is selected → the executor back →
+///   the line goes
+#[test]
+fn t4821_a_refusal_is_said_once_and_goes_with_the_cause() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, scene) = crate::mask_tests::wands_scene(None);
+    let step = h.state().player.video_grid().frame_step();
+    let laid = |a: &KtApp| a.player.wand_follow().mask_state((scene.inst, None, scene.mask)).is_some_and(|s| s.laid);
+    crate::layout_tests::step_until(&mut h, "the instance's wand was never laid", laid);
+    // no executor to compose the instance's picture with: a second key asks the look that refuses it
+    let opener: kt_engine::wand_follow::Open = std::sync::Arc::new(|p| {
+        let named = kt_media::factory::open_pseudo(p)?.ok()?;
+        Some(named)
+    });
+    h.state().player.wand_follow().set_config(Some(kt_engine::wand_follow::Config {
+        open: opener.clone(),
+        root: None,
+        executor: None,
+    }));
+    let key_at = h.state().mask_curve_at(MaskOwner::Picture(scene.inst));
+    let mut masks = h.state().model.clip(scene.inst).unwrap().masks.clone();
+    let mut keyed = masks.picture[0].clone();
+    let (x, y) = {
+        let MaskShape::Wand { seeds, .. } = &keyed.shape else { unreachable!() };
+        (seeds[0].x, seeds[0].y)
+    };
+    for (row, v) in [("s0.x", x), ("s0.y", y)] {
+        kt_model::set_key(&mut keyed.auto, row, kt_time::Tick(key_at.0 + 2 * step), v, kt_model::SegShape::default());
+    }
+    masks.picture = vec![keyed];
+    assert!(h.state_mut().apply(Command::SetMasks { id: scene.inst, masks }), "the instance took the second key");
+    let deadline = kt_time::test_deadline();
+    while h
+        .state()
+        .player
+        .wand_follow()
+        .mask_state((scene.inst, None, scene.mask))
+        .and_then(|s| s.unfollowed)
+        .is_none()
+    {
+        h.step();
+        assert!(std::time::Instant::now() < deadline, "the pass never said the instance's wand is not followed");
+    }
+    h.step();
+    h.step();
+    // ONE notice with the button; the corner line carries the reason's whole sentence
+    let inst = h.state().model.clip(scene.inst).cloned().expect("the instance");
+    let said = crate::tf!(
+        crate::i18n::k::notice::WAND_NOT_FOLLOWED,
+        h.state().event_name(scene.inst),
+        crate::i18n::tr(crate::i18n::k::masks::FOLLOW_OFF_EXECUTOR)
+    );
+    assert_eq!(wand_notice(&h, &said), 1, "the bell does not hold ONE notice of the refusal");
+    let notice = h.state().notices.iter().find(|n| n.text == said).expect("the notice");
+    assert_eq!(
+        notice.action,
+        Some(crate::app::NoticeAction::GoThere(scene.inst, inst.start)),
+        "the notice's button does not go to the instance"
+    );
+    h.state_mut().player.seek(inst.start);
+    crate::widgets::field_probe::clear_seen();
+    // the refusal's line reads the DISPLAY playhead: the frame of the instance has to land first
+    // (the line's walk holds the states whose event holds the frame ON SCREEN)
+    let deadline = kt_time::test_deadline();
+    loop {
+        let before = h.state().composites;
+        h.step();
+        if h.state().composites == before && h.state().preview_asked.is_none() {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "the preview never stood still");
+    }
+    assert!(
+        crate::widgets::field_probe::rect_of("preview.wand_state").is_some(),
+        "the refusal's sentence does not stand on the picture"
+    );
+    // the button: the playhead to the instance, the event selected — by its own place, whose name
+    // carries the event (the scene's file wand stopped beside it: two buttons, one label)
+    h.state_mut().notices_open = true;
+    h.step();
+    let go = crate::widgets::field_probe::rect_of(&format!("notices.go_there.{}", scene.inst.0))
+        .expect("the refusal's notice has no “Go there” button");
+    click_at(&mut h, go.center(), egui::Modifiers::NONE);
+    h.step();
+    h.step();
+    let now = h.state().player.transport.playhead();
+    // the seek quantizes to the audio grid: an event's start off the frame grid lands a couple of
+    // ticks early — the button went to the event's start within a frame of it
+    assert!(
+        now.0 >= inst.start.0 - step && now.0 <= (inst.start + inst.duration).0,
+        "the button went to {now:?}"
+    );
+    assert!(h.state().selected.contains(&scene.inst), "the button did not select the instance");
+    // the cause gone: the executor back + a real edit — the row tracks, the lines go, nothing said again
+    h.state().player.wand_follow().set_config(Some(kt_engine::wand_follow::Config {
+        open: opener,
+        root: None,
+        executor: Some(std::sync::Arc::new(kt_gpu::wand_engine)),
+    }));
+    let mut masks = h.state().model.clip(scene.inst).unwrap().masks.clone();
+    if let MaskShape::Wand { tol, .. } = &mut masks.picture[0].shape {
+        *tol += 1.0;
+    }
+    assert!(h.state_mut().apply(Command::SetMasks { id: scene.inst, masks }), "the edit refused");
+    let deadline = kt_time::test_deadline();
+    while h
+        .state()
+        .player
+        .wand_follow()
+        .mask_state((scene.inst, None, scene.mask))
+        .is_none_or(|s| !s.laid || s.given_up)
+    {
+        h.step();
+        assert!(std::time::Instant::now() < deadline, "the pass never laid the instance's wand again");
+    }
+    crate::widgets::field_probe::clear_seen();
+    h.step();
+    assert!(
+        crate::widgets::field_probe::rect_of("preview.wand_state").is_none(),
+        "the refusal's line stood after the cause went"
+    );
+    assert_eq!(wand_notice(&h, &said), 1, "the bell said the refusal again");
+}
+
+/// Test t4823 (wand-follow D10's 4.5): a state is said ONCE — not one a look — and again only when
+/// the finding comes back after it was gone; nothing of a wand's state stands in the status line
+/// without a hover; the corner line comes with its state and does not come and go inside one laying.
+/// - **PATH** keep a stopped wand's event open while its pass looks again → the bell holds one
+///   notice, not more → move the pointer away → nothing of the wand is in the status line
+#[test]
+fn t4823_a_state_is_said_once_and_nothing_flashes() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, scene) = crate::mask_tests::wands_scene(Some(5));
+    let step = h.state().player.video_grid().frame_step();
+    // the scene's instance wand is taken off before the first frame: the scene's one opener stops
+    // BOTH following wands, and this test holds ONE wand's bell story — the comeback's saying is
+    // the collapse into "×N" (consecutive equals), which needs the notice to be the last line
+    let mut alone = h.state().model.clip(scene.inst).unwrap().masks.clone();
+    alone.picture = Vec::new();
+    assert!(h.state_mut().apply(Command::SetMasks { id: scene.inst, masks: alone }), "the instance's wand did not go");
+    let deadline = kt_time::test_deadline();
+    let st = loop {
+        h.step();
+        let st = h.state().player.wand_follow().mask_state((scene.clip, None, scene.mask));
+        if let Some(st) = st.filter(|s| s.given_up) {
+            break st;
+        }
+        assert!(std::time::Instant::now() < deadline, "the pass never said the span is stopped: {st:?}");
+    };
+    let cut = st.stopped_at.expect("the stopped span says where it stopped");
+    let said = crate::tf!(
+        crate::i18n::k::notice::WAND_STOPPED,
+        h.state().event_name(scene.clip),
+        crate::util::format_timecode(cut, h.state().model.project().settings.fps)
+    );
+    // the finding stands through many frames of the parked pass: said once, not one a frame
+    for _ in 0..12 {
+        h.step();
+    }
+    assert_eq!(wand_notice(&h, &said), 1, "the bell said the stop more than once while it stood");
+    // nothing of a wand's state in the status line without a hover (the pointer is nowhere near)
+    let (text, _) = h.state().status_line_shown.clone();
+    assert!(
+        text != said,
+        "the status line names the wand's state without a hover: {text:?}"
+    );
+    // the corner line does not come and go inside one laying
+    h.state_mut().player.seek(kt_time::Tick(cut.0 + 2 * step));
+    crate::widgets::field_probe::clear_seen();
+    let deadline = kt_time::test_deadline();
+    loop {
+        let before = h.state().composites;
+        h.step();
+        if h.state().composites == before && h.state().preview_asked.is_none() {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "the preview never stood still");
+    }
+    for i in 0..6 {
+        h.step();
+        let standing = crate::widgets::field_probe::rect_of("preview.wand_state").is_some();
+        assert!(standing, "the line went at frame {i} of a standing state");
+        crate::widgets::field_probe::clear_seen();
+    }
+    // again when it comes back: the file whole (laid), then cut short again on the NEW facts' key
+    let whole: kt_engine::wand_follow::Open = std::sync::Arc::new(|p| {
+        let named = kt_media::factory::open_pseudo(p)?.ok()?;
+        Some(named)
+    });
+    h.state().player.wand_follow().set_config(Some(kt_engine::wand_follow::Config {
+        open: whole,
+        root: None,
+        executor: Some(std::sync::Arc::new(kt_gpu::wand_engine)),
+    }));
+    let mut masks = h.state().model.clip(scene.clip).unwrap().masks.clone();
+    if let MaskShape::Wand { tol, .. } = &mut masks.picture[0].shape {
+        *tol += 1.0;
+    }
+    assert!(h.state_mut().apply(Command::SetMasks { id: scene.clip, masks }), "the edit refused");
+    // the finding GONE in the design's own terms: the span laid against the WHOLE facts — the
+    // published state resolved (laid, and the gave-up fill no longer names it). `laid` alone is
+    // true already on the stale fill of the gave-up span
+    let deadline = kt_time::test_deadline();
+    while h
+        .state()
+        .player
+        .wand_follow()
+        .mask_state((scene.clip, None, scene.mask))
+        .is_none_or(|s| !s.laid || s.given_up)
+    {
+        h.step();
+        assert!(std::time::Instant::now() < deadline, "the pass never laid the whole span again");
+    }
+    let cut_opener: kt_engine::wand_follow::Open = std::sync::Arc::new(move |p| {
+        let named = kt_media::factory::open_pseudo(p)?.ok()?;
+        let disc = GoneDisc { info: named.info().clone(), ident: named.identity(), gone: cut.0 };
+        Some(Box::new(CutSource { inner: Box::new(disc), from: cut.0 }) as Box<dyn kt_media::MediaSource>)
+    });
+    h.state().player.wand_follow().set_config(Some(kt_engine::wand_follow::Config {
+        open: cut_opener,
+        root: None,
+        executor: Some(std::sync::Arc::new(kt_gpu::wand_engine)),
+    }));
+    let mut masks = h.state().model.clip(scene.clip).unwrap().masks.clone();
+    if let MaskShape::Wand { tol, .. } = &mut masks.picture[0].shape {
+        *tol += 1.0;
+    }
+    assert!(h.state_mut().apply(Command::SetMasks { id: scene.clip, masks }), "the edit refused");
+    let deadline = kt_time::test_deadline();
+    while h
+        .state()
+        .player
+        .wand_follow()
+        .mask_state((scene.clip, None, scene.mask))
+        .is_none_or(|s| !s.given_up)
+    {
+        h.step();
+        assert!(std::time::Instant::now() < deadline, "the pass never gave the new facts' span up");
+    }
+    h.step();
+    h.step();
+    // said AGAIN when the finding came back — as the bell's collapse of consecutive equals: the
+    // one line now reads "×N", no second line, and it does not grow while the state stands
+    let again = h.state().notices.iter().find(|n| n.text == said).expect("the comeback lost the notice");
+    assert_eq!(again.repeats, 2, "the bell did not say the finding again when it came back");
+    for _ in 0..6 {
+        h.step();
+    }
+    assert_eq!(wand_notice(&h, &said), 1, "the comeback's saying did not hold as one line");
+    let again = h.state().notices.iter().find(|n| n.text == said).expect("the notice went");
+    assert_eq!(again.repeats, 2, "the bell said the standing finding again");
+}
+
 /// Test t4843 (wand-follow 4.1, the review of `29b4d02d`, W-2): the reserved width's memo carries the language —
 /// after `set_lang` the row's place follows the new language's words (the rule 3 hold does not wait for a restart).
 #[test]
 fn t4843_the_reserved_width_follows_the_language() {
+    // the width memo is the process's one set, and a row drawn beside this test would land its
+    // language in it mid-measure (alone's own rule)
+    crate::alone::own_process!();
     if crate::layout_tests::no_device() {
         return;
     }
@@ -2351,7 +3266,7 @@ fn t4858_the_row_s_click_takes_the_run_the_frame_stands_in() {
     h.step();
     h.state_mut().player.seek(tl(15 * step));
     h.step();
-    let chip = crate::widgets::field_probe::rect_of("wand.corner");
+    let chip = crate::widgets::field_probe::rect_of("preview.wand_state");
     assert!(chip.is_some(), "the corner line stands inside the hidden run");
     if let Some(c) = chip {
         click_at(&mut h, c.center(), egui::Modifiers::NONE);
@@ -2373,7 +3288,7 @@ fn t4858_the_row_s_click_takes_the_run_the_frame_stands_in() {
     h.state_mut().player.seek(tl(13 * step));
     h.step();
     assert!(
-        crate::widgets::field_probe::rect_of("wand.corner").is_none(),
+        crate::widgets::field_probe::rect_of("preview.wand_state").is_none(),
         "the corner line stands over a frame the follow holds again"
     );
 }
@@ -2439,4 +3354,215 @@ fn t4859_the_mixed_case_names_the_earlier_cause() {
     assert!(h.query_by_label(&lost_line).is_some(), "the row names the earlier cause, the loss: {lost_line:?}");
     let stopped_line = crate::tf!(crate::i18n::k::masks::FOLLOW_STOPPED, crate::util::format_timecode(stopped, fps));
     assert!(h.query_by_label(&stopped_line).is_none(), "the later cause's word stands beside the earlier one: {stopped_line:?}");
+}
+
+/// A source that answers a frame for EVERY tick past its end — the holder's EOF answer
+/// (render-speed-no-card D1: a file whose header promises more than it holds is served its last
+/// frame past the end) — but names where its data really reaches. The live shape of
+/// found-defects 1523: a copy of the source cut in half under the running program still opened
+/// (the index at the head), so no tick was missing, no span was cut, and the pass laid the whole
+/// span with the tracker's losses past the cut — `laid` with a `lost_at`, no `given_up` — and the
+/// bell, which does not notice a loss by design, never said the STOP.
+struct HoldDisc {
+    info: kt_media::MediaInfo,
+    ident: Option<kt_media::SourceIdent>,
+    /// The material tick the source's data reaches: `gone` itself is the first tick it does not
+    /// give — the frames before it are the file's, from `gone` on the holder answers.
+    gone: i64,
+}
+
+impl kt_media::MediaSource for HoldDisc {
+    fn info(&self) -> &kt_media::MediaInfo {
+        &self.info
+    }
+    fn identity(&self) -> Option<kt_media::SourceIdent> {
+        self.ident
+    }
+    fn read_audio_burst(&mut self, idx: i64) -> Result<kt_media::AudioBurst, kt_media::MediaError> {
+        Ok(kt_media::AudioBurst::silence(idx))
+    }
+    fn read_video_frame(&mut self, pts: kt_time::Tick, q: Option<kt_media::Quality>) -> Result<kt_media::VideoFrame, kt_media::MediaError> {
+        let q = q.unwrap_or(kt_media::Quality::new(self.info.width, self.info.height));
+        // a tick past the data is served the holder's flat frame: a picture the seed's colour
+        // takes no region of (the file's last frame stands where the object has left)
+        let gone = pts.0 >= self.gone;
+        let mut rgba = vec![0u8; (q.width * q.height * 4) as usize];
+        for y in 0..q.height {
+            for x in 0..q.width {
+                let (fx, fy) = (x as f64 + 0.5, y as f64 + 0.5);
+                let (cx, cy, r) = (q.width as f64 / 2.0, q.height as f64 / 2.0, q.height as f64 / 8.0);
+                let c = if !gone && (fx - cx).powi(2) + (fy - cy).powi(2) <= r * r {
+                    [220, 30, 30]
+                } else {
+                    [96, 96, 96]
+                };
+                let i = ((y * q.width + x) * 4) as usize;
+                rgba[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], 255]);
+            }
+        }
+        Ok(kt_media::VideoFrame::rgba8(pts, q.width, q.height, rgba.into_boxed_slice(), false))
+    }
+    fn keyframe_before(&self, pts: kt_time::Tick) -> Option<kt_time::Tick> {
+        Some(kt_time::Tick(pts.0.max(0)))
+    }
+    fn video_end(&self) -> Option<kt_time::Tick> {
+        Some(kt_time::Tick(self.gone))
+    }
+}
+
+/// Test t5420 (wand-follow D10's place 4, found-defects 1523): a source that ANSWERS past its end
+/// does not hide the cut from the pass — the span is laid to its cut, the state says `given_up`
+/// with `stopped_at` at the data's end, and the bell holds ONE Warn naming the event and the cut,
+/// with the “Go there” button, exactly as t4820 reads them. The holder's EOF answer
+/// (render-speed-no-card D1) served every tick past the end, so no tick was missing and the span
+/// laid whole — a loss, which the bell does not notice — while the file gave no frame past the cut.
+/// - **PATH** a source that answers past its end with pictures that take no region → the pass lays
+///   the span to its cut → the state says given_up with stopped_at = the data's end → the bell
+///   holds one “the magic wand stopped at …” naming the event, with the button going there
+#[test]
+fn t5420_a_source_that_answers_past_its_end_is_said_as_a_stop() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl_file();
+    let owner = MaskOwner::Picture(clip);
+    let c = h.state().model.clip(clip).cloned().expect("event");
+    let step = h.state().player.video_grid().frame_step();
+    let key_at = h.state().mask_curve_at(owner);
+    // the data reaches five frames after the seed's frame; the event's window runs on
+    let gone = key_at.0 + 5 * step;
+    let opener: kt_engine::wand_follow::Open = std::sync::Arc::new(move |p| {
+        let named = kt_media::factory::open_pseudo(p)?.ok()?;
+        Some(Box::new(HoldDisc { info: named.info().clone(), ident: named.identity(), gone }) as Box<dyn kt_media::MediaSource>)
+    });
+    h.state().player.wand_follow().set_config(Some(kt_engine::wand_follow::Config {
+        open: opener,
+        root: None,
+        executor: Some(std::sync::Arc::new(kt_gpu::wand_engine)),
+    }));
+    preview_menu(&mut h, crate::i18n::tr(crate::i18n::k::masks::WAND));
+    let s = at(&h, owner, (0.5, 0.5));
+    click_at(&mut h, s, egui::Modifiers::NONE);
+    let m = picture(&h, clip)[0].clone();
+    // the span laid TO ITS CUT: given_up, stopped_at at the data's end
+    let deadline = kt_time::test_deadline();
+    let st = loop {
+        h.step();
+        let st = h.state().player.wand_follow().mask_state((clip, None, m.id));
+        if let Some(st) = st.filter(|s| s.given_up) {
+            break st;
+        }
+        assert!(std::time::Instant::now() < deadline, "the pass never said the span is stopped: {st:?}");
+    };
+    let cut = st.stopped_at.expect("the stopped span says where it stopped");
+    let want = kt_model::clip_timeline_at(c.source_in, c.start, c.duration, c.reversed, step, kt_time::Tick(gone));
+    assert!((cut.0 - want.0).abs() <= step, "the stop is at the data's end: {cut:?} against {want:?}");
+    h.step();
+    h.step();
+    // the bell's list, read as the interface reads it: ONE Warn naming the event and the cut
+    let said = crate::tf!(
+        crate::i18n::k::notice::WAND_STOPPED,
+        h.state().event_name(clip),
+        crate::util::format_timecode(cut, h.state().model.project().settings.fps)
+    );
+    assert_eq!(wand_notice(&h, &said), 1, "the bell does not hold ONE notice of the stop");
+    let notice = h.state().notices.iter().find(|n| n.text == said).expect("the notice");
+    assert_eq!(
+        notice.action,
+        Some(crate::app::NoticeAction::GoThere(clip, cut)),
+        "the notice's button does not go to the event at the cut"
+    );
+}
+
+/// Test t5421 (the branch review's own find, the forgetting's other half): a wand off the map is
+/// forgotten EVEN WHEN THE WHOLE MAP EMPTIES — `wand_bell_watch`'s early return used to stand
+/// before the forgetting, so the said key of a removed wand survived, and the wand back (an undo
+/// away) with the same finding was never said again. The map empties only when the model holds
+/// no following wand at all (the pass replaces the map whole at each look), so the scene is one
+/// wand: made, its stop said, taken off the model, put back the same mask.
+/// - **PATH** a source cut short → the bell holds one stop notice → the wand's masks removed →
+///   the pass's map empties → the wand back, the same mask → the finding is a new one: the notice
+///   says it again (×2)
+#[test]
+fn t5421_a_wand_off_the_empty_map_is_forgotten_and_said_again() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl_file();
+    let owner = MaskOwner::Picture(clip);
+    let step = h.state().player.video_grid().frame_step();
+    let key_at = h.state().mask_curve_at(owner);
+    let gone = key_at.0 + 5 * step;
+    let opener: kt_engine::wand_follow::Open = std::sync::Arc::new(move |p| {
+        let named = kt_media::factory::open_pseudo(p)?.ok()?;
+        let disc = GoneDisc { info: named.info().clone(), ident: named.identity(), gone };
+        Some(Box::new(CutSource { inner: Box::new(disc), from: gone }) as Box<dyn kt_media::MediaSource>)
+    });
+    h.state().player.wand_follow().set_config(Some(kt_engine::wand_follow::Config {
+        open: opener,
+        root: None,
+        executor: Some(std::sync::Arc::new(kt_gpu::wand_engine)),
+    }));
+    preview_menu(&mut h, crate::i18n::tr(crate::i18n::k::masks::WAND));
+    let s = at(&h, owner, (0.5, 0.5));
+    click_at(&mut h, s, egui::Modifiers::NONE);
+    let m = picture(&h, clip)[0].clone();
+    // the stop said once
+    let deadline = kt_time::test_deadline();
+    let cut = loop {
+        h.step();
+        let st = h.state().player.wand_follow().mask_state((clip, None, m.id));
+        if let Some(st) = st.filter(|s| s.given_up) {
+            break st.stopped_at.expect("the stopped span says where it stopped");
+        }
+        assert!(std::time::Instant::now() < deadline, "the pass never said the span is stopped: {st:?}");
+    };
+    // the watch ran at the frame's START: the state may have landed after it — the frames the
+    // notice is said on follow (t4820's way)
+    h.step();
+    h.step();
+    let said = crate::tf!(
+        crate::i18n::k::notice::WAND_STOPPED,
+        h.state().event_name(clip),
+        crate::util::format_timecode(cut, h.state().model.project().settings.fps)
+    );
+    assert_eq!(
+        wand_notice(&h, &said),
+        1,
+        "the bell does not hold ONE notice of the stop: notices={:?} state={:?}",
+        h.state().notices.iter().map(|n| n.text.clone()).collect::<Vec<_>>(),
+        h.state().player.wand_follow().mask_state((clip, None, m.id))
+    );
+    // the wand OFF THE MODEL: the map empties, and the forgetting must run on the empty map too
+    let mut masks = h.state().model.clip(clip).unwrap().masks.clone();
+    masks.picture.clear();
+    assert!(h.state_mut().apply(Command::SetMasks { id: clip, masks }), "the masks were not removed");
+    let deadline = kt_time::test_deadline();
+    while !h.state().player.wand_follow().states().is_empty() {
+        h.step();
+        assert!(std::time::Instant::now() < deadline, "the pass never emptied the map");
+    }
+    h.step();
+    h.step();
+    // the wand BACK, the same mask: the finding is a NEW one and is said again
+    let mut masks = h.state().model.clip(clip).unwrap().masks.clone();
+    masks.picture.push(m);
+    assert!(h.state_mut().apply(Command::SetMasks { id: clip, masks }), "the wand was not put back");
+    let repeats = |h: &Harness<'static, KtApp>| {
+        h.state().notices.iter().find(|n| n.text == said).map(|n| n.repeats).unwrap_or(0)
+    };
+    let deadline = kt_time::test_deadline();
+    loop {
+        h.step();
+        if repeats(&h) >= 2 {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the wand back with the same finding was not said again: {} notices, repeats {}",
+            wand_notice(&h, &said),
+            repeats(&h)
+        );
+    }
+    assert_eq!(wand_notice(&h, &said), 1, "the comeback collapsed into a second line: {said:?}");
 }

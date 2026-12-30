@@ -22,4 +22,4 @@ state that stands over the picture while its job runs).
 - **WHEN** a following wand is lost at frame F and the playhead stands at or past F; then before F; then a frame save runs while the line stands; the line is wider than the picture; the line is clicked
 - **THEN** the corner line stands at the picture's lower left in red with the loss's time and what to do; before F no line stands; with a running frame save both stand, the wand's above; a wide line is cut with an ellipsis and whole on hover; a click moves the playhead to F
 - **PATH** play the event past the frame where the object leaves → over the picture's lower corner a red line stands: "Lost at … — put a key where the light changed, or widen the tolerance" → hover it → the status line repeats the whole sentence → click the line → the playhead is at the frame of the loss → step back before the loss → the line is gone
-- **TEST** t4819 (`src/apps/kt-app/src/mask_tests.rs`), planned live scenario `wand_states`
+- **TEST** t4819, t5440–t5443 (`src/apps/kt-app/src/mask_tests.rs`), planned live scenario `wand_states`

@@ -141,25 +141,135 @@ block); each red on the code before by construction — the words and the line d
   style with the click; the row as high with a line as without (the reserved width measured by the longest name, the stopped
   mark's, taken once — rule 3); the catalogue ×5 (t125, t100); t4817
   (`src/apps/kt-app/src/mask_tests.rs`)
-- [ ] 4.2 Loading's word (K2; `src/apps/kt-app/src/app.rs`, where Loading's one text is chosen): a frame that waits for a following
+- [x] 4.2 Loading's word (K2; `src/apps/kt-app/src/app.rs`, where Loading's one text is chosen): a frame that waits for a following
   wand's path says "Loading… — tracking the wand's region: N %", after the sound device's wait and the catch-up; the probe
   `preview.wand_tracking`; t4818 (`src/apps/kt-app/src/mask_tests.rs`)
+  **As built (2026-12-28, branch `agent-wandfollow-1`).** The word is the THIRD choice of the place's one text
+  (`draw_preview`'s scrim: the sound device's wait, the catch-up, then this, then Loading's own word — the order the
+  design puts them in). The walk is the model's facts and ONE snapshot of the published map per repaint:
+  `KtApp::wand_wait_pct` takes `WandFollow::states()` (the door the task names — added to kt-engine beside
+  `mask_state`, one lock for the whole map), holds only a wand whose event holds the frame on screen and whose state
+  is TRACKING (`unfollowed` none, not laid, not given up — a frame a laid or gave-up wand explains carries no word),
+  and its percentage is the pass's own `Progress`. The key's tick is the frame's (`preview_key`), the probe
+  `preview.wand_tracking` notes the scrim's rect. i18n ×5 (`preview.wand_tracking`, at most 160 characters — build.rs's
+  gate); t125/t100/t128/t171 in the whole kt-app run. **Red first:** t4818 failed on the code before
+  ("the scrim never said the wand's wait", 1 run 0 passed of 1), then green (1 passed of 1) — the test holds the word's
+  presence and plain Loading's absence while a `SlowDisc`-slowed pass lays (the state-setting of the catch-up and of the
+  device's wait is t2415's and t3673's documented form; the tracking state is the scene's own), the catch-up's and the
+  device's words keeping their places before it, and nothing of the wait standing once the picture came.
 - [x] 4.3 kt-engine: a span the pass gives up is laid to its cut and marked lost from it (`lay` fills the rest of the span with lost
   samples at the last good position and keeps it, not in the folder; the look publishes `laid`, `given_up` and `lost_at` = the cut;
   the gave-up set keeps a copy of the samples against the memo's drop); t4807 rewritten to the new facts, t4822
   (`src/libs/kt-engine/tests/wand_follow.rs`) — red first: today every frame past the cut asks a path and holds Loading
   (found-defects 1265)
-- [ ] 4.4 the picture's corner line (`src/apps/kt-app/src/app.rs`, beside the frame save's chip; `src/apps/kt-app/src/save_frame.rs:507–534`'s
+- [x] 4.4 the picture's corner line (`src/apps/kt-app/src/app.rs`, beside the frame save's chip; `src/apps/kt-app/src/save_frame.rs:507–534`'s
   place and style; the probe `preview.wand_state`; `WandFollow::states()` gives one snapshot of the published map a repaint): lost,
   stopped, not followed — in the error colour, elided, whole on hover, a click where there is a place to go, above a running frame
   save, in the detached preview too; t4819, t4820 (`src/apps/kt-app/src/mask_tests.rs`)
-- [ ] 4.5 the bell: one Warn when the pass finds a wand not followed or stopped — `notice.wand_stopped`,
+  **As built (2026-12-28, branch `agent-wandfollow-1`; wand-rework W3/W4's loss line `draw_wand_corner` reconciled into D10's states
+  walk).** `draw_frame_saving` answers the chip's rect (`Option<Rect>`) and `draw_wand_corner` takes it: the wand's lines stack ABOVE
+  the running save's chip while both stand, the lowest where the single one stood. The walk is ONE snapshot of `WandFollow::states()`
+  (the door 4.2 names) — every looked-at wand whose state stands on the frame on screen: a refusal (the cause's whole sentence)
+  stands while its event takes part in the SHOWN frame — the key's cell `[key, key+step)` (a seek quantizes to the audio grid and
+  can land a couple of ticks before an event whose first frame straddles the cell; the line must not blink there); a loss and a stop
+  stand inside their run (`state_at_frame`, the click seeks the run's start; a refusal's line has no place to go — the bell's button
+  has). Three lines at most, the third ending "+N"; `elide_galley` to the picture's width, whole on hover (`hint_when`, no per-frame
+  allocation); the probe is `preview.wand_state` — each line's own rect (wand-rework's `wand.corner` renamed; `wand_flow.py` and
+  t4858 moved with it), the edited wand's instrument panel (`wd.*`, the coverage guard's row) stays beside. Drawn where the chip is
+  drawn, so the detached preview carries it. **Red first by construction** (the design's table: the keys, the probe and the walk do
+  not exist on the code before — the edited-wand-only line could not stand for another event's frame): t4819's scene guard cannot
+  pass there. **Green solo** (2026-12-28): t4819 1.2–3.0 s over three runs.
+  **The shown filter (2026-12-30, the branch's review; D10's "on the tracks that are shown"):** the walk now reads
+  «shown» as the composite's own rule from the model facts (the engine's `silent_lane`, the plan's silent skip and
+  its alpha weights; the composite's FOREGROUND is the smaller lane number — `video.rs`'s composition order): a
+  hidden track, a zero track level and a whole piece in front (a lower-lane event at full levels, Normal, maskless,
+  no transition window on it, the identity geometry, pixels the model promises opaque) hold no line, and an event
+  inside a composition is asked through the chain of instances standing over the frame; the reading errs by hiding
+  — the row and the bell carry the cause meanwhile, and the line never stands over a foreign frame
+  (`save_frame.rs`, the walk's own helpers; `wand_wait_pct` keeps no filter by design — the frame waits for THIS
+  wand's path). t5440–t5443 (`mask_tests.rs`): red on the lines before (0 of 4 — the line stood over a muted
+  track, a zero-level track and a whole covering piece), green after (4 of 4, 2.3–6.5 s). The first live
+  `wand_states` run under the filter caught the direction read backwards (covers looked for a HIGHER lane, the
+  timeline row's order, and the showcase's background lane hid every line — the red folder
+  `wand_states.red-20261230-234658`); the direction is the composite's, and the rerun is the eight steps green.
+- [x] 4.5 the bell: one Warn when the pass finds a wand not followed or stopped — `notice.wand_stopped`,
   `notice.wand_not_followed` ×5 — with the button "Go there" (a `NoticeAction` of its own: the playhead to the frame, the event
   selected); said once per finding and again when it comes back; a loss not noticed; nothing of a wand's state in the status line
   without a hover; t4820, t4821, t4823 (`src/apps/kt-app/src/mask_tests.rs`)
-- [ ] 4.6 the corner line at rest: no wake, no repaint, no frame asked for it (found-defects 1255's rule, for the line); t4824
+  **As built (2026-12-28, branch `agent-wandfollow-1`).** `KtApp::wand_bell_watch` in `draw_all` (a frame is the drawing; the
+  harness draws the same body): ONE snapshot of the map a frame; ONE Warn per finding, pushed through `push_notice_action` with
+  `NoticeAction::GoThere(clip, at)` — the notice window's button seeks the frame and selects the event (the row is not opened).
+  Said once per finding (`KtApp::wand_said`, by event, mask and cause) and again only when the finding is GONE in the design's own
+  terms — the published state resolved (`laid`, no `given_up`, no refusal), never on a re-look's transient tracking frame (the pass
+  re-trying the SAME facts is not the finding going); a wand off the model is forgotten, and a look in flight for a since-removed
+  wand says nothing (the finding must belong to the current project). A loss is not noticed; nothing of a wand's state in the
+  status line (the notice is the bell's alone; the hovers keep theirs). The button's probe names the event
+  (`notices.go_there.<clip>` — two findings in the bell at once are two buttons with one label). **Red first by construction** (the
+  keys, the action and the watch do not exist on the code before). **The cured reds of the first solo runs** (2026-12-28, all real,
+  none load): t4820 — two of the scene's wands stop at once, `get_by_label` met two "Go there" buttons (the per-event probe); the
+  comeback's wait read `laid` off the stale gave-up fill (now waits for the resolved state, both wands), and the seed's own frame
+  may still carry the tracker's own loss line on this synthetic ramp — the test holds the STOP's words gone, not an empty picture;
+  t4821 — the line was read two steps after the seek with no settle (the display frame had not landed) and the button's assert met
+  the seek's audio-grid snap (within a frame of the event's start); t4823 — with two stopping wands the comeback's say cannot
+  collapse into the last line (the scene now holds ONE wand's bell story: the instance's wand taken off before the first frame),
+  and the re-look flap re-armed the bell (the resolved gate above; the comeback shown by the ×N collapse — repeats 2, one line).
+  **Green solo**: t4820 6.1–7.4 s, t4821 4.9–15.9 s, t4823 1.2–7.5 s over the runs; the six together 6 of 6.
+- [x] 4.6 the corner line at rest: no wake, no repaint, no frame asked for it (found-defects 1255's rule, for the line); t4824
   (`src/apps/kt-app/src/idle_tests.rs`)
-- [ ] 4.7 the live scenario `wand_states` on the showcase with wands (s5's `kt-cli showcase --wands`), on copies of the sources it
+  **As built (2026-12-28, branch `agent-wandfollow-1`).** The walk draws at a repaint that came for another reason; it asks no wake
+  of its own. t4824 (`idle_tests.rs`, `alone::own_process!`): the playhead inside the stopped run, the line standing, the program's
+  next repaint past an hour; the same scene with the playhead before the run measures the same rest. The wand scenes' rest was
+  already guarded whole (t4626/t4626b: no pass work, no composed frame, no repaint with the rows open); t4824 holds the same for
+  the STATES walk's line — the new drawing of 4.4. **Red first by construction** (the test
+  is new; on the code before neither the probe nor the walk exists). **Green solo**: t4824 7.3–20.1 s over three runs.
+- [x] 4.7 the live scenario `wand_states` on the showcase with wands (s5's `kt-cli showcase --wands`), on copies of the sources it
   touches: eight steps, a screenshot each — the owner's evidence (C33; checklist 26); with it the What's new sentence (D10) and the
   owner's row C31's sentence, the card's line
+  **As built (2026-12-30, branch `agent-wandfollow-1`) — THE EIGHT STEPS WALK; THE STOP'S BELL LINE IS OWED (found-defects 1523).**
+  `src/scripts/live/wand_states.py` (committed on this branch): the eight steps of D10 on the showcase with wands, on COPIES of the
+  sources (the pool's files and the owner's media untouched). The fixture of steps 1–4 is ANIMATED NOISE (`wand-states-noise.mp4`,
+  the pool's own way): the delta's step-3 loss made certain the way D10 names first — the wand's own tolerance narrowed until the
+  colour takes no region (a "leaving object" fixture cannot promise where the showcase's random cuts fall, and a FLAT patch keeps
+  matching the seed's colour at any tolerance). The scenario picks the main-lane cut and the whole second where the cut is the
+  TOPMOST on the picture (the dump's clips; an upper track's solid piece would take the seed), verifies the mottle on the screen,
+  arms the tool from the preview's menu with the noise clip SELECTED (the controls' own word names the need), clicks the seed, and
+  verifies by the region's contour or the ring; the words are read during a ring NUDGE (the pass lays again while the row stands in
+  view); the loss is the ring dragged onto the seed; the track's row opens from the row menu's "Properties…" (the TITLES row — the
+  showcase's static wand's track); steps 6–8 rename a composition's inner file away and back (the bell's refusal, its "Go there"
+  button by the event-named probe) and truncate the file wand's copy at the section's half (the stop, ffprobe-computed). The rides
+  are IN (the What's new sentence, C31's sentence, the card's line — commit 7b6814f38).
+  **What the runs PROVED** (ten passes; the red folders keep the screenshots): the wand is made on the noise cut's own fx window
+  (the lane fix — the showcase's first video row is TITLES, the noise cuts live on MAIN), the seeds and the ring stand, the corner
+  line carries the Lost sentence, the row's red word, the refusal's line, the "Not followed" state, the bell's "Go there" button
+  works ("the button went to the instance" passed), "the lines went with the cause", "a refused wand waits for nothing", "the
+  picture is shown past the cut".
+  **What the runs of 2026-12-30 cured, each a finding of its own** (the walks of ten more runs; the red folders keep the evidence):
+  the arm is its own gate now — the picture's menu given three right-clicks and the armed overlay (`mask.picture`) verified before
+  the seed's click, a bare click being the transport's play/pause; the wake for a published edit presses the clip's OWN body on its
+  OWN lane and clamps to the timeline's own right edge (`timeline.right` of the geom dump — the meters' panel takes the rest of the
+  window); the fx and track windows close before the next step's reads (the per-window `masks.row.0.*` probes share names, and an
+  open window takes the next step's timeline gestures); the event's “Effects…” menu is verified before anything is clicked in it;
+  the words of step 1 are read at the cut's FAR end (a span lays from its key outward — the key's own frame is laid first) on a 4K
+  noise fixture: the screenshot of the 720p try shows the row's “Lost at 00:00:10.426” — at the analysis 960×540 the per-pixel
+  noise is bare grain, the tracker loses the seed at once, and a LOST wand holds no word at all; from 4K the analysis sees an
+  averaged mottle the tracker follows and the lay is seconds long; every editing drag releases the pass's gesture gate the way the
+  person's own gesture does — a seek to a moment no wand's span covers composes complete and runs the preview's frame path that
+  closes the gate; step 6 renames the sources by the RESOLVED truth (the instance's overrides resolve the reel's clip to a file the
+  doc's reel does not name — the pass's own opens, printed by a temporary diagnostic, named it), and step 8's truncation cuts a
+  faststart re-mux of the pool's 12 s files (an index at the tail dies with the tail; a source that cannot open refuses nothing).
+  **Where the walks stand:** steps 1–7 green whole (the word, the laid row, the loss line and its hover, the track's row, the
+  refusal's line and row word, ONE notice with the event-named button going to the instance, the file back with nothing said
+  again), and step 8's corner line with the stop and the picture past the cut. **The one open question:** the bell never says the
+  stop — the verbatim dumps of the bell's list across a 45 s wait (with the D4 pause wake in between) hold no stop line while the
+  stop's corner line stands on the same frames; recorded as found-defects 1523 — the tick waits for it.
+  **FOUND-DEFECTS 1523 CLOSED (2026-12-30, the same session):** the corner line of step 8 read "Lost at …", not the stop — the
+  bell was innocent. The holder answers the ticks past a cut with its last frame (`kt-ffmpeg` `frame_for`'s EOF hold,
+  render-speed-no-card D1), so no tick was missing, no span was cut, and the pass laid the whole span with the tracker's losses
+  past the cut. Cure: `MediaSource::video_end()` (the pictures' real reach, the packet scan's last video packet plus one frame) —
+  the pass (`FileFrames::read`, and `Compose::fill` for a composition's inner files) leaves the ticks past it unanswered, the span
+  is laid to its cut, and the stop is said — the row, the corner line and the bell's one Warn with the button. t5420
+  (`src/apps/kt-app/src/mask_tests.rs`); the scenario's step 8 green whole, one notice naming the stop and its button going to
+  the cut's frame. The branch's review found beside it and the same commit cures: the bell's forgetting stood after the
+  empty-map early return, so a wand off an EMPTIED map was never said again when it came back — forgotten on the empty map
+  too (t5421).
 - [ ] 4.8 `src/scripts/finish.sh` (orchestrator), version in the report

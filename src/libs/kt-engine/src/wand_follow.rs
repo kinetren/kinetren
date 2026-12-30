@@ -200,6 +200,13 @@ impl WandFollow {
         self.states.lock().unwrap().get(&at).copied()
     }
 
+    /// The published states of ALL the looked-at wands, ONE snapshot per repaint (wand-follow D10, tasks 4.2/4.4/4.5):
+    /// the interface's walk — Loading's word, the corner line's stack, the bell's watch — asks this and not a lock per
+    /// wand; the pass replaces the whole map at each look, so a reader never sees a half-looked project.
+    pub fn states(&self) -> Vec<(MaskAt, MaskState)> {
+        self.states.lock().unwrap().iter().map(|(k, v)| (*k, *v)).collect()
+    }
+
     /// The run of lost frames that contains the timeline tick `tick` (wand-rework D8, task 1.5): `Some` — the run
     /// (its `start` is the click-to time when the frame on screen stands in it), `None` — the frame on screen is
     /// fine. One lookup on what the pass published; the row's standing word keeps the earliest.
@@ -1029,7 +1036,15 @@ impl SpanFrames for FileFrames<'_> {
     }
 
     fn read(&mut self, ticks: &[i64]) -> Vec<(i64, WandPicture)> {
-        let keys: Vec<Tick> = ticks.iter().map(|t| Tick(*t)).collect();
+        // The ticks past the source's real end are not asked: the holder answers them with its
+        // last frame (render-speed-no-card D1), and a span laid on those answers never sees the
+        // cut — the file gives no frame there, which is the STOP (found-defects 1523)
+        let end = self.src.video_end();
+        let keys: Vec<Tick> = ticks
+            .iter()
+            .filter(|t| end.is_none_or(|e| **t < e.0))
+            .map(|t| Tick(*t))
+            .collect();
         let mut frames: HashMap<i64, kt_media::VideoFrame> = HashMap::new();
         // a span the source cannot read whole falls back to a frame at a time below
         let _ = self.src.read_video_span(&keys, Some(self.analysis), &mut |pts, fr| {
@@ -1039,6 +1054,7 @@ impl SpanFrames for FileFrames<'_> {
             .iter()
             .filter_map(|t| match frames.remove(t) {
                 Some(fr) => Some((*t, picture(fr, self.key, *t))),
+                None if end.is_some_and(|e| *t >= e.0) => None,
                 None => self.src.read_video_frame(Tick(*t), Some(self.analysis)).ok().map(|fr| (*t, picture(fr, self.key, *t))),
             })
             .collect()
@@ -1124,6 +1140,16 @@ impl Compose {
                     None => return false,
                 },
             };
+            // The ticks past the source's real end are not read: the holder would answer them
+            // with its last frame (render-speed-no-card D1) and the cache would carry it as the
+            // asked tick's frame — the composition's span would lay over a cut it never sees
+            // (found-defects 1523, the composition half of the same class)
+            let end = src.video_end();
+            let missing: Vec<Tick> =
+                missing.into_iter().filter(|k| end.is_none_or(|e| k.0 < e.0)).collect();
+            if missing.is_empty() {
+                continue;
+            }
             let _ = src.read_video_span(&missing, Some(dq), &mut |k, frame| {
                 self.cache.insert_video(sid, Some(dq), crate::video::video_cache_idx(k), frame.into());
             });

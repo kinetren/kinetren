@@ -260,6 +260,12 @@ struct PacketIndex {
     audio_pts: Vec<i64>,
     /// video keyframe pts (video stream timebase), sorted.
     video_keyframes: Vec<i64>,
+    /// The last video packet’s pts (video stream timebase): where the file’s pictures really
+    /// reach. A file cut short under the running program keeps its header’s duration, and the
+    /// holder answers the ticks past the cut with its last frame (`frame_for`’s EOF hold,
+    /// render-speed-no-card D1) — a TRACKER must not take that for the file’s frame
+    /// (found-defects 1523).
+    video_end_ts: i64,
 }
 
 struct AudioPath {
@@ -798,15 +804,19 @@ impl Source {
         let index = match prebuilt {
             Some(p) => {
                 // The index from the DB is already sorted on persist; sorting is
-                // cheap and protects against a corrupted blob.
-                let mut idx = PacketIndex { audio_pts: p.audio_pts, video_keyframes: p.video_keyframes };
+                // cheap and protects against a corrupted blob. The end is left unnamed here: the
+                // prebuilt row is served only while the file is unmodified (its identity is
+                // fresh), so there is no cut for a tracker to miss; the audio’s own timebase is
+                // not the video’s, and deriving the end from it would lie.
+                let mut idx =
+                    PacketIndex { audio_pts: p.audio_pts, video_keyframes: p.video_keyframes, video_end_ts: i64::MIN };
                 idx.audio_pts.sort_unstable();
                 idx.video_keyframes.sort_unstable();
                 idx
             }
             None => {
                 let mut idx =
-                    PacketIndex { audio_pts: Vec::new(), video_keyframes: Vec::new() };
+                    PacketIndex { audio_pts: Vec::new(), video_keyframes: Vec::new(), video_end_ts: i64::MIN };
                 let pkt = unsafe { (api.av_packet_alloc)() };
                 loop {
 // a job of a pausable lane (a thumbnail, an index, an analysis) stops between packets while the play needs the
@@ -821,11 +831,13 @@ impl Source {
                     if p.pts != AV_NOPTS_VALUE {
                         if p.stream_index == audio_idx {
                             idx.audio_pts.push(p.pts);
-                        } else if p.stream_index == video_idx
-                            && (p.flags & ffi::AV_PKT_FLAG_KEY as c_int) != 0
-                            && (p.flags & PKT_FLAG_CORRUPT) == 0
-                        {
-                            idx.video_keyframes.push(p.pts);
+                        } else if p.stream_index == video_idx {
+                            idx.video_end_ts = idx.video_end_ts.max(p.pts);
+                            if (p.flags & ffi::AV_PKT_FLAG_KEY as c_int) != 0
+                                && (p.flags & PKT_FLAG_CORRUPT) == 0
+                            {
+                                idx.video_keyframes.push(p.pts);
+                            }
                         }
                     }
                     unsafe { (api.av_packet_unref)(pkt) };
@@ -966,6 +978,23 @@ impl Source {
         Some(Tick(unsafe {
             (self.api.av_rescale_q)(rel, v.time_base, tb(1, TICK_HZ as i32))
         }))
+    }
+
+    /// The timeline tick the file’s pictures really reach: the last video packet’s pts plus one
+    /// frame of it. A tick past this is answered by the holder’s last frame (`frame_for`’s EOF
+    /// hold, render-speed-no-card D1) — a picture the file does not carry at that tick. `None` —
+    /// the scan saw no video packet with a pts, or the stream cannot be named (found-defects 1523).
+    pub fn video_end(&self) -> Option<Tick> {
+        if self.index.video_end_ts == i64::MIN {
+            return None;
+        }
+        let v = self.video.as_ref()?;
+        let rel = self.index.video_end_ts - v.start_time;
+        let last = Tick(unsafe {
+            (self.api.av_rescale_q)(rel, v.time_base, tb(1, TICK_HZ as i32))
+        });
+        let fps = self.probe.fps.map_or(0, |(n, d)| (n as i64).div_euclid(d.max(1) as i64)).max(1);
+        Some(Tick(last.0 + TICK_HZ / fps))
     }
 
     pub fn read_audio_burst(&mut self, idx: i64, out: &mut [f32]) -> Result<(), FfError> {

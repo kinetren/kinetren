@@ -406,10 +406,11 @@ pub fn mask_list(
                         };
                         crate::widgets::field_probe::note(&format!("masks.row.{i}.follow"), r.rect);
                         // the row's reserved place names the state standing: the hover is never its only place (D10)
-                        ui.label(
+                        let nf = ui.label(
                             egui::RichText::new(tr(k::masks::FOLLOW_NOT_FOLLOWED))
                                 .color(crate::app::HINT_ERROR),
                         );
+                        crate::widgets::field_probe::note(&format!("masks.row.{i}.state_word"), nf.rect);
                         crate::app::hint_into(hover, r, why);
                         return;
                     } else {
@@ -491,6 +492,7 @@ pub fn mask_list(
                             .unwrap_or(t);
                         let text = crate::tf!(word, crate::util::format_timecode(t, cx.fps));
                         let r = ui.add(egui::Label::new(egui::RichText::new(text).color(crate::app::HINT_ERROR)).sense(egui::Sense::click()));
+                        crate::widgets::field_probe::note(&format!("masks.row.{i}.state_word"), r.rect);
                         if crate::app::hint_into(hover, r, tr(word_hint)).clicked() {
                             out.seek = Some(click_to);
                         }

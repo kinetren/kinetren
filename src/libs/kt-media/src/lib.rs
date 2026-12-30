@@ -259,6 +259,17 @@ pub trait MediaSource: Send {
     ) -> Result<VideoFrame, MediaError>;
     fn keyframe_before(&self, pts: Tick) -> Option<Tick>;
 
+    /// The tick the source's video data really reaches (its last video packet plus one frame),
+    /// when the container carries it; `None` — it cannot say. A header may promise more than a
+    /// file holds (a copy cut short under the running program): past the end the reader is
+    /// answered the holder's last frame (`frame_for`'s EOF hold, render-speed-no-card D1) — a
+    /// picture to SHOW, not the file's frame at that tick. A TRACKER asks this before it takes
+    /// an answer for a span's ticks: a tick past the end is one the source does not give
+    /// (found-defects 1523).
+    fn video_end(&self) -> Option<Tick> {
+        None
+    }
+
     /// What it says of its colour; `None` — it is no video file.
     fn colour(&self) -> Option<ColourFacts> {
         None
