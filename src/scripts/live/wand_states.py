@@ -80,6 +80,23 @@ def disc_media(out, name):
     return path
 
 
+def faststart_head(path):
+    """Step 8 cuts this file in half UNDER THE RUNNING PROGRAM: the cut must leave the mp4's
+    index readable — an index at the TAIL dies with the tail, the source cannot open at all,
+    and a source that cannot open refuses nothing (the pass's silence, found at the run of
+    2026-12-30 17:51). The pool's copy is re-muxed with the index at the head; the pictures and
+    the duration stand (a stream copy). The house keeps such a fixture of its own
+    (testsrc_12s_head.mp4, "a test cuts a copy in half") — but WHICH 12 s file the showcase's
+    longest cut lands on is the showcase's own draw, so both are made safe."""
+    tmp = path + ".faststart.mp4"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-i", path, "-c", "copy", "-movflags", "+faststart", tmp],
+        check=True,
+    )
+    os.replace(tmp, path)
+    return path
+
+
 def doc_of(out):
     return json.load(open(os.path.join(out, "heavy-wands.ktren")))["project"]
 
@@ -93,6 +110,8 @@ def main(out):
     require_tools()
     sources = fixture_sources(os.path.join(out, "sources"))
     disc_media(sources, "wand-states-noise")
+    for name in ("testsrc_12s.mp4", "testsrc_12s_head.mp4"):
+        faststart_head(os.path.join(sources, name))
     proj = os.path.join(out, "heavy-wands.ktren")
     subprocess.run(
         [KT_CLI, "showcase", proj, "--sources", sources, "--heavy", "--wands", "--force"],
@@ -497,7 +516,7 @@ def main(out):
         # goes away, so whatever the resolved reel reads is gone
         doc = doc_of(out)
         reels = {s["id"]: s for s in doc.get("sequences", [])}
-        kept = ("wand-states-noise.mp4", "testsrc_12s.mp4")
+        kept = ("wand-states-noise.mp4", "testsrc_12s.mp4", "testsrc_12s_head.mp4")
         gone_files = []
         for name in sorted(os.listdir(sources)):
             if name in kept or not os.path.isfile(os.path.join(sources, name)):
