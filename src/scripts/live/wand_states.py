@@ -483,37 +483,35 @@ def main(out):
         # 6) the instance's wand with a file inside the composition renamed away. The OWNER of the
         # wand is picked by its own mask: the showcase cuts several instances of the reel and the
         # wand lives on ONE of them (the mid-edit one at 24 s) — the first instance of the doc
-        # (at 0 s) carries none, and a refusal of a wand-less event is refused by nobody
+        # (at 0 s) carries none, and a refusal of a wand-less event is refused by nobody.
+        # THE FILE is every source the scenario did not keep: the composition's inner clip is
+        # RESOLVED through the instance's overrides, and the file the model ends up reading is
+        # not always the one the doc's reel lists (the run of 2026-12-30 17:19: the doc said
+        # square.mp4, the pass opened testsrc_25fps.mp4) — the sources' whole pool except the
+        # noise (steps 1-4 make their wand on it) and the file wand's own copy (step 8 cuts it)
+        # goes away, so whatever the resolved reel reads is gone
         doc = doc_of(out)
-        paths = {m["id"]: m.get("path", "") for m in doc.get("media", [])}
         reels = {s["id"]: s for s in doc.get("sequences", [])}
-        inner_paths = sorted({paths.get(c["media"], "") for s in reels.values() for c in s.get("clips", [])})
-        inner_paths = [p for p in inner_paths if p and not p.startswith(("gen:", "synth:"))]
-        app.expect(bool(inner_paths), f"the composition reads files: {inner_paths}")
-        gone = os.path.join(out, "renamed-away.bin")
-        os.rename(inner_paths[0], gone)
+        kept = ("wand-states-noise.mp4", "testsrc_12s.mp4")
+        gone_files = []
+        for name in sorted(os.listdir(sources)):
+            if name in kept or not os.path.isfile(os.path.join(sources, name)):
+                continue
+            gone = os.path.join(out, "away-" + name)
+            os.rename(os.path.join(sources, name), gone)
+            gone_files.append((gone, os.path.join(sources, name)))
+        app.expect(bool(gone_files), f"the sources' pool renamed away: {[g[1] for g in gone_files]}")
         inst_clip = next((c for c in doc["clips"] if c["media"] in reels and c.get("masks")), None)
         app.expect(inst_clip is not None, "the showcase's instance wand found on a cut of the reel")
         if inst_clip is None:
             raise Failure("no instance of the reel carries the showcase's wand")
         # a build published (an edit): the pass re-opens the file and refuses the wand
         nudge_clip(inst_clip)
-        # DIAGNOSTIC (one run): did the rename stand, and what does the pass hold after it
-        print(f"DIAG source gone: {not os.path.exists(inner_paths[0])} "
-              f"gone-file here: {os.path.exists(gone)}")
         fx_row_of(inst_clip)
         inst_start = inst_clip["start"] / SEC
         inst_len = inst_clip["duration"] / SEC
         seek_to(inst_start + min(inst_len / 2, max(inst_len - 1.0, 0.5)))
         poll_step(0.5)
-        # DIAGNOSTIC (one run): the pass's truth panel for the edited wand + every notice, raw
-        for i in range(6):
-            poll_step(2.0)
-            panel = {p: app.has_probe(p, tries=2) for p in
-                     ("preview.wand_state", "masks.row.0.state_word", "masks.row.0.follow_pct",
-                      "wd.st", "wd.laid", "wd.lost", "wd.stop")}
-            notices = app.geom().get("notices", [])
-            print(f"DIAG t+{i * 2}s panel={panel} notices={notices}")
         app.expect(app.has_probe("preview.wand_state", tries=24), "the reason's sentence stands on the picture")
         app.expect(app.has_probe("masks.row.0.state_word", tries=4), "the row says “Not followed” in red")
         said_loading = app.has_probe("preview.wand_tracking", tries=2)
@@ -542,8 +540,9 @@ def main(out):
         app.expect(abs(now - (inst_clip["start"] + SEC // 2)) <= SEC,
                    f"the button went to the instance: the playhead at {now / SEC:.1f} s")
 
-        # 7) the file back: "Tracking …", then laid — the lines gone, nothing said
-        os.rename(gone, inner_paths[0])
+        # 7) the files back: "Tracking …", then laid — the lines gone, nothing said
+        for gone, original in gone_files:
+            os.rename(gone, original)
         nudge_clip(inst_clip)
         said_pct = app.until(lambda: app.has_probe("masks.row.0.follow_pct", tries=1), timeout=30.0)
         if not said_pct:
