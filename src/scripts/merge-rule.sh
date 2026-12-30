@@ -101,12 +101,14 @@ fi
 
 sel=()
 for m in $members; do sel+=(-p "$m"); done
+# the members on one line with a space at each end, so a first or last name is found as a whole word
+flat=" $(echo "$members" | tr '\n' ' ') "
 readers=1
-case " $members " in
+case "$flat" in
     *" kt-cli "*) ;;
     *) sel+=(-p kt-cli) ;;
 esac
-case " $members " in
+case "$flat" in
     *" kt-app "*) readers=0 ;;
 esac
 
