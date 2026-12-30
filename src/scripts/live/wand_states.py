@@ -48,12 +48,16 @@ from kt_live import Failure, Live, KT_CLI, geometry, poll_step, require_tools  #
 from readme_shots import fixture_sources  # noqa: E402
 
 SEC = 90000
-# 720p: the pass lays a span at the analysis decode of the FULL frame, so the heavier the source
-# the longer the lay — and the word's window (the lay's length) must outlast one read cycle (a
-# poke of the preview's compose, ~0.4 s under llvmpipe on this showcase). At 640x360 the whole
-# span lays in ~0.1-0.2 s, faster than a single read, and the word is never on screen for a read
-# to see (the runs of 2026-12-30)
-W, H = 1280, 720
+# 4K: TWO jobs at once. (1) THE WORD'S WINDOW: the pass lays a span at the analysis decode of
+# the FULL frame — the heavier the source the longer the lay, and the word must outlast one read
+# cycle (a poke of the preview's compose, ~0.4 s under llvmpipe on this showcase); at 640x360
+# the whole span lays in ~0.1-0.2 s, faster than a single read, and the word is never on screen
+# for a read to see (five runs of 2026-12-30). (2) THE TRACKER'S HOLD: the screenshot of the
+# 720p try shows the row's "Lost at 00:00:10.426" — at the analysis 960x540 the per-pixel noise
+# is bare grain and the tracker loses the seed at once, and a LOST wand holds no word at all;
+# from 4K the analysis sees a heavily averaged mottle, the seed's colour region stands, and the
+# tracker follows — the loss of step 3 is still certain, by the tolerance narrowed onto the seed
+W, H = 3840, 2160
 
 
 def disc_media(out, name):
