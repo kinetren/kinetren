@@ -624,11 +624,21 @@ def main(out):
         # with the stopgap and the frame composes complete — the picture's read WAITS for that
         # lay (the run of 18:29 read Loading standing at a moment the stop's line already stood)
         nudge_clip(file_clip)
-        fx_row_of(file_clip)
+        # no fx window here: step 8's evidence is the picture, the corner line and the bell —
+        # the row's reserved place is not read, and the window's route was the run of 19:01's
+        # only stray red (the Masks row never came into view for the truncated event's editor)
         seek_to(ev_s + ev_len * 0.8)
         app.expect(app.has_probe("preview.wand_state", tries=24), "the corner line says the stop")
         app.until(lambda: not app.has_probe("preview.loading", tries=1), timeout=45.0)
         app.expect(not app.has_probe("preview.loading", tries=2), "the picture is shown past the cut")
+        # THE PAUSE IS THE DESIGNED WAKE (wand-follow D4: "a span waiting for the play goes on
+        # at the pause"): the lay that met the cut gave up AFTER the look that queued it, and
+        # the stop's state is the NEXT look's fact — the pause wakes the pass for it. The play
+        # stands at a whole second's seek, nothing else moves
+        app.key("space")
+        poll_step(0.6)
+        app.key("space")
+        poll_step(0.6)
         # DIAGNOSTIC (one run): the bell's lines verbatim, before and after the wait
         print(f"DIAG notices before: {app.geom().get('notices', [])}")
         app.until(lambda: notices_fresh("gives no frame"), timeout=45.0)
