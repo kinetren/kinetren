@@ -191,7 +191,7 @@ def main(out):
                 if app.has_probe("tl.fx", tries=8):
                     app.click_probe("tl.fx", "item “Effects…” of the event")
                     app.click_probe("fx.slot.0", "the Geometry node")
-                    app.scroll_probe_into_view("masks.row.0.follow", "grp.masks", "the wand's row", below="fx.done")
+                    app.scroll_probe_into_view("masks.row.0.follow", "grp.masks", "the wand's row", below="fx.done", tries=24)
                     return
                 app.key("Escape")
                 poll_step(0.3)
@@ -619,18 +619,21 @@ def main(out):
         cut_bytes = max(int(os.path.getsize(fpath) * (cut_at / file_s)), 4096)
         with open(fpath, "r+b") as f:
             f.truncate(cut_bytes)
-        # a build published: the pass re-opens the shorter source and stops at its cut
+        # a build published: the pass re-opens the shorter source and stops at its cut. THE
+        # ORDER OF THE FACTS: the look publishes the stop, then the lay fills the span's rest
+        # with the stopgap and the frame composes complete — the picture's read WAITS for that
+        # lay (the run of 18:29 read Loading standing at a moment the stop's line already stood)
         nudge_clip(file_clip)
         fx_row_of(file_clip)
         seek_to(ev_s + ev_len * 0.8)
-        poll_step(1.0)
-        app.expect(not app.has_probe("preview.loading", tries=2), "the picture is shown past the cut")
         app.expect(app.has_probe("preview.wand_state", tries=24), "the corner line says the stop")
-        app.until(lambda: notices_fresh("gives no frame"), timeout=30.0)
+        app.until(lambda: not app.has_probe("preview.loading", tries=1), timeout=45.0)
+        app.expect(not app.has_probe("preview.loading", tries=2), "the picture is shown past the cut")
+        app.until(lambda: notices_fresh("gives no frame"), timeout=45.0)
         stops = notices_fresh("gives no frame")
         app.expect(len(stops) == 1, f"one notice names the stop: {stops}")
         app.click_probe("bell", "the notices")
-        app.expect(app.has_probe(f"notices.go_there.{file_clip['id']}", tries=4), "the stop's notice has its button")
+        app.expect(app.has_probe(f"notices.go_there.{file_clip['id']}", tries=6), "the stop's notice has its button")
         app.step("stopped", "the source cut short: “Stopped at …”, the picture shown, one notice")
         app.click_probe(f"notices.go_there.{file_clip['id']}", "Go there")
         poll_step(0.6)
