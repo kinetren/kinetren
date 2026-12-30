@@ -25,11 +25,13 @@ fn stack(layers: u64) -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: true,
+        settings_explicit: true, precision: Default::default(),
     });
     for i in 0..layers {
         p.media.push(MediaRef::new(MediaId(i + 1), "checker"));
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -79,14 +81,14 @@ fn lap(vr: &VideoRenderer, cache: &Arc<BurstCache>, q: Quality, region: (i64, i6
         size_frames_cache(vr, cache, q, Some(region), 1, window, (&|_| false, 0), sizing);
         for (m, pts, dq) in missing {
             decoded += 1;
-            let frame = VideoFrame {
+            // zeroed pages are not touched: the test holds GBs of frames without the memory
+            let frame = VideoFrame::rgba8(
                 pts,
-                width: dq.width,
-                height: dq.height,
-                // zeroed pages are not touched: the test holds GBs of frames without the memory
-                rgba: vec![0u8; dq.width as usize * dq.height as usize * 4].into_boxed_slice(),
-                has_alpha: false,
-            };
+                dq.width,
+                dq.height,
+                vec![0u8; dq.width as usize * dq.height as usize * 4].into_boxed_slice(),
+                false,
+            );
             cache.insert_video_span(kt_engine::source_id(m), Some(dq), kt_engine::video_cache_idx(pts), step, Arc::new(frame));
         }
         let _ = vr.frame_plan(cache, t, q);
@@ -103,7 +105,7 @@ fn lap(vr: &VideoRenderer, cache: &Arc<BurstCache>, q: Quality, region: (i64, i6
 fn t2393_a_loop_past_the_base_is_held_whole_when_the_memory_is_there() {
     let p = stack(3);
     let vr = VideoRenderer::new(&p);
-    let q = Quality { width: 640, height: 360 };
+    let q = Quality::new(640, 360);
     let region = (2 * SEC, 14 * SEC);
     let frame = 640 * 360 * 4;
     let loop_bytes = kt_engine::loop_frame_bytes(&vr, q, region, usize::MAX);
@@ -140,7 +142,7 @@ fn t2393_a_loop_past_the_base_is_held_whole_when_the_memory_is_there() {
     drop(claim);
     assert_eq!(cache.max_video_bytes(), cap, "the claim gone, the grant is back");
 
-    let small = Quality { width: 320, height: 180 };
+    let small = Quality::new(320, 180);
     lap(&vr, &cache, small, region, &mut sizing);
     assert!(cache.max_video_bytes() < cap, "a lower quality wants less: {} MB", cache.max_video_bytes() >> 20);
     assert!(cache.video_bytes() <= cache.max_video_bytes());
@@ -155,7 +157,7 @@ fn t2393_a_loop_past_the_base_is_held_whole_when_the_memory_is_there() {
 fn t2606_a_loop_past_the_bound_keeps_a_part_when_the_memory_is_not_there() {
     let p = stack(3);
     let vr = VideoRenderer::new(&p);
-    let q = Quality { width: 640, height: 360 };
+    let q = Quality::new(640, 360);
     let region = (2 * SEC, 14 * SEC);
     let frames = 3 * 300;
     let blind: &'static kt_time::mem::Ledger = Box::leak(Box::new(kt_time::mem::Ledger::new()));
@@ -209,7 +211,7 @@ fn t2394_the_stream_pacing_reads_the_cap_it_has_now() {
 fn t3605_held_moments_neither_decode_nor_count() {
     let p = stack(3);
     let vr = VideoRenderer::new(&p);
-    let q = Quality { width: 640, height: 360 };
+    let q = Quality::new(640, 360);
     let region = (2 * SEC, 14 * SEC);
     let frame = 640 * 360 * 4;
     let half = 8 * SEC;
@@ -245,7 +247,7 @@ fn t3605_held_moments_neither_decode_nor_count() {
 fn t4114_the_held_moments_are_not_counted_on_every_pass() {
     let p = stack(1);
     let vr = VideoRenderer::new(&p);
-    let q = Quality { width: 640, height: 360 };
+    let q = Quality::new(640, 360);
     let step = vr.grid.frame_step();
     let moments = 500i64;
     let region = (0, moments * step);

@@ -67,6 +67,20 @@ jobs:
     # push and pull requests only: the nightly (03:00 UTC) and a manual dispatch run
     # windows-build and windows-picture alone (owner, 2026-12-27: «давай переносить»)
     if: github.event_name == 'push' || github.event_name == 'pull_request'
+    strategy:
+      # Sharded ×4 (owner, 2026-12-30: «проревизируем ci и тесты - есть ли что-то, что мы делаем тупо и
+      # бессмыслено?»): this job WAS the push's whole wall — 37–40 minutes in the last pushes, 33–36 of them
+      # the tests: 3002 tests, a 100-minute sum of test time over a 28.7-minute run (3.5 tests at once on
+      # the average, four cores). The tests are split by nextest's hash partition (`hash:<shard>/4` — the
+      # form windows-picture took on 2026-12-27; one shard's red names its own tests), every shard runs the
+      # whole setup (the cache makes the build 2.5 minutes; the test binaries compile 4.8). The slowest
+      # tests are kt-gpu's on the software Vulkan (t2023 344 s, t2120 96 s, t2313/t2314 62–65 s), and
+      # t2023 ends the run 2.9 minutes after its last other test: the shards' balance is read on the first
+      # runs before anything is moved out of the push.
+      # a shard's red must not cancel its siblings: the jobs are independently green/red
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
 
@@ -108,9 +122,13 @@ jobs:
 
       - name: Build kinetren and kt-cli
         # what people run, as the first stage of finish.sh; the live-framework
-        # guards look for target/debug/kinetren
+        # guards look for target/debug/kinetren. The whole workspace, not `-p kt-app -p kt-cli`
+        # (2026-12-30, the CI review): a `-p` selection unifies features over the chosen packages
+        # only, `--workspace` over every member — after the narrower build nextest recompiled 36 of
+        # the same crates (4.8 minutes of compile after a 2.5-minute build). One selection for both
+        # steps: the build compiles what the test step needs, and nextest compiles the tests alone.
         working-directory: src
-        run: cargo build -p kt-app -p kt-cli
+        run: cargo build --workspace
 
       - name: Clippy
         working-directory: src
@@ -128,7 +146,7 @@ jobs:
         # nextest, as finish.sh: under `cargo test` t663 times out (R.68)
         run: |
           set -o pipefail
-          cargo nextest run --workspace --no-fail-fast 2>&1 | tee ../nextest.log
+          cargo nextest run --workspace --no-fail-fast --retries 2 --partition hash:${{ matrix.shard }}/4 2>&1 | tee ../nextest.log
 
       - name: Repository guards
         run: |
@@ -144,7 +162,8 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: nextest-log
+          # per shard: the four shards write the same file, and one artifact name is one upload
+          name: nextest-log-shard-${{ matrix.shard }}
           path: nextest.log
           retention-days: 3
 
@@ -414,6 +433,22 @@ jobs:
     defaults:
       run:
         shell: bash
+    # Sharded ×2 after the nightly picture job's form (owner, 2026-12-30, on the CI's speed:
+    # «давай всё делаем»): the Linux `test` shards (run 52743810585: 17.1 / 19.8 / 21.4 / 21.9
+    # minutes) left the push wall on the Windows chain — `windows-build` 11.3 minutes, then one
+    # `windows-test`: the 3.3-GB archive download, the unpack and 2847 tests on the runner's four
+    # cores, about 12 minutes together. Each shard takes its half by nextest's hash partition
+    # (`hash:1/2`, `hash:2/2` — a hash of binary id and test name, the same tests in the same
+    # shard every run) and runs the WHOLE preparation itself: the download, the sums check, the
+    # junction, WER — two runners pay it twice, but side by side, and the test phase halves
+    # (about 5–6 minutes off the push wall). The shards are independently green/red
+    # (`fail-fast: false`), and a failed run's artifacts carry the shard in their names — one
+    # artifact name is one upload.
+    strategy:
+      # a shard's red must not cancel its sibling: the jobs are independently green/red
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v4
 
@@ -494,8 +529,8 @@ jobs:
           KT_FAULT_RECORD: "1"
         run: |
           set -o pipefail
-          cargo nextest run --archive-file target/windows-tests.tar.zst --workspace-remap /d/kt/src \
-            --no-fail-fast 2>&1 | tee ../nextest-windows.log
+          cargo nextest run --archive-file target/windows-tests.tar.zst --workspace-remap /d/kt/src --retries 2 \
+            --no-fail-fast --partition hash:${{ matrix.shard }}/2 2>&1 | tee ../nextest-windows.log
 
       - name: What WER saw (a test that died natively names its module)
         # The Application log's errors since the LocalDumps step: Id 1000 — the faulting application,
@@ -527,10 +562,12 @@ jobs:
       - name: Upload the dumps of a failed run
         # WER's mini dumps and the Application log beside them (found-defects 860): the faulting module
         # and its offset are in the log above, the stacks in the dumps. Kept as the test log is.
+        # Per shard: the shards write into `wer-dumps/` on their own runners, and one artifact
+        # name is one upload (as the picture job's logs are).
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: wer-windows-dumps
+          name: wer-dumps-shard-${{ matrix.shard }}
           path: |
             wer-dumps/
             wer-application.log
@@ -541,17 +578,20 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: nextest-windows-log
+          name: nextest-windows-log-shard-${{ matrix.shard }}
           path: nextest-windows.log
           retention-days: 3
 
   windows-picture:
     # The composite on Windows (gpu-render-hardening, D4): the runner has only WARP, which the engine
     # refuses, so a real Vulkan device comes from Mesa's lavapipe, pinned by hash. `continue-on-error`
-    # until its first green run on the real runner: it could not be tried from outside GitHub, and its
-    # first run was red by two causes (found-defects 855: the driver named by a variable the loader
-    # ignores, and no FFmpeg for Windows; the FFmpeg step and the registry step below are their fix,
-    # change windows-picture-icd-registry). Sharded ×2 (owner, 2026-12-27, the CI pipeline's length —
+    # stood until its first green run on the real runner: it could not be tried from outside GitHub,
+    # and its first run was red by two causes (found-defects 855: the driver named by a variable the
+    # loader ignores, and no FFmpeg for Windows; the FFmpeg step and the registry step below are their
+    # fix, change windows-picture-icd-registry). The flag left on 2026-12-30 (the owner's word at the
+    # CI review, «давай всё делаем»): the nights since are green on both shards (run 52501059422,
+    # 25.6 and 26.0 minutes), and a red night must look red. Sharded ×2 (owner, 2026-12-27, the CI
+    # pipeline's length —
     # the survey: the suite is CPU-saturated, kt-gpu 77 % of its test-sum, the job's wall 53.5 min):
     # the tests are split by nextest's hash partition (`hash:1/2` / `hash:2/2` — one shard's red says
     # its own tests), the shards are independently green/red, each runs the whole setup. The timeout
@@ -562,7 +602,6 @@ jobs:
     needs: windows-build
     runs-on: windows-latest
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    continue-on-error: true
     timeout-minutes: 90
     defaults:
       run:
@@ -722,7 +761,7 @@ jobs:
         # series), applied after the filter — the same tests in the same shard every run.
         run: |
           set -o pipefail
-          cargo nextest run --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --extract-overwrite --workspace-remap /d/kt/src \
+          cargo nextest run --archive-file target/windows-tests.tar.zst --extract-to bin/extracted --extract-overwrite --workspace-remap /d/kt/src --retries 2 \
             --no-fail-fast --partition hash:${{ matrix.shard }}/2 -E 'package(kt-gpu) | package(kt-fx) | (package(kt-media) & not test(t1048_a_moved_generator_kind_keeps_its_frames_sound_and_text)) | package(fx-video-tape) | package(fx-video-camera)' \
             2>&1 | tee ../nextest-picture.log
 

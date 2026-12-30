@@ -14,7 +14,9 @@ type Sources = Vec<(MediaId, Box<dyn MediaSource>)>;
 
 fn clip(id: u64, lane: u32, start: i64, dur: i64, media: u64) -> ClipEvent {
     ClipEvent {
+        role: None,
         holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -52,7 +54,7 @@ fn scene() -> (Project, impl Fn() -> Sources) {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:dc:0.25"));
     p.media.push(MediaRef::new(MediaId(2), "gen:solid"));
@@ -101,7 +103,7 @@ fn t4350_the_still_is_the_exports_frame() {
     let b = kt_gpu::testkit::backends();
     let never = Arc::new(AtomicBool::new(false));
     let at = Tick(3 * 90_000 + 4 * 3000 + 1000); // 3.4 s and a third of a frame: floored to the grid
-    for q in [Quality { width: 128, height: 72 }, Quality { width: 64, height: 36 }] {
+    for q in [Quality::new(128, 72), Quality::new(64, 36)] {
         let still = render_still(&p, sources(), q, at, &b, &never).expect("the still renders");
         assert_eq!((still.w, still.h), (q.width, q.height));
         let want = export_frame(&p, sources(), q, Tick(3 * 90_000 + 4 * 3000), &b);
@@ -110,8 +112,8 @@ fn t4350_the_still_is_the_exports_frame() {
     }
     // no device: the export's words, no picture
     let none = ExportBackends::default();
-    let still = render_still(&p, sources(), Quality { width: 128, height: 72 }, at, &none, &never).expect_err("no device, no frame");
-    let export = render_raw_video_range_with(&p, sources(), Quality { width: 128, height: 72 }, Some((at, at + Tick(1))), &none, &never, |_| {}, |_| Ok(()))
+    let still = render_still(&p, sources(), Quality::new(128, 72), at, &none, &never).expect_err("no device, no frame");
+    let export = render_raw_video_range_with(&p, sources(), Quality::new(128, 72), Some((at, at + Tick(1))), &none, &never, |_| {}, |_| Ok(()))
         .expect_err("the export refuses too");
     assert_eq!(still.to_string(), export.to_string(), "the still's refusal is not the export's");
 }
@@ -155,7 +157,7 @@ fn t4351_the_bytes_carry_no_clock() {
 fn t4393_the_moment_key_says_the_moment_changed() {
     kt_plugins_builtin::install();
     let (mut p, _) = scene();
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
     let at = Tick(3 * 90_000);
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
     let key = |p: &Project| kt_engine::still::still_key(&kt_engine::VideoRenderer::new(p), &cache, at, q);

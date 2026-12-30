@@ -1295,6 +1295,35 @@ pub(crate) mod field_probe {
         });
     }
 
+    /// The same, for a name assembled at run time (`duck.key.{id}`, the strips): the name is
+    /// taken whole. In a test build the harness reads it; in the product only the dump does —
+    /// a `format!.leak()` per frame per row would be a leak in the program.
+    pub(crate) fn note_owned(name: String, r: egui::Rect) {
+        let r = r.translate(SHIFT.get());
+        let dump = on();
+        if dump {
+            CAUGHT.with(|c| {
+                if let Some(c) = c.borrow_mut().as_mut() {
+                    c.push((name.clone(), r));
+                }
+            });
+            // the LIVE dump's store too: the names built at run time are the live scenarios'
+            // clicks as much as the literal ones are (the duck.* section's own finding — the
+            // continuation's leak fix had dropped this store, and the live clicks went dark)
+            RECTS.with(|v| {
+                let mut v = v.borrow_mut();
+                v.retain(|(n, _)| n.as_str() != name);
+                v.push((name.clone(), r));
+            });
+        }
+        #[cfg(test)]
+        SEEN.with(|v| {
+            v.borrow_mut().insert(name, r);
+        });
+        #[allow(unused_variables)]
+        let _ = dump;
+    }
+
     /// The rectangle of a place, last noted (the harness has no dump).
     #[cfg(test)]
     pub(crate) fn rect_of(name: &str) -> Option<egui::Rect> {
@@ -1984,7 +2013,13 @@ pub fn param_row_bound_ex<P: HasParams + ?Sized>(
         let resolver = |inst: &kt_model::ClipEvent, id: kt_model::PubId, at: kt_time::Tick| {
             door.doc.instance_value_at(inst, id, at)
         };
-        kt_model::derived_at(&door.doc.clips, me_clip, &bind.curves[ci], door.frame_step, bind.at, Some(&resolver))
+        {
+            let canvas = kt_model::links::Canvas {
+                size: (door.doc.settings.width as f64, door.doc.settings.height as f64),
+                rule: door.doc.settings.conform,
+            };
+            kt_model::derived_at(&door.doc.clips, me_clip, &bind.curves[ci], door.frame_step, bind.at, canvas, Some(&resolver))
+        }
     });
     let c = &mut bind.curves[ci];
     // DISPLAY — already within the spec bounds (R.67): `DragValue`/`Slider` with
@@ -2446,6 +2481,10 @@ pub struct ChainEdit<'a> {
     /// The chain belongs to an event: its nodes offer the Viewer (fx-graph D11). A layer's or a
     /// track's chain has no one event to cut, so no dead item is offered there (rule 9).
     pub viewer: bool,
+    /// The chain's precision (hdr-sources-to-sdr D12): the islands' slots carry the "8-bit"
+    /// mark in a deep chain (a person who asked for nothing sees nothing — an 8-bit chain's
+    /// nodes stay unmarked).
+    pub deep: bool,
 }
 
 /// One read-only box after a chain (fx-graph v1c).

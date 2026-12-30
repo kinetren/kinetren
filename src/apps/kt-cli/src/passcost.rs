@@ -42,7 +42,7 @@ fn plan<'a>(f: &Arc<VideoFrame>, fx: &'a [FxInstance]) -> FramePlan<'a> {
         fx_in: &[],
         reads: Vec::new(),
     };
-    FramePlan { t: Tick(3000), out_w: f.width, out_h: f.height, layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }] }
+    FramePlan { t: Tick(3000), out_w: f.width, out_h: f.height, layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }], deep: false }
 }
 
 /// `tag[:v,v,…]` → the kind with those passport values.
@@ -96,7 +96,7 @@ pub fn run(args: &[String]) -> i32 {
     let rgba: Vec<u8> = (0..w * h)
         .flat_map(|i| [(i % w * 255 / w) as u8, (i / w * 255 / h) as u8, (((i % w) ^ (i / w)) & 0xff) as u8, 255])
         .collect();
-    let frame = Arc::new(VideoFrame { pts: Tick(0), width: w, height: h, rgba: rgba.into_boxed_slice(), has_alpha: false });
+    let frame = Arc::new(VideoFrame::rgba8(Tick(0), w, h, rgba.into_boxed_slice(), false));
     let p = plan(&frame, &fx);
     let plain = plan(&frame, &[]);
     let mut out = [Vec::new(), Vec::new()];

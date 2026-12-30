@@ -8,7 +8,7 @@ use kt_media::{MediaSource, Quality};
 use kt_model::*;
 use kt_time::Tick;
 
-const Q: Quality = Quality { width: 64, height: 36 };
+const Q: Quality = Quality::new(64, 36);
 
 fn settings() -> ProjectSettings {
     ProjectSettings {
@@ -19,12 +19,14 @@ fn settings() -> ProjectSettings {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     }
 }
 
 fn clip(id: u64, lane: u32, media: u64) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

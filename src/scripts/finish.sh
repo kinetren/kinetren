@@ -27,14 +27,55 @@ cd "$(dirname "$0")/.." # src/
 RELEASE=0
 DEEP=0
 REBUILD=0
-for a in "$@"; do
-    case "$a" in
-        --release) RELEASE=1 ;;
-        --deep) DEEP=1 ;;
-        --rebuild-check) REBUILD=1 ;;
-        *) echo "unknown key: $a" >&2; exit 2 ;;
+CI_GREEN_RUN=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --release) RELEASE=1; shift ;;
+        --deep) DEEP=1; shift ;;
+        --rebuild-check) REBUILD=1; shift ;;
+        --ci-green)
+            if [ $# -lt 2 ]; then
+                echo "finish.sh: --ci-green refused: give the CI run id: finish.sh --ci-green <run id>" >&2
+                exit 2
+            fi
+            CI_GREEN_RUN=$2; shift 2 ;;
+        *) echo "unknown key: $1" >&2; exit 2 ;;
     esac
 done
+
+# --ci-green <run id> (the owner, 2026-12-30, on skipping the Linux suite when CI is green on the
+# same sha: on one commit it ran four times — the executor's run, the merge rule's, finish.sh's
+# stage, CI's). The gate asks the PUBLIC runs API itself and refuses BEFORE the first stage, before
+# the machine lock and before target/finish-times.txt exists, unless the run is completed, green,
+# and on THIS tree's sha; the API unreachable is a refusal too — the flag is not for offline work
+# (60 anonymous requests per hour per IP; one call per run). A refusal here costs nothing and is
+# safe to run as a test on this very script: if it ever reaches the build, that is a defect.
+if [ -n "$CI_GREEN_RUN" ]; then
+    case "$CI_GREEN_RUN" in
+        ''|*[!0-9]*) echo "finish.sh: --ci-green refused: the run id is a number, got \"$CI_GREEN_RUN\"" >&2; exit 2 ;;
+    esac
+    CI_GREEN_SHA=$(git rev-parse HEAD 2>/dev/null) \
+        || { echo "finish.sh: --ci-green refused: no git HEAD to compare the run against" >&2; exit 2; }
+    # KT_FINISH_RUNS_API stands in for the API's prefix in the catchers (t5400): canned answers over
+    # file://, no network and no rate limit spent; a production run does not set it
+    GH_JSON=$(curl -fsSL --max-time 30 "${KT_FINISH_RUNS_API:-https://api.github.com/repos/kinetren/kinetren/actions/runs/}${CI_GREEN_RUN}") \
+        || { echo "finish.sh: --ci-green refused: cannot fetch run $CI_GREEN_RUN from the runs API (no network, or no such run in kinetren/kinetren) — the flag is not for offline work; run finish.sh without it" >&2; exit 2; }
+    GH_FIELDS=$(printf '%s' "$GH_JSON" | python3 -c 'import json,sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    raise SystemExit(1)
+print(d.get("status") or "?", d.get("conclusion") or "none", d.get("head_sha") or "?")') \
+        || { echo "finish.sh: --ci-green refused: the API's answer is not a run (run $CI_GREEN_RUN)" >&2; exit 2; }
+    read -r GH_STATUS GH_CONCLUSION GH_HEAD_SHA <<< "$GH_FIELDS"
+    [ "$GH_STATUS" = "completed" ] \
+        || { echo "finish.sh: --ci-green refused: run $CI_GREEN_RUN is not finished (status: $GH_STATUS) — wait for CI to complete, then run again" >&2; exit 2; }
+    [ "$GH_CONCLUSION" = "success" ] \
+        || { echo "finish.sh: --ci-green refused: run $CI_GREEN_RUN is not green (conclusion: $GH_CONCLUSION) — a red or cancelled run proves nothing" >&2; exit 2; }
+    [ "$GH_HEAD_SHA" = "$CI_GREEN_SHA" ] \
+        || { echo "finish.sh: --ci-green refused: run $CI_GREEN_RUN is green on ${GH_HEAD_SHA:0:8}, this tree is ${CI_GREEN_SHA:0:8} — a green run on another sha proves nothing here; push this tree or drop the flag" >&2; exit 2; }
+    echo "finish.sh: --ci-green: CI run $CI_GREEN_RUN is green on ${CI_GREEN_SHA:0:8} — the Linux suite is not repeated here"
+fi
 
 # One finish.sh at a time on the machine (the owner, 2026-11-01: "only one at a time, the others
 # wait, whoever takes it first runs it"): three parallel runs of the full test set and the live
@@ -139,7 +180,16 @@ if command -v cargo-nextest > /dev/null; then
 else
     WS_CMD=(cargo test --workspace -q)
 fi
-if stage_log "workshop tests" "${WS_CMD[@]}"; then
+# --ci-green (the owner, 2026-12-30): the suite is CI's when CI ran it green on this sha — the gate
+# above proved the run. The stage keeps its place in the budget THROUGH THE SAME WRAPPER (the guard
+# `finish-budget.py --check-script` holds one law: a stage header is printed only from the timed
+# wrapper): the command is `true`, the cost is 0 s, and the name names the skipped stage, the run
+# and the sha — a stage cannot vanish from the table in silence.
+if [ -n "${CI_GREEN_RUN:-}" ]; then
+    stage "workshop tests (skipped: CI run $CI_GREEN_RUN green on ${CI_GREEN_SHA:0:8})" true
+    echo "workshop tests: skipped — CI run $CI_GREEN_RUN green on ${CI_GREEN_SHA:0:8} (the suite ran in CI on this sha; --ci-green)"
+    WS_SKIPPED="CI run $CI_GREEN_RUN green on ${CI_GREEN_SHA:0:8} (--ci-green; the suite ran in CI)"
+elif stage_log "workshop tests" "${WS_CMD[@]}"; then
     echo "workshop tests: ok"
 else
     cp "$STAGE_LOG" target/finish-workspace-fail.log 2>/dev/null || true
@@ -238,7 +288,13 @@ echo
 # one line each, `<job>\t<ok|red|not-run>\t<why>`, in target/finish-status. A job that did not run is `not-run` with its
 # reason (no Xvfb, no docker, no room beside the other sessions' work, asked off), never silently absent
 {
-    printf 'workspace\t%s\t\n' "$([ -n "${WS_FAILED:-}" ] && echo red || echo ok)"
+    if [ -n "${WS_SKIPPED:-}" ]; then
+        # the suite did not run here (found-defects 850's rule: a job that did not run is not-run
+        # WITH its reason, never silently ok) — the CI run named in the reason is what proves it
+        printf 'workspace\tnot-run\t%s\n' "$WS_SKIPPED"
+    else
+        printf 'workspace\t%s\t\n' "$([ -n "${WS_FAILED:-}" ] && echo red || echo ok)"
+    fi
     if [ -n "${LIVE_RAN:-}" ]; then
         printf 'live\t%s\t\n' "$([ -n "${LIVE_FAILED:-}" ] && echo red || echo ok)"
     else

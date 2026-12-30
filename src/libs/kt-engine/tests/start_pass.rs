@@ -23,10 +23,12 @@ fn t2216_a_starts_pass_reaches_the_device_whole() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:sine"));
-    let mut c = ClipEvent { holds: Vec::new(),
+    let mut c = ClipEvent {
+        role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

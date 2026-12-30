@@ -60,7 +60,7 @@ fn made(kind: &GeneratorKind) -> Made {
         m.text.push_str(&format!("  info audio={} {}x{}\n", info.has_audio, info.width, info.height));
         for (w, h) in SIZES {
             for t in TICKS {
-                let f = src.read_video_frame(Tick(t), Some(Quality { width: w, height: h })).expect("a frame");
+                let f = src.read_video_frame(Tick(t), Some(Quality::new(w, h))).expect("a frame");
                 m.text.push_str(&format!("  frame {w}x{h}@{t} {}x{} alpha={}\n", f.width, f.height, f.has_alpha));
                 m.frames.push(f.rgba.to_vec());
             }
@@ -155,10 +155,12 @@ fn t1050_a_missing_generator_kind_is_kept_and_named() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "gen:wobble_gen"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: Some(missing.clone()),
         gen_auto: Vec::new(),
         gen_source: None,
@@ -192,7 +194,7 @@ fn t1050_a_missing_generator_kind_is_kept_and_named() {
     assert_eq!(to_text(&read.project, None), text, "the save changed the bytes");
 
     let mut src = kt_media::factory::open_gen(&GenState::new(kind));
-    let f = src.read_video_frame(Tick(0), Some(Quality { width: 160, height: 90 })).expect("a frame");
+    let f = src.read_video_frame(Tick(0), Some(Quality::new(160, 90))).expect("a frame");
     assert!(f.rgba.chunks_exact(4).all(|px| px[3] == 255), "the placeholder frame is opaque");
     assert!(f.rgba.chunks_exact(4).any(|px| px[..3] != f.rgba[..3]), "the placeholder frame carries its label");
     assert!(!src.info().has_audio, "a missing kind is silent");

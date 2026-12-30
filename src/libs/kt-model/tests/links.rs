@@ -8,11 +8,16 @@
 use kt_model::*;
 use kt_time::Tick;
 
+/// The tests that never read a tracker's canvas channels stand on a synthetic one.
+const CANVAS: kt_model::Canvas = kt_model::Canvas { size: (640.0, 360.0), rule: kt_model::ConformRule::Fit };
+
 const SEC: i64 = 90_000;
 const FRAME: i64 = SEC / 30;
 
 fn clip(id: u64, start: i64, dur: i64, src_in: i64) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         id: ClipId(id),
         link_group: None,
         kind: ClipKind::Video,
@@ -49,7 +54,7 @@ fn base() -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     p.ensure_tracks(LaneKind::Video, 1);
@@ -81,7 +86,7 @@ fn t702_a_link_reads_inside_the_event_and_across_events() {
     p.clips.push(lead.clone());
     p.clips.push(follow.clone());
 
-    let me = LinkCtx::of(&follow, FRAME);
+    let me = LinkCtx::of(&follow, FRAME, CANVAS);
     let path = LinkPath::parse("1/fx0/radius").expect("address parses");
 
     // the middle of the led event = 6 s of the timeline; for the leader that is 6 s of its material,
@@ -99,7 +104,7 @@ fn t702_a_link_reads_inside_the_event_and_across_events() {
 
     // and if the led event stands INSIDE the leader, the values match on the timeline
     let inside = clip(3, SEC, SEC, 0);
-    let me2 = LinkCtx::of(&inside, FRAME);
+    let me2 = LinkCtx::of(&inside, FRAME, CANVAS);
     let mut q = base();
     q.clips.push(lead.clone());
     q.clips.push(inside.clone());
@@ -122,7 +127,7 @@ fn t702_a_link_reads_inside_the_event_and_across_events() {
     solo.fx_auto = vec![vec![driver("radius", 4.0, 12.0, SEC, 3 * SEC)], Vec::new()];
     let mut r = base();
     r.clips.push(solo.clone());
-    let me3 = LinkCtx::of(&solo, FRAME);
+    let me3 = LinkCtx::of(&solo, FRAME, CANVAS);
     let own = LinkPath::parse("self/fx0/radius").expect("own address");
     assert_eq!(own.clip, None, "“self” does not require knowing its own number");
     let at = Tick(2 * SEC);
@@ -337,7 +342,7 @@ fn t705_derived_sources_cost_nothing_when_unused() {
         plain.push(c);
     }
     let plain: shared::Events<ClipEvent> = plain.into();
-    let got = resolve_derived(&plain, FRAME, None);
+    let got = resolve_derived(&plain, FRAME, CANVAS, None);
     assert!(
         matches!(got, std::borrow::Cow::Borrowed(_)),
         "a reel without links and formulas was copied — there must be no graph at all"
@@ -355,7 +360,7 @@ fn t705_derived_sources_cost_nothing_when_unused() {
             stops: Vec::new(),
         },
     });
-    let out = resolve_derived(&mixed, FRAME, None);
+    let out = resolve_derived(&mixed, FRAME, CANVAS, None);
     assert!(matches!(out, std::borrow::Cow::Owned(_)), "the link did not resolve at all");
     for i in 0..7 {
         assert_eq!(
@@ -418,7 +423,7 @@ fn t705_derived_sources_cost_nothing_when_unused() {
         },
     });
     let chain: shared::Events<ClipEvent> = chain.into();
-    let out = resolve_derived(&chain, FRAME, None);
+    let out = resolve_derived(&chain, FRAME, CANVAS, None);
     for (i, want) in [(1usize, 3.0), (2usize, 4.0)] {
         let c = &out[i].fx_auto[0][0];
         assert!(c.source.is_keys(), "link {i} of the chain remained raw");
@@ -449,7 +454,7 @@ fn t707_a_formula_is_a_curve_without_keys() {
     c.fx_auto[0].push(formula("t * 10"));
     let only = vec![c.clone()];
     let only: shared::Events<ClipEvent> = only.into();
-    let out = resolve_derived(&only, FRAME, None);
+    let out = resolve_derived(&only, FRAME, CANVAS, None);
     let got = &out[0].fx_auto[0][0];
     assert!(got.source.is_keys(), "formula did not resolve: {:?}", got.source);
     assert!(got.keys.len() > 30, "the frame grid gave too few points: {}", got.keys.len());
@@ -480,7 +485,7 @@ fn t707_a_formula_is_a_curve_without_keys() {
     });
     let pair = vec![lead, follow];
     let pair: shared::Events<ClipEvent> = pair.into();
-    let out = resolve_derived(&pair, FRAME, None);
+    let out = resolve_derived(&pair, FRAME, CANVAS, None);
     let sq = &out[1].fx_auto[0][0];
     assert!(sq.source.is_keys(), "link with an expression did not resolve");
     assert!(
@@ -500,7 +505,7 @@ fn t707_a_formula_is_a_curve_without_keys() {
     // a formula is legitimate in itself; after resolution the keys are STRAIGHT, and therefore
     // the speed rule is not violated —
     // the sampled curve is piecewise-linear by construction
-    let out = resolve_derived(&p.clips, FRAME, None);
+    let out = resolve_derived(&p.clips, FRAME, CANVAS, None);
     assert!(
         out[0].fx_auto[0][0].keys.iter().all(|k| k.shape == SegShape::Linear),
         "a resolved formula on speed must be piecewise linear"
@@ -537,14 +542,14 @@ fn t3258_a_geometry_row_follows_its_formula_and_its_link() {
     p.clips = vec![lead, c].into();
     p.ensure_tracks(LaneKind::Video, 2);
     p.validate().unwrap();
-    let out = resolve_derived(&p.clips, FRAME, None);
+    let out = resolve_derived(&p.clips, FRAME, CANVAS, None);
     let at = Tick(3 * SEC / 2);
     let got = &out[1].geometry_auto;
     assert!(got.iter().all(|x| x.source.is_keys()), "a Geometry curve was left derived");
     let (x, y) = (curve_value(&got[0].keys, at), curve_value(&got[1].keys, at));
     assert!((x - 0.55).abs() < 1e-9 && (y - 0.15).abs() < 1e-9, "formula {x}, link {y}");
     for (cur, want) in p.clips[1].geometry_auto.iter().zip([x, y]) {
-        assert_eq!(derived_at(&p.clips, &p.clips[1], cur, FRAME, at, None), Some(want), "the frame over the picture reads another value");
+        assert_eq!(derived_at(&p.clips, &p.clips[1], cur, FRAME, at, CANVAS, None), Some(want), "the frame over the picture reads another value");
     }
     // the leader gone: refused as an effect's link, opened from a file that was written without the check
     let mut gone = p.clone();
@@ -576,7 +581,7 @@ fn t3267_the_geometry_node_leads_a_link() {
     p.clips = vec![lead, c].into();
     p.ensure_tracks(LaneKind::Video, 2);
     p.validate().unwrap();
-    let out = resolve_derived(&p.clips, FRAME, None);
+    let out = resolve_derived(&p.clips, FRAME, CANVAS, None);
     let at = Tick(3 * SEC / 2);
     let of = |v: &[ParamCurve], i: usize| {
         assert!(v[i].source.is_keys(), "row {i} was left derived");
@@ -595,7 +600,7 @@ fn t3267_the_geometry_node_leads_a_link() {
     let path = LinkPath::parse("3/geometry/zoom").unwrap();
     let mut t = base();
     t.clips = vec![a].into();
-    let me = LinkCtx::of(&t.clips[0], FRAME);
+    let me = LinkCtx::of(&t.clips[0], FRAME, CANVAS);
     assert_eq!(read_link(&t, &me, &path, at, None), None);
 }
 
@@ -683,7 +688,7 @@ fn t3273_a_formula_plays_on_a_transition_a_camera_and_a_layer() {
     let mut b = clip(2, 2 * SEC, 2 * SEC, 0);
     b.fx_auto = vec![vec![]];
     p.clips = vec![clip(1, 0, 2 * SEC, 0), b].into();
-    let kind = TransitionKind::all().into_iter().find(|k| !k.param_specs().is_empty()).expect("a kind with a row");
+    let kind = TransitionKind::all().iter().find(|k| !k.param_specs().is_empty()).expect("a kind with a row");
     let spec = kind.param_specs()[0].clone();
     let row = |param: &str, v: f64, expr: &str| {
         let mut c = ParamCurve::constant(param, Tick(0), Tick(SEC), v, SegShape::Linear);
@@ -907,7 +912,7 @@ fn t5105_a_published_handle_drives_from_outside_its_composition() {
     p.clips.push(follow);
 
     // the FALLBACK leg first — the common case: no override, the target's live value
-    let me = LinkCtx::of(p.clips.iter().find(|c| c.id == ClipId(2)).unwrap(), FRAME);
+    let me = LinkCtx::of(p.clips.iter().find(|c| c.id == ClipId(2)).unwrap(), FRAME, CANVAS);
     let path = LinkPath::parse("1/pub1/radius").expect("pub<id> parses");
     let resolver = |inst: &ClipEvent, id: PubId, at: Tick| p.instance_value_at(inst, id, at);
     let v = read_link(&p, &me, &path, Tick::ZERO, Some(&resolver)).expect("the handle resolves without an override");
@@ -918,7 +923,7 @@ fn t5105_a_published_handle_drives_from_outside_its_composition() {
     let v = read_link(&p, &me, &path, Tick::ZERO, Some(&resolver)).expect("the handle resolves with an override");
     assert!((v - 20.0).abs() < 1e-9, "the overridden value: {v}");
     // resolution into keys gives the same numbers (the one door)
-    let out = resolve_derived(&p.clips, FRAME, Some(&resolver));
+    let out = resolve_derived(&p.clips, FRAME, CANVAS, Some(&resolver));
     let got = out.iter().find(|c| c.id == ClipId(2)).unwrap().fx_auto[0][0].clone();
     assert!(!got.keys.is_empty() && got.source.is_keys(), "resolved into keys");
     assert!((got.keys[0].v - 20.0).abs() < 1e-9, "the keys carry the overridden value: {}", got.keys[0].v);

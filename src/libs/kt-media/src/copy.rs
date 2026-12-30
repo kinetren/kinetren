@@ -232,7 +232,7 @@ impl CopySource {
     /// A read with no size asked is at the original's: a copy is a lower decode step, not another file.
     fn sized(&self, q: Option<Quality>) -> Option<Quality> {
         let i = self.original.info();
-        Some(q.unwrap_or(Quality { width: i.width.max(2), height: i.height.max(2) }))
+        Some(q.unwrap_or(Quality::new(i.width.max(2), i.height.max(2))))
     }
 }
 

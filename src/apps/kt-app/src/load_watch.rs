@@ -542,13 +542,7 @@ mod tests {
     }
 
     fn frame() -> std::sync::Arc<kt_media::VideoFrame> {
-        std::sync::Arc::new(kt_media::VideoFrame {
-            pts: kt_time::Tick(0),
-            width: 4,
-            height: 4,
-            rgba: vec![0u8; 64].into_boxed_slice(),
-            has_alpha: false,
-        })
+        std::sync::Arc::new(kt_media::VideoFrame::rgba8(kt_time::Tick(0), 4, 4, vec![0u8; 64].into_boxed_slice(), false))
     }
 
     /// Test t1966 (telemetry-journal): the Diagnostics notes are raised by the watch at the second

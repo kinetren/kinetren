@@ -4,12 +4,17 @@
 use kt_model::*;
 use kt_time::Tick;
 
+/// The tests that never read a tracker's canvas channels stand on a synthetic one.
+const CANVAS: kt_model::Canvas = kt_model::Canvas { size: (640.0, 360.0), rule: kt_model::ConformRule::Fit };
+
 const SEC: i64 = 90_000;
 const FRAME: i64 = 3000;
 
 fn clip(id: u64, kind: ClipKind) -> ClipEvent {
     kt_plugins_builtin::install();
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         id: ClipId(id),
         link_group: None,
         kind,
@@ -47,7 +52,7 @@ fn project() -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     p.ensure_tracks(LaneKind::Video, 1);
@@ -352,7 +357,7 @@ fn t1263_mask_rows_link_both_ways_and_cycles_are_refused() {
     }
     let clips = vec![lead, other];
     let clips: shared::Events<ClipEvent> = clips.into();
-    let out = resolve_derived(&clips, FRAME, None);
+    let out = resolve_derived(&clips, FRAME, CANVAS, None);
     let v = &out[0].masks.picture[0].auto[0];
     assert!(v.source.is_keys(), "the mask link did not resolve");
     let mid = curve_value(&v.keys, Tick(SEC));

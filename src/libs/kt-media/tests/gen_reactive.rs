@@ -15,7 +15,7 @@ const SEC: i64 = 90_000;
 
 fn frame(st: &GenState, t: i64) -> Vec<u8> {
     let mut src = GeneratorSource::from_state(st.clone());
-    src.read_video_frame(Tick(t), Some(Quality { width: W, height: H })).expect("a frame").rgba.to_vec()
+    src.read_video_frame(Tick(t), Some(Quality::new(W, H))).expect("a frame").rgba.to_vec()
 }
 
 fn lit(f: &[u8]) -> usize {

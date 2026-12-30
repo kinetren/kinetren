@@ -1,6 +1,6 @@
 //! t2120 (pipeline-prewarm; capabilities `video-plan`, `plugins`): after the prewarm of what a project
 //! reaches, a frame compiles nothing — every video effect of the registry at its defaults and at each
-//! preset, and the heavy stack, through the readback path and the preview's present path at 1080p,
+//! preset, and the heavy stack, through the readback path and the preview's present path at 640×360,
 //! draw no pipeline that was not warmed (`cold_draws`) and create none (`pipelines_in_frame`). Its own
 //! test binary: the counters are process-wide, and its tests take `COUNTERS` in turn. Without a wgpu
 //! adapter: skip with a printout.
@@ -20,8 +20,10 @@ use kt_time::Tick;
 
 static COUNTERS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-const W: u32 = 1920;
-const H: u32 = 1080;
+// The size is the fill rate the software adapter pays, not what the counters judge (the owner's word
+// at the CI review, 2026-12-30; t2023 in no_creation.rs says it at length).
+const W: u32 = 640;
+const H: u32 = 360;
 
 fn layer<'a>(f: &Arc<VideoFrame>, fx: &'a [FxInstance], id: u64) -> LayerSrc<'a> {
     LayerSrc {
@@ -56,7 +58,7 @@ fn plan<'a>(frames: &[Arc<VideoFrame>], fx: &'a [FxInstance], t: i64) -> FramePl
             fade: None,
         })
         .collect();
-    FramePlan { t: Tick(t), out_w: W, out_h: H, layers }
+    FramePlan { t: Tick(t), out_w: W, out_h: H, layers, deep: false }
 }
 
 fn instance(id: &str, sets: &[(&str, f64)]) -> FxInstance {
@@ -78,7 +80,7 @@ fn t2120_after_prewarm_no_frame_compiles() {
         let rgba: Vec<u8> = (0..W * H)
             .flat_map(|i| [(i % W) as u8 ^ seed as u8, (i / W) as u8, (i * 7 % 251) as u8, if alpha { (i % 200) as u8 + 55 } else { 255 }])
             .collect();
-        Arc::new(VideoFrame { pts: Tick(0), width: W, height: H, rgba: rgba.into_boxed_slice(), has_alpha: alpha })
+        Arc::new(VideoFrame::rgba8(Tick(0), W, H, rgba.into_boxed_slice(), alpha))
     };
     let frames = [frame(false, 1), frame(false, 2), frame(true, 3)];
     let reg = kt_plugin_api::installed().unwrap();
@@ -128,7 +130,7 @@ fn t2121_a_new_geometry_shape_compiles_beside_the_frame() {
     engine.settle_prewarm();
     let f = {
         let rgba: Vec<u8> = (0..W * H).flat_map(|i| [(i % W) as u8, (i / W) as u8, (i * 3 % 251) as u8, 255]).collect();
-        Arc::new(VideoFrame { pts: Tick(0), width: W, height: H, rgba: rgba.into_boxed_slice(), has_alpha: false })
+        Arc::new(VideoFrame::rgba8(Tick(0), W, H, rgba.into_boxed_slice(), false))
     };
     let frames = [f];
     let pan3d = FxInstance::plugin_with("pan3d", &[0.07, 0.0, 0.0, 11.0, 23.0, 4.0, 0.5, 0.5, 0.8, 0.0]).unwrap();

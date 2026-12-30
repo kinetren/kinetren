@@ -16,8 +16,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-const SMALL: Quality = Quality { width: 96, height: 54 };
-const LARGE: Quality = Quality { width: 192, height: 108 };
+const SMALL: Quality = Quality::new(96, 54);
+const LARGE: Quality = Quality::new(192, 108);
 const STEP: i64 = 3000;
 const SHOW: PresentOptions = PresentOptions { glow: false };
 
@@ -31,12 +31,14 @@ fn project() -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     })
 }
 
 fn clip(id: u64, lane: u32, media: u64, at: std::ops::Range<i64>) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -368,14 +370,8 @@ impl MediaSource for Fake {
     }
     fn read_video_frame(&mut self, pts: Tick, q: Option<Quality>) -> Result<kt_media::VideoFrame, kt_media::MediaError> {
         self.reads.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let q = q.unwrap_or(Quality { width: self.info.width, height: self.info.height });
-        Ok(kt_media::VideoFrame {
-            pts,
-            width: q.width,
-            height: q.height,
-            rgba: [self.shade, self.shade, self.shade, 255].repeat((q.width * q.height) as usize).into_boxed_slice(),
-            has_alpha: false,
-        })
+        let q = q.unwrap_or(Quality::new(self.info.width, self.info.height));
+        Ok(kt_media::VideoFrame::rgba8(pts, q.width, q.height, [self.shade, self.shade, self.shade, 255].repeat((q.width * q.height) as usize).into_boxed_slice(), false))
     }
     fn keyframe_before(&self, p: Tick) -> Option<Tick> {
         Some(p)
@@ -484,7 +480,7 @@ fn copied(root: &Path, maker: &Arc<FakeCopies>, q: Quality) -> Option<Player> {
 }
 
 fn at_part(n: u32) -> Quality {
-    Quality { width: NATIVE.0 / n, height: NATIVE.1 / n }
+    Quality::new(NATIVE.0 / n, NATIVE.1 / n)
 }
 
 fn card(p: &Player) -> Option<copies::Card> {

@@ -7,7 +7,9 @@ use kt_model::*;
 use kt_time::Tick;
 
 fn clip(id: u64, lane: u32) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -47,7 +49,7 @@ fn old_text() -> String {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     p.clips.push(clip(10, 1));
@@ -98,7 +100,7 @@ fn old_key_text() -> (String, TrackId) {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     let mut c = clip(10, 0);
@@ -158,7 +160,7 @@ fn t4396_the_import_door_turns_a_generator_track_into_what_it_hears() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     let wave = GeneratorKind::plugin_with("waveform", &[]).unwrap();
     p.media.push(MediaRef::new(MediaId(1), gen_kind_path(&wave)));
@@ -201,7 +203,7 @@ fn t4396_the_door_reaches_the_sound_half_and_the_morpher_patches() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     let mut v = clip(10, 0);
@@ -285,7 +287,7 @@ fn old_marks_text() -> String {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     let mut a1 = clip(10, 0);

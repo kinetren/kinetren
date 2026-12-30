@@ -35,7 +35,7 @@ fn project_with_audio_clips(clips: Vec<ClipEvent>) -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     let mut media_ids: Vec<MediaId> = clips.iter().map(|c| c.media).collect();
     media_ids.sort();
@@ -57,7 +57,9 @@ fn audio_clip(
     src_in_f: i64,
     media: u64,
 ) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -288,15 +290,9 @@ fn t8_quality_does_not_cross_satisfy() {
     use kt_media::{Quality, VideoFrame};
     let cache = BurstCache::new(CacheConfig::default());
     let src = SourceId(1);
-    let q1 = Some(Quality { width: 640, height: 360 });
-    let q2 = Some(Quality { width: 1920, height: 1080 });
-    let frame = Arc::new(VideoFrame {
-        pts: Tick(0),
-        width: 640,
-        height: 360,
-        rgba: vec![0u8; 16].into_boxed_slice(),
-        has_alpha: false,
-    });
+    let q1 = Some(Quality::new(640, 360));
+    let q2 = Some(Quality::new(1920, 1080));
+    let frame = Arc::new(VideoFrame::rgba8(Tick(0), 640, 360, vec![0u8; 16].into_boxed_slice(), false));
     cache.insert_video(src, q1, 5, frame);
     assert!(cache.get_video(src, q1, 5).is_some());
     assert!(cache.get_video(src, q2, 5).is_none(), "other quality ≠ warm");
@@ -510,7 +506,7 @@ fn t84_master_gain_is_clamped() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     let (player, _rx) = kt_engine::Player::new(p, vec![]);
     player.set_master_gain(1e20);
@@ -604,7 +600,7 @@ fn t162_overlap_rejected_when_option_off() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     p.clips = vec![audio_clip(1, 0, 0, 2000, 0, 1), audio_clip(2, 0, 1000, 2000, 0, 1)].into();

@@ -9,3 +9,14 @@ publish.workspace = true
 # of the core, so an edit here recompiles this crate, the assembler and the programs only.
 [dependencies]
 kt-plugin-api = { workspace = true }
+
+# the 16-bit path's colour-family rows (hdr-sources-to-sdr, t3890/t3891): the tests execute
+# the chains on the device — dev only, the leaf's product deps stay the plugin API alone
+[dev-dependencies]
+kt-fx = { workspace = true }
+kt-engine = { workspace = true }
+kt-gpu = { workspace = true }
+kt-media = { workspace = true }
+kt-model = { workspace = true }
+kt-time = { workspace = true }
+kt-plugins-builtin = { workspace = true }

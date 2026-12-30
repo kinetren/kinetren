@@ -17,7 +17,7 @@ const CH: usize = AUDIO_CHANNELS;
 const FPS: u32 = 30;
 const FRAME: i64 = 90_000 / FPS as i64;
 const PART: Tick = Tick(FRAME * 30);
-const Q: Quality = Quality { width: 96, height: 54 };
+const Q: Quality = Quality::new(96, 54);
 
 const SEQ: MediaId = MediaId(100);
 const TITLE: ClipId = ClipId(1);
@@ -41,7 +41,7 @@ fn settings() -> ProjectSettings {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     }
 }
 
@@ -55,7 +55,9 @@ fn title(text: &str) -> GeneratorKind {
 }
 
 fn clip(id: u64, kind: ClipKind, lane: u32, start: Tick, dur: Tick, media: u64) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         id: ClipId(id),
         link_group: None,
         kind,

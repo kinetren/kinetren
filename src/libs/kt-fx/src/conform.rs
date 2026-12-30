@@ -68,32 +68,10 @@ pub fn conform_dest(view: Option<(f64, f64)>, canvas: (f64, f64), rule: ConformR
 /// The same in a composite of the logical size `raster`: "as is" scales the view by
 /// canvas ÷ raster. When the canvas IS the raster (export at the project size, every golden) the
 /// factor is not applied at all, so those bytes cannot move.
-pub fn conform_dest_in(
-    view: Option<(f64, f64)>,
-    canvas: (f64, f64),
-    rule: ConformRule,
-    raster: Option<(f64, f64)>,
-) -> (f64, f64) {
-    let (cw, ch) = (canvas.0.max(2.0), canvas.1.max(2.0));
-    let Some((vw, vh)) = view.filter(|(w, h)| *w > 0.0 && *h > 0.0) else {
-        return (cw, ch);
-    };
-    match rule {
-        ConformRule::Stretch => (cw, ch),
-        ConformRule::AsIs => match raster.filter(|&(rw, rh)| rw > 0.0 && rh > 0.0) {
-            Some((rw, rh)) if (rw, rh) != (cw, ch) => (vw * cw / rw, vh * ch / rh),
-            _ => (vw, vh),
-        },
-        ConformRule::Fit => {
-            let k = (cw / vw).min(ch / vh);
-            (vw * k, vh * k)
-        }
-        ConformRule::Fill => {
-            let k = (cw / vw).max(ch / vh);
-            (vw * k, vh * k)
-        }
-    }
-}
+///
+/// The arithmetic moved to `kt_model::placement` (point-tracker 1.2): a tracker's canvas
+/// channel resolves in the model through the same numbers — one conform, not a copy (R.64).
+pub use kt_model::placement::conform_dest_in;
 
 /// Full geometry: the source view, the canvas, the rule, the crop (fractions of the source:
 /// left, top, right, bottom). The crop cuts the view BEFORE the rule: “fill”

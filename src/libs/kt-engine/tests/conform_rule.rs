@@ -16,11 +16,13 @@ fn project(rules: &[Conform], project_rule: ConformRule) -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: project_rule,
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "vertical"));
     for (i, r) in rules.iter().enumerate() {
-        let mut c = ClipEvent { holds: Vec::new(),
+        let mut c = ClipEvent {
+            role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -61,7 +63,7 @@ fn decodes(p: &Project) -> Vec<(u64, (u32, u32))> {
         views: std::collections::HashMap::from([(MediaId(1), (1080.0, 1920.0))]), ..Default::default() };
     let vr = VideoRenderer::new_with_facts(p, &facts);
     let mut v: Vec<(u64, (u32, u32))> = vr
-        .video_decode_qualities(Quality { width: 1920, height: 1080 })
+        .video_decode_qualities(Quality::new(1920, 1080))
         .into_iter()
         .map(|(id, q)| (id.0, (q.width, q.height)))
         .collect();
@@ -146,7 +148,7 @@ fn t936_a_still_has_a_view_generators_and_the_placeholder_do_not() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     for (i, (name, info, procedural, view)) in cases.into_iter().enumerate() {
         let m = MediaId(i as u64 + 1);
@@ -158,7 +160,9 @@ fn t936_a_still_has_a_view_generators_and_the_placeholder_do_not() {
             problems.push(format!("{name}: view {:?}, expected {view:?}", facts.view_of(m)));
         }
         // the renderer's lead and the probe read the same value through `lead_view`
-        let mut c = ClipEvent { holds: Vec::new(),
+        let mut c = ClipEvent {
+            role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

@@ -29,7 +29,9 @@ fn direct() -> DirectFetcher {
 }
 
 fn clip(id: u64, kind: ClipKind, start: Tick, dur: Tick) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -69,7 +71,7 @@ fn base(kind: ClipKind) -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:sine:440"));
     p.media.push(MediaRef::new(MediaId(2), "synth:ramp"));
@@ -125,7 +127,7 @@ fn render_frame(p: &Project, t: Tick) -> Vec<u8> {
     use kt_media::MediaSource;
     let vr = VideoRenderer::new(p);
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
-    let q = kt_media::Quality { width: 64, height: 36 };
+    let q = kt_media::Quality::new(64, 36);
     let mut synth = SyntheticSource::new(Tick(90_000 * 60), AudioPattern::Silence);
     for (media, src_pts, q) in vr.layers_at(t, q) {
         let frame = synth.read_video_frame(src_pts, Some(q)).unwrap();

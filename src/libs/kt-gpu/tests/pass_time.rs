@@ -17,7 +17,7 @@ const H: u32 = 108;
 
 fn frame() -> Arc<VideoFrame> {
     let rgba: Vec<u8> = (0..W * H).flat_map(|i| [(i % W) as u8, (i / W) as u8, 128, 255]).collect();
-    Arc::new(VideoFrame { pts: Tick(0), width: W, height: H, rgba: rgba.into_boxed_slice(), has_alpha: false })
+    Arc::new(VideoFrame::rgba8(Tick(0), W, H, rgba.into_boxed_slice(), false))
 }
 
 fn layer<'a>(f: &Arc<VideoFrame>, fx: &'a [FxInstance], id: u64) -> LayerSrc<'a> {
@@ -51,6 +51,7 @@ fn plan<'a>(f: &Arc<VideoFrame>, fx: &'a [FxInstance], t: i64) -> FramePlan<'a> 
             PlanLayer::One { src: layer(f, &[], 1), alpha_k: 4096, scale_alpha: false, fade: None },
             PlanLayer::One { src: layer(f, fx, 2), alpha_k: 2048, scale_alpha: false, fade: None },
         ],
+        deep: false,
     }
 }
 

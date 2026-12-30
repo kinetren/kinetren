@@ -7,7 +7,9 @@ const S: i64 = 90_000;
 
 fn clip(id: u64, kind: ClipKind, group: Option<u64>) -> ClipEvent {
     ClipEvent {
+        role: None,
         holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -44,7 +46,7 @@ fn project() -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "a.mp4"));
     let mut v = clip(10, ClipKind::Video, Some(1));

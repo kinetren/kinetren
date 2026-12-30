@@ -49,7 +49,7 @@ impl MediaSource for Disc {
         Ok(AudioBurst::silence(idx))
     }
     fn read_video_frame(&mut self, pts: Tick, quality: Option<Quality>) -> Result<VideoFrame, MediaError> {
-        let q = quality.unwrap_or(Quality { width: W, height: H });
+        let q = quality.unwrap_or(Quality::new(W, H));
         let k = pts.0.div_euclid(STEP);
         let (cx, cy) = (self.centre)(k);
         let (sx, sy) = (q.width as f64 / W as f64, q.height as f64 / H as f64);
@@ -68,7 +68,7 @@ impl MediaSource for Disc {
                 rgba[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], 255]);
             }
         }
-        Ok(VideoFrame { pts: Tick(k * STEP), width: q.width, height: q.height, rgba: rgba.into_boxed_slice(), has_alpha: false })
+        Ok(VideoFrame::rgba8(Tick(k * STEP), q.width, q.height, rgba.into_boxed_slice(), false))
     }
     fn keyframe_before(&self, pts: Tick) -> Option<Tick> {
         Some(Tick(pts.0.max(0)))
@@ -92,7 +92,7 @@ fn settings() -> ProjectSettings {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     }
 }
 
@@ -305,7 +305,7 @@ fn t4624b_an_export_lays_the_paths_first_and_equals_a_render_after() {
         return;
     }
     let p = project(across, &[30]);
-    let q = kt_media::Quality { width: W, height: H };
+    let q = kt_media::Quality::new(W, H);
     let never = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let srcs = || vec![(MediaId(1), Box::new(Disc::new(across)) as Box<dyn MediaSource>)];
     let render = |wand: Option<Arc<kt_engine::wand_follow::WandFollow>>, pipelined: bool| -> Vec<Vec<u8>> {
@@ -393,7 +393,9 @@ const DISC: u64 = 0xd15c_0001;
 /// An event of a media over `frames` frames on `lane`: the body of a root event's, a reel's and an instance's.
 fn event(id: u64, lane: u32, media: MediaId, start: i64, source_in: i64, frames: i64) -> ClipEvent {
     ClipEvent {
+        role: None,
         holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -574,7 +576,7 @@ fn planned(paths: &Arc<kt_engine::wand_paths::WandPaths>, p: &Project, clip: Cli
     let src: &dyn MediaSource = &disc;
     kt_engine::export::adopt_sources(&cache, &mut video, [(MediaId(1), src)]);
     video.set_wand_paths(Some(paths.clone()));
-    let plan = video.frame_plan(&cache, Tick(k * STEP), Quality { width: W, height: H });
+    let plan = video.frame_plan(&cache, Tick(k * STEP), Quality::new(W, H));
     let seeds = |s: &kt_engine::video_plan::LayerSrc<'_>| {
         s.masks
             .iter()
@@ -1434,14 +1436,14 @@ fn t4852_the_frame_at_the_key_is_complete_at_once() {
     // the frames 30 and 31 are decoded into the cache (the source frame a wand reads is the moment's own): with a
     // cold cache EVERY frame's input is None, and the test could not tell the follow's hold from the decode's
     let sid = kt_engine::fetch::source_id(MediaId(1));
-    let dq = Quality { width: W, height: H };
+    let dq = Quality::new(W, H);
     let mut disc = Disc::new(across);
     for k in [30, 31] {
         let f = disc.read_video_frame(Tick(k * STEP), Some(dq)).expect("the fixture's frame");
         cache.insert_video(sid, Some(dq), kt_engine::video::video_cache_idx(Tick(k * STEP)), f.into());
     }
     let seeds_at = |k: i64| {
-        let plan = video.frame_plan(&cache, Tick(k * STEP), Quality { width: W, height: H });
+        let plan = video.frame_plan(&cache, Tick(k * STEP), Quality::new(W, H));
         let Some(kt_engine::video_plan::PlanLayer::One { src, .. }) = plan.layers.first() else { panic!("frame {k}: no layer") };
         let complete = src.input.frame().is_some();
         let seeds: Vec<Seed> = src
@@ -1601,7 +1603,7 @@ fn t4943_a_stale_reference_index_leaves_the_frame_incomplete() {
     kt_engine::export::adopt_sources(&cache, &mut video, [(MediaId(1), src)]);
     video.set_wand_paths(Some(f.paths.clone()));
     let sid = kt_engine::fetch::source_id(MediaId(1));
-    let dq = Quality { width: W, height: H };
+    let dq = Quality::new(W, H);
     let frame = disc.read_video_frame(Tick(10 * STEP), Some(dq)).expect("the fixture's frame");
     cache.insert_video(sid, Some(dq), kt_engine::video::video_cache_idx(Tick(10 * STEP)), frame.into());
     let plan = video.frame_plan(&cache, Tick(10 * STEP), dq);

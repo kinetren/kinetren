@@ -13,7 +13,7 @@ use kt_time::{Tick, TickRange};
 const SEC: i64 = 90_000;
 const STEP: i64 = SEC / 30; // 3000, 30 fps
 /// Quality of the tests; decode scale step (R.46) without native sizes of the sources — 1.
-const Q: kt_media::Quality = kt_media::Quality { width: 64, height: 36 };
+const Q: kt_media::Quality = kt_media::Quality::new(64, 36);
 
 fn project(fx: Vec<FxInstance>, auto: Vec<Vec<ParamCurve>>, reversed: bool) -> Project {
     let mut p = Project::new(ProjectSettings {
@@ -27,10 +27,12 @@ fn project(fx: Vec<FxInstance>, auto: Vec<Vec<ParamCurve>>, reversed: bool) -> P
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -245,7 +247,7 @@ fn t250_blend_mode_mixes_neighbouring_frames() {
     };
     let p = project(blend_fx(), vec![], false);
     let vr = VideoRenderer::new(&p);
-    let q = kt_media::Quality { width: 64, height: 36 };
+    let q = kt_media::Quality::new(64, 36);
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
     let mut synth = SyntheticSource::new(Tick(90_000 * 60), AudioPattern::Silence);
     // we warm exactly what the plan asks for
@@ -305,7 +307,7 @@ fn t2418_a_frame_pair_lacking_a_side_is_incomplete() {
         false,
     );
     let vr = VideoRenderer::new(&p);
-    let q = kt_media::Quality { width: 64, height: 36 };
+    let q = kt_media::Quality::new(64, 36);
     let mut synth = SyntheticSource::new(Tick(90_000 * 60), AudioPattern::Silence);
     let t = Tick(STEP); // midway between the source frames at SEC and SEC + STEP
     let mut with = |pts: &[i64]| {
@@ -465,7 +467,7 @@ fn t272b_video_curves_use_the_linear_axis() {
 
     let vr = VideoRenderer::new(&p);
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
-    let plan = vr.frame_plan(&cache, mid, kt_media::Quality { width: 64, height: 36 });
+    let plan = vr.frame_plan(&cache, mid, kt_media::Quality::new(64, 36));
     let radius = plan.layers.iter().find_map(|l| match l {
         kt_engine::PlanLayer::One { src, .. } => src.fx.iter().find_map(|f| match f {
             FxInstance::Plugin(b) if b.id == "blur" => b.get("radius").map(|r| r as u32),

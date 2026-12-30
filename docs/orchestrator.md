@@ -48,6 +48,14 @@ goes here, with its date, in the same turn.
   workspace, live, rebuild, ffmpeg9, windows — ok, red or not-run with its reason): no `red`, and no `not-run` without a
   reason named to the owner (`rebuild` not asked is allowed by default). Every heavy run goes through `src/scripts/heavy.sh`
   (found-defects 849: the machine is a KVM guest whose memory balloon can shrink it under the work, owner-checks C26).
+- **A green CI run on the merged sha stands in for the suite** (2026-12-30, the owner's «да 1 и 4 согласен» — one
+  commit carried the Linux suite four times: the executor's run, the merge rule's, finish.sh's stage, CI's). After his
+  push and a green CI run on that sha, the stage's finish run may go as `finish.sh --ci-green <run id>` in the worktree
+  standing on that sha — never the main checkout (its `.claude/worktrees` are read as sources). The script itself asks
+  the public runs API and refuses before the first stage unless the run is green on the tree's `HEAD`; the workshop
+  stage then stays in the cost table at 0 s naming the run, and `finish-status` says `workspace not-run` with it — for
+  the merge that line IS the Linux suite's "every CI job reproduced", not a gap to name. Everything else (the build,
+  the live scenarios, the CI's container jobs, the guards) runs as without the flag.
 - **After merging code into orch, `cargo check --workspace --all-targets`** before the next merge (2026-12-09: a
   wand-follow merge broke the workspace's test build unseen; the per-crate tests of its branch could not show it).
 
@@ -123,9 +131,11 @@ for the owner and another 50 minutes unmerged, while the last word to him was "t
   on a session already idle fires at once. A session id does not take a subscription, and a session
   still starting is not listed yet. The tool's reply must say "Subscribed"; a failure is fixed
   before the turn ends. Between notices, `list_sessions` is checked on every turn.
-- **A watcher runs while any executor runs**: `python3 src/scripts/executor-watch.py <worktree
-  names>` in the background; its exit wakes the orchestrator, which reads the report, handles it and
-  starts the watcher again. An idle notice alone is not enough: it also fires on a pause with a
+- **A watcher ran while any executor ran** (the Claude Code orchestra): `python3 src/scripts/executor-watch.py <worktree
+  names>` in the background; its exit woke the orchestrator, which read the report, handled it and
+  started the watcher again. The script left on 2026-12-30 (the CI review, the owner's «давай всё делаем»): it read
+  Claude Code's transcripts and had no work in ZCode. Its lesson stands: an idle notice alone is not enough — it
+  also fires on a pause with a
   background test run, and the real end then passes unseen (2026-11-04: `sim-audio-pairs` stood
   2 h 18 min, hours after this very section was written).
 - **"Working" is a measured claim.** Any statement of who works comes from
@@ -158,7 +168,8 @@ stay; the tools differ:
   for the end of its turn: nothing reaches a working chat at once.
 - **The wake is `WaitSessions`** on the chat's last operation, five minutes at a time, in a loop; `ListSessions` says
   who is idle between the waits. The old tools (`SendMessage` with `notify_when_idle`, `ListAgents`,
-  `mcp__ccd_session_mgmt__list_sessions`) do not exist here, and `src/scripts/executor-watch.py` reads Claude Code's
+  `mcp__ccd_session_mgmt__list_sessions`) do not exist here, and `src/scripts/executor-watch.py` (deleted
+  2026-12-30) read Claude Code's
   transcripts. The lesson of "Never let a stopped executor stand" stands whole: a turn that ends on "waiting for the
   build" is not a report — read the chat's last message (`ReadSession`) and `ps` for its worktree before saying it
   stopped.
@@ -256,7 +267,8 @@ two proposes (04:08), features-slow's `pass-head-1260` (04:55) — stood twelve 
 `OpenSession` on it and send again at `sessionNotFound`) — that message is what wakes him. The report is still the one
 text at the end of the turn; the message carries it.
 - **A question to the owner is shown in the report and stops nothing that does not depend on its answer** — merges,
-- **A merge by reading runs the tests that READ the sources before the merge commit — and a red guard forbids the commit** (the reviewer's W3 of 2026-12-24; rows 1355 and 1364 are its class twice in one day): on orch, warm, through `heavy.sh`, without the whole-run lock — about 2.5 minutes — `cargo nextest run -p kt-cli` whole (t4117 — the names of threads, t3686 and t4658 — workflows and the guards' tables) and `cargo nextest run -p kt-app --bin kinetren -E 'test(/i18n_tests::/)'` (t125, t128, t933 — catalogs and sources as text: Cyrillic outside `ru.toml` and the declared data).
+- **The merge rule is chosen by the diff (2026-12-30, the owner's «как работу ускорить?»): `src/scripts/merge-rule.sh` in the tree that will be merged** — the agent's worktree at its tip after `git merge master` there, never the main checkout (the walking guards read its `.claude/worktrees/` as sources). The workspace members the diff touches and every member that depends on them run whole through nextest; always beside them kt-cli whole (the catchers) and kt-app's readers — `i18n_tests`, `reach_tests`, `font_tests::t100` — clippy of the same members, `openspec validate --all --strict` and the five cells of every found-defects row the diff adds. A diff in the workspace's own manifest, lock, cargo config or toolchain runs every member. The whole-workspace suite stays with the change's finish run and with the CI. `--dry-run` prints the plan, `--why` names what pulled each member in; a load-timing red is rerun solo by hand (the row-1466 protocol). The script holds the heavy lock itself and never commits.
+- **A merge by reading runs the tests that READ the sources before the merge commit — and a red guard forbids the commit** (the reviewer's W3 of 2026-12-24; rows 1355 and 1364 are its class twice in one day): on orch, warm, through `heavy.sh`, without the whole-run lock — about 2.5 minutes — `cargo nextest run -p kt-cli` whole (t4117 — the names of threads, t3686 and t4658 — workflows and the guards' tables) and `cargo nextest run -p kt-app -E 'test(/i18n_tests::/)'` (t125, t128, t933 — catalogs and sources as text: Cyrillic outside `ru.toml` and the declared data; the tests sit in kt-app's lib test — with `--bin kinetren`, the form this line had until 2026-12-30, the filterset matches nothing).
 stands, reviews and the next orders go on in the same turn (`docs/orchestrator.md` › Questions to the owner).
 - **Before a turn ends, something is armed to end the wait**: a background waiter on the chats' trees
 (`/tmp/kt-handover/wait-own-commit3.sh`), a stand, a finish run, a chat's promised message. A delivery that stands

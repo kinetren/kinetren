@@ -13,7 +13,9 @@ const SEC: i64 = 90_000;
 
 fn event(id: u64, lane: u32, start: i64, dur: i64, source_in: i64) -> ClipEvent {
     ClipEvent {
+        role: None,
         holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -46,7 +48,7 @@ fn frame(p: &Project, t: Tick) -> Vec<u8> {
     use kt_media::MediaSource;
     let vr = VideoRenderer::new(p);
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
-    let q = kt_media::Quality { width: W, height: H };
+    let q = kt_media::Quality::new(W, H);
     let mut synth = SyntheticSource::new(Tick(SEC * 120), AudioPattern::Silence);
     for (media, src_pts, dq) in vr.layers_at(t, q) {
         let f = synth.read_video_frame(src_pts, Some(dq)).unwrap();
@@ -70,7 +72,7 @@ fn t3655b_a_video_edge_fade_looks_the_same_after_the_collapse() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     // the faded event on row 0 shows another moment of the source than the outer track on row 1 under it
@@ -128,7 +130,7 @@ fn t3657b_an_unfolded_fade_looks_and_sounds_the_same() {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     // a video and an audio event in one link group at 1..3 s over an outer track

@@ -88,7 +88,7 @@ fn player(root: &Path, codec: Arc<dyn SegmentCodec>) -> Option<Player> {
     let sources: Vec<(MediaId, Box<dyn MediaSource>)> =
         p.media.iter().map(|m| (m.id, kt_media::factory::open_pseudo(&m.path).unwrap().unwrap())).collect();
     let (player, _ring) = Player::new(p, sources);
-    player.set_preview_quality(Quality { width: 160, height: 90 });
+    player.set_preview_quality(Quality::new(160, 90));
     player.set_video_gpu(Some(gpu));
     player.render_cache().set_heavy_for_tests(Some(1));
     player.set_render_cache(Some(Config { codec, root: root.to_path_buf(), made: Made::of(60), cap: None }));

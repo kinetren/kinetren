@@ -88,7 +88,7 @@ fn time(frames: i64) -> String {
 }
 
 /// The sources the sound of `p` needs: no picture is opened. The names of those that did not open.
-fn open_heard(p: &Project, base: Option<&Path>) -> (crate::render_dialog::Sources, Vec<String>) {
+pub(crate) fn open_heard(p: &Project, base: Option<&Path>) -> (crate::render_dialog::Sources, Vec<String>) {
     let mut want = std::collections::HashSet::new();
     let mut reels = vec![None];
     let mut seen = std::collections::HashSet::new();

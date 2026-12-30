@@ -13,7 +13,7 @@ use std::sync::Arc;
 const SEC: i64 = 90_000;
 /// One frame at 25 fps.
 const FRAME: i64 = SEC / 25;
-const Q: Quality = Quality { width: 64, height: 36 };
+const Q: Quality = Quality::new(64, 36);
 
 fn project() -> Project {
     let mut p = Project::new(ProjectSettings {
@@ -24,7 +24,7 @@ fn project() -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p
@@ -32,7 +32,9 @@ fn project() -> Project {
 
 fn ev(id: u64, lane: u32, start: i64, dur: i64, media: u64) -> ClipEvent {
     ClipEvent {
+        role: None,
         holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -338,7 +340,7 @@ fn t3335_every_field_that_makes_another_picture_moves_the_key() {
 }
 
 fn gpu_ctx(burst_index: i64) -> kt_plugin_api::barrier::GpuCtx {
-    kt_plugin_api::barrier::GpuCtx { w: 64, h: 36, res_scale: 1, alpha: None, src_has_alpha: false, burst_index, outputs: 0, inputs: 0 }
+    kt_plugin_api::barrier::GpuCtx { w: 64, h: 36, res_scale: 1, alpha: None, src_has_alpha: false, burst_index, outputs: 0, inputs: 0, deep: false }
 }
 
 /// The passport's defaults, every row at its floor and every row at its top.
@@ -451,7 +453,7 @@ fn edit_of(cuts: &[(i64, f64)]) -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     let mut at = 0;
@@ -537,7 +539,7 @@ fn t3322_the_index_lists_what_the_file_holds() {
     // the frames' keys as the export's renderer names them
     let srcs = sources(&p);
     let (video, cache) = renderer(&p, &srcs);
-    let q = Quality { width: 160, height: 90 };
+    let q = Quality::new(160, 90);
     let made = kt_engine::render_cache::Made::of(kt_media::ffmpeg::backend_info().unwrap().avcodec_version.0);
     let mut listed = Vec::new();
     for (k, &s) in keys.iter().enumerate() {

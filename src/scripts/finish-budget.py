@@ -6,8 +6,10 @@ slow to run, we need to think of something”. The measurement showed that the v
 takes 21 minutes, but NO stage named its own cost — there was nothing to say
 about what to speed up, and the degradation was visible to no one.
 
-The budget is 300 s (five minutes, set by the owner). An overrun IS PRINTED and
-is marked, but does NOT make the run red: otherwise the budget would become a knife against
+The budget is 3600 s (one hour — the owner's word of 2026-12-30, «давай всё делаем», at the CI and
+tests review). R.68 set it at 300 s, five minutes; the suite grew threefold since (1078 tests then,
+3002 now) and every run overran — stage 30 cost 2803 s — so the mark said nothing. An overrun IS
+PRINTED and is marked, but does NOT make the run red: otherwise the budget would become a knife against
 the set of checks, and the rule “tests from the specs are not weakened” outweighs the budget
 (see openspec/specs/durability/spec.md).
 
@@ -21,7 +23,7 @@ import re
 import sys
 from pathlib import Path
 
-BUDGET = 300  # s; five minutes — the owner’s decision (R.68)
+BUDGET = 3600  # s; one hour — the owner’s word of 2026-12-30 (R.68 had 300: five minutes)
 
 
 class Bad(Exception):
@@ -124,8 +126,9 @@ def selftest():
     import io
 
     # 1) overrun: named the most expensive stage and the size of the search
+    #    (the arithmetic against R.68's five minutes; the default budget is the owner's hour)
     buf = io.StringIO()
-    report([("live scenarios", 1012, 0), ("workshop", 259, 0)], out=buf)
+    report([("live scenarios", 1012, 0), ("workshop", 259, 0)], budget=300, out=buf)
     said = buf.getvalue()
     assert "WARNING" in said and "live scenarios" in said, said
     assert "by 971 s" in said, said  # 1012 + 259 - 300
@@ -140,6 +143,20 @@ def selftest():
     buf = io.StringIO()
     report([("live scenarios", 120, 1)], out=buf)
     assert "RED" in buf.getvalue(), buf.getvalue()
+
+    # 3b) a stage skipped by `finish.sh --ci-green` (the owner, 2026-12-30: the suite is CI's
+    #     when CI ran it green on the same sha) keeps its line through the same wrapper: the
+    #     table names the skipped stage AND the run that stands for it, at 0 s, and stays green —
+    #     a stage cannot vanish from the table in silence
+    buf = io.StringIO()
+    report(
+        [("workshop tests (skipped: CI run 52743810585 green on ab6dd92c)", 0, 0),
+         ("build of what the user runs", 43, 0)],
+        out=buf,
+    )
+    said = buf.getvalue()
+    assert "skipped" in said and "52743810585" in said, said
+    assert "WARNING" not in said and "within budget" in said, said
 
     # 4) broken accounting is red, not “zero stages”
     for rows, what in ((None, "no file"), ("", "empty file")):
@@ -181,7 +198,7 @@ def selftest():
         else:
             raise AssertionError("the guard did not notice a stage outside the wrapper")
 
-    print("finish-budget: self-check green (overrun, budget, red stage, "
+    print("finish-budget: self-check green (overrun, budget, red stage, skipped stage's line, "
           "broken accounting, stage outside the wrapper)")
 
 

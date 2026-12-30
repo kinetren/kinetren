@@ -19,22 +19,28 @@ pub struct SourceId(pub u64);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum BurstKind {
     Audio,
-    /// None = the full resolution of the source.
+    /// None = the full resolution of the source. `deep` — the FORM of the request
+    /// (hdr-sources-to-sdr D8, kkt-26.11.20 A25): the two precisions of one clip are two
+    /// entries, each counted by its bytes in the ledger, and the bars of each plan draw
+    /// only its own (t3883). A deep NATIVE-size key is not made yet: `BurstKind::video`
+    /// takes the form from a `Some` quality; the deep decode (D10) must carry it for
+    /// `None` too when it first queues one.
     Video {
         quality: Option<(u32, u32)>,
+        deep: bool,
     },
 }
 
 impl BurstKind {
     pub fn video(q: Option<Quality>) -> BurstKind {
-        BurstKind::Video { quality: q.map(|q| (q.width, q.height)) }
+        BurstKind::Video { quality: q.map(|q| (q.width, q.height)), deep: q.is_some_and(|q| q.deep) }
     }
 
     /// The size the trace packs: audio `(0, 0)`, a native-size frame `(0, 1)`.
     pub fn trace_size(self) -> (u32, u32) {
         match self {
             BurstKind::Audio => (0, 0),
-            BurstKind::Video { quality } => quality.unwrap_or((0, 1)),
+            BurstKind::Video { quality, .. } => quality.unwrap_or((0, 1)),
         }
     }
 }
@@ -1133,13 +1139,7 @@ mod v12_tests {
         // w*h*4 == bytes
         let w = 4u32;
         let h = (bytes / 16) as u32;
-        Arc::new(VideoFrame {
-            pts: Tick(0),
-            width: w,
-            height: h,
-            rgba: vec![0u8; bytes].into_boxed_slice(),
-            has_alpha: false,
-        })
+        Arc::new(VideoFrame::rgba8(Tick(0), w, h, vec![0u8; bytes].into_boxed_slice(), false))
     }
 
     /// Test 27 (cache part, item 19): a contains-probe touches neither the LRU nor the epoch.
@@ -1177,19 +1177,49 @@ mod v12_tests {
         for idx in [0i64, 3000, 6000] {
             cache.insert_video_span(src, None, idx, step, frame(bytes));
         }
-        let cov = cache.coverage(src, BurstKind::Video { quality: None }, 0..9000);
+        let cov = cache.coverage(src, BurstKind::Video { quality: None, deep: false }, 0..9000);
         assert_eq!(cov, vec![0..9000], "bands must merge into one");
 
         // we bump 0 and 6000 with honest reads, insert 9000 → 3000 is evicted
         let _ = cache.get_video(src, None, 0);
         let _ = cache.get_video(src, None, 6000);
         cache.insert_video_span(src, None, 9000, step, frame(bytes));
-        let cov = cache.coverage(src, BurstKind::Video { quality: None }, 0..12000);
+        let cov = cache.coverage(src, BurstKind::Video { quality: None, deep: false }, 0..12000);
         assert_eq!(
             cov,
             vec![0..3000, 6000..12000],
             "eviction must remove exactly its own span (hole at 3000..6000)"
         );
+    }
+
+    /// t3883 (hdr-sources-to-sdr D8): two precisions of one clip are TWO entries — the form
+    /// is in the key, each entry is counted by its bytes in the ledger, and the coverage (the
+    /// bars) of each plan draws only its own. (The deep entry's 8-bytes-a-pixel count arrives
+    /// with the frame's FORM itself, D10; here both frames carry bytes, and the entries are
+    /// held apart and counted apart.)
+    #[test]
+    fn t3883_two_precisions_do_not_share_an_entry() {
+        let bytes = 1000usize;
+        let cache =
+            BurstCache::new(CacheConfig { max_audio_bytes: 1 << 20, max_video_bytes: bytes * 8 });
+        let src = SourceId(7);
+        let step = 3000i64;
+        let eight = Some(Quality { width: 4, height: 4, deep: false });
+        let deep = Some(Quality { width: 4, height: 4, deep: true });
+        cache.insert_video_span(src, eight, 0, step, frame(bytes));
+        cache.insert_video_span(src, deep, 0, step, frame(bytes));
+        // the entries are held apart: each form sees exactly its own index covered
+        let cov8 = cache.coverage(src, BurstKind::video(eight), 0..3000);
+        let covd = cache.coverage(src, BurstKind::video(deep), 0..3000);
+        assert_eq!(cov8, vec![0..3000], "the 8-bit plan's bar draws its own");
+        assert_eq!(covd, vec![0..3000], "the deep plan's bar draws its own");
+        assert_eq!(
+            cache.inner.lock().unwrap().video_bytes, bytes * 2,
+            "each entry is counted by its bytes in the ledger"
+        );
+        // a read of one form is its own entry's, never the other's
+        assert!(cache.get_video(src, deep, 0).is_some(), "the deep entry is there");
+        assert!(cache.get_video(src, eight, 0).is_some(), "the 8-bit entry is there");
     }
 
     /// insert_range/remove_range: edge cases of merging/cutting.
@@ -1215,13 +1245,7 @@ mod perf_counter_tests {
     use kt_time::Tick;
 
     fn frame(bytes: usize) -> Arc<VideoFrame> {
-        Arc::new(VideoFrame {
-            pts: Tick(0),
-            width: 4,
-            height: (bytes / 16) as u32,
-            rgba: vec![0u8; bytes].into_boxed_slice(),
-            has_alpha: false,
-        })
+        Arc::new(VideoFrame::rgba8(Tick(0), 4, (bytes / 16) as u32, vec![0u8; bytes].into_boxed_slice(), false))
     }
 
     /// Test 37 (performance panel): no-read drops — entries evicted OR
@@ -1382,7 +1406,7 @@ mod perf_counter_tests {
     #[test]
     fn t1574_two_caches_share_no_serial() {
         let (a, b) = (BurstCache::new(CacheConfig::default()), BurstCache::new(CacheConfig::default()));
-        let f = || Arc::new(VideoFrame { pts: kt_time::Tick(0), width: 1, height: 1, rgba: vec![0; 4].into_boxed_slice(), has_alpha: false });
+        let f = || Arc::new(VideoFrame::rgba8(kt_time::Tick(0), 1, 1, vec![0; 4].into_boxed_slice(), false));
         let id = SourceId(1);
         a.insert_video(id, None, 0, f());
         b.insert_video(id, None, 0, f());
@@ -1508,7 +1532,7 @@ mod serial_tests {
     use super::*;
 
     fn frame() -> Arc<VideoFrame> {
-        Arc::new(VideoFrame { pts: kt_time::Tick(0), width: 4, height: 4, rgba: vec![1u8; 64].into_boxed_slice(), has_alpha: false })
+        Arc::new(VideoFrame::rgba8(kt_time::Tick(0), 4, 4, vec![1u8; 64].into_boxed_slice(), false))
     }
 
     /// Test t2152 (structured-telemetry): an entry evicted and decoded again from an unchanged source
@@ -1518,7 +1542,7 @@ mod serial_tests {
     #[test]
     fn t2152_a_redecoded_entry_keeps_its_serial() {
         let c = BurstCache::new(CacheConfig { max_audio_bytes: 1 << 20, max_video_bytes: 64 * 2 });
-        let (s, q) = (SourceId(5), Some(Quality { width: 4, height: 4 }));
+        let (s, q) = (SourceId(5), Some(Quality::new(4, 4)));
         c.insert_video(s, q, 0, frame());
         let first = c.get_video_stamped(s, q, 0).unwrap().1;
         c.insert_video(s, q, 1, frame());
@@ -1543,7 +1567,7 @@ mod serial_tests {
     #[test]
     fn t4162_a_serial_is_forgotten_by_its_last_eviction() {
         let c = BurstCache::new(CacheConfig { max_audio_bytes: 1 << 20, max_video_bytes: 64 * 2 });
-        let (s, q) = (SourceId(5), Some(Quality { width: 4, height: 4 }));
+        let (s, q) = (SourceId(5), Some(Quality::new(4, 4)));
         let f = frame();
         let mut next = 1;
         let mut turn = |n: usize| {
@@ -1581,7 +1605,7 @@ mod serial_tests {
     #[test]
     fn t4110_the_identity_and_the_entries_move_together() {
         let c = BurstCache::new(CacheConfig { max_audio_bytes: 1 << 20, max_video_bytes: 1 << 20 });
-        let (s, other, q) = (SourceId(5), SourceId(6), Some(Quality { width: 4, height: 4 }));
+        let (s, other, q) = (SourceId(5), SourceId(6), Some(Quality::new(4, 4)));
         let (a, b) = (SourceIdent::of("a"), SourceIdent::of("b"));
         assert_eq!(c.ident(s), None);
         assert!(!c.insert_video_from(s, a, q, 0, 1, frame()), "nothing is known of the source yet");
@@ -1618,7 +1642,7 @@ mod serial_tests {
     #[test]
     fn t3612_a_swapped_picture_keeps_the_sound() {
         let c = BurstCache::new(CacheConfig { max_audio_bytes: 1 << 20, max_video_bytes: 1 << 20 });
-        let (s, q) = (SourceId(7), Some(Quality { width: 4, height: 4 }));
+        let (s, q) = (SourceId(7), Some(Quality::new(4, 4)));
         let (file, copy) = (SourceIdent::of("file"), SourceIdent::of("copy"));
         c.adopt(s, file);
         assert!(c.insert_video_from(s, file, q, 0, 1, frame()) && c.insert_audio_from(s, file, Arc::new(AudioBurst::silence(0))));
@@ -1646,13 +1670,7 @@ mod growth_tests {
     use kt_time::Tick;
 
     fn frame(bytes: usize) -> Arc<VideoFrame> {
-        Arc::new(VideoFrame {
-            pts: Tick(0),
-            width: 4,
-            height: (bytes / 16) as u32,
-            rgba: vec![0u8; bytes].into_boxed_slice(),
-            has_alpha: false,
-        })
+        Arc::new(VideoFrame::rgba8(Tick(0), 4, (bytes / 16) as u32, vec![0u8; bytes].into_boxed_slice(), false))
     }
 
     fn ledger_with(available: u64) -> &'static kt_time::mem::Ledger {

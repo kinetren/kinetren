@@ -28,14 +28,16 @@ fn project_kind(rate: Option<f64>, kind: ClipKind) -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::with_duration(
         MediaId(1),
         "synth:1",
         Tick(MEDIA_SECS * 90_000),
     ));
-    let mut c = ClipEvent { holds: Vec::new(),
+    let mut c = ClipEvent {
+        role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -229,7 +231,7 @@ fn t748e_video_holds_the_last_frame_past_the_material_end() {
         facts.observe(MediaId(1), src.info());
     }
     let vr = VideoRenderer::new_with_facts(&p, &facts);
-    let q = Quality { width: 640, height: 360 };
+    let q = Quality::new(640, 360);
     let last_inside = Tick(MEDIA_SECS * 90_000 - 3_000);
     let inside: Vec<Tick> =
         vr.layers_at(last_inside, q).into_iter().map(|(_, pts, _)| pts).collect();

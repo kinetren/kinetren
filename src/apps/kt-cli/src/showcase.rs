@@ -122,7 +122,9 @@ fn clip(
     m: u64,
     gain: f32,
 ) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -266,7 +268,7 @@ pub fn build(src: &[Source], heavy: bool) -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: true,
+        settings_explicit: true, precision: Default::default(),
     });
     let n = src.len();
     // the montage, the picture-in-picture and the inserts take pictures;

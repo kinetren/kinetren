@@ -483,7 +483,7 @@ fn curves_kernel() -> &'static dyn kt_plugin_api::barrier::BarrierKernel {
 fn t4917_the_table_of_the_curves() {
     kt_plugins_builtin::install();
     let b = curves_kernel();
-    let g = kt_plugin_api::barrier::GpuCtx { w: 64, h: 36, res_scale: 1, alpha: Some(true), src_has_alpha: true, burst_index: 0, outputs: 0, inputs: 0 };
+    let g = kt_plugin_api::barrier::GpuCtx { w: 64, h: 36, res_scale: 1, alpha: Some(true), src_has_alpha: true, burst_index: 0, outputs: 0, inputs: 0, deep: false };
     let none: kt_plugin_api::barrier::CurveRead = &|_| None;
 
     // the defaults: the identity
@@ -531,7 +531,7 @@ fn t4917_the_table_of_the_curves() {
 fn t4918_the_attribute_stage_and_its_gate() {
     kt_plugins_builtin::install();
     let b = curves_kernel();
-    let g = kt_plugin_api::barrier::GpuCtx { w: 64, h: 36, res_scale: 1, alpha: Some(true), src_has_alpha: true, burst_index: 0, outputs: 0, inputs: 0 };
+    let g = kt_plugin_api::barrier::GpuCtx { w: 64, h: 36, res_scale: 1, alpha: Some(true), src_has_alpha: true, burst_index: 0, outputs: 0, inputs: 0, deep: false };
 
     // the triple at the red hue, as the eyedropper places it (D7, "wrapped around for hue"): the
     // centre dragged down stands at BOTH ends of the closed hue domain (0 ≡ 1), the boundaries at
@@ -643,7 +643,7 @@ fn t4918_the_attribute_stage_and_its_gate() {
 fn t4924_the_hue_seam_is_closed() {
     kt_plugins_builtin::install();
     let b = curves_kernel();
-    let g = kt_plugin_api::barrier::GpuCtx { w: 64, h: 36, res_scale: 1, alpha: Some(true), src_has_alpha: true, burst_index: 0, outputs: 0, inputs: 0 };
+    let g = kt_plugin_api::barrier::GpuCtx { w: 64, h: 36, res_scale: 1, alpha: Some(true), src_has_alpha: true, burst_index: 0, outputs: 0, inputs: 0, deep: false };
     const BUMP: &[[f64; 2]] = &[[0.89, 0.5], [0.99, 0.7], [0.09, 0.5]];
     let curves: kt_plugin_api::barrier::CurveRead = &|n| (n == "hue_hue").then(|| BUMP.to_vec());
     let t = b.table(0, &[], curves, &g);
@@ -663,4 +663,137 @@ fn t4924_the_hue_seam_is_closed() {
         assert!(top(row + 1) <= top(row), "the fall rose back at row {row}");
     }
     assert!(top(252) > 0.6, "the bump is high at its centre: {}", top(252));
+}
+
+// ---- t4923 (color-curves section B, the deep form; capability `video-fx`) ----------------------
+
+/// The first variant's curve on the luma row: a tone curve that lifts the top, its white point at
+/// `x = 1` and its white-end slope `(1 − 0.8)/(1 − 0.75) = 0.8`.
+const S_CURVE_LUMA: &[[f64; 2]] = &[[0.0, 0.0], [0.25, 0.2], [0.75, 0.8], [1.0, 1.0]];
+
+/// The f32 of one linear-light channel out of the deep run's f16 bytes.
+fn deep_channel(row: &[u8], p: usize, c: usize) -> f32 {
+    let i = p * 8 + c * 2;
+    kt_plugin_api::f16::f32_of(u16::from_le_bytes([row[i], row[i + 1]]))
+}
+
+/// t4923 (color-curves B.1, the deep form; the delta's "A value beyond white in a 16-bit plan"):
+/// the plugin is declared `Decl.extended`, it is NO island in a deep plan, and a highlight above
+/// white FOLLOWS the luma curve — the white-end slope 0.8 continues past white, so a 1.5 grey comes
+/// back at 1.4 within the deep tolerance (an island would give it back WHOLE: its 8-bit kernel never
+/// sees the past-white value). The measured form (design D4): 4096 tone rows over the encoded
+/// extended range, two-row interpolation; the deep pass against its f64 mirror within 0.002 — the
+/// t3890 class. The 8-bit run of the same chain equals its own bytes — the table applied by hand.
+#[test]
+fn t4923_the_deep_form_follows_the_curve_past_white() {
+    kt_plugins_builtin::install();
+    let b = curves_kernel();
+    let m = kt_plugin_api::installed()
+        .expect("the built-ins are installed")
+        .get(kt_plugin_api::Family::Fx, "color_curves")
+        .expect("color_curves is built in")
+        .manifest();
+
+    // the declaration and the mark (hdr-sources-to-sdr D12)
+    assert!(m.decl.extended, "color_curves is declared extended");
+    let slot = curves_slot(&[("luma", S_CURVE_LUMA)]);
+    assert!(!kt_fx::plan::is_island_effect(&slot), "the curves are no island: they go beyond white");
+    let plan = kt_fx::plan::plan_chain_in(std::slice::from_ref(&slot), W, H, 1, W, H, 0.5, None, 0, &[], None, true);
+    assert!(
+        plan.ops.iter().all(|o| !matches!(o, kt_fx::plan::PlanOp::Island { .. })),
+        "the deep plan of the curves carries no island edges"
+    );
+
+    // THE TABLES (design D4, the measured numbers): the 8-bit table is today's 768 rows bit
+    // for bit; the deep tone table is 4096 rows over the encoded extended range — the
+    // identity's rows collinear, their reads EXACT for every code, the S-curve's rows its own
+    // unrounded values at the SDR codes and the white-end slope continued past white — and
+    // the attribute rows live in table 1 in BOTH forms.
+    let curves: kt_plugin_api::barrier::CurveRead = &|n| (n == "luma").then(|| S_CURVE_LUMA.to_vec());
+    let g8 = kt_plugin_api::barrier::GpuCtx { w: W, h: H, res_scale: 1, alpha: Some(true), src_has_alpha: true, burst_index: 0, outputs: 0, inputs: 0, deep: false };
+    let t8 = b.table(0, &[], curves, &g8);
+    assert_eq!(t8.len(), 768, "the 8-bit table's rows are today's");
+    let deep_ctx = kt_plugin_api::barrier::GpuCtx { w: W, h: H, res_scale: 1, alpha: Some(true), src_has_alpha: true, burst_index: 0, outputs: 0, inputs: 0, deep: true };
+    let td = b.table(0, &[], curves, &deep_ctx);
+    assert_eq!(td.len(), kt_plugin_api::barrier::MAX_TABLE, "the deep tone table's rows");
+    let none: kt_plugin_api::barrier::CurveRead = &|_| None;
+    let ti = b.table(0, &[], none, &deep_ctx);
+    for (r, row) in ti.iter().enumerate() {
+        let e = r as f64 / 4.0;
+        let want = [e as f32; 4];
+        assert_eq!(*row, want, "the identity deep row at the code {e}");
+    }
+    let want_row = |e: f64| -> f64 { kt_plugin_api::curve::curve_at(kt_plugin_api::curve::CurveShape::Tone, S_CURVE_LUMA, e / 255.0) * 255.0 };
+    for c in 0..256usize {
+        assert!(
+            (td[c * 4][3] as f64 - want_row(c as f64)).abs() <= 1e-3,
+            "the S-curve's deep row at the code {c}: {} against {}",
+            td[c * 4][3],
+            want_row(c as f64)
+        );
+    }
+    // past white the white-end slope 0.8 continues in linear light: the last row is the
+    // extension's own value at the top code 1023.75
+    let e = 1023.75f64;
+    let want_top = (1.0 + 0.8 * ((e / 255.0).powf(2.4) - 1.0)).powf(1.0 / 2.4) * 255.0;
+    assert!(
+        (td[4095][3] as f64 - want_top).abs() <= 0.01,
+        "the past-white row continues the slope: {} against {want_top}",
+        td[4095][3]
+    );
+    let td2 = b.table(0, &[], curves, &deep_ctx);
+    assert_eq!(td, td2, "two builds of the deep table are equal");
+    let ta = b.table(1, &[], curves, &deep_ctx);
+    assert_eq!(ta.len(), 512, "the attribute table's rows");
+    assert_eq!(ta[..256], t8[256..512], "the hue rows of the two tables agree");
+    assert_eq!(ta[256..], t8[512..768], "the saturation rows of the two tables agree");
+
+    // the deep run: the left half 1.5 linear (the HDR highlight), the right 0.3, opaque
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let half_tone = |x: u32, _y: u32| if x < W / 2 { [1.5f32, 1.5, 1.5, 1.0] } else { [0.3f32, 0.3, 0.3, 1.0] };
+    let out = kt_gpu::testkit::chain_deep(&[curves_slot(&[("luma", S_CURVE_LUMA)])], kt_gpu::testkit::deep_frame(W, H, half_tone), &ctx());
+    assert_eq!(out.len(), (W * H * 8) as usize, "the deep run answers in the deep form");
+    // the highlight follows the curve: 1 + 0.8·(1.5 − 1) = 1.4 in linear light
+    let p = (H as usize / 2 * W as usize + W as usize / 4) as usize;
+    for c in 0..3 {
+        let got = deep_channel(&out, p, c);
+        assert!(
+            (got - 1.4).abs() <= 0.002,
+            "the highlight follows the luma curve past white ch{c}: {got} against 1.4"
+        );
+    }
+    // the 0.3 side: the luma curve lifts the midtones, the colour keeps its hue (the grey stays grey)
+    let p3 = (H as usize / 2 * W as usize + 3 * W as usize / 4) as usize;
+    let g3 = deep_channel(&out, p3, 0);
+    for c in 1..3 {
+        assert!(
+            (deep_channel(&out, p3, c) - g3).abs() <= 0.002,
+            "the lifted grey stays grey ch{c}"
+        );
+    }
+    // two runs on one device are byte-equal
+    let again = kt_gpu::testkit::chain_deep(&[curves_slot(&[("luma", S_CURVE_LUMA)])], kt_gpu::testkit::deep_frame(W, H, half_tone), &ctx());
+    assert_eq!(out, again, "two deep runs on one device are byte-equal");
+
+    // the 8-bit run of the same chain equals its own bytes — the table applied by hand (the
+    // deep work never moved the 8-bit path); the source bytes are the codes the 8-bit world
+    // holds: the SDR white for the highlight, enc(0.3) rounded for the grey
+    let source = |x: u32| if x < W / 2 { 255u8 } else { 154u8 };
+    let mut input8 = Vec::with_capacity((W * H * 4) as usize);
+    let mut rgba8 = Vec::with_capacity((W * H * 4) as usize);
+    for _y in 0..H {
+        for x in 0..W {
+            let code = source(x);
+            input8.extend_from_slice(&[code, code, code, 255]);
+            let (r0, g0, b0) = (t8[code as usize][0] as u32, t8[code as usize][1] as u32, t8[code as usize][2] as u32);
+            let y8 = (77 * r0 + 150 * g0 + 29 * b0) / 256;
+            let ly = t8[y8 as usize][3] as u32;
+            let scale = |c: u32| -> u32 { if y8 == 0 { 0 } else { (2 * c * ly + y8) / (2 * y8) } };
+            rgba8.extend_from_slice(&[scale(r0) as u8, scale(g0) as u8, scale(b0) as u8, 255]);
+        }
+    }
+    let plain = kt_gpu::testkit::chain(&[curves_slot(&[("luma", S_CURVE_LUMA)])], Frame { w: W, h: H, rgba: input8, has_alpha: false }, &ctx());
+    assert_eq!(plain.rgba, rgba8, "the 8-bit run of the same chain equals its own bytes");
 }

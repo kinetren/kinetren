@@ -28,10 +28,12 @@ fn project(w: u32, h: u32, fx: Vec<FxInstance>, auto: Vec<Vec<ParamCurve>>) -> P
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "checker"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -84,19 +86,19 @@ fn dq(p: &Project, nat: Option<(u32, u32)>, q: Quality) -> Quality {
 #[test]
 fn t310_decode_stage_formula() {
     kt_plugins_builtin::install();
-    let q720 = Quality { width: 1280, height: 720 };
+    let q720 = Quality::new(1280, 720);
     let p2 = project(1280, 720, vec![zoom(2.0)], vec![]);
     // a FRACTIONAL headroom: 1920/1280 = 1.5 → scale 2, the remainder is covered by sws
-    assert_eq!(dq(&p2, Some((1920, 1080)), q720), Quality { width: 2560, height: 1440 });
+    assert_eq!(dq(&p2, Some((1920, 1080)), q720), Quality::new(2560, 1440));
     // the full headroom is exactly enough
-    assert_eq!(dq(&p2, Some((2560, 1440)), q720), Quality { width: 2560, height: 1440 });
+    assert_eq!(dq(&p2, Some((2560, 1440)), q720), Quality::new(2560, 1440));
     // no headroom: the file is not larger than Quality — decode as before
     assert_eq!(dq(&p2, Some((1280, 720)), q720), q720);
     assert_eq!(dq(&p2, Some((640, 360)), q720), q720, "finer than Quality is NEVER decoded");
     // native unknown (stub, synthetic) — no scale
     assert_eq!(dq(&p2, None, q720), q720);
     // ceiling of intermediate buffers: the 4K output does not get a scale
-    let q4k = Quality { width: 3840, height: 2160 };
+    let q4k = Quality::new(3840, 2160);
     let p4 = project(3840, 2160, vec![zoom(2.0)], vec![]);
     assert_eq!(dq(&p4, Some((7680, 4320)), q4k), q4k, "MAX_INTER_DIM cuts the step");
     // the chain does not enlarge — no scale at any native
@@ -115,11 +117,11 @@ fn t310_decode_stage_formula() {
     // a zoom just above unity is damped by the quantum, a large one runs into the tap ceiling
     let p_small = project(1280, 720, vec![zoom(1.01)], vec![]);
     assert_eq!(dq(&p_small, Some((3840, 2160)), q720), q720, "1/32 quantum damps jitter");
-    let q180 = Quality { width: 320, height: 180 };
+    let q180 = Quality::new(320, 180);
     let p_big = project(1280, 720, vec![zoom(8.0)], vec![]);
     assert_eq!(
         dq(&p_big, Some((5120, 2880)), q180),
-        Quality { width: 1280, height: 720 },
+        Quality::new(1280, 720),
         "step ceiling is 4"
     );
 }
@@ -130,7 +132,7 @@ fn t310_decode_stage_formula() {
 #[test]
 fn t311_head_zoom_samples_the_whole_clip() {
     kt_plugins_builtin::install();
-    let q = Quality { width: 320, height: 180 };
+    let q = Quality::new(320, 180);
     let nat = Some((1280, 720));
     let key = |t_s: f64, v: f64| AutoKey::at(Tick((t_s * SEC as f64) as i64), v);
     // zoom 1 → 4 by the end of the clip: at the first frame the chain is still identity
@@ -142,7 +144,7 @@ fn t311_head_zoom_samples_the_whole_clip() {
     let p = project(320, 180, vec![zoom(1.0)], vec![vec![curve]]);
     assert_eq!(
         dq(&p, nat, q),
-        Quality { width: 1280, height: 720 },
+        Quality::new(1280, 720),
         "the step is taken from the curve maximum, not from the first frame"
     );
     // reverse curve (zoom at the start) — the same maximum
@@ -152,7 +154,7 @@ fn t311_head_zoom_samples_the_whole_clip() {
         source: Default::default(),
     };
     let pb = project(320, 180, vec![zoom(1.0)], vec![vec![back]]);
-    assert_eq!(dq(&pb, nat, q), Quality { width: 1280, height: 720 });
+    assert_eq!(dq(&pb, nat, q), Quality::new(1280, 720));
     // a layer strength stop at zero zeroes the zoom of the prefix: no scale
     let mixed =
         project(320, 180, vec![zoom(2.0), FxInstance::LayerMix { amount: 0.5, from: 0 }], vec![]);
@@ -169,7 +171,7 @@ fn t311_head_zoom_samples_the_whole_clip() {
         }]],
     );
     pr.clips[0].reversed = true;
-    assert_eq!(dq(&pr, nat, q), Quality { width: 1280, height: 720 });
+    assert_eq!(dq(&pr, nat, q), Quality::new(1280, 720));
 }
 
 /// Test 312 (item 321): ORDER == READ together with the size. Warming strictly by
@@ -182,14 +184,14 @@ fn t312_order_equals_read_with_quality() {
         return;
     }
     kt_plugins_builtin::install();
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
     let p = project(128, 72, vec![zoom(2.0)], vec![]);
     let vr = VideoRenderer::new_with_natives(&p, &natives(512, 288));
     let range = TickRange::new(Tick(0), Tick(10 * STEP));
     let wanted = vr.wanted_frames(range, q);
     assert!(!wanted.is_empty());
     assert!(
-        wanted.iter().all(|(_, _, dq)| *dq == Quality { width: 256, height: 144 }),
+        wanted.iter().all(|(_, _, dq)| *dq == Quality::new(256, 144)),
         "the order must carry decode quality of the clip"
     );
 
@@ -234,7 +236,7 @@ fn t313_postfx_key_includes_the_stage() {
         return;
     }
     kt_plugins_builtin::install();
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
     let p = project(128, 72, vec![zoom(2.0)], vec![]);
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
     let mut src = CheckerSource::new(Tick(10 * SEC), 512, 288);
@@ -276,8 +278,8 @@ fn t314_export_chunk_respects_the_decode_stage() {
     kt_plugins_builtin::install();
     // the sizes are chosen so that by Quality the chunk fits the budget, but by the
     // decode quality (×2 per side = ×4 memory) it no longer does
-    let q = Quality { width: 960, height: 540 };
-    let dq = Quality { width: 1920, height: 1080 };
+    let q = Quality::new(960, 540);
+    let dq = Quality::new(1920, 1080);
     let by_quality = kt_engine::export::export_chunk_frames(
         kt_engine::export::EXPORT_VIDEO_CACHE_BYTES,
         q.width,
@@ -301,7 +303,7 @@ fn t314_export_chunk_respects_the_decode_stage() {
     let stats = kt_engine::export::render_raw_video_range_with(
         &p,
         sources,
-        Quality { width: 128, height: 72 },
+        Quality::new(128, 72),
         Some((Tick(0), Tick(30 * STEP))),
         &kt_gpu::testkit::backends(),
         &cancel,
@@ -323,11 +325,11 @@ fn t314_export_chunk_respects_the_decode_stage() {
 #[test]
 fn t317_coverage_is_queried_at_the_decode_quality() {
     kt_plugins_builtin::install();
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
     let p = project(128, 72, vec![zoom(2.0)], vec![]);
     let vr = VideoRenderer::new_with_natives(&p, &natives(512, 288));
     let dq_clip = vr.video_decode_qualities(q);
-    assert_eq!(dq_clip, vec![(ClipId(1), Quality { width: 256, height: 144 })]);
+    assert_eq!(dq_clip, vec![(ClipId(1), Quality::new(256, 144))]);
 
     // the prefetch puts frames strictly by the order
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
@@ -352,11 +354,11 @@ fn t317_coverage_is_queried_at_the_decode_quality() {
 fn t484b_generator_native_feeds_decode_stage() {
     kt_plugins_builtin::install();
     use kt_media::generator::GEN_NATIVE;
-    let q = Quality { width: 640, height: 360 };
+    let q = Quality::new(640, 360);
     let zoomed = project(640, 360, vec![zoom(2.0)], vec![]);
     assert_eq!(
         dq(&zoomed, Some((GEN_NATIVE, GEN_NATIVE)), q),
-        Quality { width: 1280, height: 720 },
+        Quality::new(1280, 720),
         "title zoom must order a frame at a larger size"
     );
     let plain = project(640, 360, vec![], vec![]);
@@ -376,14 +378,14 @@ fn t633_a_layer_of_a_foreign_size_is_never_silent() {
         return;
     }
     kt_plugins_builtin::install();
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
     let p = project(128, 72, vec![], vec![]);
     let vr = VideoRenderer::new(&p);
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
     // we put a frame of HALF size under the key of full quality: exactly what
     // the scale mismatch inside the program does
     let mut src = CheckerSource::new(Tick(10 * SEC), 512, 288);
-    let half = Quality { width: q.width / 2, height: q.height / 2 };
+    let half = Quality::new(q.width / 2, q.height / 2);
     for (media, pts, dq) in vr.layers_at(Tick(0), q) {
         assert_eq!(dq, q, "fixture: a clip without a chain has step 1");
         let f = src.read_video_frame(pts, Some(half)).unwrap();
@@ -410,12 +412,14 @@ fn t714_order_equals_read_on_every_conform_rule() {
         return;
     }
     kt_plugins_builtin::install();
-    let q = Quality { width: 1920, height: 1080 };
+    let q = Quality::new(1920, 1080);
     let rules = [Conform::Fit, Conform::Fill, Conform::AsIs, Conform::Stretch];
     let mut p = project(1920, 1080, vec![], vec![]);
     p.clips.clear();
     for (i, r) in rules.iter().enumerate() {
-        let mut c = ClipEvent { holds: Vec::new(),
+        let mut c = ClipEvent {
+            role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -479,7 +483,7 @@ fn t3262_a_moment_that_asks_nothing_of_the_decode_step_composes() {
     if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
         return;
     }
-    let q = Quality { width: 128, height: 72 };
+    let q = Quality::new(128, 72);
     let curve = || ParamCurve {
         param: "zoom".into(),
         keys: vec![AutoKey::at(Tick(0), 1.0), AutoKey::at(Tick(SEC), 1.0), AutoKey::at(Tick(2 * SEC), 4.0)],
@@ -501,7 +505,7 @@ fn t3262_a_moment_that_asks_nothing_of_the_decode_step_composes() {
         let mut src = CheckerSource::new(Tick(10 * SEC), 512, 288);
         for t in [Tick(0), Tick(SEC / 2), Tick(SEC + SEC / 2)] {
             for (media, pts, dq) in vr.layers_at(t, q) {
-                assert_eq!(dq, Quality { width: 512, height: 288 }, "{name}: scene: the step");
+                assert_eq!(dq, Quality::new(512, 288), "{name}: scene: the step");
                 cache.insert_video(kt_engine::source_id(media), Some(dq), video_cache_idx(pts), src.read_video_frame(pts, Some(dq)).unwrap().into());
             }
             let (out, complete) = kt_gpu::testkit::compose(&vr, &cache, t, q);

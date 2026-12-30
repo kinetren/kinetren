@@ -13,7 +13,7 @@ use kt_time::Tick;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-const Q: Quality = Quality { width: 128, height: 72 };
+const Q: Quality = Quality::new(128, 72);
 const SEC: i64 = 90_000;
 const FPS: u64 = 30;
 
@@ -48,7 +48,7 @@ impl MediaSource for Footage {
         for c in rgba.chunks_exact_mut(4) {
             c.copy_from_slice(&[v, v, v, 255]);
         }
-        Ok(VideoFrame { pts: Tick(k * 3_000), width: q.width, height: q.height, rgba: rgba.into_boxed_slice(), has_alpha: false })
+        Ok(VideoFrame::rgba8(Tick(k * 3_000), q.width, q.height, rgba.into_boxed_slice(), false))
     }
     fn keyframe_before(&self, pts: Tick) -> Option<Tick> {
         Some(Tick(pts.0.max(0)))
@@ -83,7 +83,9 @@ impl ExportSink for Sink {
 }
 
 fn event(id: u64, media: u64, start: i64, dur: i64) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -129,7 +131,7 @@ fn scene() -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "media/frozen.mp4"));
     p.media.push(MediaRef::new(MediaId(2), "media/moving.mp4"));

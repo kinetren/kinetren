@@ -252,6 +252,7 @@ fn block_extras(p: &Project, clips: &[ClipEvent], base: Option<Tick>, len: Tick)
         .filter_map(|a| {
             let r = a.range().intersect(&win);
             (!r.is_empty()).then(|| MarkedArea {
+                role: None,
                 start: r.start - base,
                 duration: r.len(),
                 ..a.clone()
@@ -1485,7 +1486,9 @@ pub fn create_multicam(
             .unwrap_or(0)
     };
     let mk_instance = |id: ClipId, kind: ClipKind, media: MediaId, group: GroupId| ClipEvent {
+        role: None,
         holds: Vec::new(),
+        trackers: Vec::new(),
         id,
         link_group: Some(group),
         kind,
@@ -1985,7 +1988,9 @@ pub fn collapse_into_sequence(
             // the instance’s envelope — from the first folded event of its kind
             cmds.push(Command::NoteBirth { child: id, parent });
         }
-        cmds.push(Command::AddClip(ClipEvent { holds: Vec::new(),
+        cmds.push(Command::AddClip(ClipEvent {
+            role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -2173,6 +2178,7 @@ pub fn expand_instance(p: &Project, id: ClipId, n: NestIds<'_>) -> (Vec<Command>
             cameras,
             frame_step,
             &|m| p.default_gen_for(m),
+            crate::links::Canvas { size: (p.settings.width as f64, p.settings.height as f64), rule: p.settings.conform },
             Some(&nested),
             patched.multicam.as_ref(),
             &patched.tracks,
@@ -2562,7 +2568,9 @@ pub fn import_as_sequences(
     for k in kinds {
         let id = ClipId(*n.clip);
         *n.clip += 1;
-        cmds.push(Command::AddClip(ClipEvent { holds: Vec::new(),
+        cmds.push(Command::AddClip(ClipEvent {
+            role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

@@ -65,7 +65,7 @@ fn facts(src: &HashMap<MediaId, Box<dyn MediaSource>>) -> kt_engine::SourceFacts
 /// have none: it would compute a history instead of presenting).
 fn has_stream(video: &VideoRenderer, t: Tick, frames: i64) -> bool {
     let step = video.grid.frame_step();
-    (0..frames).any(|i| video.stream_frame_bytes(Tick(t.0 + i * step), Quality { width: 2, height: 2 }) > 0)
+    (0..frames).any(|i| video.stream_frame_bytes(Tick(t.0 + i * step), Quality::new(2, 2)) > 0)
 }
 
 /// Decode what the plans of `frames` moments from `t` read (their stream histories advanced first)
@@ -228,7 +228,7 @@ pub fn run(args: &[String]) -> i32 {
         .and_then(|v| v.split_once('x'))
         .and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)))
         .unwrap_or((project.settings.width, project.settings.height));
-    let q = Quality { width: w & !1, height: h & !1 };
+    let q = Quality::new(w & !1, h & !1);
     let tick = |s: f64| Tick((s * kt_time::TICK_HZ as f64) as i64);
     let at = (tick(secs("--display", 0.0)), tick(secs("--offline", 1.0)), tick(secs("--mosh", 1.0)));
     let run = Duration::from_secs_f64(secs("--seconds", 6.0));

@@ -24,7 +24,7 @@ fn bench_vhs_tape() {
         px[1] = ((x ^ y) / 3) as u8;
         px[2] = (y / 3) as u8;
     }
-    let frame = Arc::new(VideoFrame { pts: Tick(0), width: w, height: h, rgba: rgba.into_boxed_slice(), has_alpha: false });
+    let frame = Arc::new(VideoFrame::rgba8(Tick(0), w, h, rgba.into_boxed_slice(), false));
     let reg = kt_plugin_api::installed().expect("installed");
     let p = reg.get(kt_plugin_api::Family::Fx, "vhs_tape").expect("vhs_tape");
     let v: Vec<f64> = p.manifest().passport.iter().map(|s| s.default).collect();
@@ -57,6 +57,7 @@ fn bench_vhs_tape() {
             scale_alpha: false,
             fade: None,
         }],
+        deep: false,
     };
     let mut out = Vec::new();
     let mut best = |name: &str, f: &mut dyn FnMut(i64, &mut Vec<u8>)| {
@@ -88,7 +89,7 @@ fn bench_engines_in_parallel() {
         px[1] = ((x ^ y) / 3) as u8;
         px[2] = (y / 3) as u8;
     }
-    let frame = Arc::new(VideoFrame { pts: Tick(0), width: w, height: h, rgba: rgba.into_boxed_slice(), has_alpha: false });
+    let frame = Arc::new(VideoFrame::rgba8(Tick(0), w, h, rgba.into_boxed_slice(), false));
     let reg = kt_plugin_api::installed().expect("installed");
     let p = reg.get(kt_plugin_api::Family::Fx, &kind).expect("kind");
     let v: Vec<f64> = p.manifest().passport.iter().map(|s| s.default).collect();
@@ -131,6 +132,7 @@ fn bench_engines_in_parallel() {
                             scale_alpha: false,
                             fade: None,
                         }],
+        deep: false,
                     };
                     assert!(engine.execute_into(&plan, &mut out).unwrap());
                 }

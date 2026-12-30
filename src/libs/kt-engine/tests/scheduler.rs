@@ -254,10 +254,12 @@ fn t9_prefetch_pass_is_idempotent() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -343,13 +345,15 @@ fn t287_stutter_of_micro_clips_asks_for_one_burst() {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     // 400 events of 90 ticks back to back, all from one point of the material
     let step = kt_time::Tick(90);
     for i in 0..400u64 {
-        p.clips.push(ClipEvent { holds: Vec::new(),
+        p.clips.push(ClipEvent {
+            role: None, holds: Vec::new(),
+        trackers: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -402,7 +406,7 @@ fn t501_retune_is_not_cancelled_and_not_raced() {
     let cache = Arc::new(BurstCache::new(CacheConfig::default()));
     let media = MediaId(1);
     let sid = source_id(media);
-    let q = Quality { width: 32, height: 18 };
+    let q = Quality::new(32, 18);
     let src = match kt_media::factory::open_pseudo("gen:solid") {
         Some(Ok(s)) => s,
         _ => unreachable!("gen: the path must open"),
@@ -494,12 +498,12 @@ fn t3625_a_resting_source_is_asked_to_give_back() {
     let (read, rested) = worker(901);
     let (unread, never) = worker(902);
     read.submit(DecodeRequest {
-        kind: RequestKind::video(Tick(0), Some(Quality { width: 16, height: 16 })),
+        kind: RequestKind::video(Tick(0), Some(Quality::new(16, 16))),
         prio: Priority::Playback,
         generation: 0,
     });
     let deadline = kt_time::test_deadline();
-    while !cache.contains_video(kt_engine::source_id(MediaId(901)), Some(Quality { width: 16, height: 16 }), 0) {
+    while !cache.contains_video(kt_engine::source_id(MediaId(901)), Some(Quality::new(16, 16)), 0) {
         assert!(std::time::Instant::now() < deadline, "the picture was not read");
         std::thread::sleep(Duration::from_millis(1));
     }

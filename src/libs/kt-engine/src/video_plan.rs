@@ -291,6 +291,10 @@ pub struct FramePlan<'a> {
     pub out_w: u32,
     pub out_h: u32,
     pub layers: Vec<PlanLayer<'a>>,
+    /// The plan's ONE precision (hdr-sources-to-sdr D8): the root's or the reel's; a track
+    /// stage's, a front's, a member's is its parent's. `false` — today's 8-bit plan, byte
+    /// for byte as before.
+    pub deep: bool,
 }
 
 /// What a layer's frame is, by its source and not by the cache (durable-moment-key D2): the identity of
@@ -307,13 +311,21 @@ pub struct Leaf {
     pub stream: bool,
 }
 
+/// The form's salt in a deep leaf's key (hdr-sources-to-sdr D8).
+const DEEP_LEAF_SALT: u64 = 0x0dee_b100;
+
 impl Leaf {
-    /// A frame of `ident` decoded at `w`×`h`.
-    pub fn frame(ident: Option<kt_cache::SourceIdent>, w: u32, h: u32, drawn: bool) -> Leaf {
+    /// A frame of `ident` decoded at `w`×`h`; `deep` — the FORM of the decode
+    /// (hdr-sources-to-sdr D8): a deep leaf is not the 8-bit leaf's frame, so the key
+    /// mixes the form in — only when set, so an 8-bit project's keys do not move.
+    pub fn frame(ident: Option<kt_cache::SourceIdent>, w: u32, h: u32, drawn: bool, deep: bool) -> Leaf {
         match ident {
             Some(i) => {
-                let key = kt_plugin_api::stream::mix(i.key, ((w as u64) << 32) | h as u64).max(1);
-                Leaf { key, durable: i.durable, drawn, stream: false }
+                let mut key = kt_plugin_api::stream::mix(i.key, ((w as u64) << 32) | h as u64);
+                if deep {
+                    key = kt_plugin_api::stream::mix(key, DEEP_LEAF_SALT);
+                }
+                Leaf { key: key.max(1), durable: i.durable, drawn, stream: false }
             }
             None => Leaf { drawn, ..Default::default() },
         }
@@ -380,7 +392,9 @@ pub enum GpuExecError {
     },
     /// The executor cannot handle a plan of this kind: no picture for this plan, like `TooLarge`. Not “poisoning”: the device
     /// is alive, and the next frame may go to the GPU again.
-    Unsupported(&'static str),
+    /// The static texts are the permanent kinds; a `Cow` names a pass whose twin is not in
+    /// this build (hdr-sources-to-sdr D11's per-op widening).
+    Unsupported(std::borrow::Cow<'static, str>),
 }
 
 impl std::fmt::Display for GpuExecError {
@@ -464,7 +478,8 @@ pub fn chain_plan_with<'a>(
         reads: Vec::new(),
     };
     let layers = vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }];
-    FramePlan { t, out_w, out_h, layers }
+    // the effect cells are the 8-bit order always (hdr-sources-to-sdr D15)
+    FramePlan { t, out_w, out_h, layers, deep: false }
 }
 
 /// What `VideoGpuExec::execute_held` gave.
@@ -499,7 +514,7 @@ pub trait VideoGpuExec: Send + Sync {
     /// `Err(Unsupported)` — this executor composes no picture for a wand.
     fn wand_picture(&self, plan: &FramePlan<'_>, id: u64) -> Result<Option<kt_fx::wand::WandPicture>, GpuExecError> {
         let _ = (plan, id);
-        Err(GpuExecError::Unsupported("no picture for a wand"))
+        Err(GpuExecError::Unsupported("no picture for a wand".into()))
     }
     /// `execute_once` whose complete frame stays on the compute host's device
     /// (stream-front-on-device, found-defects 543): the slots in front of a stream stage feed its
@@ -524,13 +539,13 @@ pub trait VideoGpuExec: Send + Sync {
     /// Hand a plan to the device without waiting for it; the ticket names it to `collect`. The
     /// plan's inputs are taken (uploaded) before this returns — the plan may be dropped.
     fn submit(&self, _plan: &FramePlan<'_>) -> Result<u64, GpuExecError> {
-        Err(GpuExecError::Unsupported("no pipelined readback"))
+        Err(GpuExecError::Unsupported("no pipelined readback".into()))
     }
     /// Wait for a submitted frame and copy it into `out`: Ok(complete) as `execute_into`.
     /// Tickets are collected in the order they were submitted. A frame of `submit_yuv` comes back
     /// as its layout's packed planes.
     fn collect(&self, _ticket: u64, _out: &mut Vec<u8>) -> Result<bool, GpuExecError> {
-        Err(GpuExecError::Unsupported("no pipelined readback"))
+        Err(GpuExecError::Unsupported("no pipelined readback".into()))
     }
     /// `readback_depth` of frames read back as an encoder's planes (export-host-copy D3): the ring
     /// counts the layout's bytes. 0 — this executor has no conversion pass: read RGBA and convert by
@@ -541,7 +556,7 @@ pub trait VideoGpuExec: Send + Sync {
     /// `submit` whose frame the device converts to `layout`'s planes after the composite, and
     /// `collect` reads back as those planes (export-host-copy D3) — the reference's bytes exactly.
     fn submit_yuv(&self, _plan: &FramePlan<'_>, _layout: &crate::yuv::YuvLayout) -> Result<u64, GpuExecError> {
-        Err(GpuExecError::Unsupported("no conversion pass"))
+        Err(GpuExecError::Unsupported("no conversion pass".into()))
     }
     /// How many frames this executor may have drawn into surfaces and not collected (export-into-surface
     /// D4). 0 — it draws into none.
@@ -559,7 +574,7 @@ pub trait VideoGpuExec: Send + Sync {
     }
     /// Draw a packed RGBA picture into an imported surface and wait for it (the proof, D6).
     fn draw_surface(&self, _rgba: &[u8], _layout: &crate::yuv::YuvLayout, _surface: &crate::surface::Imported) -> Result<(), GpuExecError> {
-        Err(GpuExecError::Unsupported("no surfaces"))
+        Err(GpuExecError::Unsupported("no surfaces".into()))
     }
     /// Take an encoder's surface as a target of this device, once for its life; `Err` — why not.
     fn import_surface(&self, _surface: &crate::surface::DmaBuf) -> Result<crate::surface::Imported, String> {
@@ -568,7 +583,7 @@ pub trait VideoGpuExec: Send + Sync {
     /// `submit` whose frame the device converts to `layout` (NV12) into an imported surface: `collect`
     /// waits for it and brings no bytes (export-into-surface D3).
     fn submit_surface(&self, _plan: &FramePlan<'_>, _layout: &crate::yuv::YuvLayout, _surface: &crate::surface::Imported) -> Result<u64, GpuExecError> {
-        Err(GpuExecError::Unsupported("no surfaces"))
+        Err(GpuExecError::Unsupported("no surfaces".into()))
     }
     /// `submit_surface` that also reduces the composite on the device to `picture::reduced_size` (the
     /// picture checks, picture-check D6): `collect` then brings that small RGBA picture, nothing else
@@ -617,7 +632,7 @@ pub trait VideoGpuExec: Send + Sync {
     /// it (preview-throughput D2). Ok(complete) as `execute_into`; an incomplete frame leaves the
     /// target as it is and runs no pass (no-partial-picture). The passes are those of `execute_into`.
     fn present(&self, _plan: &FramePlan<'_>, _o: PresentOptions) -> Result<bool, GpuExecError> {
-        Err(GpuExecError::Unsupported("no display target"))
+        Err(GpuExecError::Unsupported("no display target".into()))
     }
     /// Wait until what was presented has finished, without standing in the device's way: the
     /// preview's own thread calls this between frames (idle-cpu), so the queue holds one composite.

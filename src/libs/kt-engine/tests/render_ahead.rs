@@ -27,7 +27,7 @@ fn player(opacity: f32) -> Option<(Player, Vec<Tick>)> {
         .map(|m| (m.id, kt_media::factory::open_pseudo(&m.path).unwrap().unwrap()))
         .collect();
     let (player, _ring) = Player::new(p, sources);
-    player.set_preview_quality(Quality { width: 320, height: 180 });
+    player.set_preview_quality(Quality::new(320, 180));
     player.set_video_gpu(Some(gpu));
     let grid = player.video_grid();
     let step = grid.frame_step();

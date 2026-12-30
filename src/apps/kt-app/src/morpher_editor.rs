@@ -502,7 +502,8 @@ impl KtApp {
                         master2: None,
                         links: &mut links,
                         viewer: false,
-                    },
+                                        deep: self.model.project().settings.precision.is_deep(),
+},
                     // BOTH kinds: a patch carries a video and an audio chain, and the one strip
                     // shows them together (`split_chains` sorts the pick into its chain)
                     crate::fx_registry::PickKinds::Both,

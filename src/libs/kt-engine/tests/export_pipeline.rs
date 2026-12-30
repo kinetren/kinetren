@@ -39,7 +39,7 @@ fn sources(p: &Project) -> Vec<(MediaId, Box<dyn MediaSource>)> {
 
 /// 1280×720: with the demo's layers a chunk is a handful of frames, so 3 s are many chunks and
 /// the look-ahead, the round robin and the writer's interleave all run.
-const Q: Quality = Quality { width: 1280, height: 720 };
+const Q: Quality = Quality::new(1280, 720);
 
 /// Three seconds over a transition with FX on both sides (the demo's first joint).
 fn range() -> (Tick, Tick) {
@@ -167,7 +167,7 @@ fn t1601_under_pressure_the_pipelined_export_is_the_serial_export_every_run() {
         return;
     }
     let p = project();
-    let q = Quality { width: 640, height: 360 };
+    let q = Quality::new(640, 360);
     let range = (Tick(90_000 * 6), Tick(90_000 * 12));
     let never = Arc::new(AtomicBool::new(false));
     let mut serial = Vec::new();
@@ -265,7 +265,7 @@ fn t2961_the_ring_keeps_the_latency_in_flight_and_hands_on_finished_frames() {
         return;
     }
     let p = project();
-    let q = Quality { width: 320, height: 180 };
+    let q = Quality::new(320, 180);
     let never = Arc::new(AtomicBool::new(false));
     let mut serial = Vec::new();
     kt_gpu::testkit::render_range(&p, sources(&p), q, Some(range()), &never, |_| {}, |f| {

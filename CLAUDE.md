@@ -184,8 +184,11 @@ reasons and history are in the `design.md` next to it. Here — one line each, t
   the command in the user slice `kinetren-heavy.slice` (the machine's memory less 10 GB, no swap) and a slice per
   session (14 GB), runtime properties only, with `oom_score_adj` 1000 so a global OOM ends heavy work, never the
   desktop. finish.sh, live-check.sh, release-build.sh and the container tests enter it themselves (t3685).
-  CARGO_BUILD_JOBS and NEXTEST_TEST_THREADS follow the session's bound when unset. A script or a stage that
-  exits 75 did NOT run: `heavy.sh` found no room for its container beside the other sessions' work.
+  CARGO_BUILD_JOBS and NEXTEST_TEST_THREADS follow the session's bound when unset. When `sccache` is on the PATH,
+  `heavy.sh` makes it the rustc wrapper: the dependencies' artifacts are kept by the hash of their inputs, so a new
+  worktree's first build compiles only its own crates (every worktree keeps its own `target`; `KT_NO_SCCACHE=1` runs
+  uncached). A script or a stage that exits 75 did NOT run: `heavy.sh` found no room for its container beside the
+  other sessions' work.
 - **The GUI binary is never started by an agent** — not `cargo run -p kt-app`, not `target/debug/kinetren`, not
   even with `--version` (2026-11-08, 16:40: the orchestrator ran `target/release/kinetren --version` to print the
   version; the GUI has no `--version`: it took the word for a file, opened its window on the owner's desktop with
@@ -249,7 +252,13 @@ reasons and history are in the `design.md` next to it. Here — one line each, t
   `finish.sh` runs once per STAGE on the merged tree, by the orchestrator** (owner, 2026-11-03:
   "finish.sh надо прогнать после каждой стадии, а не на каждом окончании отдельного запроса"): an
   executor ends with the tests of its specs, `cargo test` of what it touched, clippy, its own live
-  scenario — not finish.sh; target-prune is the session's, in ZCode the orchestrator's. The orchestrator's
+  scenario — not finish.sh; target-prune is the session's, in ZCode the orchestrator's. **`--ci-green <run id>`** (the
+  owner, 2026-12-30: «да 1 и 4 согласен» — one commit carried the Linux suite four times): after his push and a green
+  CI run on master's sha, the finish run may go as `finish.sh --ci-green <run id>` — the script itself asks the public
+  runs API and refuses before the first stage unless the run is green on this tree's `HEAD`; the workshop stage then
+  keeps its 0 s line in the cost table naming the run, and the rest of the run (build, live scenarios, the CI's
+  container stages, guards) is as usual. It runs in the worktree standing on that sha — never in the main checkout,
+  whose `.claude/worktrees` the walking guards read as sources. The orchestrator's
   instructions: `docs/orchestrator.md`.
 - **The dev profile keeps `debug = 1`** (change ci-speedup, D8): line tables and function names,
   as the release profiles. Full debug info took the target from 14 GB to 27 GB, and an edit that

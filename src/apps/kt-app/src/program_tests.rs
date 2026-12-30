@@ -13,7 +13,9 @@ use kt_time::Tick;
 const S: i64 = 90_000;
 
 fn event(id: u64, lane: u32, start: i64, dur: i64, gain_db: f32) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

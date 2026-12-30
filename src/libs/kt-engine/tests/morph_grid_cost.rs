@@ -34,10 +34,12 @@ pub fn owner_case() -> Project {
         pitch_engine: Default::default(),
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent { holds: Vec::new(),
+    p.clips.push(ClipEvent {
+        role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -93,7 +95,7 @@ pub fn owner_case() -> Project {
 fn frame(vr: &mut VideoRenderer, t: Tick) -> (Vec<u8>, kt_fx::video::FrameCost) {
     use kt_media::MediaSource;
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
-    let q = kt_media::Quality { width: W, height: H };
+    let q = kt_media::Quality::new(W, H);
     let mut synth = SyntheticSource::new(Tick(SEC * 60), AudioPattern::Silence);
     for (media, src_pts, dq) in vr.layers_at(t, q) {
         let f = synth.read_video_frame(src_pts, Some(dq)).unwrap();
@@ -236,7 +238,7 @@ fn t1939_a_frames_cost_is_read_with_the_frame() {
     kt_plugins_builtin::install();
     let p = owner_case();
     let vr = VideoRenderer::new(&p);
-    let q = kt_media::Quality { width: W, height: H };
+    let q = kt_media::Quality::new(W, H);
     let warm = |t: Tick| {
         use kt_media::MediaSource;
         let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());

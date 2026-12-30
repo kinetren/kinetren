@@ -432,7 +432,7 @@ impl KtApp {
             let fps = if d.inherit_fps { Ok(None) } else { parse_fps(&d.fps).map(Some) };
             match (raster, fps) {
                 (Ok(raster), Ok(fps)) => {
-                    self.apply(Command::SetSequenceSettings { id, raster, fps });
+                    self.apply(Command::SetSequenceSettings { id, raster, fps, precision: None });
                     open = false;
                 }
                 (r, f) => {

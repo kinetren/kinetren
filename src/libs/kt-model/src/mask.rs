@@ -252,6 +252,25 @@ pub struct Mask {
     /// Curves on this mask's rows; the owner's domain (an event's material tick).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub auto: Vec<ParamCurve>,
+    /// The tracker this mask RIDES (point-tracker 3.2, design D5): the mask's points are
+    /// carried by the tracker's motion since `ref_tick` (a shift with one point, a turn
+    /// and a scale with two, the homography of a plane), over its own curves, when the
+    /// render evaluates the mask. The referenced tracker lives on ANOTHER event whose
+    /// `trackers` field raises the file by content (has_trackers), so this field adds no
+    /// version of its own. `None` — a free mask.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attached: Option<Attached>,
+}
+
+/// The mask's ride (point-tracker D5): the tracker's event, the tracker's number, and the
+/// reference tick in the TRACKER's material domain — the motion the mask carries is the
+/// tracker's since that tick.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Attached {
+    pub event: crate::ClipId,
+    pub tracker: u32,
+    #[serde(default)]
+    pub ref_tick: kt_time::Tick,
 }
 
 /// The masks of an event: its picture and each effect slot (parallel to `fx`, shorter — no
@@ -347,6 +366,7 @@ impl Mask {
             shape,
             mode: MaskMode::Add,
             invert: false,
+            attached: None,
             opacity: 1.0,
             feather: 0.0,
             falloff: Falloff::Smooth,

@@ -126,7 +126,7 @@ fn decode_frames(args: &[String]) {
     let (w, h) = arg_size(args, (1280, 720));
     let fps = 30.0;
     let step = Tick((kt_time::TICK_HZ as f64 / fps) as i64);
-    let quality = Quality { width: w, height: h };
+    let quality = Quality::new(w, h);
     let file = arg_str(args, "--file").map(|p| p.to_string());
 
     let mut source: Box<dyn MediaSource> = match &file {
@@ -260,7 +260,7 @@ fn project() -> Project {
         pitch_engine: PitchEngine::Wsola,
         default_shape: Default::default(),
         conform: Default::default(),
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1".to_string()));
     let len = 48_000 * 20;
@@ -268,7 +268,9 @@ fn project() -> Project {
     fx.set_param("rate", 0.7);
     fx.set_param("mix", 0.3);
     p.clips.push(ClipEvent {
+        role: None,
         holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

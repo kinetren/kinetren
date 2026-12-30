@@ -1,7 +1,7 @@
 //! t2023 (gpu-pass-cost; capabilities `video-plan`, `video-fx`): after warm-up a frame creates no
 //! texture, buffer or pipeline — every video effect of the registry at its defaults and at each of
 //! its presets, and the heavy stack of the owner's project (VHS Tape and Camera ISP over two more
-//! layers), through the readback path and the preview's present path, at 1080p. Its own test
+//! layers), through the readback path and the preview's present path, at 640×360. Its own test
 //! binary: the counter is process-wide. Without a wgpu adapter: skip with a printout.
 
 use std::sync::Arc;
@@ -13,8 +13,11 @@ use kt_media::VideoFrame;
 use kt_model::FxInstance;
 use kt_time::Tick;
 
-const W: u32 = 1920;
-const H: u32 = 1080;
+// The size is what the software adapter pays in fill rate, not what the test judges: its counters read
+// no pixel (the owner's word at the CI review, 2026-12-30 — at 1080p the test took 344 s on the runner
+// and ended the suite alone, 2.9 minutes after its last other test).
+const W: u32 = 640;
+const H: u32 = 360;
 
 fn layer<'a>(f: &Arc<VideoFrame>, fx: &'a [FxInstance], id: u64) -> LayerSrc<'a> {
     LayerSrc {
@@ -49,7 +52,7 @@ fn plan<'a>(frames: &[Arc<VideoFrame>], fx: &'a [FxInstance], t: i64) -> FramePl
             fade: None,
         })
         .collect();
-    FramePlan { t: Tick(t), out_w: W, out_h: H, layers }
+    FramePlan { t: Tick(t), out_w: W, out_h: H, layers, deep: false }
 }
 
 fn instance(id: &str, sets: &[(&str, f64)]) -> FxInstance {
@@ -70,7 +73,7 @@ fn t2023_no_resource_is_created_per_frame_after_warm_up() {
         let rgba: Vec<u8> = (0..W * H)
             .flat_map(|i| [(i % W) as u8 ^ seed as u8, (i / W) as u8, (i * 7 % 251) as u8, if alpha { (i % 200) as u8 + 55 } else { 255 }])
             .collect();
-        Arc::new(VideoFrame { pts: Tick(0), width: W, height: H, rgba: rgba.into_boxed_slice(), has_alpha: alpha })
+        Arc::new(VideoFrame::rgba8(Tick(0), W, H, rgba.into_boxed_slice(), alpha))
     };
     let (a, b, c) = (frame(false, 1), frame(false, 2), frame(true, 3));
     let reg = kt_plugin_api::installed().unwrap();

@@ -20,7 +20,9 @@ fn clip(
     fx: Vec<FxInstance>,
     auto: Vec<Vec<ParamCurve>>,
 ) -> ClipEvent {
-    ClipEvent { holds: Vec::new(),
+    ClipEvent {
+        role: None, holds: Vec::new(),
+        trackers: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -68,7 +70,7 @@ fn project(clips: Vec<ClipEvent>, lanes: u32) -> Project {
 
         conform: Default::default(),
 
-        settings_explicit: false,
+        settings_explicit: false, precision: Default::default(),
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     p.clips = clips.into();
@@ -92,7 +94,7 @@ fn t644_a_clip_without_curves_borrows_its_chain() {
     );
     let v = VideoRenderer::new(&p);
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
-    let q = Quality { width: 64, height: 36 };
+    let q = Quality::new(64, 36);
     let plan = v.frame_plan(&cache, Tick(SEC), q);
 
     // layer order — the background first (track 2, 1, 0), that is the
@@ -137,7 +139,7 @@ fn t645_curves_on_one_clip_do_not_tax_the_others() {
         curve("softness", 0.1, 0.9),
         curve("radius", 0.3, 0.9),
     ]]);
-    let q = Quality { width: 64, height: 36 };
+    let q = Quality::new(64, 36);
     let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
     // the neighbour goes as the FIRST layer (the background is the larger track)
     let neighbour = |p: &Project| -> (bool, u64, Vec<FxInstance>) {
