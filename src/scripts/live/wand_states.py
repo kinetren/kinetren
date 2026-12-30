@@ -48,7 +48,12 @@ from kt_live import Failure, Live, KT_CLI, geometry, poll_step, require_tools  #
 from readme_shots import fixture_sources  # noqa: E402
 
 SEC = 90000
-W, H = 640, 360
+# 720p: the pass lays a span at the analysis decode of the FULL frame, so the heavier the source
+# the longer the lay — and the word's window (the lay's length) must outlast one read cycle (a
+# poke of the preview's compose, ~0.4 s under llvmpipe on this showcase). At 640x360 the whole
+# span lays in ~0.1-0.2 s, faster than a single read, and the word is never on screen for a read
+# to see (the runs of 2026-12-30)
+W, H = 1280, 720
 
 
 def disc_media(out, name):
