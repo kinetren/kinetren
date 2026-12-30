@@ -12,7 +12,7 @@ invariants: [7, 11, 12]
 ui_rules: [1, 8, 9, 13, 17]
 round: mosh-sharp
 point: change color-curves
-tests: [t4915, t4916, t4917, t4918, t4919, t4920, t4921, t4922, t4924]
+tests: [t4915, t4916, t4917, t4918, t4919, t4920, t4921, t4922, t4923, t4924, t4925]
 depends_on: [F-CLR-009]
 checked: 2026-12-22
 ---
@@ -150,7 +150,7 @@ And what those who actually use the curve ask for:
 ## How it fits Kinotrain
 
 CAPABILITY: openspec/specs/video-fx/
-Done in `color-curves` (2026-12-26): the nine curves (Luma, R, G, B and the five by-attribute) as ONE pass over ONE 768-row table the kernel builds from the curve rows of the passport; one curve editor whose point gestures are the keyframe graph's (`point_gestures`); the eyedropper places the point(s) on the picture's colours — the tone curves byte-exact, the neutral untouched. The 16-bit deep form of the table (4096 rows over the encoded extended range) lands after `hdr-sources-to-sdr` 5.4 (t4923 reserved).
+Done in `color-curves` (2026-12-26): the nine curves (Luma, R, G, B and the five by-attribute) as ONE pass over ONE 768-row table the kernel builds from the curve rows of the passport; one curve editor whose point gestures are the keyframe graph's (`point_gestures`); the eyedropper places the point(s) on the picture's colours — the tone curves byte-exact, the neutral untouched. In 16-bit projects the deep form is in as well (2026-12-30): the tone maps run over the encoded extended range (4096 rows), a highlight pushed past white follows the curve's own slope at the white point (t4923), and the eyedropper reads the shown SDR rendition (t4925).
 
 ## Estimate
 
