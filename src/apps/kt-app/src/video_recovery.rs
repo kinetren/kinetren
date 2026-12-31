@@ -90,7 +90,12 @@ pub(crate) fn parse_stand_in(v: &str) -> StandIn {
             .unwrap_or_else(|_| StandIn::Bad(format!("KT_VIDEO_DEVICE={v}: the count after 'lost-for=' is not a number")));
     }
     match v {
-        "none" => StandIn::None,
+        // no stand-in: `none`, and NO value at all — `take_video_gpu` hands an unset variable as
+        // "" (`unwrap_or_default`), and an empty export means nothing either. Until 2026-12-31
+        // "" fell to the Bad arm, and every start without the variable said «No video device, the
+        // picture and the render are off» over a standing picture (the finish run of fc58ef3a9:
+        // wand_flow red twice on the word in the MODE slot; t4672's line)
+        "" | "none" => StandIn::None,
         other => StandIn::Bad(format!(
             "KT_VIDEO_DEVICE={other}: the value is not 'none', 'lost-after=N' or 'lost-for=K'"
         )),
@@ -707,6 +712,11 @@ mod block_tests {
     #[test]
     fn t4672_the_stand_in_is_parsed_in_one_place() {
         assert_eq!(parse_stand_in("none"), StandIn::None, "none as before");
+        // NO variable is no stand-in: `take_video_gpu` hands an unset variable as "" — and an
+        // empty export means nothing too. Until 2026-12-31 "" read as a bad value, and every
+        // start without the variable said «No video device, the picture and the render are off»
+        // over a standing picture (the finish run of fc58ef3a9: wand_flow red twice on it)
+        assert_eq!(parse_stand_in(""), StandIn::None, "no variable, no stand-in — never a bell");
         assert_eq!(parse_stand_in("lost-after=120"), StandIn::LostAfter(120));
         assert_eq!(parse_stand_in("lost-for=5"), StandIn::LostFor(5));
         assert_eq!(parse_stand_in("lost-after=0"), StandIn::LostAfter(0));
