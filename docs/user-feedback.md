@@ -8,7 +8,7 @@ the crates' `CLAUDE.md` — "how to write code now"; this file answers the quest
 ## Rules of keeping it (mandatory for agents)
 
 1. **Read BEFORE working.** Before changing UI/behaviour, check whether this place was discussed earlier. If a limit, mode or view was set by a direct request — it must not be changed without a new request.
-2. **Write IMMEDIATELY.** A new round of remarks → first record the list here (in the user's own words, not a retelling), then fix. Answers to clarifying questions are recorded here too — they are the decisions.
+2. **Write IMMEDIATELY.** A new round of remarks → first record the list here, then fix. Answers to clarifying questions are recorded here too — they are the decisions. **In English** (owner, 2027-01-02: everything in the repository is written in English; the verbatim-wording rule is retired — the formulation is recorded as a faithful English translation, the pointer — the claims file and its item id — kept exact, so the original wording stays reachable through it).
 3. **Mark repeats.** If an item repeats — put ⚠ and the number of repeats: a repeat means the rule was not written down or was written weakly.
 4. **Reference the closure**: the test number and/or the spec scenario.
 
@@ -3556,3 +3556,16 @@ send the agents to research on glm 5.3 flash high, cheaper ones.»
   just run it green on the same sha (one commit carried the suite four times: the executor's run, the merge rule's,
   `finish.sh`'s stage, CI's) — **«yes, I agree to 1 and 4»**. `finish.sh --ci-green <run id>` asks the public runs API
   itself and skips the suite only for a green run on this exact sha; every refusal happens before the first stage.
+
+## 2027-01-02 — the repository's language
+
+- **Everything in the repository is written in English.** Walked the tree with the orchestrator and found his own
+  words quoted verbatim inside code comments, scripts, CI comments, specs and internal docs (a pasted quote of a
+  request or a decision in the code is not acceptable to him). His decision, in order: (1) declare it outright —
+  everything is written in English, the rule does not name any script; (2) the archive `openspec/changes/archive/`
+  is translated too; (3) the registries (`docs/user-feedback.md`, `docs/ktprompts/*`) are translated too — the
+  verbatim-wording rule is retired, a formulation is kept as a faithful English translation with the pointer
+  (claims file + item id) exact; (4) historical commit messages are not touched, the rule holds from now on;
+  (5) a guard enforces it.
+- Closure: the standing rule in the root `CLAUDE.md` ("Rules for agents"), the guard `src/scripts/lang-en.py`
+  wired as the other repository guards; the change `openspec/changes/repo-english-only`.
