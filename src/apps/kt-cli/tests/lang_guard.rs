@@ -57,7 +57,11 @@ fn clean_tree(tag: &str) -> PathBuf {
         "// English comment.\n/// Another one.\nfn f() {\n    let a = \"Музыка\"; // string data, not prose\n}\n",
     )
     .unwrap();
-    std::fs::write(dir.join("docs.md"), "# Docs\n\nEverything here is English.\n").unwrap();
+    std::fs::write(
+        dir.join("docs.md"),
+        "# Docs\n\nEverything here is English. The stored reel name is «Лента» — a quoted literal, not prose.\n",
+    )
+    .unwrap();
     dir
 }
 

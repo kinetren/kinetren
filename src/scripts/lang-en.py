@@ -25,9 +25,9 @@ import re
 import sys
 from pathlib import Path
 
-# The scripts the product and its docs are written in; anything else outside the
-# allow-list below is reported.
-NON_LATIN = re.compile("[\u0400-\u04FF\u0500-\u052F\u0370-\u03FF\u0590-\u05FF\u0600-\u06FF\u3400-\u9FFF가-힣]+")
+# The scripts the product and its docs are written in. Greek letters (Δ, τ, π)
+# are mathematical symbols, not prose, and are not in the set.
+NON_LATIN = re.compile("[\u0400-\u04FF\u0500-\u052F\u0590-\u05FF\u0600-\u06FF\u3400-\u9FFF가-힣]+")
 
 # Paths whose non-English text is the product speaking, not the repository's prose.
 ALLOWED_DIRS = ("src/apps/kt-app/i18n", "src/packaging")
@@ -45,46 +45,47 @@ PROSE_EXTS = {".md", ".txt", ".html", ".adoc", ".rst", ".desktop", ".xml", ".in"
 SKIP_DIRS = {".git", "target", "node_modules", ".claude", ".agents", ".openspec", "orch-logs"}
 
 
-def comment_scan(text, marker):
-    """Yield (lineno, line) for comment lines that survive the marker strip.
+# Docstring fences, string literals and quoted spans (the product's catalog words
+# cited as literals) are data, not prose; all are stripped before the check.
+STRING_LITERALS = re.compile(
+    r'"""|\'\'\'|"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'|«[^»]*»|“[^”]*”'
+)
 
-    A line whose non-comment remainder carries the prose is reported; string
-    literals are left alone (they are data). Block comments `/* */` are handled
-    for Rust by a simple state walk.
+
+def comment_scan(text, marker):
+    """Yield (lineno, line) whose COMMENT text carries prose in another language.
+
+    String literals are stripped first (they are data, not prose), then the
+    comment portions — line comments from the marker on, `/* */` blocks for
+    Rust — are collected and judged. A whole-line comment is judged whole.
     """
     in_block = False
     for n, line in enumerate(text.splitlines(), 1):
-        rest = line
-        if in_block or "/*" in rest:
-            out = []
-            i = 0
-            while i < len(rest):
-                if in_block:
-                    j = rest.find("*/", i)
-                    if j < 0:
-                        i = len(rest)
-                    else:
-                        in_block = False
-                        i = j + 2
+        rest = STRING_LITERALS.sub("", line)
+        chunk = ""
+        i = 0
+        while i < len(rest):
+            if in_block:
+                j = rest.find("*/", i)
+                if j < 0:
+                    chunk += rest[i:]
+                    i = len(rest)
                 else:
-                    j = rest.find("/*", i)
-                    k = rest.find(marker, i) if marker else -1
-                    if j < 0:
-                        out.append(rest[i:] if k < 0 else rest[i:k])
-                        i = len(rest)
-                    elif 0 <= k < j:
-                        out.append(rest[i:k])
-                        i = len(rest)
-                    else:
-                        out.append(rest[i:j])
-                        i = j + 2
-                        in_block = True
-            rest = "".join(out)
-        elif marker:
-            i = rest.find(marker)
-            if i >= 0:
-                rest = rest[:i]
-        if NON_LATIN.search(rest):
+                    chunk += rest[i:j]
+                    in_block = False
+                    i = j + 2
+            else:
+                b = rest.find("/*", i)
+                m = rest.find(marker, i) if marker else -1
+                if m >= 0 and (b < 0 or m < b):
+                    chunk += rest[m + len(marker):]
+                    i = len(rest)
+                elif b >= 0:
+                    in_block = True
+                    i = b + 2
+                else:
+                    i = len(rest)
+        if NON_LATIN.search(chunk):
             yield n, line.rstrip()
 
 
@@ -100,28 +101,36 @@ def docstrings(text):
         if isinstance(node, (ast.AsyncFunctionDef, ast.FunctionDef, ast.ClassDef, ast.Module)):
             got = ast.get_docstring(node, clean=False)
             if got:
-                yield node.lineno, got
+                yield getattr(node, "lineno", 1), got
         for child in ast.iter_child_nodes(node):
             stack.append(child)
 
 
-def scan_file(path):
+def scan_file(path, rel):
     text = path.read_text(encoding="utf-8", errors="replace")
     ext = path.suffix.lower()
-    rel = path.as_posix()
-    if any(rel.startswith(d) or f"/{d}/" in rel for d in ALLOWED_DIRS):
+    dirs = rel.split("/")[:-1]
+    if any(part in SKIP_DIRS for part in dirs):
+        return
+    if any(rel == d or rel.startswith(d + "/") for d in ALLOWED_DIRS):
         return
     hits = []
     if ext in COMMENT_BY_EXT:
         hits.extend(comment_scan(text, COMMENT_BY_EXT[ext]))
         if ext == ".py":
             for lineno, got in docstrings(text):
-                for extra in NON_LATIN.finditer(got):
+                # A docstring is prose; quoted literals (the product's catalog
+                # words) are exempt, the same as in prose files.
+                body = re.sub(r"«[^»]*»|“[^”]*”", "", STRING_LITERALS.sub(" “ ” ", got))
+                if NON_LATIN.search(body):
                     hits.append((lineno, got.splitlines()[0]))
                     break
     elif ext in PROSE_EXTS or ext == "":
         for n, line in enumerate(text.splitlines(), 1):
-            if NON_LATIN.search(line):
+            # A quoted span in prose may hold the product's own catalog words — the
+            # literal bytes a project file or a localized catalog carries. Prose
+            # outside the quotes must be English.
+            if NON_LATIN.search(re.sub(r"«[^»]*»|“[^”]*”", "", line)):
                 hits.append((n, line.rstrip()))
     return hits
 
@@ -157,10 +166,8 @@ def main():
     problems = []
     for path in sorted(tracked(root)):
         rel = path.relative_to(root).as_posix()
-        if any(part in SKIP_DIRS for part in path.parts):
-            continue
         try:
-            hits = scan_file(path)
+            hits = scan_file(path, rel)
         except (OSError, UnicodeError):
             continue
         for lineno, line in hits or []:
