@@ -6,8 +6,8 @@ unbound in the borrowed layouts, and SHALL have an Edit menu item with its chord
 item and the empty-space item SHALL run one body, which cuts out the interior of the region from
 every event it crosses and leaves the rest in place, as one undo step. Without a region the key and
 the Edit item SHALL say so and change nothing.
-Why: the owner, `v26.10` line 35 — "нужна функция cut(ножницы) региона и чтобы еще с клавиатуры
-можно было (кнопка "C" свободна?)"; the action lived only in the empty-space menu (F-TL-015).
+Why: the owner, `v26.10` line 35 — "a cut(scissors) function for the region is needed and it should also work from the keyboard
+(is the "C" key free?)"; the action lived only in the empty-space menu (F-TL-015).
 
 #### Scenario: C and Edit › Cut out the region interior give the same cut
 - **WHEN** a region 20 000–40 000 ticks lies over an event and `C` is pressed; the cut is undone and Edit › "Cut out the region interior" (chord `C`) is clicked

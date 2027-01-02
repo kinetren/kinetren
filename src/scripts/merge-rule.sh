@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # merge-rule.sh [--dry-run] [--why] [<base>] — what must be green before a change lands on master, chosen BY THE
-# DIFF (the owner, 2026-12-29: «как работу ускорить?»; a rule of whole suites cost 15–25 minutes a merge, and most
+# DIFF (the owner, 2026-12-29: «how do we speed the work up?»; a rule of whole suites cost 15–25 minutes a merge, and most
 # merges touch one or two crates).
 #
 # Run it in the tree that will be merged: an agent's worktree at its tip after `git merge master` there (that

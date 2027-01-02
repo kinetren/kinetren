@@ -83,7 +83,7 @@ effects. An event-level mosh imitates this through "the event before". A track-l
 
 ## Questions for the owner
 
-Decided (2026-11-20, `kkt-26.11.20` A23, his Q40–Q42): "Разрез на входящем, пауза рвёт" — Q1 (a), the mosh cut falls
+Decided (2026-11-20, `kkt-26.11.20` A23, his Q40–Q42): "A cut on the incoming one, a pause tears it" — Q1 (a), the mosh cut falls
 on the first frame of the incoming event; Q2 (a), a gap ends the stream; Q3 (a) as recommended (an event's own
 Datamosh allowed on a track with one).
 

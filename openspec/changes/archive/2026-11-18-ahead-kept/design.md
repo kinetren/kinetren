@@ -60,7 +60,7 @@ producer would spin through the lap's hundreds of short moments at the rate the 
 the bound, and no admission claims more (`Piece::begin`, `claim_after_cut` cap at it). A piece of the
 largest size then fits a ring that has another of that size in flight, so the next one is queued while the
 first runs. What a lower class may leave in front of the display's next present stays the bound, and a
-`now` piece still keeps one bound in flight: render-ahead D5's raise (the owner's "Поднять", kkt-26.11.17
+`now` piece still keeps one bound in flight: render-ahead D5's raise (the owner's "Raise it", kkt-26.11.17
 S4) is kept. A single pass longer than half the bound is still a piece of its own (Camera ISP's 25.7 ms
 pass at the codec's size): it claims half the bound and is admitted behind the tail of the piece in front,
 not after an idle device.

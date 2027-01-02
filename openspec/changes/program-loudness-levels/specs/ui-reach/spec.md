@@ -9,7 +9,7 @@ its computed gain and the person's trim, what it measured over what, "Use this p
 stage's computed part, and the selected events with "Level again", "Remove my correction" and "Leveled by the program".
 The event and track menus SHALL carry the same items (the revision of 2026-12-09 replaced "Match loudness…" and "Clear
 match").
-Why: the owner, з10 (H26) and H29: the "Program" row said nothing until pressed, and the mute above it read as one control
+Why: the owner, z10 (H26) and H29: the "Program" row said nothing until pressed, and the mute above it read as one control
 with it. program-loudness-levels D6.
 
 #### Scenario: Measure, match a track, use a play, render normalized
@@ -23,7 +23,7 @@ The material-analysis window SHALL show each job's bar, and while the scheduler 
 pressure ("Waiting while the play needs the machine: it goes on after") or a render ("Paused while the render runs: it
 goes on when the render ends"); a play that keeps up holds nothing and SHALL say nothing (background-during-play D3).
 While a play of the job's scope runs it SHALL say that playing it through measures it too.
-Why: the owner, з10 (H27, H28): no bar, and the analysis waited for the play to stop with nothing saying so.
+Why: the owner, z10 (H27, H28): no bar, and the analysis waited for the play to stop with nothing saying so.
 program-loudness-levels D5.
 
 #### Scenario: Play during "Match the program"
@@ -87,8 +87,8 @@ Project settings SHALL hold the loudness target (a standard or a number) and the
 on the program stage in the meters column, which shows its gain, the limiter's light and the measured value or "changed
 since measured"; the render report SHALL judge against the project's target. The events' and tracks' levels are reached
 by the "Auto-level loudness" switch (the revision of 2026-12-09); the "Match loudness…" window on selected events and a
-track header, the track row's "Match…" and "Clear match" are REMOVED by the owner's K5 (kkt-26.12.09 line 18, "Убрать
-старое"), with t4502, t4503, t4503b and t4503c.
+track header, the track row's "Match…" and "Clear match" are REMOVED by the owner's K5 (kkt-26.12.09 line 18, "Remove
+the old"), with t4502, t4503, t4503b and t4503c.
 Why: the owner, B6 and T14; K4 and K5 of 2026-12-09.
 
 #### Scenario: Set the target, match the dialogue, match the program

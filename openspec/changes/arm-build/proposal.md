@@ -6,10 +6,10 @@
 
 ## Why
 
-The owner, `docs/ktprompts/v26.10.txt` line 140, whole (item 4 of that list): "4. avx/simd для аудио-эффектов".
+The owner, `docs/ktprompts/v26.10.txt` line 140, whole (item 4 of that list): "4. avx/simd for audio effects".
 
 His answer of 2026-11-04 (`docs/user-feedback.md`, "2026-11-04 — the math is everywhere, not one effect"), item 5, whole:
-"п.5. да ARM нужен".
+"item 5. yes ARM is needed".
 
 **How this design reads the two**: line 140 asks the audio effects to use the CPU's vector units — done for x86 by
 `audio-fx-cost` (every audio plugin's block compiled again with AVX2, the same bytes, t1981). The ARM answer asks for the

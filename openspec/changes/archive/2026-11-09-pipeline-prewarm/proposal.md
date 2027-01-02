@@ -7,7 +7,7 @@ frame"), row 6 of its order: the first frame of an effect hitches on every machi
 pipeline is compiled inside it. found-defects 64 (the first Datamosh frame 6.6 s under load: the
 compute device opens and its shaders compile inside the frame) and 139 (a new geometry shape
 compiles its pipeline inside the frame). The owner asked for the performance of everything
-(`docs/ktprompts/kkt-26.11.08.txt` H10–H17) and, on 2026-11-09, said "запускай compiled-curves и
+(`docs/ktprompts/kkt-26.11.08.txt` H10–H17) and, on 2026-11-09, said "run compiled-curves and
 pipeline-prewarm". Limits must be general or measured at run time, never tuned to one machine.
 
 Measured before the change (`kt-cli first-frame`, release, llvmpipe on Vulkan, 1080p): with an empty

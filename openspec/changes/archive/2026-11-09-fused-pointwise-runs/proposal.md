@@ -8,7 +8,7 @@ effects outside a geometry series (Color Grade, Posterize, Duotone, Vignette one
 as one GPU pass per effect: each pass reads the whole frame from memory and writes it back, a
 dispatch, a bind group and a pool texture each. gpu-pass-cost D2 measured 2–3 ms per such pass at
 1080p on llvmpipe; the device-independent count is 8 bytes moved per pixel per effect. The owner's
-standing go of 2026-11-09 ("когда эти закончат — продолжай другие делать по таблице", registry
+standing go of 2026-11-09 ("when these finish — keep doing the others by the table", registry
 `docs/ktprompts/kkt-26.11.09-index.md` I10) takes the table's next row; on fusion he agreed (H16,
 `kkt-26.11.08`) that the stored frames may move by at most 1 LSB per former boundary.
 

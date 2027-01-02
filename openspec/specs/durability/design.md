@@ -214,7 +214,7 @@ work the program does by itself never sets a dirty flag; it asks for a repaint.
 
 ## The native-crash report (segv-crashes)
 
-The owner, kkt-26.11.08 H5: "краш скудный" — a SIGSEGV's report named the signal and a log of one
+The owner, kkt-26.11.08 H5: "the crash is meagre" — a SIGSEGV's report named the signal and a log of one
 header line. The panic hook never runs for a signal, and the supervisor sees only its number, so the
 record is written AT the signal by `kt-crash`'s handler: async-signal-safe (system calls and static
 buffers; libgcc's unwinder primed at install), bounded by an alarm, re-raising so the death stays

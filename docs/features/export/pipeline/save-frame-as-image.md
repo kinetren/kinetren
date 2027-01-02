@@ -117,7 +117,7 @@ CAPABILITY: openspec/specs/export/ — the design is change `save-frame` (2026-1
 
 ## Verdict
 
-Take it (owner, 2026-11-20: "всё остальное - делай спеки", the channel's cover). The frame is rendered
+Take it (owner, 2026-11-20: "everything else - do the specs", the channel's cover). The frame is rendered
 by the export's own pass at the target size, never taken from the preview; PNG and JPEG; WebP not in
 the first stage (the `image` crate encodes WebP lossless only, and the thumbnail platforms named take
 JPEG and PNG). Design in `openspec/changes/save-frame/`.

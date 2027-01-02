@@ -7,14 +7,14 @@ whose stream stage lacked more than two positions ran the stage at the latest po
 give without work (`StreamKernel::held`, `StreamPacing::hold`) and composed the frame from it, and the
 preview drew "Catching up…" in its corner. The owner's run of stage 10 (`kkt-26.11.10b`):
 
-- K1 / found-defects 403: "ну пусть loading показывает" — inside a loop the held picture may be from
+- K1 / found-defects 403: "then let it show loading" — inside a loop the held picture may be from
   the history before the loop, a picture he did not watch;
-- K2: "catchung up надпись ну очевидно можно в том же месте где loading писать";
-- K5: "при кэтчинге - у меня vhs tape будто бы накладывается в этот момент актуальный … либо есть кадр
-  либо нет, зачем накладывать эффект если предыдущий не готов?".
+- K2: "the catchung up label, well obviously it can be written in the same place where loading is written";
+- K5: "while catching up, my vhs tape seems to be applied on top at that very moment … either there is a
+  frame or there is not, why apply an effect if the previous one is not ready?".
 
-His answer to the diagnosis (`kkt-26.11.11` L2): "я не вижу смысла чтобы эффекты брали предыдущие картинки
-и накладывались дальше - это пустая трата времени и ресурсов которая все замедляет" — no stage runs over a
+His answer to the diagnosis (`kkt-26.11.11` L2): "I see no point in effects taking previous pictures
+and being applied further - that is a waste of time and resources that slows everything down" — no stage runs over a
 previous picture anywhere, and a held composite is never stored (found-defects 483: in his stage-10 trace
 248 of 920 kept-composite stores were held frames, under keys no moment asks again, while the kept tier
 stood full at 658/659 MB).
@@ -36,7 +36,7 @@ the first picture of a preview that has none (kept, D4); the picker's cells (D6,
 ## Decisions
 
 ### D1. No held frame, anywhere
-The owner's words leave no exception: "либо есть кадр либо нет". `user-feedback.md` holds no decision
+The owner's words leave no exception: "either there is a frame or there is not". `user-feedback.md` holds no decision
 that asks for a moving held picture; the hold was decode-request-storm's own answer to "the picture
 stood" (kkt-26.11.08), and the owner has now decided the other way for the case it covers. So
 `StreamPacing::hold`, `VideoRenderer::set_stream_hold`, the player's per-composite set, `stream_held`,

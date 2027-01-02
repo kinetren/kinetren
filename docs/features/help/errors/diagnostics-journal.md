@@ -51,7 +51,7 @@ the program, knows when the interesting thing happened.
 
 1. **The person's own mark is the anchor.** OBS's chapter hotkey and Steps Recorder's comment exist
    because the person, not the program, knows which moment matters. A journal without a mark makes
-   the person reconstruct the time from memory — exactly the owner's "НАВЕРНОЕ 487 s" (kkt-26.11.07b).
+   the person reconstruct the time from memory — exactly the owner's "PROBABLY 487 s" (kkt-26.11.07b).
 2. **Resolve's archive works because support asks for ONE thing.** One file, made by one menu item,
    dated in its name. Several separate logs (Vegas) turn every report into a question "which one?".
 3. **Clock time, not "seconds ago".** A report stamped relative to its writing cannot be matched with
@@ -76,8 +76,8 @@ NO QUOTES: searched (2026-11-07) Resolve's forum on "Create Diagnostics Log", Ad
 the Events panel log location, Vegas forums on log files, OBS forum on timestamped markers; found
 support instructions and a user who "found no way to copy text from the Events panel", not a quote of
 two sentences with a stable link that names the journal's time as the point. The owner's own words
-are the feedback here: "сделал отложенную запись и я не могу тебе сказать точное время" and
-"телеметрия != трекинг использования в posthog" (`docs/ktprompts/kkt-26.11.07b.txt`).
+are the feedback here: "I made the recording deferred and I cannot tell you the exact time" and
+"telemetry != tracking of use in posthog" (`docs/ktprompts/kkt-26.11.07b.txt`).
 
 ## How it fits Kinotrain
 

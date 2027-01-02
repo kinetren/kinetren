@@ -6,22 +6,22 @@
 ## Why
 
 The owner, `docs/ktprompts/kkt-26.12.05.txt`:
-- line 23 (з5): "\"Frame all\" не работает в графе, колесико для драга тоже, ctrl+wheel работает очень странно через раз,
-  будто бы в пустоту его надо наводить или что-то такое и раскрывает он крайне по ублюдски граф, видна дешевизна нет
-  (ан-)зума плавного";
-- line 24 (з6): "кстати у превью просмотра та же проблема - дешевизна. и там кстати еще shift+0 на нумпаде не работает."
+- line 23 (z5): "\"Frame all\" does not work in the graph, the wheel for dragging neither, ctrl+wheel works very strangely every other
+  time, as if you must aim it into emptiness or something, and it unfolds the graph in an extremely bastardly way, the cheapness is visible, no
+  smooth (un-)zoom";
+- line 24 (z6): "by the way the viewing preview has the same problem - cheapness. and there, by the way, shift+0 on the numpad also does not work."
 
 He repeated the class five times (checklist 31). Read in the code:
 
 - **The effect graph** (`node_editor.rs`) has no zoom. It switches between two layouts, the detailed nodes and the chips
   wrapped into bands by the window's width:
   - Ctrl+wheel flips that switch, but only while the bare canvas is hovered: over a node the node takes the hover. That
-    is the "через раз, будто бы в пустоту".
-  - The switch is a jump ("раскрывает крайне по ублюдски").
+    is the "every other time, as if into emptiness".
+  - The switch is a jump ("unfolds in an extremely bastardly way").
   - A middle drag pans only sideways and only in the detailed layout.
 - **The preview** (`viewer.rs`) zooms in six steps (25…400 %) with no easing. Its Fit key is Shift+Num0, which a numpad
   with NumLock on sends as Shift+Insert (the X11 `KP_Insert` keysym, Windows' numpad navigation). egui then sees
-  `Key::Insert`, so the key never arrives: "shift+0 на нумпаде не работает".
+  `Key::Insert`, so the key never arrives: "shift+0 on the numpad does not work".
 - **The curves** (`automation.rs`) zoom their time window anchored under the pointer with no easing; the
   **timeline** (`timeline.rs`) the same. So four canvases run four codes.
 

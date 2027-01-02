@@ -1,7 +1,7 @@
 # Design: compiled-curves
 
 Row 2 of the order table of `docs/engine-audit.md` (M2, M7; JIT tier T1, §3.1). The owner's go,
-2026-11-09: «запускай compiled-curves и pipeline-prewarm».
+2026-11-09: «run compiled-curves and pipeline-prewarm».
 
 ## The mechanism
 

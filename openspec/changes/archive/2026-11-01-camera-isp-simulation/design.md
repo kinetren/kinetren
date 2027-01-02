@@ -124,7 +124,7 @@ NOT HERE — the temporal stages, moved to their own change `temporal-barrier-3d
 (3DNR: the previous OUTPUT blended in where the motion detector sees no motion; its errors leave
 the trails behind moving objects, luma and chroma apart), the rolling-shutter skew and mains flicker
 need the frames before N. The owner chose the real recursive filter and asked for the GPU
-("п.1 … почему нельзя ускорить через GPU хоть что-то", 2026-11-01). The stream class of
+("p.1 … why it is impossible to accelerate at least something through the GPU", 2026-11-01). The stream class of
 `datamosh-codec-path` does not carry it: it is CPU-only by a registry refusal and a SOURCE stage run
 before the chain, while 3DNR sits inside the ISP after demosaic. The options were (A) the whole camera
 as a CPU stream stage when 3DNR is on — faithful trails but ~3 fps at 1080p and no GPU; (B) a new

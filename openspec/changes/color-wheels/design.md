@@ -25,7 +25,7 @@ The card's body is not edited: `candidate` → `in-progress`, a dated line under
 
 ## D1. The dependency on `hdr-sources-to-sdr` — and what can be applied before it
 
-**The owner's words (2026-12-21, kkt-26.12.20 M10, «в.2. открывай»):** the cards of priority A open as
+**The owner's words (2026-12-21, kkt-26.12.20 M10, "v.2. open it"):** the cards of priority A open as
 changes without a change of the card; the colour ones are APPLIED after the 16-bit path of
 `hdr-sources-to-sdr` — its section 5 (tasks 5.1–5.6: `Precision`, the deep forms in the pool, `Decl.extended`
 and the island, the tone-mapped display, the export).
@@ -366,9 +366,9 @@ carries the class and its cure.
 
 Log wheels (another mathematics — the card's trick 3), the ASC CDL import and export, the scopes (F-CLR-005:
 the `scopes` change is designed; until it lands a person judges by eye, as the owner does — kkt-26.11.01
-"Цвет кручу на глаз на некалиброванном мониторе"), the LUTs (F-CLR-004 — they take the table slot), the
+"I turn the colour by eye on an uncalibrated monitor"), the LUTs (F-CLR-004 — they take the table slot), the
 secondaries (F-CLR-003), a grade on the composite (F-MPH-007), more than three variants. On the scopes the
-owner grades by eye today — kkt-26.11.01, item 8 «Скопы»: "Цвет кручу на глаз на некалиброванном мониторе"
+owner grades by eye today — kkt-26.11.01, item 8 "Scopes": "I turn the colour by eye on an uncalibrated monitor"
 (`docs/ktprompts/kkt-26.11.01-candidates.md:32`).
 
 ## The UI checklist of kt-app — answered here, held at the apply

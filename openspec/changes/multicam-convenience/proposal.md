@@ -2,15 +2,15 @@
 
 > DESIGN ONLY (propose draft, 2026-12-26; rebased onto master `5922b8dcc` the same day — the line
 > citations are exact at this base). The owner's request M1 (`docs/ktprompts/kkt-26.11.01.txt:55`;
-> registry row M1 of `kkt-26.11.01-index.md`, verbatim, `docs/user-feedback.md`): «Удобный multicam, т.е. так чтобы не нужно было страдать при сведении
-> камер, у нас по коду всё есть - тот же морфер - спокойно меняет сурсы туда-сюда. Но это не значит что я
-> прошу это делать через ui морфера "в тупую", нужно делать удобно и не выкидывать фичи куда-попало как это
-> обычно делают агенты - запрещаю.» Nothing built here.
+> registry row M1 of `kkt-26.11.01-index.md`, verbatim, `docs/user-feedback.md`): "A convenient multicam, i.e. such that one does not have to suffer when mixing
+> cameras; by code we have everything - the same morpher - calmly swaps sources back and forth. But that does not mean that I
+> ask to do it through the morpher's ui "dumbly", it must be made convenient and features must not be thrown just anywhere as this
+> is what the agents usually do - I forbid it." Nothing built here.
 >
 > It supersedes the change `multicam` (revision 2, 2026-11-25, base `fc60a5d9`; none of its tasks applied).
 > The owner's answers that change carried stand whole and are kept (A18 of `kkt-26.11.20`): Q28 —
-> «Композиция ракурсов» (a composition of angles; the angle a value of the instance, not a morpher patch,
-> not Vegas takes), Q29/Q30 — «п.1 и сделай опцию звук за ракурсом» (one sound through every cut, the
+> "A composition of angles" (a composition of angles; the angle a value of the instance, not a morpher patch,
+> not Vegas takes), Q29/Q30 — "item 1 and make the option of the sound following the angle" (one sound through every cut, the
 > per-instance option), Q3 (a) — the grid beside the program picture, each cell through its angle's own
 > effects. The documents are proposed anew on this tree: the ground the old ones cite has moved
 > (shared-events landed; the live pass's one-undo-step is in the model as `amend_batch`; render-ahead
@@ -36,8 +36,8 @@ land as edits on the timeline target he keeps. Today every step of this costs mo
   `replaces_source` `:1810`) — but its surface is the morpher window, one patch, aimed per block. There is
   no place where the person sees ALL cameras at once and picks one while the scene plays. So the real flow
   is: play, watch one camera, stop, split by hand, swap the media by hand, play again to check. That is
-  the suffering M1 names — and he already said what the cure must not become: not the morpher's UI "в
-  тупую", not features "куда-попало".
+  the suffering M1 names — and he already said what the cure must not become: not the morpher's UI "in
+  dumbly", not features "just anywhere".
 - **What "convenient" means here is already written.** The creation is one item where selections are
   grouped, one body for both entries (rule 17); the switching stands on the picture he judges — the
   preview's corner row, where the zoom menu and the geometry toggle already live (`app.rs:860`,
@@ -68,8 +68,8 @@ land as edits on the timeline target he keeps. Today every step of this costs mo
   everywhere else); cameras past nine are click-only; a click or digit on the angle the piece already
   shows does nothing.
   It works while playing; one pass from Play to Stop is ONE undo step; the sound does not hear the cuts.
-- **"Audio follows the angle"** — the per-instance option in its right-click menu (his «сделай опцию звук
-  за ракурсом»); **"Expand multicam"** turns pieces into ordinary events.
+- **"Audio follows the angle"** — the per-instance option in its right-click menu (his "make the option of the sound
+  following the angle"); **"Expand multicam"** turns pieces into ordinary events.
 - **Not here:** the morpher's UI, takes on events, raw cells (he forbade the first; his Q3 answer refused
   the last two); a new window beyond the create one, a new panel or strip (rule 22, M1); anything that
   opens or closes by itself (rule 20); a question about a state's words or looks (C33 — designed in the

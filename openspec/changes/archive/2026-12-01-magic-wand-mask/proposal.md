@@ -7,13 +7,13 @@
 
 The owner's items, whole:
 
-- `kkt-26.11.01.txt` lines 68–73 (G1): "Следующий запрос: ``` Крутой механизм magic-wand-масок ```"
+- `kkt-26.11.01.txt` lines 68–73 (G1): "The next request: ``` A cool mechanism of magic-wand masks ```"
 - `kkt-26.11.20.txt` line 28 (A20), the one answer to Q32–Q35 (tracker first or plane, where its controls live, an
-  algorithm or a neural wand, what a wand on an effect reads): "первые два, по умолчанию - самые удобные и точные. позже
-  сеть - нейросеть"
+  algorithm or a neural wand, what a wand on an effect reads): "the first two, by default - the most convenient and precise. later
+  the network - a neural network"
 
-**The reading, checked.** "Позже сеть" decides Q34: the algorithm now, a neural mask later. "По умолчанию — самые удобные и
-точные" is a rule for the defaults of both tools. Q35 (the source picture or the slot's input) is named by no word
+**The reading, checked.** "Later the network" decides Q34: the algorithm now, a neural mask later. "By default — the most convenient and
+precise" is a rule for the defaults of both tools. Q35 (the source picture or the slot's input) is named by no word
 of his; the registry took the recommended one, and this design keeps it, with what it costs said in D3. His rule of
 exactness decides three things here: the region is cut at a sub-pixel contour, it is computed per frame and not
 carried over, and it reads the decoded source whatever the preview's quality would need.

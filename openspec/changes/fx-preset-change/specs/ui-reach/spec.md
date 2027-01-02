@@ -5,7 +5,7 @@ Every effect slot's form SHALL begin with a Preset menu listing the kind's varia
 and the user's single-effect presets of that kind; choosing one SHALL replace the effect in one undo step, keeping
 the slot's position, bypass, masks and identity; the menu SHALL show the preset the effect currently equals, or
 "(custom)" after any edit.
-Why: the owner, 2026-11-07: "невозможно после добавления эффекта - ПОМЕНЯТЬ ЕГО ПРЕСЕТ НЕ ПЕРЕСОЗДАВАЯ ЕГО".
+Why: the owner, 2026-11-07: "after adding an effect it is impossible - TO CHANGE ITS PRESET WITHOUT RECREATING IT".
 
 #### Scenario: From Heavy to Soft without re-creating
 - **WHEN** a Blur added as "Heavy" in the middle of a three-slot chain with a mask is switched to "Soft" from its Preset menu, a value is then nudged, then Undo twice
@@ -25,8 +25,8 @@ branches, else at the lane's end) without removing any existing node, and SHALL 
 the selection, a drag from the empty canvas SHALL select the nodes its frame touches, Delete SHALL remove every
 selected node in one undo step, and dragging a selected node SHALL move the whole selection in one step. A pasted
 chain block SHALL be inserted the same way.
-Why: the owner, 2026-11-20 (A4) — "к существующей цепочке на графе соединить ту что с пресета или мышкой быстро
-выделить и удалить лишнее".
+Why: the owner, 2026-11-20 (A4) — "to the existing chain on the graph join the one from the preset or quickly select with the mouse
+and delete the extra".
 
 #### Scenario: Insert a chain preset, drop two of its nodes
 - **WHEN** a five-node chain preset is inserted into a chain of three nodes, then into a graph with a branch whose arm's node is selected; two of the new nodes are Ctrl+clicked out of the selection; Delete; then Undo

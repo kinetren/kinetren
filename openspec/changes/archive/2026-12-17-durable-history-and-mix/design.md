@@ -1,6 +1,6 @@
 # Design: durable-history-and-mix
 
-> Revision 2026-11-24: the owner's D6 ("Только финальные кадры", kkt-26.11.22 line 9) withdrew the history tier
+> Revision 2026-11-24: the owner's D6 ("Only the final frames", kkt-26.11.22 line 9) withdrew the history tier
 > (former D3, D4, D9 and the LZ4 codec). What stands: the restart line (D1), the mix tier (D2, D5, D6), the class
 > walk (D7), the stages (D8), the tree facts (D10). The withdrawn part is recorded in "Withdrawn".
 
@@ -117,8 +117,8 @@ The previous revision stored the stream history: an `EntryCodec` on `StreamKerne
 `put_entry`/`holds`/`get`, a thread-local scope carrying the stage's salt, Datamosh's codec of `Planes`, LZ4
 (`lz4_flex`) in kt-engine, a readback of device-held checkpoints at rest (t4105), the `history/` kind of the
 persistent cache. The cache audit (`docs/cache-audit.md`, cut 5) asked him whether to keep the disk history or
-keep only the final frames and recompute the history from the cut on a miss; he answered "Только финальные
-кадры". What it costs is the walk from the cut after a restart, for a moment not held final; D1's line shows it.
+keep only the final frames and recompute the history from the cut on a miss; he answered "Only the final
+frames". What it costs is the walk from the cut after a restart, for a moment not held final; D1's line shows it.
 
 ## Risks
 

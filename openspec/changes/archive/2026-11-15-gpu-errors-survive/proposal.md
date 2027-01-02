@@ -4,7 +4,7 @@
 
 The owner, 2026-11-15 (`docs/ktprompts/kkt-26.11.15.txt`, row N1 of its registry; his words in
 `docs/user-feedback.md`): kt26.11.10 crashed when he double-clicked the window title while a region
-looped, "проект простейший даже без видео", and "очень часто оно что-то падать так начало"; he
+looped, "the project is the simplest, even without video", and "very often it began to fall with something"; he
 remembers it also fell on a double click on the preview. His report
 (`fails/26.11.14/1/kt-app-crash.txt`, build kt26.11.10-4275c0f8) is a panic on the UI thread:
 

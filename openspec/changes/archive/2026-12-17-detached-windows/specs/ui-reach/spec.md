@@ -13,7 +13,7 @@ the machine's settings, not the project. A detached window SHALL repaint only wh
 changes, never because the main window plays. The questions (save on close, the name prompts, the recovery
 offer) SHALL stay over the main window (the owner's Q66 a). On Wayland a window SHALL detach too, its place the
 system's (Q67 a).
-Why: the owner, v26.10 W2 — "за пределы основного окна, без потери производительности, и с полностью тем же стилем".
+Why: the owner, v26.10 W2 — "beyond the main window, without losing performance, and with exactly the same style".
 
 #### Scenario: Detach the effects window and play
 - **WHEN** the effects window is dragged out of the main window, moved over it by its title, a parameter changed in it, the project played for five seconds, the program restarted, and the window docked back with its button

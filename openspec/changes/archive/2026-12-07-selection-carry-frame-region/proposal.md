@@ -4,11 +4,11 @@
 
 The owner, kkt-26.12.07 (verbatim in `docs/ktprompts/kkt-26.12.07.txt`):
 
-- J1: "при выделении selection (который ctrl + мышь) - морфер выделяется но при попытке перенести - переносятся
-  только основные события. а еще если начать выделение на одном зуме и покрутить колесико - то это выделение
-  останется относительно позиции экрана, а должно пересчитываться по зуму таймлайна".
-- J3: "не работает ctrl+a ctrl+d когда хочешь покадрово пройтись - работает только ctrl+мышкой_по_кнопке. а еще
-  хочется и покадрово ходить и иметь возможность выделить таким образом регион".
+- J1: "when making the selection (the ctrl + mouse one) - the morpher is selected but on trying to move it - only the
+  main events move. and also if you start the selection at one zoom and spin the wheel - the selection
+  stays relative to the screen position, but it should be recomputed by the timeline's zoom".
+- J3: "ctrl+a ctrl+d do not work when you want to step frame by frame - only ctrl+mouse_on_the_button works. and one
+  also wants to step frame by frame and be able to select a region that way".
 
 ## What Changes
 

@@ -12,8 +12,8 @@ speed slot SHALL have that slot's speed rewritten. The magnet SHALL stay on duri
 and the status line SHALL say why. While dragging the status line SHALL show the speed it will set; an event whose own
 speed is not 1× SHALL wear a speed chip after its name. Every kind of event with material (a file, a composition, a
 generator, a title) SHALL stretch; morpher blocks and camera events SHALL keep their plain resize.
-Why: the owner, kkt-26.12.07 line 6 (J4): "как в sony vegas - ctrl+потягивание за край события дает либо замедление
-либо ускорение события"; F-SPD-001's missing half — the speed set the length nowhere, and a person did `length ÷ rate`
+Why: the owner, kkt-26.12.07 line 6 (J4): "like in sony vegas - ctrl+dragging an event's edge gives either slowing
+or speeding of the event"; F-SPD-001's missing half — the speed set the length nowhere, and a person did `length ÷ rate`
 by hand.
 
 #### Scenario: Ctrl+drag of the end slows the event and keeps its picture

@@ -1706,7 +1706,7 @@ fn t560_generator_is_reachable_from_the_main_menu() {
     assert!(edit.contains("gen_ui::generator_item(ui)"), "the Edit menu has no “Create a generator…” item");
     let timeline = read("apps/kt-app/src/timeline.rs");
     // a track's right-click item is ONE plain item since generator-from-track (`v26.10` G1, the
-    // owner: "Не вижу смысла делать выпадающие меню с перечислением всех видов"): it creates the
+    // owner: "I see no point in dropdown menus enumerating all the kinds"): it creates the
     // track's first kind and the window's gallery changes it
     assert!(
         timeline.contains("gen_ui::generator_item_for(ui, kind)"),
@@ -8565,7 +8565,7 @@ fn t1219_the_camera_window_is_the_pipeline() {
 }
 
 /// S1: "a convenient way to 'stop' an event: I want a freeze frame, and then continue it"; since frame-hold-kinds the
-/// owner's H30 ("мы вроде обсуждали два вида холда … почему именно insert?"): the hold is the event's OWN pause, synced,
+/// owner's H30 ("we seem to have discussed two kinds of hold … why insert of all things?"): the hold is the event's OWN pause, synced,
 /// no copy. The command is pressed where a person presses it: the event's menu, with the playhead on the event.
 /// - **PATH** the playhead at 6 s inside an event with a neighbour after it → right-click the event → "Hold frame at playhead"
 ///   (the status line: it keeps its length, nothing after it moves) → the event stands on that frame for 2 s, its end
@@ -8696,7 +8696,7 @@ pub(crate) fn hold_synced(h: &mut egui_kittest::Harness<'_, crate::app::KtApp>) 
     h.step();
 }
 
-/// t4425 (frame-hold-kinds, checklist 41 and the owner's H30 "я не могу захолдить композиции"): the hold is a key at the
+/// t4425 (frame-hold-kinds, checklist 41 and the owner's H30 "I cannot hold compositions"): the hold is a key at the
 /// playhead too — H holds the selected events the playhead crosses, a composition's instance among them — and the event
 /// menu of a composition offers it; with nothing selected the key says what it needs. The menu item holds the selection as
 /// the key does, the clicked event joining it as Split's item does (rule 17, spec-features' B3 on bb6e4fdf).
@@ -9462,7 +9462,7 @@ fn probe(name: &str) -> egui::Rect {
     crate::widgets::field_probe::rect_of(name).unwrap_or_else(|| panic!("no handle {name} on the preview"))
 }
 
-/// Test t3598 (preview-canvas-and-gizmos, the owner's B9: "нет нормальнго управления эффектом в превью"): the
+/// Test t3598 (preview-canvas-and-gizmos, the owner's B9: "no proper control of an effect in the preview"): the
 /// Twirl's ring and dial, the dial turned twice past a full circle; the Corner Pin's four corners onto a quad; a
 /// track's Vignette from the track's window, both rings. Each drag is one undo step; nothing during playback.
 #[test]
@@ -9608,7 +9608,7 @@ fn marker_menu_pick(h: &mut egui_kittest::Harness<'static, crate::app::KtApp>, p
     }
 }
 
-/// Test t4403 (marker-kinds, the owner's G18: "Вид маркера «Глава» (рек.)"): the person turns his marker into a
+/// Test t4403 (marker-kinds, the owner's G18: "Marker kind «Глава» (rec.)"): the person turns his marker into a
 /// Chapter from its menu and keeps a check's finding as his own; the first is drawn as a pennant, the second as his
 /// flag; each is one undo step, and two Ctrl+Z bring both back.
 #[test]
@@ -9738,8 +9738,8 @@ fn t3910_check_the_edit_finds_marks_and_undoes() {
     assert_eq!(h.state().model.revision(), rev, "scene: nothing was edited");
 }
 
-/// Test t4405 (picture-check D6, the owner's G6: "нужно по всем проверкам делать галочку в рендере отдельную типо в
-/// раздел комплаенса"): the render window's Compliance card has a switch per check; flashing and levels unticked are
+/// Test t4405 (picture-check D6, the owner's G6: "every check needs its own tick in the render, like a
+/// compliance section"): the render window's Compliance card has a switch per check; flashing and levels unticked are
 /// off for the export and stay off; a render's black spans marked, a second render with one black span less leaves
 /// one marker less, and the person's marker stays.
 #[test]
@@ -10097,8 +10097,8 @@ fn t3901c_detached_windows_keep_their_own_places_and_reset() {
     crate::window_shell::testing_host(false);
 }
 
-/// Test t3755 (UI checklist item 32, the owner's H14 of kkt-26.12.05: "контролс persistance cache при выборе As in the
-/// preview - СЛИШКОМ длинный … почему там так мало пунктов? ну типо 1/16 по какой причине нет?"): the persistent
+/// Test t3755 (UI checklist item 32, the owner's H14 of kkt-26.12.05: "the persistance cache control when As in the
+/// preview is picked - WAY TOO long … why are there so few entries? like why is there no 1/16?"): the persistent
 /// cache switch beside the preview quality stays short at every choice in every language, and its list has every step
 /// the preview offers (1/2 … 1/16).
 /// - **PATH** the switch beside the preview quality → it reads "Auto" with the disk icon, no wider than the quality combo
@@ -10146,8 +10146,8 @@ fn t3755_the_cache_switch_is_short_and_has_every_step() {
     assert_eq!(h.state().cache_mode(), kt_media::copy::CopyMode::Sixteenth, "1/16 was not taken");
 }
 
-/// Test t3756 (UI checklist item 35, the owner's H27 and з10 of kkt-26.12.05: "в окне анализа материала - нет прогресс
-/// бара никакого… анализ не завершится пока я не остановлю проигрывание... и мне об этом даже не говорится"): an
+/// Test t3756 (UI checklist item 35, the owner's H27 and z10 of kkt-26.12.05: "in the material analysis window - no progress
+/// bar at all… the analysis will not finish until I stop the playback... and I am not even told about it"): an
 /// analysis shows its fraction on a bar; a play alone does not hold it (background-during-play D3: the owner's H28 and his
 /// 2026-12-06 rule), and while the play is short of time (its pressure holds the lane) the window says so and when it goes
 /// on; stopped, the line goes.
@@ -10233,9 +10233,9 @@ fn t4536_an_analysis_moves_while_the_project_plays() {
     let _ = tx.send(1.0);
 }
 
-/// Test t3757 (UI checklist items 28 and 39, the owner's H16 and H17 of kkt-26.12.05: "я не делал рендера проекта а
-/// комплаенс уже показывает… gap: 299 frames of black причем эти фреймы вне региона рендера", "маркеры комплаенса можно
-/// пометить все.. но их нельзя все убрать.. их нельзя резолвить или ставить в игнор"): the render window's findings are
+/// Test t3757 (UI checklist items 28 and 39, the owner's H16 and H17 of kkt-26.12.05: "I had not rendered the project and
+/// compliance already shows… gap: 299 frames of black, and those frames are outside the render region", "compliance markers can
+/// all be marked.. but they cannot all be cleared.. they cannot be resolved or put in ignore"): the render window's findings are
 /// the edit's within the render's range, said so; a finding can be ignored (its marker goes, and it is not shown in this
 /// project again), every compliance marker cleared at once, and a marker resolved from its own menu.
 /// - **PATH** a gap at 4–18 s, the region 0–3 s → File › Render… → Compliance: nothing found, the line says it is the edit
@@ -10324,8 +10324,8 @@ fn t3757_findings_belong_to_the_render_and_can_be_ignored_and_cleared() {
     assert_eq!(rows(&mut h), 1, "the ignored finding did not come back");
 }
 
-/// Test t3758 (UI checklist item 36, the owner's H32 of kkt-26.12.05: "вот я открываю fx-окно, выделяю регион, и esc не
-/// окно закрывает а все таки регион снимает"): Esc undoes the newest state first — a region made after the effects
+/// Test t3758 (UI checklist item 36, the owner's H32 of kkt-26.12.05: "I open the fx window, select a region, and esc does
+/// not close the window but rather clears the region"): Esc undoes the newest state first — a region made after the effects
 /// window opened goes before the window; a region made before it stays until the window is closed.
 /// - **PATH** double-click an event → the effects window → drag a region on the ruler → Esc: the region goes, the window
 ///   stays → Esc: the window closes; again with the region first: Esc closes the window, the next Esc the region
@@ -10478,8 +10478,8 @@ fn t3901e_a_window_dragged_out_opens_on_the_screen() {
     assert!(p.x + size.x <= 4480.0 && p.x >= 1920.0, "on the secondary monitor the window opened past its edge: {p:?}");
 }
 
-/// Test t3759 (UI checklist item 33, the owner's H29 of kkt-26.12.05: "текст что гайд на английском — очевидно…
-/// empty — drop media files … сделать нормально… кнопка Program … не понятно что делает пока ты не нажмешь"): no shown
+/// Test t3759 (UI checklist item 33, the owner's H29 of kkt-26.12.05: "the text saying the guide is in English — obvious…
+/// empty — drop media files … make it proper… the Program button … it is unclear what it does until you press it"): no shown
 /// text says what the person sees anyway, the empty bin says what to do inside a place of its own, and the program
 /// stage's button names its quantity before it is pressed.
 /// - **PATH** a new project: the bin shows a dashed place with a video icon and "empty — drop media files on the window"
@@ -10557,8 +10557,8 @@ fn marked_words(h: &egui_kittest::Harness<'_, crate::app::KtApp>) -> Vec<String>
     out
 }
 
-/// Test t3760 (the owner's H1 of kkt-26.12.05: "поиск в гайде выдает мусор, нет подсветки слов, нет поиска внутри
-/// документов"): the Guide's search is by words and ranked, one letter lists no section, each result carries a line of
+/// Test t3760 (the owner's H1 of kkt-26.12.05: "search in the guide gives garbage, no highlighting of words, no search inside
+/// documents"): the Guide's search is by words and ranked, one letter lists no section, each result carries a line of
 /// its section with the words marked; the opened page keeps them marked and its own find field counts them, Enter
 /// going to the next; a word found nowhere is said.
 /// - **PATH** Help › Guide → type "loop": "Markers and the region" first, a line of its text under it, "loop" marked →
@@ -11534,7 +11534,7 @@ pub(crate) fn open_row_menu(h: &mut egui_kittest::Harness<'static, crate::app::K
 /// Test 5106 (property-system): the binding door ON THE ROW — a plain numeric row gains
 /// the curve with its link in ONE gesture (one undo step), the mark names the driver at
 /// the row, "Unlink" from the row returns the keys. The block's door (t788) needed a curve
-/// created first; the owner's з6: «мы вроде пытались уже но результатов я особо не вижу».
+/// created first; the owner's z6: «we seem to have tried already but I do not really see any results».
 #[test]
 fn t5106_the_row_menu_binds_in_one_gesture() {
     let mut h = crate::layout_tests::harness_with_fx_window_two_slots();
@@ -11626,7 +11626,7 @@ fn t5106_the_row_menu_binds_in_one_gesture() {
 
 /// Test 5107 (property-system): the Bindings section of the effects window — IN and OUT in
 /// one place, "show" opens the row's carrier in the block, remove in one click, and an
-/// event without bindings shows the section OPEN with one line (the owner's з6: no place
+/// event without bindings shows the section OPEN with one line (the owner's z6: no place
 /// answered "what drives what"). The section shows at the harness's own window size (the
 /// t4606 cure): no wheel is needed to reach it, as a person does not need one.
 #[test]
@@ -12026,7 +12026,7 @@ fn t4300_marking_is_one_gesture_on_anything() {
         (tit, music, kt_model::ClipId(1), inst, kt_model::ClipId(7), [kt_model::ClipId(2), kt_model::ClipId(3), kt_model::ClipId(4)])
     };
 
-    // 1. THE TRACK'S CHIP (D9.1): click it, pick Титул — the track carries the role and the
+    // 1. THE TRACK'S CHIP (D9.1): click it, pick Title — the track carries the role and the
     // events on it carry it effectively
     let g = h.state().tl_geom.clone().expect("geometry");
     let vrow = g.row_of((kt_model::LaneKind::Video, 0)).expect("the video row");
@@ -12036,7 +12036,7 @@ fn t4300_marking_is_one_gesture_on_anything() {
         .unwrap_or_else(|| panic!("the role chip is not on the track header"));
     press(&mut h, chip);
     let pick = crate::widgets::field_probe::rect_of("role.pick.title")
-        .unwrap_or_else(|| panic!("the role picker has no Титул"));
+        .unwrap_or_else(|| panic!("the role picker has no Title"));
     press(&mut h, pick);
     {
         let p = h.state().model.project();
@@ -12064,7 +12064,7 @@ fn t4300_marking_is_one_gesture_on_anything() {
         .unwrap_or_else(|| panic!("the clip menu has no Role item"));
     press(&mut h, role_item);
     let pick = crate::widgets::field_probe::rect_of("role.pick.title")
-        .unwrap_or_else(|| panic!("the Role submenu has no Титул"));
+        .unwrap_or_else(|| panic!("the Role submenu has no Title"));
     press(&mut h, pick);
     {
         let p = h.state().model.project();
@@ -12079,14 +12079,14 @@ fn t4300_marking_is_one_gesture_on_anything() {
         "the marking did not say what it marked"
     );
 
-    // 3. THE RULER (D9.3): "Mark the region as" → Титул — a range marker with the role
+    // 3. THE RULER (D9.3): "Mark the region as" → Title — a range marker with the role
     let at = egui::pos2(g.tick_to_x(216_000), g.rect.top() + 8.0);
     crate::reach_tests::right_click(&mut h, at);
     let mark = crate::widgets::field_probe::rect_of("tl.mark_region_as")
         .unwrap_or_else(|| panic!("the ruler menu has no Mark-the-region-as"));
     press(&mut h, mark);
     let pick = crate::widgets::field_probe::rect_of("role.pick.title")
-        .unwrap_or_else(|| panic!("the Mark-the-region-as submenu has no Титул"));
+        .unwrap_or_else(|| panic!("the Mark-the-region-as submenu has no Title"));
     press(&mut h, pick);
     {
         let p = h.state().model.project();
@@ -12100,7 +12100,7 @@ fn t4300_marking_is_one_gesture_on_anything() {
     }
     assert_eq!(h.state().model.undo_depth() - depth, 3, "the ruler's marking is not one undo step");
 
-    // 4. THE BRUSH (D9.4): Alt+click the chip carries Титул; each click on an event marks it,
+    // 4. THE BRUSH (D9.4): Alt+click the chip carries Title; each click on an event marks it,
     // one undo step each; Esc puts the brush down (rule 38)
     crate::widgets::field_probe::forget("track.v1.rolechip");
     h.step();
@@ -12155,7 +12155,7 @@ fn t4300_marking_is_one_gesture_on_anything() {
         );
     }
 
-    // 6. THE SECTION (D9.5): it lists Титул with the count of marked things and Show selects
+    // 6. THE SECTION (D9.5): it lists Title with the count of marked things and Show selects
     // them; a role with nothing marked says so
     let arow = {
         let audio_rank = h
@@ -12200,9 +12200,9 @@ fn t4300_marking_is_one_gesture_on_anything() {
         h.step();
         seen = h.query_all_by_label_contains("помечено: 8").next().is_some();
     }
-    assert!(seen, "the section does not list Титул with the count of marked things");
+    assert!(seen, "the section does not list Title with the count of marked things");
     let show = crate::widgets::field_probe::rect_of("duck.show.title")
-        .unwrap_or_else(|| panic!("the section has no Show for Титул"));
+        .unwrap_or_else(|| panic!("the section has no Show for Title"));
     press(&mut h, show);
     {
         let sel = h.state().selected.clone();
@@ -12278,7 +12278,7 @@ fn t4300_marking_is_one_gesture_on_anything() {
         .unwrap_or_else(|| panic!("the area menu has no Role item"));
     press(&mut h, role_item);
     let pick = crate::widgets::field_probe::rect_of("role.pick.title")
-        .unwrap_or_else(|| panic!("the area's Role submenu has no Титул"));
+        .unwrap_or_else(|| panic!("the area's Role submenu has no Title"));
     press(&mut h, pick);
     {
         let p = h.state().model.project();

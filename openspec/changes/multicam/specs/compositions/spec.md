@@ -5,7 +5,7 @@
 its linked audio) aligned by sound, by timecode or by start, and replace the selected clips by one
 instance spanning them; an alignment by sound that cannot find an angle's offset SHALL be refused naming
 the angle. Per-angle effects SHALL live on the angle's track inside the composition.
-Why: the owner's M1 "не нужно было страдать при сведении камер"; sync exists (F-SPD-004).
+Why: the owner's M1 "one should not have to suffer when mixing the cameras"; sync exists (F-SPD-004).
 
 #### Scenario: Three cameras and a recorder become one instance
 - **WHEN** three camera clips with sound offset by 1.2 s, 0.4 s and 0 s and a recorder clip are selected and grouped by sound

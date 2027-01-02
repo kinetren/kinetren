@@ -84,7 +84,7 @@ revision, the checks off, the sources' facts (`Player::sources_epoch`: a size th
 replaced), the missing set and the language: all five are its key (`CheckCache`), held as `Arc<[Row]>`, compared without a
 copy. The render's list is made once when its result arrives (`render_found`) with the revision then; edited since, it
 says its times are of that render.
-**The checks keep the card's way** (spec-features' review, the owner's "Сделать сейчас" of the dma-buf way, kkt-26.11.20
+**The checks keep the card's way** (spec-features' review, the owner's "Do it now" of the dma-buf way, kkt-26.11.20
 line 21): a picture check measures on the card (D2), so a device export with the checks on still draws every frame into
 the encoder's surfaces and the card says nothing extra before Render. Rejected: the upload way whenever a check is on
 (it undid his choice for every render), and checks off by default on the surface way. One list body

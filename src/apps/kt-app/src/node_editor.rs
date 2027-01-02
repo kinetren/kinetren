@@ -1,8 +1,8 @@
 //! The node editor of an effect chain (fx-graph v1b; capability `ui-reach`).
 //!
-//! The owner, kkt-26.11.18b items 3 and U7–U8: the chain strip's control was clumsy, "нужно что-то
-//! типо компактного удобного графа", "везде в окнах разных единым стилем в одном месте чтобы не
-//! скролить … типо как в blender", "2-3 ползунка, но … как уместить огромные эффекты типо isp".
+//! The owner, kkt-26.11.18b items 3 and U7–U8: the chain strip's control was clumsy, "there needs to be something
+//! like a compact convenient graph", "in all the different windows, one style in one place so as not
+//! to scroll … like in blender", "2-3 sliders, but … how to fit huge effects like isp".
 //! It replaces `chain_strip` everywhere a chain is edited (the effects window, the morpher, the
 //! track) and edits the SAME vectors through the SAME `ChainEdit`: it adds no model.
 //!
@@ -99,7 +99,7 @@ struct View {
     /// What a key or the Frame all button asked, done when the canvas is measured: Frame all, or a zoom factor.
     ask: Option<Ask>,
     /// The banded overview (canvas-view D2.5): while framed, a chain whose one row would land below `BAND_Z` is shown
-    /// as chips wrapped into bands at their natural size ("чтобы не скролить", kkt-26.11.18b U7); a zoom or a pan leaves
+    /// as chips wrapped into bands at their natural size ("so as not to scroll", kkt-26.11.18b U7); a zoom or a pan leaves
     /// it for the one-row layout at scale 1 about the node under the pointer, Frame all comes back to it.
     banded: bool,
     /// The layout's size at scale 1 last frame: a fitted view takes this frame's fit BEFORE the layout is laid out at its
@@ -1413,8 +1413,8 @@ pub fn chain_graph(
         let mut node_ui = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)));
         node_ui.set_clip_rect(clip);
         scale_ui(&mut node_ui, z);
-        // a click anywhere on the node selects it, and its effect opens below (the owner's з5: "клик по ноде графа не
-        // открывает эффект в fx ниже" — only the name did); the controls inside keep their own action
+        // a click anywhere on the node selects it, and its effect opens below (the owner's z5: "a click on a graph node does
+        // not open the effect in fx below" — only the name did); the controls inside keep their own action
         let clicked_in = ui.input(|i| i.pointer.primary_clicked() && i.pointer.interact_pos().is_some_and(|p| r.contains(p) && clip.contains(p)));
         if clicked_in && !(edit.viewer && ctrl_shift(ui)) && *edit.selected != ChainSel::Fx(i) {
             *edit.selected = ChainSel::Fx(i);

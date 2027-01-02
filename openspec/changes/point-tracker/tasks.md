@@ -13,8 +13,8 @@
 - [x] 0.2 proposal, design (D0–D11, the class walk), deltas `tracking`, `automation`, `project-format`, `ui-reach`;
       `openspec validate --all --strict` and the seven guards, rc 0
 - [x] 0.3 planned row in "What OTIO export loses"
-- [x] 0.4 the owner's answers (A20) folded into the design: the planar kind (D9), the defaults (D10); «в.3.
-      перепредложить» folded into revision 4 (D0, D3, D4, D5, D11)
+- [x] 0.4 the owner's answers (A20) folded into the design: the planar kind (D9), the defaults (D10); "v.3.
+      propose again" folded into revision 4 (D0, D3, D4, D5, D11)
 
 ## 1. The model (kt-model)
 
@@ -131,7 +131,7 @@ The design was written against the pre-property-system ground; where it moved, t
   and half of that arithmetic (`conform_dest_in`, the rule's frame) lived in kt-fx's
   `conform.rs`. Moved as numbers-only beside the placement, kt-fx re-exports — one conform,
   not a copy (R.64). No number changed.
-- **R3 — the property system landed (the owner's з6): the bindings carry the address now.**
+- **R3 — the property system landed (the owner's z6): the bindings carry the address now.**
   The design's "one address for every consumer" walks the landed doors: `ParamOwner::Tracker`
   joins the ONE enumeration (`Project::link_sources` — the LINK picker's list, built on
   press, never per frame), `read_at_clip` reads the channels, `check_links` refuses a

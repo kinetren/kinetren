@@ -2,8 +2,8 @@
 
 ## Why
 
-The owner (`docs/ktprompts/v26.10.txt` line 35, registry U9): "нужна функция cut(ножницы) региона и
-чтобы еще с клавиатуры можно было (кнопка "C" свободна?)". The cut-out exists — "Cut out the region
+The owner (`docs/ktprompts/v26.10.txt` line 35, registry U9): "a cut(scissors) function for the region is needed and
+it should also work from the keyboard (is the "C" key free?)". The cut-out exists — "Cut out the region
 interior" in the menu of a track's empty space (`punch_out_action`) — but only there: a person who
 draws the region with I and O has to take the mouse and find an empty spot to right-click. Every
 other editor puts the gap-keeping range cut on a key next to its range keys (Premiere Lift `;`,

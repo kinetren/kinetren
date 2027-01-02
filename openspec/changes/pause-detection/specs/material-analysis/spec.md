@@ -6,7 +6,7 @@ speech band and moment (a low percentile over a sliding window), and a moment SH
 their floor by the sensitivity, with hysteresis; sounds shorter than a given length SHALL be absorbed, pauses shorter than
 a given length dropped, and the margins before and after speech kept. The decision SHALL be a pure function of the file's
 series and peaks, the same on every machine. The file SHALL be judged, not the event after its effects.
-Why: the owner, v26.10 line 89 — "по звуку можно тоже анализ пауз сделать отдельно, но надо учесть и про шумное аудио".
+Why: the owner, v26.10 line 89 — "a pause analysis can also be done separately by sound, but the noisy audio has to be considered too".
 
 #### Scenario: Clean speech
 - **WHEN** pauses of at least 400 ms are asked on a fixture of synthetic speech with two gaps of 600 ms and one of 200 ms

@@ -11,7 +11,7 @@ lands under the mouse, as before.
 ## D2. Which point lands under the mouse
 
 `timeline::BinLanding` from the modifiers of THIS frame: none — the moment; Alt — the start; Alt+Shift
-— the end (his "еще какую-то комбинацию": Shift is added to Alt, the end being the start's mirror; the
+— the end (his "some other combination": Shift is added to Alt, the end being the start's mirror; the
 right button he also named is the context menu and stays so). The tick under the mouse is snapped
 first (the magnet catches what is under the mouse), then the start is that tick minus the offset,
 held at the time floor; a start held at the floor shows in the ghost, which is drawn from the same

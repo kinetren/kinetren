@@ -10,7 +10,7 @@ number of ticks SHALL be accepted (capability `time-model`), and `validate` SHAL
 - The first clip placed in an empty project SHALL set the project to its rate when that rate's frame is whole. Otherwise
   the project keeps its rate and says so.
 
-Why: the owner, 2026-11-30 (Q81): "п.1. дробная частота". With a whole rate, footage at 23.976, 29.97 or 59.94 repeated a
+Why: the owner, 2026-11-30 (Q81): "item 1. fractional rate". With a whole rate, footage at 23.976, 29.97 or 59.94 repeated a
 frame every 17 to 42 s.
 
 #### Scenario: A 23.976 clip sets the project and every frame is shown once

@@ -60,7 +60,7 @@ Habits { empty_click: MovesPlayhead | ClearsSelection, bin_place: Click | Double
   and the file would land where the jump put the playhead. Ours keeps the jump (TIMELINE 3).
 - **bin_place DoubleClick**: a card's click only selects it; a double click places and opens nothing, a generator's
   form stays in the card's menu (Edit…).
-- **H1 is not answered here.** "Курсор" in the owner's words is the timeline cursor, the playhead (kkt-26.12.06 I1). His
+- **H1 is not answered here.** "Cursor" in the owner's words is the timeline cursor, the playhead (kkt-26.12.06 I1). His
   H1 is the bin DRAG: one held key puts the clip's start at the playhead, another its end. That gesture is the same in
   every tile; it is a `ui-timeline` defect for the small-change lane (I1), not a preset habit. Its keys follow the
   tile only where the tile's own key table takes those modifiers.

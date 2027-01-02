@@ -10,8 +10,8 @@ when `ring` holds nothing droppable; the reclaimed blob's generation SHALL rise 
 the file neither deleted nor re-created while the cap holds. Copies (proxy `.mov`) and the folder's control files SHALL stay
 files. The cap, the reserve, the one order by value and the protection of what this process used in the last minute SHALL
 hold as before.
-Why: the owner, kkt-26.12.05 з3 (H10) — "fs-in-fs … дошли до предела места - начинаем ротацию внутри блобов.. при этом даже
-файлы блобов самих не надо пересоздавать"; CacheLib's region eviction (F-PRJ-007). cache-blob-store D1–D3.
+Why: the owner, kkt-26.12.05 z3 (H10) — "fs-in-fs … we reach the room limit - we begin rotation inside the blobs.. and even
+the blob files themselves need not be recreated"; CacheLib's region eviction (F-PRJ-007). cache-blob-store D1–D3.
 
 #### Scenario: Write, reclaim and rotate
 - **WHEN** entries of every tenant are written past a small cap three times over, a `keep` entry is read after its blob was reclaimed, and the blob files' inodes are compared before and after
@@ -61,7 +61,7 @@ cache-blob-store D8.
 ### Requirement: The store uses the file system it is on
 On btrfs the store's directory SHALL be created as a subvolume where the kernel allows it and SHALL be marked no-copy-on-write
 while empty; copies and blobs SHALL move between cache folders by `copy_file_range`. Elsewhere the blobs SHALL be preallocated.
-Why: the owner, "про btrfs надо помнить"; btrfs fragments random overwrites under copy-on-write, a snapshot of the home pins
+Why: the owner, "btrfs must be kept in mind"; btrfs fragments random overwrites under copy-on-write, a snapshot of the home pins
 churn, nocow is settable only on an empty file or directory (F-PRJ-007). cache-blob-store D9.
 
 #### Scenario: On btrfs

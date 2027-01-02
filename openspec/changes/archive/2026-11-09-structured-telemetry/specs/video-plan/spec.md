@@ -11,8 +11,8 @@ forgets it). A complete composite of the slow-chain device SHALL be kept on the 
 a moment shown from it does not re-time the route. The look-ahead SHALL ask neither decodes nor stream
 history for a moment the bars show as kept. Applies to every effect with history and every way of
 reaching a moment: pause, slow rate, loop, scrub.
-Why: the owner, kkt-26.11.09 I2/I5/I8: "если хоть сто раз пройтись по небольшому куску - он все
-равно что-то loading делает". The trace of the heavy loop (Camera ISP → Datamosh → VHS Tape) showed
+Why: the owner, kkt-26.11.09 I2/I5/I8: "even if you walk over a small piece a hundred times - it still
+does some loading". The trace of the heavy loop (Camera ISP → Datamosh → VHS Tape) showed
 every kept composite costing a full plan with its Datamosh stage (15 ms per composite against 0.3 ms of
 replay), laps composed again for 16 s because the stage showed held frames, and — where the memo had
 dropped the history — a kept frame planned short and shown as "Loading".

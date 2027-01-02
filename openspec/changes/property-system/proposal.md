@@ -1,25 +1,25 @@
 # Proposal: property-system
 
-> PROPOSE (documents only), 2026-12-26, base orch `7f179cd8`. The owner's з6 of 2026-12-25
+> PROPOSE (documents only), 2026-12-26, base orch `7f179cd8`. The owner's z6 of 2026-12-25
 > (`docs/ktprompts/kkt-26.12.25.txt` lines 9–10, registry `kkt-26.12.25-index.md`), his own priority order makes this
 > P4 — before the tracker (P6), after the CI (P1), the wand (P2) and classic masks (P3). The complaint was recorded in
-> `docs/user-feedback.md` before this document (the section "2026-12-25 … з6"). Nothing is built or run here.
+> `docs/user-feedback.md` before this document (the section "2026-12-25 … z6"). Nothing is built or run here.
 
 ## Why
 
-The owner, з6, verbatim:
+The owner, z6, verbatim:
 
-> Крутой pointracker, или как это называется в AE.
-> А у нас даже применить то его не куда, даже система свойств до сих пор наверное не сделана хорошая, чтобы
-> привязывать одно к другому и т.д. - это отдельный запрос, нужно внедрять систему свойств, мы вроде пытались уже но
-> результатов я особо не вижу.
+> A cool pointracker, or whatever it is called in AE.
+> And we have nowhere to even apply it, even the property system probably still is not made good, to
+> bind one thing to another and so on - this is a separate request, a property system needs to be introduced, we kind of already tried but
+> I especially see no results.
 
-He said the same a second time — «это отдельная история» stood at `kkt-26.11.01` T1 a year ago — and a repeated
+He said the same a second time — "this is a separate story" stood at `kkt-26.11.01` T1 a year ago — and a repeated
 remark means the first answer did not reach him. The system was really tried (R.59–R.63, 2026-09-20…24): the ground
 exists, is spec'd and is tested — the passport by address, a value-source on every animatable row (keys, link,
 formula), addresses `<event>/<owner>/<param>`, resolution once per renderer build in topological order, published
 handles of a composition with overrides on the instance, slot addresses that follow the slots, zero cost when
-nothing binds. What did not follow is the person's half, and his verdict «результатов особо не вижу» is exact about
+nothing binds. What did not follow is the person's half, and his verdict "I especially see no results" is exact about
 it:
 
 - **The one door stands behind three others.** To bind radius of one event's Blur to position of another event's
@@ -42,7 +42,7 @@ it:
   curve. Nothing lists them for the event.
 - **The non-numeric half of the model has no editing place.** A flag by threshold, a choice, text, media and colour
   by snapshots — decided in R.61, built in the model (`LinkStop`, `stop_value`), never given a door.
-- **And nothing rich to bind FROM exists yet** — that is his point about the tracker: "применить то его не куда".
+- **And nothing rich to bind FROM exists yet** — that is his point about the tracker: "nowhere to even apply it".
   The tracker's outputs (`point-tracker`, design revision 4) become one more address owner on this ground; nothing
   here builds the tracker.
 
@@ -71,7 +71,7 @@ the address space so every consumer the tracker names is bindable the day it lan
   row of the event that is driven by something and every row of the event that drives something elsewhere, each
   with "remove"; "show" (opens that curve) stands on the entries whose carrier opens in the block — the chain's
   slots and the Geometry node (AS CURED, the re-review's must-fix 4: the first shape drew a dead Show on the
-  masks' entries). No new window, no new panel (з5 prohibition, rule 22).
+  masks' entries). No new window, no new panel (z5 prohibition, rule 22).
 - **Threshold and snapshots get their door.** Where a link is set on a non-numeric target, the stops are edited
   right there: the marks of the driver's value axis and the value taken between marks, as the model has held them
   since R.61.
@@ -121,6 +121,6 @@ the address space so every consumer the tracker names is bindable the day it lan
 ## Questions to the owner
 
 None. His P4 order says "now, before the tracker"; C33 decides how the state shows (designed, then shown by a live
-scenario's screenshot — never asked as a word choice); the places follow the з5 prohibition (no new window, no new
+scenario's screenshot — never asked as a word choice); the places follow the z5 prohibition (no new window, no new
 panel). The section's name is decided here — "Bindings" — and a rename after seeing it in his hands is one catalog
 line.

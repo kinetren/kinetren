@@ -42,7 +42,7 @@ that reflection mirrored horizontally, then the top half repeated as a sliding "
 **1. "Mirror" means two different operations, and our v1 port has the wrong one for the request.** Our
 Mirror FLIPS the whole frame (a permutation). Vegas/AE/Premiere's Mirror REFLECTS across a line: the side of
 the line the person keeps stays, the other side becomes its image. The angle and the centre only make sense
-for the second; with a flip they are meaningless — that is why the owner had to "мучиться через калейдоскоп".
+for the second; with a flip they are meaningless — that is why the owner had to "suffer through a kaleidoscope".
 
 **2. A seamless repeat comes from mirrored edges, not from the tile itself.** AE's Motion Tile has "Mirror
 Edges": every other tile is flipped, so the edge of one tile meets its own mirror image and no seam shows;
@@ -65,10 +65,10 @@ with one curve, and the grid itself never moves.
 
 ## What users say
 
-The owner, `docs/ktprompts/kkt-26.11.01b.txt` lines 7–9: "текущие эффекты, вот тот же mirror - очень скудный,
-в том же старейшем sony vegas можно назначить угол отражения, а тут нет, через коледоскоп приходится
-мучаться… я вот хочу расклонировать в grid, отзеркалить по вертикали, и вертикальное отражение отзеркалить по
-горизонтали… нету банального эффекта repeat-текстуры".
+The owner, `docs/ktprompts/kkt-26.11.01b.txt` lines 7–9: "the current effects, take the same mirror - very meagre,
+even in the oldest sony vegas one can set the angle of reflection, and here one cannot, through a kaleidoscope one has to
+suffer… I want to clone into a grid, mirror it vertically, and mirror the vertical reflection
+horizontally… there is no banal repeat-texture effect".
 
 NO QUOTES: no web access in this spec session (2026-11-20) for outside quotes; the editor rows are [NOT
 VERIFIED].
@@ -118,10 +118,10 @@ and phases); all three are steps of the fused geometry pass. The other legacy ef
 against Vegas and AE in the change's design.
 
 Change `geometry-fx-flex`, implementation-ready 2026-11-24. Two readings of his words corrected: the Tile works INSIDE a
-rectangle ("из верхней части … там"), the rest of the picture stays; a reflection may also be flipped along its line
-("вертикальное отражение отзеркалить по горизонтали").
+rectangle ("from the upper part … there"), the rest of the picture stays; a reflection may also be flipped along its line
+("the vertical reflection mirrored horizontally").
 
-The audit of the other legacy effects (rows for F-FX-007, built later by his A24 "остальное потом"; the editors' columns
+The audit of the other legacy effects (rows for F-FX-007, built later by his A24 "the rest later"; the editors' columns
 are [NOT VERIFIED] live):
 
 | Effect | Our rows | What Vegas / After Effects add | Row for the waves |

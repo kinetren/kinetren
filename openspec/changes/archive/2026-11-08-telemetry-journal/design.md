@@ -27,7 +27,7 @@ The walk — every place the program writes or shows a record of what happened, 
 | Crash report `kt-app-crash.txt` | yes | local | flight dump | STAYS apart (one file per crash, handed to the next start); the journal gets the CRASH line and is flushed by the hook |
 | Notices (the bell) | UI | `chrono_like_now` = UTC hh:mm:ss without a zone | no | MIRRORED into the journal; the stamp FIXED to local time (the same defect: a clock the person does not read) |
 | Render log `render.log` (`render_dialog.rs`) | yes, per export | elapsed since the job's start | export only | MIRRORED line for line ("export: …"); the file stays next to the export as the window's copy |
-| Telemetry (PostHog, `telemetry.rs`) | — | — | counts actions | STAYS apart and never reads the journal ("телеметрия != трекинг"). The journal hooks the same door (`telemetry::signal`) before the consent check, so an action is journaled with telemetry off |
+| Telemetry (PostHog, `telemetry.rs`) | — | — | counts actions | STAYS apart and never reads the journal ("telemetry != tracking"). The journal hooks the same door (`telemetry::signal`) before the consent check, so an action is journaled with telemetry off |
 | `KT_GEOM_DUMP` geometry dump and `<dump>.load.json` | test only | — | — | not a record for the person; unchanged |
 | stderr / `eprintln!` (10 sites in kt-app) | goes nowhere (`Terminal=false`) | — | — | unchanged: each is a developer trace or duplicates a `journal::log` line; listed in "Found, not fixed" if one is the only trace |
 | `kt-cli` output | stdout of a headless run | — | — | a person's run of kt-cli is its own terminal; no journal |

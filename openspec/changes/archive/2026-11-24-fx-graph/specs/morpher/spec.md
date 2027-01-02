@@ -18,13 +18,13 @@ Why: two mutually exclusive kinds of morpher forced the user to create two event
 - **PATH** double click a morpher block carrying a Glow and a Gain → the morpher window opens with the node editor framed: the purple Source-swap node first, Glow on the picture wire, Gain on the sound wire → drag Glow onto the wire before the Output → it moves there → drag a wire from Glow's output to the sound socket of Gain → it snaps back with a hint → drop a file on the Source-swap node → the source field beside the graph takes it
 - **WHEN** the morpher window is open with effects of both kinds
 - **THEN** one node editor shows them: the first node is the source replacement (it is not reordered, has no remove), picture effects are wired picture to picture and sound effects sound to sound, a wire never joins the two kinds; the source field accepts a file and can return the original source
-- **TEST** t244, t218 (`src/apps/kt-app/src/layout_tests.rs`, rewritten from the strip by the owner's "Вместо полоски", kkt-26.11.18b line 21)
+- **TEST** t244, t218 (`src/apps/kt-app/src/layout_tests.rs`, rewritten from the strip by the owner's "Instead of the strip", kkt-26.11.18b line 21)
 
 ## ADDED Requirements
 
 ### Requirement: A patch holds both halves of a paired device, each switchable
 When a paired kind's slot is added to, edited on or removed from one chain of a morpher patch, the model SHALL, in the same `SetMorpher` and the same undo step, give the patch's other chain the counterpart slot: the n-th paired slot matches the n-th counterpart, values and curves copied from the edited side, a missing one appended at the chain's end, an extra one removed. Presence SHALL be shared; each half's bypass SHALL be its own. The render SHALL apply exactly the patch's enabled slots — no half is derived. A patch read from a file written before this rule SHALL be given, on reading, exactly the halves the render used to derive, appended where the render put them; a half the patch held switched off SHALL count as held (it stays off). In the morpher window's chain a sound effect SHALL carry the speaker mark, since both halves of a device carry one name.
-Why: kkt-26.11.18b item 3 — "нет возможности отключить морфинг эффекта для аудио": the derived sound half had no slot, so no switch, and a switched-off half added by hand was derived again.
+Why: kkt-26.11.18b item 3 — "no way to switch off an effect's morphing for audio": the derived sound half had no slot, so no switch, and a switched-off half added by hand was derived again.
 
 #### Scenario: VHS Tape put by a layer, its sound switched off
 - **WHEN** a patch gets VHS Tape on its picture chain with a tracking curve; the sound half is switched off; the picture slot's tracking is edited; VHS Tape is removed; each step undone

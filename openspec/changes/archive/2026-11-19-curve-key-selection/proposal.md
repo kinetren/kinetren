@@ -2,11 +2,11 @@
 
 ## Why
 
-The owner (`docs/ktprompts/v26.10.txt` line 70, registry A1): "в таймлайне автоматизации нужна также
-возможность выделения ключей и перемещения их". A curve key was dragged one at a time; the graph could
+The owner (`docs/ktprompts/v26.10.txt` line 70, registry A1): "the automation timeline also needs the
+ability to select keys and move them". A curve key was dragged one at a time; the graph could
 select SEGMENTS (segment-shape-fields) but not move anything together. Asked how a key selection should
-relate to the segment one, he answered (kkt-26.11.18b U9, 2026-11-19): "п.1 а еще можно шифтом
-прокликать ключи нужные или шифтом выделить еще несколько участков" — the keys of the selected
+relate to the segment one, he answered (kkt-26.11.18b U9, 2026-11-19): "p.1 and one can also with shift
+click the needed keys or with shift select a few more segments" — the keys of the selected
 segments ARE the selected keys and move together; Shift+click on a key takes it in or out; Shift with
 a sweep adds more segments.
 

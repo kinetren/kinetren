@@ -1,12 +1,12 @@
 kt.9/fails/26.11.14
 
-1 - краш в старой версии - проверь его в новой
-проблемы производительности которые мы пытались решить - не решены, и стало даже хуже
-2 - скорость реалтайм рендера упала сильно по сравнению с старой версией - в старой там я взял спокойно кусок и он в реалтайме рендерил а в новой при той же нагрузке на систему - всё очень плохо
-п.3. финальный рендер у нас очень медленный во всех версиях, медленее чем превью... 
-п.4. по прежнему не понимаю почему не используется cpu при работе программы - он тупо простаивает по большей части
-п.5. очень скудные настройки финального рендера прям очень
-(к п.4. НЕЛЬЗЯ приступать пока не будет сделан п.2 - и не просто "вернуть как было" а именно сделать так чтобы было БЫСТРЕЕ ЧЕМ БЫЛО, а не как сейчас. и только после этого - думать над п.4. а то это пиздец)
+1 — a crash in the old version — check it in the new one
+the performance problems we tried to solve — are not solved, and it has even become worse
+2 — the realtime render speed fell strongly compared with the old version — in the old one I calmly took a piece and it rendered in realtime, but in the new one, with the same load on the system — everything is very bad
+item 3. the final render is very slow in all versions, slower than the preview...
+item 4. I still do not understand why the cpu is not used while the program works — it just idles for the most part
+item 5. the final render settings are very meagre, really very
+(item 4. MUST NOT be started until item 2 is done — and not simply "return it as it was" but precisely make it so that it is FASTER THAN IT WAS, not like now. and only after that — think about item 4. otherwise this is fucked)
 
 --- the next message, 15.11.2026 ---
-п.2. "больше всего времени уходит на Datamosh", ничего одобного, я проверял в старой версии кусок БЕЗ datamosh и он как раз меня еще сильнее беспокоит чем datamosh, вот над этим тоже надо думать
+item 2. "most of the time goes to Datamosh", nothing of the kind: I checked a piece WITHOUT datamosh in the old version and it worries me even more than datamosh; this must be thought about too

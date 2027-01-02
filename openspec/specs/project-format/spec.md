@@ -554,8 +554,8 @@ A marker SHALL carry a note: any text, several lines, outside the namespace of n
 SHALL be written as format 5 when, and only when, a marker has a note, and a file without notes SHALL
 keep its bytes. A move and a paste of a marker SHALL carry its note. The OTIO exchange door SHALL read
 `Marker.2.comment` as the note and write the note as the comment.
-Why: `v26.10` line 34, the owner: "нужен механизм заметок(чтобы прям можно было текст писать
-многострочный с пометками и т.д.)"; F-COL-020: a remark written into the name broke the address.
+Why: `v26.10` line 34, the owner: "a notes mechanism is needed (one where you can really write text,
+multiline, with remarks and so on)"; F-COL-020: a remark written into the name broke the address.
 
 #### Scenario: A note is kept, moved, pasted and written
 - **WHEN** a range marker gets a three-line note, a second marker the same note, the first is moved

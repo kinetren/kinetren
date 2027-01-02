@@ -12,7 +12,7 @@ sampling of a speed curve, the resolution of a link or formula on the frame grid
 preview) SHALL go through a cursor (`CurveCursor`) that gives `curve_value`'s bits for any position.
 An event with nothing left to resolve SHALL NOT be cloned by the link pass, and a stream stage SHALL
 apply its own slot's curves (`AutoPlan::apply_slot`), not clone the chain per position.
-Why: the owner's JIT verdict (H16/H17, "про JIT я вообще-то имел ввиду не только шейдеры"): compiled
+Why: the owner's JIT verdict (H16/H17, "about JIT I actually meant not only shaders"): compiled
 CPU math is tier T1. A segment formula took a global lock, a text clone, a string-keyed lookup and a
 map of four allocated names per reading — per sampled 5 ms point of a speed curve, per frame of a
 link, per pixel of a graph.

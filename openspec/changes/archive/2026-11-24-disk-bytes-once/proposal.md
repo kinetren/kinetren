@@ -17,8 +17,8 @@ skips `show_kept` (it needs a display target: `on?`) and calls `disk_bytes`, whi
 copies the bytes out every time, never keeping them. The executor on that path keeps composites too
 (`keeps_bytes`: `present_memo` + `read_kept`, cached-range-plays on the bytes path), but only under the
 FULL plan's key — so even an ordinary kept moment on the bytes path needs its full plan, with the stream
-stage's history, before it is found: the structured-telemetry defect ("сто раз пройтись по небольшому
-куску - он все равно что-то loading делает") stands on this path.
+stage's history, before it is found: the structured-telemetry defect ("walk over a small
+piece a hundred times - it still does some loading") stands on this path.
 
 ## What Changes
 

@@ -1,7 +1,7 @@
 # Proposal: track-stage-preroll
 
-> IMPLEMENTATION-READY (spec session, 2026-11-22). The owner answered Q1 a (kkt-26.11.20 A15: "Всегда полный
-> хвост"). Tests: t3361–t3366, t4103–t4104. Code references checked against orch `873934f7`.
+> IMPLEMENTATION-READY (spec session, 2026-11-22). The owner answered Q1 a (kkt-26.11.20 A15: "Always the full
+> tail"). Tests: t3361–t3366, t4103–t4104. Code references checked against orch `873934f7`.
 
 ## Why
 
@@ -43,5 +43,5 @@ and an export of a region differs from the same region inside the whole export. 
 
 ## The owner's answer (kkt-26.11.20 A15)
 
-**Q1 a — "Всегда полный хвост (Recommended)".** Every start computes the stage's full tail, in the preview and
+**Q1 a — "Always the full tail (Recommended)".** Every start computes the stage's full tail, in the preview and
 in the render. There is no preview cut, so the kept mix always keeps the start (design D4).

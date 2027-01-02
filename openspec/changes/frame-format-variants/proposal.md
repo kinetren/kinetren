@@ -6,13 +6,13 @@
 ## Why
 
 The owner took candidate ★15 on 2026-11-01 (`docs/ktprompts/kkt-26.11.01-candidates.md`, registry
-`kkt-26.11.01-index.md` P1): "Сделал 16:9, нужен ещё 9:16 и квадрат. Хочу варианты кадра одного
-таймлайна: у каждого своя поправка геометрии события поверх общей, safe-area сетки, в рендере «все
-форматы сразу»."
+`kkt-26.11.01-index.md` P1): "Made 16:9, need 9:16 and square too. I want frame variants of one
+timeline: each has its own correction of the event's geometry on top of the common one, safe-area grids, in the render "all
+formats at once".
 
 Today a project has one raster (`ProjectSettings.width/height`); a vertical version is a second project
 or a manual composition per format. Premiere's Auto Reframe and FCP's Smart Conform make a COPY, after
-which the edits diverge (note F-PRJ-006, trick 1) — exactly what "варианты кадра одного таймлайна"
+which the edits diverge (note F-PRJ-006, trick 1) — exactly what "frame variants of one timeline"
 excludes.
 
 ## What Changes
@@ -52,22 +52,22 @@ excludes.
 
 ## Questions to the owner
 
-Decided (2026-11-20, `kkt-26.11.20.txt` lines 26–27, A17): "Q26 9:16: «Каждое по своей геометрии (Recommended)»" — Q1 (a);
-"Q27 safe areas: «Пресеты платформ (Recommended)»" — Q2 (a). Read again on 2026-11-24: option (a) promises that "a title
+Decided (2026-11-20, `kkt-26.11.20.txt` lines 26–27, A17): "Q26 9:16: "Each by its own geometry (Recommended)"" — Q1 (a);
+"Q27 safe areas: "Platform presets (Recommended)"" — Q2 (a). Read again on 2026-11-24: option (a) promises that "a title
 reflows to the narrow width", which the code does not do (design D3 builds it), and his ★15 asks for a correction OVER the
 common geometry, not a replacement (design D2). No open question.
 
 The questions as asked:
 
-**Q1. How does an event WITHOUT an override sit in a 9:16 format?** Your words: "у каждого своя поправка
-геометрии события поверх общей". Today the conform rule fits/fills each event's SOURCE into the raster.
+**Q1. How does an event WITHOUT an override sit in a 9:16 format?** Your words: "each has its own correction
+of the event's geometry on top of the common one". Today the conform rule fits/fills each event's SOURCE into the raster.
 - (a) **Each event is re-conformed into the format's raster with its master geometry** (*recommended*: a
   full-frame shot fills the vertical by its own centre, a PiP keeps its corner, a title reflows to the
   narrow width; you fix only what looks wrong).
 - (b) The format is a crop of the finished master frame (its centre); an override moves an event inside
   that crop. Simpler to reason about, but a title or lower third is cut by the crop.
 
-**Q2. Which safe-area overlays?** Your words: "safe-area сетки". Platforms' UI covers the right column and
+**Q2. Which safe-area overlays?** Your words: "safe-area grids". Platforms' UI covers the right column and
 the bottom of a vertical, differently per platform.
 - (a) **Presets for YouTube Shorts, Instagram Reels, TikTok and a plain 90 %/80 % title-safe, one chosen
   per format, drawn in the preview only** (*recommended*).

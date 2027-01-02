@@ -47,4 +47,4 @@
 - [ ] 3.2 the idle check on the heavy showcase (pause, the mouse over a static place, an effects window open):
       the pause meter does not pre-roll
 - [ ] 3.3 What's new line ("a seek into a track's reverb or delay now rings as in continuous play"); commit;
-      target-prune; the report's "Найдено, не исправлено"
+      target-prune; the report's "Found, not fixed"

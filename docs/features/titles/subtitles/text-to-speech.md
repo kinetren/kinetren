@@ -26,8 +26,8 @@ checked: 2026-11-20
 The editor types the narration, picks a voice, and the program speaks it onto the timeline as an
 audio event. When he changes a sentence, the program speaks that sentence again and the event takes
 the new sound. The voice is made on his machine: nothing is uploaded and no microphone is needed.
-For Kinetren the owner asked for it twice, for the project's YouTube channel ("tts должен быть в
-самой программе сделан", 2026-10-31).
+For Kinetren the owner asked for it twice, for the project's YouTube channel ("tts must be made
+in the program itself", 2026-10-31).
 
 ## Who has it and how
 

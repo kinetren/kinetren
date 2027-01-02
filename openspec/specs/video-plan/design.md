@@ -440,8 +440,7 @@ export devices, the compute host's device and pipes (row 64), every device's `ca
 
 ## A kept moment is reached without the work that made it (structured-telemetry, archived 2026-11-09)
 
-The owner, kkt-26.11.09 I8: "если хоть сто раз пройтись по небольшому куску - он все равно что-то loading
-делает". The trace of a heavy loop (Camera ISP → Datamosh → VHS Tape) showed the mechanism: the
+The owner, kkt-26.11.09 I8: "even if you walk over a small piece a hundred times - it still does some loading". The trace of a heavy loop (Camera ISP → Datamosh → VHS Tape) showed the mechanism: the
 executor's kept composite was keyed by the full plan, and the full plan of a stream layer ran the stage
 to learn its key — where the stage's memo had dropped the history the plan came out short and the kept
 frame showed "Loading"; playing, held frames kept nothing for 16 s. Fixed as a class: a probe plan keys
@@ -579,16 +578,16 @@ The walk and every number: `openspec/changes/archive/2026-11-09-gpu-arbiter/desi
 
 - **What hurt** (kkt-26.11.10b K1/K2/K5, kkt-26.11.11 L2, found-defects 403, 483): playing, a frame whose
   stream history was behind showed the stage's latest HELD picture, and every later stage ran over it at
-  the moment asked — the event's VHS Tape, the track's and the reel's stages: "либо есть кадр либо нет".
+  the moment asked — the event's VHS Tape, the track's and the reel's stages: "either there is a frame or there is not".
   The composite was complete, so the display's present memo stored it under a key no moment asks again
-  (his stage-10 trace: 248 of 920 stores). The owner: effects taking previous pictures are "пустая трата
-  времени и ресурсов".
+  (his stage-10 trace: 248 of 920 stores). The owner: effects taking previous pictures are "a waste
+  of time and resources".
 - **Decision:** no held frame anywhere (`StreamPacing::hold`, `StreamKernel::held` in the contract,
   `stream_held`, `Composed.held` gone). A frame short of more than `compose_steps` is incomplete playing or
   paused; `VideoRenderer::stream_short` (max over the plan, reels and track stages included) →
   `GpuStages.stream_short` → `Composed.catching_up`; the Loading scrim writes "Loading — catching up: N" in
   Loading's place. The first picture of a fresh preview was still presented incomplete under the scrim (the
-  owner's round-14 rule; row 461 asked him) — until no-partial-picture (kkt-26.11.14 M1: "пустое"): no
+  owner's round-14 rule; row 461 asked him) — until no-partial-picture (kkt-26.11.14 M1: "empty"): no
   incomplete composite is presented at all, and an executor stops before the device for one.
 - **The class walk** (a stage given an input that is not its own position): the stream stage (fixed), a
   blended frame pair lacking a side (took the other at full weight and reported complete — now no picture,
@@ -737,8 +736,8 @@ device walked 25 positions a second under both rules — read his next trace's `
 
 ## The loop fill's width (cpu-idle-work, kkt-26.11.15 item 4)
 
-The owner: "по прежнему не понимаю почему не используется cpu при работе программы - он тупо простаивает по
-большей части". His traces of kt26.11.16 read the process at 12–30 % of ONE core of sixteen and his iGPU busy
+The owner: "I still do not understand why the cpu is not used while the program works - it just idles for
+the most part". His traces of kt26.11.16 read the process at 12–30 % of ONE core of sixteen and his iGPU busy
 about a third of each second while a loop filled. The work is device work (the effects are WGSL passes),
 fed by chains of round trips run one at a time: one fill moment of `rendereg_2` took 163–181 ms of wall for
 ~20 ms of device time (seven pieces admitted in turn, then a 70 ms readback), one moment in flight, none
@@ -814,7 +813,7 @@ upload), several devices on one card; on the owner's iGPU the card was 4–26 % 
 
 ## Slow moments are prerendered to disk at rest (render-cache-disk, 2026-11-18; review R3, kkt-26.11.17 S5)
 
-The owner chose the mode: "Сам в фоне" — the program prerenders slow regions by itself, his one
+The owner chose the mode: "On its own in the background" — the program prerenders slow regions by itself, his one
 exception to "the program at rest costs nothing". Full record: `openspec/changes/archive/2026-11-18-render-cache-disk/`.
 
 - **D1 — a durable key.** The present key carries the frames' per-process content serials (0 for an
@@ -859,8 +858,8 @@ exception to "the program at rest costs nothing". Full record: `openspec/changes
 
 ## The prerender's storage is hardware-encoded video (render-cache-codec, 2026-11-18; kkt-26.11.18b U4, U5)
 
-The owner refused raw frames and processor codecs ("слабо я верю что ffv1 аппаратно ускорен") and decided
-"сделай ты сжатие видео нормальное": segments of consecutive moments, every frame a keyframe, H.264 by the
+The owner refused raw frames and processor codecs ("I hardly believe ffv1 is hardware accelerated") and decided
+"make the video compression proper": segments of consecutive moments, every frame a keyframe, H.264 by the
 export's hardware cascade in-process; no hardware encoder → no writes, said in Diagnostics and the trace;
 lossy accepted (the export never reads it). The key stays the plan's durable hash, apart from codec and
 container, written per frame in each segment's manifest so the cached final render (F-EXP-003) can match
@@ -950,7 +949,7 @@ measured as a pair (no tool does it on both builds); t4113 holds the order and t
   run caught, in the fix and not in the test.
 - **What stayed as found — until lost-device-words (2026-12-20).** After a loss the picture shown before it
   stayed on screen, under a false Loading before; the notice said the picture is off until a restart, and no path
-  cleared the texture, so it was left as a product decision. The owner's C29 ("c29: написать") took it:
+  cleared the texture, so it was left as a product decision. The owner's C29 ("c29: to write") took it:
   `openspec/specs/ui-timeline/design.md`, "The preview's place says in words when no picture can come" — the
   `!compose` branch forgets the picture and the place says why. A device lost at rest is said at the next ask
   (found-defects 1207).

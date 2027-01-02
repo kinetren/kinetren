@@ -18,9 +18,9 @@ invalidated, the load watch's busy seconds; and the machine: processor, cores, m
 device a role opens its adapter, driver, features and limits. Recording SHALL never wait: a lock-free
 ring, no allocation after a thread's first record, a full ring drops and the writer says how many; the
 audio callback records nothing. At rest the trace SHALL cause no wake-up. It never leaves the machine.
-Why: the owner, kkt-26.11.09 I6/I7: "у тебя в логах срач, очень не структурированные логи";
-"телеметрия должна быть такая, чтобы ты мог понять что у тебя происходит, без мышиной возни туда-сюда
-версиями или что ты там за бред мне прелагаешь с стендом".
+Why: the owner, kkt-26.11.09 I6/I7: "your logs are a mess, very unstructured logs";
+"the telemetry must be such that you can understand what is happening for you, without mouse fussing
+back and forth with versions or whatever nonsense you offer me with a stand".
 
 #### Scenario: Records come back whole, in time order, threads and names resolved
 - **WHEN** three named threads record requests with a frame as their cause, a span with an interned kernel name, and a journal line

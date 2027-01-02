@@ -1,7 +1,7 @@
 # Proposal: memory-pools-research
 
 > RESEARCH (2026-12-25, agent-mem-1 at orch tip `7f179cd8`). The owner's three questions, verbatim:
-> з2 «Я там вижу в Diagnostics caches строка есть пуннкт device и он например около 1000 может быть и скачет например в 789 — эти devices это что? это оно какие-то тяжелые хендлы-контексты в момент проигрывания туда-сюда гоняет и не переиспольузет?»; з3 «А что у нас с выделением памяти? мы на каждый чих ходим в системный аллокатор и не имеет своих легких пулов памяти?»; з4 «а еще может jemalloc нужно по умолчанию».
+> z2 "I see in Diagnostics in the caches line there is a device item and it for example can be around 1000 and jump for example in 789 — what are these devices? is it some heavy handles-contexts that it shuffles back and forth during playback and does not reuse?"; z3 "And what about our memory allocation? do we go to the system allocator for every sneeze and have no light memory pools of our own?"; z4 "and maybe jemalloc should be the default too".
 > This is a RESEARCH document: findings with numbers and a proposal, nothing applied. No behaviour is changed.
 
 ## Why
@@ -10,7 +10,7 @@ The owner reads the Diagnostics "Caches" line, sees `device` around 1000 and jum
 device contexts churned without reuse, asks whether playback hits the system allocator "for every little
 thing", and asks whether jemalloc should be the default.
 
-## Part 1 — what the "device" figure is (з2)
+## Part 1 — what the "device" figure is (z2)
 
 The Diagnostics line is the memory ledger's row
 (`src/apps/kt-app/src/app.rs:13120-13144`, catalog `memory_ledger = "Caches: kept · history · frames · mix ·
@@ -42,7 +42,7 @@ segv-crashes row 131). Playback does not create or destroy devices; the textures
 pools above are reused by design. The churn the owner suspects is not happening; what he sees is the memory
 accounting of bounded caches going up and down.
 
-## Part 2 — where playback's allocations go (з3)
+## Part 2 — where playback's allocations go (z3)
 
 **Method.** No profiler (heaptrack/valgrind) is on the machine, so a counting allocator shim
 (`LD_PRELOAD`, `malloc/calloc/realloc/memalign` wrapped, per-call-site aggregation keyed by up to 16
@@ -137,7 +137,7 @@ below the noise floor of the win from 1–3), and pooling plan Vecs (same). The 
 behind the owner's question — "fresh heap block per frame" — was examined in audio (pooled), video decode
 (site 1), readback (site 6), upload (pooled, spares), compute (pooled), the scheduler (below threshold).
 
-## Part 4 — jemalloc/mimalloc by default? (з4)
+## Part 4 — jemalloc/mimalloc by default? (z4)
 
 **Verdict: not a default flip; worth a behind-a-feature experiment only if the pools above land and a
 measured residual remains.**
@@ -195,7 +195,7 @@ The numbers:
   corrected: TLS recursion, init race, dump deadlock; the program's `_exit`-before-destructors path
   (`kt-time shutdown::end_before_libraries`) is why the shim dumps from a thread).
 
-## Addendum (2026-12-26, the owner's answer, kkt-26.12.25 з4 late: «все же я хотел бы попробовать по умолчанию jemalloc»)
+## Addendum (2026-12-26, the owner's answer, kkt-26.12.25 z4 late: "still I would like to try jemalloc by default")
 
 The recommendation above is OVERRIDDEN by the owner's order: the default is flipped first and the
 A/B decided the numbers after. Implemented as `src/libs/kt-alloc` (jemalloc default, Windows keeps

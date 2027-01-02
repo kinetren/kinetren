@@ -5,9 +5,9 @@
 
 ## Why
 
-The owner's item, whole, `docs/ktprompts/v26.10.txt` line 14: "3. У большинства генераторов очень мало параметров,
-например, тот же таймкод является текстом, но я не могу управлять им так же гибко как текстом, что очень странно. Ну и
-т.д." His answer (2026-10-30, question 5, `user-feedback.md`): "Timecode = a mode of the text": the separate kind goes,
+The owner's item, whole, `docs/ktprompts/v26.10.txt` line 14: "3. Most generators have very few parameters,
+for example, the same timecode is a text, but I cannot control it as flexibly as a text, which is very strange. And so
+on." His answer (2026-10-30, question 5, `user-feedback.md`): "Timecode = a mode of the text": the separate kind goes,
 the full text passport works at once, old Timecode events are converted by the import.
 
 `text-counter-source` built the mode. Today both exist: Generators → Titles offers "Timecode", a pixel-font picture

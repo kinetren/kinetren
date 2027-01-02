@@ -8,7 +8,7 @@ and the instance's default sound. An alignment by sound that cannot find an angl
 refused in a row naming the angle, with the three answers (leave at its place, place by hand later,
 cancel); it SHALL never apply a zero shift as a match. The angle's name is the camera clip's name at
 creation and the angle track's name afterwards.
-Why: the owner's M1 «не нужно было страдать при сведении камер»; the sync ground exists
+Why: the owner's M1 "one does not have to suffer when mixing the cameras"; the sync ground exists
 (`kt_media::sync::offset_from_pyramids`) and takes one body for the pair item and the create window
 (rule 17); the composition of angles is his answer (A18 Q28).
 

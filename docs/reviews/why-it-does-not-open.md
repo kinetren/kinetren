@@ -1,6 +1,6 @@
-# Review: why-it-does-not-open at be49091f03faacd9833060538ba51cdf91f6ef48 — the propose of F-RES-009 «оно не открывает мой файл» (mosh-sharp's, branch `f-res-009-propose`: one commit on orch `685861ac`) — 2026-12-22, 18:38
+# Review: why-it-does-not-open at be49091f03faacd9833060538ba51cdf91f6ef48 — the propose of F-RES-009 «it does not open my file» (mosh-sharp's, branch `f-res-009-propose`: one commit on orch `685861ac`) — 2026-12-22, 18:38
 
-Reviewer: spec. Scope: the order of 16:58, item (3), read as a PROPOSE — against the owner's «в.2. открывай» (`docs/user-feedback.md:3339`, `:3344`: the card is opened
+Reviewer: spec. Scope: the order of 16:58, item (3), read as a PROPOSE — against the owner's «v.2. open them» (`docs/user-feedback.md:3339`, `:3344`: the card is opened
 first, "each proposed, reviewed and applied like any other change"), the card `docs/features/resilience/environment/codec-and-format-availability.md`, the audit. Ten
 files over the base: the change's eight (985 lines; `design.md` 452, `proposal.md` 104, `tasks.md` 128, four deltas), the card (+17), the README row (2),
 `docs/found-defects.md` (+6). A review by reading: no build, no test run; what ran were read-only scripts — the deltas against main, the cells of the rows counted, the
@@ -106,13 +106,13 @@ Orch's tip at the verdict: `367ab85f`.
 
 ## A question for the owner — shown
 
-**«После смены системного FFmpeg новый декодер виден только после нового запуска программы. Принять — или заказать перезагрузку библиотек без запуска?»**
+**«After a change of the system's FFmpeg a new decoder is visible only after a new launch of the program. Accept — or order a reload of the libraries without a launch?»**
 What stands: the notice's last step says "Start the program again after the system's FFmpeg changes"; the reopening of the project swaps the placeholders by
 itself; no work is lost. A reload under a running process means a quiesce of every open source and every context that holds a pointer into the libraries
 (the design's D6).
-- **в.1. Принять** — the limit is said in What's new and in his check, a row stays open for the reload as a change of its own. *(Recommended: the case is
+- **v.1. Accept** — the limit is said in What's new and in his check, a row stays open for the reload as a change of its own. *(Recommended: the case is
   rare — a system FFmpeg changed while the program runs — and it costs a start, not work.)*
-- **в.2. Заказать перезагрузку сейчас** — a change of its own is proposed and reviewed before this one's apply.
+- **v.2. Order the reload now** — a change of its own is proposed and reviewed before this one's apply.
 
 ## Not verified — what a run would tell
 
@@ -127,7 +127,7 @@ itself; no work is lost. A reload under a running process means a quiesce of eve
 Scope: the order of 22:21, item 3 — are A1, A3, A4 taken. Three files, +73/−10: `design.md` (+38/−5), `tasks.md` (+33/−4), `docs/found-defects.md` (+2/−1: row 1305's cite, the
 new row 1307). A review by reading; the cites checked at `c678da1c`; validate and the six guards on an export of the trial merge.
 
-**Verdict: merge-ok 4117197f — A1, A3 and A4 are taken.** A2 was not this commit's: the owner answered «принять» at about 22:15 (`kkt-26.12.22`, line 25 — M6),
+**Verdict: merge-ok 4117197f — A1, A3 and A4 are taken.** A2 was not this commit's: the owner answered «accept» at about 22:15 (`kkt-26.12.22`, line 25 — M6),
 twenty minutes after it; the revision says it waits for his answer (0.6), and what his answer makes is the apply's first commit's (A5 below).
 
 - **A1 — taken.** The walk's table was read again at orch `c678da1c`: 43 rows (the design says forty-four — B1). The thirteen callers of my A1 are rows, each with its
@@ -151,7 +151,7 @@ twenty minutes after it; the revision says it waits for his answer (0.6), and wh
 
 ## Owed at the apply's first commit — by the owner's word
 
-- **A5.** «Принять» (M6) makes three things the apply's first commit's, as the orchestrator wrote it into the registry: tasks 8.1 and 8.2 carry the sentence —
+- **A5.** «Accept» (M6) makes three things the apply's first commit's, as the orchestrator wrote it into the registry: tasks 8.1 and 8.2 carry the sentence —
   a decoder that came with a new FFmpeg is seen after the program starts again, and the reopening of the project swaps the placeholders by itself; a row of
   found-defects opens for the reload of the libraries under a running process ("a change of its own, not ordered"); and the design's head and task 0.6 say
   the answer where they now say "waits for his answer".

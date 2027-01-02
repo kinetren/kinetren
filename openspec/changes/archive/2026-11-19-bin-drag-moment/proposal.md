@@ -2,11 +2,11 @@
 
 ## Why
 
-The owner (`docs/ktprompts/v26.10.txt` line 156, MW1): "как-то все таки обыграть перенос на таймлайн
-чтобы видео встало в нужную точку сразу". The timecode half was done (`bin-scrub-timecode`, F-MED-008);
-asked how the drag should land, he answered (kkt-26.11.18b U9): "целиком, момент под мышью. а если
-прожали alt то начало события будет под курсором, может быть еще какую-то комбинацию чтобы конец был
-под курсором … до момента отпускания зажать альт … чтобы уже визуально до вставки была голограма события".
+The owner (`docs/ktprompts/v26.10.txt` line 156, MW1): "to somehow still work out the drag to the timeline
+so the video lands at the right point at once". The timecode half was done (`bin-scrub-timecode`, F-MED-008);
+asked how the drag should land, he answered (kkt-26.11.18b U9): "whole, the moment under the mouse. and if
+alt was held then the event's start will be under the cursor, maybe some other combination so the end is
+under the cursor … hold alt until the moment of release … so that visually, before the insert, there is a hologram of the event".
 
 ## What Changes
 

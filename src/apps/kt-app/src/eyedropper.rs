@@ -1,5 +1,5 @@
-//! The colour eyedropper (chroma-key-eyedropper, kkt-26.11.01b B2): "greenscreen не имеет пипетки,
-//! чтобы ткнуть в тот же кадр превью или еще где-либо взять цвет с экрана".
+//! The colour eyedropper (chroma-key-eyedropper, kkt-26.11.01b B2): "greenscreen has no eyedropper,
+//! to click the same preview frame or take a colour from the screen anywhere else".
 //!
 //! Every colour row (`widgets::color_row`, `color_row_rgba`) carries a pipette button. A click arms
 //! it; while armed, one transparent layer over the whole window takes the next click, so the click

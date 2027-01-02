@@ -5,13 +5,13 @@
 
 ## Why
 
-The owner's channel (`docs/ktprompts/kkt-26.11.20-channel.txt`): "Суть в том что эти самые ролики сделаны в этом же редакторе...";
-2026-11-20: "хотел бы их же но еще и с озвучкой. типо короткие рилсы ютуба и расширенная версия ролика". His answer to Q88, whole:
+The owner's channel (`docs/ktprompts/kkt-26.11.20-channel.txt`): "The point is that these very videos are made in this same editor...";
+2026-11-20: "I would like them too but also with a voiceover. like short youtube reels and an extended version of the video". His answer to Q88, whole:
 
-> п.1. но мне несколько не нравится подход что над таймлайном какая-то отдельная херь появляется. может быть есть другой способ
-> создания вариативности? нужно что-то удобное все таки без особо лишних работ в виде "подгонок" и "синхронизаций". я не против
-> какой-то логики типо композиций или самих композиций но еще и адаптивное что-то. кстати у нас нет механизма адаптивности - типо вот
-> тот же текст будет в двух вариантах - но он же в тех же шортсах должен читаться и т.д. это мелкий пример
+> item 1. but several things about the approach displease me, that some separate crap appears above the timeline. maybe there is another way
+> of creating variability? something convenient is needed after all, without too much extra work in the form of "fits" and "synchronizations". I am not against
+> some logic like compositions or the compositions themselves but also something adaptive. by the way we have no mechanism of adaptivity - like,
+> the same text will be in two variants - but it is in the same shorts and must be read and so on. this is a small example
 
 Read whole: (1) versions without a separate thing above the timeline — the logic of compositions, or compositions themselves;
 (2) no fitting and syncing work between them; (3) an ADAPTIVE mechanism, a system: the same content reads right in another frame

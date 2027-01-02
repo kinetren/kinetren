@@ -5,10 +5,10 @@
 
 ## Why
 
-The owner, `v26.10` lines 71–72: "нужно чтобы пользователь мог сохранять свои кривых/пресетов
-fx-chain/конкретных эффектов, а также - возможность без отдельного сохранения в архив - взять кривую/пресет
-fx-chain/конкретных эффектов из другого события(ссылка)"; "У всех(fx-chain/кривые/переходы и т.д. и т.п.) - у
-всех есть возможность копирования кривых, выбор дефолтных пресетов, и пользовательских пресетов." Today chains
+The owner, `v26.10` lines 71–72: "the user must be able to save his own curves/presets of
+fx-chain/particular effects, and also - the option, without a separate saving into an archive, to take a curve/preset
+of an fx-chain/particular effect from another event (a reference)"; "For all of them (fx-chain/curves/transitions and so on and so forth) -
+all of them have the option of copying curves, choosing default presets, and user presets." Today chains
 (with curves) have user presets and a clipboard; single effects get a Preset menu by `fx-preset-change`; curves,
 transitions, masks, cameras, generator values and morpher patches have neither presets nor one copy gesture.
 
@@ -47,9 +47,9 @@ transitions, masks, cameras, generator values and morpher patches have neither p
 
 ## The owner's answers (2026-11-29, `docs/ktprompts/kkt-26.11.29.txt` lines 6–7, rows E3, E4)
 
-- Q68 (Q1), whole: "Спрашивать каждый раз" — option (c): every take asks **Copy** or **Follow**, for a single curve and for a
+- Q68 (Q1), whole: "Ask every time" — option (c): every take asks **Copy** or **Follow**, for a single curve and for a
   whole chain alike; a chain that is followed becomes a **shared chain** of the project, with a name, edited in one place
   (design D6).
-- Q69 (Q2), whole: "Наборы для всего" — option (b): built-in sets for every kind at once (design D7).
+- Q69 (Q2), whole: "Sets for everything" — option (b): built-in sets for every kind at once (design D7).
 
 No question is left.

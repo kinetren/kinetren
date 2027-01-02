@@ -3,9 +3,9 @@
 //! Start pane; File › Preferences… with every preference, one switch in one place, and the
 //! preferences surviving a project open.
 //!
-//! The owner: "Стартовое окно уродское … не ресайзится и в нем whats new суженный, и при скроле
-//! whatsnew скролится всё подряд" and "нафига мне галочка welcome window at start И в самом window
-//! и еще продублирована в View?!?! Да и пора бы формировать раздел настроек в file".
+//! The owner: "The startup window is ugly … it does not resize and its whats new is squeezed, and when scrolling
+//! whatsnew everything scrolls together" and "why the hell do I have the welcome window at start tick BOTH in the window
+//! itself AND duplicated in View?!?! And it is time to build a settings section in file".
 
 use crate::app::KtApp;
 use crate::i18n::{k, tr};

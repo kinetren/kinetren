@@ -126,8 +126,8 @@ constants, Dolphin's ubershader article, the HexoSynth `synfx-dsp-jit` docs, wgp
 No user forum thread asking for or complaining about effect-chain fusion in an editor was searched.
 The engineering sources say the expected: Photoroom calls a generic (non-fusable) kernel
 "dramatically more expensive", and a Cranelift DSP log found per-block dispatch "isn't the
-bottleneck". The owner's own claim is the demand: «И может быть задуматься JIT математики и
-вычислений?» (kkt-26.11.08 line 18).
+bottleneck". The owner's own claim is the demand: «And maybe think about JIT for the math and
+the computations?» (kkt-26.11.08 line 18).
 
 ## How it fits Kinotrain
 

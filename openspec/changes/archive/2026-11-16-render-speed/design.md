@@ -1,6 +1,6 @@
 # Design: render-speed
 
-kkt-26.11.15 N3 (line 6): "п.3. финальный рендер у нас очень медленный во всех версиях, медленее чем превью...".
+kkt-26.11.15 N3 (line 6): "p.3. our final render is very slow in every version, slower than the preview...".
 
 ## D0. What was measured
 

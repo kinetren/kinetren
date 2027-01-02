@@ -20,7 +20,7 @@ driver named by a variable, so the job registers lavapipe's manifest in the regi
 the loader say what it found; its first run fetched no FFmpeg for Windows either, so the pinned build is fetched
 once in `windows-build`, checked by its SHA-256 and put into the windows-tests artifact, and the windows-latest
 jobs check the folder they receive by the sums it travels with and name its folder to their tests. And it is off
-the push pipeline (owner, 2026-12-27: «давай переносить»): the nightly (`schedule`, 03:00 UTC) and a manual
+the push pipeline (owner, 2026-12-27: «let's move it over»): the nightly (`schedule`, 03:00 UTC) and a manual
 `workflow_dispatch` run windows-build — no gate, both pipelines need its artifact — and the picture's shards
 alone, while every other job skips those events. The caches (change
 ci-speedup): every job that compiles restores one before it compiles, only the default branch
@@ -236,7 +236,7 @@ def check_ci(r, pinned):
         r.err(CI, "no write permission in CI")
     if not re.search(r"^concurrency:", ci, re.M) or not re.search(r"cancel-in-progress:\s*true", ci):
         r.err(CI, "a concurrency group with `cancel-in-progress: true` is required")
-    # the picture job left the push pipeline (owner, 2026-12-27: «давай переносить»): the nightly
+    # the picture job left the push pipeline (owner, 2026-12-27: «let's move it over»): the nightly
     # (03:00 UTC) and a manual dispatch run windows-build and windows-picture alone — every job
     # that is not the picture's feeder must skip those events; windows-build must skip none of
     # them (a gate there would leave the nightly without its artifact, and a skipped `needs`
@@ -546,7 +546,7 @@ def check_windows_picture(r):
     make the next red name itself. The job also takes FFmpeg for Windows from the windows-tests artifact,
     checked by the sums it travels with — its first run fetched none, and 32 of its tests said `FFmpeg not
     found` — and names the folder to its tests by the same two variables. And the job is off the push pipeline
-    (owner, 2026-12-27: «давай переносить», the survey's lever — its wall held every push back): the workflow's
+    (owner, 2026-12-27: «let's move it over», the survey's lever — its wall held every push back): the workflow's
     `on:` carries `schedule:` (a nightly cron, 03:00 UTC) and `workflow_dispatch:`, and the job's own `if` admits
     those two events alone — a push or a pull request does not wait for the picture (check_ci holds the other
     side: every job that is not windows-build must skip those events, and windows-build must carry no gate).

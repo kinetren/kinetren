@@ -4,7 +4,7 @@
 
 `app_started` and `app_crashed` are both built after the first frame (`Msg::Start` is enqueued from
 the first `Signal::Frame`; the crash rides `Signal::CrashReport` at the next start). The owner's
-Windows stand of 2026-12-24 lost nine launches invisibly (row 1369). The owner's word «2. а»
+Windows stand of 2026-12-24 lost nine launches invisibly (row 1369). The owner's word «2. a»
 (2026-12-24 04:11) and his earlier words frame the change.
 
 ## Decision 1 — the launch's start, and the consent before eframe
@@ -50,7 +50,7 @@ the death's moment, as the owner's word says.
 
 - 2026-10-22: "no crash marker on disk", `app_started` after the first frame — the decision that
   made launches before the first frame invisible.
-- 2026-12-24 04:11: the word «2. а» — the start at the process launch, the first frame as its own
+- 2026-12-24 04:11: the word «2. a» — the start at the process launch, the first frame as its own
   event, the crash from the supervisor at the death. The second word replaces the first; the design
   and the row name both with the dates.
 
@@ -74,4 +74,4 @@ counted and its crash reported at once.
 
 ## Open Questions
 
-None — the owner's word «2. а» decides the shape; the margin and the names are settled here.
+None — the owner's word «2. a» decides the shape; the margin and the names are settled here.

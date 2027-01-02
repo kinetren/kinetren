@@ -267,7 +267,7 @@ fn t4359_a_failed_save_leaves_nothing() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// t4392 (save-frame D13, the owner's G20 "дополнительную возможность синхронизации … без нагромождений в ui"): three
+/// t4392 (save-frame D13, the owner's G20 "an additional means of synchronization … without clutter in the ui"): three
 /// cards saved into the bin from one moment — Off, By hand, Automatic; the edit changes at that moment; the Off card keeps
 /// its picture, the hand card is marked changed until Update the frame renders it in one undo step, the automatic one
 /// renders by itself at rest.

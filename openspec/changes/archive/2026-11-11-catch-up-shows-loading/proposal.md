@@ -6,10 +6,10 @@ The owner's run of stage 10 (`docs/ktprompts/kkt-26.11.10b.txt`, registry K1, K2
 403). While a Datamosh history catches up, the playing preview shows the stage's latest HELD picture
 (`StreamKernel::held`, `StreamPacing::hold`) — a picture of another position, possibly from the history
 before the loop — and runs every later stage over it: the event's own VHS Tape at the moment asked, the
-track stages, the reel's stages. He saw exactly that: "у меня vhs tape будто бы накладывается в этот
-момент актуальный … либо есть кадр либо нет, зачем накладывать эффект если предыдущий не готов?". He
-decided: "ну пусть loading показывает" (403) and "catchung up надпись ну очевидно можно в том же месте
-где loading писать" (K2).
+track stages, the reel's stages. He saw exactly that: "my vhs tape seems to be applied on top at that
+very moment … either there is a frame or there is not, why apply an effect if the previous one is not ready?". He
+decided: "then let it show loading" (403) and "the catchung up label, well obviously it can be written in the same place
+where loading is written" (K2).
 
 Mechanism: a stage of the plan is given an input that is not its own position (a stand-in), and the
 stages after it run over the stand-in at the moment asked, so the composite is a picture no moment has.

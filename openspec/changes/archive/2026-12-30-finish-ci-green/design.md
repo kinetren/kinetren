@@ -8,18 +8,18 @@
 
 - **A (the budget):** the review of 2026-12-30 found `finish-budget.py`'s 300 s budget marked every
   run as an overrun — stage 30 cost 2803 s, the suite 3002 tests against R.68's 1078. His word on
-  the review's batch: **«давай всё делаем»**; the budget is the hour. The code is master's
+  the review's batch: **"let's do everything"**; the budget is the hour. The code is master's
   (`9c1a34bd6`); this change only brings the spec and the scenario's name level with it.
 - **B (the flag):** the suite ran four times on one commit (the executor, the merge rule,
   `finish.sh`, CI). Asked "may `finish.sh` not repeat the Linux suite when CI is green on the same
-  sha", he answered: **«да 1 и 4 согласен»** (points 1 and 4 of that proposal — the skip and its
+  sha", he answered: **"yes, I agree with 1 and 4"** (points 1 and 4 of that proposal — the skip and its
   guard; the rest was not asked for).
 
-## D1. The gate asks the API itself — variant (а), not the caller's word
+## D1. The gate asks the API itself — variant (a), not the caller's word
 
-The brief offered two forms: (а) `finish.sh` asks
-`https://api.github.com/repos/kinetren/kinetren/actions/runs/<id>` itself; (б) the caller passes
-the sha and the run id and the script compares. **(а) is taken.**
+The brief offered two forms: (a) `finish.sh` asks
+`https://api.github.com/repos/kinetren/kinetren/actions/runs/<id>` itself; (b) the caller passes
+the sha and the run id and the script compares. **(a) is taken.**
 
 - The thing the gate protects is the report's truth (`finish-status`, the cost table, the version
   line the master merge reads). A caller-supplied sha is exactly the report trusting the requester
@@ -27,7 +27,7 @@ the sha and the run id and the script compares. **(а) is taken.**
 - One `curl` costs nothing; the runs API allows 60 anonymous requests per hour per IP, and the
   flag's use is one call per finish run, right after a push — when the network is there by
   definition.
-- Under (б) the honest order of operations would be: caller fetches the JSON, passes three fields,
+- Under (b) the honest order of operations would be: caller fetches the JSON, passes three fields,
   the script re-checks anyway — the caller's fetch saved nothing and added a way to lie.
 
 The checks, in order, each with its own refusal text (exit 2, on stderr, prefix

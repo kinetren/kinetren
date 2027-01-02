@@ -161,8 +161,8 @@ impl KtApp {
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(LIGHT_MS as u64));
         }
         let changed = stage.is_some_and(|g| stand(&g, self.heard_now()) == Stand::Changed);
-        // it says what it is before it is pressed (the owner's H29: "кнопка Program … не понятно что делает пока ты не
-        // нажмешь"): what the program output measures since the play started (program-loudness-levels D1), coloured
+        // it says what it is before it is pressed (the owner's H29: "the Program button … it is unclear what it does until you
+        // press it"): what the program output measures since the play started (program-loudness-levels D1), coloured
         // against the target; before any play LUFS, the industry's word, with the stage's gain once it is on
         let live = self.player.live.read();
         let reading = live.post.integrated.filter(|_| live.post.frames > 0);

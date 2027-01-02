@@ -277,7 +277,7 @@ must not undo:
 
 ## What an effect costs (audio-fx-cost, 2026-11-08)
 
-The owner (kkt-26.11.07b item 5): "врубаю vhs tape на видео - терпимо, добавляю на аудио - всё". The
+The owner (kkt-26.11.07b item 5): "I switch on vhs tape on video - tolerable, add it on audio - that is it". The
 mechanism was per-sample work the sound did not need, in every kernel with the pattern: on the SSE2
 build each `floor`/`round`/`trunc`/`fract` was a C-library call (ten of 21 kernels), and pure math of a
 resting knob (`10^(dB/20)`) was redone per sample. The kernels now run at the CPU's level

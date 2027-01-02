@@ -7,12 +7,12 @@
 
 Three claims of the owner, one feature:
 
-- ★14, taken 2026-11-01 (`kkt-26.11.01-candidates.md`, registry P1): "Нужна дорожка субтитров: SRT/VTT
-  туда-обратно, вшивка стилем текста, анимация по словам как в CapCut. … в панели текста ищу фразу,
-  удаляю слова — режется видео, паузы и «эээ» — маркерами."
-- B5 (`kkt-26.11.01b.txt`, 2026-11-01): "нету speech to text, и сразу забегаю в перед, мне не нужно
-  топорное окно, где мне выводится весь текст в событии, мне нужна возможность "ходить" по этому
-  тексту, нужна навигация по нему... в том числе в поиске, нужно удобство". Taken as (user-feedback,
+- ★14, taken 2026-11-01 (`kkt-26.11.01-candidates.md`, registry P1): "A subtitle track is needed: SRT/VTT
+  back and forth, embedding with the text's style, word animation like in CapCut. … in the text panel I look for a phrase,
+  delete words — the video is cut, pauses and "uh"s — by markers."
+- B5 (`kkt-26.11.01b.txt`, 2026-11-01): "there is no speech to text, and I run ahead right away, I do not need
+  a crude window where all the text in the event is shown to me, I need the ability to "walk" through this
+  text, I need navigation through it... including in search, it needs convenience". Taken as (user-feedback,
   "the second list"): the transcript is text tied to time — the word under the playhead lit, a click on
   a word moves the playhead, a search steps through hits and marks them on the timeline, a selection
   of words is a region; recognition runs locally (a Whisper-class model downloaded on a click, as
@@ -34,7 +34,7 @@ SRT/VTT, no recognition, no transcript. Note F-TXT-004 rejected bundled model we
   playing; a click on a word moves the playhead; typing in the search box steps through hits (Enter /
   Shift+Enter) and marks them on the ruler; dragging over words makes the region; Delete with a region
   of words cuts it with ripple (change `ripple-and-trim-modes`: one rule); a word can be retyped.
-- **Fillers**: "Mark fillers" (words in a per-language list: "эээ", "uh", "um", …) puts range markers; nothing is cut by
+- **Fillers**: "Mark fillers" (words in a per-language list: "uh", "uh", "um", …) puts range markers; nothing is cut by
   itself (rule 20). Pauses are the change `pause-detection` (by sound, noisy sound included); the Text panel opens it.
 - **A subtitle track**: a video track that holds caption items (start, duration, text with line
   breaks) in timeline time; "Create captions from text" splits the transcript into items by a maximum
@@ -69,16 +69,16 @@ SRT/VTT, no recognition, no transcript. Note F-TXT-004 rejected bundled model we
 
 ## Questions to the owner
 
-Decided (2026-11-20, `kkt-26.11.20.txt` line 19, A11, whole): "Q14–Q16 subtitles: "п.1. и на будущее - все что у нас качается -
-надо переносить и делать архитектурно в виде некоторой библиотеки, типо как плагины чтоли их же тоже можно будет качать. вот и
-сделат библиотеку плагинов."" — Q1–Q3 (a): whisper.cpp pinned by sha256, the Text tab beside the bin, font packs on a click; every download
-through `download-library`. Read again on 2026-11-25 with his v26.10 line 89 ("можно и whisper использовать … учитывая что он есть в ffmpeg"):
-"п.1" chose the pinned library over FFmpeg's own filter (option b), which needs an FFmpeg built with it. No open question.
+Decided (2026-11-20, `kkt-26.11.20.txt` line 19, A11, whole): "Q14–Q16 subtitles: "item 1. and for the future - everything we download -
+has to be moved and made architecturally in the form of some library, like plugins maybe, they too could be downloaded. so
+make a library of plugins."" — Q1–Q3 (a): whisper.cpp pinned by sha256, the Text tab beside the bin, font packs on a click; every download
+through `download-library`. Read again on 2026-11-25 with his v26.10 line 89 ("whisper can be used too … given that it is in ffmpeg"):
+"item 1" chose the pinned library over FFmpeg's own filter (option b), which needs an FFmpeg built with it. No open question.
 
 The questions as asked:
 
-**Q1. Which recognizer is downloaded?** Your words (2026-11-01): "speech to text … мне нужна возможность
-"ходить" по этому тексту". Taken: local, a Whisper-class model downloaded on a click as FFmpeg on
+**Q1. Which recognizer is downloaded?** Your words (2026-11-01): "speech to text … I need the ability
+to "walk" through this text". Taken: local, a Whisper-class model downloaded on a click as FFmpeg on
 Windows. Today: nothing. FFmpeg 8 has a `whisper` filter only when built with whisper.cpp — most Linux
 distributions do not build it, and using it means loading libavfilter (the frame rule of kt-text forbids
 a sixth FFmpeg library for pictures; for analysis it would be allowed but rarely present).
@@ -89,7 +89,7 @@ a sixth FFmpeg library for pictures; for analysis it would be allowed but rarely
   model; a larger build and slower CPU inference than whisper.cpp.
 Model size choice in the download card: base (~140 MB), small (~470 MB), medium (~1.5 GB).
 
-**Q2. Where does the Text panel live?** Your words: "мне не нужно топорное окно". UI rule 22: the
+**Q2. Where does the Text panel live?** Your words: "I do not need a crude window". UI rule 22: the
 place is sought in the order chain strip → a section of an existing window → a panel → a window.
 - (a) **A tab beside the media bin in the left column** (*recommended*: it lives next to the timeline,
   the bin keeps its width limit, R.13).

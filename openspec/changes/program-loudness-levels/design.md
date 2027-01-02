@@ -8,7 +8,7 @@
   - "Match the program": two passes over the whole project;
   - "Match loudness…": per event, short lines measured together;
   - the render report.
-- The owner's з10 (H26) reads the result as cheap. The survey (F-AUD-015) says where it parts from professional programs: not in what
+- The owner's z10 (H26) reads the result as cheap. The survey (F-AUD-015) says where it parts from professional programs: not in what
   it measures, but in how few levels a person can see and in the scope being fixed.
 
 ## The class (owner's rule: a problem is a class)
@@ -239,9 +239,9 @@ through a surface that does not say what it is, and a stale value gives no sign 
 
 The owner's answer to C23, verbatim (`docs/ktprompts/kkt-26.12.09.txt`, row K4):
 
-> "A хватает, выравниватель не нужен, но если что - я против чтобы я полностью всё выравнивал.. типо нужно же чтобы
-> алгоритмы проставляли выравнивания везде и их уже можно было подкорректировать.. причем так, чтобы можно было еще пересчет
-> сделать 100500раз и коррекции все равно оставались пользовательские (а не "запекались")"
+> "A is enough, the leveler is not needed, but if anything - I am against it levelling everything completely.. like the
+> algorithms have to stamp levelling everywhere and then one can correct it.. and so that one can re-run the computation
+> 100500 times and the corrections still stay the person's (and not "baked in")"
 
 He asks three things:
 1. The program sets the levels everywhere by itself.
@@ -255,7 +255,7 @@ He asks three things:
 - The match writes its result INTO the person's own field: `ClipEvent.gain_db`, `Track.gain_db`, `ProgramStage.gain_db`.
 - The mark remembers only the gain from before.
 - So a hand edit after a match drops the mark. A second match then overwrites the hand edit: the correction is baked and
-  lost. That is exactly the "запекались" he refuses.
+  lost. That is exactly the "baked in" he refuses.
 - Leveling is also manual, per selection and per track row. He asks for the opposite.
 
 ### The class (owner's rule: a problem is a class)
@@ -359,8 +359,8 @@ walked:
 
 ### D12. Auto-level is switched on by one explicit action; re-analysis is on request
 
-The owner's follow-up of the same day (`kkt-26.12.09.txt` line 14), verbatim: "не надо прям совсем автоматом делать - сделай
-чтобы явное действие было для включения автоподгонки..". The computed layer never appears by itself: the person turns
+The owner's follow-up of the same day (`kkt-26.12.09.txt` line 14), verbatim: "do not make it fully automatic - make
+it so there is an explicit action for switching on the auto-levelling..". The computed layer never appears by itself: the person turns
 auto-leveling on, and only then does the program set the levels everywhere.
 
 - **The switch.** `Project.auto_level: bool`, off by default, one per project. It covers the root and every reel inside,
@@ -381,7 +381,7 @@ auto-leveling on, and only then does the program set the levels everywhere.
     (invariant 11), so a press after nothing changed measures nothing and adds no undo step.
   - On a selection it forces its targets.
   - The panel counts what waits, for example "3 events new or changed since leveled".
-  - Nothing re-levels by itself after an edit: "не надо прям совсем автоматом", and D9's reason (an edit's own loudness
+  - Nothing re-levels by itself after an edit: "do not make it fully automatic", and D9's reason (an edit's own loudness
     change pulled back under his hands).
   - New events wait in the count until the next "Level again".
 - **Turning it off** is one undo step, and it changes the computed layer only.
@@ -508,7 +508,7 @@ auto-leveling on, and only then does the program set the levels everywhere.
 - **Re-matching automatically as the edit changes.** It changes the mix under the person's hands. No surveyed program does it. A
   stale mark is shown instead, and a clean play refreshes the reading for free (D4). The revision keeps this refusal for the
   BACKGROUND (D12). What the owner asked for is an explicit switch, then re-analysis on request that keeps his corrections
-  (line 14: "не надо прям совсем автоматом").
+  (line 14: "do not make it fully automatic").
 - **The computed value in the old field, and the person's part in a new one** (revision). Every existing hand level would
   read as "computed" and be overwritten by the first analysis (D10).
 - **Deriving the correction as heard − computed, with only the heard level stored** (revision). A sum held at the event's

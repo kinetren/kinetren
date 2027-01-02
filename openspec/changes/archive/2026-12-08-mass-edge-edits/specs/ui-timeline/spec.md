@@ -11,8 +11,8 @@ SHALL step over n of its own cuts the same timeline way, and a member with fewer
 between cuts each edge SHALL snap to its nearest cut within the magnet's threshold. So edges of events of different
 lengths each land on their own cut. Ctrl held during the drag SHALL turn all snapping off, as before. The status line SHALL say how many edges move and
 how many sit on a cut.
-Why: the owner, kkt-26.12.07 line 4 (J2), an edit of many events at once; his example (incidental: a phrase cut into words, some copied): "хочешь их продлить до
-исходной длинны с левого края а с правого - укоротить … вот приходится руками возиться"; the trim took one event, and
+Why: the owner, kkt-26.12.07 line 4 (J2), an edit of many events at once; his example (incidental: a phrase cut into words, some copied): "you want to extend them to the
+original length from the left edge and from the right - shorten … and you have to fiddle by hand"; the trim took one event, and
 the magnet did not know where a word had been cut.
 
 #### Scenario: The owner's example in two drags

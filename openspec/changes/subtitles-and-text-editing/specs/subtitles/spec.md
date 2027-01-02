@@ -27,7 +27,7 @@ Why: F-TXT-004 — a list of lines with identity, not titles and not markers.
 Import SHALL read SRT and WebVTT into a new subtitle track (overlapping cues into additional tracks, never
 merged), times rounded to the nearest tick; export SHALL write them with millisecond times and UTF-8; a
 file written and read back SHALL give the same captions.
-Why: the owner's ★14 "SRT/VTT туда-обратно".
+Why: the owner's ★14 "SRT/VTT back and forth".
 
 #### Scenario: Round trip and overlaps
 - **WHEN** an SRT with styled tags, a VTT with cue settings and an SRT with two overlapping cues are imported, then exported and imported again

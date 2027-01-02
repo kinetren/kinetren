@@ -9,8 +9,8 @@ that kind — rendered by the effect cells' service with its misclick guard, cac
 playing; a cell not yet computed SHALL say Loading, a sound generator's cell SHALL show its name
 without a picture. The current kind SHALL be outlined; a click on a cell SHALL pick it and close the
 gallery. The gallery SHALL be as wide as the window it opens from and as tall as the screen allows.
-Why: `v26.10` line 17, the owner: "нет превью генераторов при выборе в окне, у переходов так же нету …
-в половине программы нормальный интерфейс (как у эффектов …) а у половины обрубки".
+Why: `v26.10` line 17, the owner: "there is no preview of generators when choosing in the window, transitions have none either …
+half the program has a normal interface (like the effects …) and half are stumps".
 
 #### Scenario: A kind candidate is what the click puts
 - **WHEN** a transition kind candidate and a generator kind candidate are put into a project

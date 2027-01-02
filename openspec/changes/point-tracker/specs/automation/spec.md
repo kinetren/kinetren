@@ -11,7 +11,7 @@ write ordinary links whose expression only keeps the
 consumer where it stands at the current frame; a shape mask SHALL be carried by a reference to the tracker
 (`Mask.attached`), and a wand's seed SHALL ride a tracker by a link on its rows, its own following untouched. Each
 gesture SHALL be one undo step.
-Why: the owner's T1 "привязывать одно к другому"; F-MSK-005 — one track, many consumers. The Geometry owner the
+Why: the owner's T1 "to bind one thing to another"; F-MSK-005 — one track, many consumers. The Geometry owner the
 gestures write to is `geometry-curves`' ("The Geometry node leads a link as an effect does").
 
 #### Scenario: One track drives three consumers

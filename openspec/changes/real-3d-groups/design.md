@@ -95,7 +95,7 @@ A group with no animation is a kept composite; meshes are cached by content; not
 
 ## Rejected
 
-- **Replacing the 2D engine with the 3D one** — the owner: "не усложнив код"; 2D layers keep their fused path.
+- **Replacing the 2D engine with the 3D one** — the owner: "without complicating the code"; 2D layers keep their fused path.
 - **A ready-made 3D engine** (bevy, three-d) — a second device and resource model.
 - **Integer textures in the mesh pass** — no blending, no resolve, no filtering: each would be written by hand for one pass.
 - **Per-pixel sorting of translucent members (linked lists)** — an unbounded buffer per pixel for a case AE does not sort either.

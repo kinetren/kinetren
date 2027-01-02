@@ -1,15 +1,15 @@
 # Design: wand-rework
 
-> DESIGN ONLY, revision 1 (2026-12-25), base orch `7f179cd8`. The owner's з1 of the round of 2026-12-25
-> («По поводу magic wand - оно работает отвратительно, и кстати - очень неудобно с ней работать и не понятно
-> как», `docs/user-feedback.md`). Documents only: nothing built. The code read at this tip: `wand-follow`'s
+> DESIGN ONLY, revision 1 (2026-12-25), base orch `7f179cd8`. The owner's z1 of the round of 2026-12-25
+> ("About the magic wand - it works disgustingly, and by the way - it is very inconvenient to work with and unclear
+> how", `docs/user-feedback.md`). Documents only: nothing built. The code read at this tip: `wand-follow`'s
 > S1–S3b, S4 and D10's 4.1/4.3 are in the tree (its 4.2, 4.4–4.7 are not).
 
-## The diagnosis — why «отвратительно, неудобно, не понятно»
+## The diagnosis — why "disgustingly, inconvenient, unclear"
 
 The owner's three words, each to its mechanisms. Every place is read at this tip.
 
-### 1. «Работает отвратительно» — the result
+### 1. "It works disgustingly" — the result
 
 - **[S1] A lost seed floods the mask with a foreign colour.** The region of a wand is grown, at every frame,
   from the colour read at the seed's position on THAT frame: `contours` calls `seed_colour` per seed
@@ -32,13 +32,13 @@ The owner's three words, each to its mechanisms. Every place is read at this tip
   `:1336-1363`), and each build blanks the frame until the pass lays its first block: the person dials the
   tolerance and the picture flickers to Loading under his hand. On a composition's instance the pass's frame
   costs 15.6–19.4 ms (wand-follow D9.4's heavy-showcase numbers), so the flicker stands longer there.
-- **[S4] The mixed case names the wrong cause** (the W-1 residue; found-defects 1377's variant (б) cured the
+- **[S4] The mixed case names the wrong cause** (the W-1 residue; found-defects 1377's variant (b) cured the
   double line, not the wrong one). After 4.3 a stopped span sets `given_up` AND `lost_at` = the cut, and
   `lost_at` is the EARLIEST of every span's first lost frame (`masks.rs:350-362`'s comment): a tracking loss on
   T1 and a stop on T2, T1 < T2, show «Остановилась на T1» — the tracking loss's time under the Stopped word, and
   the hover sends the person to check the FILE when the file is fine and the cure is a key.
 
-### 2. «Очень неудобно» — the gestures
+### 2. "Very inconvenient" — the gestures
 
 - **[G1] The tolerance ring's handle is ungrabbable exactly when it matters.** The handle stands at
   `tol_radius(tol) = 8 + 0.9·tol` px to the right of the selected seed (`maskctl.rs:216-218`, `:350-352`); the
@@ -56,7 +56,7 @@ The owner's three words, each to its mechanisms. Every place is read at this tip
   the toolbar (or on the timeline), the person has no word about what a click does, how to subtract, how to
   finish. Checklist 10's priority list has a MODE slot; no mask tool ever fills it.
 
-### 3. «Не понятно как» — the clarity
+### 3. "Unclear how" — the clarity
 
 - **[D-s1] The states stand where the person does not look.** At this tip every wand state — «Потеряна в»,
   «Остановилась на», «Не отслеживается», «Стоит на месте» — lives in the mask row (`masks.rs:255-397`), which
@@ -70,9 +70,9 @@ The owner's three words, each to its mechanisms. Every place is read at this tip
 - **[D-s3] The row is not where the gesture is.** Arming from the preview menu (`arm_mask_tool`,
   `maskctl.rs:536-544`) opens nothing; the tolerance number, the follow switch and the states are one window
   deeper (double-click → Geometry node → Masks group). The cure for the STATES is D10's places; the cure for the
-  GESTURES' words is D6 here. No auto-opening window (checklist 9: nothing superfluous; the з5 prohibition).
+  GESTURES' words is D6 here. No auto-opening window (checklist 9: nothing superfluous; the z5 prohibition).
 
-**What is right and stays:** the industry words (Волшебная палочка, Допуск — rule 21); the follow ON by default
+**What is right and stays:** the industry words («Волшебная палочка», «Допуск» — rule 21); the follow ON by default
 (H23, rule 4); Esc's two-step end (`mask_escape`, `:552-565` — checklist 38's cancel); a click on empty picture
 still plays (`:964-984`); the follow pass's Background priority and its yield (D4); no-partial-picture (a wrong
 moment is never shown as complete); the path as a cache (D3); determinism (invariant 11).
@@ -231,13 +231,13 @@ D5's "a path passes through its key exactly"). The plan need not ask the store t
 - The wand's mode words, en: "Magic wand: click — take a region; Ctrl+click — cut one out; drag the ring —
   tolerance; Backspace — drop the last point; Esc — done". Rect/Ellipse/Pen/Edit get theirs from their existing
   hints (the same one line each; no second wording of a hint — rule 24's spirit: one fact, one words).
-- The row is not auto-opened, no overlay, no coach marks (rule 10, checklist 9, the з5 prohibition): the
+- The row is not auto-opened, no overlay, no coach marks (rule 10, checklist 9, the z5 prohibition): the
   discoverability of the STATES is D10's places (the floor); the discoverability of the GESTURES is this line.
 
 ## D8. The mixed case names each cause
 
 - `WandFollow::MaskState` gains `stopped_at: Option<Tick>` beside `lost_at` (the review of `29b4d02d`'s variant
-  (а), named as the later feature in `masks.rs:350-362`): `lost_at` is the earliest TRACKING loss's frame;
+  (a), named as the later feature in `masks.rs:350-362`): `lost_at` is the earliest TRACKING loss's frame;
   `stopped_at` is the earliest cut's frame. The row says «Потеряна в T1» when a loss stands and no stop, or the
   loss is earlier; «Остановилась на T2» when a stop stands and no loss, or the stop is earlier — each word with
   ITS time and ITS hover and ITS click. The picture's line (4.4) carries the same per-frame choice. The W-1
@@ -312,11 +312,11 @@ words are DESIGNED here and shown to the owner by the live scenario's screenshot
 - **Showing the region during a facts drag from the NEW tolerance's first block only** (lay fast instead of
   preview): the lay is a frame behind the pointer by construction; the dial would lag and flicker again.
 - **Auto-opening the mask row after the first click:** a window the person did not ask for, over the picture he
-  is aiming at (checklist 9; the з5 prohibition). The states' reach is D10's places.
+  is aiming at (checklist 9; the z5 prohibition). The states' reach is D10's places.
 - **A coach-mark overlay for the flow** (a numbered walk on first use): rule 10 — no instruction overlays; the
   mode slot (D7) and the states' places carry the same facts in the program's own voice.
 - **Widening the seed's grab zone instead of the ring's offset** (make the seed HARDER to grab): the seed's
   gesture is right; the ring's affordance is the defect. Moving the ring clear of the zone (D5) fixes the aim
   without touching the seed's feel.
-- **A neural object mask** (the deep cure for «отвратительно»): the owner set it aside himself — "позже сеть -
-  нейросеть" (A20); `point-tracker`'s change is its place, not this one.
+- **A neural object mask** (the deep cure for "disgustingly"): the owner set it aside himself — "later
+  the network - a neural network" (A20); `point-tracker`'s change is its place, not this one.

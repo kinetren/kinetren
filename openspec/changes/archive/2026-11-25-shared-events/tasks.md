@@ -82,4 +82,4 @@
       open): unchanged at rest; a drag on the ×10 showcase measured in the trace (`kt-cli trace during`)
 - [x] 6.3 `src/libs/kt-model/CLAUDE.md`: "an event is written only through `edit()`; `iter_mut` on an event
       vector copies every shared cell"; kt-engine `CLAUDE.md`: event keys are `fp()`; the report's
-      "Найдено, не исправлено"; target-prune
+      "Found, not fixed"; target-prune

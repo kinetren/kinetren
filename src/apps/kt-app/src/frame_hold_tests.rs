@@ -277,7 +277,7 @@ fn t4427_copy_frame_from_the_preview_the_event_and_the_key() {
     assert_eq!(h.state().clipboard.clips.len(), 1, "the clipboard is not the last frame's event");
 }
 
-/// t4423b (frame-hold-kinds D1, D2, the owner's H30 "я не могу захолдить композиции"): a composition instance holds as
+/// t4423b (frame-hold-kinds D1, D2, the owner's H30 "I cannot hold compositions"): a composition instance holds as
 /// a picture: the reel's frame at the playhead stands 2 s between the instance's halves, and the picture stays as it was
 /// rendered after the composition is edited. An event of the composition expanded in place says to open the
 /// composition.

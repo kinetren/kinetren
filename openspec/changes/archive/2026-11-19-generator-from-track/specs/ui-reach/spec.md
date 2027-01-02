@@ -7,8 +7,8 @@ clicked track and time and open its window, whose gallery changes the kind. An e
 next/previous" SHALL each be one item: a dissolve with that neighbour as one history step, its window
 open. A generator window's kind gallery SHALL hold only the kinds of its event's stream. Lesson 3
 SHALL teach this path.
-Why: `v26.10` line 12 (G1): "Не вижу смысла делать выпадающие меню с перечислением всех видов
-генераторов … у переходов в ПКМ тоже такой же громоздкий бред. Достаточно в самом окне менять тип".
+Why: `v26.10` line 12 (G1): "I see no sense in drop-down menus listing all kinds of
+generators … transitions' right-click has the same bulky nonsense. Enough to change the type in the window itself".
 
 #### Scenario: A generator from a track
 - **WHEN** audio track 2 is right-clicked at 6 s and "Create a generator…" pressed; then video track 2 at 2 s

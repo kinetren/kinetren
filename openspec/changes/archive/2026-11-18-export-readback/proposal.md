@@ -4,7 +4,7 @@
 
 Two items of the owner's list `kkt-26.11.18` (after stage 19):
 
-- **T3.** "отрендерил даже самый простой регион - и скорость 1x cur - это пиздец." His trace
+- **T3.** "rendered even the simplest region - and the speed is 1x cur - this is fucked." His trace
   (`fails/26.11.18/render_simple_region`, kt26.11.17, Ryzen 7700X iGPU, RADV, `h264_vaapi`): 2238 frames
   of 1080p60, 37.29 s of timeline in 39.61 s — 0.94× real time. The compose thread spent 94.5 % of the wall
   in the readback, 82.2 % waiting for the device. The device itself worked 1.06 ms a frame (p50 of its
@@ -12,7 +12,7 @@ Two items of the owner's list `kkt-26.11.18` (after stage 19):
   43.7 ms). The export's readback ring holds a fixed three frames, so its rate is three frames per
   submission-to-done latency: 3 / 52.7 ms ≈ 57 frames a second, the 0.94× of a 60 fps project. The render
   is bound by how long the device takes to hand a frame back, not by any work.
-- **T4.** "объедини лог рендера в телеметрию, нахуя ты его выделил отдельно то?!?" Every line of
+- **T4.** "merge the render log into telemetry, why the fuck did you split it out separately?!?" Every line of
   `render.log` is already in the telemetry journal and the structured trace (`EXPORT` journal lines, seen in
   his trace at +70.9 … +111 s): the file is a duplicate he has to collect separately.
 

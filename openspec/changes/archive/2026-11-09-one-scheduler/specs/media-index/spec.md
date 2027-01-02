@@ -13,7 +13,7 @@ resume when playback stops. A worker with nothing to run SHALL park with no cloc
 thumbnails or effect cells SHALL never evict what the last two UI frames drew. Decoder owners stay
 threads of their own (invariant 5); a lane's job drops any source it opened before it ends.
 Why: the owner, kkt-26.11.08 H15 (the scheduler may pause thumbnails, analysis and the index while
-playing): "Да"; `docs/engine-audit.md` §2b counted about ten queue disciplines and seven timers at
+playing): "Yes"; `docs/engine-audit.md` §2b counted about ten queue disciplines and seven timers at
 rest; a filmstrip wider than its cap ordered its own pictures round in a circle (row 114).
 
 #### Scenario: Lanes are FIFO one at a time, classes run in order, an answer never waits

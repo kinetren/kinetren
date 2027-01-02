@@ -24,7 +24,7 @@ checked: 2026-12-06
 ## Essence
 
 The owner (`kkt-26.11.29.txt` line 20): a filter of frequencies could have several OUTPUT components, each chained on
-further — "это только пример того как вообще разные фильтры должны быть устроены". An effect that splits its input
+further — "this is only an example of how different filters should be arranged at all". An effect that splits its input
 into parts (low/mid/high bands, a matte and the keyed picture, red/green/blue, mid and side, the direct and the reverb
 tail) gives each part a socket; the person wires a part through effects of its own and merges them back.
 
@@ -71,9 +71,9 @@ node: deleting it removes all the parts' wires; the parts' names are the node's.
 
 ## What users say
 
-The owner, `docs/ktprompts/kkt-26.11.29.txt` line 20, whole: "к слову о fx-графах, вот маленький пример по аудио - вполне
-себе можно же сделать filter частот так, чтобы у него было несколько выходных компонент, которые можно дальше чейнить..
-это только пример того как вообще разные фильтры должны быть устроены".
+The owner, `docs/ktprompts/kkt-26.11.29.txt` line 20, whole: "speaking of fx graphs, here is a small audio example - one can quite
+well make a filter of frequencies with several output components that can be chained further..
+this is only an example of how different filters should be arranged at all".
 
 NO QUOTES: of other users. Not searched in this round (2026-11-29): the forums of Fusion and Nuke on "multiple outputs" and of
 Ableton's racks on "multiband split" are the places to look; the rows above are from the products' known behaviour, marked.

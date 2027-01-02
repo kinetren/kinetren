@@ -266,8 +266,8 @@ fn t3712_edit_and_the_bin_create_by_the_selected_track() {
 }
 
 /// Test 1165: a right click on a track's body creates AT THE CLICKED PLACE — with ONE plain item since
-/// generator-from-track (`v26.10` G1, the owner: "Не вижу смысла делать выпадающие меню с перечислением
-/// всех видов … Достаточно в самом окне менять тип"): the track's first kind (a sound kind on an audio
+/// generator-from-track (`v26.10` G1, the owner: "I see no point in dropdown menus enumerating
+/// all the kinds … Changing the type in the window itself is enough"): the track's first kind (a sound kind on an audio
 /// track, a solid colour on a video track), and its window opens for the kind to be changed there.
 /// - **PATH** right click on audio track 2 at 6 s → "Create a generator…" (no list of kinds) → a sound
 ///   event at 6 s on track 2, its window open; right click on video track 2 at 2 s → the same item →

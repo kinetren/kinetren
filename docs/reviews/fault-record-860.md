@@ -3,17 +3,17 @@
 Reviewer: spec. Scope: the order of 18:22, its first item — orch `c57a5a83` = the merge of `e915c83b`, which is `bbb6d7c4` + one commit. The catcher: nine files, +2518/−9
 (`kt-time/src/fault.rs` 2463 lines; two hooks in `rest.rs`; `ci.yml`; `windows-test.sh`; `dist-check.py`; t4658). The cure: nine files, +216/−4 (`kt-time/src/apartment.rs`;
 `audio_out.rs`; the trace's code 21). A review by reading: both files whole, every caller, the four FFI structures against `windows-0.62.2` (the crate generated from
-Microsoft's metadata, `~/.cargo/registry`), the COFF arithmetic on the stand's own test executable, and the five pages of Microsoft Learn quoted in (в). Nothing was built
+Microsoft's metadata, `~/.cargo/registry`), the COFF arithmetic on the stand's own test executable, and the five pages of Microsoft Learn quoted in (c). Nothing was built
 or run. On `c57a5a83`: the six guards rc 0, validate 79 of 79.
 
 **Verdict 1: merge-ok bbb6d7c4** — the catcher. It takes both seams the orchestrator named: the dispatcher's list's first place, no allocation of the program's, one record
 at a time, a watchdog. Five advisories, words and small moves (A1–A5); two of them are worth the one commit before the push, for the push's own run will need them (A1, A2).
 
 **Verdict 2: merge-ok e915c83b** — the cure; proven by the CI alone, as its row says. The class has one member and the cure covers it at its root; the five `cfg` attributes
-read the old code on Linux. The documentation promises nothing of an MTA whose last thread ended without `CoUninitialize` (в) — the run on the runner is the answer, and
+read the old code on Linux. The documentation promises nothing of an MTA whose last thread ended without `CoUninitialize` (c) — the run on the runner is the answer, and
 with A2 the catcher's record will say which apartment a dying thread had if the death comes back. Two advisories (A6, A7). The anchor thread is the fallback, not a condition.
 
-## (а) The FFI structures — by reading
+## (a) The FFI structures — by reading
 
 - **`CONTEXT` (x64)**, `fault.rs:648-688` — against `windows-0.62.2/src/Windows/Win32/System/Diagnostics/Debug/mod.rs:2525`: `P1Home…P6Home`, `ContextFlags`,
   `MxCsr`, `SegCs…SegSs`, `EFlags`, `Dr0–Dr3`, `Dr6`, `Dr7`, `Rax…R15`, `Rip`, the union of `FltSave`, `VectorRegister[26]`, `VectorControl`, the debug fields. The same
@@ -33,7 +33,7 @@ with A2 the catcher's record will say which apartment a dying thread had if the 
   symbol records — 2.66 MB, 41 reads of `FILE_CHUNK`; of the `.text` function symbols all **66,565 carry a section-relative value and none an RVA** — so
   `starts[section - 1] + value` (`fault.rs:1931`) is right for this toolchain, as t4677's name of `capture_here` says on the stand.
 
-## (б) The handler, line by line
+## (b) The handler, line by line
 
 - **It allocates nothing of the program's.** Everything is written into the static `SCRATCH` (`fault.rs:1144`): a line of 4 KB, an arena of 32 KB, 64 names of 1 KB, 65,520 bytes
   of the file; `Lines` and `Bytes` are `fmt::Write` into fixed buffers, cut at a character's edge. No `Vec`, `String`, `Box` or `format!` on the handler's path — they are in
@@ -55,7 +55,7 @@ with A2 the catcher's record will say which apartment a dying thread had if the 
 - **The COFF table of the executable at death**: opened by an absolute path (`GetModuleFileNameW`'s), read by offset, under a budget of 8 s (`BUDGET_MS`, `:953`) checked at
   every chunk (`:1901`); the watchdog's 20 s stands over it. What is cut is named (`:1902-1904`).
 
-## (в) The MTA's lifetime — what the documentation says (Microsoft Learn, read 2026-12-23)
+## (c) The MTA's lifetime — what the documentation says (Microsoft Learn, read 2026-12-23)
 
 - **The rule.** `CoInitializeEx`: "To uninitialize the COM library gracefully on a thread, each successful call to CoInitialize or CoInitializeEx, including any call that
   returns S_FALSE, must be balanced by a corresponding call to CoUninitialize." — of a thread that does not, the page says nothing. `CoUninitialize`: "A thread must call
@@ -74,14 +74,14 @@ with A2 the catcher's record will say which apartment a dying thread had if the 
   cure's second half; **with A2** the catcher's record of that run says whether the dying thread had an apartment of its own or an implicit one — the answer in one line.
 - The wine stand says nothing of this, as the row says: `apartment.rs:105-106` — "wine names the implicit apartment of every thread with none".
 
-## (г) The thread's name — the orchestrator's question
+## (d) The thread's name — the orchestrator's question
 
 The name is taken at the first park (`rest.rs:114-120`). The thread that dies in row 1216 is the SECOND one, at its first call of cpal, before any park: its record would say
 "(its name is not written yet)" — in the one case the catcher was built for. `Actor::new` runs on the thread that makes the actor — `me` is made before the spawn, on the
 caller's thread (`audio_out.rs:431`, `:436`) — so a name taken there would name the wrong thread. The name belongs to the spawned closure's first statement, beside
 `apartment_joined` (`:436-441`) — A5.
 
-## (д) Where the catcher stands
+## (e) Where the catcher stands
 
 - **Not Windows**: `fault::ensure()` is an empty function (`fault.rs:46-49`), `installed()` answers false (`:53-62`), `name_thread` is not compiled (`:67-71`), and `rest`'s
   three parks call `Slot::rest` as before (`rest.rs:117-121`). The portable half and t4676 are compiled and tested everywhere.
@@ -123,7 +123,7 @@ caller's thread (`audio_out.rs:431`, `:436`) — so a name taken there would nam
   head (`:27`) promises "the tail and not the head". Write one line first, of the record and the thread id alone: the code and the address; then the questions.
 - **A4. A stack overflow.** `fault.rs:1206-1208`, `:1262`: the handler holds about 4.5 KB of its own on the stack that just overflowed — a `CONTEXT` copy, `[FrameSlot; 64]`,
   `[SymbolTarget; 64]` — where the system leaves one page. Move the two tables into `SCRATCH`. Not verified: a test that overflows its stack under the variable on the stand.
-- **A5. The name before the first park** — (г): a `pub` method of `Actor` — "the thread that will run it gives itself its name now" — as the spawned closure's first statement
+- **A5. The name before the first park** — (d): a `pub` method of `Actor` — "the thread that will run it gives itself its name now" — as the spawned closure's first statement
   in `start_with`, before `apartment_joined`; one line; nothing where the catcher is off.
 
 **Of the cure (`e915c83b`):**
@@ -140,4 +140,4 @@ caller's thread (`audio_out.rs:431`, `:436`) — so a name taken there would nam
 - **The runner**: the cure's proof — the job `windows-test` of the push of master; t4455 in it. If it is red again, the catcher's record is the first thing to read, and A1 +
   A2 make it say the apartment.
 - A stack overflow under the variable (A4); a death while the loader's or combase's lock is held — the watchdog at 20 s, with the frames written; a red test's panic without a
-  record (б).
+  record (b).

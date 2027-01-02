@@ -42,7 +42,7 @@ What the engine already has that v2 grows from (read on `3488fbe1`):
 **Non-Goals (v2)**
 
 - Inputs from outside the layer: another track's picture, a generator node as a second source (Q2 a,
-  his answer "Не в v2").
+  his answer "Not in v2").
 - The timeline composite itself as a graph (v3 horizon, D5).
 - Multi-input plugin kernels: the plugin contract stays single-input; Merge is core.
 - Picture↔sound wires (sound driving a picture parameter is modulation, not routing).
@@ -117,7 +117,7 @@ MatteFrom = Alpha | Luma | InvAlpha | InvLuma
 decides how the layer READS its source rather than what it does to a frame: the warp (Slowed's rate,
 `warp_rate`), the stream stage (Datamosh's codec path, whose `front` is the picture slots before it)
 and the pitch's edge reading (`reads_across_edges`, the context gate). On the trunk a time kind is
-what it is today. Inside an arm (his answer Q3 b, "Разрешить в ветке") it opens a **read**.
+what it is today. Inside an arm (his answer Q3 b, "Allow in a branch") it opens a **read**.
 
 **Reads.** A layer has read 0, the trunk's: one source at one material moment, as today. A time kind
 `T` in an arm opens read `k`: a derived clip of the same event whose chain is the ancestors of `T`
@@ -418,7 +418,7 @@ walked on `3488fbe1` and again on `5e7a8ea9` for the reads; each is either uncha
   by ancestors, picker cells, cost rows, prewarm. Tests t3200–t3209, t3226–t3228. A branch on the
   sound lane is refused by the editor with "sound branches come next" (Q1 a).
 - **v2c — the sound**: the processor's graph, PDC alignment, in-chain key, tails, fingerprint, sound
-  reads. Tests t3212–t3217, t3229. After v2b (Q1 a, "Сначала картинка").
+  reads. Tests t3212–t3217, t3229. After v2b (Q1 a, "The picture first").
 - **v2d — the editor**: branch gestures, Merge in the picker, the arms' layout, refusals; live
   scenario `node_graph_branch` with a screenshot per step; the idle check on the heavy showcase with
   a branched chain. Tests t3218–t3225.
@@ -436,10 +436,10 @@ walked on `3488fbe1` and again on `5e7a8ea9` for the reads; each is either uncha
 
 ## The owner's answers (kkt-26.11.20, rows A5, A6)
 
-- **Q1 — the order of delivery** (owner-checks Q3): "Сначала картинка (Recommended)" — (a): v2a+v2b,
+- **Q1 — the order of delivery** (owner-checks Q3): "The picture first (Recommended)" — (a): v2a+v2b,
   then v2c; a sound branch is refused with its reason until v2c.
-- **Q2 — inputs from outside the layer** (owner-checks Q4): "Не в v2 (Recommended)" — (a): a graph
+- **Q2 — inputs from outside the layer** (owner-checks Q4): "Not in v2 (Recommended)" — (a): a graph
   works inside one layer; a matte comes from the layer's own picture.
-- **Q3 — speed, Datamosh and the pitch inside a branch** (owner-checks Q5): "Разрешить в ветке" — (b):
+- **Q3 — speed, Datamosh and the pitch inside a branch** (owner-checks Q5): "Allow in a branch" — (b):
   an arm with a time kind is a second read (D2), the layer's decode and cache cost doubles, the
   coverage strip shows two reads, Datamosh in an arm keeps a second history.

@@ -1,7 +1,7 @@
 # Proposal: fractional-frame-rate
 
-> DESIGN ONLY (spec-engine, 2026-11-30, base orch `de970e81`). The owner's G11 (Q81): "п.1. дробная частота. я за breaking
-> changes если это проще." Found-defects 823 (the project half), note F-SPD-005
+> DESIGN ONLY (spec-engine, 2026-11-30, base orch `de970e81`). The owner's G11 (Q81): "item 1. fractional rate. I am for breaking
+> changes if that is simpler." Found-defects 823 (the project half), note F-SPD-005
 > (`docs/features/time/retiming/frame-rate-conform.md`). Tests reserved: t4190–t4197.
 
 ## Why

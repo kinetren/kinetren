@@ -5,18 +5,18 @@
 
 ## Why
 
-The owner, `docs/ktprompts/v26.10.txt` line 90, whole: "функции динамического анализа аудио/видео - например, темпа/бита,
-чтобы делать динамический монтаж, ведь смотреть на то же статическое лицо человека не интересно, можно определять что
-где-то есть более выразительное лицо, или движение или т.д. даже тот же md sad уже полезен для построения более сложного
-анализа."
+The owner, `docs/ktprompts/v26.10.txt` line 90, whole: "functions of dynamic audio/video analysis - for example, tempo/beat,
+to make dynamic editing, since looking at the same static face of a person is not interesting; one can determine that
+somewhere there is a more expressive face, or movement and so on. even the same md sad is already useful for building a more complex
+analysis."
 
-**Reading, checked.** Tempo and beat, an expressive face, motion, MD/SAD are EXAMPLES ("например", "или т.д."). What he
+**Reading, checked.** Tempo and beat, an expressive face, motion, MD/SAD are EXAMPLES ("for example", "or and so on"). What he
 asks for is a layer: functions that analyse the material's sound and picture, so that a person can make a DYNAMIC edit —
 know where the edit is dull (a face that does not move), where the footage has something livelier, and where the music
-wants a cut. "Для построения более сложного анализа" says the layer must be built upon: a simple measure (SAD) is an
+wants a cut. "For building a more complex analysis" says the layer must be built upon: a simple measure (SAD) is an
 input of the next one. So the design is a set of named measures per file that anything can read, and the first things
 that read it; a "beat detector" button alone would answer an example. The row's state was "future" by the registry's
-hand: the line stands among the NLE items, and "на будущее" is said of other lines, not of this one.
+hand: the line stands among the NLE items, and "for the future" is said of other lines, not of this one.
 
 Today (`286c406c`): per-file measures exist one by one, each in the hands of its first consumer — peaks (the waveform),
 loudness (a hint), the audio series (reactive generators), sync offsets. Nothing looks at the picture. A beat, a cut or a
@@ -39,13 +39,13 @@ motion cannot be seen, snapped to, marked or linked.
   - Mark beats; Mark cuts; **Split at cuts** (a delivered film or a stream recording);
   - **Cut on the beat**: the joints of chosen butt-joined events roll to the nearest beat; or one event is split on every
     N-th beat;
-  - **Still stretches**: the places of the EDIT where the picture does not move for N seconds (his "то же статическое
-    лицо");
+  - **Still stretches**: the places of the EDIT where the picture does not move for N seconds (his "the same static
+    face");
   - **Find moments**: a list of the liveliest spans of the chosen sources by motion, sound and speech, with "Instead of
     this" for a selected dull event; a row is scrubbed in the bin and dragged to the timeline.
 - **Linked**: any property may follow a measure of an event's material — a zoom on the beat, a blur by motion — through
   the one link system (R.61). A render computes what its links read before its first frame.
-- **Faces in a second stage**: "более выразительное лицо" needs a face detector, which is a neural component; it comes
+- **Faces in a second stage**: "a more expressive face" needs a face detector, which is a neural component; it comes
   through the library of downloads after whisper's door exists (stage B). Expressiveness itself is our own measure:
   the motion left inside the face's box after the box is held still.
 

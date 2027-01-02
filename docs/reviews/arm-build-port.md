@@ -31,7 +31,7 @@ the merged tree: validate 76 of 76, six guards rc 0 (section 6).
 - **The home of the measurement, with its date and tree.** `design.md:43-47` and the table `:49-52`: two rows, each with its date,
   its tree and its instrument — 2026-12-01 on orch `273c2ded` (5 of 373, as the archive has it) and 2026-12-22 00:43 on orch
   `ec1929e5`'s sources (10 of 495). "A row here is current when it was taken by the instrument of this change on the tree it names; a
-  tree that moves the audio kernels, the math or the toolchain repeats it." The order's «повторить» is task 1.2's last sentence
+  tree that moves the audio kernels, the math or the toolchain repeats it." The order's «repeat» is task 1.2's last sentence
   (`tasks.md:20`): the two measurements "are current numbers only for the trees they name".
 - **nextest and the GPU doors in D3.** `design.md:90-91`: the ARM job runs the workspace tests "under nextest (R.68 — the speed of
   verification; never `cargo test`)". `:91-96`: found-defects 858 by its lesson — a test skips "only where no adapter stands or where
@@ -227,7 +227,7 @@ Fresh exports (`git archive <tree> | tar -x`), each with the resolved file in pl
 same blob as at `3b7eee6e`). The trial merge of the tip into it: the same one conflict (tree `cbe60c51`); the resolved file stands
 as it is. On a fresh export of that tree with it (`/tmp/spec-r62-ab2z-rBettF`): validate 76 of 76, six guards rc 0.
 
-## (7) The three commits after the sha sent — re-checks, by the order's «если он двинется»
+## (7) The three commits after the sha sent — re-checks, by the order's «if he moves»
 
 - **`c82a7801`** (00:56, +4/−3): the script's header says "the twelve tests of design D2 (fourteen functions: t11 has three)" and
   "--judge: the same fourteen" (`:14-16`); one cell of D2's table (`design.md:52`). Words.

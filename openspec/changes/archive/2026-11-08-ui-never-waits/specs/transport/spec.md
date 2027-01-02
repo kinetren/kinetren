@@ -9,8 +9,8 @@ milliseconds, and without one it shows the last picture. A chain whose executor 
 stands behind it; the first frame of each new project state SHALL be timed there; the plan's own time
 (a stream stage's kernel on the compute host's device) SHALL NOT count. Undo, every window and the
 transport SHALL answer while a composite takes seconds.
-Why: the owner, kkt-26.11.07 E8: an anomalous Datamosh parameter lagged the whole interface until "Я
-просто БУКВАЛЬНО НЕ МОГУ ОТМЕНИТЬ СВОЙ ЖЕ ЭФФЕКТ". His release journal (kkt-26.11.08 H9): UI frames of
+Why: the owner, kkt-26.11.07 E8: an anomalous Datamosh parameter lagged the whole interface until "I
+simply LITERALLY CANNOT CANCEL MY OWN EFFECT". His release journal (kkt-26.11.08 H9): UI frames of
 0.3–4.5 s during playback at a quarter of a core. The composite ran in the UI frame, and a stream stage
 decodes the event's history inside the plan, one compute job a frame, each waited for.
 

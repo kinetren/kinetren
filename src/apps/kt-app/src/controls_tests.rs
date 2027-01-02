@@ -1,9 +1,9 @@
 //! control-layouts (L1, L2 of `docs/ktprompts/v26.10.txt`): the styles, the keys, the wheel, the
 //! panels, the window and the settings code. Each test acts from where the person acts.
 //!
-//! The owner: "предлагать выбрать "Layout & Controls style" … Первой плиточкой идет наша и подпись
-//! "like Vegas"" and "в итоге получить "код сохранения" настроек, чтобы можно было при
-//! переустановке его ввести".
+//! The owner: "offer choosing a "Layout & Controls style" … The first tile is ours, captioned
+//! "like Vegas"" and "in the end get a "save code" of the settings that can be
+//! entered on a reinstall".
 
 use crate::app::KtApp;
 use crate::controls::{Arrangement, Choice, Chord, Cmd, CodeError, Controls, Style, Wheel, WheelAct};

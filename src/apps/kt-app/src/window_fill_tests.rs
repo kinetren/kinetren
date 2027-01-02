@@ -688,8 +688,8 @@ fn t3902_a_detached_window_fills_its_own_window() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
-/// Test t3754 (UI checklist item 30, the owner's H15 of kkt-26.12.05: "rendersettings окно несдвигаемо.. я не могу
-/// смотреть маркеры комплаенса"): EVERY window of the registry moves when its title is dragged — a window the program
+/// Test t3754 (UI checklist item 30, the owner's H15 of kkt-26.12.05: "the rendersettings window cannot be moved.. I cannot
+/// look at the compliance markers"): EVERY window of the registry moves when its title is dragged — a window the program
 /// placed (an anchor) is placed there first, never pinned.
 /// - **PATH** File › Render… → drag the settings window by its title to the side → it moves, the timeline's compliance
 ///   markers show beside it; the same for every other window

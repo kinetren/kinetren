@@ -1,8 +1,8 @@
 # Design: classic-masks-rework
 
-> DESIGN ONLY, revision 1 (2026-12-26), base `7f179cd8`. The owner's з7 of the round of 2026-12-26
-> (verbatim): «Удобный механизм классических масок. Сейчас это какой-то пиздец.» — the repeat of his
-> kkt-26.11.01 line 66 («Удобный механизм классических масок.», row S1), which `shape-masks` answered in
+> DESIGN ONLY, revision 1 (2026-12-26), base `7f179cd8`. The owner's z7 of the round of 2026-12-26
+> (verbatim): "A convenient mechanism of classic masks. Right now it is a fucking mess." — the repeat of his
+> kkt-26.11.01 line 66 ("A convenient mechanism of classic masks.", row S1), which `shape-masks` answered in
 > 2026-11. A repeated remark = the class was not taken: the mechanisms below are that class. Documents only.
 > The code read at this tip: `src/apps/kt-app/src/{masks.rs,maskctl.rs,mask_tests.rs}`,
 > `src/libs/kt-model/src/mask.rs`, `src/apps/kt-app/src/automation.rs`, the `[masks]` catalogs, the specs
@@ -11,7 +11,7 @@
 > propose merged in orch `2bc0030a0`) owns the magic wand — its diagnosis, gestures, words and states' places
 > are the masks-area ground this change REUSES and names; it does not own a line of the classic flow.
 
-## The diagnosis — why «какой-то пиздец»
+## The diagnosis — why "a fucking mess"
 
 The owner's two sentences: the first asks for the CLASSIC mechanism (rectangle, ellipse, pen, the params) —
 it exists; the second is the verdict on its use. Each fault below is a mechanism with its place, read as a
@@ -53,15 +53,15 @@ person works: arm a tool, draw, take a handle, type a number, read the picture.
 
 - **[H1] The feather handle's place is wrong three ways.** It hangs above the outline's FIRST topmost point
   minus `d + 10` px (`maskctl.rs:887-893`), where `d = feather/2 · px · zoom` grows with the feather:
-  (а) at a wide feather the handle runs off the picture — the control its own size pushes away;
-  (б) at a small feather it stands 10 px above the first topmost point — for an axis-aligned rectangle that
+  (a) at a wide feather the handle runs off the picture — the control its own size pushes away;
+  (b) at a small feather it stands 10 px above the first topmost point — for an axis-aligned rectangle that
   is the top-RIGHT corner (the winding starts at `corners[0] = (hw, −hh)`, `kt-model/src/mask.rs:761-776`,
   and `min_by` keeps the first of the ties, `:890`) — inside the corner Box handle's GRAB = 14
   (`geomctl.rs:32`), while the rotation arm hangs 22 px above the top-edge CENTRE (`maskctl.rs:29-30`,
   `:369-376`): on a small mask the feather diamond, the rot circle and the corner handles sit in one grab
   pile, and `near_handle` picks the nearest (`:992-998`) — the person takes the resize when he aims at the
   feather;
-  (в) the anchor is recomputed every frame, so during a rotation drag the feather handle teleports between
+  (c) the anchor is recomputed every frame, so during a rotation drag the feather handle teleports between
   corners — a control that moves under a gesture that does not touch it.
 - **[H2] The feather drag reads the vertical only.** `maskctl.rs:1260-1264`: `up = press_c.1 − pc.1`; the
   hint says "Drag outward to widen the feather" (`[masks] hint_feather`). On a rotated shape outward is not
@@ -156,7 +156,7 @@ re-proposed; the model's shapes, passport and gesture keying (`kt-model/src/mask
 
 - **The top is the rotation's, the bottom is the feather's.** The feather handle's anchor is the outline's
   BOTTOMMOST point (the first of the ties, as today's `min_by` picks), FROZEN at the press for the whole
-  gesture — no teleport during a rotation (H1в). For every shape the top then carries only the rot arm
+  gesture — no teleport during a rotation (H1c). For every shape the top then carries only the rot arm
   (primitives) and the corner handles; the bottom carries the feather. The bottommost point of an
   axis-aligned rectangle is the bottom-right corner; the feather diamond hangs BELOW it — clear of the corner
   handle's zone at the default offset.
@@ -299,7 +299,7 @@ missing where the gesture is coarse.** Where else it can act:
   grading (rule 13's waste; the picture is the work, not a legend); the SELECTED mask's one tag (D3) names
   what the handles hold, the row names the rest.
 - **A delete confirmation dialog**: a mask is one undo step away (Ctrl+Z restores it whole, t1276's step);
-  a dialog per delete is the friction the owner's «неудобно» names. The refusal style is for the IMPOSSIBLE,
+  a dialog per delete is the friction the owner's "inconvenient" names. The refusal style is for the IMPOSSIBLE,
   not for the possible.
 - **Moving the rotation arm to make room for the feather handle at the top**: the rot arm's place and feel
   are the frame's, earned across rounds; the feather handle's bottom anchor (D2) clears the pile without

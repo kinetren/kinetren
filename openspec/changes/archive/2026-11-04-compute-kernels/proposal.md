@@ -1,8 +1,7 @@
 ## Why
 
 The owner (2026-11-04, C2 of kkt-26.11.03): the math of the whole program should run on Vulkan rather
-than on hand-written AVX; the byte references may go ("и видео и аудио можно удалить/обновить
-эталон"), ARM is needed, no new kernel language, and the CPU copies are deleted ("да, удаляем").
+than on hand-written AVX; the byte references may go ("both video and audio can have the reference deleted/updated"), ARM is needed, no new kernel language, and the CPU copies are deleted ("yes, we delete them").
 F-EXT-004 showed the Datamosh encoder as a plain WGSL compute shader on software Vulkan: 34 ms against
 67 ms per 1080p P-frame, 46.01 dB both.
 

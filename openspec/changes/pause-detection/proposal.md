@@ -5,9 +5,9 @@
 
 ## Why
 
-The owner, `docs/ktprompts/v26.10.txt` line 89, whole: "помимо базовых функций и дакинга - можно и whisper использовать и
-прочие функции базирующиеся на нем, учитывая что он есть в ffmpeg - как минимум поиск по тексту, обрезка/отметка
-пауз(кстати, по звуку можно тоже анализ пауз сделать отдельно, но надо учесть и про шумное аудио)"
+The owner, `docs/ktprompts/v26.10.txt` line 89, whole: "besides the base functions and ducking - whisper can be used too and
+other functions built on it, given that it is in ffmpeg - at least search by text, trimming/marking
+pauses(by the way, a pause analysis can also be done separately by sound, but the noisy audio has to be considered too)"
 
 **Reading, checked.** The line holds two things. The first, whisper and what rests on it (text search, cutting or marking
 pauses), is `subtitles-and-text-editing`. The second, in brackets: the analysis of pauses BY SOUND, separately, and it must

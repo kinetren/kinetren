@@ -2,9 +2,9 @@
 
 ## Why
 
-The owner (`docs/ktprompts/v26.10.txt` line 12, row G1): "я не могу пкм по треку сделать и там создать
-его … Не вижу смысла делать выпадающие меню с перечислением всех видов генераторов это утомительно.
-Кстати у переходов в ПКМ тоже такой же громоздкий бред. Достаточно в самом окне менять тип." A track's
+The owner (`docs/ktprompts/v26.10.txt` line 12, row G1): "I cannot right-click a track and create
+one there … I see no sense in drop-down menus listing all kinds of generators, it is tiresome.
+By the way, transitions' right-click has the same bulky nonsense. Enough to change the type in the window itself." A track's
 right-click menu already had "Create a generator…" (generators-placement-and-audio), but as a submenu
 of groups and kinds; the event's "Transition with next/previous" was a submenu of 33 kinds. Since G6
 (kind-picker-previews) both windows pick the kind in a gallery of pictures. The orchestrator relayed

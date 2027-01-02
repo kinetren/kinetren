@@ -7,9 +7,9 @@
 
 The owner's channel (`docs/ktprompts/kkt-26.11.20-channel.txt`, `docs/user-feedback.md` 2026-11-20):
 
-- 2026-10-31: "Суть в том что эти самые ролики сделаны в этом же редакторе..." — every video is made
+- 2026-10-31: "The point is that these very videos are made in this same editor..." — every video is made
   entirely inside Kinetren; a missing production tool is a feature of the program.
-- 2026-11-20: "всё остальное - делай спеки", and every video exists as a Short and an extended version
+- 2026-11-20: "everything else - make the specs", and every video exists as a Short and an extended version
   — each needs a cover picture (a 9:16 one for the Short, a 16:9 one for the video), and the guide and
   the site need stills of the program's results.
 
@@ -57,8 +57,8 @@ size (VEGAS, Shotcut, Resolve capped by output scaling) — the trap to avoid.
 
 ## The owner's answers (2026-11-30, `docs/ktprompts/kkt-26.11.30.txt`)
 
-- Q90, line 25, whole: "п.2. но мне не нравится тупость что он не будет следовать, а нельзя ли сделать _дополнительную_ возможность
-  синхронизации? типо ты берешь стопкадр и как-то говорищь что нужно его брать с синхронизацией если что. и можно автоматическую
-  синхронизацию проставить а можно ручную типо где-то прокликать. и при этом есть классический стопкадр без синхронизации. только без
-  нагромождений в ui." — row G20: design D9 (revision 2026-11-30).
-- Q91, line 26, whole: "Чёрное, как в рендере (рек.)" — option (a), row G21.
+- Q90, line 25, whole: "item 2. but I dislike the dumbness that it will not follow; can one not make an _additional_ option
+  of synchronization? like you take a freeze frame and somehow say that it needs to be taken with synchronization if anything. and one can set an automatic
+  synchronization and one can set a manual one, like clicking somewhere. and there is also the classic freeze frame without synchronization. only without
+  piling up in the ui." — row G20: design D9 (revision 2026-11-30).
+- Q91, line 26, whole: "Black, as in the render (rec.)" — option (a), row G21.

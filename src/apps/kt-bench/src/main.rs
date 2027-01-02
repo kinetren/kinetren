@@ -1,4 +1,4 @@
-//! `kt-bench`: the hot paths of playback as numbers (app-lib-bench, kkt-26.12.25 з9,
+//! `kt-bench`: the hot paths of playback as numbers (app-lib-bench, kkt-26.12.25 z9,
 //! the benches the memory research named — `openspec/changes/memory-pools-research`):
 //!
 //! - `decode-frames [--frames N] [--size WxH] [--file PATH]` — the frame production

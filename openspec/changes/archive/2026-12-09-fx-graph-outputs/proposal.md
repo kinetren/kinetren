@@ -5,9 +5,9 @@
 
 ## Why
 
-The owner, `docs/ktprompts/kkt-26.11.29.txt` line 20, whole: "к слову о fx-графах, вот маленький пример по аудио - вполне себе
-можно же сделать filter частот так, чтобы у него было несколько выходных компонент, которые можно дальше чейнить.. это только
-пример того как вообще разные фильтры должны быть устроены". Read whole: the band split is his example; the claim is that an
+The owner, `docs/ktprompts/kkt-26.11.29.txt` line 20, whole: "speaking of fx graphs, here is a small example on audio - one can quite
+well make a frequency filter so that it has several output components that can be chained further.. this is only
+an example of how different filters in general should be built". Read whole: the band split is his example; the claim is that an
 effect which has PARTS gives each part to the graph, for every kind of effect, picture and sound.
 
 Today a node of the effect graph has one output; Merge has Background, Foreground and Matte inputs and a compressor a Key.

@@ -4,8 +4,8 @@
 
 Row 11 of the order table of `docs/engine-audit.md` (mechanisms M7 "per-element recomputation of
 per-frame / per-block constants" and M9's local part), run under the owner's standing go of 2026-11-09
-("когда эти закончат - продолжай другие делать по таблице", "не надо меня ждать - запускай сам по мере
-завершения все сам"). The rows of `docs/found-defects.md` it takes:
+("when these finish - keep doing the others by the table", "do not wait for me - launch everything
+yourself as each finishes"). The rows of `docs/found-defects.md` it takes:
 
 - 136: Camera ISP behind a K× barrier (K > 1) computes every sensor pixel K² times;
 - 137: radial blur in spin mode computes 16 sin/cos per pixel where one set per frame suffices;

@@ -24,8 +24,8 @@ pub enum CopyMode {
     AsPreview,
     Half,
     Quarter,
-    /// 1/8 and 1/16 of the file: the preview offers them, so the cache does (the owner's H14: "почему там так мало
-    /// пунктов? ну типо 1/16 по какой причине нет?").
+    /// 1/8 and 1/16 of the file: the preview offers them, so the cache does (the owner's H14: "why are there so few
+    /// entries? like why is there no 1/16?").
     Eighth,
     Sixteenth,
     /// No copy is read or made.

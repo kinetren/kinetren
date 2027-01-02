@@ -1,6 +1,6 @@
 # Design: canvas-view
 
-> DESIGN ONLY, revision 1 (2026-12-06), base orch `f205af6f`. The owner's з5/з6 of kkt-26.12.05; UI checklist 31.
+> DESIGN ONLY, revision 1 (2026-12-06), base orch `f205af6f`. The owner's z5/z6 of kkt-26.12.05; UI checklist 31.
 > Implementation-ready for fx-graph.
 
 ## Context (read in the code)
@@ -67,7 +67,7 @@ impl CanvasView {
    `KtApp::graph_keys`), about the pointer for in/out; with the pointer over no canvas they act on the timeline, as
    today. `PreviewFit` stays the preview's Frame all.
    - In every style that binds Shift+Num0 an alias row adds `Shift+Insert`, scoped to the pointer over a canvas and no
-     focused text field. A numpad with NumLock on sends Shift+Num0 as Shift+Insert, which is the owner's з6.
+     focused text field. A numpad with NumLock on sends Shift+Num0 as Shift+Insert, which is the owner's z6.
    - `Plus`/`Minus` are the '+'/'−' keys in egui, the numpad's included (`Minus` is the main '−' key too): they join
      `ZoomIn`/`ZoomOut` beside each style's own keys, scoped the same way, and only bare or with Shift (spec-features'
      B1: with Ctrl, '−' is the interface's scale in four styles, and it shrank the interface AND zoomed the preview).
@@ -118,7 +118,7 @@ are: they become CANVAS UNITS. What changes is the origin, the paint, and the fe
    - while `fit`, a width change re-bands;
    - after the person zooms or pans, the bands are frozen, so a resize moves nothing (fx-graph's "chip rows tied to the
      window width" is gone).
-   This keeps the owner's "чтобы не скролить" for long chains (kkt-26.11.18b U7) at the opening.
+   This keeps the owner's "so as not to scroll" for long chains (kkt-26.11.18b U7) at the opening.
 6. **The viewport's height.**
    - At the window's first frame the graph's viewport takes the framed content's height, bounded by
      DETAIL_SHARE × the window's visible height, with no floor above the content; the banded overview is bounded too, by

@@ -12,8 +12,8 @@ stay within its bound in units of that reference (about twice what it measured w
 A cost is never judged by a wall-clock limit: a busy machine slows the kind and the reference alike.
 `kt-cli fx-cost` prints the same numbers on a release build, and with `--project P --clip ID` the chain
 of a person's own event.
-Why: the owner, kkt-26.11.07b item 5: "врубаю vhs tape на видео - терпимо, добавляю на аудио - всё,
-пиздец, ни кеш не работает у нас как я понимаю ни код не оптимизирован." VHS Tape's sound cost 52
+Why: the owner, kkt-26.11.07b item 5: "I switch on vhs tape on video - tolerable, I add it on audio - that is it,
+fucked, neither does our cache work as I understand nor is the code optimized." VHS Tape's sound cost 52
 reference kernels at its defaults (2.5 % of a core, release) and 78 at heavy settings; ten kernels
 called the C library for every `floor`/`round` per sample.
 

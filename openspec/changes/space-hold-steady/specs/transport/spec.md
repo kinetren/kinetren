@@ -8,8 +8,8 @@ leaves the base speed. A Shift+Space tap SHALL be a tap (play/pause, the double 
 pressed DURING a ramping hold SHALL stop the ramp at the speed reached, until Shift or Space is released; the release
 of Space then decays from that speed. The speed strip SHALL show the held speed while the hold lasts. The transport
 SHALL own Shift+Space and Ctrl+Shift+Space in every style, so the key dialog lists them as taken.
-Why: the owner, kkt-26.12.07 line 7 (J5): "к пробел/ctrl+пробел не хватает какой-то возможности отключить ускорение,
-может с shift например". A held Space ramps to 4× over five seconds in both directions, so "look at this spot while I
+Why: the owner, kkt-26.12.07 line 7 (J5): "space/ctrl+space lack some way to switch off the speed-up,
+maybe with shift for example". A held Space ramps to 4x over five seconds in both directions, so "look at this spot while I
 hold" ran past the spot.
 
 #### Scenario: Shift+Space held from pause plays at the set speed and stops on release

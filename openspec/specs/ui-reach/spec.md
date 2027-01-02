@@ -164,9 +164,9 @@ on a named area named a key that the area does not touch.
 - **TEST** t393 (`src/apps/kt-app/src/layout_tests.rs`)
 
 #### Scenario: The File menu's render item says Render in every language
-- **WHEN** the File menu is read in each of the five catalogs (owner, kkt-26.11.20 A2: "«Рендер…»")
+- **WHEN** the File menu is read in each of the five catalogs (owner, kkt-26.11.20 A2: "«Render…»")
 - **THEN** its render item names no container ("Render to MP4…" is gone: the window writes MOV, MKV and WebM too) and differs from the Export submenu beside it (zh and ar said "Export…", two Export items in one menu); the toolbar button's hint says the same word
-- **PATH** the person clicks File: the item above Project settings reads Render… (渲染… in Chinese, التصيير… in Arabic), the Export submenu above it holds only OpenTimelineIO…; a hover on the toolbar's render button says the same word in the status line
+- **PATH** the person clicks File: the item above Project settings reads Render… (“渲染…” in Chinese, “التصيير…” in Arabic), the Export submenu above it holds only OpenTimelineIO…; a hover on the toolbar's render button says the same word in the status line
 - **TEST** t3711 (`src/apps/kt-app/src/i18n_tests.rs`)
 
 #### Scenario: The hint reaches the status line in the same frame
@@ -732,8 +732,8 @@ Why: the owner (2026-10-28) asked for an IDE-style intro window with templates, 
 thumbnails, a tour tile, a primary tile for the most likely action, and What's new with an update
 hint. F-HLP-027 had found that the only first-run instruction dies in the status line after 6 s; its
 verdict "a start screen as a separate window — no" is revised by that request. kkt-26.11.01 item 1:
-"Стартовое окно уродское … не ресайзится и в нем whats new суженный, и при скроле whatsnew скролится
-всё подряд"; item 13: the start checkbox sat in the window AND in View (design D1, D6).
+"The start window is ugly … it does not resize, its whats new is squeezed, and scrolling whatsnew scrolls
+everything along with it"; item 13: the start checkbox sat in the window AND in View (design D1, D6).
 
 #### Scenario: The primary tile for each case
 - **WHEN** the choice function is asked for: a first start (empty store); a start after the tour was
@@ -1318,19 +1318,19 @@ loaded version or "not found", and FFmpeg… opening the FFmpeg window). Each co
 (no Apply), with its hover text saying what it does. The View menu SHALL hold only what changes what is
 viewed: Detach/Dock preview, Diagnostics…, Notices. The window follows the shared window rule
 (resizable, its body fills it, Close in the action row).
-Why: kkt-26.11.01 item 13 — "пора бы формировать раздел настроек в file, а то у нас в view уже срач из
-разного"; answer 3 (2026-11-01): yes. Named by industry (rule 21): Resolve, Premiere, Vegas, Blender say
+Why: kkt-26.11.01 item 13 — "it is time to form a settings section in file, otherwise our view is already
+a mess of assorted things"; answer 3 (2026-11-01): yes. Named by industry (rule 21): Resolve, Premiere, Vegas, Blender say
 Preferences; "Settings…" beside "Project settings…" reads as one window twice (design D5).
 
 #### Scenario: The Preferences window holds every preference and each acts
-- **WHEN** the harness opens File › Preferences…, switches Economy UI on, picks Русский in Language,
+- **WHEN** the harness opens File › Preferences…, switches Economy UI on, picks Russian in Language,
   unchecks "Open the welcome window at start", unchecks the statistics and the daily check, and presses
   FFmpeg…
 - **THEN** the window is `kt_prefs` from the registry with the four section titles; Economy UI caps the
   playing repaint at 30 fps; the menu bar reads in Russian on the next frame; the start switch is off in
   the store; both consents are off and stored; the FFmpeg window opens
 - **PATH** File › Preferences… → a window "Preferences" with Start, Interface, Privacy and updates,
-  FFmpeg → tick "Economy UI" → pick "Русский" → the menus read "Файл / Правка / Вид" → untick "Open the
+  FFmpeg → tick "Economy UI" → pick "Russian" → the menus read "File / Edit / View" → untick "Open the
   welcome window at start" → untick both privacy boxes → press "FFmpeg…" → the FFmpeg window opens over it
 - **TEST** t1293 (`src/apps/kt-app/src/welcome_prefs_tests.rs`)
 
@@ -1346,8 +1346,8 @@ A preference SHALL be changed from exactly one place in the interface. A second 
 field for the same value elsewhere (a window, a menu, a panel) is a defect, also when its label
 differs. The texts that tell where a switch is (the statistics entry, the update hint, the FFmpeg
 notice) SHALL name that one place.
-Why: kkt-26.11.01 item 13 — "нафига мне галочка welcome window at start И в самом window и еще
-продублирована в View?!?!"; the diagnostics change found the same class with Economy UI (a copy in the
+Why: kkt-26.11.01 item 13 — "why the hell do I get a welcome window at start checkbox BOTH in the
+window itself AND duplicated in View?!?!"; the diagnostics change found the same class with Economy UI (a copy in the
 perf box). The two start checkboxes had different labels, so the guard watches the writers (design D9).
 
 #### Scenario: Each preference has one writer and the old places hold none
@@ -1374,7 +1374,7 @@ the stored language became "auto" and the next start came up in the system langu
   restart; a store without the language and an eframe value `es` are given to the start
 - **THEN** after File → New the language choice is Russian and Economy UI is on; the reread store holds
   both; the start without a stored language resolves Spanish from the former value
-- **PATH** File › Preferences… → "Русский", tick "Economy UI" → File › New → the menus stay Russian,
+- **PATH** File › Preferences… → "Russian", tick "Economy UI" → File › New → the menus stay Russian,
   Preferences still shows both → quit and start → Russian, Economy UI on
 - **TEST** t1295 (`src/apps/kt-app/src/welcome_prefs_tests.rs`)
 
@@ -1480,9 +1480,9 @@ gesture (a drag, keyboard input, a click on its slider, a reset), never because 
 rounded a value on display, and a value its carrier already holds after its own clamp and cast SHALL
 be no edit. A colour button SHALL write only a colour that differs from the one held. A live drag
 SHALL hand the player a project only on a frame where the value moved.
-Why: the owner, kkt-26.11.07b G5/G7: "открываю эффекты события этого, и у меня 100% херачит prefetch
-когда я двигаю мышкой", and with VHS Tape and Camera ISP switched off "любое движение мышки … тоже
-приводит к нагрузке". His VHS Tape held `dark_clip = -0.8`, the floor; the row is stored as f32, -0.800000012,
+Why: the owner, kkt-26.11.07b G5/G7: "I open this event's effects and prefetch is 100% hammering
+while I move the mouse", and with VHS Tape and Camera ISP switched off "any mouse movement … also
+adds load". His VHS Tape held `dark_clip = -0.8`, the floor; the row is stored as f32, -0.800000012,
 under the floor, so the percent field clamped it on every frame and read "changed", the window wrote it
 back and each mouse move rebuilt the whole engine: 447 ms of audio renderer on his 1974 events, on the
 audio render thread and again on the prefetch thread. Slowed+Reverb, Chromatic Aberration and Camera
@@ -1531,8 +1531,8 @@ window size down to the window's minimum, so it is readable without enlarging th
 SHALL hold "Mark the moment" with an optional note field (Enter marks too) and "Open folder", which
 opens the data directory. Ctrl+Alt+M SHALL mark the moment from anywhere in the main window, in every
 key style. Notices and the journal show local time.
-Why: the owner, kkt-26.11.07b line 17 (G12, found-defects 109): "ОКАЗЫВАЕТСЯ НАДО ОКНО ПО ВЫСОТЕ
-УВЛИЧИТЬ И ТОООГДАДАА ОНО ПОЯВИТСЯ"; and he could only guess when a stall happened.
+Why: the owner, kkt-26.11.07b line 17 (G12, found-defects 109): "TURNS OUT THE WINDOW HAS TO BE MADE
+TALLER AND THAAAT'S WHEN IT APPEARS"; and he could only guess when a stall happened.
 
 #### Scenario: The journal is on screen at the default and the minimum height
 - **WHEN** the Diagnostics window opens at its default size, and again at its minimum size
@@ -1551,7 +1551,7 @@ While the composite of every frame takes seconds (an anomalous effect parameter)
 SHALL open, draw and close, the gallery SHALL add an effect, Ctrl+Z SHALL undo, and the transport SHALL
 start and stop, each at the next UI frame; the telemetry journal SHALL note no UI frame blocked for
 the composite. The effects window SHALL ask whether the compute device works without opening it.
-Why: the owner, kkt-26.11.07 E8 ("тупых решений не предлагай, нужны правильные") and kkt-26.11.08 H9;
+Why: the owner, kkt-26.11.07 E8 ("don't offer dumb solutions, the right ones are needed") and kkt-26.11.08 H9;
 CLAUDE.md: "a slow effect costs frames, never the Undo".
 
 #### Scenario: The effects window and Ctrl+Z with the kernel stuck
@@ -1577,7 +1577,7 @@ under the cursor over the bottom of its thumbnail, in the program's timecode for
 fps, taken from the same hover position that picks the thumbnail. The label SHALL stay inside the
 thumbnail, shortening on a narrow card (without the hours, then the frame, then the milliseconds),
 SHALL leave with the pointer, and SHALL be laid out once per moment, asking for no decode.
-Why: the owner, `v26.10` line 156 — "можно таки отображать там внутри таймкод курсора"; a scrub
+Why: the owner, `v26.10` line 156 — "so it is actually possible to show the cursor's timecode in there"; a scrub
 without a number says only "roughly here" (F-MED-008).
 
 #### Scenario: The scrub names the moment and follows the cursor
@@ -1601,8 +1601,8 @@ that kind — rendered by the effect cells' service with its misclick guard, cac
 playing; a cell not yet computed SHALL say Loading, a sound generator's cell SHALL show its name
 without a picture. The current kind SHALL be outlined; a click on a cell SHALL pick it and close the
 gallery. The gallery SHALL be as wide as the window it opens from and as tall as the screen allows.
-Why: `v26.10` line 17, the owner: "нет превью генераторов при выборе в окне, у переходов так же нету …
-в половине программы нормальный интерфейс (как у эффектов …) а у половины обрубки".
+Why: `v26.10` line 17, the owner: "there is no preview of generators when picking in the window, transitions have none either …
+half the program has a proper interface (like the effects …) and the other half has stubs".
 
 #### Scenario: A kind candidate is what the click puts
 - **WHEN** a transition kind candidate and a generator kind candidate are put into a project
@@ -1638,8 +1638,8 @@ clicked track and time and open its window, whose gallery changes the kind. An e
 next/previous" SHALL each be one item: a dissolve with that neighbour as one history step, its window
 open. A generator window's kind gallery SHALL hold only the kinds of its event's stream. Lesson 3
 SHALL teach this path.
-Why: `v26.10` line 12 (G1): "Не вижу смысла делать выпадающие меню с перечислением всех видов
-генераторов … у переходов в ПКМ тоже такой же громоздкий бред. Достаточно в самом окне менять тип".
+Why: `v26.10` line 12 (G1): "I see no point in making drop-down menus listing all the kinds of
+generators … the transitions' right-click has the same bulky nonsense. Changing the type inside the window itself is enough".
 
 #### Scenario: A generator from a track
 - **WHEN** audio track 2 is right-clicked at 6 s and "Create a generator…" pressed; then video track 2 at 2 s
@@ -1731,7 +1731,7 @@ With nothing selected it SHALL create a solid colour on video track 1. Its windo
 kind SHALL be changed in the window's gallery. A kind change, from the gallery or from the bin card,
 SHALL keep the generator's sound pair in step in the same history step: a kind that sounds beside its
 picture SHALL have its linked sound event on audio track 1, and a kind with no sound SHALL have none. A value edit that switches the generator's sound on or off (SMPTE's tone, Sync flash's beep) SHALL do the same in its own history step for the edited event alone, whose new sound event SHALL carry the edited values (found-defects 1000); "apply to all" and a kind change SHALL do it for every event of the generator in every reel (found-defects 1001), and the window's Cancel SHALL take it back.
-Why: the owner, kkt-26.11.20 line 4 (A1): "Один пункт, по дорожке (Recommended)".
+Why: the owner, kkt-26.11.20 line 4 (A1): "One item, by track (Recommended)".
 
 #### Scenario: Edit and the bin by the selected track
 - **WHEN** nothing is selected and Edit → "Create a generator…" is pressed; then an event on video track 2 is selected and the bin's background menu's item is pressed
@@ -1765,7 +1765,7 @@ widening a form SHALL never make it taller. A guard SHALL open every registered 
 generator kind and every registry window at a narrow, the default and a wide width and fail when the wide
 form leaves more than a quarter of its width unused while it does not fit one screen, when a wider form is
 taller, or when a row is narrower than its minimum; a form that cannot pass SHALL be listed with its reason.
-Why: the owner, 2026-11-07: "половина ширины этой портянки - ПУСТАЯ … Я СТОЛЬКО РАЗ ПРОСИЛ НАВСЕГДА".
+Why: the owner, 2026-11-07: "half the width of this wall of controls is EMPTY … I HAVE ASKED SO MANY TIMES, FOREVER".
 
 #### Scenario: The camera ISP form fills a wide window
 - **WHEN** the camera ISP slot's form is opened at 420, at its default and at 1600 points wide
@@ -1838,7 +1838,7 @@ and set it; project-cache-folder D3.
 
 ### Requirement: The persistent cache is switched beside the quality and shown in the Diagnostics
 A switch beside the preview quality SHALL show the disk and its value — "As in the preview" (the default), "1/2", "1/4"
-or "Off" — under a list headed «Постоянный кэш» / "Persistent cache"; the choice SHALL be kept between projects; "Off"
+or "Off" — under a list headed "Persistent cache"; the choice SHALL be kept between projects; "Off"
 SHALL stop reading and writing the store and leave its files; a bin card SHALL show its source copy's state (being made,
 its lines, the camera's own, why there is none), and its menu SHALL take a camera's own copy and refuse one that differs,
 naming how; the Diagnostics window SHALL list the store's two kinds with bytes, reads and writes; an edit beside a
@@ -1853,8 +1853,8 @@ Why: the owner, A10, B1 and D1.
 
 #### Scenario: No "proxy" anywhere in the interface
 - **WHEN** the five catalogs are scanned
-- **THEN** no entry contains "proxy" or "прокси" (or the word in the other three languages' catalogs)
-- **PATH** switch the language to Russian → open the switch beside the quality and a clip card's menu → every item reads «Постоянный кэш», none "прокси"
+- **THEN** no entry contains "proxy" or the word for proxy in any of the five catalogs
+- **PATH** switch the language to Russian → open the switch beside the quality and a clip card's menu → every item reads "Persistent cache", none "proxy"
 - **TEST** t3450 (`src/apps/kt-app/src/i18n_tests.rs`)
 
 ### Requirement: Every effect chain is edited in one node editor that fits its window
@@ -1880,9 +1880,9 @@ switch, zoom to fit as Frame all, zoom in/out as detail/chips — no new key, th
 get them. Every gesture SHALL be one undo step. A gesture
 the engine cannot execute yet (a branch, a second input, a cycle) SHALL be refused with a reason in
 the status line, changing nothing. No layout SHALL be stored and no window SHALL be added.
-Why: kkt-26.11.18b item 3 — "компактного удобного графа"; U7 — "Вместо полоски", "везде в окнах
-разных единым стилем в одном месте чтобы не скролить … типо как в blender"; R.63 — no new window;
-rule 17 — one widget. U8 — "2-3 ползунка, но … как уместить огромные эффекты типо isp".
+Why: kkt-26.11.18b item 3 — "a compact, convenient graph"; U7 — "instead of the strip", "everywhere in the
+various windows, one style in one place so nothing has to be scrolled … like in blender"; R.63 — no new window;
+rule 17 — one widget. U8 — "2-3 sliders, but … how to fit huge effects like isp".
 
 #### Scenario: A device's halves stand in one column
 - **PATH** double click a morpher block carrying a Blur, VHS Tape and a Gain → the morpher window shows its node editor: the purple source node, Blur and VHS Tape on the picture lane, Gain and VHS Tape's sound (with the speaker) on the sound lane, the tape's two halves one above the other in one frame
@@ -1969,7 +1969,7 @@ store with the other start choices. The environment's `KT_DECODE_DEVICE=off|on` 
 it off or on SHALL reopen the player's sources, so the next decoded picture follows it; an export SHALL read
 it at its start. Diagnostics SHALL show one line: how many files decode on the card and how many on the
 processor, with the reason for each processor file, or "off in Settings".
-Why: kkt-26.11.20 A12 ("Вкл. + галочка"): on by default, and a switch for a driver that decodes correctly
+Why: kkt-26.11.20 A12 ("On + checkbox"): on by default, and a switch for a driver that decodes correctly
 but slowly; the choice cannot change a frame (device-decode-sources D1, D11).
 
 #### Scenario: The checkbox turns card decoding off and on
@@ -1997,7 +1997,7 @@ that would close a loop, the leading Geometry moved into an arm, a branch past `
 past `MAX_READS` and a wire across lanes SHALL be refused as an
 error in the status line, changing nothing. This supersedes the refusal of "a branch, a second input, a cycle" in the editor's
 requirement (fx-graph), except the cycle.
-Why: U7 — "типо как в blender"; v1 promised branches and refused them honestly until the engine
+Why: U7 — "like in blender"; v1 promised branches and refused them honestly until the engine
 executes them.
 
 #### Scenario: A branch, a Merge, a refusal
@@ -2030,8 +2030,8 @@ draw and accept these handles for the selected slot of an event's, a morpher's a
 gesture one undo step editing the key at the cursor where the row has a curve, with the number the form shows. A
 declaration naming a row the passport lacks SHALL be refused at registration. Every built-in row that is a place on the
 frame SHALL be declared.
-Why: F-UI-011 trick 2 — handles from types, so every effect is controllable on screen; the owner's B9 — "нет нормальнго
-управления эффектом в превью".
+Why: F-UI-011 trick 2 — handles from types, so every effect is controllable on screen; the owner's B9 — "there is no proper
+control of an effect in the preview".
 
 #### Scenario: Twirl and Corner Pin by their handles
 - **WHEN** a Twirl slot is selected and its circle and dial are dragged, the dial past a full turn; a Corner Pin slot's four corners are dragged onto a quad; a Vignette on a track is selected in the track's window and its two rings dragged
@@ -2064,7 +2064,7 @@ its rule and its last result; an edit or picture check that is off SHALL be neit
 off SHALL not be reported (the sound's findings ride the loudness meter's one pass); with a picture check on the card SHALL say BEFORE
 the render that the frames are read on the computer, and the export SHALL then pass every frame through it so the checks measure;
 "Mark" SHALL make markers of kind Check of that check only, replaced by its next run.
-Why: the owner, `kkt-26.11.30.txt` line 9: "нужно по всем проверкам делать галочку в рендере отдельную типо в раздел комплаенса";
+Why: the owner, `kkt-26.11.30.txt` line 9: "for every check there should be a separate checkbox in the render, something like a compliance section";
 line 8: marker kinds.
 
 #### Scenario: Two checks off, one marked twice
@@ -2150,7 +2150,7 @@ and Esc SHALL NOT also close the window that armed it. While armed the pointer S
 under it SHALL be tinted and outlined, and a target the pick cannot take SHALL be shown in the error colour with its reason
 before the release or the click. A thing a window covers SHALL NOT be a target; a control's hit zone SHALL stand inside its
 own panel; a control nothing completes SHALL NOT be drawn.
-Why: the owner's kkt-26.12.05 з5 — Datamosh's vectors dot could not be dragged (it hung past the graph, over the form), a
+Why: the owner's kkt-26.12.05 z5 — Datamosh's vectors dot could not be dragged (it hung past the graph, over the form), a
 click armed it with no way out, the highlight was faint and there was no cursor.
 
 #### Scenario: The source dot by a click, refused before, and put down three ways
@@ -2218,7 +2218,7 @@ the machine's settings, not the project. A detached window SHALL repaint only wh
 changes, never because the main window plays. The questions (save on close, the name prompts, the recovery
 offer) SHALL stay over the main window (the owner's Q66 a). On Wayland a window SHALL detach too, its place the
 system's (Q67 a).
-Why: the owner, v26.10 W2 — "за пределы основного окна, без потери производительности, и с полностью тем же стилем".
+Why: the owner, v26.10 W2 — "outside the main window, with no loss of performance, and in exactly the same style".
 
 #### Scenario: Detach the effects window and play
 - **WHEN** the effects window is dragged out of the main window, moved over it by its title, a parameter changed in it, the project played for five seconds, the program restarted, and the window docked back with its button
@@ -2229,7 +2229,7 @@ Why: the owner, v26.10 W2 — "за пределы основного окна, 
 ### Requirement: Every window moves by its title
 Every window of the registry SHALL move when its title is dragged; a place the program gives a window SHALL be where it
 first appears, never a pin.
-Why: the owner, kkt-26.12.05 line 19 (H15): "rendersettings окно несдвигаемо.. я не могу смотреть маркеры комплаенса".
+Why: the owner, kkt-26.12.05 line 19 (H15): "the rendersettings window cannot be moved.. I cannot look at the compliance markers".
 
 #### Scenario: The render settings window moves off the markers
 - **WHEN** each registry window is opened and dragged by its title toward the screen's middle
@@ -2240,8 +2240,8 @@ Why: the owner, kkt-26.12.05 line 19 (H15): "rendersettings окно несдв�
 ### Requirement: A control stays as narrow as its column and lists every step
 The persistent cache switch SHALL stay at the width of its neighbouring combos at every choice in every catalog, and its
 list SHALL offer every step the preview offers (Auto, 1/2, 1/4, 1/8, 1/16, Off).
-Why: the owner, kkt-26.12.05 line 18 (H14): "As in the preview - СЛИШКОМ длинный … почему там так мало пунктов? ну типо 1/16
-по какой причине нет?".
+Why: the owner, kkt-26.12.05 line 18 (H14): "As in the preview - TOO long … why are there so few items there? like 1/16
+for example, why is there none?".
 
 #### Scenario: The cache switch at every choice
 - **WHEN** each choice is set in each of the five catalogs; the list is opened and 1/16 picked
@@ -2252,8 +2252,8 @@ Why: the owner, kkt-26.12.05 line 18 (H14): "As in the preview - СЛИШКОМ 
 ### Requirement: A background analysis says its progress and what holds it
 The analysis window and the program loudness window SHALL show the running analysis's percentage on its bar and, while the
 analysis lane is paused (the project plays, a render runs), say on the bar what holds it and that it goes on after.
-Why: the owner, kkt-26.12.05 lines 36–37 (H27): "в окне анализа материала - нет прогресс бара никакого… анализ не завершится
-пока я не остановлю проигрывание... и мне об этом даже не говорится".
+Why: the owner, kkt-26.12.05 lines 36–37 (H27): "in the material analysis window there is no progress bar at all… the analysis will not finish
+until I stop the playback... and I am not even told about it".
 
 #### Scenario: Playing holds the analysis, and the window says so
 <!-- the name is kept; since background-during-play (archived 2026-12-09) a play no longer holds an analysis, its pressure does -->
@@ -2266,8 +2266,8 @@ Why: the owner, kkt-26.12.05 lines 36–37 (H27): "в окне анализа м
 The render window SHALL list the edit's findings within the range the render covers and say that they are the edit's
 before a render; each finding SHALL offer Ignore (not shown again in this project, its marker removed); the list and a
 compliance marker's menu SHALL offer Clear markers, and the marker's menu Resolve.
-Why: the owner, kkt-26.12.05 lines 20–21 (H16, H17): "я не делал рендера проекта а комплаенс уже показывает… вне региона
-рендера", "маркеры комплаенса можно пометить все.. но их нельзя все убрать.. их нельзя резолвить или ставить в игнор".
+Why: the owner, kkt-26.12.05 lines 20–21 (H16, H17): "I have not rendered the project and the compliance is already showing… outside the
+render region", "the compliance markers can all be marked.. but they cannot all be cleared.. they cannot be resolved or put on ignore".
 
 #### Scenario: A gap outside the region, ignored and cleared
 - **WHEN** a gap stands at 4–18 s and the region is 0–3 s; then the whole project is chosen; Mark all, Clear markers, Mark
@@ -2281,8 +2281,8 @@ Why: the owner, kkt-26.12.05 lines 20–21 (H16, H17): "я не делал ре�
 ### Requirement: Esc undoes the newest state first
 Esc SHALL clear a region or a selection made after the window on top opened before it closes that window; one made
 before stays until the window is closed.
-Why: the owner, kkt-26.12.05 line 41 (H32): "открываю fx-окно, выделяю регион, и esc не окно закрывает а все таки регион
-снимает".
+Why: the owner, kkt-26.12.05 line 41 (H32): "I open the fx window, select a region, and esc does not close the window but after all
+deselects the region".
 
 #### Scenario: The region made after the window goes first
 - **WHEN** the effects window opens, then a region is set, then Esc twice; again with the region first
@@ -2295,8 +2295,8 @@ Why: the owner, kkt-26.12.05 line 41 (H32): "открываю fx-окно, вы�
 No always-shown text SHALL state what the person sees anyway or a plan of the program's; the empty media bin SHALL say
 what to do inside a place of its own; the program stage's button SHALL name its quantity before it is pressed; a bin
 group SHALL move by its frame alone.
-Why: the owner, kkt-26.12.05 line 38 (H29): "текст что гайд на английском… empty - drop media files on the window
-сделать нормально… сгруппированные медиа перемещать только за рамку… кнопка Program… не понятно что делает".
+Why: the owner, kkt-26.12.05 line 38 (H29): "the text says the guide is in English… empty - drop media files on the window
+should be done properly… grouped media should be moved only by its frame… the Program button… it is unclear what it does".
 
 #### Scenario: The empty bin, the LUFS button and the group's frame
 - **WHEN** a new project opens; then a file's card is grouped, the card is dragged, then the frame
@@ -2314,7 +2314,7 @@ The Guide's search SHALL find sections holding every word of the query (two char
 word in the heading, the whole phrase, the section a found index entry opens; the version history at half), each with
 a line of its text; the words SHALL be marked in the list and on the page a result opens, and the page's own find
 field SHALL count them and go to the next and previous match.
-Why: the owner, kkt-26.12.05 line 4 (H1): "поиск в гайде выдает мусор, нет подсветки слов, нет поиска внутри документов".
+Why: the owner, kkt-26.12.05 line 4 (H1): "search in the guide gives garbage, no word highlighting, no search inside documents".
 
 #### Scenario: "loop" in the Guide
 - **WHEN** "loop" is typed in the Guide's search, its first result clicked, "region" typed in the page's find field and

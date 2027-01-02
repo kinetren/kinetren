@@ -6,8 +6,8 @@ exactly the range's samples at 48 kHz, its last burst cut to the range's end. Wh
 final block and the telemetry journal SHALL name both numbers of the pair; the journal's line of a finished render SHALL
 name both pairs always. The file's frame count SHALL be the frames written, and its sound SHALL be as long as the range
 within one frame of the audio codec.
-Why: the owner, v26.10 line 55 — "в окне рендера может быть в конце video 517/516 audio 412672/413364 - не понятно как
-так".
+Why: the owner, v26.10 line 55 — "in the render window at the end there can be video 517/516 audio 412672/413364 - unclear how
+that is".
 
 #### Scenario: Frames and samples end at their totals
 - **WHEN** ranges on the frame grid, off it, shorter than a burst and ending inside a burst are exported at 24 and 30 fps

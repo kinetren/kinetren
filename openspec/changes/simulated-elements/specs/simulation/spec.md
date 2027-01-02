@@ -9,8 +9,8 @@ stateless (a closed form of the moment) or a simulation by a solver of the `sim`
 rows SHALL take curves and SHALL be addressable as properties: linked, published and driven like an effect's. An
 element's placed pose SHALL be readable by other sets. A simulation SHALL run in its owner's reference frame, and its
 result SHALL be the same at every preview quality and in an export.
-Why: the owner, kkt-26.11.22 D3 — "как построить ТАКУЮ систему композитинга, которая позволит В ТОМ ЧИСЛЕ сделать
-такого рода эффект"; R.59 item 3 — "so that one can control everything, including from plugins".
+Why: the owner, kkt-26.11.22 D3 — "how to build SUCH a compositing system that will allow, AMONG OTHER THINGS, making
+this kind of effect"; R.59 item 3 — "so that one can control everything, including from plugins".
 
 #### Scenario: Three producers, one contract
 - **WHEN** a spring solver is put on a title's clusters, on a mask's vertices whose home is keyed, and on an emitter's particles, a link drives the first spring's stiffness, and the particles are pulled by the title's set

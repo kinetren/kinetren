@@ -55,7 +55,7 @@ wrongly or not at all.
 ## Pros
 
 - Plain long-GOP footage stops costing cores: on the owner's machines the processor is the preview's
-  bottleneck (kkt-26.11.18b: "у нас datamosh лагает как нехуй делать").
+  bottleneck (kkt-26.11.18b: "our datamosh lags like hell").
 - The disk prerender (F-EXP-008) already decodes on the device; the same path for every source keeps
   one rule.
 

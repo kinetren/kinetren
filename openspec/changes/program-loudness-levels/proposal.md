@@ -1,17 +1,17 @@
 # Proposal: program-loudness-levels
 
-> DESIGN (spec-engine, 2026-12-05, orch `bca9f4ce`). The owner's з10 (kkt-26.12.05 H26; H27 and H28 are its defects, taken by
+> DESIGN (spec-engine, 2026-12-05, orch `bca9f4ce`). The owner's z10 (kkt-26.12.05 H26; H27 and H28 are its defects, taken by
 > executors). Survey: F-AUD-015. Tests reserved: t4500–t4511.
 
 ## Why
 
-The owner (kkt-26.12.05 з10, H26):
+The owner (kkt-26.12.05 z10, H26):
 
-> "program loudless устроена очень странно и дешево.. непонятно как им пользоваться, ты точно его делал как в професиональных
-> программах? это он так там топорно устроен что ты его один раз прогоняешь анализом и далее не можешь нигде
-> скорректировать/отключить/переанализировать? И я правильно понимаю что корректировка это одно ебаное число на ВЕСЬ проект??? ну и
-> кнопка в мониторинге звука - ну немного странно выглядит.. и над ней кнопка мута.. как будто бы потеря места или несуразность
-> какая-то.. дешевизна.."
+> "program loudness is arranged very strangely and cheaply.. it is unclear how to use it, did you really make it as in professional
+> programs? is it really so crudely arranged there that you run its analysis once and then cannot anywhere
+> correct/switch off/re-analyze it? And do I understand right that the correction is one fucking number for the WHOLE project??? well and
+> the button in the sound monitoring - well it looks a bit strange.. and above it the mute button.. as if a lost place or some
+> awkwardness.. cheapness.."
 
 What is built (loudness-norms, archived 2026-11-25):
 - Correcting, switching off and re-measuring all exist, but behind a 22-px row under the meters that reads only "Program". So he
@@ -55,13 +55,13 @@ The programme's integrated loudness IS one number. That part of our design was r
 
 ## Revision of 2026-12-09 (kkt-26.12.09 K4)
 
-The owner's answer to C23: variant A, with no leveler. But "алгоритмы проставляли выравнивания везде", and his corrections
-must survive any number of re-analyses, "а не «запекались»". What is built writes each match into the person's own gain,
+The owner's answer to C23: variant A, with no leveler. But "the algorithms stamped levelling everywhere", and his corrections
+must survive any number of re-analyses, "and not be "baked in"". What is built writes each match into the person's own gain,
 so the next match overwrites his edit. The revision (design D10–D17):
 - keeps every computed level (an event's, a track stage's compensation, the program stage's gain) apart from the person's
   part, and hears their sum;
-- levels everything once the person turns "Auto-level loudness" on (line 14: "явное действие … для включения
-  автоподгонки"; off by default; turning it off stops the computed parts being heard and keeps his corrections): every audio event to its track's aim (Dialogue, Music, Effects, a number,
+- levels everything once the person turns "Auto-level loudness" on (line 14: "an explicit action … to switch on
+  the auto-levelling"; off by default; turning it off stops the computed parts being heard and keeps his corrections): every audio event to its track's aim (Dialogue, Music, Effects, a number,
   Off), at the root and in every reel, then the staged tracks, then the program stage. "Level again" re-analyses on
   request, and only what is new or changed since;
 - never re-levels by itself;

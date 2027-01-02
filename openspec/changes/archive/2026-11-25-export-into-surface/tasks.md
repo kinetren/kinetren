@@ -52,4 +52,4 @@
 
 - [x] 6.1 `ExportStage` kind, `trace … export`; `ExportLog::Surface`, i18n ×5; t4134; t4136 (live `hwencode`, the log's line read)
 - [x] 6.2 C11's text to the orchestrator (D12); What's new ("a render on an Intel or AMD card hands its frames to the encoder
-      without copying them through memory"); found-defects 741 closed; registry A13; the report's "Найдено, не исправлено"
+      without copying them through memory"); found-defects 741 closed; registry A13; the report's "Found, not fixed"

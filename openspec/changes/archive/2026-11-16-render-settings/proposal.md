@@ -2,8 +2,8 @@
 
 ## Why
 
-The owner (`kkt-26.11.15` item 5, `docs/ktprompts/kkt-26.11.15-index.md` N5): "очень скудные
-настройки финального рендера прям очень" — the final render's settings are very scant. The render
+The owner (`kkt-26.11.15` item 5, `docs/ktprompts/kkt-26.11.15-index.md` N5): "the final render's
+settings are very scant, really very" — the final render's settings are very scant. The render
 window offers an H.264 encoder, CRF 14–32 or a bitrate, an AAC bitrate and a frame size. The
 container is MP4 and nothing else, the encoder speed is `veryfast` for ever, the keyframe interval
 is two seconds, there are no B-frames, the picture is 8-bit 4:2:0, the file carries no colour tags at

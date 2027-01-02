@@ -283,7 +283,7 @@ fn t3001_a_long_chain_fits_without_scrolling() {
     assert!(nodes(&h).iter().all(|r| r.height() < 30.0), "Frame all did not return the fit");
 }
 
-/// t2996 (fx-graph v1c, the owner's Q3 "Да, коробками"): what applies to an event AFTER its own
+/// t2996 (fx-graph v1c, the owner's Q3 "Yes, as boxes"): what applies to an event AFTER its own
 /// effects stands in its graph as read-only boxes in the render's order — the morpher layers over
 /// it bottom up, then its track's stage with the sidechain key — and a double click on a layer's
 /// box opens that layer's window; the track window draws the key as a box wired into its compressor.
@@ -1468,8 +1468,8 @@ fn on_event(h: &Harness<'_, KtApp>, id: u64) -> egui::Pos2 {
     egui::pos2(x, g.lane_top(c.kind, c.lane) + g.lane_h_of(c.kind, c.lane) * 0.5)
 }
 
-/// t4415 (canvas-view-and-pick D5; the owner's з5: "достаточно просто кликнуть на кружок.. и никак действие выбора
-/// отменить нельзя", "кружок … я его тяну … и ничего не происходит"): Datamosh's vectors dot stands inside its graph
+/// t4415 (canvas-view-and-pick D5; the owner's z5: "just clicking the little circle is enough.. and there is no way at all to
+/// cancel the pick", "the little circle … I drag it … and nothing happens"): Datamosh's vectors dot stands inside its graph
 /// (it hung past the canvas, over the form, which took the press); a click on it arms the pick with the crosshair
 /// and waits for a click: on the audio event it is refused before anything is set, the pick stays; on the video event
 /// it sets the source as one undo step. Armed again, a click on empty space, a right click and Esc each put it down,

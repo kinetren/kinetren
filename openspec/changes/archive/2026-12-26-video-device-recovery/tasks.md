@@ -146,7 +146,7 @@ against the old product lines.
 - [x] 5.1 Ten keys by script in the five catalogues (`src/apps/kt-app/i18n/{ar,en,es,ru,zh-Hans}.toml`): two
       modified (`preview.device_lost`, `msg.video_fx_gpu_lost`), eight new (design D7); "until a restart" in none;
       t125 green; the Arabic without an ASCII comma, semicolon or question mark — commit `10a9f47e5`; t100 came
-      red on the new zh glyph 拒 and green after scripts/subset-fonts.py (NotoSansSC + the manifest)
+      red on the new zh glyph “拒” and green after scripts/subset-fonts.py (NotoSansSC + the manifest)
 - [x] 5.2 One bullet in `docs/guide/whats-new.md` — commit `10a9f47e5`: the restart bullet added and the
       lost-device-words bullet's quoted words updated (the month's section is the current release's)
 - [ ] 5.3 `docs/owner-checks.md`: C32 quotes the old words — the orchestrator rewrites it for his check; a new

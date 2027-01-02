@@ -3,9 +3,9 @@
 ## Why
 
 The owner, 2026-11-08, release build kt26.11.08-360b50e6 on his own project (`docs/ktprompts/kkt-26.11.08.txt`,
-line 14, registry rows H6 and H8): "а loop-picture-throughput может связан с тяжелым эффектом? типо я поменял
-там что-то и оно пошло считать? не? new2 папку там посмотри.. ну типо стало лучше конечно но все равно я думаю
-что на моем компьютере всё что могло бы - работало пошустрее... гораздо.."
+line 14, registry rows H6 and H8): "could loop-picture-throughput be connected with a heavy effect? like I changed something there and
+it went off computing? no? look in the new2 folder there.. well like it got better of course but
+still I think that on my computer everything that could have - worked faster... much.."
 
 His journal (`fails/26.11.08/new2/load-report.txt`): at 06:49:13 he selected Datamosh in an event's chain; for
 the next minute the journal shows, PAUSED, `decode_requests` ~1570 a second, `composites` 4, `decoded` 13–108,

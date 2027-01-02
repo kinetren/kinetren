@@ -151,8 +151,8 @@ CAPABILITY: openspec/specs/media-index/ (the FFmpeg half today); the change `dow
 
 ## Verdict
 
-Take: the owner asked for it in so many words (kkt-26.11.20 A11: "все что у нас качается - надо
-переносить и делать архитектурно в виде некоторой библиотеки, типо как плагины"). Two downloads are
+Take: the owner asked for it in so many words (kkt-26.11.20 A11: "everything we download - must
+be moved and made architecturally as a kind of library, like plugins"). Two downloads are
 already designed to copy the FFmpeg window, so this is the moment to make it one place. The plugin
 library comes with the wasm host.
 

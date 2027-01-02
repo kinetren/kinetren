@@ -1,6 +1,6 @@
 //! One canvas behaviour for every view that zooms and pans (canvas-view D1; checklist 31; the owner's kkt-26.12.05 z5/z6:
-//! "Frame all не работает в графе, колесико для драга тоже, ctrl+wheel работает очень странно через раз … нет (ан-)зума
-//! плавного"; "у превью просмотра та же проблема — дешевизна"). The effect graph, the preview, the curves and the
+//! "Frame all does not work in the graph, the wheel for dragging either, ctrl+wheel works very strangely, every other time … no smooth
+//! (un-)zoom"; "the viewing preview has the same problem — cheapness"). The effect graph, the preview, the curves and the
 //! timeline's zoom read their input and move through [`CanvasView::show`]; a view with a gesture reading or a motion of
 //! its own is a defect (the `CANVASES` registry's guard, t4447).
 //!

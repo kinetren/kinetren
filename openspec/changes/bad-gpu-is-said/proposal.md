@@ -1,6 +1,6 @@
 # Proposal: bad-gpu-is-said — the program refuses a card without DirectX 12 or Vulkan, before anything can break
 
-The owner's word of 2026-12-24 05:06, on his stand (Windows 10 LTSC 19044, Intel HD Graphics 4000 — OpenGL 4.0 of 2015, no DirectX 12, no Vulkan): **«Да. Давай забъем на это старое говно короче, сделай чтобы оно хоть внятно падало и сигнализировало юзеру что у него говно.»** — OpenGL on a card without DirectX 12 and Vulkan is not supported; the program says so plainly, before anything loads.
+The owner's word of 2026-12-24 05:06, on his stand (Windows 10 LTSC 19044, Intel HD Graphics 4000 — OpenGL 4.0 of 2015, no DirectX 12, no Vulkan): **"Yes. Let us forget that old crap for short: make it at least fall and signal to the user in a comprehensible way that he has crap."** — OpenGL on a card without DirectX 12 and Vulkan is not supported; the program says so plainly, before anything loads.
 
 ## Why
 

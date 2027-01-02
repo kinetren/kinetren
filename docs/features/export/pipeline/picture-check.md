@@ -61,8 +61,8 @@ consequence, and it is computed from the same per-frame luma averages.
 
 ## What users say
 
-The owner, `docs/ktprompts/v26.10.txt` line 57: "а для видео такой же оценки нет? ну типо что-то про картинку я
-не знаю... то что помогает от частых ошибок или что-то такое".
+The owner, `docs/ktprompts/v26.10.txt` line 57: "is there no such score for video? well like something about the picture I
+don't know... something that helps against frequent mistakes or something like that".
 
 NO QUOTES: no web access in this spec session (2026-11-20). The search would be the editors' forums and r/premiere, r/davinciresolve, r/VEGASPro for the feature by its name in the table; the editor rows are [NOT VERIFIED] for the same reason, and the next wave verifies them live.
 

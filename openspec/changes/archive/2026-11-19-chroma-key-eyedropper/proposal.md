@@ -2,8 +2,8 @@
 
 ## Why
 
-The owner (`docs/ktprompts/kkt-26.11.01b.txt` line 3, row B2): "greenscreen не имеет пипетки, чтобы
-ткнуть в тот же кадр превью или еще где-либо взять цвет с экрана". The key colour was the system
+The owner (`docs/ktprompts/kkt-26.11.01b.txt` line 3, row B2): "greenscreen has no eyedropper, to
+click the same preview frame or take a colour from the screen anywhere else". The key colour was the system
 colour picker and three numbers; the screen's green had to be guessed. This is the eyedropper slice of
 the planned `chroma-key-upgrade` (B2); the key's quality and automatic analysis (B3) stay there.
 

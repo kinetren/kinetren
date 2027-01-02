@@ -2,8 +2,8 @@
 
 ## Why
 
-The owner, 2026-11-08 (`docs/ktprompts/kkt-26.11.08.txt`, rows H4 and H5 of its registry): "debug
-сборка как-то обильно падает на SIGSEGV" and "краш скудный". His crash folder
+The owner, 2026-11-08 (`docs/ktprompts/kkt-26.11.08.txt`, rows H4 and H5 of its registry): "the debug
+build falls on SIGSEGV rather abundantly somehow" and "the crash is skimpy". His crash folder
 (`fails/26.11.08/new/kt-app-crash.txt`, build kt26.11.08-b614203c) holds four lines: the version,
 the time, "the editor was ended by SIGSEGV (segmentation fault), 11", and a log tail that is the
 run's header line alone. Nothing says which thread died, in which library, doing what. The same

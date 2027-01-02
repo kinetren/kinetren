@@ -8,19 +8,19 @@
 The owner's items, whole:
 
 - `v26.10.txt` lines 143–145:
-  > 1. Счеткик ОЗУ внизу основного окна не равен счетчику ОЗУ в окне диагностики, они действительно разные вещи считают или что?
-  > 2. Даже если считают разные вещи - процесс kt вообще может занимать 4гб или 10, а счетчик отражает только 500мб, что тоже странно
-  > 3. впринципе внизу окна хочется компактный счетчик видеть, а в окне диагностики все-таки какой-то раскрытый
-  > список-1d-граф заполнения по секциям - что где и чего, и я не про тупое чтение procinfo, мы должны не только базовую
-  > procinfo вывести но еще и распределить в ней информацию по нашему управлению памятью и постоянной памятью проекта, тот
-  > же ktindex.
-- `kkt-26.11.20b.txt` lines 25–26 (B12): the counter — "к текущему добавить vram, и убрать лишнее, ну и в gb показывать, а
-  при наведении - раскрывать что-то еще показывать"; the project's disk — "Только проекта (Recommended)".
+  > 1. The RAM counter at the bottom of the main window is not equal to the RAM counter in the diagnostics window; do they really count different things or what?
+  > 2. Even if they count different things - the kt process in general can occupy 4 GB or 10, and the counter shows only 500 MB, which is also strange
+  > 3. in principle at the bottom of the window one wants to see a compact counter, and in the diagnostics window still some expanded
+  > list-1d-graph of filling by sections - what is where and what; and I am not about the dumb reading of procinfo, we must not only output the basic
+  > procinfo but also distribute in it the information on our memory management and the project's persistent memory, the
+  > same ktindex.
+- `kkt-26.11.20b.txt` lines 25–26 (B12): the counter — "to the current add vram, and remove the extra, well and show it in GB, and
+  on hover - expand something else and show it"; the project's disk — "Only the project (Recommended)".
 
-**The reading, checked.** "К текущему добавить vram, и убрать лишнее": the current counter is two items, "frames: V/cap MB"
+**The reading, checked.** "To the current add vram, and remove the extra": the current counter is two items, "frames: V/cap MB"
 and "memory: P MB". The memory stays, VRAM joins, the frames pair is what goes (revision 2 dropped only the word
-"memory"). "При наведении раскрывать": by the standing rule there are no pop-ups (t83, the owner's R.8), and the one
-hint's place is the status line; the counter's own hint expands there, and a click opens the section. "Тот же ktindex": since
+"memory"). "Expand on hover": by the standing rule there are no pop-ups (t83, the owner's R.8), and the one
+hint's place is the status line; the counter's own hint expands there, and a click opens the section. "The same ktindex": since
 project-cache-folder (merged 2026-11-24) `ktindex.db` is no more, its content is the `media/` part of the cache folder, so
 the third bar is the folder's parts. Items 1 and 2 were closed by frames-cache-growth: both numbers are the process's.
 

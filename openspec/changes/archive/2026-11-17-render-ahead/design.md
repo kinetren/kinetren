@@ -95,7 +95,7 @@ drain ends within the bound past the later of the display's next present and the
 flight — every lower class alike: the `room` rules (a quarter bound, an export's slack: gpu-leftovers D4,
 loop-laps-regression D2) and the count `AHEAD_PIECES` are deleted. A lower piece is cut at the bound (was
 half of it). Raising it lets lower work delay a displayed frame by up to one frame period; the owner
-decided that ("Поднять"). Correction of record: video-plan design's "Rejected: a larger bound (the owner's
+decided that ("Raise it"). Correction of record: video-plan design's "Rejected: a larger bound (the owner's
 latency limit)" and loop-laps-regression D2's "The owner's latency limit stays" named a rule he never set;
 `gpu-arbiter` D3 called it a general rule he may revisit. Both are amended in the merged design.
 

@@ -1,10 +1,10 @@
 # Proposal: video-device-recovery
 
-> fx-graph, 2026-12-21. The owner's kkt-26.12.20 M8, two of his orders, verbatim: «з1. C32 почему теряется
-> видеоустройство? это же явно наш косяк. нужно либо сейчас понять почему оно теряется, либо на будущее
-> расставить трейсы для понимания, или текущих трейс файлов уже хватило понять прошлые проблемы?» and «з2.
-> почему после C32 мы вынуждены перезапускать всю программу? что за бред.. почему не дать перезапустить
-> устройство? плохая архитектура у нас?». Propose only: the design and the specs, the apply after a review. By
+> fx-graph, 2026-12-21. The owner's kkt-26.12.20 M8, two of his orders, verbatim: «z1. C32 why is the
+> video device lost? this is clearly our own screw-up. we need either to understand now why it is lost, or for the future
+> place traces for understanding, or were the current trace files enough to understand past problems?» and «z2.
+> why after C32 must we restart the whole program? what nonsense.. why not let the
+> device be restarted? is our architecture bad?». Propose only: the design and the specs, the apply after a review. By
 > reading the tree at orch `1a024cbd`, the source of wgpu 30.0.0 and the past rows of `docs/found-defects.md`;
 > no build, no test run, no row taken.
 

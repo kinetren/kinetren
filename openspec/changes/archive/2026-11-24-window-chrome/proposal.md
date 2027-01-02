@@ -6,20 +6,20 @@
 ## Why
 
 The owner's `v26.10` list, the window items (verbatim in `docs/ktprompts/v26.10.txt`):
-- line 36 (U10): "для окна с маленьким размером по ширине хотелось бы возможность скролить тулбар влева-вправо
-  колесиком мышки";
-- line 37 (U11): "окно превью видео хотелось бы перетаскивать хватаясь прямо за него + дизайн титлбара у окна
-  сделать такой же как у основного окна. и основное окно тоже хочется перетаскивать даже хватаясь за превью";
+- line 36 (U10): "for a window small in width one would like the ability to scroll the toolbar left-right
+  with the mouse wheel";
+- line 37 (U11): "one would like to drag the video preview window grabbing right onto it + the titlebar design of the window
+  made the same as the main window's. and one would like to drag the main window too even grabbing the preview";
 - line 47 (T5): a window started maximized and dragged by its title moves at the same size; maximized again and
-  dragged, "оно наконецто чуть-чуть уменьшится … значит код говно";
-- line 49 (T7): "все кнопки копирования-вставки … подсократить текст, иконки сделать";
-- line 50 (T8): "в ui эффектов при разворачивании аудио/видео у них есть боковая полоска слева … ее бы нафиг выкинуть";
-- line 51 (T9): "если ui эффектов подвинуть в самый верх окна, то на заголовке ui окна пролезает надпись
-  именя_проекта+kt+версия_программы";
-- lines 62–64 (W1): the glow of the preview and the meters shows through an opaque window, and only partly ("тело
-  не просвечивается … можно упростить и сделать всё на одном объекте? … починить чтобы не просвечивало");
-- line 66 (W3): "в заголовке что-то по делу отображалось вместо абстрактного номера события. Но номер события нужно
-  хотя бы в самом окне где-то непринужденно отображать".
+  dragged, "it will finally shrink a little … which means the code is shit";
+- line 49 (T7): "all the copy-paste buttons … shorten the text a bit, make icons";
+- line 50 (T8): "in the effects ui, when unfolding audio/video they have a side strip on the left … throw it the fuck out";
+- line 51 (T9): "if the effects ui is moved to the very top of the window, the inscription
+  project_name+kt+program_version creeps onto the window ui's header";
+- lines 62–64 (W1): the glow of the preview and the meters shows through an opaque window, and only partly ("the
+  body does not show through … can it be simplified and done all on one object? … fix it so nothing shows through");
+- line 66 (W3): "something to the point shown in the header instead of an abstract event number. But the event number needs
+  to be displayed somewhere casually at least in the window itself".
 
 Two of these share one mechanism: **the main window's own drawing is painted on egui's `Foreground` order, which
 lies above every tool window** (`app.rs`: the "ambient-overlay" glow layer, the "status-hint" layer, the title text).
@@ -65,5 +65,5 @@ round.
 
 ## Questions to the owner
 
-Decided (2026-11-22, B9, `kkt-26.11.20b.txt` line 21): dragging a window by the preview — "пропускаем это требование."
+Decided (2026-11-22, B9, `kkt-26.11.20b.txt` line 21): dragging a window by the preview — "we skip this requirement."
 No open question.

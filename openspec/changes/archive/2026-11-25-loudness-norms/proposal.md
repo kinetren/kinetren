@@ -7,14 +7,14 @@
 
 ## Why
 
-The owner, `docs/ktprompts/v26.10.txt` line 56, whole: "в окне рендера нет акцента у loudless и второй строки to если я
-например прорендерю отрывок с сильным неприятным gain на одном канале или например на тишине у другого или всё
-вместе..., на цифры вообще внимание не обратишь такие. а еще не понятно что является нормой у каждого параметра.. ну и
-оформить это получше надо, а не просто текстом насрать на отъебись"
+The owner, `docs/ktprompts/v26.10.txt` line 56, whole: "in the render window loudless and the second line's to have no accent if I
+for example render a passage with a strong unpleasant gain on one channel or for example on silence on the other or all
+together..., you pay no attention at all to numbers like that. and it is also unclear what counts as the norm for each parameter.. well and
+this must be dressed up better, not just shit out plain text and wash your hands of it"
 
-His answer, 2026-11-22 (`kkt-26.11.20b.txt` line 17), whole: "п.1. мне кажется что это должно быть на уровне проекта
-нормализация а не в пресетах рендера. типо наверное же есть проффесиональный путь нормализации громкости дорожек?
-как-то это не тупо как в п.1. должно быть все таки"
+His answer, 2026-11-22 (`kkt-26.11.20b.txt` line 17), whole: "p.1. I think this should be normalization at the project
+level, not in render presets. surely there is a professional way of normalizing tracks' loudness?
+somehow it should not be as dumb as in p.1, after all"
 
 The professional path (sources in `design.md`):
 - DaVinci Resolve keeps the **target loudness in the project settings** (Fairlight: target −23 LUFS by default, true peak

@@ -133,7 +133,7 @@ data changes. Rollback: revert; the stored names were never touched.
 
 ## Open Questions
 
-1. Should a reel the person deliberately named exactly "Reel"/"Лента"/"Bobina" (the default word
+1. Should a reel the person deliberately named exactly "Reel"/«Лента»/"Bobina" (the default word
    in any language) also follow the interface language? Recommended answer: yes — telling the two
    apart needs a stored flag (rejected in D3), and a person who wants a fixed name types any other
    word.

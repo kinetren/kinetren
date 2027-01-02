@@ -26,8 +26,8 @@ checked: 2026-11-29
 Some effects need a picture or a sound besides their own input: Datamosh's motion vectors, a key's matte, a
 compressor's sidechain, a sound-reactive generator's ears, a displacement map, a transition's luma image. The editor
 says "take it from THAT": the interview on track 3, the beat of the music, a title above. Today our answer is a short
-menu of places relative to the event ("own / track above / track below") or one track, and the owner called it "крайне
-дешево и топорно" (`kkt-26.11.29.txt` line 19). This note looks at how others point an effect at a source.
+menu of places relative to the event ("own / track above / track below") or one track, and the owner called it "utterly
+cheap and crude" (`kkt-26.11.29.txt` line 19). This note looks at how others point an effect at a source.
 
 ## Who has it and how
 
@@ -68,9 +68,9 @@ the pointer.
 
 ## What users say
 
-The owner, `docs/ktprompts/kkt-26.11.29.txt` line 19, whole: "в datamosh (и других местах) крайне не удобно сделан например
-select motion-источника - типо own/track above/belowe - ну прям крайне дешево и топорно.. а по нормальному я не знаю как,
-предлагай".
+The owner, `docs/ktprompts/kkt-26.11.29.txt` line 19, whole: "in datamosh (and other places) it is utterly inconvenient, for example
+selecting the motion-source - like own/track above/belowe - just utterly cheap and crude.. and how to do it properly I don't know,
+you propose".
 
 NO QUOTES: of other users; the search of 2026-11-29 read Adobe's help pages (src 1–3) only.
 
@@ -119,7 +119,7 @@ Datamosh's choice is `mosh::FROM` in `src/plugins/fx-video-codec/src/mosh.rs`; t
 
 ## Verdict
 
-Researched; the owner chose option (a) on 2026-11-30 (`kkt-26.11.30.txt` line 4, "старые можешь удалить, я за breaking changes"): designed as the change `second-source-input`. The options as asked were Q82 (`docs/owner-questions.md`). Every option is for any source: (a) an input
+Researched; the owner chose option (a) on 2026-11-30 (`kkt-26.11.30.txt` line 4, "you may delete the old ones, I am for breaking changes"): designed as the change `second-source-input`. The options as asked were Q82 (`docs/owner-questions.md`). Every option is for any source: (a) an input
 pin on the node with a pick gesture onto the timeline, a source box in the graph, "as made / raw" and "this thing / this
 place", recommended; (b) the same choice as a menu of every event and track with a Pick button; (c) relative places
 kept and a thing added by pick. A design follows his answer.

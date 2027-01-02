@@ -1165,7 +1165,7 @@ pub struct UiDecl {
     /// draws only under alpha (drop_shadow) is identical by construction on an opaque frame.
     pub alpha_sample: bool,
     /// The rows a node of the effect graph shows as sliders (fx-graph D4a, the owner's "2-3
-    /// ползунка"): at most `MAX_MAIN_ROWS`, each a number or a choice of the passport. Empty — the
+    /// sliders"): at most `MAX_MAIN_ROWS`, each a number or a choice of the passport. Empty — the
     /// first numeric smooth rows (`main_rows`); a simulated device names its own (`register`
     /// refuses a paired video kind without them, t2998 holds both halves).
     pub main: &'static [&'static str],

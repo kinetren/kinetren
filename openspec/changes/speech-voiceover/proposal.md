@@ -8,14 +8,14 @@
 The owner's channel claims (`docs/ktprompts/kkt-26.11.20-channel.txt`, registry
 `kkt-26.11.20-channel-index.md` C2, C4, C8):
 
-- 2026-10-31: "я бы хотел и голос и музыку и титры, но сам озвучивать я не хочу"; the channel is in
+- 2026-10-31: "I would like the voice and the music and the titles too, but I do not want to do the voicing myself"; the channel is in
   English.
-- 2026-10-31: "Суть в том что эти самые ролики сделаны в этом же редакторе..." — every video is made
+- 2026-10-31: "The point is that these very videos are made in this same editor..." — every video is made
   entirely inside Kinetren.
-- 2026-10-31: "ну очевидно что tts должен быть в самой программе сделан... вот буквально второй раз на
-  ту же проблему тебе указываю" — DECISION: text-to-speech lives in the program.
-- 2026-11-20: "ну я если что хотел бы их же но еще и с озвучкой. типо короткие рилсы ютуба и
-  расширенная версия ролика" — every video is a narrated short AND a narrated extended version
+- 2026-10-31: "well obviously the tts should be made in the program itself... literally for the second time I am
+  pointing the same problem out to you" — DECISION: text-to-speech lives in the program.
+- 2026-11-20: "well if anything I would like them too but also with a voiceover. like short youtube reels and
+  an extended version of the video" — every video is a narrated short AND a narrated extended version
   (change `edit-versions` makes the two cuts; this change lets both speak the same sentences).
 - His earlier rule for heavy models (`subtitles-and-text-editing`, Q1 context): downloaded on a click,
   pinned by version and sha256, like FFmpeg on Windows — never linked, never shipped in the release.
@@ -95,16 +95,16 @@ second moves it.)
 
 ## The owner's answers (2026-11-30, `docs/ktprompts/kkt-26.11.30.txt`)
 
-- Q83, line 18, whole: "Оба, по выбору" — option (c), row G13: Kokoro and Kyutai Pocket TTS, chosen per script (design D3).
-- Q84, line 20, whole: "п.1. но мне кажется как бы тут для пользователя много неудобной работы бы не было.. у нас текущий механизм
-  титров очень топорный по управлению и не удобный, мне кажется что озвучку очень тяжело будет синхронизировать в текущем виде, нету
-  ли вариантов улучшить управление? может другой подход?" — row G15: the Script view stays the overview, and the voice is edited and
+- Q83, line 18, whole: "Both, by choice" — option (c), row G13: Kokoro and Kyutai Pocket TTS, chosen per script (design D3).
+- Q84, line 20, whole: "item 1. but it seems to me the user would not have much inconvenient work here.. our current mechanism
+  of titles is very crude in its controls and inconvenient, it seems to me the voiceover will be very hard to synchronize in its current form, are there
+  options to improve the control? maybe another approach?" — row G15: the Script view stays the overview, and the voice is edited and
   synced ON THE TIMELINE (design D8, revision 2026-11-30).
-- Q85, line 21, whole: "п.1. не может само оно отрастать. пусть будет длинна новая но само оно там не отрастает и не наползает ни на
-  кого" — row G16: design D7 rewritten (a new length into the free room only; the overflow is shown and resolved by a click).
-- Q86, line 24, whole: "п.1. английский но запиши другие на будущее" — row G19: English; the other languages listed as future (D3).
-- Q87, line 22, whole: "п.1. отменяем строгость правила "байт в байт" мне надоели тяжести строгой интепретации этого правила, его
-  надо ослабить." — takes beside the project (Q5 a); a missing take is spoken again here instead of silence (D4); the rule itself
+- Q85, line 21, whole: "item 1. it cannot grow back by itself. let the new length stand but it itself does not grow back there and does not crawl over any-
+  one" — row G16: design D7 rewritten (a new length into the free room only; the overflow is shown and resolved by a click).
+- Q86, line 24, whole: "item 1. english but write the others down for the future" — row G19: English; the other languages listed as future (D3).
+- Q87, line 22, whole: "item 1. we cancel the strictness of the "byte for byte" rule, I am tired of the burden of the strict interpretation of this rule, it
+  has to be relaxed." — takes beside the project (Q5 a); a missing take is spoken again here instead of silence (D4); the rule itself
   is the engine spec session's change (row G17).
 
 No question is left.

@@ -48,7 +48,7 @@ d_c = box_r(|Cb − Ĉb| + |Cr − Ĉr|), m_c with th_c, Ĉb, Ĉr likewise
 The state is 16-bit fixed point (8.8): Y | pad, Cb | Cr in two words; the output is Ŷ, Ĉ back through the matrix, rounded to RGB8 for s09. An 8-bit state has a dead band
 (`(1−α)·|Y − Ŷ| < ½` returns Ŷ for ever), which would be a fault of arithmetic, not of a camera.
 Trails: where an object leaves a background that differs by less than the threshold, `m ≈ 0` and its ghost decays as α^k; a chroma threshold above the luma's gives the
-coloured ghost he named ("хромо-шлейфы"). Static noise variance falls by (1−α)/(1+α).
+coloured ghost he named ("chroma trails"). Static noise variance falls by (1-alpha)/(1+alpha).
 
 ## D2. Positions, anchors, warm-up
 

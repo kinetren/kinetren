@@ -6,7 +6,7 @@ slow to run, we need to think of something”. The measurement showed that the v
 takes 21 minutes, but NO stage named its own cost — there was nothing to say
 about what to speed up, and the degradation was visible to no one.
 
-The budget is 3600 s (one hour — the owner's word of 2026-12-30, «давай всё делаем», at the CI and
+The budget is 3600 s (one hour — the owner's word of 2026-12-30, «let's do it all», at the CI and
 tests review). R.68 set it at 300 s, five minutes; the suite grew threefold since (1078 tests then,
 3002 now) and every run overran — stage 30 cost 2803 s — so the mark said nothing. An overrun IS
 PRINTED and is marked, but does NOT make the run red: otherwise the budget would become a knife against

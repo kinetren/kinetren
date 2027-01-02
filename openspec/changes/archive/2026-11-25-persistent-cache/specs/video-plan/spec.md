@@ -7,8 +7,8 @@ stage or a reel instance's output at any point inside a plan. A frame SHALL be k
 (the durable key of the prerender, with the quality and the decode step), so an edit SHALL invalidate exactly the
 moments whose plan it changes and keep every other held moment. Frames SHALL be written at the quality the preview
 plays; a frame SHALL be read only at its own quality.
-Why: the owner, kkt-26.11.22 D1 — "делай кеш имменно финального превью а не на каком-то конкретном этапе цепочки fx";
-A10 — "как играем в превью так и храним".
+Why: the owner, kkt-26.11.22 D1 — "make the cache exactly the final preview, not at some concrete stage of the fx chain";
+A10 — "we store as we play in the preview".
 
 #### Scenario: Only frames and copies lie in the store
 - **WHEN** a project with a heavy Datamosh event, a heavy track stage and a reel instance is played and prerendered at rest until nothing is left to write, and the cache folder is scanned

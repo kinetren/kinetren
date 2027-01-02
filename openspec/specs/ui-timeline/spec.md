@@ -25,7 +25,7 @@ Why: the "burning" meters kept 60 fps while idle and heated the whole system, th
 re-uploaded the preview texture 60 times a second, and the epoch changes with every insertion — during playback
 this is a storm of polls under the cache's mutex (invariant 12 of the root CLAUDE.md). A tick of 4 Hz
 then drew the whole window for nobody: 36 % of a core at rest on the software rasterizer, and the
-owner's "ОНО ТАМ ЧЕ, БИТКОИНЫ БЛЯДЬ СЧИТАЕТ ЧТО ЛИ НА ПАУЗЕ".
+owner's "IS IT IN THERE COUNTING BITCOINS OR WHAT, ON PAUSE".
 
 #### Scenario: When idle the frames are rare, 60 fps during playback
 - **WHEN** the application is idle (paused, nothing moves) or is playing
@@ -374,13 +374,13 @@ Ctrl+C copy every event of every track inside the loop.
 
 #### Scenario: A selection moves everything it caught
 - **WHEN** a frame catches an event, the morph block and the camera block over it; the event is dragged 30 px to the right; undo; the frame again, and the morph block is dragged 30 px to the right
-- **THEN** the morph and camera blocks moved by the event's shift, each on its own row; one undo brings all three back; grabbed by the morph block, the event and the camera block go by its shift and the selection stays (kkt-26.12.07 J1: "морфер выделяется но при попытке перенести - переносятся только основные события" — the press on the event cleared the service blocks' selection before the move)
+- **THEN** the morph and camera blocks moved by the event's shift, each on its own row; one undo brings all three back; grabbed by the morph block, the event and the camera block go by its shift and the selection stays (kkt-26.12.07 J1: "the morpher is selected but when trying to move it - only the main events move" — the press on the event cleared the service blocks' selection before the move)
 - **PATH** a frame over event 2 and the morph and camera blocks above it → all three are lit → drag event 2 to the right → the morph and camera blocks travel with it while the button is held and stay there on release → Ctrl+Z → all three are back → the frame again → drag the morph block to the right → event 2 and the camera block travel with it
 - **TEST** t3763 (`src/apps/kt-app/src/layout_tests.rs`); live `selection_carry`
 
 #### Scenario: A frame in progress keeps its corner in time under the wheel
 - **WHEN** the frame is pressed at 0.6 s and dragged to 0.9 s; the wheel slides the view and Ctrl+wheel zooms it out while the button is held; release
-- **THEN** the frame's corner stays at 0.6 s on the ruler and the frame remembered starts at 0.6 s, not at the tick now under the screen point of the press (kkt-26.12.07 J1: "выделение останется относительно позиции экрана, а должно пересчитываться по зуму таймлайна")
+- **THEN** the frame's corner stays at 0.6 s on the ruler and the frame remembered starts at 0.6 s, not at the tick now under the screen point of the press (kkt-26.12.07 J1: "the selection will stay relative to the screen position, but it should be recomputed by the timeline zoom")
 - **PATH** the selection tool → press on an empty spot at 0.6 s → drag to 0.9 s → turn the wheel (the view slides) → Ctrl+wheel (the view zooms out) → the frame's corner stays at 0.6 s on the ruler → release → the frame remembered starts at 0.6 s
 - **TEST** t3764 (`src/apps/kt-app/src/layout_tests.rs`); live `selection_carry`
 
@@ -693,7 +693,7 @@ be redrawn from what was built for its last sample: a frame without a new sample
 nothing, and an open Diagnostics window SHALL NOT make an idle program repaint more often.
 Why: the user read `Underruns X/Y` as L/R; in the debug build the audio render
 of a dense edit ran at 112 % of real time against 10 % in release. The owner, kkt-26.11.01
-item 14: "Perfomance надо переместить в окно diagnostics, чтобы там три графика было" — the box
+item 14: "Perfomance should be moved into the diagnostics window, so there are three graphs there" — the box
 squeezed the bin all the time, and diagnosing a slow spot meant looking in two places.
 
 #### Scenario: Underrun labels and silence in ms
@@ -1700,8 +1700,8 @@ uses of a reel, the bin's card list — SHALL be computed once per state of the 
 walked. A drawing path SHALL NOT copy the document: it reads `TimelineModel::doc()` (or `doc_arc()`
 when it keeps it across its own drawing), one per state. A curve a frame reads many times (the speed
 map of the waveform and the composite) SHALL be laid out once, reading the same bits.
-Why: the owner, kkt-26.11.07b item 1: "движение мышкой на паузе стоящей на событии при движении мышки
-по превью - в htop показывает cpu 25%", and earlier "это зависит от позиции скрола таймлайна". On his
+Why: the owner, kkt-26.11.07b item 1: "moving the mouse on a pause standing on an event when moving the mouse
+over the preview - htop shows cpu 25%", and earlier "it depends on the timeline scroll position". On his
 1974 events the bin copied the project four times a frame plus twice per reel card, the tail hatching
 built every event's speed map, the waveform laid the speed curve out per pixel column; the effects
 window copied the document three times a frame. A frame cost 6 ms over a still preview and 10 ms with
@@ -1749,7 +1749,7 @@ average as "UI frame N ms" and the stages; the journal's LOAD record SHALL carry
 the work (", ui frame N ms"); the bench dump SHALL carry the totals for live scenarios. The measurement
 steers nothing (invariant 11).
 Why: the owner's report showed a thread at 100 % and the number of frames, never what a frame cost
-or where: "АГЕНТЫ НЕ ДУМАЛИ" about the tool he has to bring the proof with (kkt-26.11.07b item 5).
+or where: "THE AGENTS DID NOT THINK" about the tool he has to bring the proof with (kkt-26.11.07b item 5).
 
 #### Scenario: The stages add up per frame
 - **WHEN** two readings of the totals are taken around some frames
@@ -1852,7 +1852,7 @@ While the frame on screen is incomplete because a stream stage's history is behi
 in the place and style of "Loading", "Loading — catching up: N", N the positions the history still lacks
 for the frame asked, updated as composites land; any other incomplete frame keeps plain "Loading". No
 marker SHALL be drawn in the preview's corner. The text SHALL ask for no frame at rest.
-Why: kkt-26.11.10b K2 — "catchung up надпись ну очевидно можно в том же месте где loading писать".
+Why: kkt-26.11.10b K2 — "the catchung up caption, well obviously it can be written in the same place where loading is written".
 
 #### Scenario: The scrim names the catch-up
 - **WHEN** the app takes an incomplete composite whose stream stage lacks 37 positions and 180 ms pass, then an incomplete composite with nothing short, then a complete one, then sits at rest
@@ -1898,8 +1898,8 @@ no video device at all, or a lost one, nothing is asked and nothing is loading: 
 clock, no retries — the program rests (found-defects 1188). The place is empty — the picture shown before
 the loss does not stay — and says why in words ("The preview's place says in words when no picture can
 come", lost-device-words); the Performance line and the notice say it too.
-Why: kkt-26.11.14 M1 — "пустое, нигде не допустима частичный показ и введение в заблуждение, частичный
-показ - это опять лишняя работа по отрисовке!!" (found-defects 461: the first picture of a fresh preview
+Why: kkt-26.11.14 M1 — "empty, nowhere is a partial show and a misleading one allowed, a partial
+show is again extra drawing work!!" (found-defects 461: the first picture of a fresh preview
 was presented incomplete, `show_incomplete: !shown_any`, because the scrim was drawn only over a picture).
 
 #### Scenario: No picture yet is an empty place under Loading
@@ -1939,8 +1939,8 @@ SHALL NOT change a marker that stands at the region's start: an equal range SHAL
 toggle of the M gesture), a different marker SHALL stay and the refusal SHALL name "Stretch the marker
 over the region". That item SHALL be offered only when a marker at the region's start has another
 length, and SHALL give it the region's length, keeping its name.
-Why: the owner, `v26.10` line 33 — "это полезно, надо вынести в отдельный пункт … а этот пункт надо
-чтобы всегда … создавал новый, а не менял текущий"; his answer of 2026-11-07 (в.4 "а").
+Why: the owner, `v26.10` line 33 — "this is useful, it should be moved into a separate item … and this item should
+always … create a new one, not change the current one"; his answer of 2026-11-07 (v.4 "a").
 
 #### Scenario: New, refused, stretched, toggled
 - **WHEN** a region 30 000–90 000 ticks; right click on its start edge → "Marker over the region"; then a point marker stands at 30 000 → the same item; then → "Stretch the marker over the region"; then the menu is opened again and "Marker over the region" is clicked
@@ -1953,9 +1953,9 @@ The marker's right-click menu SHALL offer "Note…", which opens a multi-line fi
 flag: Enter or a click elsewhere SHALL keep the text as one undo step, Ctrl+Enter SHALL start a new line, Esc SHALL
 leave the note as it was. A marker with a note SHALL show the note glyph after its name on the time-label row, and
 hovering its flag SHALL read the note in the status line and show the whole note, wrapped, under the flag.
-Why: `v26.10` line 34, the owner: "нужен механизм заметок(чтобы прям можно было текст писать
-многострочный…)"; kkt-26.12.05 lines 22 and 42 (H18, H33): "комментарии в маркерах очень неудобно читать", "нажатие
-enter приводило к применению заметки. ну да а ctrl+enter новая строка" — the decision that inverts t3113's Enter.
+Why: `v26.10` line 34, the owner: "a notes mechanism is needed (one where you can really write
+text, multiline…)"; kkt-26.12.05 lines 22 and 42 (H18, H33): "comments in markers are very inconvenient to read", "pressing
+enter applied the note. well yes and ctrl+enter is a new line" — the decision that inverts t3113's Enter.
 
 #### Scenario: A note is typed at the flag and read on hover
 - **WHEN** a marker's menu gives Note…, two lines are typed with Ctrl+Enter between them and Enter pressed; the flag is
@@ -1977,10 +1977,10 @@ mid-drag moves the landing before the drop. Before the release the drop ghost SH
 its length at the start the drop will use, with a tick at the mouse — and the status line SHALL name
 which point lands under the mouse and the keys for the others, in all five catalogs. While carried, the card's strip
 SHALL show the pressed moment, and the card SHALL NOT write its own hover text.
-Why: `v26.10` MW1 and his answer U9 of kkt-26.11.18b: "целиком, момент под мышью. а если прожали alt
-то начало события будет под курсором … чтобы уже визуально до вставки была голограма события"; "курсор" there is the
-timeline's cursor, the playhead (kkt-26.12.06 I1: "можно зажать какую-нибудь кнопку и поставить по началу к курсору …
-ЧТОБЫ БЫЛА КНОПКА ДЛЯ НАЧАЛА И КНОПКА ПО КОНЦУ!!!!"); it was built as "under the mouse".
+Why: `v26.10` MW1 and his answer U9 of kkt-26.11.18b: "the whole thing, the moment under the mouse. and if alt was pressed
+then the event's start will be under the cursor … so that visually already before the insert there is a hologram of the event"; "the cursor" there is the
+timeline's cursor, the playhead (kkt-26.12.06 I1: "one can hold some button and place it by the start to the cursor …
+THERE SHOULD BE A BUTTON FOR THE START AND A BUTTON FOR THE END!!!!"); it was built as "under the mouse".
 
 #### Scenario: The scrubbed moment lands under the mouse
 - **WHEN** a 12 s file's card is pressed at the middle of its strip and dropped on V1 at 20 s
@@ -2018,7 +2018,7 @@ SHALL first restore it and then move it, under the pointer; a window that has no
 given its remembered normal size (kept between runs) or, when it had none, 80 % of the monitor; the restore button and
 the double click SHALL do the same; a window that comes up over the whole monitor without being maximized SHALL be
 given its normal size and maximized in truth.
-Why: the owner, v26.10 T5 — "оно начнет перемещаться в том же размере".
+Why: the owner, v26.10 T5 — "it will start moving in the same size".
 
 #### Scenario: Started maximized, dragged
 - **WHEN** the program starts maximized with no remembered size and its title strip is dragged; then it is maximized again and dragged
@@ -2063,8 +2063,8 @@ with its rotation handle, masks, effect handles and the title's frame wherever t
 and handles only. The canvas's rectangle SHALL come from one function for the picture and every control. The zoom SHALL NOT
 be stored: a project opens at Fit. At Fit the preview SHALL be drawn as before. Zooming and panning on a pause SHALL cost no
 composite and no decode.
-Why: the owner's B9 — "нет возможности отзумиться в превью чтобы поправить большой зум, или задать поворот"; A26 —
-"Контуры; не запоминать".
+Why: the owner's B9 — "there is no way to zoom out in the preview to fix a large zoom, or set a rotation"; A26 —
+"Outlines; do not remember".
 
 #### Scenario: A 3× pan is edited at 33 %
 - **WHEN** an event's Geometry zoom runs its frame off the preview (2 in the live scenario), the preview is zoomed out with Ctrl+wheel until the frame is in view, a corner handle and the rotation handle are dragged on the pasteboard, then Fit is pressed
@@ -2095,8 +2095,7 @@ A marker SHALL have a kind — Mine, Chapter, Check, Speech or Section; every ma
 written before SHALL be Mine; the program SHALL make only its own kinds, a new run of a check SHALL replace that check's markers
 and none other, and no program action SHALL change or remove a Mine marker; each kind SHALL be drawn as itself and be shown or
 hidden by the ruler's Show menu, and navigation and snapping SHALL use the shown kinds.
-Why: the owner, `kkt-26.11.30.txt` line 8: "нужно наверное ввести типизацию маркеров, чтобы не запутаться в своих маркерах кашу не
-устроить"; line 23: "Вид маркера «Глава» (рек.)".
+Why: the owner, `kkt-26.11.30.txt` line 8: "we probably need to introduce marker typing, so as not to get tangled in one's own markers and make a mess"; line 23: "Marker kind «Chapter» (rec.)".
 
 #### Scenario: A check replaces its own markers only
 - **WHEN** a project has three Mine markers and two Chapter markers, the black-frames check marks four places, then runs again and marks two, and one Check marker is kept as mine
@@ -2201,7 +2200,7 @@ its reason. The auto-ripple mode SHALL be off by default, cycle off → affected
 draw the selection outline and the playhead red while on, and make delete, cut, region cut, paste and
 edge trims ripple in the same batch; a move of an event SHALL NOT ripple. The mode SHALL live in the
 person's workspace, not in the project, and start off with the program.
-Why: the owner's ★1 ("auto-ripple кнопкой … с красным индикатором"); rule 20 — the shift happens only on
+Why: the owner's ★1 ("auto-ripple by a button … with a red indicator"); rule 20 — the shift happens only on
 an explicit command or a visibly armed mode.
 
 #### Scenario: Ripple after the fact joins the edit's undo step
@@ -2268,8 +2267,8 @@ SHALL step over n of its own cuts the same timeline way, and a member with fewer
 between cuts each edge SHALL snap to its nearest cut within the magnet's threshold. So edges of events of different
 lengths each land on their own cut. Ctrl held during the drag SHALL turn all snapping off, as before. The status line SHALL say how many edges move and
 how many sit on a cut.
-Why: the owner, kkt-26.12.07 line 4 (J2), an edit of many events at once; his example (incidental: a phrase cut into words, some copied): "хочешь их продлить до
-исходной длинны с левого края а с правого - укоротить … вот приходится руками возиться"; the trim took one event, and
+Why: the owner, kkt-26.12.07 line 4 (J2), an edit of many events at once; his example (incidental: a phrase cut into words, some copied): "you want to extend them to
+the original length from the left edge and from the right - shorten … so you have to fiddle by hand"; the trim took one event, and
 the magnet did not know where a word had been cut.
 
 #### Scenario: The owner's example in two drags
@@ -2344,8 +2343,8 @@ speed slot SHALL have that slot's speed rewritten. The magnet SHALL stay on duri
 and the status line SHALL say why. While dragging the status line SHALL show the speed it will set; an event whose own
 speed is not 1× SHALL wear a speed chip after its name. Every kind of event with material (a file, a composition, a
 generator, a title) SHALL stretch; morpher blocks and camera events SHALL keep their plain resize.
-Why: the owner, kkt-26.12.07 line 6 (J4): "как в sony vegas - ctrl+потягивание за край события дает либо замедление
-либо ускорение события"; F-SPD-001's missing half — the speed set the length nowhere, and a person did `length ÷ rate`
+Why: the owner, kkt-26.12.07 line 6 (J4): "as in sony vegas - ctrl+dragging an event's edge gives either a slowdown
+or a speedup of the event"; F-SPD-001's missing half — the speed set the length nowhere, and a person did `length ÷ rate`
 by hand.
 
 #### Scenario: Ctrl+drag of the end slows the event and keeps its picture
@@ -2485,8 +2484,8 @@ Tab, or the focus moving to another field. A window that edits live SHALL NOT me
 step; its Cancel SHALL still restore the state it opened on. This replaces every clause that made "a window's
 session one history step" (effects, morpher, transition, camera, track and composition-parameter windows).
 
-Why: the owner, kkt-26.11.29 F6 — "я жму ctrl+z в кривых автоматизациях - а оно всё нахуй отменяет все мои
-шаги там".
+Why: the owner, kkt-26.11.29 F6 — "I press ctrl+z in the curve automations - and it fucking undoes all my
+steps there".
 
 #### Scenario: Two drags in an open effects window, one Ctrl+Z
 - **PATH** Double click an event → its effects window → click the Geometry node → drag Zoom to the right, release → drag it again, release → Ctrl+Z → Zoom is the first drag's value and the window stays open → Ctrl+Z → Zoom is back at its start
@@ -2512,11 +2511,11 @@ wait ends. The words SHALL NOT stand while a video device is on its way — Load
 when an executor stands again they SHALL go and the frame SHALL be asked anew. The words SHALL ask for no
 frame; the restart of the device is the one clock the place has — its attempts, then nothing ("The video
 device is restarted without the program"). Nothing of this touches the export or the compose thread.
-Why: the owner's C29 (kkt-26.12.20 M4: "c29: написать") — found-defects 1188 left the last frame on screen
+Why: the owner's C29 (kkt-26.12.20 M4: "c29: to write") — found-defects 1188 left the last frame on screen
 after a loss, and an empty place that says why is the honest one. The words with no device at all are an
 extension of his letter, by his rules 33 and 34 (a text says what the person cannot see; what stands still
-says why). The button and the end of "until a restart" are his kkt-26.12.20 M8 ("почему не дать
-перезапустить устройство?").
+says why). The button and the end of "until a restart" are his kkt-26.12.20 M8 ("why not let
+the device be restarted?").
 
 #### Scenario: A device lost in the middle of a session
 - **WHEN** the executor that stood is lost (a compose answers DeviceLost) and a picture was shown before
@@ -2578,8 +2577,8 @@ at once. While an attempt runs the button SHALL be disabled and its hint SHALL s
 being restarted. The button SHALL be reached by the keyboard and pressed by Enter. A device lost while
 the program rests SHALL be noticed without a frame being asked (found-defects 1207): what the device
 says reaches the player, the picture goes, and the restart begins.
-Why: the owner's kkt-26.12.20 M8 — "почему после C32 мы вынуждены перезапускать всю программу? что за
-бред.. почему не дать перезапустить устройство? плохая архитектура у нас?". It is not: the player takes
+Why: the owner's kkt-26.12.20 M8 — "why after C32 are we forced to restart the whole program? what kind of
+nonsense.. why not let the device be restarted? do we have a bad architecture?". It is not: the player takes
 a new executor at any time (`Player::set_video_gpu` forgets the poison and moves the epoch — t4650) and
 `KtApp::init_video_gpu` can run at any frame; nobody ran it a second time. The numbers are the design's:
 five attempts in about fifteen seconds cover a driver that needs a moment; longer pauses would keep a

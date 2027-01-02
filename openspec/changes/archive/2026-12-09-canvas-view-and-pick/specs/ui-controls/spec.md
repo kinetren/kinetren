@@ -6,7 +6,7 @@ pinch anywhere over the canvas (by the pointer's rectangle, over its nodes and h
 pointer; the wheel SHALL pan an axis the content overflows and SHALL NOT also scroll the window; a middle drag SHALL pan;
 Frame all SHALL fit the content. A glide SHALL ask frames only while it moves; a change of the canvas's layout SHALL be
 shown at once.
-Why: the owner's kkt-26.12.05 з5/з6 — the graph's Ctrl+wheel worked "every other time", nothing was smooth, Frame all did
+Why: the owner's kkt-26.12.05 z5/z6 — the graph's Ctrl+wheel worked "every other time", nothing was smooth, Frame all did
 nothing; the preview had "the same cheapness".
 
 #### Scenario: The shared glide and anchor
@@ -24,7 +24,7 @@ nothing; the preview had "the same cheapness".
 ### Requirement: A key is read as pressed
 A command key SHALL be read as the key the person pressed: where Shift with NumLock on turned a numpad digit into a
 navigation key, the physical digit SHALL be read.
-Why: the owner's з6 — Shift+0 on the numpad did not fit the preview.
+Why: the owner's z6 — Shift+0 on the numpad did not fit the preview.
 
 #### Scenario: Shift and the numpad's 0 fit the preview
 - **WHEN** the preview is zoomed in and Shift with the numpad's 0 is pressed (the event's key Insert, its physical key the digit)

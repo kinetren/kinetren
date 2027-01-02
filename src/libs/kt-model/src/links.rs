@@ -811,7 +811,7 @@ pub struct LinkSource {
 }
 
 impl Project {
-    /// EVERY address a link may follow, in ONE walk over the passports (the owner's з6 of
+    /// EVERY address a link may follow, in ONE walk over the passports (the owner's z6 of
     /// 2026-12-25: the property system good enough to bind one thing to another). The one
     /// list the interface's picker offers and validation explains addresses with; a NEW
     /// owner appears here with its passport and its `read_at_clip`/`addr_type` branch

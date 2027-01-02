@@ -6,10 +6,10 @@
 `keys` (taken in by Shift+click) and `off` (a segment end taken out by Shift+click). A key is selected
 when it ends a selected segment or is in `keys`, and is not in `off`. Ticks, not indices: an index
 shifts when a key is inserted before it. Derived, not copied: the segment rows, the shape menu and
-the key drag all read the same selection, and there is nothing to keep in step (his answer п.1: "the
+the key drag all read the same selection, and there is nothing to keep in step (his answer p.1: "the
 keys of the selected segments").
 
-Rejected: a separate key set beside the segment set (his option б) — two selections that disagree is
+Rejected: a separate key set beside the segment set (his option b) — two selections that disagree is
 the Resolve trap the F-AUT-005 note records (Keyframe Editor vs Curve Editor).
 
 ## D2. The joint drag

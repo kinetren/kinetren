@@ -7,7 +7,7 @@ their parameters SHALL become passport rows animated by our curves; a plugin tha
 retimer context SHALL be refused at registration with the reason; an OFX node SHALL be a barrier in the one plan, marked
 foreign, composed off the window's device, whose frames cross to the host process only through shared memory (the requirement below); a crash or a hang of the host SHALL bypass the node with a notice and restart the host on the next
 request, never ending the program.
-Why: the owner, v26.10 lines 130–133 and R.59 — "openfx в будущем вернём"; F-EXT-003's conditions; kkt-26.11.22 D4 (Q2 a).
+Why: the owner, v26.10 lines 130–133 and R.59 — "we will bring openfx back in the future"; F-EXT-003's conditions; kkt-26.11.22 D4 (Q2 a).
 
 #### Scenario: An open plugin set renders, and a crash costs only the node
 - **WHEN** openfx-misc's blur is used on an event and exported twice on one machine; then a test plugin that crashes on its fifth frame is used while the project plays
@@ -38,7 +38,7 @@ the device imports host memory; a device without that import SHALL use one count
 the trace. The shared objects SHALL be pooled at warm-up and owned by our process; handles SHALL cross the process
 boundary once per pooled object, never per frame; the trace SHALL name each OFX node's path and the bytes it moved
 through RAM.
-Why: the owner, kkt-26.11.22 D4 — "а нахрена копировать кадр? почему shmem ram не использовать? или sh mem gpu???".
+Why: the owner, kkt-26.11.22 D4 — "and why the hell copy the frame? why not use shmem ram? or sh mem gpu???"
 
 #### Scenario: A GPU plugin renders on our image
 - **WHEN** a test OFX plugin declaring OpenGL render inverts a frame on a device with external memory, for 100 frames, and the host process is killed at frame 50

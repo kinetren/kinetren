@@ -6,81 +6,81 @@ whole (`apartment.rs`, 301 lines at the tip), its callers, `rest.rs`'s busy/park
 branch's own later commit silently undoes two of the five cures the order lists as taken; the verdict is merge-ok **after** its one hunk (which can ride in fx-graph's
 W1 commit), not of this tree.
 
-**Verdict: НЕ merge-ok на дереве `da44a52c` — одно место (F1); merge-ok после него. W1-коммит (заказан, ша придёт) — второе условие; его форма ниже проверена.**
-F1: `e655322c` возвращает в код то, что `9de71efd` (A6) убрал — человеку снова идёт «COM apartment: CoInitializeEx answered 0x…». Класс: **ветка, чей поздний коммит
-отменяет свой же ранний; по коммитам «взято», по дереву — нет** (мой же урок — читать tip, не след). Два члена: A6 (ниже, blocker) и слова A7 (допустимо при якоре,
-но сказать словом).
+**Verdict: NOT merge-ok on the tree `da44a52c` — one place (F1); merge-ok after it. The W1 commit (ordered, not yet come) — the second condition; its shape is checked below.**
+F1: `e655322c` returns into the code what `9de71efd` (A6) had removed — «COM apartment: CoInitializeEx answered 0x…» goes to the person again. Class: **a branch whose late commit
+undoes its own early one; by commits it "is taken", by the tree it is not** (my own lesson — read the tip, not the follow). Two members: A6 (below, blocker) and A7's words (admissible with the anchor,
+but it must be said in words).
 
-## F1 — A6 отменён молча (blocker)
+## F1 — A6 silently undone (blocker)
 
-- `9de71efd` убрал из `apartment_joined` репорт `ctl.report("COM apartment: CoInitializeEx answered 0x…")` и переписал док-строку («the person is told nothing»).
-  `e655322c` вернул **тот же хунк дословно** и переписал док-строку назад («an answer out of the three good ones is reported»); в сообщении коммита якоря об этом ни
-  слова; твой файл заказа (`§2`) перечисляет `9de71efd` как «A6 (человеку — ничего)».
-- Корень: A6-коммит был **неполон с рождения** — он тронул только код; строка 1216 и `kt-app/CLAUDE.md:9` продолжали говорить «goes through `OutputCtl::report`»
-  (я читал их в чтении ловца — так). Якорный коммит, обновляя эти документы под якорь, выровнял **код под документы**, а не документы под код: теперь дерево
-  внутренне согласовано — и сеть ветки на A6 равна нулю.
-- Слово моё прежнее (A6): `Joined::Other` — это E_OUTOFMEMORY-класс; устройство, которое при этом не открылось, говорит своё «the sound device did not open: …»
-  следующей же строкой; сырая английская фраза с HRESULT в колокольце ничего не добавляет и не называется словом каталога (чек-лист 9).
-- **Решение твоё, два пути:** (а) — моё — A6 завершить: хунк из кода убрать **и** две фразы из строки 1216 и `kt-app/CLAUDE.md:9` («goes through
-  `OutputCtl::report`») заменить на «the HRESULT rides the trace»; (б) A6 снять словом — тогда в `order-review-anchor-860.md` правка «A6 (человеку — ничего)» и моё
-  контрслово: если репорт остаётся, то словом каталога, не сырым HRESULT. Хунк может ехать в W1-коммите fx-graph.
+- `9de71efd` removed from `apartment_joined` the report `ctl.report("COM apartment: CoInitializeEx answered 0x…")` and rewrote the doc line («the person is told nothing»).
+  `e655322c` returned **the same hunk verbatim** and rewrote the doc line back («an answer out of the three good ones is reported»); the anchor commit's message says not a
+  word of it; your order file (`§2`) lists `9de71efd` as «A6 (the person — nothing)».
+- The root: the A6 commit was **incomplete from birth** — it touched only the code; row 1216 and `kt-app/CLAUDE.md:9` kept saying «goes through `OutputCtl::report`»
+  (I read them in the catcher's reading — so). The anchor commit, updating those documents for the anchor, aligned **the code to the documents**, not the documents to the code: the tree is now
+  internally consistent — and the branch's net on A6 is zero.
+- My earlier word (A6): `Joined::Other` is the E_OUTOFMEMORY class; a device that did not open says its own «the sound device did not open: …»
+  on the very next line; a raw English phrase with an HRESULT in the bell adds nothing and is not named by the catalogue's word (checklist 9).
+- **The decision is yours, two ways:** (a) — mine — finish A6: take the hunk out of the code **and** replace the two phrases in row 1216 and `kt-app/CLAUDE.md:9` («goes through
+  `OutputCtl::report`») with «the HRESULT rides the trace»; (b) withdraw A6 in words — then in `order-review-anchor-860.md` an edit of «A6 (the person — nothing)» and my
+  counter-word: if the report stays, then by the catalogue's word, not a raw HRESULT. The hunk can ride in fx-graph's W1 commit.
 
-## Слова A7 — тоже сняты якорным коммитом (допустимо, но сказать)
+## A7's words — also taken away by the anchor commit (admissible, but say so)
 
-`e655322c` убрал точные слова A7 у второй сцены t4679 («said exactly (A7)…») и вернул короткую фразу, утверждающую больше, чем её сцена проверяет. При якоре это
-**держится построением**: MTA жив, пока жив якорь (актёр паркуется на всю жизнь процесса), и точное доказательство несёт сцена t4681 — поток без своей квартиры читает
-`(MTA, IMPLICIT)`. Но твой файл заказа говорит «9d3ca257 — A7 (слова t4679)» — по дереву их нет. Либо вернуть одно предложение A7, либо твоё слово, что снятие принято
-(тогда у второй сцены снова комментарий сильнее её проверки — под якорем это теперь правда процесса, не пустое обещание; я принимаю).
+`e655322c` removed A7's exact words at the second scene of t4679 («said exactly (A7)…») and returned a short phrase that asserts more than its scene checks. With the anchor this
+**holds by construction**: the MTA lives while the anchor lives (the actor parks for the whole life of the process), and the exact proof is carried by the scene t4681 — a thread without its own apartment reads
+`(MTA, IMPLICIT)`. But your order file says «9d3ca257 — A7 (the words of t4679)» — by the tree they are not there. Either return A7's one sentence, or your word that the removal is accepted
+(then the second scene again has a comment stronger than its check — under the anchor that is now a truth of the process, not an empty promise; I accept).
 
-## Якорь по чтению
+## The anchor by reading
 
-- **Механика** (`apartment.rs`): первый `join()` → `anchor_made()` — `MADE.call_once` спавнит поток `com-anchor` (литерал на обеих строках — t4117 читает исходники до
-  первой `#[cfg(test)]` колонки 0; его прогон в kt-cli целиком зелёный), актёр, `join_this_thread()`, ответ в `ANSWER`+`ANCHORED`, `notify_all`; дальше — вечный парк на
-  `STILL`, его не джойнит никто (`shutdown::join` ограничивает только drop `AudioOutput`; `end_now` — `_exit`). Первый вызвавший ждёт ≤ 2 с (`ANCHOR_WAIT`); каждый
-  последующий `join()` читает `ANSWER` — отвечено, мгновенно. `anchor()` — атомарное чтение; `said()` — 1/2/3/else-HRESULT, 0 — «нет»; трасса `DEVICE_APARTMENT` несёт
-  `b` потоковый, `c` якорный. `t4679` под якорем проходит (первая сцена: `assert_ne!((MTA, NONE))` — `(MTA, IMPLICIT)` ≠ `(MTA, NONE)` — проходит; потоки сцен — новые,
-  их `join()` = `First`); `t4681` — новый: якорь один, в отдыхе (`reached_by(test_deadline())` — строка `da44a52c`), неявная квартира, `said()`.
-- **Пять твоих вопросов.**
-  - **(i)** Здоровая машина: спавн + `CoInitializeEx` — доли миллисекунды, ожидание на кондваре с пределом 2 с. Под грузом предел — цена первого открытия устройства
-    ≤ 2 с дополнительной; слова ожидания устройства (found-defects 1176) это уже покрывают, трасса покажет путь (`c=0`, `b=First`). При ответе позже: поток идёт сам,
-    `join_this_thread()` делает MTA на нём — **это ровно поведение лекарства до якоря**, уже судимого merge-ok; перечислитель рождается в квартире ПЕРВОГО
-    спрашивающего потока (аудио-потока, своего `CoUninitialize` не имеющего), якорь, приходя позже, лишь добавляет члена — порядок «якорь первым» нарушается один раз
-    и безопасен.
-  - **(ii)** Не мешает: `busy_of` возвращает `None` для `PARKED` (`rest.rs:217-219`) — припаркованный `com-anchor` не попадает в `rest::busy()`, а значит ни в «rest»
-    дампа нагрузки, ни в слова заваливания timeline, ни в `wait_quiet` сценариев; его тики — ноль (кондвар). `reached_by`/`reached_for` в продукте спрашиваются с
-    фильтром имени — якорь не в пути. И всё это Windows-одиночество: модуль `#[cfg(windows)]`, на Linux ни потока, ни актёра.
-  - **(iii)** Нет стража, который ломается. t3636 читает nice каждого потока и требует, чтобы общие не были понижены — лишний неизменённый поток ничего не меняет
-    (на Linux t3636 якоря не видит вовсе). Таблица CLASSES стража t4117 получила строку `com-anchor` («unchanged (Windows alone)… nothing to lower») и две t4680;
-    `left_behind()` записывает только тех, кого дали `shutdown::join` — якорь не даётся никому, и это сказано в коммите.
-  - **(iv)** Согласен: A4 — строка 1218, этап 31. Нужен тест переполнения на стене и перенос таблиц — продуктовая строка со своим красным-зелёным; пушу она ничего не
-    добавляет (слова A1/A2 — вот что нужно чтению записи раннера).
-  - **(v)** Верно для Windows, не только wine: `APTTYPEQUALIFIER_IMPLICIT_MTA` — документация Windows («another thread **has already initialized** the MTA in the
-    process»), и сцена t4681 это утверждает именно на Windows (wine отвечает неявную всегда — её док-строка так и говорит). Пока якорь стоит, кандидат «б» строки
-    1216 закрыт для **всякого** потока процесса — нашего и библиотечного. Точность: документ привязывает неявную квартиру к «другой поток инициализировал» —
-    настоящее время, без обещания lifetime; якорь и есть то, что делает «пока процесс жив» истинным.
-- **Строки**: 1216 — пять ячеек, «fixed by reading (the anchor added)»; 860 — уточнена (имена `com-anchor`, `t4680-*` в таблицах стража, kt-cli целиком); 1217 (A3) и
-  1218 (A4) — открыты, этап 31, каждая с точным что-делать; `da44a52c` — одна строка, t1671 класс назван.
+- **Mechanics** (`apartment.rs`): the first `join()` → `anchor_made()` — `MADE.call_once` spawns the `com-anchor` thread (a literal on both lines — t4117 reads the sources up to
+  the first `#[cfg(test)]` at column 0; its whole run in kt-cli is green), the actor, `join_this_thread()`, the answer into `ANSWER`+`ANCHORED`, `notify_all`; then — an eternal park on
+  `STILL`, nobody joins it (`shutdown::join` limits only the drop of `AudioOutput`; `end_now` — `_exit`). The first caller waits ≤ 2 s (`ANCHOR_WAIT`); every
+  later `join()` reads `ANSWER` — answered, instant. `anchor()` is an atomic read; `said()` is 1/2/3/else-HRESULT, 0 — «no»; the trace `DEVICE_APARTMENT` carries
+  `b` the thread's, `c` the anchor's. `t4679` under the anchor passes (the first scene: `assert_ne!((MTA, NONE))` — `(MTA, IMPLICIT)` ≠ `(MTA, NONE)` — passes; the scenes' threads are new,
+  their `join()` = `First`); `t4681` is new: one anchor, at rest (`reached_by(test_deadline())` — the line of `da44a52c`), the implicit apartment, `said()`.
+- **Your five questions.**
+  - **(i)** A healthy machine: spawn + `CoInitializeEx` — fractions of a millisecond, a wait on a condvar with a 2 s limit. Under load the limit is the price of the first device open
+    ≤ 2 s extra; the device's words of waiting (found-defects 1176) already cover it, the trace will show the path (`c=0`, `b=First`). If the answer comes later: the thread goes on by itself,
+    `join_this_thread()` makes the MTA on it — **this is exactly the behaviour of the cure before the anchor**, already judged merge-ok; the enumerator is born in the apartment of the FIRST
+    asking thread (the audio thread, which has no `CoUninitialize` of its own), the anchor, coming later, only adds a member — the "anchor first" order is broken once
+    and is safe.
+  - **(ii)** It does not interfere: `busy_of` returns `None` for `PARKED` (`rest.rs:217-219`) — the parked `com-anchor` does not fall into `rest::busy()`, and so neither into the load dump's
+    «rest», nor into the words of the timeline's stalling, nor into the scenarios' `wait_quiet`; its ticks are zero (a condvar). `reached_by`/`reached_for` are asked in the product with
+    a name filter — the anchor is not in the way. And all this is a Windows solitude: the module is `#[cfg(windows)]`, on Linux neither thread nor actor.
+  - **(iii)** No guard breaks. t3636 reads every thread's nice and requires that the shared ones are not lowered — one extra unchanged thread changes nothing
+    (on Linux t3636 does not see the anchor at all). The CLASSES table of the guard t4117 got the row `com-anchor` («unchanged (Windows alone)… nothing to lower») and the two t4680;
+    `left_behind()` writes down only those given to `shutdown::join` — the anchor is given to nobody, and the commit says so.
+  - **(iv)** I agree: A4 — row 1218, stage 31. A wall test of the overflow is needed and the moving of the tables — a product line with its own red-green; pushing it adds nothing
+    (the words of A1/A2 — that is what reading the runner's record needs).
+  - **(v)** True for Windows, not only wine: `APTTYPEQUALIFIER_IMPLICIT_MTA` — the Windows documentation («another thread **has already initialized** the MTA in the
+    process»), and the scene t4681 asserts it exactly on Windows (wine always answers the implicit — its doc line says so). While the anchor stands, the candidate «b» of row
+    1216 is closed for **every** thread of the process — ours and library ones. Precision: the document ties the implicit apartment to «another thread has initialized» —
+    the present tense, without a lifetime promise; the anchor is exactly what makes «while the process lives» true.
+- **Rows**: 1216 — five cells, «fixed by reading (the anchor added)»; 860 — refined (the names `com-anchor`, `t4680-*` in the guards' tables, kt-cli whole); 1217 (A3) and
+  1218 (A4) — open, stage 31, each with an exact what-to-do; `da44a52c` — one line, t1671's class named.
 
-## W1 — заказанный коммит: форма проверена
+## W1 — the ordered commit: the shape checked
 
-После `join()` `anchor()` может быть `None` ровно в одном случае: предел 2 с истёк (поток якоря не отвечен). Тогда assert t4681 падает от машины — класс t1671
-(тест связывает ожидание собственным часом, не дедлайном стенда). Заказанная форма — ждать `anchor() = Some` в пределах `test_deadline()` — верна и безопасна: поток
-якоря не кончается без ответа (до `anchor_answered` — только `Actor::new` и FFI; OOM — abort процесса, не паника потока). Ша пришли — прочту один этот коммит.
+After `join()` `anchor()` can be `None` in exactly one case: the 2 s limit has expired (the anchor thread not answered). Then t4681's assert falls by the machine — the class of t1671
+(the test binds the waiting to its own hour, not the stand's deadline). The ordered shape — wait for `anchor() = Some` within `test_deadline()` — is right and safe: the anchor
+thread does not end without an answer (before `anchor_answered` — only `Actor::new` and FFI; OOM — abort of the process, not a thread panic). When it comes — I will read that one commit.
 
-## Advisory — слова
+## Advisory — words
 
-- **B1.** Угол (i)–(ii) вместе: если предел истёк и ответ не пришёл, `ANSWER` остаётся `None` — **каждый** последующий `join()` (каждое новое `audio-output` при
-  File → Open/New) ждёт свои 2 с. Практически недостижимо (ответ приходит всегда или процесс умер), но дёшево закрыть: хранить `JoinHandle` якоря; на истёкшем
-  ожидании `is_finished()` → `anchor_answered(None)`. Строка этапа 31.
-- **B2.** `t4681`'s «(or a later one, under a runner whose tests share a process)»: под nextest каждый тест — свой процесс; комментарий о случае, которого стенд не
-  делает. Сказать проще: «the first join of this process».
-- **B3.** Док-строка `join()` («A later call reads one atomic») точна при отвеченном якоре; при неотвеченном каждый последующий ждёт до 2 с — одна фраза «until the
-  anchor answered» делает её точной (с B1 — всегда точной).
+- **B1.** The corner (i)–(ii) together: if the limit expired and the answer did not come, `ANSWER` stays `None` — **every** later `join()` (every new `audio-output` at
+  File → Open/New) waits its 2 s. Practically unreachable (the answer always comes or the process died), but cheap to close: keep the anchor's `JoinHandle`; on an expired
+  wait `is_finished()` → `anchor_answered(None)`. Stage 31's row.
+- **B2.** `t4681`'s «(or a later one, under a runner whose tests share a process)»: under nextest every test is its own process; a comment about a case the stand does
+  not make. Say it simpler: «the first join of this process».
+- **B3.** The doc line of `join()` («A later call reads one atomic») is exact when the anchor is answered; when not answered, every later one waits up to 2 s — one phrase «until the
+  anchor answered» makes it exact (with B1 — always exact).
 
-## Не проверено — что прогон скажет
+## Not checked — what the run will say
 
-Стойка под wine (твоя, на `da44a52c`): трасса COM (чьё `CoInitializeEx` первое), t4676/t4677/t4679/t4680/t4681, t4455 ×40. **Раннер — доказательство всего пуша**;
-запись ловца при красном t4455 теперь говорит квартиру потока словами A1/A2 (главный STA / неявный MTA) — читать её первой.
+The stand under wine (yours, on `da44a52c`): the COM trace (whose `CoInitializeEx` is first), t4676/t4677/t4679/t4680/t4681, t4455 ×40. **The runner is the proof of the whole push**;
+the catcher's record at a red t4455 now says the thread's apartment in the words of A1/A2 (the main STA / the implicit MTA) — read it first.
 
 ## Re-check — W1 and its compile fix, on orch after the fact (`aed30393`, `fbd7277a`; orch `fbd7277a`) — 19:57
 
@@ -90,7 +90,7 @@ whose only bound is `crate::test_deadline()` (`apartment.rs:283-293`), 2 ms betw
 On the tip `fbd7277a` F1 stands unchanged: the report at `audio_out.rs:415` is there, and with it row 1216's cell and `kt-app/CLAUDE.md:9`. **The verdict holds:
 merge-ok `fbd7277a` after F1's hunk** (which can ride with the next small commit, as can the A7 sentence or its word).
 
-## F1 taken — `ba4a731e` (the orchestrator, way (а)), read at orch `cad7f100` — 2026-12-23, 20:25
+## F1 taken — `ba4a731e` (the orchestrator, way (a)), read at orch `cad7f100` — 2026-12-23, 20:25
 
 **merge-ok `ba4a731e`.** The hunk is exact: the report is out of `apartment_joined`, which no longer takes `ctl` (the call site `apartment_joined();`), the unused
 `use …Joined;` is out and the file names `Joined` nowhere; the doc line says the A6 words verbatim; row 1216's cell and `kt-app/CLAUDE.md:9` say «the person is told

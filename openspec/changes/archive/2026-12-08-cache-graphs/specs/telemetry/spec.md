@@ -7,7 +7,7 @@ second; its text SHALL give the occupancy of each tenant against the folder's ca
 frames tier's state. The counters it reads SHALL exist in the engine: an encode timer around the prerender's encoding,
 a miss count at the disk tiers' lookups, and byte counts of their reads and writes. It SHALL sample only while the panel is
 open.
-Why: the owner, kkt-26.12.05 з3 (H9) — "где в графиках диагностики v-enc? … там нет графиков по новым кэшам". cache-graphs D2.
+Why: the owner, kkt-26.12.05 z3 (H9) — "where is v-enc in the diagnostics graphs? … there are no graphs for the new caches". cache-graphs D2.
 
 #### Scenario: The counters move with the work
 - **WHEN** the prerender keeps five heavy moments with a test encoder, they are restored, an absent moment is looked up, and the mix tier restores a block and misses another

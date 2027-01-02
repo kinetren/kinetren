@@ -2,7 +2,7 @@
 
 ## The mechanism
 
-The owner's example names one place ("врубаю vhs tape на видео - терпимо, добавляю на аудио - всё"); the
+The owner's example names one place ("I switch vhs tape on video - tolerable, add it on audio - that is it"); the
 mechanism behind it is an audio kernel that does more per sample than its sound needs. Two forms of it
 were found, and both act in every kernel that has the pattern, not in VHS alone:
 
@@ -107,7 +107,7 @@ core, 3 % of a core on a pause with the effects window open.
 
 ## Decisions
 
-- **Same bytes, everywhere.** The owner: "мы сейчас не трогаем vhs-и всякие фильтры по существу". No
+- **Same bytes, everywhere.** The owner: "right now we are not touching the vhs-es and the various filters in substance". No
   optimisation here moves a sample: t973c's table and t1981's (printed at db6df6eb before any change)
   hold on the AVX2 and the baseline path. Each transformation is the same operations on the same values:
   a loop split into passes adds its sums in the original order; a table or a memo holds what the
@@ -182,7 +182,7 @@ The rest of the path, beyond the kernels:
 
 - The phaser recomputes its allpass coefficient (`sin`, `pow`, `tan`) every sample: 6.2 reference
   kernels. A per-block (or per-16-samples) update would cut it several times but moves bytes and the
-  sweep's smoothness — a sound decision, the owner's ("не трогаем по существу").
+  sweep's smoothness — a sound decision, the owner's ("not touched in substance").
 - The compressor's `log10` of the envelope per sample is skippable below the threshold (exactly, with a
   margin argument); 4 reference kernels, left for want of an exhaustive test.
 - The LFO's phase walks the rate curve's keys per sample (above).

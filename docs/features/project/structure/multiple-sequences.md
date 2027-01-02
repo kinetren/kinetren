@@ -29,7 +29,7 @@ tracks, markers and the cursor are each their own. The assembly of the final cut
 parts also comes from here: ready pieces lie as sequences, and the master is assembled from them.
 
 Refreshed 2026-11-20 for the owner's channel (`docs/ktprompts/kkt-26.11.20-channel.txt`): every
-video exists twice, "короткие рилсы ютуба и расширенная версия ролика", both narrated, both from ONE
+video exists twice, "youtube's short reels and the extended version of the video", both narrated, both from ONE
 project. The Short is not a reframing of the long cut (that is F-PRJ-006): it is a DIFFERENT, shorter
 cut — chosen moments, its own order, its own voice sentences, maybe its own hook in the first seconds.
 

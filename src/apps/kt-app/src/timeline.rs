@@ -695,8 +695,8 @@ pub struct DragState {
     /// moving across tracks). Non-empty — the block moves only in time.
     pub extra: Vec<(ClipId, i64)>,
     /// The selected morph and camera blocks a move carries with the events, each with its
-    /// ORIGINAL start (kkt-26.12.07 J1: "морфер выделяется но при попытке перенести - переносятся
-    /// только основные события"). They go in time by the block's delta and keep their rows: a
+    /// ORIGINAL start (kkt-26.12.07 J1: "the morpher is selected but on an attempt to move - only the main
+    /// events move"). They go in time by the block's delta and keep their rows: a
     /// service row is not an event track the block's row shift walks. Non-empty also makes the
     /// drag a block, as `extra` does.
     pub riders: Riders,
@@ -781,7 +781,7 @@ pub enum Drag {
     /// otherwise the frame replaces it entirely. The anchor is in the TIMELINE's terms, a tick
     /// and a height below the first row, not a screen point: a wheel zoom or scroll in the middle
     /// of the frame keeps its corner on the moment and the row it was started at, instead of on
-    /// the pixel (kkt-26.12.07 J1: "выделение останется относительно позиции экрана").
+    /// the pixel (kkt-26.12.07 J1: "the selection stays relative to the screen position").
     Rubber {
         anchor: (i64, f32),
         add: bool,
@@ -3838,8 +3838,8 @@ impl KtApp {
                 match self.model.project().markers.iter().find(|k| k.t.0 == mt).filter(|k| !k.note.is_empty()) {
                     Some(k) => {
                         hint_owned = Some(k.note.lines().filter(|l| !l.trim().is_empty()).collect::<Vec<_>>().join(" · "));
-                        // and the note itself, whole and wrapped, beside the flag (the owner's H18: "комментарии в маркерах
-                        // очень неудобно читать" — one status line cut a long note)
+                        // and the note itself, whole and wrapped, beside the flag (the owner's H18: "comments in markers are
+                        // very awkward to read" — one status line cut a long note)
                         note_read = Some((mt, k.note.clone()));
                     }
                     None => zone_hint = Some(tr(k::tl::hint::MARKER)),
@@ -6417,8 +6417,8 @@ impl KtApp {
             self.dnd_hover = Some(pos);
             // the whole file lands; WHICH of its points is under the mouse is read every frame,
             // so a modifier pressed or let go mid-drag moves the ghost before the drop
-            // (bin-drag-moment, the owner's U9: "до момента отпускания зажать альт … чтобы уже
-            // визуально до вставки была голограма события")
+            // (bin-drag-moment, the owner's U9: "hold alt until the moment of release … so that
+            // visually, before the insert, there is a hologram of the event")
             let (alt, shift) = ui.input(|i| (i.modifiers.alt, i.modifiers.shift));
             let landing = BinLanding::of(alt, shift);
             let under = self.snap(x_to_tick(pos.x), None);
@@ -7998,8 +7998,8 @@ impl KtApp {
                             } else {
                                 tr(k::tl::menu::TRANSITION_PREV)
                             };
-                            // ONE plain item (generator-from-track, `v26.10` G1: "у переходов в ПКМ тоже
-                            // такой же громоздкий бред. Достаточно в самом окне менять тип"): a
+                            // ONE plain item (generator-from-track, `v26.10` G1: "transitions in the RMB have the
+                            // same bulky nonsense. Changing the type in the window itself is enough"): a
                             // crossfade, and its window opens with the kind gallery (G6)
                             let mb = ui.button(label);
                             crate::widgets::field_probe::note(if next { "tl.trans.next" } else { "tl.trans.prev" }, mb.rect);
@@ -8557,8 +8557,8 @@ impl KtApp {
 
 /// Where a dragged file lands (bin-drag-moment, the owner's U9 of kkt-26.11.18b, and his I1 of kkt-26.12.06): the
 /// scrubbed moment under the mouse by default; with Alt its START at the playhead, with Alt+Shift its END at the
-/// playhead — "курсор" in his words is the timeline's cursor, the playhead (U9 was built as "under the mouse", and he
-/// called it "говно"). The track follows the mouse in all three.
+/// playhead - "cursor" in his words is the timeline's cursor, the playhead (U9 was built as "under the mouse", and he
+/// called it "crap"). The track follows the mouse in all three.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum BinLanding {
     Moment,

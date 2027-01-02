@@ -14,8 +14,8 @@ Measured on the relinked copy of the owner's project (1991 effective events, rel
 `kt-cli probe`): a rebuild of the unchanged project costs `effective_clips` 7 ms, audio 10.5 ms and
 video 30 ms. One edit pays 2 audio + 2–3 video builds, 30+ ms of them on the UI thread.
 
-The owner's go: registry `docs/ktprompts/kkt-26.11.09-index.md` I9 ("запускай edit-without-rebuild
-и kernel-specialization").
+The owner's go: registry `docs/ktprompts/kkt-26.11.09-index.md` I9 ("run edit-without-rebuild
+and kernel-specialization").
 
 ## What Changes
 

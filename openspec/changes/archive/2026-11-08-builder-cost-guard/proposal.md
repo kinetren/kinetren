@@ -10,7 +10,7 @@ function asked three readings of the map that each rebuilt the whole segment lis
 Five events of his project carry such curves (one 360 s long). Every edit pays it, and every consumer
 builds (2 audio + 2–3 video builds per edit, rows 110, 111, 117, 150).
 
-The owner's go: registry `docs/ktprompts/kkt-26.11.08-index.md` H14 ("в.1. Да"), before
+The owner's go: registry `docs/ktprompts/kkt-26.11.08-index.md` H14 ("v.1. Yes"), before
 `edit-without-rebuild`.
 
 The mechanism is a CLASS (`docs/engine-audit.md` M2, "an O(whole) helper inside a loop over its

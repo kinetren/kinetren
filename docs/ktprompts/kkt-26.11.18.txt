@@ -1,4 +1,4 @@
-1. закрытие программы при catching up не срабатывает приходится убивать процесс.
-2. problem_region - мне кажется процессор/gpu вообще не напригался, отрисовалось оно раза с 15го.
-3. отрендерил даже самый простой регион - и скорость 1x cur - это пиздец.
-4. объедини лог рендера в телеметрию, нахуя ты его выделил отдельно то?!?
+1. closing the program on catching up does not work, I have to kill the process.
+2. problem_region — it seems to me the processor/gpu was not strained at all, it drew only from around the 15th try.
+3. I rendered even the simplest region — and the speed is 1x cur — this is fucked.
+4. merge the render log into the telemetry, why the fuck did you split it out separately?!?

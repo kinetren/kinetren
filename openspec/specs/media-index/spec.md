@@ -920,9 +920,9 @@ normal-priority aside or the arbiter. The insurance autosave runs on a lane no v
 effect cells SHALL never evict what the last two UI frames drew. Decoder owners stay threads of their
 own (invariant 5); a lane's job drops any source it opened before it ends.
 Why: the owner, kkt-26.11.08 H15 (the scheduler may pause thumbnails, analysis and the index while
-playing): "Да" — a permission; kkt-26.12.05 line 37 (H28): "анализ не завершится пока я не остановлю
-проигрывание... и мне об этом даже не говорится нигде а я сижу жду", read under kkt-26.12.06 I2: "мы
-делаем кэширование даже НЕ В ПОКОЕ!" — an analysis, a peak pyramid and a thumbnail are cached results, and
+playing): "Yes" — a permission; kkt-26.12.05 line 37 (H28): "the analysis will not finish until I stop the
+playback... and I am not even told about this anywhere and I sit and wait", read under kkt-26.12.06 I2: "we
+are caching even NOT AT REST!" — an analysis, a peak pyramid and a thumbnail are cached results, and
 in a region loop they never ended; `docs/engine-audit.md` §2b counted about ten queue disciplines and
 seven timers at rest; a filmstrip wider than its cap ordered its own pictures round in a circle (row 114).
 
@@ -1279,14 +1279,14 @@ tag SHALL be touched, and none the process holds open.
   size and its projects.
 - **Threads:** no cache SHALL be written by the UI thread.
 
-Why: kkt-26.11.20 line 19 ("у нас не будет все в одной базе sqlite хранится а будет подпапка в папке
-проекта с разными кешами, вот с тем же превью кэшем"). kkt-26.12.05 H8 (found-defects 1154): one folder per
-project FOLDER became a `Documents/kinetren-cache` every loose project shared — "Я против чтобы это было по
-умолчанию, но не против впринципе такого общего кэша если юзер захочет в настройках". One unbounded SQLite file made a lock or a broken
+Why: kkt-26.11.20 line 19 ("we will not have everything stored in one sqlite base but a subfolder in the project
+folder with different caches, with the same preview cache"). kkt-26.12.05 H8 (found-defects 1154): one folder per
+project FOLDER became a `Documents/kinetren-cache` every loose project shared — "I am against this being the
+default, but not against such a common cache in principle if the user wants it in the settings". One unbounded SQLite file made a lock or a broken
 write cost every cache of a project (t872), and the prerender of every project shared one cap in the
-user's folder (project-cache-folder D1–D5). kkt-26.11.20b line 2 ("СУТЬ … В КЭШИРОВАНИИ ЧТОБЫ ЭФФЕКТЫ ТЯЖЕЛЫЕ НЕ
-СЧИТАТЬ": the effects' results are the store's point, D1b); line 4: "непринимающая папка - это цикличесская
-запись с подчисткой старого говна и алерт в уведомлениях" (D3, D4).
+user's folder (project-cache-folder D1–D5). kkt-26.11.20b line 2 ("THE POINT … IS IN CACHING SO THAT HEAVY EFFECTS ARE
+NOT COMPUTED": the effects' results are the store's point, D1b); line 4: "a folder that does not accept it is cyclic
+writing with a cleanup of the old crap and an alert in the notices" (D3, D4).
 
 #### Scenario: The folder, its marks and its fallback
 - **WHEN** a project in a writable folder, one in a read-only folder and an untitled one each open and cache a clip's peaks
@@ -1508,7 +1508,7 @@ least as large as wanted SHALL be used; a smaller one SHALL be used while a back
 SHALL be deleted after the swap; lowering the quality SHALL start no job. In the modes 1/2 and 1/4 the size SHALL be
 that fraction; in the mode Off no copy SHALL be read. Without a click, only costly files SHALL get a copy: a long-GOP
 codec above 1920×1080, or one the player measured decoding slower than real time at the wanted size.
-Why: the owner, A10 — "как играем в превью так и храним? и если выбрали лучшее качество то рендерим лучшее чем есть".
+Why: the owner, A10 — "as we play in the preview so we store? and if the best quality was chosen we render better than what is there".
 
 #### Scenario: Raising the quality makes a better copy, lowering costs nothing
 - **WHEN** a costly 4K file plays at preview 1/4 with "As in the preview"; the quality is raised to 1/2; then lowered to 1/8; then raised to 1/1
@@ -1701,8 +1701,8 @@ The Persistent cache control SHALL name the frames tier's state: what it keeps, 
 (the processor's where no hardware encoder opens, said as such); a narrow row SHALL show the state as an icon with the reason in its hover, never a
 longer control. The timeline's rendered-run bar SHALL draw moments kept on disk in a darker band of the colour of moments
 kept in memory.
-Why: the owner, kkt-26.12.05 з3 (H13) — the frames folder stayed empty after rendering regions and "в ui я вообще нигде следов
-render cache не нашел"; з4 — an over-long control in the same row. cache-graphs D3.
+Why: the owner, kkt-26.12.05 z3 (H13) — the frames folder stayed empty after rendering regions and "in the ui I found no traces
+of the render cache anywhere"; z4 — an over-long control in the same row. cache-graphs D3.
 
 #### Scenario: The four states and the band
 - **WHEN** the tier writes a heavy loop while it plays with no hardware encoder, then with the fake VA driver, then is switched off, in a wide and a narrow row

@@ -80,7 +80,7 @@ is not decoded, and stop when the transport or the project leaves them. The play
 its view (the loop region's start while the playhead is inside it, else the frame on screen), from which on
 a walk keeps every picture.
 Why: found-defects 391 — one advance per frame made every position its own submission while playing.
-Found-defects 482 and the owner's 11.11 L4 ("я не против чтобы оно наперед считало") — twice the display's
+Found-defects 482 and the owner's 11.11 L4 ("I do not mind it computing ahead") — twice the display's
 reach was ~100 positions a lap of his 715-position loop, six laps to finish it.
 
 #### Scenario: Frames ahead are one walk
@@ -133,9 +133,9 @@ costs nothing (no work at rest, invariant 12). A path that can split its work wi
 split it across cores; a CPU executor SHALL take a device's work only where its bytes equal the device's,
 or by a choice that does not follow the load (invariant 11). It is measured from pass timestamps and thread
 time, not wall-clock guesses.
-Why: found-defects 485 — the owner, kkt-26.11.10b K3: "не грузит проц - ленится как будто опять или
-упирается в одно ядро иногда, у нас нет спек на эту тему??"; 11.11 L4: "и чтобы и процессор тоже
-использовался, для тех же вычислений".
+Why: found-defects 485 — the owner, kkt-26.11.10b K3: "not loading the cpu - lazy as if again or
+bumping into one core sometimes, do we not have a spec on this??"; 11.11 L4: "and that the processor is used
+too, for the same computations".
 
 #### Scenario: A walk keeps the device fed
 - **WHEN** a cold Datamosh walk of many positions runs at class near on a compute ring that carries a display with no display traffic

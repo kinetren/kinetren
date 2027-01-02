@@ -31,8 +31,8 @@ the error style (a gesture writes a key at the playhead) and create nothing. Del
 nothing finer selected (no vertex, no seed) SHALL delete the whole mask in one step; with a vertex or a
 seed selected the today's verbs stand.
 Why: R.64 — "editing right in the preview, convenient"; F-MSK-001's admission that a contour needs a
-third kind of editor, introduced once and shared by every owner; the owner's з7 of 2026-12-26 — «Удобный
-механизм классических масок. Сейчас это какой-то пиздец.» — the repeat of his kkt-26.11.01 line 66: the
+third kind of editor, introduced once and shared by every owner; the owner's z7 of 2026-12-26 — "A convenient
+mechanism of classic masks. Right now it is a fucking mess." — the repeat of his kkt-26.11.01 line 66: the
 creation turned a shaky click into a junk mask and could not be cancelled, the feather handle stood inside
 another handle's grab and ran off the picture with its own size, its drag read the vertical while its words
 said outward, the click picked the bottom of the combine order the hints describe, and the pause was

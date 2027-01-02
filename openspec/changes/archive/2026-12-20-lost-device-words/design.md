@@ -43,7 +43,7 @@ poisoning cleared, the epoch moved) — the harness's way (t4615's third scene),
 **Where Loading is written.** `shown = img_rect.intersect(rect)` (`:8986`) — the canvas of the project inside the
 place; the text at `shown.center()`, `FontId::proportional(16.0)`, grey 230, over a scrim (`:9050–9067`). The
 catch-up text and the sound device's wait are written "where Loading is, in its place and style" — the owner's own
-rule for texts of this place (kkt-26.11.10b K2: "в том же месте где loading писать").
+rule for texts of this place (kkt-26.11.10b K2: "write in the same place where loading").
 
 ## D1. The picture is forgotten, not hidden (states 1, 2, 6)
 
@@ -98,8 +98,8 @@ Two new keys in a new section `[preview]` of the five catalogues, beside `[previ
 
 | key | en | ru | es | zh-Hans | ar |
 |---|---|---|---|---|---|
-| `preview.device_lost` | Video device lost — the picture is off until a restart | Видеоустройство потеряно — картинки не будет до перезапуска | Se perdió el dispositivo de vídeo — no habrá imagen hasta reiniciar | 视频设备已丢失 — 重启前没有画面 | فُقد جهاز الفيديو — لن تكون هناك صورة حتى إعادة التشغيل |
-| `preview.no_device` | No video device — the picture and the render are off | Нет видеоустройства — картинки и рендера не будет | Sin dispositivo de vídeo — no hay imagen ni render | 没有视频设备 — 没有画面，也无法渲染 | لا يوجد جهاز فيديو — لا صورة ولا تصيير |
+| `preview.device_lost` | Video device lost — the picture is off until a restart | “«Видеоустройство потеряно — картинки не будет до перезапуска»” | Se perdió el dispositivo de vídeo — no habrá imagen hasta reiniciar | “视频设备已丢失 — 重启前没有画面” | “«فُقد جهاز الفيديو — لن تكون هناك صورة حتى إعادة التشغيل»” |
+| `preview.no_device` | No video device — the picture and the render are off | “«Нет видеоустройства — картинки и рендера не будет»” | Sin dispositivo de vídeo — no hay imagen ni render | “没有视频设备 — 没有画面，也无法渲染” | “«لا يوجد جهاز فيديو — لا صورة ولا تصيير»” |
 
 - **Which one.** `Poisoned` — the first; `Missing` — the second. Two states, two truths: one says the device
   worked and is gone, with what to do (a restart); the other says there is none. The driver's reason stays where it

@@ -34,11 +34,11 @@ The ground is in the tree now and is NOT thrown away:
 | Slot addresses follow the slots | `slot_addr.rs`, `Command::MapFxSlots` | built (found-defects 906) |
 | The interface's one door | "Driven by…" in the curve block of the automation widget (`src/apps/kt-app/src/automation.rs:2200`), built by R.67 (archived `2026-09-27-r67-curves-stills-import`, t788) | built, **and it is the whole visible half** |
 
-**Why «результатов особо не вижу».** Not because the system is absent and not because it is broken — because a
+**Why "I especially see no results".** Not because the system is absent and not because it is broken — because a
 person meets it only through a door behind three others, sees a fraction of what it can bind, and sees nothing of a
 binding where the value is edited. This is the third round of the one class: R.59's "crutches instead of a system"
 was answered with the model (correctly); R.60's "I don't see automation curves anywhere" was answered with one item
-in one block (t693's guard keeps the widget single); the owner's з6 verdict measures the result where he works and
+in one block (t693's guard keeps the widget single); the owner's z6 verdict measures the result where he works and
 finds the visible half still missing. The diagnosis is F-AUT-008's own history line: before R.67 "there was
 NOTHING to assign it to a person with". What is thrown away is nothing of the model — what is reworked is the
 delivery: where the door stands, what the picker offers, what the row says, and the one list that answers "what
@@ -90,7 +90,7 @@ impl Project {
 ## D2. The row speaks (kt-app)
 
 - **The mark, AS BUILT.** A driven row's caption carries a quiet ASCII arrow and the driver's short caption
-  ("Радиус Y: ← Это событие Blur 2" — the occurrence stands in the words); the hint door (the status line) names
+  ("Radius Y: ← This event Blur 2" — the occurrence stands in the words); the hint door (the status line) names
   the address in full. The mark is TRUNCATED at the plain caption's own size: an unwound mark widened the grid's
   column and moved the preview's handles (t5109 red before the fix). It stands while the binding stands; nothing
   flashes (C33, 2026-12-20); no extra strip (rule 13).

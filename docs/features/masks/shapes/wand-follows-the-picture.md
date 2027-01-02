@@ -23,8 +23,8 @@ checked: 2026-12-28
 
 The editor clicks once on a shirt, a car or the sky at one frame of a moving shot, and the mask holds that
 object for the whole event. Nobody keys the click point frame by frame. The owner, `kkt-26.12.05.txt` line 27
-(H23): "я имел ввиду нормальный wagic wand который работает в реальном времени... ты пользователю предлагаешь
-каждый кадр выделять?" The built wand (F-MSK-008) recomputes its region every frame, but from seeds that stand
+(H23): "I meant a normal wagic wand that works in real time... are you offering the user to
+select every frame?" The built wand (F-MSK-008) recomputes its region every frame, but from seeds that stand
 still unless keyed: over a moving shot the click point falls off the object.
 
 ## Who has it and how
@@ -57,7 +57,7 @@ point tracker gets wrong.
 
 ## Pros
 
-- One click holds a moving object: the owner's "в реальном времени" without a network.
+- One click holds a moving object: the owner's "in real time" without a network.
 - Corrections are ordinary seed keys (reference frames); nothing new to learn.
 - The region stays exact per frame (F-MSK-008); only the seed's position comes from history.
 

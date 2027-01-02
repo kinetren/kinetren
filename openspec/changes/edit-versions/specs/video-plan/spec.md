@@ -7,8 +7,8 @@ accept units relative to the frame, its short side or its safe area, and an anch
 margin; every text SHALL keep its share of the short side, wrap inside the safe width, never go below its readable floor (narrowing its
 wrap first) and stay inside the safe area, and a text that cannot fit SHALL be named in the render list; a value MAY be overridden for one
 context, and formulas SHALL read the context's variables.
-Why: the owner, `kkt-26.11.30.txt` line 19: "у нас нет механизма адаптивности - типо вот тот же текст будет в двух вариантах - но он же в
-тех же шортсах должен читаться и т.д. это мелкий пример"; no rule is keyed to one event kind (kkt-26.11.29).
+Why: the owner, `kkt-26.11.30.txt` line 19: "we have no mechanism of adaptivity - like, the same text will be in two variants - but it is in the
+same shorts and must be read and so on. this is a small example"; no rule is keyed to one event kind (kkt-26.11.29).
 
 #### Scenario: A shared piece in two frames
 - **WHEN** a shared piece with a lower-third title anchored bottom-left of the safe area is rendered in 1920×1080 and in the 1080×1920 Short

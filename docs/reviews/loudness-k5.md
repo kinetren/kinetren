@@ -12,7 +12,7 @@ as each one says.
 ## The orchestrator's questions
 
 1. **Nothing the owner kept is lost.**
-   - K5 (kkt-26.12.09 line 18, Q-K4a "Убрать старое") names exactly what goes:
+   - K5 (kkt-26.12.09 line 18, Q-K4a "Remove the old") names exactly what goes:
      - the "Match loudness…" window;
      - the track's Match and Clear match;
      - t4502, t4503, t4503b and t4503c.

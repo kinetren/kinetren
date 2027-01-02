@@ -1,9 +1,9 @@
 # Proposal: app-lib-bench
 
 > DESIGN (2026-12-26, agent-mem-1, after the memory research `memory-pools-research`). The owner's
-> word, kkt-26.12.25 з9: «нам нужен бинарник для бенчмаркинга, и я не очень хочу удлинять сборку..
-> хотелось бы весь основной код собирать в lib и уже exe'шки которые тянут нужные функции, так мы
-> еще и сборку ускорим». Tests reserved t9005–t9007 (kt-alloc took t9000–t9003; t9004 is the allocator's wiring harness).
+> word, kkt-26.12.25 z9: "we need a binary for benchmarking, and I do not really want to lengthen the build..
+> I would like all the main code built into a lib and already exes that pull the needed functions, that way we
+> also speed up the build". Tests reserved t9005–t9007 (kt-alloc took t9000–t9003; t9004 is the allocator's wiring harness).
 
 ## Why
 

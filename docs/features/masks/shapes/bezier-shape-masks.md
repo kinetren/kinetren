@@ -155,9 +155,9 @@ were not taken (trick 1: they differ only on soft masks). Variable feather along
 (trick 2) is the next step — the vertex is a struct, it has room. The editor over the frame is the
 R.64 machinery, one call site with the transform frame, one set of handles at a time.
 
-### The editor made usable (2026-12-26, kkt round з7 — change `classic-masks-rework`)
+### The editor made usable (2026-12-26, kkt round z7 — change `classic-masks-rework`)
 
-The owner's verdict on the built editor: «Сейчас это какой-то пиздец» — the mechanisms, not the
+The owner's verdict on the built editor: «Right now this is a total clusterfuck» — the mechanisms, not the
 model. The row gained the primitive's shape numbers (centre and size as pairs, rotation, roundness —
 the same passport fields), wraps so every control stays inside the window at its least size, renames
 by a double-click, and Delete with nothing finer selected removes the whole mask. On the picture: a

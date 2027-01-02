@@ -1,7 +1,7 @@
 # Proposal: color-wheels
 
 > F-CLR-001 "Lift / Gamma / Gain (and Offset) wheels", wave W8 of F-FX-007. A propose of 2026-12-22
-> (mosh-sharp), opened by the owner's decision of 2026-12-21 (kkt-26.12.20 M10, «в.2. открывай»): a card of
+> (mosh-sharp), opened by the owner's decision of 2026-12-21 (kkt-26.12.20 M10, "v.2. open it"): a card of
 > priority A opens as a change, and nothing is asked of him — how a state is seen, made and shown is designed
 > here and checked by a live scenario. Documents only until the orchestrator's word.
 > Tests reserved: t4907–t4914. Live scenario: `scripts/live/color_wheels.py`. Rows: from 1306.

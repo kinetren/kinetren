@@ -344,7 +344,7 @@ fn find_from(recs: &[String], from: usize, prefix: &str) -> usize {
 
 /// Test t1961 (telemetry-journal): what the person did shows up in the journal by name and in
 /// order — an edit, an undo, a window opened and closed, a playback with its summary, a mark.
-/// The owner: "Ты как поймешь что я делал в load-report.txt?"
+/// The owner: "How will you understand what I was doing in load-report.txt?"
 #[test]
 fn t1961_an_action_shows_up_with_its_name() {
     let (j, _bound) = journal("t1961");

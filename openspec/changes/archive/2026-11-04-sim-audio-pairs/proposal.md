@@ -2,10 +2,8 @@
 
 ## Why
 
-The owner, kkt-26.11.03b (registry row D1, `docs/ktprompts/kkt-26.11.03b.txt`): "запрос: парные
-эффекты к симуляционным. вот это опять агенты не работали и не подумали что к тому же vhs tape должен
-быть парный audio-фильтр, к datamosh тоже" (paired effects for the simulation ones; VHS Tape must
-have a paired audio filter, Datamosh too). The root `CLAUDE.md` rule written with the request: a
+The owner, kkt-26.11.03b (registry row D1, `docs/ktprompts/kkt-26.11.03b.txt`): "request: paired effects for the simulation ones. this is again the agents not working and not
+thinking that besides, vhs tape must have a paired audio filter, datamosh too". The root `CLAUDE.md` rule written with the request: a
 simulated device that records picture AND sound simulates both; the pair is driven by the same device
 state, so a defect is seen and heard at the same moment.
 

@@ -2,9 +2,9 @@
 
 ## Why
 
-The owner (`docs/ktprompts/v26.10.txt` line 17, registry G6): "нет превью генераторов при выборе в
-окне, у переходов так же нету … в половине программы нормальный интерфейс (как у эффектов …) а у
-половины обрубки". The effects picker is a gallery of cells, each the frame after its click on the
+The owner (`docs/ktprompts/v26.10.txt` line 17, registry G6): "there is no preview of generators when
+choosing in the window, transitions have none either … half the program has a normal interface (like the effects
+…) and half are stumps". The effects picker is a gallery of cells, each the frame after its click on the
 person's own frame (R.54, chain-everywhere). The generator kind picker in the event window and the
 transition kind picker in its window were bare lists of names (feature note F-AUT-012).
 

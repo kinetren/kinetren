@@ -579,8 +579,8 @@ pub struct Workspace {
     pub markers_hidden: Option<Vec<String>>,
     /// The compliance checks the person turned off (picture-check D6), by id; every other runs.
     pub compliance_off: Vec<String>,
-    /// The findings the person ignored or resolved, per project (the owner's H17: "их нельзя резолвить или ставить в
-    /// игнор чтобы больше не маячили"): a finding's key is its check and start (`compliance::finding_key`).
+    /// The findings the person ignored or resolved, per project (the owner's H17: "they can't be resolved or put in
+    /// ignore so they stop looming"): a finding's key is its check and start (`compliance::finding_key`).
     compliance_ignored: Vec<(String, Vec<String>)>,
     /// Save frame as image's last size (`full`, `half`, `hd`) and folder (save-frame D4, rule 23).
     pub frame_size: Option<String>,

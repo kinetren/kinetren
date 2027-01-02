@@ -15,7 +15,7 @@ not pay for the CPU composite's deletion.
 ### Requirement: An export with no device refuses and says why
 An export with no video device SHALL stop before it writes anything, with `ExportError::NoDevice`.
 There SHALL be no other way to compose its frames.
-Why: the owner deleted the CPU composite ("удаляй", 2026-11-04).
+Why: the owner deleted the CPU composite ("delete it", 2026-11-04).
 
 #### Scenario: No device is a refusal
 - **WHEN** a project is rendered with no executor among its backends

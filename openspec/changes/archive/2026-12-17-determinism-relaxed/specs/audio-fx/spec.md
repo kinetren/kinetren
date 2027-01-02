@@ -15,8 +15,8 @@ The optimised path SHALL be repeatable on its machine. A change that leaves the 
 with the reason and the re-stored reference. The kind's digests are held at its defaults and at its heavy settings, and so
 is VHS Tape's output switched mid-stream, on the CPU's path and on the baseline path.
 
-Why: the owner, 2026-11-07: "сейчас мы не трогаем vhs-и всякие фильтры по существу, мы сейчас работаем над максимальной
-производительностью всего". The sound must not change, but its last bits need not stay: "byte for byte" was relaxed on
+Why: the owner, 2026-11-07: "now we do not touch the vhs-es and various filters in essence, we are now working on the maximum
+performance of everything". The sound must not change, but its last bits need not stay: "byte for byte" was relaxed on
 2026-11-30 (Q87).
 
 #### Scenario: The optimised kernels give the bytes they gave

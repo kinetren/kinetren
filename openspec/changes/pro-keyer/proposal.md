@@ -5,10 +5,10 @@
 
 ## Why
 
-The owner, `kkt-26.11.01b` B4 (line 5; registry `kkt-26.11.01b-index.md`): "нужен новый greenscreen fx,
-построенный наверное на AI или каком-то другом нормальном алгоритме, учитывающий тени, учитывающий волосы,
-учитывающий неравномерность фона, учитывающий засветы фантомным светом что дает зелень на нужных объектах -
-нужен вообщем проффесиональный greenscreen." Taken (user-feedback, "the second list", 2026-11-01): "The
+The owner, `kkt-26.11.01b` B4 (line 5; registry `kkt-26.11.01b-index.md`): "a new greenscreen fx is needed,
+probably built on AI or some other proper algorithm, taking shadows into account, taking hair into account,
+taking the unevenness of the background into account, taking the blowouts from phantom light that gives green on the needed objects into account -
+in short, a professional greenscreen is needed." Taken (user-feedback, "the second list", 2026-11-01): "The
 professional keyer (B4) is an algorithm, not a neural network, as the base: a screen-colour model with screen
 balance, a clean plate for an uneven screen, a core and an edge matte for hair, spill and bounce-light removal
 that restores the subject's colour, shadows kept as a ratio to the clean plate. Reasons: invariant 11 … and no
@@ -58,13 +58,13 @@ ML runtime or model weights in the program. A neural matte may come later as an 
 
 ## Questions to the owner
 
-Decided (2026-11-20, `kkt-26.11.20.txt` line 33, A22): "Q38/Q39/Q46/Q47 keyer: "Все ключи на новую модель"". His words answer Q38 (the model of every chroma key, `chroma-key-upgrade`); for Q46 and Q47 the registry
+Decided (2026-11-20, `kkt-26.11.20.txt` line 33, A22): "Q38/Q39/Q46/Q47 keyer: "All keys onto the new model"". His words answer Q38 (the model of every chroma key, `chroma-key-upgrade`); for Q46 and Q47 the registry
 took the recommended options: Q1 (a), a clean plate made from each frame, "Use this frame" holds one; Q2 (a), light wrap later. Read again on 2026-11-25: nothing in his answer contradicts
 either, and his B4 (whole above) names uneven backgrounds, hair, shadows and spill, which stage D2–D5 each take. No open question.
 
 The questions as asked:
 
-**Q1. The clean plate's default?** Your words: "учитывающий неравномерность фона".
+**Q1. The clean plate's default?** Your words: "taking the unevenness of the background into account".
 - (a) **Generated from each frame (the subject erased, the screen filled from around it); "Use this frame"
   switches to a held frame of the clip when a moment without the subject exists** (*recommended*: works on
   any shot, follows a moving camera; a held frame is cleaner on a locked camera).

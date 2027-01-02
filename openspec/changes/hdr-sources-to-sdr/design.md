@@ -1,7 +1,7 @@
 # Design: hdr-sources-to-sdr
 
-> **D1–D7, the 8-bit path (the default, "быстрый i8"), are IMPLEMENTATION-READY** (spec-engine, revision 3, 2026-11-24, orch `229c694b`,
-> found-defects 724). D8–D15, the 16-bit path ("тракт f16", kkt-26.11.20 A25), are IMPLEMENTATION-READY as six sessions
+> **D1–D7, the 8-bit path (the default, the "fast i8"), are IMPLEMENTATION-READY** (spec-engine, revision 3, 2026-11-24, orch `229c694b`,
+> found-defects 724). D8–D15, the 16-bit path ("the f16 path", kkt-26.11.20 A25), are IMPLEMENTATION-READY as six sessions
 > (revision 4, 2026-11-25, orch `fc60a5d9`); the stage goes after the GPU, STREAM and COLOR-FX rows that run, so that nobody writes a shader twice.
 
 ## Context (what exists)

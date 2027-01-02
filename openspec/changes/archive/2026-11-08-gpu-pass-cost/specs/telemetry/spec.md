@@ -15,10 +15,10 @@ pass's mean and count named by effect and pass (`vhs_tape:s5-head-read`, `camera
 dispatches (`datamosh:search`). Diagnostics SHALL show the same record. Where the adapter has no
 timestamps, a frame SHALL be timed from its submit to the device's "done" and the record SHALL say so.
 Nothing SHALL be queried or recorded while nothing composes. `kt-cli preview` prints the record of its run.
-Why: the owner, kkt-26.11.08 H9: "на моем компьютере всё что могло бы - работало пошустрее...
-гораздо.."; his journal showed the UI waiting seconds on the integrated Radeon with no word of what it
-ran; found-defects 108: no pass was ever measured on a real card. docs/orchestrator.md: "я не собираюсь
-снимать замеры" — a normal run must carry the numbers.
+Why: the owner, kkt-26.11.08 H9: "on my computer everything that could have - worked faster...
+much.."; his journal showed the UI waiting seconds on the integrated Radeon with no word of what it
+ran; found-defects 108: no pass was ever measured on a real card. docs/orchestrator.md: "I am not going
+to take measurements" — a normal run must carry the numbers.
 
 #### Scenario: The passes add up to the frame
 - **WHEN** three frames of a plan with VHS Tape over a second layer are read back and one goes through the export's ring

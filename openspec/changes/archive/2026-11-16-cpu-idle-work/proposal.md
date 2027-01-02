@@ -1,7 +1,7 @@
 ## Why
 
-The owner (`kkt-26.11.15` item 4, line 7): "по прежнему не понимаю почему не используется cpu при работе
-программы - он тупо простаивает по большей части". His `rendereg_2` trace (kkt-26.11.16b) shows why: while a
+The owner (`kkt-26.11.15` item 4, line 7): "I still don't understand why the cpu isn't used while the program
+works - it just sits idle for the most part". His `rendereg_2` trace (kkt-26.11.16b) shows why: while a
 loop fills, the process holds 13 % of ONE core of his sixteen, and the card is busy about a third of each
 second (20 frames of ~15 ms). Neither resource is the bound: the work is a chain of round trips run one
 at a time. One fill moment takes ~170 ms of wall for ~20 ms of device time (seven pieces, each admitted

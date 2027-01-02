@@ -9,9 +9,10 @@ before the next thing happens: one writer thread, blocked while nothing comes, a
 no user-space buffer, so a killed process loses nothing it recorded; a panic flushes it. Past 2 MiB the
 journal SHALL rotate into `.1` and `.2`. While nothing happens the journal SHALL cause no wake-up of
 any thread. It SHALL hold no media content and no path beyond a file name.
-Why: the owner, kkt-26.11.07b G6/G10: "сделал отложенную запись и я не могу тебе сказать точное
-время"; "Не догадался сделать общую телеметрию - взять playback journal и втроить в журнал телеметрии,
-куда и load-report и playback и действия будут входить"; "телеметрия != трекинг использования в posthog".
+Why: the owner, kkt-26.11.07b G6/G10: "made deferred writes and I cannot tell you the exact
+time"; "You did not think of making a common telemetry - take the playback journal and build it into
+the telemetry journal, into which both load-report and playback and the actions will go";
+"telemetry != tracking of usage in posthog".
 
 #### Scenario: A record carries the time of its event
 - **WHEN** an event is recorded at 10:00:00.250 by a fake clock and the clock has moved an hour before the line is written and read
@@ -45,7 +46,7 @@ target, undo, redo, a window opened or closed, the effect selected in a chain, a
 saved (by file name), and a mark he sets with Ctrl+Alt+M or the Diagnostics button, with an optional
 note. Every existing record of the program SHALL either be folded in or have its reason to stay apart
 written in the capability's design.
-Why: the owner could not say what he did at "487 s НАВЕРНОЕ"; the black box, the load report and the
+Why: the owner could not say what he did at "487 s PROBABLY"; the black box, the load report and the
 Diagnostics log answered three halves of one question.
 
 #### Scenario: An action shows up with its name

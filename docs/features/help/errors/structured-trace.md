@@ -76,8 +76,8 @@ profilers and engines.
 
 NO QUOTES: this session did not search forums; the note is written from the vendors' documentation
 (perfetto.dev, Tracy's manual, Unreal's Insights pages, Resolve's diagnostics menu). The owner's own
-words carry the demand: "у тебя телеметрия должна быть такая, чтобы всё было ок а не возня в ASCII
-логи которые вообще мало что говорят" (kkt-26.11.09 line 8).
+words carry the demand: "your telemetry must be such that everything is ok and not messing about in ASCII
+logs that say very little at all" (kkt-26.11.09 line 8).
 
 ## How it fits Kinotrain
 

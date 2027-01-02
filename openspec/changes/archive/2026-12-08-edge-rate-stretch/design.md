@@ -130,7 +130,7 @@ which that design names as its non-goal for F-SPD-001. If that change has not la
 
 ## Rejected
 
-- **Writing the rate into Slowed+Reverb with mix 0** (the owner's "в тупую"). He asked for the separate effect, and a
+- **Writing the rate into Slowed+Reverb with mix 0** (the owner's "brute-force"). He asked for the separate effect, and a
   reverb slot with mix 0 still costs its state and its tail in the chain's planning.
 - **A stretch that keeps the pitch**: a second DSP (F-SPD-001 verdict, `pitch-shift` note). The Slowed effect can get a
   "keep pitch" row when that DSP exists, defaulting to off so no byte changes.

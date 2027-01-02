@@ -26,7 +26,7 @@ message, the first line = the stage and what was done).
 - [x] 1.3 Probe on wine: build the Windows zip (`./scripts/release-build.sh --target windows`), and on a wine machine WITH an audio device (the owner's; the build container has none) open a copy of `src/fixtures/demo.ktproj` (our fixture, not the owner's project), draw a region, place the cursor before it, press Play; record the perf panel's latency, callback size and the "V skipped" rollback count during the freeze, plus the black box (`Ev::Wrap`/`Ev::Stall`). Verify the rollback count grows during the freeze (the hypothesis) and write the numbers here; if it does not grow, the cause is elsewhere — stop and revise
   - Pending: needs the owner's wine machine with an audio device (the build container has
     none). The perf panel rows of 1.2 ("Out latency … ms", "Callback frames …") are what to read.
-  - Moved to owner-check C17 by the owner's word of 2026-12-21 (kkt-26.12.20 M10, "в.1. архивируй"): the
+  - Moved to owner-check C17 by the owner's word of 2026-12-21 (kkt-26.12.20 M10, "v.1. archive it"): the
     change is archived with this task open; the numbers, when he sends them, go to found-defects 16.
 
 ## 2. The display lap

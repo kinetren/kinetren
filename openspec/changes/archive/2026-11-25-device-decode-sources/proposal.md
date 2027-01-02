@@ -10,7 +10,7 @@ found-defects 775 closed its first half in `hw-segment-decode`: the disk prerend
 on the device (VAAPI on Linux, D3D11VA on Windows). Its next step is written in the row: "the preview's
 sources and the export on the device (a change of its own: per-key decoder choice, surface pools)".
 
-The owner's reason is the processor. kkt-26.11.18b, his words: "у нас datamosh лагает как нехуй делать"
+The owner's reason is the processor. kkt-26.11.18b, his words: "our datamosh lags like hell"
 — the processor is already the preview's bottleneck, and his decision U4 put "the hardware encoder and
 decoder of the machine" in the place of processor codecs. Today every camera and phone file on the
 timeline (H.264, HEVC) is decompressed by libavcodec on the cores: four decoders per 1080p file,
@@ -80,7 +80,7 @@ Why it was not simply switched on for sources:
 
 ## The owner's answers (kkt-26.11.20 A12)
 
-- **Q1 a — on by default** ("Вкл. + галочка"): every file that passes D2 decodes on the device; the
+- **Q1 a — on by default** ("On + a checkbox"): every file that passes D2 decodes on the device; the
   environment's `KT_DECODE_DEVICE=off|on` overrides for an A/B run.
 - **Q2 b — a checkbox in Settings**: Preferences → FFmpeg section, "Decode video on the card", on by default,
   beside the Diagnostics line "Decoding on the card: N files; on the processor: M (why)" (design D11).

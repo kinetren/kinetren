@@ -313,8 +313,8 @@ fn input_name_of(app: &crate::app::KtApp, pick: SourcePick) -> String {
     }
 }
 
-/// The armed pick's strong highlight of what it is over (canvas-view-and-pick D5; the owner's з5: "хайлайт очень не
-/// выделяющийся его сложно заметить"): a filled tint and a thick outline, the accent or the error colour.
+/// The armed pick's strong highlight of what it is over (canvas-view-and-pick D5; the owner's z5: "the highlight barely
+/// stands out, it is hard to notice"): a filled tint and a thick outline, the accent or the error colour.
 fn highlight(ctx: &egui::Context, r: egui::Rect, ok: bool) {
     let c = if ok { crate::theme::ACCENT } else { crate::app::HINT_ERROR };
     let p = ctx.layer_painter(crate::app::under_windows());
@@ -352,7 +352,7 @@ impl crate::app::KtApp {
         self.center_view_on(at);
     }
 
-    /// The armed pick, once a frame after the windows (canvas-view-and-pick D5; the owner's з5): a drag out of the dot
+    /// The armed pick, once a frame after the windows (canvas-view-and-pick D5; the owner's z5): a drag out of the dot
     /// completes on its release over a target; a click on the dot leaves the pick waiting for a click on one. The
     /// target under the pointer is tinted and outlined, a refused one in the error colour with its reason, and the
     /// pointer is the pick's crosshair. A release or a click on empty space, a right click and Esc (the cascade's

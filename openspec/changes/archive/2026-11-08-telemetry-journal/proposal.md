@@ -3,10 +3,10 @@
 ## Why
 
 The owner, 2026-11-07, on build kt26.11.07-61414dba (`docs/ktprompts/kkt-26.11.07b.txt`, rows G6 and
-G10 of its registry, found-defects 109): "агент который делал лог - не думал и сделал отложенную запись
-и я не могу тебе сказать точное время"; "Ты как поймешь что я делал в load-report.txt? ... Не
-догадался сделать общую телеметрию - взять playback journal и втроить в журнал телеметрии, куда и
-load-report и playback и действия будут входить"; "телеметрия != трекинг использования в posthog".
+G10 of its registry, found-defects 109): "the agent who made the log did not think and made deferred writes, and I cannot tell you the exact
+time"; "How will you understand what I was doing in load-report.txt? ... You did not think of making
+a common telemetry - take the playback journal and build it into the telemetry journal, into which
+both load-report and playback and the actions will go"; "telemetry != tracking of usage in posthog".
 And line 17 (G12): the Diagnostics log shows only when the window is made taller.
 
 The mechanism, not the report: diagnostic records are kept apart, stamped late or relatively, and lack

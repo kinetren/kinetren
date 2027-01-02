@@ -41,7 +41,7 @@ picker shows them (the same `FxEntry`), then the library's rows whose block is O
 
 `apply_preset(edit, i, choice)`: the slot's `FxInstance` = the choice's; its curves = none (template, variant) or the preset's
 re-hung on the owner's entry (`rebase_curves`, the rule of `append_chain_block`). Kept: the place, the wiring, the bypass, the
-masks (a single-slot preset's own masks are NOT taken: "заменяется" is about the effect; a mask is the person's drawing on this
+masks (a single-slot preset's own masks are NOT taken: "replaces" is about the effect; a mask is the person's drawing on this
 event), the Merge mode, `ChainChanged::from` (none: nothing moved), so an audio effect is `set_params` and keeps its tail (t1940's
 diff by place and kind). A stream kind's structural row changed restarts its history as any edit of it does.
 
@@ -96,5 +96,5 @@ A comparison per change of a slot; nothing at rest.
 ## Rejected
 
 - **Keeping curves on a preset change** — he chose the replacement.
-- **A chain preset replacing the chain**, or arriving unwired — "к существующей цепочке … соединить".
+- **A chain preset replacing the chain**, or arriving unwired — "to the existing chain … join".
 - **Re-creating the slot** — loses place, mask, wires and state.

@@ -1,6 +1,6 @@
 # Proposal: lost-device-words
 
-> fx-graph, 2026-12-20. The owner's decision on C29 (kkt-26.12.20 M4, 03:50: "c29: написать"): the preview's
+> fx-graph, 2026-12-20. The owner's decision on C29 (kkt-26.12.20 M4, 03:50: "c29: write it"): the preview's
 > place says in words when no picture can come — the video device is lost, or there is none — and the picture
 > shown before a loss does not stay. Found-defects 1188's open half. Reviewed as a design
 > (`docs/reviews/lost-device-words-design.md`): merge-ok, builds allowed; the apply phase took its nine advisories.
@@ -14,7 +14,7 @@ a restart) — an empty place would be the honest one, but no path clear the tex
 decision".
 
 The question went to the owner (C29: may the picture that was on screen stay, or should the preview's place be
-cleared with words that the device is gone?). His answer: "c29: написать" — the words.
+cleared with words that the device is gone?). His answer: "c29: write it" — the words.
 
 How it is today, by reading the tree at orch `d5eb26c1`:
 
@@ -81,6 +81,6 @@ How it is today, by reading the tree at orch `d5eb26c1`:
   `openspec/specs/ui-timeline/{spec,design}.md` at the archive, `openspec/specs/video-plan/design.md`.
 - No line of kt-engine, kt-gpu or the export. `video_executor_ready()` and `video_backend()` give both states the
   design needs; nothing is added to them.
-- Not here: the README's sentence for a computer without a graphics card stays as it is (C30, "c30: оставить"); a
+- Not here: the README's sentence for a computer without a graphics card stays as it is (C30, "c30: leave it"); a
   device lost at rest (row 1207); a rebuild of a lost device without a restart — the notice's "until a restart"
   stays true, the engine is built once per window (`app.rs:13264–13288`).

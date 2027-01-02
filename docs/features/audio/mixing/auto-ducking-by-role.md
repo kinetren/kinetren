@@ -40,7 +40,7 @@ program ducks one under the other wherever they meet.
 
 ## The trick behind it
 
-**0. A role is a mark a person puts on a THING, not a property of a KIND** (the owner, 2026-11-29: tying it to Text events is "прямое сужение функций программы"). FCP's custom roles are the widest form: any clip, any name.
+**0. A role is a mark a person puts on a THING, not a property of a KIND** (the owner, 2026-11-29: tying it to Text events is "a direct narrowing of the program's functions"). FCP's custom roles are the widest form: any clip, any name.
 
 **1. The role is the address, not the signal.** Premiere and FCP do not ask the person which TRACK is the speech:
 the clip carries its type, and the music says "duck against Dialogue". Moving a line to another track, adding a
@@ -50,7 +50,7 @@ sidechain (ours since R.65, Resolve's Ducker) breaks the moment the speech is no
 **2. The person's knobs are not the compressor's knobs.** Premiere's ducking has three: how much (dB), how
 sensitive, how fast. A compressor has threshold, ratio, knee, attack, release, makeup — and to get "music −12 dB
 under speech" from it a person has to invert the compression law in their head. The owner said exactly this about
-ours: "очень не очевидно что и куда крутить". The device can stay a compressor; the form must speak dB of
+ours: "it is very unclear what and where to turn". The device can stay a compressor; the form must speak dB of
 reduction.
 
 **3. A generated curve is visible; a live device is not.** Premiere's keys are a snapshot (stale after a re-edit,
@@ -73,18 +73,18 @@ rare hand fix.
 
 The owner, `docs/ktprompts/v26.10.txt` lines 84–88, whole:
 
-> Также хотелось бы в функции что-то типо: Авто-мут трека(-ов) аудио во время основного контента, т.е.
-> вступление-заголовок1-контент-заголовок2-контент2-заголовок3 и т.д.,
-> во время контента звук контента и задний звук, а во время заголовка может быть либо автоматом усиление заднего звука
-> или мут заднего звука и размут заголовочного звука. можно это всё руками проставлять (т.к. звуки разные и т.д.) а можно
-> какую-то штуку придумать, чтобы оно автоматом могло туда-сюда переключаться.
-> Эта функция может быть по другому в редакторах устроена и называется - лучше как у них сделать, я могу чего-то не
-> знать и сузить смысл.).
-> мне казалось у нас даже какой-то код дакинга есть
+> Also I would like in the function something like: auto-mute of the audio track(s) during the main content, i.e.
+> intro-title1-content-title2-content2-title3 and so on,
+> during the content the sound of the content and the background sound, and during a title there may be either an automatic boost of the background sound
+> or a mute of the background sound and an unmute of the title sound. One can place all this by hand (because the sounds differ and so on) or one can
+> invent some gadget so that it can switch back and forth automatically.
+> This function may be arranged and named differently in other editors - it is better to do it as they do, I may not
+> know something and narrow the meaning.).
+> it seemed to me we even have some ducking code already
 
-On 2026-10-30 (question 10): "п.1. по типу клипа" and "очень втупую сделан дакинг у нас". On 2026-11-22
-(`kkt-26.11.20b.txt` line 16): "наверное имеется ввиду несколько дорожек а не две. ну и да ручные правки тоже полезны. а
-вообще мне кажется там в моем тексте понятно было что написано а ты подрезал суть".
+On 2026-10-30 (question 10): "point 1. by the kind of clip" and "our ducking is made very stupidly". On 2026-11-22
+(`kkt-26.11.20b.txt` line 16): "probably several tracks are meant, not two. well and yes manual edits are useful too. and
+anyway it seems to me it was clear in my text what was written and you trimmed the substance".
 
 NO QUOTES: of other users, verbatim. Searched 2026-11-29: Adobe's tutorials and community threads on Essential Sound
 ducking, third-party guides of Resolve's Ducker, Apple's guide on roles (Sources 1–5); the threads were read as search

@@ -76,7 +76,7 @@ its reason. The auto-ripple mode SHALL be off by default, cycle off → affected
 draw the selection outline and the playhead red while on, and make delete, cut, region cut, paste and
 edge trims ripple in the same batch; a move of an event SHALL NOT ripple. The mode SHALL live in the
 person's workspace, not in the project, and start off with the program.
-Why: the owner's ★1 ("auto-ripple кнопкой … с красным индикатором"); rule 20 — the shift happens only on
+Why: the owner's ★1 ("auto-ripple by a button … with a red indicator"); rule 20 — the shift happens only on
 an explicit command or a visibly armed mode.
 
 #### Scenario: Ripple after the fact joins the edit's undo step

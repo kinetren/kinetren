@@ -6,8 +6,8 @@ SHALL NOT change a marker that stands at the region's start: an equal range SHAL
 toggle of the M gesture), a different marker SHALL stay and the refusal SHALL name "Stretch the marker
 over the region". That item SHALL be offered only when a marker at the region's start has another
 length, and SHALL give it the region's length, keeping its name.
-Why: the owner, `v26.10` line 33 — "это полезно, надо вынести в отдельный пункт … а этот пункт надо
-чтобы всегда … создавал новый, а не менял текущий"; his answer of 2026-11-07 (в.4 "а").
+Why: the owner, `v26.10` line 33 — "this is useful, move it into a separate item … and this item must
+always … create a new one, not change the current one"; his answer of 2026-11-07 (v.4 "a").
 
 #### Scenario: New, refused, stretched, toggled
 - **WHEN** a region 30 000–90 000 ticks; right click on its start edge → "Marker over the region"; then a point marker stands at 30 000 → the same item; then → "Stretch the marker over the region"; then the menu is opened again and "Marker over the region" is clicked

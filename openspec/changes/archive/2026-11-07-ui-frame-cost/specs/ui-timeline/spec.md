@@ -8,8 +8,8 @@ uses of a reel, the bin's card list — SHALL be computed once per state of the 
 walked. A drawing path SHALL NOT copy the document: it reads `TimelineModel::doc()` (or `doc_arc()`
 when it keeps it across its own drawing), one per state. A curve a frame reads many times (the speed
 map of the waveform and the composite) SHALL be laid out once, reading the same bits.
-Why: the owner, kkt-26.11.07b item 1: "движение мышкой на паузе стоящей на событии при движении мышки
-по превью - в htop показывает cpu 25%", and earlier "это зависит от позиции скрола таймлайна". On his
+Why: the owner, kkt-26.11.07b item 1: "moving the mouse on a pause standing on an event, the mouse moving
+over the preview - htop shows cpu 25%", and earlier "it depends on the timeline's scroll position". On his
 1974 events the bin copied the project four times a frame plus twice per reel card, the tail hatching
 built every event's speed map, the waveform laid the speed curve out per pixel column; the effects
 window copied the document three times a frame. A frame cost 6 ms over a still preview and 10 ms with
@@ -57,7 +57,7 @@ average as "UI frame N ms" and the stages; the load report SHALL write it per se
 (", ui frame N ms"); the bench dump SHALL carry the totals for live scenarios. The measurement steers
 nothing (invariant 11).
 Why: the owner's report showed a thread at 100 % and the number of frames, never what a frame cost
-or where: "АГЕНТЫ НЕ ДУМАЛИ" about the tool he has to bring the proof with (kkt-26.11.07b item 5).
+or where: "THE AGENTS DID NOT THINK" about the tool he has to bring the proof with (kkt-26.11.07b item 5).
 
 #### Scenario: The stages add up per frame
 - **WHEN** two readings of the totals are taken around some frames

@@ -1,18 +1,18 @@
 # Proposal: cache-blob-store
 
-> DESIGN (spec-engine, 2026-12-05, orch `bca9f4ce`). The owner's з3 (kkt-26.12.05 H10; H12 answered in design §"ktindex"). Survey:
+> DESIGN (spec-engine, 2026-12-05, orch `bca9f4ce`). The owner's z3 (kkt-26.12.05 H10; H12 answered in design §"ktindex"). Survey:
 > F-PRJ-007. Tests reserved: t4512–t4519. The default folder location (H8) and the restart restore (H11) are mosh-sharp's; this
 > change follows them.
 
 ## Why
 
-The owner (kkt-26.12.05 з3, H10):
+The owner (kkt-26.12.05 z3, H10):
 
-> "меня смущает то как устроен cachedir.. какие там длинные пути в reels.. как там много мелких файлов... это же прямой путь к
-> избыточной дефрагментации.. почему не делать fs-in-fs? выделяешь блоб условно Nмб - в нем работаешь, кончается место - создаешь
-> новый - и т.д. - дошли до предела места - начинаем ротацию внутри блобов.. при этом даже файлы блобов самих не надо пересоздавать
-> - внутри них работаешь и всё.. ну и про btrfs надо помнить, она вроде ускоряет работу как-то и переиспользовать куски автоматом
-> умеет. нужно с умом с cachedir подходить."
+> "What bothers me is how the cachedir is arranged.. what long paths there are in reels.. how many small files there are... that is a straight road to
+> excessive fragmentation.. why not do fs-in-fs? you allocate a blob of, say, N MB - you work inside it, the room runs out - you create a
+> new one - and so on - we reach the room limit - we begin rotation inside the blobs.. and even the blob files themselves need not be recreated
+> - you work inside them and that is it.. and btrfs must be kept in mind, it seems to speed things up somehow and can reuse chunks
+> automatically. one must approach cachedir with care."
 
 What the folder is today (project-cache-folder D1, durable-history-and-mix D11, render-cache-codec D1):
 - **One file per entry**, written as tmp then rename, with no fsync.

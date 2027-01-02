@@ -25,8 +25,8 @@ checked: 2026-12-07
 
 The owner steps through an edit frame by frame (Ctrl+A / Ctrl+D in our layout, as Ctrl+click on the
 Back/Forward buttons does) and wants the same steps to draw the region: start where he stands, step,
-and the stretch stepped over becomes the region — "и покадрово ходить и иметь возможность выделить
-таким образом регион" (kkt-26.12.07 line 5). Our Shift+A / Shift+D already drag a region edge, but by
+and the stretch stepped over becomes the region — "and walk frame by frame and be able to select
+a region that way" (kkt-26.12.07 line 5). Our Shift+A / Shift+D already drag a region edge, but by
 the big jumps to the next stop point, not by a frame.
 
 ## Who has it and how

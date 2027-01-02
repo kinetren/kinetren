@@ -3,8 +3,8 @@
 ## Why
 
 Row 5 of the order table in `docs/engine-audit.md` (scheduler stage 2, mechanisms M5 and M4), started
-on the owner's standing go (kkt-26.11.09: "когда эти закончат - продолжай другие делать по таблице";
-"не надо меня ждать - запускай сам по мере завершения все сам"). He forbade tuning to one machine
+on the owner's standing go (kkt-26.11.09: "when these finish - keep doing the others by the table";
+"do not wait for me - launch everything yourself as each finishes"). He forbade tuning to one machine
 (kkt-26.11.08 H13): every limit here is a general rule or is measured at run time.
 
 The class (M5): **two subsystems share one device with no arbiter, and a long submission of one holds

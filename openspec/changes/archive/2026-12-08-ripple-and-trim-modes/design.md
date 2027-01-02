@@ -114,7 +114,7 @@ session, as a mode that moves what is off the screen must be armed knowingly). T
 hint); `Cmd::AutoRipple` (41), unbound. While on: the selected events'
 outline and the playhead are drawn red (the already occupied places, UI rule 13), the status line's mode
 hint says where to turn it off (rule 19). Triggers: Delete, Cut, region cut `C`, paste/insert, edge
-trims; a move never does (the owner's G8, "Перенос есть перенос"). Each trigger builds its normal batch and appends `ripple_plan` in the same
+trims; a move never does (the owner's G8, "A move is a move"). Each trigger builds its normal batch and appends `ripple_plan` in the same
 batch — one undo step.
 
 ### The armed line and the messages (spec-features B1, a class)

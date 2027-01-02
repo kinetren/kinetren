@@ -14,7 +14,7 @@ two-second keyframe interval, no B-frames, 8-bit 4:2:0, AAC — now carrying the
 H.265 in MP4/MOV SHALL be tagged `hvc1`. No creation time is written, and Matroska/WebM are written
 bit-exact (their muxer otherwise draws a random segment id per file) — invariant 11. The keyframe
 interval is the encoder's MAXIMUM: a scene cut may bring a keyframe earlier.
-Why: kkt-26.11.15 N5 — "очень скудные настройки финального рендера"; F-EXP-006 decides each option.
+Why: kkt-26.11.15 N5 — "the final render's settings are very scant"; F-EXP-006 decides each option.
 
 #### Scenario: The chosen settings are read back from the written file
 - **WHEN** a one-second project is exported with libx264 VBR 4 Mbit/s max 6 Mbit/s, keyframes every

@@ -1,5 +1,5 @@
-//! Analyze of a chroma key (chroma-key-upgrade D7; the owner's B3: "кнопку автоанализа … чтобы не подбирать
-//! всё руками"): frames of the key's input in, the key's rows out. Integers and sorted counts: the same
+//! Analyze of a chroma key (chroma-key-upgrade D7; the owner's B3: "an auto-analyze button … so as not to pick
+//! everything by hand"): frames of the key's input in, the key's rows out. Integers and sorted counts: the same
 //! frames give the same numbers everywhere.
 
 use kt_plugin_api::barrier::Frame;

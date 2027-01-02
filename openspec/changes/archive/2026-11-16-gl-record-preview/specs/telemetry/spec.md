@@ -19,10 +19,10 @@ where that device is the UI thread's alone (GL), the preview's own device count 
 path (present or read back) the frame took; that device's errors, trace description and calls in
 flight SHALL name it `preview`.
 Nothing SHALL be queried or recorded while nothing composes. `kt-cli preview` prints the record of its run.
-Why: the owner, kkt-26.11.08 H9: "на моем компьютере всё что могло бы - работало пошустрее...
-гораздо.."; his journal showed the UI waiting seconds on the integrated Radeon with no word of what it
-ran; found-defects 108: no pass was ever measured on a real card. docs/orchestrator.md: "я не собираюсь
-снимать замеры" — a normal run must carry the numbers.
+Why: the owner, kkt-26.11.08 H9: "on my computer everything that could - worked quite a bit faster...
+much.."; his journal showed the UI waiting seconds on the integrated Radeon with no word of what it
+ran; found-defects 108: no pass was ever measured on a real card. docs/orchestrator.md: "I am not going
+to take measurements" — a normal run must carry the numbers.
 
 #### Scenario: The passes add up to the frame
 - **WHEN** three frames of a plan with VHS Tape over a second layer are read back and one goes through the export's ring

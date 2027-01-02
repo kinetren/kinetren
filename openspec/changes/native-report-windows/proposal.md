@@ -1,7 +1,7 @@
 # Proposal: native-report-windows
 
-fx-graph, 2026-12-24. The owner's word (02:32): «если логи не помогут … то у нас шестая проблема» and
-(05:06) «сделай чтобы оно хоть внятно падало и сигнализировало юзеру что у него говно».
+fx-graph, 2026-12-24. The owner's word (02:32): "if the logs do not help … then we have a sixth problem" and
+(05:06) "make it so that it at least falls and signals to the user in a comprehensible way that he has crap".
 
 ## Why
 

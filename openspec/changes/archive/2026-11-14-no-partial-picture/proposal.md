@@ -2,8 +2,8 @@
 
 ## Why
 
-The owner's answer to found-defects 461 (`kkt-26.11.14` M1, verbatim): "пустое, нигде не допустима
-частичный показ и введение в заблуждение, частичный показ - это опять лишняя работа по отрисовке!!".
+The owner's answer to found-defects 461 (`kkt-26.11.14` M1, verbatim): "empty, a partial show is not allowed anywhere
+and is misleading, a partial show is again extra drawing work!!".
 
 The first picture of a fresh preview was presented incomplete under the Loading scrim
 (`show_incomplete: !shown_any` in kt-app): layers absent, the later stages run over what was there. The

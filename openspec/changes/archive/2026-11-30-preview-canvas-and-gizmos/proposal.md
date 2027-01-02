@@ -7,14 +7,14 @@
 
 The owner's items, whole:
 
-- `kkt-26.11.01b.txt` line 10 (B9): "когда пытаешься в превью пправить зум панорамирования - нет возможности отзумиться в
-  превью чтобы поправить большой зум, или задать поворот - вообщем нет нормальнго управления эффектом в превью, выглядит
-  дешево"
-- `kkt-26.11.20.txt` line 34 (A26, the answer to Q53 and Q54): "Контуры; не запоминать (Recommended)"
+- `kkt-26.11.01b.txt` line 10 (B9): "when you try to edit zoom panning in the preview - there is no way to zoom out in the
+  preview to fix a big zoom, or set a rotation - in short there is no normal control of an effect in the preview, it looks
+  cheap"
+- `kkt-26.11.20.txt` line 34 (A26, the answer to Q53 and Q54): "Outlines; do not remember (Recommended)"
 
 **The reading, checked.** The item names three things. Zooming the preview OUT to reach a large zoom's handles, and the
 rotation, which exists since R.64 but is off the picture at such a zoom: one mechanism, the handles live only inside the
-fitted picture. And "нет нормального управления эффектом в превью": effects have no handles beyond one crosshair pair.
+fitted picture. And "no normal control of an effect in the preview": effects have no handles beyond one crosshair pair.
 His example is the pan's zoom; the class is every control drawn over the picture (D6). A26: outside the frame
 outlines and handles only; the zoom is not remembered. Both read as designed.
 

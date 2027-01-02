@@ -48,4 +48,4 @@
 - [x] 4.4 the measurement's table in the report and in `video-plan/design.md`; the audit's cut 1 text and row 965's
       cause corrected; rows 1061–1063 closed
 - [x] 4.5 What's new ("a loop that plays from its finished frames no longer keeps its sources in memory"); the crate
-      notes; commit; the report's "Найдено, не исправлено"
+      notes; commit; the report's "Found, not fixed"

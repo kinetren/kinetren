@@ -106,7 +106,7 @@ the same bytes on every machine, no ML runtime and weights in the program; it ma
 Design `magic-wand-mask` revision 2 (2026-11-24): the wand gives sub-pixel CONTOURS to the one mask rasterizer, so feather,
 expansion and falloff are the ones every mask has; a track and a composition instance have no pixels to read and say so.
 
-## wand-rework (2026-12-26, the owner's з1: «работает отвратительно, неудобно, не понятно как»)
+## wand-rework (2026-12-26, the owner's z1: «it works abominably, is inconvenient, one cannot see how»)
 
 The wand's follow now keeps the region to the OBJECT's colour: when the object is hidden or leaves the
 picture, the mask is honestly EMPTY there (the picture without the effect) instead of flooding the shot

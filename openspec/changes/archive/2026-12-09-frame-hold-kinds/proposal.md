@@ -5,13 +5,13 @@
 
 ## Why
 
-The owner, `docs/ktprompts/kkt-26.12.05.txt` line 39 (H30), whole: "\"insert frame hold\" устроен очень странно и топорно -
-мы вроде обсуждали два вида холда стопкадров. а также - я не могу захолдить композиции, а также - почему именно insert?
-неужели это удобнее? ну пусть будет так, но хотелось бы возможность еще \"взятия\" стоп-кадра, чтобы я его из буфера мог
-вставить в другое место."
+The owner, `docs/ktprompts/kkt-26.12.05.txt` line 39 (H30), whole: "\"insert frame hold\" is made very strangely and crudely -
+we seem to have discussed two kinds of freeze-frame holds. also - I cannot hold compositions, and also - why insert specifically?
+is that really more convenient? well let it be so, but I would like the ability also to \"take\" a freeze frame, so I could from the buffer
+paste it elsewhere."
 
 The "two kinds" he discussed are Q90 (`kkt-26.11.30.txt` line 25, G20): a classic still that never changes, and an OPTIONAL
-synced one, "без нагромождений в ui". That answer was designed for a saved frame (`save-frame` D13) and never reached the
+synced one, "without piling up in the ui". That answer was designed for a saved frame (`save-frame` D13) and never reached the
 hold.
 
 **What the hold does today** (`KtApp::insert_frame_hold`, `Command::FrameHold`, `frame_hold_piece`):

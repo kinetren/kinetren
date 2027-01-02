@@ -15,7 +15,7 @@ message, first line = the stage and what was done). Stage only this change's fil
     «Лента 2», «Интро» — so the source of the owner's «Лента» is the stored default name (design
     "Context" confirmed on our fixture). RED on today's display (the identity, which is what the code
     did): "En: no “Reel” shown" — the bin card read «Лента». The bell and the status line keep the
-    Russian SENTENCE of the collapse ("Свёрнуто в ленту: Лента 3"): history in the language of its
+    Russian SENTENCE of the collapse ("Collapsed into a reel: Лента 3"): history in the language of its
     moment, cleared before the switch, not a shown reel name. t932b holds the matching rules.
 - [x] 1.2 Write t934 in `layout_tests.rs`: the head of the instance's chain strip (the owner's place), crumbs, bin card, the settings window title, the search hit. Verify RED and list which places show «Лента»
   - t934 (`layout_tests.rs`, the news template — a reel collapsed in Russian with published
@@ -68,7 +68,7 @@ message, first line = the stage and what was done). Stage only this change's fil
 - [x] 3.1 Add the display function of design D3 next to the catalog access in kt-app (the five default names from the build tables, the optional `" N"` suffix). Verify a unit test inside t932's module for the matching rules (exact word, with number, with a different word) is green
   - `i18n::reel_display_name(stored) -> Cow<str>`: the default of any catalog (both Arabic forms),
     alone or + `" " + digits` → the current default + the same number; t932b: exact word, number,
-    other words, the person's text ("Лента новостей", "Reel2", "My Reel") untouched.
+    other words, the person's text («Лента новостей», "Reel2", "My Reel") untouched.
 - [x] 3.2 Route every place that shows a reel name through it (strip head via `fx_editor.rs`/`widgets.rs`, `nest_crumbs` in `app.rs`, `bin_panel.rs`, `settings_window.rs:129`, search hits, the rename dialog prefill at `timeline.rs:5903` and `bin_panel.rs:1147`); the search and the rename uniqueness check compare both forms. Verify t932, t934 green, t793 (strip head width) and t129 (language switch keeps windows) still green
   - Routed: strip head, bin card and rename prefill, timeline rename prefill, band row labels,
     crumbs, settings title, both published-parameter windows, the "independent" note; search gives a

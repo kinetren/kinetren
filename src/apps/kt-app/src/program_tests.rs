@@ -268,7 +268,7 @@ fn t4506_the_measuring_job_says_why_it_waits() {
     }
 }
 
-/// t4510 (spec-features' B2 of program-loudness-levels, the owner's H27 "нет прогресс бара никакого", checklist 35):
+/// t4510 (spec-features' B2 of program-loudness-levels, the owner's H27 "no progress bar at all", checklist 35):
 /// while "Match the program" waits for the play, the analysis window SHOWS its bar and the line saying the play
 /// measures it too — not a title and Cancel over a body fitted to nothing; the same when the window comes back from an
 /// earlier, shorter opening.

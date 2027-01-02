@@ -16,13 +16,13 @@ scenarios with TEST, the UI ones with PATH (section 4). Row 1306 and t4907–t49
 
 ## (1) The owner's word and the card
 
-- **His word** is «в.2. открывай» (`kkt-26.12.20.txt`, M10; `docs/user-feedback.md:3344`): the cards of priority A open as changes — F-RES-009 first,
+- **His word** is «v.2. open them» (`kkt-26.12.20.txt`, M10; `docs/user-feedback.md:3344`): the cards of priority A open as changes — F-RES-009 first,
   F-CLR-001 and F-CLR-002 after it, "each proposed, reviewed and applied like any other change".
 - **D0** reads the card of 2026-09-07 against the tree, nine lines: an effect is a plugin now (`PluginSlot`, `plugin_slot.rs:23`); the three-executor
   parity is gone (`kt-fx/CLAUDE.md:96`); the matrix and the range are read at decode; `color_grade`, `duotone`, `posterize` exist; three faces are
   matched by `p.id` (`fx_editor.rs:2385-2390`).
 - **A1 — whose condition it is.** D1 opens: "The owner's words …: the colour ones are APPLIED after the 16-bit path of `hdr-sources-to-sdr`", and
-  the card's new paragraph says "By the owner's condition". He said «открывай» alone. The order of the apply is the CARD's own condition of
+  the card's new paragraph says "By the owner's condition". He said «open them» alone. The order of the apply is the CARD's own condition of
   2026-09-07 ("first a separate note and work on bit depth and colour management, then the wheels"), kept because the card is not changed — the
   orchestrator's reading of 2026-12-21 and his decision of tonight ("A after the review, B after hdr's 5.4"). Say so in both places: a limit
   attributed to his words is harder to move later than one attributed to ours.
@@ -122,7 +122,7 @@ Tests t4915–t4924 are free; no row is taken; the merge into orch is clean (sec
   is reworded at the apply to say KEYFRAME (task A.10), and the point gestures become one module both editors call — his item 221, "one widget, no
   copy", kept. **A1:** tell him so in the stage's report as a decision made from his own text; a question it is not, unless the orchestrator wants
   his word on it.
-- **A2.** The same attribution as the wheels' A1: D1's "The owner's condition (2026-12-21…)" — his word is «открывай»; the order of the apply is the
+- **A2.** The same attribution as the wheels' A1: D1's "The owner's condition (2026-12-21…)" — his word is «open them»; the order of the apply is the
   card's condition kept.
 
 ## (2) The design against the tree

@@ -204,7 +204,7 @@ number of one event of a linked sixty copied 60 and copies 1 (t3275).
 
 ## D7. Stages
 
-The owner chose to build it now (kkt-26.11.20 A19, his Q31 b: "Строить сейчас"); the measurement is the
+The owner chose to build it now (kkt-26.11.20 A19, his Q31 b: "Build it now"); the measurement is the
 before/after record, not a gate.
 
 1. Before: `kt-cli edit-cost` (release) on the generated 2000- and 13 000-event projects, the numbers into

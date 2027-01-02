@@ -5,8 +5,8 @@
 
 ## Why
 
-His answers, whole: "в.1. делаем для нас отдельную плитку, а для vegas - тоже отдельную под них"; "в.2. а" (the
-settings code also carries the language, the economy UI and the update check); "в.3. а" (Resolve and Final Cut:
+His answers, whole: "v.1. we make a separate tile for us, and for vegas - a separate one for them too"; "v.2. a" (the
+settings code also carries the language, the economy UI and the update check); "v.3. a" (Resolve and Final Cut:
 the interface scale gets other keys of its own). Read in the tree: `controls.rs` `Style` has five members, `Own`
 answers `product() = "Vegas"`; `CODE_VERSION = 1` carries style, panels, wheel and keys only; a style that binds
 Ctrl+= turns `zoom_with_keyboard` off and leaves the scale with no key (t1717 states it).

@@ -78,8 +78,8 @@ switch it off first, because a drop stopping the work is worse than the drop.
 > — Larry Jordan, "Get Started: Multicam Editing in DaVinci Resolve 18", 06.02.2024,
 > https://larryjordan.com/articles/get-started-multicam-editing-in-davinci-resolve/
 
-Our owner, kkt-26.11.01 item 14: "Perfomance надо переместить в окно diagnostics, чтобы там три
-графика было" (Performance must move into the Diagnostics window, so that there are three graphs).
+Our owner, kkt-26.11.01 item 14: "Perfomance must be moved into the diagnostics window, so that there are three
+graphs there" (Performance must move into the Diagnostics window, so that there are three graphs).
 
 ## How it fits Kinotrain
 

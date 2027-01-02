@@ -91,7 +91,7 @@ Language, with the same disabled-with-a-reason form. The notice and the hint nam
 
 The owner's run of 61414dba (kkt-26.11.07b G6, G10): a load report stamped "N s ago" from its
 writing, a Diagnostics log stamped at the next UI frame, a playback black box in memory and no record
-of what he did — "я не могу тебе сказать точное время". The mechanism: diagnostic records kept apart,
+of what he did — "I cannot tell you the exact time". The mechanism: diagnostic records kept apart,
 stamped late or relatively, without the person's action next to them. The walk of every record of
 the program and its verdict (folded, mirrored, stays apart and why) is the change's design D1
 (`openspec/changes/archive/2026-11-08-telemetry-journal/design.md`).

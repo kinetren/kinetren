@@ -6,8 +6,8 @@ numeric or choice row of its passport; a device's sound half names its own in it
 simulated device (a kind with a pair) SHALL name them, or the registry SHALL refuse it. A plugin that
 names none SHALL get its first three numeric smooth rows. The node editor SHALL show exactly these
 rows in a node.
-Why: kkt-26.11.18b U8 — "2-3 ползунка, но и нужно учесть как уместить огромные эффекты типо isp
-чтобы не нагромождали": the node shows what matters and never grows with an 80-row passport.
+Why: kkt-26.11.18b U8 — "2-3 sliders, but one must also account for how to fit huge effects like isp
+so they don't pile up": the node shows what matters and never grows with an 80-row passport.
 
 #### Scenario: Every built-in plugin has a valid main set
 - **WHEN** every built-in plugin of the registry is asked its main rows for each lane

@@ -69,8 +69,8 @@ that sets it against the actual time after each render.
 ## What users say
 
 NO QUOTES: the vendors' forums and help pages are unreachable from this environment (as for
-F-EXP-004/005, 2026-11-17). The primary signal is the owner's: "финальный рендер у нас очень
-медленный во всех версиях, медленее чем превью" (`docs/user-feedback.md`, 2026-11-15 item 3).
+F-EXP-004/005, 2026-11-17). The primary signal is the owner's: "our final render is very
+slow in all versions, slower than the preview" (`docs/user-feedback.md`, 2026-11-15 item 3).
 
 ## How it fits Kinotrain
 

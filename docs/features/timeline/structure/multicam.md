@@ -129,7 +129,7 @@ I additionally searched for feedback on performance ("multicam performance", "FC
   `Project::resolve_reel` and `expand_instance` in `src/libs/kt-model/src/`), and sync is done
   (F-SPD-004, `src/libs/kt-media/src/sync.rs`, `offset_from_pyramids`).
 - The owner asked for it (kkt-26.11.01 M1): convenient, built on what the morpher can do (swap sources)
-  but not through the morpher's UI, "не выкидывать фичи куда-попало".
+  but not through the morpher's UI, "not to throw features anywhere whatever".
 - The design is the OpenSpec change `multicam`: a composition of angles and an angle choice per instance
   piece (Premiere/Resolve), so the Vegas-takes path above is not the recommendation any more — a
   composition gives per-angle grading inside. The owner chooses (its Q1).

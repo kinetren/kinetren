@@ -23,8 +23,8 @@ checked: 2026-11-20
 
 ## Essence
 
-The owner (kkt-26.11.18b line 29, asked "VHS Tape, Datamosh, Camera ISP на видеодорожке без звука — как
-быть?"): "Дать звук отдельно" — the option "the track's device node gets a sound lane wired to the
+The owner (kkt-26.11.18b line 29, asked "VHS Tape, Datamosh, Camera ISP on a video track without sound — what
+to do?"): "Give the sound separately" — the option "the track's device node gets a sound lane wired to the
 audio track you pick in its form". On an event the device's sound half already sits on the linked
 audio event (F-FX-012); a whole video track has no linked audio, so the tape put on the track was
 silent. The track gets one: its sound track.
@@ -84,7 +84,7 @@ Done for VHS Tape and Camera ISP (`Track.sound`, the event's pair rule, the trac
 
 ## Verdict
 
-**Done** (change `track-device-sound`, archived 2026-11-20; his answer "Дать звук отдельно", 2026-11-18): a video track links one audio track as its
+**Done** (change `track-device-sound`, archived 2026-11-20; his answer "Give the sound separately", 2026-11-18): a video track links one audio track as its
 sound (by default the one of the same number), and its devices' sound halves are real slots of that
 track's chain, mirrored by the event rule.
 

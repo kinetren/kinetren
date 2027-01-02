@@ -6,8 +6,8 @@
 
 ## Why
 
-The owner, kkt-26.11.18b item 3 (registry row U3, `partial`): "нужно что-то типо компактного удобного
-графа делать". His answer U7 chose a node editor "типо как в blender". `fx-graph` v1 (v1a–v1d, in
+The owner, kkt-26.11.18b item 3 (registry row U3, `partial`): "we need something like a compact convenient
+graph to make". His answer U7 chose a node editor "like in blender". `fx-graph` v1 (v1a–v1d, in
 master) gave every chain that editor, over today's model, where a chain is a LINE. A node editor
 promises more than a line, and v1 says so on every refused gesture: "branches arrive in v2" (the
 `ui-reach` requirement of `fx-graph`: "a gesture the engine cannot execute yet (a branch, a second

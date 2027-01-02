@@ -37,7 +37,7 @@ its own; the class's second member is row 1267, open and ordered. W1 is taken in
   four runs. D9.11 carries the cure, its cost, who meets it, the class's other member. Rows 1258, 1259 (its first two things; the third is 1268, open), 1266 fixed;
   1267, 1268 open; 1269 explained. Tests t4810–t4812, t4825 are defined once and in no other change; t4817–t4824 (the C33 design's) stay free.
 - **W1 taken** (`a041ac88`): three keys in the five catalogues, the three arms of `draw_load_section` (`app.rs:12816-12818`). The words use each catalogue's own term of
-  the wand — «палочка», «varita», «魔棒», «العصا» (by grep: no second term in any of the five). t125 and t128 are the commit's.
+  the wand — «Волшебная палочка» (ru), «varita», «魔棒», «العصا» (by grep: no second term in any of the five). t125 and t128 are the commit's.
 - **`under_wine`'s doc** (`4b200441`): a comment alone; its numbers are row 1351's.
 
 ## (2) The numbers

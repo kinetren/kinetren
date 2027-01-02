@@ -170,7 +170,7 @@ Every item is open; each already has its change (stage 0 written in round kkt-26
 | 7 | the pitch FX gives silence on a loop, total on a short loop | no: defect → audio-fx, audio-render | `pitch-loop-silence` |
 | 8 | an automated event grid in the morpher drops fps — why | no: defect → morpher, video-plan | `morpher-event-grid-cost` |
 | 9 | a still's Geometry frame rule does nothing; squashed on 16:9 | no: defect → video-plan | `still-image-frame-rule` |
-| 10 | a published composition parameter says "Лента" in English | no: defect → ui-reach | `i18n-gaps` |
+| 10 | a published composition parameter says "Reel" in English | no: defect → ui-reach | `i18n-gaps` |
 
 ### 3c. Cross-check of `kkt-26.10.27` (state as of 28.10.2026)
 

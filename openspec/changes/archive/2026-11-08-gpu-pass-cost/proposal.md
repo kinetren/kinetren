@@ -3,13 +3,13 @@
 ## Why
 
 The owner, 2026-11-08, on release build kt26.11.08-360b50e6 with his own project (`docs/ktprompts/kkt-26.11.08.txt`,
-registry row H9): "стало лучше конечно но все равно я думаю что на моем компьютере всё что могло бы -
-работало пошустрее... гораздо..". His journal (`fails/26.11.08/new2/load-report.txt`) shows playback at 25–50 %
+registry row H9): "it got better of course but still I think that on my computer everything that could have -
+worked faster... much..". His journal (`fails/26.11.08/new2/load-report.txt`) shows playback at 25–50 %
 of one core of sixteen while the UI waits up to 4.5 s inside one frame and `device_submits` run at ~45 a
 second with one or two composites: the integrated Radeon (RADV RAPHAEL_MENDOCINO) is the bottleneck, and
 nothing tells what it spends its time on. Found-defects 108: every load number so far ran on llvmpipe; no
 pass was ever measured on a real card. On acceleration he decided (docs/orchestrator.md) that all video
-math runs as plain WGSL on Vulkan through wgpu, and: "я не собираюсь снимать замеры" — what he gives is a
+math runs as plain WGSL on Vulkan through wgpu, and: "I am not going to take measurements" — what he gives is a
 normal run of the program, so the program must record the numbers itself.
 
 ## What Changes

@@ -3,7 +3,7 @@
 ## Why
 
 The owner's remarks of 2026-12-05 (`docs/ktprompts/kkt-26.12.05.txt`, rows H14–H18, H27, H32, H33) and his closing line:
-"все что я перечислил по юзабилити - это примеры, нужно везде подобные косяки починить и не допускать в будущем". Each
+"everything I listed on usability - these are examples, such screw-ups must be fixed everywhere and not allowed in the future". Each
 item is a CLASS of kt-app's UI checklist (items 28–41); the fix goes to every place of the class and a guard holds it.
 
 ## What Changes

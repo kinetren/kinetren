@@ -280,8 +280,8 @@ pub struct KtApp {
     /// other than that one was set AFTER the selection, and is what Copy and Cut take.
     pub(crate) sel_made: (std::collections::BTreeSet<ClipId>, Option<kt_model::Region>),
     /// The frame the region or the selection last changed, and the frame the window on top first appeared: Esc undoes
-    /// the newer of the two first (UI checklist item 36, the owner's H32: "esc не окно закрывает а все таки регион
-    /// снимает").
+    /// the newer of the two first (UI checklist item 36, the owner's H32: "esc does not close the window but rather clears
+    /// the region").
     marks_since: (u64, u64),
     top_window_since: Option<u64>,
     /// Selection tool mode (toolbar button, as in Vegas): a plain
@@ -3563,8 +3563,8 @@ impl KtApp {
                     // the bar spans its window: pulled wider, the progress reads finer
                     crate::widgets::window_body(ui, |ui| {
                         // the fraction written on the bar, and what holds it when it stands (UI checklist item 35, the
-                        // owner's з10: "нет прогресс бара никакого… анализ не завершится пока я не остановлю
-                        // проигрывание... и мне об этом даже не говорится")
+                        // owner's z10: "no progress bar at all… the analysis will not finish until I stop
+                        // the playback... and I am not even told about it")
                         // published as SEEN: what the body's scroll clips is not there for the person (B2)
                         let r = analysis_bar(ui, self.analysis.progress(), held);
                         crate::widgets::field_probe::note("analysis.bar", r.rect.intersect(ui.clip_rect()));
@@ -3607,7 +3607,7 @@ impl KtApp {
 
     pub(crate) fn analysis_held(&self) -> Option<crate::i18n::Key> {
         // a job on the lane, waiting or working: a play alone holds it no longer, its pressure does
-        // (background-during-play D3; the owner's H28: "анализ не завершится пока я не остановлю проигрывание")
+        // (background-during-play D3; the owner's H28: "the analysis will not finish until I stop the playback")
         self.analysis.current()?;
         if self.render_job.as_ref().is_some_and(|j| j.is_running()) {
             Some(k::win::ANALYSIS_PAUSED_RENDER)
@@ -10017,7 +10017,7 @@ impl KtApp {
                 crate::widgets::field_probe::note("preview.loading", shown);
                 painter.rect_filled(shown, 2.0, egui::Color32::from_black_alpha(140));
                 // a stream stage behind the frame: the catch-up is written where Loading is, in its
-                // place and style (kkt-26.11.10b K2: "в том же месте где loading писать"); so is the
+                // place and style (kkt-26.11.10b K2: "written in the same place as loading"); so is the
                 // sound device a Play still waits for (P1)
                 let text = if device_wait {
                     crate::widgets::field_probe::note("preview.device_wait", shown);
@@ -16182,7 +16182,7 @@ fn driver_version_from_registry(card: &str) -> Option<String> {
         let mut index: u32 = 0;
         while answer.is_none() {
             let mut sub = [0u16; 64];
-            // cchName INCLUDES the room for the terminating null (the review's point В)
+            // cchName INCLUDES the room for the terminating null (the review's point V)
             if RegEnumKeyW(class, index, sub.as_mut_ptr(), sub.len() as u32 - 1) != 0 {
                 break;
             }

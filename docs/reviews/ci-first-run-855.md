@@ -5,7 +5,7 @@ M1), found-defects 855 and 856, row 103, `docs/user-feedback.md`'s entry, `docs/
 paragraph; `7959160f` — `docs/owner-checks.md` (my four lines of the stage's close). Read against the logs of CI run
 135374988666 on master `0a17e0fc` (`/tmp/kt-ci-logs-135374988666.mSpWLr/`), which the orchestrator asked to check.
 
-**Verdict: НЕ merge-ok 7273cc3217a195496c52e8995daf05904a5b8dfd — one finding (F1): the picture job was red by TWO
+**Verdict: NOT merge-ok 7273cc3217a195496c52e8995daf05904a5b8dfd — one finding (F1): the picture job was red by TWO
 causes, and the words of four documents say one.**
 **Verdict: merge-ok 7959160f58b4d9a9f4df3d8754655293b1cd1f88** — the four lines are in C28, C29 and C30 as asked, and
 their words are the program's.
@@ -69,7 +69,7 @@ log; the CI log shows what the row says of it — the step extracted the three f
   21 skipped`; `ffmpeg9` `Summary [515.716s] 1013 tests run: 1013 passed (1 slow), 5 skipped`, its Mesa 25.2.8 / LLVM
   20.1.2 in the first lines (`4_ffmpeg9.txt:6217-6218`); `windows-build` and `flatpak` green.
 - The owner's message is verbatim (`kkt-26.12.17.txt`), and its reading in `docs/user-feedback.md` keeps his two
-  phrases apart: "это пофиг" costs no work; "а вот picture" was read the same evening.
+  phrases apart: "this doesn't matter" costs no work; "and here picture" was read the same evening.
 - **`7959160f`:** C28 — "(View › Performance: the line reads «Processor … %, at rest» when the program is idle)"
   (`src/apps/kt-app/i18n/en.toml:1228` the window, `:1284` `load_rest`); C29 — the Performance line's "FX: no device",
   "FX: GPU lost: …" (`:1248-1249`) said before the question; C30 — the README quoted with its parenthesis
@@ -81,7 +81,7 @@ log; the CI log shows what the row says of it — the step extracted the three f
 - What the picture job says after both fixes — only the CI's run tells (how many of the 155 need FFmpeg too).
 - The count of the first green: not this review's.
 
-## Re-check: the orchestrator's `40cecf88` (F1 taken) and `4688b013` ("продолжаем") — 2026-12-20
+## Re-check: the orchestrator's `40cecf88` (F1 taken) and `4688b013` ("we go on") — 2026-12-20
 
 **merge-ok 40cecf88. merge-ok 4688b013.**
 
@@ -94,7 +94,7 @@ log; the CI log shows what the row says of it — the step extracted the three f
   32"). `docs/user-feedback.md:3277-3281`: "read to its causes … (155 tests) … (32 tests), which the review found
   after a first reading had taken all 187 for one".
 - The lesson is in the right place — the bullet every executor reads — in one sentence.
-- `4688b013`: "продолжаем" is verbatim, its time (02:12) and its cause (a restart of the tool at 23:36 on the 17th)
+- `4688b013`: "we go on" is verbatim, its time (02:12) and its cause (a restart of the tool at 23:36 on the 17th)
   are said; "the work goes on where each tree stands" is what happened.
 
 Two lines for the words:

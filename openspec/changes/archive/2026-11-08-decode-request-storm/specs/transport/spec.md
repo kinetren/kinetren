@@ -4,8 +4,8 @@
 A loop over an event with a stream stage whose history does not fit the cache SHALL come to show frames
 (V-fps above 0) and SHALL NOT drop a decoded frame before it is read; the decoders' work SHALL stay bounded
 by a few times the history, not grow with the time the loop plays.
-Why: the owner, kkt-26.11.08 line 14 (registry H8): "а loop-picture-throughput может связан с тяжелым
-эффектом? типо я поменял там что-то и оно пошло считать?" — four loops in a row "V-fps 0.0, new frames 0"
+Why: the owner, kkt-26.11.08 line 14 (registry H8): "could loop-picture-throughput be connected with a heavy
+effect? like I changed something there and it went off computing?" — four loops in a row "V-fps 0.0, new frames 0"
 after he selected Datamosh, ~20 000 requests a second (decode-request-storm).
 
 #### Scenario: A cold loop over a cut mosh plays on model decoders

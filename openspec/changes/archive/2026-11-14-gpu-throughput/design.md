@@ -86,7 +86,7 @@ same pass at class `background`:
 - with the playhead inside a loop region: to the region's end and round from its start, up to the positions
   the stream memo holds (`size_stream_memo` already sizes it for the loop and its checkpoints);
 - without one: ahead of the playhead up to a quarter of the memo, as the near part's bound;
-- on a pause inside a loop region: the same far part (the owner's "наперед" — the loop's first lap plays
+- on a pause inside a loop region: the same far part (the owner's "ahead" — the loop's first lap plays
   computed); on a pause outside one: the frame on screen only, as before.
 
 It is stoppable as the near part (`stop_when`: transport generation, project version), it stops at the first

@@ -2,8 +2,8 @@
 
 ## Why
 
-The owner's stage "build and CI" (`docs/user-feedback.md`, 2026-11-03: "все что больше 10мин+ это
-ужас"). Every full run under load gave random reds, so the orchestrator rechecked every merge by hand,
+The owner's stage "build and CI" (`docs/user-feedback.md`, 2026-11-03: "anything over 10min+ is
+horrible"). Every full run under load gave random reds, so the orchestrator rechecked every merge by hand,
 and a real defect is easy to take for noise (`docs/found-defects.md`, rows 24–33, 47, 57–60, 79, 82).
 The live scenarios are most of `finish.sh` (row 70): `readme_shots` alone took 593 s.
 

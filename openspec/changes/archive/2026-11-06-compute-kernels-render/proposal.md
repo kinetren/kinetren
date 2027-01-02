@@ -1,7 +1,7 @@
 ## Why
 
 The owner (2026-11-04, C2 of kkt-26.11.03, asked what to do with the CPU composite after seeing that
-the render on this machine costs about 40 % more without it): "удаляй". The orchestrator's stage list
+the render on this machine costs about 40 % more without it): "delete it". The orchestrator's stage list
 for the same day comes first because the deletion needs it: the wait of the first frame, the buffers
 of `encode`, the math that has no shader yet, and the one-frame limit of a software adapter.
 

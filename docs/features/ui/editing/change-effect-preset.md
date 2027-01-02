@@ -58,9 +58,9 @@ too (the slot is the same object; invariant 3 here: the audio processor keeps it
 
 ## What users say
 
-The owner, `docs/ktprompts/kkt-26.11.07.txt` line 12: "невозможно после добавления эффекта - ПОМЕНЯТЬ ЕГО
-ПРЕСЕТ НЕ ПЕРЕСОЗДАВАЯ ЕГО НУЖНО ПОСТОЯННО ЕГО УДАЛЯТЬ ЕСЛИ ПЕРЕДУМАЛ И ЗАДАВАТЬ ЗАНОВО ИЩЯ УЖЕ ПРЕСЕТ В
-ВЫПАДАЮЩЕМ МЕНЮ."
+The owner, `docs/ktprompts/kkt-26.11.07.txt` line 12: "after adding an effect it is impossible - TO CHANGE ITS
+PRESET WITHOUT RE-CREATING IT, ONE HAS TO KEEP DELETING IT IF YOU CHANGED YOUR MIND AND SET IT AGAIN SEARCHING ALREADY FOR THE PRESET IN
+THE DROP-DOWN MENU."
 
 NO QUOTES: no web access in this spec session (2026-11-20) for outside quotes; editor rows [NOT VERIFIED].
 

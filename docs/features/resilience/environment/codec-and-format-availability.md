@@ -256,7 +256,7 @@ ADDRESS: src/apps/kt-app/src/app.rs — the class "the release has no needed cod
 - Fractional project frame rates (23.976/29.97) — today the project fps is a `u32` from
   four values and is not derived from the material.
 
-Opened as the change `why-it-does-not-open` (the owner's «в.2. открывай», kkt-26.12.20 M10; the propose
+Opened as the change `why-it-does-not-open` (the owner's «v.2. open them», kkt-26.12.20 M10; the propose
 of 2026-12-22 by mosh-sharp on orch `685861ac`, the apply after a review): the first four bullets above
 are the change's, the fifth is not ordered. Read on that tree, the ADDRESS above is behind it in three
 of its four claims — since one-scheduler (found-defects 148) the gesture opens the file on the media

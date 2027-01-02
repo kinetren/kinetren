@@ -7,7 +7,7 @@ that excess, so that a pixel differing from the key colour in the leading channe
 `softness` say. A key colour with no excess SHALL key by closeness in luma and chroma under the same numbers. The
 formula SHALL be one text in the fused geometry pass and at a barrier position; the RGB distance SHALL NOT exist.
 Balance SHALL be 0.95 for a blue screen and 0.5 for a green one unless a person sets it.
-Why: F-MSK-004; the owner, kkt-26.11.20 A22 — "Все ключи на новую модель".
+Why: F-MSK-004; the owner, kkt-26.11.20 A22 — "All keys to the new model".
 
 #### Scenario: Green and blue screens key equally
 - **WHEN** a synthetic subject (skin, white shirt, light hair strands) over a green and over a blue screen with noise is keyed with the automatic balance
@@ -50,7 +50,7 @@ Analyze SHALL compose the key's input at five moments across its owner's span, f
 green or blue cluster, and set the key colour, tolerance, softness, balance and despill in one undo step, saying what it
 set; a row with a curve SHALL keep its curve and be named. When no screen is found, or the project changed while it
 ran, nothing SHALL change and the reason SHALL be said.
-Why: the owner's B3 — "кнопку автоанализа … чтобы не подбирать всё руками".
+Why: the owner's B3 — "an auto-analysis button … so as not to pick everything by hand".
 
 #### Scenario: A plausible key from one click
 - **WHEN** the analysis runs on frames of a subject over an uneven green screen, over a blue one, and on frames with no screen

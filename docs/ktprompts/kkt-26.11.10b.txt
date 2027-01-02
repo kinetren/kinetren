@@ -1,14 +1,14 @@
-ну пусть loading показывает.
+well, let loading show it.
 
-1. catchung up надпись ну очевидно можно в том же месте где loading писать.
-2. ну как-то странно, он херачит catching up, при этом сожрал 3гб кэша, и при этом не грузит проц - ленится как будто опять или упирается в одно ядро иногда, у нас нет спек на эту тему?? О, условно с 10-го прогона по одному региону он наконец-то перестал кэтчить и все сразу отдает.(это всё речь про problem_region_26_11_09).
- Тут в п.2. наверное несколько запросов сразу.
-3. а ты когда фиксы всякие делал - мы по другим местам проблемы проверяли ти или нет??
-4. я замечаю что при кэтчинге - у меня vhs tape будто бы накладывается в этот момент актуальный.. т.е. ощущение что datamosh пока там считается - у нас он пропускается и накладывается vhs tape - мне это кажется или нет? просто такого же не должно быть, либо есть кадр либо нет, зачем накладывать эффект если предыдущий не готов?
-5. после того как оно все прогрузилось - я дергаю галочку последнего эффекта - vhs tape туда-сюда и оно моментально переключается и ничего не подгружает, я не против этого, но меня это настораживает - а как долго такие неактуальные фреймы хранятся? и стираются ли они из кэша в конце концов??
-Телеметрию прикрепил в kt.9/fails/26.11.10.2. И тебе вообще load-report то нужен? или у тебя всё в trace? может тогда выкинем этот txt нафиг?.
+1. the catchung up caption — obviously it can be written in the same place as loading.
+2. well, it is somehow strange: it hammers catching up, has eaten 3gb of cache, and does not load the processor — as if lazy again or sometimes stuck on one core; do we not have a spec on this theme?? Oh, roughly from the 10th run over one region it finally stopped catching and gives everything at once.(all this is about problem_region_26_11_09).
+ Item 2. probably holds several requests at once.
+3. and when you made all kinds of fixes — did we check the problems in other places or not??
+4. I notice that while catching — my vhs tape is as if applied at that moment as the current one.. i.e. the feeling is that while datamosh is being computed there, we skip it and apply vhs tape — do I imagine it or not? simply this must not be either: either there is a frame or there is not, why apply the effect if the previous one is not ready?
+5. after it has all loaded — I toggle the checkbox of the last effect — vhs tape back and forth — and it switches instantly and loads nothing; I am not against it, but it makes me wary — how long are such stale frames kept? and are they erased from the cache in the end??
+I attached the telemetry in kt.9/fails/26.11.10.2. And do you need load-report at all? or is everything in your trace? maybe then we throw this txt away for good?.
 
-Ответь, я почитаю и будем всё добивать по производительности, мне надоело.
+Answer, I will read it and we will hammer everything on performance; I am fed up.
 
 
-Запрос на будущее - надо в datamosh уметь раставлять кейфреймы руками, а не только как сейчас с определенной скважностью, в других эффектах тоже надо такое правило ввести будет.
+A request for the future — one must be able to place keyframes in datamosh by hand, and not only, as now, with a set duty cycle; such a rule will have to be introduced in the other effects too.

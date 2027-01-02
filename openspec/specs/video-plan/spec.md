@@ -55,9 +55,9 @@ until the end of the session: the program replaces it without a restart of the p
 device is restarted without the program", ui-timeline), and an executor that stands again composes as
 ever. In export a GPU error SHALL be an export error.
 Why: the owner, told that the render on a machine with no card would cost more, deleted the CPU
-composite ("удаляй", 2026-11-04). A silent substitute for the picture would look like a healthy
+composite ("delete it", 2026-11-04). A silent substitute for the picture would look like a healthy
 program. The poison kept to the end of the session (kkt-26.11.15 N1: a wgpu error never ends the
-program) stood until the owner's kkt-26.12.20 M8 — "почему не дать перезапустить устройство?".
+program) stood until the owner's kkt-26.12.20 M8 — "why not let the device be restarted?".
 
 #### Scenario: An export renders 3D, and with no device it refuses
 - **WHEN** a project with Pan3d is exported on a device; then a project is exported with no device
@@ -145,7 +145,7 @@ Determinism SHALL hold at three levels:
 A golden reference of a result SHALL be a stored frame or stream compared through its class, never a hash of the result.
 Wall-clock time in offline paths MUST NOT be read.
 
-Why: the owner, 2026-11-30 (Q87): "отменяем строгость правила "байт в байт" … его надо ослабить". Inputs and decisions are
+Why: the owner, 2026-11-30 (Q87): "we cancel the strictness of the "byte for byte" rule … it has to be relaxed". Inputs and decisions are
 exact for free. Run-to-run equality is cheap and keeps the kept stores invisible, the trials comparable and the tests
 reproducible. Last bits across machines and builds cost frozen math, SIMD twins and per-platform goldens, and nobody sees or
 hears them.
@@ -258,7 +258,7 @@ this immediately gives a permanent cache miss and a black frame; the conform rul
 ### Requirement: The cache is the only truth about coverage
 The coverage bars SHALL be `coverage()` of the cache by the DECODE quality of the clip (for a clip cut by a morpher layer — the union of the qualities of the pieces), and not a separate bookkeeping and not a poll by the preview's Quality. Memoized composites MUST NOT be visible to
 prefetch and pin. Over the decoded ranges the bars SHALL draw what plays without work: the moments whose presented composite the executor still holds and the current plan still asks (`Player::final_video_runs`), and the frames the audio render thread's final mix holds (`Player::final_audio_runs`); and the moments the disk tier holds (requirement "Slow moments are prerendered at rest as hardware-encoded video and played from it").
-Why: the cache is quality-exact; a clip with a step, warmed properly, would look entirely cold when polled by Quality — a lie in the user's eyes. A decoded range still needs its composite and its effects: the bars promised a free play that was not (kkt-26.11.07b, "не рабочий кэш").
+Why: the cache is quality-exact; a clip with a step, warmed properly, would look entirely cold when polled by Quality — a lie in the user's eyes. A decoded range still needs its composite and its effects: the bars promised a free play that was not (kkt-26.11.07b, "a cache that does not work").
 
 #### Scenario: The bars ask about the decode quality
 - **WHEN** prefetch has put the frames of a clip with a step strictly by the order
@@ -668,7 +668,7 @@ decoder run through it while the stage read only at composites; the cache droppe
 frame never came, and the owner saw a loop at V-fps 0. With the history cached, the composite computed it
 on the UI thread: 9 s for one composite on his relinked project (decode-request-storm). The playing
 preview once showed the stage's latest held picture instead; the owner decided against it (kkt-26.11.10b,
-found-defects 403: "ну пусть loading показывает").
+found-defects 403: "well let loading be shown then").
 
 #### Scenario: The paced order is the earliest of the history
 - **WHEN** a frame 3 s into a cut mosh (a ~100-frame history) is ordered with budgets of 1, 7 and 30 frames, and of one byte
@@ -892,8 +892,8 @@ forgets it). A complete composite of the slow-chain device SHALL be kept on the 
 a moment shown from it does not re-time the route. The look-ahead SHALL ask neither decodes nor stream
 history for a moment the bars show as kept. Applies to every effect with history and every way of
 reaching a moment: pause, slow rate, loop, scrub.
-Why: the owner, kkt-26.11.09 I2/I5/I8: "если хоть сто раз пройтись по небольшому куску - он все
-равно что-то loading делает". The trace of the heavy loop (Camera ISP → Datamosh → VHS Tape) showed
+Why: the owner, kkt-26.11.09 I2/I5/I8: "even if you walk over a small piece a hundred times - it
+still does some loading". The trace of the heavy loop (Camera ISP → Datamosh → VHS Tape) showed
 every kept composite costing a full plan with its Datamosh stage (15 ms per composite against 0.3 ms of
 replay), laps composed again for 16 s because the stage showed held frames, and — where the memo had
 dropped the history — a kept frame planned short and shown as "Loading".
@@ -1068,7 +1068,7 @@ Why: row 149 — on a real card the display and the offline device share the gra
 long submission held the display. Found-defects 480 — waiting for the earlier piece's completion cost a
 Datamosh walk 96–98 % of its wall on his iGPU. The bound was half a frame period until 2026-11-17; two
 designs called it "the owner's latency limit", which he never set (gpu-arbiter D3: "a general rule … the
-owner may want to revisit"). Asked with context, he raised it ("Поднять", kkt-26.11.17 S4): a lower piece
+owner may want to revisit"). Asked with context, he raised it ("Raise it", kkt-26.11.17 S4): a lower piece
 may delay a displayed frame by up to one period, and while playing the display presents kept frames only. Pieces were cut at the whole bound from then until ahead-kept: a piece that size fitted only an EMPTY
 ring, so every piece of the history walk waited for the one before to end, and the owner's card was busy
 32–46 % while a VHS Tape + Camera ISP + Datamosh loop missed frames (kkt-26.11.18 T2: a history position's
@@ -1283,7 +1283,7 @@ again on the next pass only while it walks or while the decoded-frame cache gain
 pass before; one that walked nothing over a pass that decoded nothing waits for the pass state to move. The player SHALL tell the stream memo its view (the loop region's start while the playhead is inside
 it, else the frame on screen), from which on a walk keeps every picture.
 Why: found-defects 391 — one advance per frame made every position its own submission while playing.
-Found-defects 482 and the owner's 11.11 L4 ("я не против чтобы оно наперед считало") — twice the display's
+Found-defects 482 and the owner's 11.11 L4 ("I do not mind it computing ahead") — twice the display's
 reach was ~100 positions a lap of his 715-position loop, six laps to finish it. render-ahead D6: the eight
 retries of `FAR_STALLS` were a count of one machine; a decoded frame is what lets a stalled walk move.
 
@@ -1314,8 +1314,8 @@ keeps its place empty under Loading: no incomplete composite is ever presented, 
 (kkt-26.11.14 M1, which replaced round 14's "a picture under the scrim rather than an empty one"). A kept composite of
 the exact moment SHALL still show at once, without the history. An export SHALL compose every frame from
 its own positions, never short.
-Why: kkt-26.11.10b K5 — "при кэтчинге - у меня vhs tape будто бы накладывается в этот момент
-актуальный … либо есть кадр либо нет, зачем накладывать эффект если предыдущий не готов?": the
+Why: kkt-26.11.10b K5 — "when catching - my vhs tape as if overlays the current one at that moment
+… either there is a frame or there is not, why overlay an effect if the previous one is not ready?": the
 playing preview ran the event's VHS Tape at the moment asked over a Datamosh picture of a position
 the history had reached.
 
@@ -1476,9 +1476,9 @@ spell, render-cache-disk). A path that can split its work without changing a byt
 split it across cores; processor-side work (a span's conversion, a stream stage's host side) SHALL take a device's work only where its bytes equal the device's,
 or by a choice that does not follow the load (invariant 11). It is measured from pass timestamps and thread
 time, not wall-clock guesses.
-Why: found-defects 485 — the owner, kkt-26.11.10b K3: "не грузит проц - ленится как будто опять или
-упирается в одно ядро иногда, у нас нет спек на эту тему??"; 11.11 L4: "и чтобы и процессор тоже
-использовался, для тех же вычислений".
+Why: found-defects 485 — the owner, kkt-26.11.10b K3: "it does not load the cpu - as if it is being lazy again or
+sometimes pins one core, do we have no spec on this??"; 11.11 L4: "and so that the processor is
+also used, for the same computations".
 
 #### Scenario: A walk keeps the device fed
 - **WHEN** a cold Datamosh walk of many positions runs at class near on a compute ring that carries a display with no display traffic
@@ -1792,14 +1792,14 @@ device work at class `background`, its decodes at the lowest priority of the pla
 write those measured heavy. Any input, Play, an export or the player's close SHALL stop it before its next
 step and abandon the moment. With no store set, nothing is read or written and the preview is as before.
 No export SHALL read or write the store.
-Why: kkt-26.11.17 S5 — the owner chose a prerender of slow regions "Сам в фоне" (review R3), his one
+Why: kkt-26.11.17 S5 — the owner chose a prerender of slow regions "On its own in the background" (review R3), his one
 exception to "the program at rest costs nothing"; a heavy loop was composed again on every restart and
-whenever the display's memo lost it. kkt-26.11.18b U4 — the storage: not raw, not a processor codec ("слабо
-я верю что ffv1 аппаратно ускорен"), a normal video codec on the hardware ("сделай ты сжатие видео
-нормальное"); lossy accepted, the export never reads it. U5 — the key is reused later by the cached final
+whenever the display's memo lost it. kkt-26.11.18b U4 — the storage: not raw, not a processor codec ("I hardly
+believe ffv1 is hardware accelerated"), a normal video codec on the hardware ("make the video
+compression proper"); lossy accepted, the export never reads it. U5 — the key is reused later by the cached final
 render. kkt-26.11.20b B1 — it is the frames kind of the persistent cache, salted by the kernels that ran
 rather than the build (agreed with change `persistent-cache`), so a release keeps what it did not change.
-kkt-26.11.20 A14 — the store moves beside the project ("вот с тем же превью кэшем"),
+kkt-26.11.20 A14 — the store moves beside the project ("with the same preview cache"),
 so one heavy project no longer evicts another's loop (project-cache-folder D3).
 
 #### Scenario: The store keeps segments within its cap
@@ -1993,8 +1993,8 @@ stage or a reel instance's output at any point inside a plan. A frame SHALL be k
 (the durable key of the prerender, with the quality and the decode step), so an edit SHALL invalidate exactly the
 moments whose plan it changes and keep every other held moment. Frames SHALL be written at the quality the preview
 plays; a frame SHALL be read only at its own quality.
-Why: the owner, kkt-26.11.22 D1 — "делай кеш имменно финального превью а не на каком-то конкретном этапе цепочки fx";
-A10 — "как играем в превью так и храним".
+Why: the owner, kkt-26.11.22 D1 — "make the cache exactly of the final preview and not of some particular stage of the fx chain";
+A10 — "as we play in the preview so we store".
 
 #### Scenario: Only frames and copies lie in the store
 - **WHEN** a project with a heavy Datamosh event, a heavy track stage and a reel instance is played and prerendered at rest until nothing is left to write, and the cache folder is scanned
@@ -2226,7 +2226,7 @@ stream history keyed by event and read). The layer's program SHALL take the read
 place of that slot's output. The order (`layers_at`, `wanted_frames`) SHALL list every read's frames,
 the event's coverage strip SHALL draw a row per read and show the event warm only where every read is,
 and a layer SHALL have at most `MAX_READS` reads.
-Why: the owner's answer Q3 b (kkt-26.11.20 A6), "Разрешить в ветке" at the cost of a second read; a
+Why: the owner's answer Q3 b (kkt-26.11.20 A6), "Allow in a branch" at the cost of a second read; a
 read shaped as today's clip keeps invariants 4, 5 and 8 per read instead of inventing a second
 reading machine.
 
@@ -2377,8 +2377,8 @@ wgpu's words. Every composing entry point of an engine SHALL read the device's f
 SHALL say the source in words a person can read, and the reason a poison carries SHALL be those words,
 never the one word of a debug print.
 Why: one word named different things. On the screen "lost" covered a validation error of our own (the
-device alive), a readback that did not stand (the device alive) and a real loss; the owner asked "почему
-теряется видеоустройство? это же явно наш косяк" and the journal could not say which it was: the reason
+device alive), a readback that did not stand (the device alive) and a real loss; the owner asked "why does the
+video device get lost? that is clearly our fault" and the journal could not say which it was: the reason
 was `format!("{e:?}")` — the one word — at nine sites whose source is not the device
 (`src/libs/kt-gpu/src/engine.rs:2853`, `:2856`, `:2868-2875`, `:3176`, `:3181`, `:3408`, `:3415`,
 `:3610`, `:3614`) and at five that cannot fire (`:2716`, `:2845`, `:3174`, `:3405`, `:3607`).

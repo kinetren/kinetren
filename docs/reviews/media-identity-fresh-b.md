@@ -4,7 +4,7 @@ Reviewer: spec. Scope: `/tmp/kt-handover/order-review-1362-b.md`; one commit rea
 messages, design decision 4's addition, task 2.5, the test t4832 with its `set_mtime_epoch` helper). Quiet phase: no builds — and the finding below is one a build
 would have caught at once. The four document guards rc 0 in my tree.
 
-**Verdict: НЕ merge-ok `fd8014cd` — одно место: t4832 не компилируется.** Всё остальное держит.
+**Verdict: NOT merge-ok `fd8014cd` — one place: t4832 does not compile.** Everything else holds.
 
 - **The finding.** t4832 counts the folder's hashes through `kt_media::index::hashed_of(&db)` (`sidecar_stall.rs:178`, `:183`) — **no such function exists at this
   tip**: the diff does not touch `index.rs`, and `git grep hashed_of fd8014cd -- src/libs/kt-media` finds only the test's two calls. The accessor that exists is
@@ -18,7 +18,7 @@ would have caught at once. The four document guards rc 0 in my tree.
   with it) and t4832 its neighbour case — my word of 01:33 taken as said.
 - **t4832's body, once the accessor line is fixed:** an old file (mtime `UNIX_EPOCH + 7`), the first opening `Rebuilt` (unknown identity, hashed), the second
   `Reused` with the same id and the count standing — the old side's own test, beside t1460; `set_mtime_epoch` names its reason (the 1970-side identity of 1361). The
-  task 2.5 is marked done "по написанию" — say in the task that its first run waits for «builds allowed» (as 3.3 does for the finish run).
+  task 2.5 is marked done "by writing" — say in the task that its first run waits for «builds allowed» (as 3.3 does for the finish run).
 - W-2 (the leader's error path) is ordered separately — its commit will be read when it comes; W-5 stays with the next touch of the delta, not here.
 
 ## Not verified — what a run would tell

@@ -58,8 +58,8 @@ effect runs on it, and it is put back over the rest — AE's per-character blur 
 
 ## What users say
 
-The owner, `docs/ktprompts/v26.10.txt` line 159: "написать в генераторе текста некоторую бегущую строчку и на одно
-слово натравить эффекты, ну например, блюр. это маленький пример относящийся к нашей системе".
+The owner, `docs/ktprompts/v26.10.txt` line 159: "to write in the text generator some running line and set effects on one
+word, say, blur. it is a small example belonging to our system".
 
 NO QUOTES: no web access in this spec session (2026-11-20). The search would be the AE and Premiere forums for "blur
 one word" and "effect on part of text"; the editor rows are [NOT VERIFIED] for the same reason.

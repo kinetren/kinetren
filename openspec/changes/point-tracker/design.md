@@ -1,7 +1,7 @@
 # Design: point-tracker
 
-> DESIGN ONLY, revision 4 (2026-12-22), base orch `685861ac`: proposed anew on top of the wand by the owner's «в.3.
-> перепредложить»; his A20 stands (`proposal.md`). Every fact is read from the tree, from `openspec/changes/wand-follow`
+> DESIGN ONLY, revision 4 (2026-12-22), base orch `685861ac`: proposed anew on top of the wand by the owner's "v.3.
+> propose again"; his A20 stands (`proposal.md`). Every fact is read from the tree, from `openspec/changes/wand-follow`
 > and from `docs/reviews/changes-audit.md` §4 C; nothing is built or run. What may start first is in D11.
 
 ## D0. What revision 3 said and the tree answers

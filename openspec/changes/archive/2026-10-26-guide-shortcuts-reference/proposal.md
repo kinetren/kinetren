@@ -57,5 +57,5 @@ track-header gestures). While mapping the keys against the code, one defect turn
   `src/scripts/readme-check.py` (the `markup` class),
   `src/apps/kt-cli/tests/readme_guard.rs` (a new test).
 - No UI text, layout, catalog or format change. No new dependency.
-- Site: after the commit the owner says "обнови" in kt.9.site, and `upstream-sync`
+- Site: after the commit the owner says "update" in kt.9.site, and `upstream-sync`
   pulls the new page in. This repository does not touch the site.

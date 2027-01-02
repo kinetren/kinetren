@@ -39,11 +39,11 @@ wait ends. The words SHALL NOT stand while a video device is on its way — Load
 when an executor stands again they SHALL go and the frame SHALL be asked anew. The words SHALL ask for no
 frame; the restart of the device is the one clock the place has — its attempts, then nothing ("The video
 device is restarted without the program"). Nothing of this touches the export or the compose thread.
-Why: the owner's C29 (kkt-26.12.20 M4: "c29: написать") — found-defects 1188 left the last frame on screen
+Why: the owner's C29 (kkt-26.12.20 M4: "c29: write it") — found-defects 1188 left the last frame on screen
 after a loss, and an empty place that says why is the honest one. The words with no device at all are an
 extension of his letter, by his rules 33 and 34 (a text says what the person cannot see; what stands still
-says why). The button and the end of "until a restart" are his kkt-26.12.20 M8 ("почему не дать
-перезапустить устройство?").
+says why). The button and the end of "until a restart" are his kkt-26.12.20 M8 ("why not let the
+device be restarted?").
 
 #### Scenario: A device lost in the middle of a session
 - **WHEN** the executor that stood is lost (a compose answers DeviceLost) and a picture was shown before
@@ -107,8 +107,8 @@ at once. While an attempt runs the button SHALL be disabled and its hint SHALL s
 being restarted. The button SHALL be reached by the keyboard and pressed by Enter. A device lost while
 the program rests SHALL be noticed without a frame being asked (found-defects 1207): what the device
 says reaches the player, the picture goes, and the restart begins.
-Why: the owner's kkt-26.12.20 M8 — "почему после C32 мы вынуждены перезапускать всю программу? что за
-бред.. почему не дать перезапустить устройство? плохая архитектура у нас?". It is not: the player takes
+Why: the owner's kkt-26.12.20 M8 — "why after C32 must we restart the whole program? what
+nonsense.. why not let the device be restarted? is our architecture bad?". It is not: the player takes
 a new executor at any time (`Player::set_video_gpu` forgets the poison and moves the epoch — t4650) and
 `KtApp::init_video_gpu` can run at any frame; nobody ran it a second time. The numbers are the design's:
 five attempts in about fifteen seconds cover a driver that needs a moment; longer pauses would keep a

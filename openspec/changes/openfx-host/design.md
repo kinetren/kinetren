@@ -5,7 +5,7 @@
 
 ## Context
 
-- F-EXT-001 (rejected, then revised by the owner in R.59: "все три … openfx в будущем вернём"): the price — invariants 11
+- F-EXT-001 (rejected, then revised by the owner in R.59: "all three … we will bring openfx back in the future"): the price — invariants 11
   (bytes), 7 (one composition path), 2 (one render thread) — became the CONDITIONS of F-EXT-003: a plugin is a pure
   function of the frame; state or a tail → not loaded; a panic caught, the frame passes with a notice.
 - `plugin-api-stage1` D10: built-in → wasm (`wasm-plugin-host`) → dlopen and the OFX bridge.
@@ -179,6 +179,6 @@ The child is not started until used; it blocks on its pipe at rest.
 
 - **In-process dlopen** (Q2 b) — a plugin's crash or lock ends the program; shared memory gives the same zero copy
   across the boundary.
-- **A readback and an upload through private buffers per frame (revision 1)** — rejected by the owner (D4): "а нахрена
-  копировать кадр?".
+- **A readback and an upload through private buffers per frame (revision 1)** — rejected by the owner (D4): "and why the hell
+  copy the frame?".
 - **Retimer context now** — our time model is the warp; a foreign retimer would be a second one.

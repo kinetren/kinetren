@@ -219,8 +219,8 @@ elif [ -z "${NO_LIVE:-}" ]; then
     LIVE_WHY="no Xvfb"
 fi
 
-# THE CI'S CONTAINER JOBS, HERE TOO (found-defects 850 d; the owner, kkt-26.12.09 K3: "этапы делают тестирование но
-# при этом не падают а в ci падают"): the FFmpeg 9 job and the Windows job ran only in the CI, and their reds were
+# THE CI'S CONTAINER JOBS, HERE TOO (found-defects 850 d; the owner, kkt-26.12.09 K3: "the stages run the testing but
+# do not fail there while in the CI they do"): the FFmpeg 9 job and the Windows job ran only in the CI, and their reds were
 # found there. They run in Docker images cached by the Dockerfile's hash; without Docker they are said skipped.
 # NO_CONTAINER_TESTS=1 skips them on purpose (a loop of finish.sh runs, say).
 if [ -z "${NO_CONTAINER_TESTS:-}" ] && command -v docker > /dev/null; then
@@ -356,6 +356,10 @@ python3 "$(dirname "$0")/live-coverage.py" --check --brief || exit 1
 # the repository's public face (readme-showcase, t826): English README and
 # guide, links and images resolve, screenshots only from readme_shots.py
 python3 "$(dirname "$0")/readme-check.py" --check || exit 1
+# the repository's written language (repo-english-only, t9006): everything is
+# English; the product's i18n catalogs, packaging metadata and string-literal
+# test data are the only exceptions
+python3 "$(dirname "$0")/lang-en.py" --check || exit 1
 # how Kinetren reaches people (github-ci-docker-build, t834): one build
 # container and toolchain shared with CI, make targets, workflows, the name
 python3 "$(dirname "$0")/dist-check.py" --check || exit 1

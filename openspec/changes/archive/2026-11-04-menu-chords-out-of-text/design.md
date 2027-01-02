@@ -56,7 +56,7 @@ in the harness costs more than the decision it would test. The decision is the w
    space → right-click empty track space → `"{DELETE_IN_REGION}\tDel"`.
 3. `morpher_del_accel`: alone → `Some("Del")`; with a second morpher or a camera selected →
    `None`.
-It is written first and fails on today's catalog (step 1: "Копировать (Ctrl+C)").
+It is written first and fails on today's catalog (step 1: "Copy (Ctrl+C)").
 
 ## Risks / Trade-offs
 

@@ -207,8 +207,8 @@ details in "Sources". A paraphrase instead of a quote is not put into the base.
 
 ### Since 2026-12-22 — revision 4 of the change, on top of the wand
 
-- The owner: «в.3. перепредложить» (kkt-26.12.20 M10) — the design is rewritten on what is built, not closed;
-  A20 ("первые два, по умолчанию - самые удобные и точные. позже сеть - нейросеть") stands.
+- The owner: «v.3. re-propose» (kkt-26.12.20 M10) — the design is rewritten on what is built, not closed;
+  A20 ("the first two, by default - the most convenient and precise. later the net - a neural net") stands.
 - **The matcher is built** — by the magic wand (`wand-follow` S1, 2026-12-08): the luma pyramid and the ZNCC
   step in `src/libs/kt-fx/src/track.rs` (t4620, t4620b); its head names the point tracker as its second caller.
   The follow pass and its store are built too (`src/libs/kt-engine/src/wand_follow.rs`, `wand_paths.rs`).
@@ -230,7 +230,7 @@ details in "Sources". A paraphrase instead of a quote is not put into the base.
   (`src/libs/kt-model/src/published.rs`).
 - Masks are done (shape-masks, F-MSK-001), so "strictly after masks" holds.
 - The owner asked for an AE-style POINT tracker (kkt-26.11.01 T1), and on 2026-11-20 (`kkt-26.11.20` A20) took
-  the planar one in the same change: "первые два, по умолчанию - самые удобные и точные". The design (OpenSpec
+  the planar one in the same change: "the first two, by default - the most convenient and precise". The design (OpenSpec
   change `point-tracker`) has two tracker kinds behind one address: points (1–4) and a plane (a homography per
   frame). The independent-entity verdict above stands.
 - CAPABILITY: openspec/specs/automation/

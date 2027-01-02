@@ -14,7 +14,7 @@ While playing no instrument SHALL order a decode or compose a plan.
 On a pause, the moment SHALL be measured once more from the full-size composite of the project the player holds, made on
 the offline route; the window SHALL say the measured size, and a moment that cannot be composed offline SHALL keep the
 preview's reading, named so.
-Why: kkt-26.11.20 A8 ("Окно, кадр превью"): the preview's frame while playing, a full one on a pause; invariant 7.
+Why: kkt-26.11.20 A8 ("The window, the preview's frame"): the preview's frame while playing, a full one on a pause; invariant 7.
 
 #### Scenario: The tap is the shown composite
 - **WHEN** a composite with a single 255 pixel is presented with the tap on, presented again from the kept composites, and composed by an executor with no display target

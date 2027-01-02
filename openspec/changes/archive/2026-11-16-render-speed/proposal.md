@@ -2,8 +2,8 @@
 
 ## Why
 
-kkt-26.11.15 N3 (line 6), the owner's words: "п.3. финальный рендер у нас очень медленный во всех версиях,
-медленее чем превью...". None of his traces (`fails/26.11.14/2`, `fails/26.11.16`) holds an export, and the
+kkt-26.11.15 N3 (line 6), the owner's words: "p.3. our final render is very slow in every version,
+slower than the preview...". None of his traces (`fails/26.11.14/2`, `fails/26.11.16`) holds an export, and the
 export wrote nothing of its own into the trace or the journal: where a render's time goes was known only to
 `kt-cli export --time` on our machine. Measured here (release, the showcase, `/dev/shm`), the export is not
 slower than the preview at the same size; his preview composes at a third of the frame per axis (640×360 in

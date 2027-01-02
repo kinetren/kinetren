@@ -7,8 +7,8 @@ one compressor; during titles, the track is raised by the set amount, or muted, 
 from the spans of everything marked with the rule's roles — events of any kind, tracks, range markers, areas — with fades, a pure function of the edit, and SHALL NOT depend on what kind an event is; a track
 set to play only in titles SHALL be unmuted inside title spans and muted outside. The person's own level keys on the
 track's events SHALL add to the automatic gain in dB.
-Why: the owner, kkt-26.11.29 lines 4–5 — no rule by event kind, "только помеченное" the minimum; v26.10 lines 84–88 — "во время контента звук контента и задний звук, а во время заголовка … либо
-автоматом усиление заднего звука или мут заднего звука и размут заголовочного звука"; B5 — several tracks, hand edits.
+Why: the owner, kkt-26.11.29 lines 4–5 — no rule by event kind, "only what is marked" the minimum; v26.10 lines 84–88 — "during the content the content's sound and the background sound, and during the title … either
+an automatic boost of the background sound or a mute of the background sound and an unmute of the title's sound"; B5 — several tracks, hand edits.
 
 #### Scenario: Intro, title, content, title, content
 - **WHEN** a background music track has content ducking −12 dB keyed by two speech tracks and "Raise +6 dB" during titles; the edit runs intro, title 1 (a still marked Title), content (speech on both tracks), title 2 (a range marker marked Title over a pause), content 2, and an unmarked Text title over the content; the project is rendered, a title is moved 3 s, and rendered again

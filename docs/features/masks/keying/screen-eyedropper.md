@@ -24,8 +24,8 @@ checked: 2026-11-19
 ## Essence
 
 The chroma key's colour was three numbers and the system colour picker; the person had to guess
-the screen's green. The owner (kkt-26.11.01b line 3, row B2): "greenscreen не имеет пипетки, чтобы
-ткнуть в тот же кадр превью или еще где-либо взять цвет с экрана". Picking the key from the frame is
+the screen's green. The owner (kkt-26.11.01b line 3, row B2): "greenscreen has no eyedropper, to
+click on the very preview frame or anywhere else and take a colour from the screen". Picking the key from the frame is
 "the first five seconds of work" of every key (F-MSK-004) — and every other colour a person sets
 (a title's fill, a tint, a transition's colour) is the same gesture.
 

@@ -5,8 +5,8 @@ The Persistent cache control SHALL name the frames tier's state: what it keeps, 
 (the processor's where no hardware encoder opens, said as such); a narrow row SHALL show the state as an icon with the reason in its hover, never a
 longer control. The timeline's rendered-run bar SHALL draw moments kept on disk in a darker band of the colour of moments
 kept in memory.
-Why: the owner, kkt-26.12.05 з3 (H13) — the frames folder stayed empty after rendering regions and "в ui я вообще нигде следов
-render cache не нашел"; з4 — an over-long control in the same row. cache-graphs D3.
+Why: the owner, kkt-26.12.05 z3 (H13) — the frames folder stayed empty after rendering regions and "in the ui I found no traces of
+render cache anywhere at all"; z4 — an over-long control in the same row. cache-graphs D3.
 
 #### Scenario: The four states and the band
 - **WHEN** the tier writes a heavy loop while it plays with no hardware encoder, then with the fake VA driver, then is switched off, in a wide and a narrow row

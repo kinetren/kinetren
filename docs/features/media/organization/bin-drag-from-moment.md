@@ -25,11 +25,11 @@ checked: 2026-11-19
 
 Scrubbing a card in the bin finds the moment a person wants (F-MED-008). Dragging the card to the
 timeline then placed the file with its START at the mouse, so the found moment ended up wherever the
-file's length put it. The owner (`v26.10` line 156, MW1): "как-то все таки обыграть перенос на таймлайн
-чтобы видео встало в нужную точку сразу"; asked whether the event should be cut at the moment, he
-answered (kkt-26.11.18b U9): "целиком, момент под мышью. а если прожали alt то начало события будет под
-курсором, может быть еще какую-то комбинацию чтобы конец был под курсором … до момента отпускания зажать
-альт … чтобы уже визуально до вставки была голограма события".
+file's length put it. The owner (`v26.10` line 156, MW1): "to somehow still work out the drag to the timeline
+so that the video lands at the needed point at once"; asked whether the event should be cut at the moment, he
+answered (kkt-26.11.18b U9): "whole, the moment under the mouse. and if alt was pressed the event's start is under
+the cursor, maybe some other combination so that the end is under the cursor … hold alt until the moment of release
+… so that visually, before the insert, there is a hologram of the event".
 
 ## Who has it and how
 
@@ -58,7 +58,7 @@ answered (kkt-26.11.18b U9): "целиком, момент под мышью. а
 
 ## Cons
 
-- The whole file lands: a part before the moment is still there to trim (his choice: "целиком").
+- The whole file lands: a part before the moment is still there to trim (his choice: "whole").
 - Alt+drag starting with the button is the window manager's move on many Linux desktops; Alt pressed
   AFTER the drag started is the program's.
 

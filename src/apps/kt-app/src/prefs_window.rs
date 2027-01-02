@@ -1,9 +1,9 @@
 //! Window “Preferences” (welcome-window-and-settings, capability `ui-reach`): the program's
 //! preferences — per machine, outside any project, reachable with no project open.
 //!
-//! The owner (kkt-26.11.01 item 13): "нафига мне галочка welcome window at start И в самом window
-//! и еще продублирована в View?!?! Да и пора бы формировать раздел настроек в file, а то у нас в
-//! view уже срач из разного." Each preference is changed HERE and nowhere else (design D9, guard
+//! The owner (kkt-26.11.01 item 13): "why the hell do I have the welcome window at start tick BOTH in the window
+//! itself AND duplicated in View?!?! And it is time to build a settings section in file - our
+//! view is already a mess of miscellanea." Each preference is changed HERE and nowhere else (design D9, guard
 //! t1294): a second checkbox for the same value — in a menu, in the welcome window — is the
 //! defect of that item, whatever its label says. View keeps only what changes what is viewed.
 //!

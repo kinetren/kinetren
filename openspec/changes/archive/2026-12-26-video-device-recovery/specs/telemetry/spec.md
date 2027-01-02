@@ -14,8 +14,8 @@ export or a wand pass runs; the number of uncaptured errors seen on each role be
 of each; and the attempt's number. The same facts SHALL be one typed event of the trace, and each
 attempt and its result an event. The block SHALL be built without a lock of the player or of the model,
 on any thread, and its absence SHALL never be a reason to fail.
-Why: the owner's kkt-26.12.20 M8 — "нужно либо сейчас понять почему оно теряется, либо на будущее
-расставить трейсы для понимания, или текущих трейс файлов уже хватило понять прошлые проблемы?". By the
+Why: the owner's kkt-26.12.20 M8 — "we need either to understand now why it is lost, or for the future
+place traces for understanding, or were the current trace files enough to understand past problems?". By the
 rows of found-defects they did not: 682 (who held the GL context was inferred, not seen), 934 and 994 (one
 thread's stack), 600 (no symbols of the driver), 1187 (no stack, "a ranking, not a proof"); and no row of
 a lost device names its cause, for the journal line said the one word. What the trace already had — the

@@ -28,8 +28,8 @@ kind of node editor, in the same style, fitting its window without scrolling: no
 picture and sound as two kinds of socket, a simulated device as one node carrying both, layers and
 compositions as groups. First it shows and edits what the engine already does (straight chains);
 later the same editor carries branches and merges the engine learns to execute. The owner's words
-(kkt-26.11.18b items 3, U7): "компактного удобного графа", "везде в окнах разных единым стилем в
-одном месте чтобы не скролить … графовое представление эффектов? типо как в blender?".
+(kkt-26.11.18b items 3, U7): "a compact convenient graph", "everywhere in the different windows in one style in
+one place so as not to scroll … a graph view of the effects? like in blender?".
 
 ## Who has it and how
 

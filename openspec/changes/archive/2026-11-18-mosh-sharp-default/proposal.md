@@ -1,6 +1,6 @@
 ## Why
 
-The owner's answer (kkt-26.11.18b U7): «Резко» по умолчанию для новых Datamosh? — "Вкл. для новых". A
+The owner's answer (kkt-26.11.18b U7): «Резко» on by default for new Datamosh? — "On for new ones". A
 Datamosh added from now on is sharp; projects already holding one keep their saved look. And t2044 went
 red under a parallel run of the merged stage (a red under load is a cause, test-stability).
 

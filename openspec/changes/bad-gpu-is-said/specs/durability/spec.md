@@ -218,8 +218,8 @@ refusal; nobody sets it in the product.
 Why: the owner's stand (Windows 10, Intel HD 4000 — OpenGL 4.0 of 2015, no DirectX 12, no
 Vulkan) burned 3.46 GB in seven seconds, showed nothing and was killed by the OpenGL driver
 itself — an access violation on the driver's pool thread, nothing of ours in the stack, nothing
-of ours able to catch it (row 1366); the owner's word of 2026-12-24 05:06: «сделай чтобы оно
-хоть внятно падало и сигнализировало юзеру что у него говно».
+of ours able to catch it (row 1366); the owner's word of 2026-12-24 05:06: "make it so that it
+at least falls and signals to the user in a comprehensible way that he has crap".
 
 #### Scenario: The decision is a pure function of the answers
 - **WHEN** the decision is asked with (Windows, no adapters, the door off), (Windows, a DirectX 12 card, the door off), (Windows, cards without DirectX 12 or Vulkan, the door on), and (Linux, no adapters, the door off)

@@ -2,7 +2,7 @@
 
 Reviewer: spec. Scope: the propose phase — seven files, +921, under `openspec/changes/video-device-recovery/` (the
 proposal, the design D1–D12, the tasks, four deltas); no line of code, no run. Read against the owner's kkt-26.12.20 M8
-(`docs/ktprompts/kkt-26.12.20.txt:30-31`, his з1 and з2), what he corrected at stage 29 (`docs/user-feedback.md:3320-3326`),
+(`docs/ktprompts/kkt-26.12.20.txt:30-31`, his z1 and z2), what he corrected at stage 29 (`docs/user-feedback.md:3320-3326`),
 the UI checklist 1–43 (`src/apps/kt-app/CLAUDE.md:370-454`), ui-reach (`:57`, `:182`, `:207`, `:243`, `:534`), the code at
 orch `ec1929e5`, wgpu, wgpu-core, wgpu-types 30.0.0 and egui-wgpu, eframe 0.36.1 under `~/.cargo/registry/`. The branch's
 tip is `9281698e` (the propose and a merge of orch `ec1929e5`); a trial merge of `bc7e73a1` into orch `ec1929e5` is clean
@@ -80,7 +80,7 @@ on GL and for the headless device, and the line should say so.
 - **`set_video_gpu` at any moment** (`player.rs:1525-1541`): the poison cleared and the epoch moved under the lock, the old
   executor dropped with the lock free, a prewarm and two wakes. `init_video_gpu` (`app.rs:948-988`) runs on the first frame of
   each `KtApp` (`:13336`) — once more when a project is opened (`src/apps/kt-app/CLAUDE.md:65`) — and `take_video_gpu`
-  (`:991-1031`) hands the engine to the player and the display. A fact for the owner's з2, by this: for the two kinds where
+  (`:991-1031`) hands the engine to the player and the display. A fact for the owner's z2, by this: for the two kinds where
   the device is alive — the two he met, by the rows — a project opened again already built a new executor and brought the
   picture back; nobody told him, and the words said "until a restart".
 - **What is impossible, is.** egui-wgpu 0.36.1 handles a lost surface and only a lost surface (`winit.rs:512-520`,
@@ -116,8 +116,8 @@ on GL and for the headless device, and the line should say so.
   MODIFIED requirement's scenario "A device on its way": "at the start or during an attempt of a restart"; the ADDED: "While
   an attempt runs the button SHALL be disabled". Together: at each attempt the words go for Loading and the button under them
   goes with them; in each pause the words of the next attempt stand and the button is back, enabled — the centre changes its
-  text up to nine times in fifteen seconds, the button five. The owner: "на один микрокадр который монтажер не увидет никогда?
-  … такое поведение неприемлемо"; the rule written from it: "nothing that tells a cause may flash" (`docs/user-feedback.md:3326`);
+  text up to nine times in fifteen seconds, the button five. The owner: "for one microframe that an editor will never see?
+  … such behaviour is inadmissible"; the rule written from it: "nothing that tells a cause may flash" (`docs/user-feedback.md:3326`);
   rule 30: a detached window's "buttons do not flicker" (`src/apps/kt-app/CLAUDE.md:428`). What to change: one text from the
   first sight of the loss to the end of the run — "Restarting the video device: attempt N of 5" stands through the build of
   attempt N; Loading is the start's alone (found-defects 990 keeps it there); the button is disabled from the first sight until
@@ -175,8 +175,8 @@ on GL and for the headless device, and the line should say so.
   (`warn`, `:4289-4295`). (b) With no device at all the button says "Restart the video device" of a device that is not there,
   and a press is five attempts of "Restarting … attempt N of 5" (the ADDED: "a press starts the attempts anew"; D3: "looks for a
   device again as at its start"): rule 33 — a button says what it does. A second key for that state ("Look for the video device
-  again"), and its press is one look, as at the start, under the words of no device. (c) The given-up notice's `details` names where the block is (Диагностика › «Открыть папку
-  трассы»): D11 asks the person for the trace folder, and no word of D7 does.
+  again"), and its press is one look, as at the start, under the words of no device. (c) The given-up notice's `details` names where the block is (Diagnostics › "Open
+  trace folder"): D11 asks the person for the trace folder, and no word of D7 does.
 - **A12. The checklist, named for the button (D3, task 7.2).** Item 10: the disabled button's hint through `app::hint_into`
   — egui never reports a disabled widget hovered, `contains_pointer()` does (`app.rs:11338-11343`) — to the status line, no
   tooltip (ui-reach `:182`). Item 14: t4668 presses twice in a row and holds the focus given back when the button leaves with
@@ -223,9 +223,9 @@ on GL and for the headless device, and the line should say so.
   (its block centred, not its text alone) — named in 1.15 if it does, not weakened.
 - **What the first run of the apply shows the owner** (rule 26: a screenshot per step, under `target/live-out/<scenario>/`):
   (1) `live-check.sh device_recovery` green, and its steps in Russian at the default size — the picture before; the first
-  moment: «Перезапускаем видеоустройство: попытка 1 из 5» with the button, the bell's notice with its button, the Performance
-  line «FX: GPU перезапускается: попытка 1 из 5»; the picture back where the playhead stands; after the fifth attempt
-  «Видеоустройство потеряно — картинки нет» and the button; after the click, the picture again; (2) one frame at 640 × 640 and
+  moment: "Restarting the video device: attempt 1 of 5" with the button, the bell's notice with its button, the Performance
+  line "FX: GPU is restarting: attempt 1 of 5"; the picture back where the playhead stands; after the fifth attempt
+  "Video device lost — no picture" and the button; after the click, the picture again; (2) one frame at 640 × 640 and
   one in the detached preview; (3) the journal of that run: the `GPU-LOSS` block and the `GPU-RESTART` lines with their times
   (task 7.4); (4) the centre's texts in order — one per state, none alternating (A3, t4667); (5) one sentence of what still
   needs the program's restart (A13); (6) his check rewritten (C32) and the new row, by his two rules.

@@ -7,8 +7,8 @@ the Loading scrim and its text ("Loading", or "Loading — catching up: N") SHAL
 place over the empty area exactly as they stand over a held picture. No option or path SHALL present an
 incomplete composite on the display target or upload one as the preview's texture; the preview asks no
 work for one beyond learning that it is incomplete (the executor stops where it knows).
-Why: kkt-26.11.14 M1 — "пустое, нигде не допустима частичный показ и введение в заблуждение, частичный
-показ - это опять лишняя работа по отрисовке!!" (found-defects 461: the first picture of a fresh preview
+Why: kkt-26.11.14 M1 — "empty, a partial show is not allowed anywhere and is misleading, a partial
+show is again extra drawing work!!" (found-defects 461: the first picture of a fresh preview
 was presented incomplete, `show_incomplete: !shown_any`, because the scrim was drawn only over a picture).
 
 #### Scenario: No picture yet is an empty place under Loading

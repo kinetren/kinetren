@@ -144,7 +144,7 @@ pronunciation source without GPL (the owner's G19).
 ## D5. The voice is three items of the download library (revision 2026-11-29)
 
 The component mechanism this design once proposed (`ffmpeg_setup.rs` generalized into `components.rs`) is now the
-change `download-library` (the owner's A11, "все что у нас качается … библиотеки"; B3: the list from our signed server,
+change `download-library` (the owner's A11, "everything we download … library"; B3: the list from our signed server,
 Q77 for where it lives): one catalogue, one folder `<local>/library/<kind>/<id>/<version>/`, one resolver
 `library::resolve(id)`, one Library window. The voice adds three rows of kinds `speech-runtime` (onnxruntime per
 platform) and `speech-model` (the Kokoro model and its voices), each pinned by version and sha256 and depending on the

@@ -81,7 +81,7 @@ The Space hold is the only self-ramping gesture.
 
 ## Rejected
 
-- **A preference "Space speeds up: on/off".** The owner asked for a modifier ("может с shift например"). A setting
+- **A preference "Space speeds up: on/off".** The owner asked for a modifier ("maybe with shift for example"). A setting
   would hide the choice in a window and change both directions at once (checklist 41: a simple action is a gesture with
   a modifier).
 - **Alt instead of Shift**: Alt with a key is the window manager's on some desktops, and he named Shift.

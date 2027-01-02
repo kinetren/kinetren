@@ -6,8 +6,8 @@ Geometry node SHALL each have a clipboard block and a preset kind in the user st
 library's rules for raw, read-only and broken files); pasting a block or a preset SHALL be one undo step that
 places keys by the entity's own time domain; a curve preset SHALL be stored in relative time of its span and
 fitted to the target row's range, and refused across units with the reason.
-Why: the owner, v26.10 A3 — "у всех есть возможность копирования кривых, выбор дефолтных пресетов, и
-пользовательских пресетов".
+Why: the owner, v26.10 A3 — "all of them have the option of copying curves, choosing default presets, and
+user presets".
 
 #### Scenario: Curve and transition presets round-trip
 - **WHEN** an opacity curve is saved as a preset, applied to a gain row and to a longer event's opacity, and a transition with curves is copied and pasted onto another transition, then the store file is read back
@@ -20,7 +20,7 @@ choose in a checklist which of its parts to take (picture chain, sound chain, th
 level, generator values), with keys kept in timing or stretched to the target; the result SHALL apply to the
 target or every selected compatible event in one undo step, skipping and counting what a target cannot take;
 for a single curve "Link instead" SHALL make a live link instead of a copy.
-Why: the owner, v26.10 A2 — "без отдельного сохранения в архив - взять … из другого события".
+Why: the owner, v26.10 A2 — "without a separate saving into an archive - take … from another event".
 
 #### Scenario: Take a chain and its curves, but not the masks
 - **WHEN** three selected events take from a source event its picture chain with curves (stretched) but not its masks, and one of the three is an audio event
@@ -33,7 +33,7 @@ named shared chain of the project: an edit on any follower SHALL change every fo
 have no value of its own until it is unfollowed, which makes its chain its own copy; the shared chain SHALL outlive any one
 follower and go when none is left; each follower SHALL keep its own effect state. Built-in presets SHALL exist for every
 kind with values, and each SHALL apply to an item of its kind.
-Why: the owner, 2026-11-29 (`kkt-26.11.29.txt` lines 6–7): "Спрашивать каждый раз", "Наборы для всего".
+Why: the owner, 2026-11-29 (`kkt-26.11.29.txt` lines 6–7): "Ask every time", "Sets for everything".
 
 #### Scenario: Forty events follow one look
 - **WHEN** event A's chain (Blur + Colour with a curve) is taken by 40 events with Follow, A's blur is changed, then one follower is unfollowed and changed, then A is deleted

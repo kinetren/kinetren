@@ -25,7 +25,7 @@ checked: 2026-11-16
 
 The edit is done; now a person decides what FILE leaves the program: which container and codec,
 how big, how sharp, which colour it claims to be, which sound, which piece of the timeline. The
-owner's claim (kkt-26.11.15): "очень скудные настройки финального рендера прям очень". This note
+owner's claim (kkt-26.11.15): "the final render's settings are very meagre, really very". This note
 is about the SET of options in one render window and which of them are honest with us; naming
 and keeping a set is F-EXP-001, which encoder actually opens is F-EXP-004.
 
@@ -111,7 +111,7 @@ send the job to software. The profile follows the bit depth (High vs High 10, Ma
 > For NVENC, Vegas ignores 2 pass
 > — VEGAS forum, "2 pass only does one pass", https://www.vegascreativesoftware.info/us/forum/2-pass-only-does-one-pass--135019 (read 2026-11-16 from the search index; the forum now redirects to forum.borisfx.com, post date not read)
 
-> очень скудные настройки финального рендера прям очень
+> the final render's settings are very meagre, really very
 > — the owner, `docs/ktprompts/kkt-26.11.15.txt`, 2026-11-15
 
 ## How it fits Kinotrain

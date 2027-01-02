@@ -256,8 +256,8 @@ Why the line falls where it does:
 - **No decoder — the clip lands.** The gesture is possible: the file is media, its length and size are
   known (D1), and what is missing is the system's, not the file's. The person keeps his place in the
   cut; when the decoder comes the frames take the clip's place by the returning-file swap (t211's
-  path). The order asks for this ("источник в таймлайне как плейсхолдера с причиной, уведомление
-  уровня Warn с кодеком").
+  path). The order asks for this ("a source in the timeline as a placeholder with the cause, a notice
+  of the Warn level with the codec").
 - **A warning, not an error, for the decoder** — and it stands. The owner's C33 rule: a state is shown
   where the person looks, for as long as it stands; nothing that tells a cause flashes. The plate is
   on the clip (D7), the notice is in the bell, the hover of the clip names the cause.
@@ -328,19 +328,19 @@ the other three are written at the apply from the English, as every key is.
 
 | key | en | ru |
 |---|---|---|
-| `cause.no_file` | there is no file at this path | по этому пути нет файла |
-| `cause.no_decoder` | this FFmpeg has no {0} decoder | в этом FFmpeg нет декодера {0} |
-| `cause.decoder_refused` | this FFmpeg's {0} decoder refused the file ({1}) | декодер {0} этого FFmpeg отказался открывать файл ({1}) |
-| `cause.not_media` | the file is not read as media: {0} | файл не читается как медиа: {0} |
-| `cause.no_ffmpeg` | FFmpeg is not found | FFmpeg не найден |
-| `cause.unknown` | the program cannot raise this source: {0} | программа не может поднять этот источник: {0} |
-| `media.not_added` | {0}: not added — {1} | {0}: не добавлено — {1} |
-| `media.not_opened` | {0}: not opened — {1} | {0}: не открыт — {1} |
-| `media.added_placeholder` | {0}: added as a placeholder — {1}. Start the program again after the system's FFmpeg changes. | {0}: добавлен как заглушка — {1}. Запустите программу заново после смены системного FFmpeg. |
-| `media_missing` (stands) | {0}: source unavailable, a placeholder is shown ({1}) | {0}: исходник недоступен, показана заглушка ({1}) |
+| `cause.no_file` | there is no file at this path | «по этому пути нет файла» |
+| `cause.no_decoder` | this FFmpeg has no {0} decoder | «в этом FFmpeg нет декодера {0}» |
+| `cause.decoder_refused` | this FFmpeg's {0} decoder refused the file ({1}) | «декодер {0} этого FFmpeg отказался открывать файл ({1})» |
+| `cause.not_media` | the file is not read as media: {0} | «файл не читается как медиа: {0}» |
+| `cause.no_ffmpeg` | FFmpeg is not found | «FFmpeg не найден» |
+| `cause.unknown` | the program cannot raise this source: {0} | «программа не может поднять этот источник: {0}» |
+| `media.not_added` | {0}: not added — {1} | «{0}: не добавлено — {1}» |
+| `media.not_opened` | {0}: not opened — {1} | «{0}: не открыт — {1}» |
+| `media.added_placeholder` | {0}: added as a placeholder — {1}. Start the program again after the system's FFmpeg changes. | «{0}: добавлен как заглушка — {1}. Запустите программу заново после смены системного FFmpeg.» |
+| `media_missing` (stands) | {0}: source unavailable, a placeholder is shown ({1}) | «{0}: исходник недоступен, показана заглушка ({1})» |
 | `render.missing_line` | {0} — {1} | {0} — {1} |
-| `ffmpeg.decoders_absent` | Decoders absent: {0} | Нет декодеров: {0} |
-| `ffmpeg.decoders_all` | Decoders: every codec of the table has its decoder | Декодеры: у каждого кодека таблицы есть декодер |
+| `ffmpeg.decoders_absent` | Decoders absent: {0} | «Нет декодеров: {0}» |
+| `ffmpeg.decoders_all` | Decoders: every codec of the table has its decoder | «Декодеры: у каждого кодека таблицы есть декодер» |
 | `media.hover_placeholder` | {0} — {1} | {0} — {1} |
 
 - `phrase(&MediaError)` is the one place a variant becomes words; it is called where the person reads

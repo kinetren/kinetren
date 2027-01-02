@@ -5,8 +5,8 @@
 
 ## Why
 
-The owner, 2026-11-07: "в.6. а (но вообще-то это надо говорить ПЕРЕД рендером а не в конце блядь... где
-логика!??!?)". An event longer than its file holds the last frame and is silent with nothing said; a file shorter than
+The owner, 2026-11-07: "v.6. a (but actually this has to be said BEFORE the render and not at the end, damn it... where
+is the logic!??!?)". An event longer than its file holds the last frame and is silent with nothing said; a file shorter than
 its own header says the same. `picture-check` (F-EXP-009) covers other things and waits for his two questions, so this
 is apart.
 

@@ -7,14 +7,14 @@
 
 The owner, kkt-26.12.05 line 37 (H28):
 
-> "анализ не завершится пока я не остановлю проигрывание... и мне об этом даже не говорится нигде а я сижу жду"
+> "the analysis will not finish until I stop the playback... and I am not even told about it anywhere, I just sit and wait"
 
 And his later rule, kkt-26.12.06 (I2), given for the disk cache:
 
-> "мы делаем кэширование даже НЕ В ПОКОЕ! … иначе оно в регион-лупе вообще никогда не построит кеш пока пользователь не
-> остановится"
+> "we do caching even NOT AT REST! … otherwise in the region loop it will never build the cache at all until the user
+> stops"
 
-**What the program does.** Since one-scheduler (kkt-26.11.08 H15, "Да"), a playing player raises a vote, and that vote
+**What the program does.** Since one-scheduler (kkt-26.11.08 H15, "Yes"), a playing player raises a vote, and that vote
 pauses the scheduler's `visible` and `background` classes. Those classes carry:
 - file thumbnails, effect cells and composition strips;
 - the index (waveform peaks), listen series and the media watch;
@@ -25,7 +25,7 @@ pauses the scheduler's `visible` and `background` classes. Those classes carry:
 never sees the analysis end, the waveforms of new media, or the strips. ui-classes-12-05 (t3756) made the bar SAY that
 the play holds it. It did not make the work go on.
 
-**Why the old rule no longer stands.** H15's "Да" was permission to pause, not a requirement. The owner's later rule
+**Why the old rule no longer stands.** H15's "Yes" was permission to pause, not a requirement. The owner's later rule
 says cached results are built during play. An analysis result, a peak pyramid and a thumbnail are all cached results:
 they land in the sidecar or the cache folder.
 

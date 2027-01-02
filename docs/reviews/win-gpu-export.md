@@ -11,7 +11,7 @@ with orch none, with `win-ui-reds` one line of `docs/guide/whats-new.md`. Line n
 **Verdict: merge-ok 370263b0229d5e5e0953d71e3b3dd5bf87013967 — into orch now; into master after tasks 3.1–3.3 of
 `llvm-gate-1187`.** No blocker; four advisories. The answer to (a) is below.
 
-**Verdict: НЕ merge-ok 9eb6c3a20649306814444bc3f76ccb5ab320268a — two blockers, both small to close (F1, F2); five
+**Verdict: NOT merge-ok 9eb6c3a20649306814444bc3f76ccb5ab320268a — two blockers, both small to close (F1, F2); five
 advisories (A5–A9).** The gate's commit is not held by them: it stands on its own. The wine run's result is not needed
 for this verdict: both findings are by reading and hold on every system.
 
@@ -477,7 +477,7 @@ other direction (A15).
 
 ## The lever is not a cure: the FFmpeg 9 test image on Ubuntu 24.04 — cae6abd7, with its fix 37901d32 (the orchestrator, on orch) — 2026-12-17
 
-**Verdict: НЕ merge-ok cae6abd7b13003d662af76045884597d68ffc366 — read with 37901d3239346ddcde1f12d05f2e5678ee02a0db, which is right and does not touch the blocker. One blocker: a number.**
+**Verdict: NOT merge-ok cae6abd7b13003d662af76045884597d68ffc366 — read with 37901d3239346ddcde1f12d05f2e5678ee02a0db, which is right and does not touch the blocker. One blocker: a number.**
 
 **B1 — the test target does not compile.** `src/apps/kt-cli/tests/dist_guard.rs:295` declares `let cases: [(&str, Break,
 &str); 7]` and the literal from `:296` to `:347` holds nine elements (stage, base-by-digest, noble-base-by-digest,

@@ -9,9 +9,9 @@ value held inside its parameter's range. The moved block SHALL NOT pass an unsel
 leave the visible axis. The drag SHALL be one history step and the selection SHALL follow its keys. A
 sweep over empty space with Shift (as with Ctrl) SHALL add to the selection; a plain press on a key
 outside the selection SHALL drop it. A key drag SHALL keep the target and the zone of its press point.
-Why: `v26.10` A1 ("выделения ключей и перемещения их") and his answer U9 of kkt-26.11.18b: the keys
-of the selected segments are the key selection, "а еще можно шифтом прокликать ключи нужные или шифтом
-выделить еще несколько участков".
+Why: `v26.10` A1 ("selecting keys and moving them") and his answer U9 of kkt-26.11.18b: the keys
+of the selected segments are the key selection, "and one can also with shift click the needed keys or with shift
+select a few more segments".
 
 #### Scenario: Two segments' keys move as one block and stop before a neighbour
 - **WHEN** a curve of five keys has its second segment selected by Ctrl+click; its left key is dragged right and up past the plot's top; then dragged far right

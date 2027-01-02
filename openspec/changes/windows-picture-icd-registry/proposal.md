@@ -18,7 +18,7 @@ The first cause: the job names lavapipe to the Vulkan loader by `VK_DRIVER_FILES
 own words: "Loader is running with elevated permissions. Environment variable VK_DRIVER_FILES will be ignored" — and
 GitHub's hosted runner runs its job with an administrator's token. So the loader found no driver ("vkCreateInstance:
 Found no drivers!"), and wgpu's words say the same of a loader not found and of a driver not found: the log could not
-tell which it was. The owner saw the two jobs fall ("а вот picture - там что-то случилось", kkt-26.12.17 M1).
+tell which it was. The owner saw the two jobs fall ("and here picture - something happened there", kkt-26.12.17 M1).
 
 ## What Changes
 

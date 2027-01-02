@@ -27,7 +27,7 @@ cleanly (owner, 2026-10-22); its last heartbeat bounds how long it ran. A sessio
 2026-12-24 (row 1369). `kt-cli` SHALL send nothing.
 
 Why: the owner asked for launches, time in the program and clean closes (2026-10-22), then for what
-a session was spent on (2026-10-28), and on 2026-12-24 (word «2. а», 04:11) — for the launch to be
+a session was spent on (2026-10-28), and on 2026-12-24 (word «2. a», 04:11) — for the launch to be
 VISIBLE even when the program died before the first frame: his Windows stand lost three old-build
 and six current-build launches with nothing in PostHog (row 1369). The 2026-10-22 decision —
 `app_started` after the first frame, "no crash marker on disk" — is replaced by this word.
@@ -138,7 +138,7 @@ then (`screen_scale`, `screen_w`, `screen_h`, `gpu_vendor`, `gpu_name`, `gpu_typ
 Why: "slow on my machine" and "won't open my video" reports become checkable against what the
 machines actually are; `ffmpeg_source == missing` on Windows counts people stuck at the first
 step. The screen and GPU facts moved from `app_started` to `app_first_frame` because they are
-known only when the window is up (the owner's word «2. а» of 2026-12-24).
+known only when the window is up (the owner's word «2. a» of 2026-12-24).
 
 #### Scenario: The probe reads coarse facts and nothing personal
 - **WHEN** the probe runs over an `os-release` sample (`NAME="Ubuntu"`, `VERSION_ID="24.04"`),
@@ -163,7 +163,7 @@ changes.
 
 Why: the crash window's show and the next start are both too late for a launch that died before the
 first frame — the owner's stand of 2026-12-24 lost nine launches invisibly (row 1369; the owner's
-word «2. а» of 2026-12-24 04:11).
+word «2. a» of 2026-12-24 04:11).
 
 #### Scenario: The send is bounded and honest
 - **WHEN** the supervisor sends a crash report whose properties name no personal path, with the

@@ -59,10 +59,10 @@ a COPY. Ours has links (R.61) — "by reference without archive" must say which 
 
 ## What users say
 
-The owner, `docs/ktprompts/v26.10.txt` lines 71–72: "нужно чтобы пользователь мог сохранять свои
-кривых/пресетов fx-chain/конкретных эффектов, а также - возможность без отдельного сохранения в архив - взять
-кривую/пресет fx-chain/конкретных эффектов из другого события(ссылка)", "У всех(fx-chain/кривые/переходы и т.д.
-и т.п.) - у всех есть возможность копирования кривых, выбор дефолтных пресетов, и пользовательских пресетов."
+The owner, `docs/ktprompts/v26.10.txt` lines 71–72: "the user must be able to save his
+own curves/presets of fx-chains/concrete effects, and also - without saving to the archive separately - take
+a curve/preset of an fx-chain/concrete effects from another event (link)", "Everything (fx-chain/curves/transitions and so
+on and so forth) - everything has the ability to copy curves, to choose default presets, and user presets."
 
 NO QUOTES: no web access in this spec session (2026-11-20). The search would be the editors' forums and r/premiere, r/davinciresolve, r/VEGASPro for the feature by its name in the table; the editor rows are [NOT VERIFIED] for the same reason, and the next wave verifies them live.
 

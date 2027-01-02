@@ -81,9 +81,11 @@ no menu: such a preset is not renamed or deleted. One string, five catalogs; its
 |---|---|---|
 | en | factory preset | A factory preset: it is not renamed or deleted |
 | es | preajuste de fábrica | Preajuste de fábrica: no se renombra ni se elimina |
-| ru | заводской пресет | Заводской пресет: его не переименовать и не удалить |
-| ar | إعداد من المصنع | إعداد من المصنع: لا يُعاد تسميته ولا يُحذف |
-| zh-Hans | 出厂预设 | 出厂预设：不能重命名或删除 |
+| ru | “заводской пресет” | “Заводской пресет: его не переименовать и не удалить” |
+
+| ar | “إعداد من المصنع” | “إعداد من المصنع: لا يُعاد تسميته ولا يُحذف” |
+
+| zh-Hans | “出厂预设” | “出厂预设：不能重命名或删除” |
 
 **Delete's words stay** ("Deletes the preset file entry: undo does not bring it back"): the owner's decision that
 "deletion warns about this with a hint" (`docs/user-feedback.md:860`), in its own words. The scenario's THEN quotes

@@ -3,10 +3,10 @@
 ## Why
 
 The owner (`docs/ktprompts/kkt-26.11.07b.txt`, line 3–4; registry rows G2, G3, G4) played a range of
-his project that the bars showed as covered, 408 ms long, in a loop: "16vfps, картинка тормозит,
-процессор 45%" and "три проблемы - производительность, хрип звука, не рабочий кэш". Asked whether a
+his project that the bars showed as covered, 408 ms long, in a loop: "16vfps, the picture lags,
+the processor 45%" and "three problems - performance, crackle in the sound, a cache that does not work". Asked whether a
 covered range keeps its sound after the effects (a, changing invariant 2) or only the effects get
-faster (b), he chose "вариант А".
+faster (b), he chose "variant A".
 
 His load report (`fails/26.11.07/load-report.txt`, 711–645 s before the end) and `kt-cli preview` on
 the relinked copy of his project say what happens there:
@@ -32,7 +32,7 @@ the relinked copy of his project say what happens there:
 - **A shown composite is kept** (video): the GPU executor keeps the composites it presented, keyed by
   the plan key, within a byte budget; presenting a frame whose key it holds runs only the display pass.
   A parameter change moves the keys of exactly the frames it touches.
-- **A covered range keeps its final mix** (audio, the owner's "вариант А", a change of invariant 2): the
+- **A covered range keeps its final mix** (audio, the owner's "variant A", a change of invariant 2): the
   audio render thread keeps the final mix it rendered (after effects, track stages and nested reels,
   before the master gain) per timeline burst, keyed by a hash of what sounds there; a burst it holds is
   handed out with no decode and no effect run. Linear play and the laps of a loop are kept apart. A

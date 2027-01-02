@@ -1,10 +1,10 @@
 Answers of the owner, 2026-11-22..23, to the questions Q55–Q58 (docs/owner-checks.md): persistent-cache, text-letter-physics,
 openfx-host, arm-build. Each line: the question, his own words verbatim.
 
-1. Q55 persistent cache, how exact a stored effect result: "я не понимаю зачем тебе такие сложности - делай кеш имменно финального превью а не на каком-то конкретном этапе цепочки fx.
-2. у тебя что, после каждой цепочки есть отдельный кэш?!?!? а не дохера ли мы данных сейчас в таком случае храним??"
-3. Q56 letter physics: "нет, речь идет не про то как в очередной раз высрать в форму какой-то контролс и соплями смазать код. а про то - как построить ТАКУЮ систему композитинга, которая позволит В ТОМ ЧИСЛЕ сделать такого рода эффект. этот эффект это просто пример применения, а так нужно еще посмотреть по всей программе где такую систему можно применять и добавить еще мест таких."
-4. Q57 OpenFX: "п.1. а нахрена копировать кадр? почему shmem ram не использовать? или sh mem gpu??? мы же на современных системах используем программу."
+1. Q55 persistent cache, how exact a stored effect result: "I do not understand why you need such complications — make the cache precisely of the final preview, and not of some concrete stage of the fx chain.
+2. do you have, what, a separate cache after every chain?!?!? are we not storing a shitload of data in that case??"
+3. Q56 letter physics: "no, this is not about how to shit some controls into a form once again and smear the code with snot. it is about — how to build SUCH a compositing system that will allow, AMONG OTHER THINGS, to make this kind of effect. this effect is simply an example of application; besides, one must look through the whole program where such a system can be applied and add more such places."
+4. Q57 OpenFX: "item 1. and why the fuck copy the frame? why not use shmem ram? or sh mem gpu??? we use the program on modern systems."
 5. Q58 ARM: "Linux aarch64 (Recommended)"
-6. Cache audit, cut 5 (Datamosh history on disk, or final frames only and the history recomputed from the cut on a miss): "Только финальные кадры"
-7. Cache audit, cut 2 (decoding above the file's own size): "я вообще не понимаю проблему. у тебя есть кэш рендера - ты его декодируешь как видео и отображаешь - дальше что не так?"
+6. Cache audit, cut 5 (Datamosh history on disk, or final frames only and the history recomputed from the cut on a miss): "Only the final frames"
+7. Cache audit, cut 2 (decoding above the file's own size): "I do not understand the problem at all. you have a render cache — you decode it as video and display it — what is wrong beyond that?"

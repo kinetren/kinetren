@@ -43,7 +43,7 @@ cleanly (owner, 2026-10-22); its last heartbeat bounds how long it ran. A sessio
 2026-12-24 (row 1369). `kt-cli` SHALL send nothing.
 
 Why: the owner asked for launches, time in the program and clean closes (2026-10-22), then for what
-a session was spent on (2026-10-28), and on 2026-12-24 (word «2. а», 04:11) — for the launch to be
+a session was spent on (2026-10-28), and on 2026-12-24 (word «2. a», 04:11) — for the launch to be
 VISIBLE even when the program died before the first frame: his Windows stand lost three old-build
 and six current-build launches with nothing in PostHog (row 1369). The 2026-10-22 decision —
 `app_started` after the first frame, "no crash marker on disk" — is replaced by this word. The
@@ -386,7 +386,7 @@ known only then (`screen_scale`, `screen_w`, `screen_h`, `gpu_vendor`, `gpu_name
 Why: "slow on my machine" and "won't open my video" reports become checkable against what the
 machines actually are; `ffmpeg_source == missing` on Windows counts people stuck at the first
 step. The screen and GPU facts moved from `app_started` to `app_first_frame` because they are
-known only when the window is up (the owner's word «2. а» of 2026-12-24).
+known only when the window is up (the owner's word «2. a» of 2026-12-24).
 
 #### Scenario: The probe reads coarse facts and nothing personal
 - **WHEN** the probe runs over an `os-release` sample (`NAME="Ubuntu"`, `VERSION_ID="24.04"`),
@@ -479,9 +479,9 @@ before the next thing happens: one writer thread, blocked while nothing comes, a
 no user-space buffer, so a killed process loses nothing it recorded; a panic flushes it. Past 2 MiB the
 journal SHALL rotate into `.1` and `.2`. While nothing happens the journal SHALL cause no wake-up of
 any thread. It SHALL hold no media content and no path beyond a file name.
-Why: the owner, kkt-26.11.07b G6/G10: "сделал отложенную запись и я не могу тебе сказать точное
-время"; "Не догадался сделать общую телеметрию - взять playback journal и втроить в журнал телеметрии,
-куда и load-report и playback и действия будут входить"; "телеметрия != трекинг использования в posthog".
+Why: the owner, kkt-26.11.07b G6/G10: "I made deferred writing and I cannot tell you the exact
+time"; "Did not think of making one common telemetry - take the playback journal and build it into the telemetry journal,
+where both the load-report and playback and the actions would go in"; "telemetry != usage tracking in posthog".
 
 #### Scenario: A record carries the time of its event
 - **WHEN** an event is recorded at 10:00:00.250 by a fake clock and the clock has moved an hour before the line is written and read
@@ -515,7 +515,7 @@ target, undo, redo, a window opened or closed, the effect selected in a chain, a
 saved (by file name), and a mark he sets with Ctrl+Alt+M or the Diagnostics button, with an optional
 note. Every existing record of the program SHALL either be folded in or have its reason to stay apart
 written in the capability's design.
-Why: the owner could not say what he did at "487 s НАВЕРНОЕ"; the black box, the load report and the
+Why: the owner could not say what he did at "487 s PROBABLY"; the black box, the load report and the
 Diagnostics log answered three halves of one question.
 
 #### Scenario: An action shows up with its name
@@ -557,10 +557,10 @@ where that device is the UI thread's alone (GL), the preview's own device count 
 path (present or read back) the frame took; that device's errors, trace description and calls in
 flight SHALL name it `preview`.
 Nothing SHALL be queried or recorded while nothing composes. `kt-cli preview` prints the record of its run.
-Why: the owner, kkt-26.11.08 H9: "на моем компьютере всё что могло бы - работало пошустрее...
-гораздо.."; his journal showed the UI waiting seconds on the integrated Radeon with no word of what it
-ran; found-defects 108: no pass was ever measured on a real card. docs/orchestrator.md: "я не собираюсь
-снимать замеры" — a normal run must carry the numbers.
+Why: the owner, kkt-26.11.08 H9: "on my computer everything that could have - worked faster...
+by a lot.."; his journal showed the UI waiting seconds on the integrated Radeon with no word of what it
+ran; found-defects 108: no pass was ever measured on a real card. docs/orchestrator.md: "I am not going
+to take measurements" — a normal run must carry the numbers.
 
 #### Scenario: The passes add up to the frame
 - **WHEN** three frames of a plan with VHS Tape over a second layer are read back and one goes through the export's ring
@@ -616,9 +616,9 @@ invalidated, the load watch's busy seconds; and the machine: processor, cores, m
 device a role opens its adapter, driver, features and limits. Recording SHALL never wait: a lock-free
 ring, no allocation after a thread's first record, a full ring drops and the writer says how many; the
 audio callback records nothing. At rest the trace SHALL cause no wake-up. It never leaves the machine.
-Why: the owner, kkt-26.11.09 I6/I7: "у тебя в логах срач, очень не структурированные логи";
-"телеметрия должна быть такая, чтобы ты мог понять что у тебя происходит, без мышиной возни туда-сюда
-версиями или что ты там за бред мне прелагаешь с стендом".
+Why: the owner, kkt-26.11.09 I6/I7: "your logs are a mess, very unstructured logs";
+"telemetry should be such that you can understand what is happening to you, without mouse fiddling back and forth
+between versions or whatever nonsense you are offering me with the stand".
 
 #### Scenario: Records come back whole, in time order, threads and names resolved
 - **WHEN** three named threads record requests with a frame as their cause, a span with an interned kernel name, and a journal line
@@ -713,7 +713,7 @@ finds nothing new, until the next counted activity; the media watch looks at the
 opening, a focus change and play or stop, never on a clock and never on a pointer move. A pointer
 over a still place SHALL start no job. On a settled pause of the heavy showcase none of the
 engine's, the scheduler's or the services' threads makes a context switch.
-Why: the owner, 2026-11-07: "ПОЧЕМУ АГЕНТАМ НЕ ПРИКАЗЫВАЕТСЯ ТЕСТИРОВАТЬ ЭТО?!?"; `docs/engine-audit.md`
+Why: the owner, 2026-11-07: "WHY ARE THE AGENTS NOT ORDERED TO TEST THIS?!?"; `docs/engine-audit.md`
 §2b counted seven timers at rest (rows 122, 174).
 
 #### Scenario: The pool sleeps at rest
@@ -1182,7 +1182,7 @@ second; its text SHALL give the occupancy of each tenant against the folder's ca
 frames tier's state. The counters it reads SHALL exist in the engine: an encode timer around the prerender's encoding,
 a miss count at the disk tiers' lookups, and byte counts of their reads and writes. It SHALL sample only while the panel is
 open.
-Why: the owner, kkt-26.12.05 з3 (H9) — "где в графиках диагностики v-enc? … там нет графиков по новым кэшам". cache-graphs D2.
+Why: the owner, kkt-26.12.05 z3 (H9) — "where in the diagnostics graphs is v-enc? … there are no graphs for the new caches there". cache-graphs D2.
 
 #### Scenario: The counters move with the work
 - **WHEN** the prerender keeps five heavy moments with a test encoder, they are restored, an absent moment is looked up, and the mix tier restores a block and misses another
@@ -1239,7 +1239,7 @@ changes.
 
 Why: the crash window's show and the next start are both too late for a launch that died before the
 first frame — the owner's stand of 2026-12-24 lost nine launches invisibly (row 1369; the owner's
-word «2. а» of 2026-12-24 04:11).
+word «2. a» of 2026-12-24 04:11).
 
 #### Scenario: The send is bounded and honest
 - **WHEN** the supervisor sends a crash report whose properties name no personal path, with the
@@ -1268,7 +1268,7 @@ launch share a session. One refusal — one event: a second call in the same pro
 
 Why: the owner asked to see the machines the program refuses to start graphics on (the stand of
 2026-12-24, row 1369); the refusal is discovered inside `app::run`, long after the launch's start left,
-so it cannot be a property of that start («один отказ — одно событие», by the model of the supervisor's
+so it cannot be a property of that start ("one refusal — one event", by the model of the supervisor's
 `app_crashed`).
 
 #### Scenario: The refusal leaves once, with its keys and this launch's session
@@ -1314,8 +1314,8 @@ export or a wand pass runs; the number of uncaptured errors seen on each role be
 of each; and the attempt's number. The same facts SHALL be one typed event of the trace, and each
 attempt and its result an event. The block SHALL be built without a lock of the player or of the model,
 on any thread, and its absence SHALL never be a reason to fail.
-Why: the owner's kkt-26.12.20 M8 — "нужно либо сейчас понять почему оно теряется, либо на будущее
-расставить трейсы для понимания, или текущих трейс файлов уже хватило понять прошлые проблемы?". By the
+Why: the owner's kkt-26.12.20 M8 — "either we understand now why it gets lost, or for the future
+place traces for understanding, or were the current trace files enough to understand past problems?". By the
 rows of found-defects they did not: 682 (who held the GL context was inferred, not seen), 934 and 994 (one
 thread's stack), 600 (no symbols of the driver), 1187 (no stack, "a ranking, not a proof"); and no row of
 a lost device names its cause, for the journal line said the one word. What the trace already had — the

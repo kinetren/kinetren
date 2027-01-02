@@ -5,7 +5,7 @@
 The owner, 2026-11-07, on build kt26.11.07-61414dba (`docs/ktprompts/kkt-26.11.07b.txt`, rows G5 and G7
 of its registry): with an event's effects window open, every mouse move made prefetch take a whole
 core. With VHS Tape and Camera ISP switched off on video and audio it went on; with another effect
-selected in the chain it stopped. "ТРЕБУЮ ПОЛНУЮ РЕВИЗИЮ!" His load report shows prefetch ~90 % and
+selected in the chain it stopped. "I DEMAND A FULL REVISION!" His load report shows prefetch ~90 % and
 audio-render ~85 % for 20 s with no audio rendered, and two lines read "at rest" at 196 %.
 
 The mechanism, not the panel: input that changes nothing did work. A number field clamped a stored

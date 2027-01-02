@@ -285,15 +285,14 @@ fn cyrillic_in_catalog(text: &str) -> Vec<(String, String)> {
 
 /// Committed test data that carries Cyrillic ON PURPOSE, each with its reason (D4). Anything else
 /// Cyrillic in the scanned files is a word that crept in.
-const CYRILLIC_TEST_DATA: [(&str, &str); 8] = [
+const CYRILLIC_TEST_DATA: [(&str, &str); 7] = [
     ("libs/kt-engine/tests/title_golden.rs", "the frozen title golden renders a Cyrillic line (R.52)"),
     ("libs/kt-media/tests/title_raster.rs", "the title's stored raster (t480) renders a Cyrillic line: the shaper's coverage of it"),
     ("scripts/live/nestlang.py", "the live scenario reads the Russian default reel name from the saved file"),
-    ("scripts/live/bindings.py", "the live scenario quotes the owner's з6 verbatim (property-system)"),
     ("scripts/live/ducking_roles.py", "the auto-ducking scenario's scene names its tracks the product's example way (Музыка, Речь) — the harness scenes' own vocabulary"),
     ("libs/kt-otio/tests/format.rs", "a non-ASCII media path must survive the exchange round trip"),
     ("apps/kt-cli/tests/readme_guard.rs", "the README guard injects a Cyrillic line to prove it is red"),
-    ("apps/kt-cli/tests/dist_guard.rs", "the CI guard quotes the owner's words verbatim (the ci-shard of 2026-12-27)"),
+    ("apps/kt-cli/tests/lang_guard.rs", "the language guard's fixtures inject Cyrillic to prove it passes as data and fails as prose (repo-english-only, t9007/t9008)"),
 ];
 
 /// The first Cyrillic line of a committed text file, `None` if it has none.
@@ -446,7 +445,7 @@ fn t756c_ducking_is_named_the_way_the_industry_names_it() {
                 lang.code()
             );
         }
-        // industry name: “ducking” / “ducking” / 闪避 / خفض
+        // industry name: “ducking” / “ducking” / “闪避” / “خفض”
         let known = ["дакинг", "ducking", "闪避", "خفض"];
         assert!(
             known.iter().any(|k| menu.contains(k)) && known.iter().any(|k| title.contains(k)),
@@ -793,7 +792,7 @@ fn t3711_render_item_is_render_in_every_catalog() {
     }
 }
 
-/// Test t3450 (persistent-cache; the owner's "не называй это прокси никогда"): no text of the interface
+/// Test t3450 (persistent-cache; the owner's "never call it a proxy"): no text of the interface
 /// calls the persistent cache a proxy, in any language; the switch has its name in each.
 /// - **PATH** switch the language to Russian → open the switch beside the quality and a clip card's menu →
 ///   every item reads "Постоянный кэш" or a copy's own name, none "прокси"

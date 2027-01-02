@@ -22,7 +22,7 @@ checked: 2026-12-09
 ## Essence
 
 F-AUD-005 gave the project a loudness target, one correction on the master (gain plus a true-peak limiter), a clip match, and a
-report at render. The owner (kkt-26.12.05 з10) read it as "one analysis, then nothing; one number for the whole project".
+report at render. The owner (kkt-26.12.05 z10) read it as "one analysis, then nothing; one number for the whole project".
 Professional programs do three different things that a person learns to tell apart:
 - a **live meter** of the program (momentary, short-term and integrated loudness, LRA, true peak) while it plays;
 - a **measurement of a chosen scope** (a clip, a track, a range, the whole programme);
@@ -66,7 +66,7 @@ a true-peak limiter.
     fine-tune. A second Auto-Match changes its own gain only.
   - Resolve's Normalize Audio Levels and Audition's Match Loudness write the result into the clip's own level, so a re-run
     overwrites a hand tweak.
-  - The owner asked for the first behaviour: "пересчет … 100500раз и коррекции все равно оставались пользовательские".
+  - The owner asked for the first behaviour: "the recalculation … 100500 times and the corrections still stayed the user's".
   - Our levels keep the computed part in a list of their own and the person's in the field he edits. "Level again"
     re-computes only what changed since, once the person has switched auto-leveling on (design D10–D12).
 
@@ -87,7 +87,7 @@ a true-peak limiter.
 
 NO QUOTES: on 2026-12-05 the Adobe helpx pages (Loudness Normalization, Loudness Meter) answered 403 and the Blackmagic manual mirror
 answered 404. Facts come from search snippets of those pages and from Blackmagic forum threads (viewtopic p=763476, p=1004123,
-p=916789), and are not quoted. The owner's own words are in `docs/ktprompts/kkt-26.12.05.txt` з10.
+p=916789), and are not quoted. The owner's own words are in `docs/ktprompts/kkt-26.12.05.txt` z10.
 
 ## How it fits Kinotrain
 

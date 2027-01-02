@@ -7,19 +7,19 @@
 
 The owner, `docs/ktprompts/v26.10.txt` lines 160–164, whole:
 
-> TODO: туда же в капилку падающих букв при ускорении-замедлении, можно было бы прикрутить эффект fisheye и в момент
-> ускорения-замедления его начать активировать, а когда обычно все двигается - отключать его плавно. это тоже в копилку,
-> не хочется руками вылавливать и подстраиваться под уже существующие кривые тормажения-скольжения которые находятся у
-> другого события.
-> Ну и важны моменты:
-> 1. ускорение то можно наложить на всю композицию или весь морфер - и надо как-то удобно продумать это связывание с тем
-> же fisheye/
-> 2. в момент обычного проигрывания некоторого участка t0-t1 - у нас fisheye не должен активироваться а вот в момент
-> перемотки тот же участок события/композиции t0-t1 уже будет с fisheye, т.е. возникает двоякость-композиционность. Это
-> как с плавностью движения букв при замедлении.
-> Нужно очень хорого над этим подумать и как это связано например с физикой.
+> TODO: also into the piggy bank of falling letters on acceleration-deceleration, one could attach a fisheye effect and at the moment
+> of acceleration-deceleration start activating it, and when usually everything moves - switch it off smoothly. this goes into the piggy bank too,
+> I do not want to catch by hand and adjust to the already existing deceleration-sliding curves that belong to
+> another event.
+> Well, and the moments matter:
+> 1. the acceleration can be laid over a whole composition or the whole morpher - and this binding has to be thought out conveniently with the same
+> fisheye/
+> 2. at the moment of the ordinary playback of some span t0-t1 - our fisheye must not activate, but at the moment
+> of scrubbing the same span of the event/composition t0-t1 it will already be with fisheye, i.e. an ambiguity-compositionality arises. This
+> is like the smoothness of the letters' movement when slowing down.
+> One has to think very hard about this and about how it is connected, for example, with physics.
 
-Asked with this whole item (2026-11-22, `kkt-26.11.20b.txt` line 19), he chose "Скорость монтажа": "перемотка" is the
+Asked with this whole item (2026-11-22, `kkt-26.11.20b.txt` line 19), he chose "The editing speed": "scrubbing" is the
 EDIT's speed — a speed curve put on a composition, a morpher or an event — not the playhead's motion. Revision 1 read it
 as the playhead and is withdrawn.
 
@@ -37,7 +37,7 @@ it — the speed at which its container plays it — not a curve copied from ano
   (0 while steady, up to 1 while accelerating or braking, falling back smoothly: a peak-hold with attack and release).
   Pure functions of the edit at the moment: preview, render, seek and loop agree.
 - **Per instance**: two instances of one reel compute the channels from their own speeds, so the same t0–t1 is plain in
-  the normal instance and fisheyed in the sped-up one — the owner's "двоякость-композиционность".
+  the normal instance and fisheyed in the sped-up one — the owner's "ambiguity-compositionality".
 - **One gesture**: a parameter's link menu → "Follow the outer speed change" writes the link with a default mapping
   (0 → the value now, 1 → the parameter's maximum), editable as any link; no source to pick — the container is known.
 - The playhead's motion is not an input (revision 1 withdrawn).
@@ -64,4 +64,4 @@ it — the speed at which its container plays it — not a curve copied from ano
 
 ## Questions to the owner
 
-Decided (2026-11-22, B7, his line 19): "Скорость монтажа" — the edit's speed, preview and render agree. No open question.
+Decided (2026-11-22, B7, his line 19): "The editing speed" — the edit's speed, preview and render agree. No open question.

@@ -4,10 +4,10 @@
 
 The owner's Windows stand of 2026-12-24: three launches of the old build and six of the current one
 DIED before the first frame (or ~50 s in), and PostHog held nothing — `telemetry-seq` stood at 2. The
-owner's words (02:20): "в posthog не видно что я запускался, т.е. телеметрия поздно срабатывает и не
-покрывает нашу проблему". `app_started` and `app_crashed` are both built after the first frame, so a
+owner's words (02:20): "in posthog you cannot see that I launched, i.e. telemetry fires too late and does
+not cover our problem". `app_started` and `app_crashed` are both built after the first frame, so a
 launch that never reached a frame was invisible (row 1369). The owner's word on question 2 (04:11):
-**«2. а»** — the start event leaves at the process launch; a separate event when the first frame is
+**«2. a»** — the start event leaves at the process launch; a separate event when the first frame is
 shown; the crash is sent by the supervisor at the moment of the editor's death.
 
 ## What Changes

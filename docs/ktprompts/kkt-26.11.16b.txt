@@ -1,2 +1,2 @@
-проверяй fails/26.11.16/rendereg_2/
-если устраивает - делай другие сам без меня
+check fails/26.11.16/rendereg_2/
+if it is fine — do the others yourself without me

@@ -21,7 +21,7 @@
   - the `render-cache` thread writes it and the `render-cache-read` thread reads it;
   - a file leaf in its key is the project-stored path string, with the size and modification time.
 - **Planned tenants:**
-  - `durable-history-and-mix`: the kept mix runs (the Datamosh history is not stored, the owner's D6, kkt-26.11.22 line 9: "Только финальные кадры");
+  - `durable-history-and-mix`: the kept mix runs (the Datamosh history is not stored, the owner's D6, kkt-26.11.22 line 9: "Only the final frames");
   - `cached-final-render`: the list of earlier renders;
   - `disk-copies`, being revised by spec-features into the **persistent cache** ("Постоянный кэш",
     kkt-26.11.20b B1): the results of heavy effects and copies of heavy sources, on disk.
@@ -79,8 +79,8 @@ kinetren-cache/
 
 ## D1b. The persistent cache is one store (the owner's B1; agreed with spec-features)
 
-The owner: "мне не нравится почему ты думаешь только о проигрывании и декоде - А КАК ЖЕ ЭФФЕКТЫ??? У НАС СУТЬ
-ПО БОЛЬШЕЙ ЧАСТИ В КЭШИРОВАНИИ ЧТОБЫ ЭФФЕКТЫ ТЯЖЕЛЫЕ НЕ СЧИТАТЬ!" (kkt-26.11.20b line 2). So the program's
+The owner: "I don't like why you think only about playback and decode - WHAT ABOUT THE EFFECTS??? OUR POINT IS FOR THE
+MOST PART CACHING SO THAT HEAVY EFFECTS ARE NOT COMPUTED!" (kkt-26.11.20b line 2). So the program's
 kept results live in ONE store, the persistent cache, designed by spec-features in change `persistent-cache`
 (formerly `disk-copies`; branch `claude/spec-features-224d3d`, commit 1e31056c, design D1–D4, D8). This
 change hosts it. Its kinds lie side by side in the cache folder:
@@ -92,8 +92,8 @@ change hosts it. Its kinds lie side by side in the cache folder:
 - Frames are keyed by `kt_engine::moment_key`, the one key of a moment in memory and on disk (change
   `durable-moment-key`, 2026-11-24, built before section 3: it replaces `durable_hash`, `Leaves` and `FileIds`, takes
   each source's identity from the cache and never asks the disk). A frame's key covers its whole plan.
-- **No stage results** (the owner's D1, kkt-26.11.22 line 4: "делай кеш имменно финального превью а не на
-  каком-то конкретном этапе цепочки fx"). The 2026-11-22 layout had a `layers/` kind (a layer's picture after
+- **No stage results** (the owner's D1, kkt-26.11.22 line 4: "make the cache exactly the final preview, not at
+  some concrete stage of the fx chain"). The 2026-11-22 layout had a `layers/` kind (a layer's picture after
   a heavy node, a track stage's or a reel's output) keyed by the sub-plan; it is withdrawn. An edit anywhere
   in a moment's plan makes that moment a miss, and the preview recomputes it; `docs/cache-audit.md` lists what
   the program keeps per stage in memory today and what a final-frame store makes redundant.
@@ -123,7 +123,7 @@ and a build salt would empty the store on every update, against B1.
   segment (codec, encoder, size, rate, salt, one key per frame);
 - copies: MKV with a manifest of the original's identity and timestamps.
 
-**Eviction by value per byte** (agreed with spec-features). The Datamosh history is not a tenant (the owner's D6, kkt-26.11.22 line 9: "Только финальные кадры"):
+**Eviction by value per byte** (agreed with spec-features). The Datamosh history is not a tenant (the owner's D6, kkt-26.11.22 line 9: "Only the final frames"):
 a moment whose final frame is held needs none, any other recomputes it from the cut.
 - Within `results/` and `mix/` there is one order: value per byte, the measured cost saved per read × the
   reads in this project ÷ the bytes, lowest first, with least recently used as the tie-break.
@@ -205,7 +205,7 @@ a moment whose final frame is held needs none, any other recomputes it from the 
   The drop runs on the writer's own thread, under `lock`, and never on the UI thread.
 - **A write that fails for lack of space** (`ENOSPC`, `EDQUOT`) is the same event: the folder recounts
   its room from the disk, drops, and retries once.
-- **The notice** ("алерт в уведомлениях"): the first drop of a session in a folder posts one notice:
+- **The notice** ("an alert in the notifications"): the first drop of a session in a folder posts one notice:
   - "The cache of «<folder>» is full (<size>): the oldest results are being replaced.";
   - a button opens Preferences → "Persistent cache" (`Notice` gains an action field: it has none today);
   - the same folder posts again only after a restart, or after the cap or the free space changed by more
@@ -263,10 +263,10 @@ a moment whose final frame is held needs none, any other recomputes it from the 
 |---|---|---|---|
 | media index (peaks, packets, thumbs, posters, loudness, sync) | `<stem>.ktindex.db` | `kinetren-cache/media/`, `pairs/` | the owner's decision |
 | reel previews | `<stem>.ktindex.db` | `kinetren-cache/reels/` | same |
-| prerender segments | `<data>/render-cache/` | `kinetren-cache/results/…/frames/` | "вот с тем же превью кэшем" |
-| heavy effects' results (persistent cache, B1) | none | the final frames in `kinetren-cache/results/…/frames/`; no per-stage kind | B1 "ЧТОБЫ ЭФФЕКТЫ ТЯЖЕЛЫЕ НЕ СЧИТАТЬ", narrowed by D1 to the final preview |
+| prerender segments | `<data>/render-cache/` | `kinetren-cache/results/…/frames/` | "with the same preview cache" |
+| heavy effects' results (persistent cache, B1) | none | the final frames in `kinetren-cache/results/…/frames/`; no per-stage kind | B1 "SO THAT HEAVY EFFECTS ARE NOT COMPUTED", narrowed by D1 to the final preview |
 | heard mix (planned) | `<data>` | `kinetren-cache/mix/` | the same rule for a new kept result |
-| Datamosh history | the process's memory | unchanged: not stored (the owner's D6, kkt-26.11.22 line 9: Только финальные кадры) | a moment held final needs none |
+| Datamosh history | the process's memory | unchanged: not stored (the owner's D6, kkt-26.11.22 line 9: Only the final frames) | a moment held final needs none |
 | earlier renders list (planned) | `<data>` | `kinetren-cache/renders.tsv` | per project |
 | heavy sources' copies (persistent cache, B1; formerly `proxies`) | `<proxy folder>` | `kinetren-cache/media/<content id>/copy-*.mkv` | one place, keyed by the original's content |
 | compiled pipelines, pass times | `<data>/shader-cache/` | unchanged | per machine and device, shared by every project |

@@ -49,7 +49,7 @@
   (a worktree on the sha, not the main checkout), what it does not cover
 - [x] 4.2 `docs/orchestrator.md`: one bullet in "Stages and finish.sh" — the same rule for the
   finish run and what the merge reads in `finish-status`
-- [x] 4.3 `docs/user-feedback.md`: the question and «да 1 и 4 согласен» appended to the 2026-12-30
+- [x] 4.3 `docs/user-feedback.md`: the question and "yes, I agree with 1 and 4" appended to the 2026-12-30
   review section
 
 ## 5. The checks

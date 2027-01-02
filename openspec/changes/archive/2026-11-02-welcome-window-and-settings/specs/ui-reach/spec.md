@@ -31,8 +31,8 @@ Why: the owner (2026-10-28) asked for an IDE-style intro window with templates, 
 thumbnails, a tour tile, a primary tile for the most likely action, and What's new with an update
 hint. F-HLP-027 had found that the only first-run instruction dies in the status line after 6 s; its
 verdict "a start screen as a separate window — no" is revised by that request. kkt-26.11.01 item 1:
-"Стартовое окно уродское … не ресайзится и в нем whats new суженный, и при скроле whatsnew скролится
-всё подряд"; item 13: the start checkbox sat in the window AND in View (design D1, D6).
+"The start window is ugly … it does not resize, its whats new is narrowed, and when scrolling whatsnew everything
+scrolls together"; item 13: the start checkbox sat in the window AND in View (design D1, D6).
 
 #### Scenario: The primary tile for each case
 - **WHEN** the choice function is asked for: a first start (empty store); a start after the tour was
@@ -171,12 +171,12 @@ loaded version or "not found", and FFmpeg… opening the FFmpeg window). Each co
 (no Apply), with its hover text saying what it does. The View menu SHALL hold only what changes what is
 viewed: Detach/Dock preview, Diagnostics…, Notices. The window follows the shared window rule
 (resizable, its body fills it, Close in the action row).
-Why: kkt-26.11.01 item 13 — "пора бы формировать раздел настроек в file, а то у нас в view уже срач из
-разного"; answer 3 (2026-11-01): yes. Named by industry (rule 21): Resolve, Premiere, Vegas, Blender say
+Why: kkt-26.11.01 item 13 — "it is time to form a settings section in file, because our view is already a mess of
+miscellanea"; answer 3 (2026-11-01): yes. Named by industry (rule 21): Resolve, Premiere, Vegas, Blender say
 Preferences; "Settings…" beside "Project settings…" reads as one window twice (design D5).
 
 #### Scenario: The Preferences window holds every preference and each acts
-- **WHEN** the harness opens File › Preferences…, switches Economy UI on, picks Русский in Language,
+- **WHEN** the harness opens File › Preferences…, switches Economy UI on, picks "Русский" in Language,
   unchecks "Open the welcome window at start", unchecks the statistics and the daily check, and presses
   FFmpeg…
 - **THEN** the window is `kt_prefs` from the registry with the four section titles; Economy UI caps the
@@ -199,8 +199,8 @@ A preference SHALL be changed from exactly one place in the interface. A second 
 field for the same value elsewhere (a window, a menu, a panel) is a defect, also when its label
 differs. The texts that tell where a switch is (the statistics entry, the update hint, the FFmpeg
 notice) SHALL name that one place.
-Why: kkt-26.11.01 item 13 — "нафига мне галочка welcome window at start И в самом window и еще
-продублирована в View?!?!"; the diagnostics change found the same class with Economy UI (a copy in the
+Why: kkt-26.11.01 item 13 — "why the hell do I have the welcome window at start checkbox IN the window itself AND
+duplicated in View?!?!"; the diagnostics change found the same class with Economy UI (a copy in the
 perf box). The two start checkboxes had different labels, so the guard watches the writers (design D9).
 
 #### Scenario: Each preference has one writer and the old places hold none

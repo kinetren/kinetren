@@ -25,7 +25,7 @@ The owner's example: falling letters slow down and speed up; a fisheye should co
 or brakes and fade out smoothly while everything moves evenly — without hand-copying the speed curve of another
 event. The acceleration may come from the event, from a composition or from a morpher layer. And the deeper case: the
 same stretch t0–t1 of a composition looks one way in an instance played at normal speed and another in an instance
-whose speed curve accelerates — the owner confirmed (2026-11-22, B7, "Скорость монтажа") that "перемотка" means the
+whose speed curve accelerates — the owner confirmed (2026-11-22, B7, "Edit speed") that "scrubbing" means the
 edit's speed, not the playhead's motion.
 
 ## Who has it and how
@@ -60,11 +60,11 @@ outer map's rate (the product of nested maps), known per instance and pure, so p
 ## What users say
 
 The owner, `docs/ktprompts/v26.10.txt` lines 160–164: the fisheye that activates on acceleration and deceleration
-and switches off smoothly in even motion, "не хочется руками вылавливать и подстраиваться под уже существующие кривые
-тормажения-скольжения которые находятся у другого события"; the acceleration may be on a composition or a morpher;
-"в момент обычного проигрывания некоторого участка t0-t1 - у нас fisheye не должен активироваться а вот в момент
-перемотки тот же участок … уже будет с fisheye … Нужно очень хорошо над этим подумать и как это связано например с
-физикой."
+and switches off smoothly in even motion, "one does not want to fish out by hand and fit to the already existing
+braking-gliding curves that sit at another event"; the acceleration may be on a composition or a morpher;
+"at the moment of the ordinary playing of some span t0-t1 - our fisheye must not activate, but at the moment
+of scrubbing the same span … will already be with fisheye … One must think about this very well, and how it is connected, for example, with
+physics."
 
 NO QUOTES: no web access in this spec session (2026-11-20); the editor rows are [NOT VERIFIED] for the same reason.
 

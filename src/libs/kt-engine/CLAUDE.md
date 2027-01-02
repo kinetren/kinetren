@@ -76,7 +76,7 @@ Render graph, decode scheduler, transport, prefetch, export. The core builds wit
 - **Underruns are counted in FRAMES on both paths (R.43, item 289).** Before this the path without FX counted frames, and the path with FX counted burst misses: the same starvation gave numbers differing by a factor of 1024. The new counter is in frames, they are comparable with the length of an event and with the output latency. Test 280.
 - **The raw (reverse-transport) path has its OWN `wanted_audio_bursts_raw`
   (R.43, item 295).** `render_frames_raw` plays all events through `render_plain_clip` — linearly and without a warp; the prefetch, which counted the window by the warp, warmed the wrong bursts, and the miss was eternal. Test 285.
-- **A covered range keeps its final mix** (cached-range-plays, the owner's "вариант А"; it reverses R.43 item 302 "the output of audio FX is not cached and cannot be"). `MixPlay::render` is the player's forward render: a chunk `MixStore` holds whole at the current `AudioRenderer::scene_hash` is handed out (`mix_replays`), anything else renders live and is kept when clean. The rules that make it right:
+- **A covered range keeps its final mix** (cached-range-plays, the owner's "variant A"; it reverses R.43 item 302 "the output of audio FX is not cached and cannot be"). `MixPlay::render` is the player's forward render: a chunk `MixStore` holds whole at the current `AudioRenderer::scene_hash` is handed out (`mix_replays`), anything else renders live and is kept when clean. The rules that make it right:
   - the scene is the fingerprints (`AudioClip.fp`) of every event ACTIVE in the burst — body, handles, tail — widened by the track stages' reach; a new thing that changes an event's sound must reach `fp` (it hashes the model event's Debug plus what the renderer derives), or the store replays a stale mix;
   - linear play and loop laps are separate contexts (`MixCtx`): a lap after the first carries the previous lap's ringing; the first recording of a frame stays;
   - after a replayed chunk the FX state is stale; before the next live chunk it is BROUGHT BACK (kept-mix-settle): through the replayed frames themselves when they are within `settle_frames` (the continuous play, byte for byte, t2370), else a reset and a discarded play of the settle length through `render_chunk` — the loop's wrap included, so a lap rings the lap before it, not the timeline before the region (t2372, t1932). A reset alone recorded a lap with the wrong past and replayed it every lap (found-defects 390). `settle_frames` is asked of the TIMELINE frames (`pieces` folds the head): the unfolded head finds nothing past the first lap;
@@ -200,7 +200,7 @@ Render graph, decode scheduler, transport, prefetch, export. The core builds wit
   composed; `restore_from_disk` is for threads that may stand (the producer). A new use of the store on the
   compose thread goes through `read_within`.
 - **Slow moments are prerendered to disk at rest and played from it** (render-cache-disk,
-  `render_cache.rs`; the owner's "Сам в фоне", kkt-26.11.17 S5). Its key is the moment's ONE
+  `render_cache.rs`; the owner's "By itself in the background", kkt-26.11.17 S5). Its key is the moment's ONE
   key (`moment_key`, durable-moment-key), the memory's too: it names each frame by its LEAF — the identity
   of what the source decodes, asked of the CACHE together with the frame, and the decode size; a stream
   stage's kernel key — never by whether it is decoded now. **A field that makes another picture is hashed in

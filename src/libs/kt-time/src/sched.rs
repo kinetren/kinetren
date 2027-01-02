@@ -14,7 +14,7 @@
 //!   pausable and offline classes may hold all but one worker, so a person's answer (a save, a
 //!   media open) never waits behind background work.
 //! - **Pause votes** ([`Vote`]): while any vote is up the pausable classes ([`Class::pausable`])
-//!   start nothing, and a running job's [`Ctx::checkpoint`] waits on a condvar — the owner's "Да"
+//!   start nothing, and a running job's [`Ctx::checkpoint`] waits on a condvar — the owner's "Yes"
 //!   (kkt-26.11.08 H15): thumbnails, analysis and the index pause while playing.
 //! - **Cancellation tokens** ([`Token`]): a lane's own token (closed with its owner) and a job's.
 //! - **Events, never timers**: a worker parks on a condvar until a post, a resume or an exit; a
@@ -84,8 +84,8 @@ impl Class {
 /// Why the pausable classes pause (`Vote` reasons, the `SchedPause.a` mask).
 pub mod why {
     /// A player is playing. Said (the trace, the bar, Diagnostics), and it pauses NOTHING since background-during-play
-    /// D1 (the owner's 2026-12-06 rule: caches fill during play, "иначе оно в регион-лупе вообще никогда не построит
-    /// кеш"): the play's pressure does, [`PRESSED`].
+    /// D1 (the owner's 2026-12-06 rule: caches fill during play, "otherwise it will never build the cache in a
+    /// region loop at all"): the play's pressure does, [`PRESSED`].
     pub const PLAYING: u32 = 1;
     /// An export is running.
     pub const EXPORT: u32 = 2;

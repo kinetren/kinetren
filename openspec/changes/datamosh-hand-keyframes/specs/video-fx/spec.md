@@ -6,7 +6,7 @@
 Datamosh SHALL have a gate row whose rising edge makes that position a scheduled I-frame, restarting the period; with the
 period 0 the placed ones SHALL be the only ones besides the start and the cut; a file without the row SHALL render byte for
 byte as before. A gate row SHALL take a pulse from its lane in one undo step.
-Why: the owner (kkt-26.11.10b K9): "раставлять кейфреймы руками, а не только как сейчас с определенной скважностью".
+Why: the owner (kkt-26.11.10b K9): "to place keyframes by hand, and not only as now with a set duty cycle".
 
 #### Scenario: Two keys and no period
 - **WHEN** a 60-frame mosh with period 0 has the row's pulse at frames 20 and 40, then none, then `mosh` on across both

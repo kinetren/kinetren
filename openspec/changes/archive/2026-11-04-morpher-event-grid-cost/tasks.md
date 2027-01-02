@@ -138,7 +138,7 @@ release build.
     `compose { ms, avg, gpu, subsamples }` for the live scenario.
   - t947's panel half (`layout_tests.rs`, `harness_geom_ctl_file`): the line is drawn with a time,
     playing composes new frames, after Stop four more frames compose nothing (`video_cost`
-    unchanged) and the line stays. RED with the line hidden: "the panel has no “Сборка кадра” line:
+    unchanged) and the line stays. RED with the line hidden: "the panel has no “Frame assembly” line:
     []". t764, t289, t100, t125, t128, t171 green; `specs-user-path.py --check` green.
 - [x] 4.2 Live scenario `src/scripts/live/morphgrid.py`: the owner's case in a real window with the panel open, one `kt_live.step` screenshot per step of the PATH. Verify `./scripts/live-check.sh morphgrid` is green
   - `scripts/live/morphgrid.py`: the owner's case as a `.kt` built by the scenario; paused at 2 s the

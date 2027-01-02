@@ -5,7 +5,7 @@ The Pro Keyer SHALL work in linear light; it SHALL take a clean plate generated 
 frame (the subject erased, the screen filled by a pyramid from the screen around it) or a held frame of its
 clip, compute each pixel's screen-ness against the plate's colour at that pixel, and combine a hard core
 matte (clipped, choked, holes filled) with a soft edge matte inside a band around the core's boundary.
-Why: the owner's B4 — "учитывающий волосы, учитывающий неравномерность фона".
+Why: the owner's B4 — "taking hair into account, taking the unevenness of the background into account".
 
 #### Scenario: An uneven screen with hair
 - **WHEN** a synthetic subject with 1-px hair strands is keyed over a green screen whose brightness falls by 40 % from centre to corner, with a generated plate and with a held subject-free frame
@@ -16,7 +16,7 @@ Why: the owner's B4 — "учитывающий волосы, учитывающ
 Over the screen, a darkening by the ratio of the pixel's luma to the plate's SHALL be kept as a shadow layer
 with its own amount; on the subject, the plate colour's excess SHALL be removed, the luminance restored, and
 the removed light replaced by neutral, a chosen colour or the hue of the pixel's non-spill neighbourhood.
-Why: the owner's B4 — "учитывающий тени … засветы … зелень на нужных объектах".
+Why: the owner's B4 — "taking shadows … blowouts … the green on the needed objects into account".
 
 #### Scenario: A cast shadow and a green-lit shoulder
 - **WHEN** a subject casts a shadow of 50 % on the screen and a white shirt's shoulder carries green bounce light; keyed over a red background

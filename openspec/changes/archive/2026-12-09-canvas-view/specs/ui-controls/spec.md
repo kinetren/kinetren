@@ -9,7 +9,7 @@ nothing else moves the view. The zoom keys SHALL act on the canvas under the poi
 numpad's shifted 0 (Shift+Insert) SHALL do the same over a canvas. An ease SHALL repaint only while it moves. The effect
 graph SHALL be drawn through the view's transform with text and widgets sized by the zoom and its chips as a lower level
 of detail of the same layout.
-Why: the owner, kkt-26.12.05 з5, з6; UI checklist 31; invariant 12.
+Why: the owner, kkt-26.12.05 z5, z6; UI checklist 31; invariant 12.
 
 #### Scenario: The anchor holds through the ease, on a long axis too
 - **WHEN** a canvas view over a 10-hour time axis is zoomed by three Ctrl+wheel notches at a pointer, and the harness steps frames until the ease ends

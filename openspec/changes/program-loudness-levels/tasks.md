@@ -84,7 +84,7 @@
       zone and the drag stand at the heard level with the tick at the computed one, the drag edits only the person's
       part; the chip reads the aim and the correction, the hover names both parts (rule 10). t4548, t4549, t4508 green;
       the loudness + i18n neighborhood 28/28; live `loudness_levels` written (the run is the merge's, per the orchestrator))
-- [x] 5.4a (the owner's K5, kkt-26.12.09 line 18 "Убрать старое", index row K5) the removal half of 5.4, ahead of the
+- [x] 5.4a (the owner's K5, kkt-26.12.09 line 18 "Remove the old", index row K5) the removal half of 5.4, ahead of the
       switch: the "Match loudness…" window (events and the track header's menu), the track row's "Match…", "Clear match"
       (the panel, the event and track menus) and the panel's selection section go, with their catalog keys ×5, the
       remembered pick (`match_pick`), the windows-registry row and the live steps (`loudness_meter`, `render_norms`);

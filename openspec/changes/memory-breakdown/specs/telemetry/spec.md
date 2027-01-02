@@ -6,7 +6,7 @@ counted and never granted. The breakdown SHALL add to the ledger's process-side 
 waveform peaks, reel previews and picker cells, and name "not counted" as the resident memory minus their sum, never
 below zero. Device-side kinds SHALL be counted as the process's only where every device is a software rasterizer. Reading
 the breakdown SHALL change no cache's size, and SHALL walk the model at most once per revision and second.
-Why: the owner, v26.10 line 145 — "распределить в ней информацию по нашему управлению памятью".
+Why: the owner, v26.10 line 145 — "distribute in it the information on our memory management".
 
 #### Scenario: The kinds are counted and grant nothing
 - **WHEN** a ledger with wants of the growing kinds gets accounts of the two new kinds with a gigabyte in each, a claim is taken and dropped, and the trace's samples are read

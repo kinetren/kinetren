@@ -2,12 +2,12 @@
 
 ## Why
 
-The owner (kkt-26.11.08 H10, line 16): «может нам учитывая все огрехи которые насобирали за всю
-историю - придумать новый движок? а этот выкинуть просто как breaking change?» The orchestrator's
+The owner (kkt-26.11.08 H10, line 16): «maybe, given all the flaws we have collected over the whole
+history - should we devise a new engine? and just throw this one out as a breaking change?» The orchestrator's
 answer was "no rewrite from zero; replace the architecturally wrong parts in place under the same
-tests; decide on data". Then H11, line 18: «запускай разбор дефектов по механизмам ... по поводу
-планировщика - возможно даже не только GPU но и CPU планировщик. И может быть задуматься JIT
-математики и вычислений?»
+tests; decide on data". Then H11, line 18: «start the breakdown of defects by mechanism ... about the
+scheduler - perhaps even not only a GPU but a CPU scheduler. And maybe think about JIT for the math
+and the computations?»
 
 The decision needs the data in one place. That means every performance, latency and load defect the
 project has met, grouped by the mechanism that produced it, and each mechanism judged architectural

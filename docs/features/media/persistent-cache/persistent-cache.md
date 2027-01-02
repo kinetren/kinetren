@@ -20,9 +20,9 @@ checked: 2026-11-25
 # F-MED-002 — Persistent cache — final preview frames and heavy sources' copies kept on disk, rendering from originals
 
 > The industry calls these copies "proxies" (the word is kept below only where another editor uses it).
-> The owner, 2026-11-20 (`docs/ktprompts/kkt-26.11.20.txt` lines 14–15): "не называй это прокси никогда. неудачное название.
-> пусть будет постоянный кэш или что-то такое более компактное. просто кэш тоже нельзя - не понятно что он не в озу."
-> His name, 2026-11-22 (`kkt-26.11.20b.txt` line 6): «Постоянный кэш» / "Persistent cache".
+> The owner, 2026-11-20 (`docs/ktprompts/kkt-26.11.20.txt` lines 14–15): "never call it a proxy. an unlucky name.
+> let it be a persistent cache or something more compact. plain cache is no good either - it is not clear that it is not in RAM."
+> His name, 2026-11-22 (`kkt-26.11.20b.txt` line 6): "Persistent cache" (his Russian name meant the same).
 
 ## Essence
 

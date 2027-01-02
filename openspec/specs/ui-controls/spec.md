@@ -8,7 +8,7 @@ Which program the person's hands know: the table of keyboard commands that keys,
 
 ### Requirement: Keys, menus and hints read one table, and our style is the old handler
 Every key of `handle_keys` except Esc and Enter SHALL be a row of the command table in `controls.rs`. The menus and the hints that name a key SHALL print it from that table. The first tile's table SHALL give every press the meaning the old literals gave it, including the modifiers they ignored.
-Why: the owner, L1: "Первой плиточкой идет наша"; his default was set key by key over the rounds. A label that is a second literal lies in any other style (rule 17).
+Why: the owner, L1: "Our own tile goes first"; his default was set key by key over the rounds. A label that is a second literal lies in any other style (rule 17).
 
 #### Scenario: Our style keeps every key
 - **WHEN** each chord of the old handler, its lax variants and the free keys are looked up in the default table
@@ -30,7 +30,7 @@ Why: the owner, L1: "Первой плиточкой идет наша"; his def
 
 ### Requirement: A style moves the keys, the wheel and the panels at once
 A tile SHALL change the keys, what the wheel does and where the panels stand, in the frame it is pressed, with no restart. Other programs' keys SHALL do the program's matching action; what that program has and we do not SHALL be named on the tile. All four arrangements SHALL keep every panel, the menu and the window buttons reachable; Classic SHALL be drawn as before.
-Why: the owner, L1: "как в самых известных коммерческих программах". Reconnaissance F-UI-007: a keymap alone leaves the wheel behind, and a preset that lies is worse than none.
+Why: the owner, L1: "as in the best-known commercial programs". Reconnaissance F-UI-007: a keymap alone leaves the wheel behind, and a preset that lies is worse than none.
 
 #### Scenario: The key and what prints it move together
 - **WHEN** Premiere is chosen with an event under the playhead
@@ -64,7 +64,7 @@ Why: the owner, L1: "как в самых известных коммерчес�
 
 ### Requirement: The style window, ours first, the marks credited
 The window `kt_controls` SHALL show five tiles with a schema of the panels and no product's mark, ours first with its name over "like Vegas". The trademarks SHALL be credited to their owners, the program SHALL say it is not connected with them. The window SHALL say where the choice changes later. Preferences SHALL have one row with a door to it. Writers of the choice SHALL stay in `prefs_window.rs`.
-Why: the owner, L1: "Первой плиточкой идет наша и подпись "like Vegas". Про трейдмарки и права не забудь подписать что они принадлежат тем кому пренадлежат."
+Why: the owner, L1: "Our own tile goes first with the caption "like Vegas". Do not forget to note the trademarks and rights, that they belong to those to whom they belong."
 
 #### Scenario: Tiles, marks and the door
 - **WHEN** the window opens; a tile is pressed; another is pressed; Preferences' row is pressed
@@ -80,7 +80,7 @@ Why: the owner, L1: "Первой плиточкой идет наша и под
 
 ### Requirement: The first entry asks once
 At the first start that has the welcome window, the style question SHALL open before it, and the welcome window SHALL wait for its answer. A project passed by hand SHALL not spend the question. Esc SHALL keep the default. A record written by an older build SHALL count as asked.
-Why: the owner, L1: "При первом входе в программу или в настройках - предлагать выбрать". The live run saw the welcome window drawn over the tiles, in a harness that was green.
+Why: the owner, L1: "On first entry into the program or in the settings - offer to choose". The live run saw the welcome window drawn over the tiles, in a harness that was green.
 
 #### Scenario: Asked once
 - **WHEN** the first start with a project on the command line; the first start without one; Esc; the next start; a store of an older build
@@ -90,7 +90,7 @@ Why: the owner, L1: "При первом входе в программу или
 
 ### Requirement: Any key can be changed, a taken key is asked
 Customize SHALL offer the panels, the four wheel cells and every command, searchable by name and by key. A press SHALL give the key to the command; a key that is taken SHALL name its holder in the row outside the scroll, with Take it and Leave it; nothing SHALL move until the answer. Esc and Enter SHALL be refused with the reason, and Esc SHALL only let go of the capture. Play SHALL take one bare key. While listening, the program's keys SHALL sleep. It SHALL work again after the first time.
-Why: the owner, L2: "можно кастомизировать всё". Rules 14, 16, 20.
+Why: the owner, L2: "everything can be customized". Rules 14, 16, 20.
 
 #### Scenario: A key is assigned twice in a row
 - **WHEN** Split gets Q, then W; Esc while listening; Enter while listening; a chord on Play; the window closes
@@ -118,7 +118,7 @@ Why: the owner, L2: "можно кастомизировать всё". Rules 14
 
 ### Requirement: The settings code carries the choice
 The code SHALL carry the style, the arrangement, the wheel and every changed key, as Crockford Base32 in groups of five with a version and a CRC-16. A factory style SHALL take at most 10 characters. It SHALL read lower case, O for 0, I and L for 1, spaces and dashes. A wrong code SHALL be refused with its reason and SHALL change nothing. Its numbers SHALL be frozen. The store SHALL keep the same string, and a tile SHALL keep its last changes.
-Why: the owner, L2: "получить "код сохранения" настроек, чтобы можно было при переустановке его ввести (как в старых играх сохранения)". Reconnaissance F-UI-007: a short code holds the data only when the state is small, and only with an alphabet and a check made for hands.
+Why: the owner, L2: "get a "save code" of the settings, so that on a reinstall one can type it in (like saves in old games)". Reconnaissance F-UI-007: a short code holds the data only when the state is small, and only with an alphabet and a check made for hands.
 
 #### Scenario: A code given today opens tomorrow
 - **WHEN** the two frozen literals are decoded and the same choices are encoded
@@ -150,8 +150,8 @@ unbound in the borrowed layouts, and SHALL have an Edit menu item with its chord
 item and the empty-space item SHALL run one body, which cuts out the interior of the region from
 every event it crosses and leaves the rest in place, as one undo step. Without a region the key and
 the Edit item SHALL say so and change nothing.
-Why: the owner, `v26.10` line 35 — "нужна функция cut(ножницы) региона и чтобы еще с клавиатуры
-можно было (кнопка "C" свободна?)"; the action lived only in the empty-space menu (F-TL-015).
+Why: the owner, `v26.10` line 35 — "a cut(scissors) function of a region is needed, and it should also work
+from the keyboard (is the "C" key free?)"; the action lived only in the empty-space menu (F-TL-015).
 
 #### Scenario: C and Edit › Cut out the region interior give the same cut
 - **WHEN** a region 20 000–40 000 ticks lies over an event and `C` is pressed; the cut is undone and Edit › "Cut out the region interior" (chord `C`) is clicked
@@ -172,8 +172,8 @@ click anywhere in the program window SHALL be taken by the eyedropper alone — 
 — and SHALL write the screen's colour under the pointer into that row as one history step. Esc, or the
 eyedropper again, SHALL put it down without writing. Where the screen cannot be read the bell SHALL
 say so. The texts SHALL exist in all five catalogs.
-Why: kkt-26.11.01b line 3 (B2): "greenscreen не имеет пипетки, чтобы ткнуть в тот же кадр превью или
-еще где-либо взять цвет с экрана".
+Why: kkt-26.11.01b line 3 (B2): "greenscreen has no eyedropper to click the same preview frame or
+to take a colour from the screen anywhere else".
 
 #### Scenario: The key colour is picked from the preview's frame
 - **WHEN** a Greenscreen slot's pipette is clicked, then the preview's picture is clicked
@@ -243,7 +243,7 @@ pinch anywhere over the canvas (by the pointer's rectangle, over its nodes and h
 pointer; the wheel SHALL pan an axis the content overflows and SHALL NOT also scroll the window; a middle drag SHALL pan;
 Frame all SHALL fit the content. A glide SHALL ask frames only while it moves; a change of the canvas's layout SHALL be
 shown at once.
-Why: the owner's kkt-26.12.05 з5/з6 — the graph's Ctrl+wheel worked "every other time", nothing was smooth, Frame all did
+Why: the owner's kkt-26.12.05 z5/z6 — the graph's Ctrl+wheel worked "every other time", nothing was smooth, Frame all did
 nothing; the preview had "the same cheapness".
 
 #### Scenario: The shared glide and anchor
@@ -261,7 +261,7 @@ nothing; the preview had "the same cheapness".
 ### Requirement: A key is read as pressed
 A command key SHALL be read as the key the person pressed: where Shift with NumLock on turned a numpad digit into a
 navigation key, the physical digit SHALL be read.
-Why: the owner's з6 — Shift+0 on the numpad did not fit the preview.
+Why: the owner's z6 — Shift+0 on the numpad did not fit the preview.
 
 #### Scenario: Shift and the numpad's 0 fit the preview
 - **WHEN** the preview is zoomed in and Shift with the numpad's 0 is pressed (the event's key Insert, its physical key the digit)
@@ -278,7 +278,7 @@ nothing else moves the view. The zoom keys SHALL act on the canvas under the poi
 numpad's shifted 0 (Shift+Insert) SHALL do the same over a canvas. An ease SHALL repaint only while it moves. The effect
 graph SHALL be drawn through the view's transform with text and widgets sized by the zoom and its chips as a lower level
 of detail of the same layout.
-Why: the owner, kkt-26.12.05 з5, з6; UI checklist 31; invariant 12.
+Why: the owner, kkt-26.12.05 z5, z6; UI checklist 31; invariant 12.
 
 #### Scenario: The anchor holds through the ease, on a long axis too
 - **WHEN** a canvas view over a 10-hour time axis is zoomed by three Ctrl+wheel notches at a pointer, and the harness steps frames until the ease ends
@@ -332,7 +332,7 @@ Why: the owner, kkt-26.12.05 з5, з6; UI checklist 31; invariant 12.
 The Layout & Controls window SHALL offer six tiles, ours first under the program's own name with no "like …" line, then
 VEGAS. Choosing ours SHALL give the keys, wheel and panels it gave before; choosing VEGAS SHALL give the plain wheel
 that zooms the timeline and J, K, L on the transport. A project or a store of a person who had our tile SHALL keep it.
-Why: the owner, 2026-11-07: "делаем для нас отдельную плитку, а для vegas - тоже отдельную под них".
+Why: the owner, 2026-11-07: "we make a separate tile for us, and for vegas a separate one for them too".
 
 #### Scenario: Two tiles, one unchanged
 - **WHEN** the person opens Layout & Controls, sees the tiles, picks VEGAS, rolls the wheel over the timeline and presses L, then picks the program's own tile

@@ -203,7 +203,7 @@ The first cut's design error (nothing asked for a device on its way) is in 1188 
 - B1. **A decision before master.** After a loss the picture shown before it stays, clean and silent, while the
   playhead moves; before this change a false Loading stood over it, which was wrong but said "not current". With
   no device the empty place says nothing either. Checklist 34 ("what stands still says why") and the owner's M1
-  ("введение в заблуждение"). Either the place is emptied at the loss, or it carries the words that exist
+  ("a misleading statement"). Either the place is emptied at the loss, or it carries the words that exist
   — `tr(k::perf::VIDEO_FX_LOST)`, `VIDEO_FX_NONE` (`app.rs:9621-9626`) — in place of Loading, under `!compose`.
 - B2. Two skips of 949's class keep no teeth. t4615's last half: `if let Some(engine) = kt_gpu::offline_engine()`
   — no reason printed, no assertion under `KT_REQUIRE_GPU=1`; a GPU runner whose offline device fails is green

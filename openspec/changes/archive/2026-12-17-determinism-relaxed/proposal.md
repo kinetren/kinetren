@@ -5,8 +5,8 @@
 
 ## Why
 
-The owner, 2026-11-30, on Q87: "отменяем строгость правила "байт в байт" мне надоели тяжести строгой интепретации этого
-правила, его надо ослабить."
+The owner, 2026-11-30, on Q87: "we cancel the strictness of the \"byte for byte\" rule, I am tired of the burden of the strict interpretation of this
+rule, it must be relaxed."
 
 Invariant 11 today says: audio is byte for byte, always and everywhere; video is byte for byte between runs on one device,
 and within tolerance across devices. Holding audio to the bit on every platform and through every optimisation has cost

@@ -442,8 +442,8 @@ impl KtApp {
                 t
             }
         };
-        // The cell is the REAL frame (chain-everywhere, the owner 2026-11-14: "НИГДЕ НЕ ДОПУСТИМО
-        // чтобы эффекты накладывались мимо цепочки"): the project the player plays at this moment,
+        // The cell is the REAL frame (chain-everywhere, the owner 2026-11-14: "NOWHERE IS IT ACCEPTABLE
+        // for effects to be applied past the chain"): the project the player plays at this moment,
         // the candidate at the tail of the anchor's chain, its track soloed — the event's placement,
         // the slots in front, a stream history, the track's and a reel's stages run as after the
         // click. Before the misclick guard nothing is opened and the cells are Loading (item 430).
@@ -2860,7 +2860,7 @@ fn bindings_of(doc: &kt_model::Project, me: kt_model::ClipId) -> (Vec<BindRow>, 
     (ins, outs)
 }
 
-/// The Bindings section of the effects window (the owner's з6: no place answered "what
+/// The Bindings section of the effects window (the owner's z6: no place answered "what
 /// drives what"): two lists with show and remove, one click each; no new window (rule 22).
 /// It stands with the anchor's own form, after its masks section and before its curve
 /// block — the window's sections show at the stand size (t4606; the re-review's

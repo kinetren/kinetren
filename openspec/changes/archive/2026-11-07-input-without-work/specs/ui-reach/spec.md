@@ -8,9 +8,7 @@ gesture (a drag, keyboard input, a click on its slider, a reset), never because 
 rounded a value on display, and a value its carrier already holds after its own clamp and cast SHALL
 be no edit. A colour button SHALL write only a colour that differs from the one held. A live drag
 SHALL hand the player a project only on a frame where the value moved.
-Why: the owner, kkt-26.11.07b G5/G7: "открываю эффекты события этого, и у меня 100% херачит prefetch
-когда я двигаю мышкой", and with VHS Tape and Camera ISP switched off "любое движение мышки … тоже
-приводит к нагрузке". His VHS Tape held `dark_clip = -0.8`, the floor; the row is stored as f32, -0.800000012,
+Why: the owner, kkt-26.11.07b G5/G7: "I open this event's effects, and prefetch is hammering at 100% when I move the mouse", and with VHS Tape and Camera ISP switched off "any mouse movement … also causes load". His VHS Tape held `dark_clip = -0.8`, the floor; the row is stored as f32, -0.800000012,
 under the floor, so the percent field clamped it on every frame and read "changed", the window wrote it
 back and each mouse move rebuilt the whole engine: 447 ms of audio renderer on his 1974 events, on the
 audio render thread and again on the prefetch thread. Slowed+Reverb, Chromatic Aberration and Camera

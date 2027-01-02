@@ -122,8 +122,8 @@ it, as the wand promised.
   ten-minute event is not restarted at every edit.
 - **While playing it runs** (spec-engine's F1 on S3, reversing S3's first form, which waited for the pause): a path is
   a cache, and with the plan starving an unknown path a seed put while a region loop plays would have held the loop
-  under Loading for the whole play — the owner's rule of 2026-12-06, "иначе оно в регион-лупе вообще никогда не
-  построит кеш пока пользователь не остановится". The thread lowers itself (`prio::Want::Background`; the decoders it
+  under Loading for the whole play — the owner's rule of 2026-12-06, "otherwise it will never build the cache in a region loop at all until the
+  user stops". The thread lowers itself (`prio::Want::Background`; the decoders it
   opens are its own and inherit it), and the spans the loop region shows go first, then the ones nearest the playhead,
   so the loop's frames are laid in the play's first seconds. It yields to the play by its priority; the pressure vote
   of `background-during-play` (PRESSED) is its yield once that change lands, and the row says "paused" only then
@@ -230,8 +230,8 @@ The question: S4 3.1 gave a track's wand no switch because a track's masks are s
 track's and a composition's wand follow". One of them is wrong.
 
 The owner's rules that decide it:
-- H23 (kkt-26.12.05 line 27): "нормальный magic wand который работает в реальном времени… ты пользователю предлагаешь
-  каждый кадр выделять?" — a region that moves is followed, not re-picked per frame.
+- H23 (kkt-26.12.05 line 27): "a normal magic wand that works in real time… are you offering the user
+  to select every frame?" — a region that moves is followed, not re-picked per frame.
 - No option keyed to one event kind (2026-11-29).
 - Design for the simplest use.
 - A problem is a class (2026-11-07).
@@ -463,7 +463,7 @@ picture with this same map (D9.2).
 
 ### D9.4 What the person meets — H23's bar and the first pass
 
-H23 (kkt-26.12.05 line 27: "нормальный magic wand который работает в реальном времени…") asks for automatic, and
+H23 (kkt-26.12.05 line 27: "a normal magic wand that works in real time…") asks for automatic, and
 following as the picture plays. The path is a cache laid behind the play, so the person meets the first pass: for a
 moment whose path is not laid the plan gives the masked layer no picture (invariant 4, no partial picture), the
 preview holds its last picture under Loading, and the row says how far the pass is ("Tracking its region: N %"). For a
@@ -594,15 +594,15 @@ With tasks 2.4 and 3.2 in, 3.3 writes `status: done`, `we_have: yes`, `tests: [4
 sees. Its words, for the orchestrator to number:
 
 > **The magic wand that follows (H23).** On a release build, open a clip in which something moves (a car, a shirt).
-> Right-click the event › Маска › «Волшебная палочка» and click the moving object. Play the event from its start
-> once: the first time, the mask's row shows «Отслеживание области: N %» and a moment not tracked yet holds
-> «Загрузка…»; then the outline goes with the object. Play it again: no «Загрузка…», the picture is smooth. The same
+> Right-click the event › Mask › "Magic wand" and click the moving object. Play the event from its start
+> once: the first time, the mask's row shows "Tracked region: N %" and a moment not tracked yet holds
+> "Loading…"; then the outline goes with the object. Play it again: no "Loading…", the picture is smooth. The same
 > on a composition's instance (put the clips in a composition, make the wand on its instance) and on an event with
 > the effect Slowed (a clip slowed down or backwards). Drag a point at another frame: from there the mask follows
-> again. When the object leaves the picture, the row says «Потеряна в 00:12:05.200 F06» in red — click the time, the
-> playhead goes there. Switch «Отслеживать область» off: the points stand where you put them. Is the first play's
-> «Загрузка…» short? Is the second play as smooth as without the wand? Send the trace folder of that run (Вид ›
-> Диагностика… › «Открыть папку трассы») and one line on what you saw on the first play.
+> again. When the object leaves the picture, the row says "Lost at 00:12:05.200 F06" in red — click the time, the
+> playhead goes there. Switch "Track the region" off: the points stand where you put them. Is the first play's
+> "Loading…" short? Is the second play as smooth as without the wand? Send the trace folder of that run (View ›
+> Diagnostics… › "Open the trace folder") and one line on what you saw on the first play.
 >
 > Where to go: H23 (kkt-26.12.05:27); wand-follow D9, tasks 2.4 and 3.2; What's new kt26.12; executor features-slow.
 
@@ -726,8 +726,7 @@ pass; nothing else moves (invariant 11: a counter steers nothing).
 `WandReel`) and its renderer where it is built (`Compose::new`: `WandBuild`). They print where every counter prints — the journal's LOAD line, the
 trace's WORK records — and the live dump carries `<name>_ns` beside each; in the Diagnostics window they stood by their own
 name, as the threads do (t4812), until the orchestrator's W1 of s5 (2026-12-23): a person read `wand_reel_frames 19` beside translated
-words — since then three keys of the five catalogues say them, «кадры палочки в файлах», «кадры палочки в композициях», «сборки движка
-палочки» in Russian. `kt-cli showcase --wands` makes the scene: a following wand on the longest plain cut of a file, one on the instance of the
+words — since then three keys of the five catalogues say them, «кадры палочки в файлах», «кадры палочки в композициях», «сборки движка палочки» in Russian. `kt-cli showcase --wands` makes the scene: a following wand on the longest plain cut of a file, one on the instance of the
 reel that stands under the playhead when the project opens (the first run found it on the intro, 20 s away — t4811 holds the rule), and a static
 one on the first video track. The scenario `idle_wands` waits for the counters as for any job, prints D9.4's line, holds that the frame under the
 playhead is SHOWN, and rests over the whole list. **The scenario was green twice over a black preview** before it held the picture: "Loading…"
@@ -763,12 +762,12 @@ frame, the frame was incomplete as a frame not decoded is, and nothing would wak
 
 ## D10. What the person sees of a wand — where it stands and for how long (2026-12-22; the owner's C33)
 
-The owner, on the report of stage 29 (`docs/ktprompts/kkt-26.12.20.txt`, line 33 — C33): "твое вот это СТРОКА - она блядь где появится?
-на один микрокадр который монтажер не увидет никогда? или что блядь? такое поведение неприемлемо - думай как нормально делать." The rule
+The owner, on the report of stage 29 (`docs/ktprompts/kkt-26.12.20.txt`, line 33 — C33): "this STRING of yours - where the hell will it appear?
+on one microframe the editor will never see? or what the hell? such behaviour is unacceptable - think how to do it properly." The rule
 `docs/user-feedback.md` keeps of it (2026-12-20, 18:50): a state is shown WHERE THE PERSON LOOKS and FOR AS LONG AS IT STANDS; HOW it is
 made visible is designed, built and shown to him by a live scenario's screenshot — never asked as a choice of words; nothing that names a
-cause may flash. K2 of kkt-26.11.10b (line 3) is the same rule for the preview: "catchung up надпись ну очевидно можно в том же месте
-где loading писать" — a wait says its cause where Loading is written.
+cause may flash. K2 of kkt-26.11.10b (line 3) is the same rule for the preview: "the catchung up caption, well obviously it can be written in the same place
+where loading is written" — a wait says its cause where Loading is written.
 
 **What stands today, against it** (the code of 3.1–3.3 and of s4, read at orch `1fc63400`):
 - A loss is said in the row — "Lost at …" in red, a click goes there (`masks.rs:294–300`) — and WHAT TO DO is the hover's
@@ -962,5 +961,5 @@ flag went out under v14 and a build before this change dropped it on its rewrite
   per-frame region from the frame itself is what the wand promised to keep exact.
 - **Samples in the model** (as `point-tracker`): an automatic pass would write undo steps nobody made; the path is
   derived.
-- **A neural object mask**: not now, by the owner's A20 ("позже сеть").
+- **A neural object mask**: not now, by the owner's A20 ("a network later").
 - **Following only on a button**: the owner asked for the automatic mode; following is the default.

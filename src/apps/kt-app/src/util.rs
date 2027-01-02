@@ -109,7 +109,7 @@ pub struct IndexService {
     /// What went wrong (read by the UI). Not `let _ =`.
     pub errors: Arc<Mutex<Vec<String>>>,
     /// Its lane on the scheduler (one-scheduler): class `Background` (paused while playing, the
-    /// owner's "Да"), closed with the service. It polled its channel every 200 ms before.
+    /// owner's "Yes"), closed with the service. It polled its channel every 200 ms before.
     lane: kt_time::sched::LaneRef,
 }
 

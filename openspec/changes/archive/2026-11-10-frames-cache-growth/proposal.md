@@ -2,9 +2,10 @@
 
 ## Why
 
-The owner's run of stage 9 (`kkt-26.11.10` J4, his trace `fails/26.11.10/trace`): "кэш странно
-работает, внизу показывает 39/535 MB ... если программа жрет 4.7гб, то почему тут такие цифры? и
-почему 535 а не больше? и даже смена качества превью сильно не заставляет его повысить потребления.
+The owner's run of stage 9 (`kkt-26.11.10` J4, his trace `fails/26.11.10/trace`): "the cache works
+strangely, at the bottom it shows 39/535 MB ... if the program eats 4.7gb, why are the numbers here
+like this? and why 535 and not more? and even changing the preview quality does not make it raise its
+consumption much.
 ... video cache usage: 100% (535 / 537 MB)". Diagnosed from his trace as found-defects 396 and 397:
 
 - **396.** `memory-ledger` gave the process one growth budget, but the decoded-frame cache never asks

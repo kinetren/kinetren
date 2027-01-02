@@ -2,8 +2,8 @@
 
 ## Why
 
-The owner (`docs/ktprompts/v26.10.txt` line 34, registry U8): "нужен механизм заметок(чтобы прям можно
-было текст писать многострочный с пометками и т.д.)". A marker had one text field, its name, which is
+The owner (`docs/ktprompts/v26.10.txt` line 34, registry U8): "a notes mechanism is needed (so one can really
+write multi-line text with annotations and so on)". A marker had one text field, its name, which is
 also the address of named ranges and areas; a remark written there broke the namespace and could not
 hold several lines. A foreign `.otio` marker's `comment` was kept only as passthrough, invisible and
 uneditable. F-COL-020's verdict took exactly this half: a marker's text separate from its name.

@@ -83,6 +83,9 @@ const FILES: &[&str] = &[
     // the AppStream compose before the build (ci-red-again, t1380, t1381)
     "src/scripts/appstream-compose-check.sh",
     "src/scripts/ui-probe.py",
+    // the repository's written language (repo-english-only, t9006): the guard script the
+    // finish stage runs beside readme-check.py
+    "src/scripts/lang-en.py",
     // the test order (ci-speedup, t1422): the profile and a file of each test it names
     "src/.config/nextest.toml",
     "src/apps/kt-app/src/util.rs",
@@ -209,7 +212,7 @@ fn t835_guard_catches_each_class_of_drift() {
             "src/scripts/release-build.sh: the build container must mount the repository root",
         ),
         (
-            // the picture job left the push pipeline (owner, 2026-12-27: «давай переносить»): a
+            // the picture job left the push pipeline (owner, 2026-12-27: «let's move it over»): a
             // gate gone, the job would run on the nightly and on a dispatch again
             "test-on-nightly",
             |d| edit(
@@ -2062,8 +2065,8 @@ fn edit_after(dir: &Path, file: &str, anchor: &str, from: &str, to: &str) {
 /// — a driver named by a variable again, the registration gone, of another shape, in another shell
 /// or after the tests, either probe gone, weakened or after the tests, the FFmpeg step gone, after
 /// the tests, of another pin or another folder, its folder not named to the tests — and the job as
-/// its first run had it is red. And the job is off the push pipeline (owner, 2026-12-27: «давай
-/// переносить»): the nightly (`schedule`, 03:00 UTC) and a manual `workflow_dispatch` are its only
+/// its first run had it is red. And the job is off the push pipeline (owner, 2026-12-27: «let's
+/// move it over»): the nightly (`schedule`, 03:00 UTC) and a manual `workflow_dispatch` are its only
 /// two doors — the gate back on the job, the cron or the dispatch gone from `on:` is red. The logs the steps write are the logs the upload step takes: a
 /// step with no working directory writes `../x.log` one above the workspace, where nothing reads
 /// it. A comment's words are not a check met: `registration-not-cmd` leaves `shell: cmd` quoted in
@@ -2401,7 +2404,7 @@ fn t4645_guard_catches_the_windows_picture_drift() {
             |d| remove_step(d, WP_UPLOAD),
             "the windows-picture job uploads its logs: no `actions/upload-artifact` step",
         ),
-        // Off the push pipeline (owner, 2026-12-27: «давай переносить»): the gate back on the job
+        // Off the push pipeline (owner, 2026-12-27: «let's move it over»): the gate back on the job
         // would run it on every push and PR again; the nightly cron and the dispatch button are
         // its only two doors
         (
@@ -2731,8 +2734,8 @@ fn t4801_agents_md_names_what_exists() {
 
 // ---- finish-ci-green: `finish.sh --ci-green <run id>` --------------------------
 //
-// The owner, 2026-12-30, on skipping the Linux suite when CI is green on the same sha: «да 1 и 4
-// согласен». The gate asks the public runs API itself and refuses BEFORE the first stage; the
+// The owner, 2026-12-30, on skipping the Linux suite when CI is green on the same sha: «yes, I agree with
+// 1 and 4». The gate asks the public runs API itself and refuses BEFORE the first stage; the
 // skipped stage keeps its line in the budget through the same timed wrapper, naming the run.
 
 /// Runs `src/scripts/finish.sh` as the catchers may: `KT_HEAVY_INSIDE=1` (a refusal costs nothing —

@@ -1,19 +1,19 @@
-Я запустил 61414-сборку:
-1. движение мышкой на паузе стоящей на событии при движении мышки по превью - в htop показывает cpu 25%. это в load-report 241-290s где-то.
-2. затем я нажимаю play небольшого участка rendereg (буквально 400мс) - 16vfps, картинка тормозит, процессор 45%.
-Т.е. тут в одном пункте три проблемы - производительность, хрип звука, не рабочий кэш.
-3. открываю эффекты события этого, и у меня 100% херачит prefetch когда я двигаю мышкой. это 487 s в логах НАВЕРНОЕ. НЕ ЗНАЮ, агент который делал лог - не думал и сделал отложенную запись и я не могу тебе сказать точное время. Это вот так у тебя агенты работают плохо и не обдуманно.
-4. отрубаю vhs tape + isp И В ВИДЕО И В АУДИО - prefetch хуярит не успокаивается, жду. успокоился. любое движение мышки как в п.3. тоже приводит к нагрузке - ОН ТАМ БИТКОЙНЫ МАЙНИТ ИЛИ ЧТО?!?!
-ГЕНИАЛЬНО. ПЕРЕКЛЮЧАЮСЬ НА ЛЮБОЙ ЭФФЕКТ В ЧЕЙНЕ С VHS TAPE В ОБОИХ МЕСТАХ И ДВИЖЕНИЕ МЫШКИ ПЕРЕСТАЕТ ТРИГГЕРИТЬ prefetch - ЭТО ЧТО ТАМ ЗА ГОВНОКОД У ТЕБЯ?!?! ТРЕБУЮ ПОЛНУЮ РЕВИЗИЮ!
-(это не отменяет п.1. - там тоже нагрузка аномальная но не prefetch)
-5. врубаю vhs tape на видео - терпимо, добавляю на аудио - всё, пиздец, ни кеш не работает у нас как я понимаю ни код не оптимизирован.
+I ran the 61414 build:
+1. mouse movement on pause, standing on an event, when moving the mouse over the preview — htop shows cpu 25%. this is in load-report 241-290s somewhere.
+2. then I press play on a small piece of rendereg (literally 400ms) — 16vfps, the picture stutters, the processor 45%.
+I.e. here one item holds three problems — performance, the sound crackling, a non-working cache.
+3. I open the effects of this event, and when I move the mouse the prefetch hammers at 100%. this is 487 s in the logs PROBABLY. I DO NOT KNOW, the agent who made the log did not think and made a delayed write and I cannot tell you the exact time. This is how your agents work — badly and thoughtlessly.
+4. I switch off vhs tape + isp BOTH IN VIDEO AND IN AUDIO — the prefetch keeps hammering and does not calm down, I wait. It calmed down. Any mouse movement as in item 3. also leads to load — IS IT MINING BITCOINS THERE OR WHAT?!?!
+BRILLIANT. I SWITCH TO ANY EFFECT IN THE CHAIN WITH VHS TAPE IN BOTH PLACES AND THE MOUSE MOVEMENT STOPS TRIGGERING prefetch — WHAT KIND OF GARBAGE CODE IS THAT?!?! I DEMAND A FULL REVISION!
+(this does not cancel item 1. — there the load is anomalous too, but not prefetch)
+5. I switch on vhs tape on video — tolerable; I add it on audio — that is it, fucked, as I understand neither does our cache work nor is the code optimised.
 
-Нужно ли мне какие-то файлы скинуть? там есть какая-то мусорка app.ron - не знаю.
-Ты как поймешь что я делал в load-report.txt? мне кажется агент настолько тупо не работал что не догадался туда еще что-то дописывать. Не догадался сделать общую телеметрию - взять playback journal и втроить в журнал телеметрии, куда и load-report и playback и действия будут входить. АГЕНТЫ НЕ ДУМАЛИ!!!!!
-телеметрия != трекинг использования в posthog.
+Do I need to send you some files? there is some junk heap app.ron — I do not know.
+How will you understand what I did in load-report.txt? it seems to me the agent worked so stupidly that it did not think to write something more there. It did not think to make a common telemetry — take the playback journal and build it into the telemetry journal, into which load-report and playback and the actions would go. THE AGENTS DID NOT THINK!!!!!
+telemetry != usage tracking in posthog.
 
-Настолько агенты не думают, что ТАК УЖ И БЫТЬ, я скину haski.kt.
+The agents think so little that SO BE IT, I will send haski.kt.
 
-в.7. А ЕБАТЬ. ОКАЗЫВАЕТСЯ НАДО ОКНО ПО ВЫСОТЕ УВЛИЧИТЬ И ТОООГДАДАА ОНО ПОЯВИТСЯ. ну это пиздец.
+v.7. AND FUCK ME. IT TURNS OUT ONE MUST ENLARGE THE WINDOW IN HEIGHT AND THEEEEN IT WILL APPEAR. well this is fucked.
 
-Есть там все сурсы в kt.9/sources/untitled2_v26.09.08/sources
+All the sources are there in kt.9/sources/untitled2_v26.09.08/sources

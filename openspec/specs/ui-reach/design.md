@@ -589,7 +589,7 @@ View is a mess of everything".
   the rule is painted over the row's height.
 - **Preferences are named by the industry** (rule 21): Resolve, Premiere, Vegas, Blender and AE say
   "Preferences"; "Settings…" next to "Project settings…" reads as the same window twice. Russian
-  keeps the owner's word: «Настройки программы…» beside «Настройки проекта…».
+  keeps the owner's word: "Program settings…" beside "Project settings…".
 - **One switch, one place (t1294).** Each preference has exactly one writer and it is in
   `prefs_window.rs`; View and the welcome window hold none. Rejected: comparing checkbox labels —
   the original defect had two DIFFERENT labels for one value. The welcome window keeps a

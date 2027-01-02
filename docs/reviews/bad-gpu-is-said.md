@@ -7,7 +7,7 @@ journal's two lines, 15–16 MB peak (the old path 2–3.4 GB), the supervisor's
 guards rc 0 in my tree.
 
 **Verdict: merge-ok f9fe7a7b.** The r8/r9 death is explained and cured (the vtable through the object's first word), the refusal's path never indexes the answers,
-the driver's absence is said and not garbled, the rows are five-celled and honest about "the stand is the orchestrator's". The items (а)–(в) of the order are not
+the driver's absence is said and not garbled, the rows are five-celled and honest about "the stand is the orchestrator's". The items (a)–(c) of the order are not
 defects — they are the named next steps. Three small words.
 
 ## The refusal's path by reading
@@ -24,7 +24,7 @@ defects — they are the named next steps. Three small words.
   (not GetDesc1) because DESC1's Flags would sit over the halves of a DriverVersion DESC does not have. The WARP filter (vendor 0x1414 or the name) returns None —
   the dialog never names the Basic Render Driver as the card it refuses.
 - **The driver**: dxgi_name carries None by design (the review's point 4 — DESC has no DriverVersion; `Some((name, ""))` would silence the chain — the fix
-  `0e9f0f62`); `driver_version_from_registry` walks the display class's `00NN` keys for DriverDesc == card → DriverVersion, `cchName` counting the null (point В),
+  `0e9f0f62`); `driver_version_from_registry` walks the display class's `00NN` keys for DriverDesc == card → DriverVersion, `cchName` counting the null (point C),
   HKEY_LOCAL_MACHINE by the exact C cast. The stand read `10.18.10.4252` for the HD 4000.
 - **`gpu_say`**: the words from the catalogues (five files, `[gpu]` title/no_dx12/no_adapter/no_driver/journals), the view by what DXGI named, one `show` door —
   the system's `MessageBoxW` on Windows, stderr on Linux; the crash window's death reuses the crash texts. The supervisor classifies exit 3 as `Verdict::Refused`
@@ -45,7 +45,7 @@ defects — they are the named next steps. Three small words.
   Driver" read as if the card were the fallback. A third wording for the WarpOnly case (`reason` already says it) — later, not this push.
 - **W-3.** `remove_old_eframe_folder`'s `only_empty_data` treats a folder holding ONE entry named `data` as ours only when that `data` is empty — a person's file
   named `data` (not a folder) inside makes `read_dir` fail → `false` → left in place. Correct direction; no word.
-- (а) the telemetry call's marker, (б) the temporary dictionary keys, (в) the unextracted `com_slot`/t4940 — the order's own named next steps, not defects; t4939's
+- (a) the telemetry call's marker, (b) the temporary dictionary keys, (c) the unextracted `com_slot`/t4940 — the order's own named next steps, not defects; t4939's
   Windows-only red is the real machine's, as said.
 
 ## Not verified — what a run would tell
@@ -72,7 +72,7 @@ card — nothing to refuse; the owner's stand r10 is the proof this push stands 
 - **(4) `com_slot`** extracted (`kt-gpu/src/lib.rs:317-330`, `#[cfg(any(windows, test))]` — compiled everywhere the tests run, so Linux holds the proof);
   `dxgi_name` calls `kt_gpu::com_slot(factory, 12)` and `com_slot(adapter, 8)`; **t4940** (`refuse.rs`) plants a 16-word object of POISON with a 16-slot table whose
   slot 12 differs, asserts slots 0/2/12 read the TABLE's entries, and demonstrates the wrong form reading the object's own word — the r9 death as a red-on-Linux
-  test. My (в) taken in full.
+  test. My (c) taken in full.
 - **(5) Row 1369** = orch letter for letter (`5b767aa3`, md5-checked by the orchestrator).
 
 Her wine numbers on `a057a529` (2880: 2878 passed, 2 failed) name HER tests: t4936 (requires `adapter:` lines — wine's DXGI answers none: machine-dependent) and
@@ -123,7 +123,7 @@ untouched (`app.rs`, `supervisor.rs`, `found-defects.md` byte-equal to `358db5c3
   ran on a refused start) — so the tele_journal's Mutex state is not even touched by either thread here. The telemetry global is installed (`main.rs:177`) and
   read-only in this window (`global().session_id()` → owned String). The i18n global is touched by the main thread alone (`set_lang`/`tf!` happen after the death's
   place); the send thread never reads the catalogue.
-- **So: «не вижу» по гонке двух нитей.** The AV inside `Display::fmt` of live strings points at heap corruption EARLIER, and the only writers of non-Rust memory
+- **So: «I do not see» on the race of two threads.** The AV inside `Display::fmt` of live strings points at heap corruption EARLIER, and the only writers of non-Rust memory
   before the death are the two WinAPI reads — `driver_version_from_registry` (buffers bounded: `RegEnumKeyW` with cch−1 of a 64-u16 array, `RegQueryValueExW` into
   512 bytes by the returned len) and `dxgi_name`'s desc (bounded by the 128-u16 field) — both careful by reading; the Windows-vs-wine difference is the CONTENT of
   exactly these. The r13v frames (which thread, which line of `app.rs`) decide; a re-read of the two WinAPI reads with sizes in hand is the follow-up if the frames

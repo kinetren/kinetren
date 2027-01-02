@@ -10,8 +10,8 @@
   under a durable key, segments of hardware-encoded H.264, written at rest by the player.
 - The project's cache folder (`project-cache-folder`, spec-engine): `<project folder>/kinetren-cache/` with `media/`,
   `reels/`, `results/v<FORMAT>/<device class>/frames/`, `mix/v<FORMAT>/`, `media/<id>/copy-*.mkv`; the folder's cycle with a notice (B2).
-- The owner, D1 (`kkt-26.11.22` lines 4–5): "делай кеш имменно финального превью а не на каком-то конкретном этапе
-  цепочки fx".
+- The owner, D1 (`kkt-26.11.22` lines 4–5): "make the cache exactly the final preview, not at some concrete stage
+  of the fx chain".
 
 ## D1. One store, two kinds
 
@@ -31,7 +31,7 @@ lowest first; least recently used as the tie-break; frames this process used in 
 - **What an edit costs.** The key covers the whole plan of ONE moment, so an edit invalidates exactly the moments
   whose plan it changes: a title moved from 10–12 s to 11–13 s re-renders 10–13 s; a heavy Datamosh at 20–30 s
   stays held. An edit of the heavy event itself re-renders its range — the price the owner chose over a second store.
-- **Adaptive.** Written at the quality the preview plays (A10, "как играем в превью так и храним"); choosing a higher
+- **Adaptive.** Written at the quality the preview plays (A10, "we store as we play in the preview"); choosing a higher
   quality makes the prerender compose the heavy moments again at that quality at rest; frames of a quality no longer
   played are not read and go by the value order. A frame is never shown at another quality than its own (invariant 4:
   quality is part of the key and of the order).
@@ -66,7 +66,7 @@ by the number of stages and serves no picture by itself. Walked across every sto
 | `results/…/layers/` (revision 3, designed, never built) | yes — the picture after a heavy node | removed |
 | `results/…/frames/` (the disk prerender, built) | no — the final composite | kept, the store's main kind |
 | `media/<id>/copy-*.mkv` (designed) | no — a decoded source at the preview's size | kept |
-| `results/…/history/` (was `durable-history-and-mix`) | a stream effect's reference state per node (Datamosh) | removed by the owner's D6 (`kkt-26.11.22` line 9, "Только финальные кадры"): no history on disk
+| `results/…/history/` (was `durable-history-and-mix`) | a stream effect's reference state per node (Datamosh) | removed by the owner's D6 (`kkt-26.11.22` line 9, "Only the final frames"): no history on disk
 | `mix/` (`durable-history-and-mix`) | no — the final mix | not this change |
 | reel strips `reels/` | the reel's own final frames, small | not this change |
 | memory: burst cache, kept composites, present memo, stream memo, kept mix | burst cache = decoded sources; stream memo = per node | spec-engine's D2 audit |

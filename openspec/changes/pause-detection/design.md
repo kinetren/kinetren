@@ -8,7 +8,7 @@
 - `AnalysisKind` is `Loudness | Program | Clips` since `loudness-norms`; `Series(MediaId)` joins, with `media()`.
 - Markers have notes (`Marker.note`): a pause's mark carries its length there, its name by `unique_name`.
 - **Order of work without `ripple-and-trim-modes`**: everything but Delete. Delete with a gap is NOT offered meanwhile (a pause cut out with its hole left is worse than a mark), the button is disabled with its reason.
-- **Words read again** (line 89, whole in `proposal.md`): "обрезка/отметка пауз" are two acts, trim and mark: Mark, Split and Delete cover both; "по звуку … отдельно", "про шумное аудио": the detector. The same line's whisper is
+- **Words read again** (line 89, whole in `proposal.md`): "trimming/marking pauses" are two acts, trim and mark: Mark, Split and Delete cover both; "by sound … separately", "noisy audio": the detector. The same line's whisper is
   `subtitles-and-text-editing`.
 
 ## Context

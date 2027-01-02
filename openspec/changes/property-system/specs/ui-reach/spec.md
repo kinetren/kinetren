@@ -10,7 +10,7 @@ render does not hold is a lie about the state). "Unlink" and "Curve…" SHALL st
 block's do — one behaviour for paired ways. A carrier whose rows do not carry the widget's
 bind (a track's properties, a wand-followed mask) carries no door: its refusal stays where it
 has always been — loud at validation.
-Why: the owner's з6 of 2026-12-25 — "мы вроде пытались уже но результатов я особо не вижу":
+Why: the owner's z6 of 2026-12-25 — "we kind of already tried but I especially see no results":
 the one door stood in the curve block, behind a curve created first and a graph opened; C33
 (2026-12-20) says a state shows where the person looks, and the row is where a value is
 edited. The door is a VISIBLE button, not a hidden gesture: the binding was invisible — the
@@ -37,7 +37,7 @@ Why: C33 (2026-12-20) — "a state is shown where the person looks, for as long 
 for a word a row can carry); rule 33 (the words say what the person cannot see).
 
 #### Scenario: The mark stands while the binding stands
-- **PATH** bind radius (as above) → the row reads "radius <- Это событие Blur 2" (the ASCII arrow the curve block also prints, truncated at the caption's own size), hovering names the address in words in the status line → the mouse rests elsewhere, nothing redraws → Unlink: the mark is gone, the field shows the stored value
+- **PATH** bind radius (as above) → the row reads "radius <- This event Blur 2" (the ASCII arrow the curve block also prints, truncated at the caption's own size), hovering names the address in words in the status line → the mouse rests elsewhere, nothing redraws → Unlink: the mark is gone, the field shows the stored value
 - **WHEN** a row is driven, hovered, and left alone; then unlinked
 - **THEN** the mark shows the driver's short caption; the hint names the address in words once per hover; at rest no frame is asked by the mark; after Unlink the row looks ordinary again
 - **TEST** t5106 (`src/apps/kt-app/src/reach_tests.rs`), t5110 (`src/apps/kt-app/src/idle_tests.rs`)
@@ -54,8 +54,8 @@ without bindings SHALL show the section OPEN with one line ("no bindings") — t
 anchor's own form, after its masks, and SHOW at the stand size; its lists SHALL be built
 only while the header stands open and cached by the model's (instance, revision) — never
 per frame at rest, and not built at all with the header closed (t1914).
-Why: the owner's з6 — there was no place that answers "what drives what"; rule 22 (no new
-windows), rule 24 (not a copy), the з5 prohibition (nothing thrown into a random corner);
+Why: the owner's z6 — there was no place that answers "what drives what"; rule 22 (no new
+windows), rule 24 (not a copy), the z5 prohibition (nothing thrown into a random corner);
 rule 33 (a button that does nothing is a lie about the state — the re-review's must-fix);
 the ui-frame-cost invariant (a frame costs what is visible, not the project — the
 re-review's must-fix).

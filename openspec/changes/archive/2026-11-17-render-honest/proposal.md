@@ -8,8 +8,8 @@ Two rows of `docs/found-defects.md` and item R8 of the architecture review of 20
   as many as the memory holds) and uses all of them on every frame. Measured by render-speed: on a light
   1080p stretch four devices took 31.8 s against 12.5 s on one; over the whole project four won (129–132 s
   against 144–172 s). No fixed count suits both; the count was never chosen by what the time says.
-- **Row 711 / R8.** The owner: "финальный рендер у нас очень медленный во всех версиях, медленее чем
-  превью" (kkt-26.11.15 item 3). Not reproduced here at equal size. His preview composes at 640×360 (his
+- **Row 711 / R8.** The owner: "our final render is very slow in every version, slower than the
+  preview" (kkt-26.11.15 item 3). Not reproduced here at equal size. His preview composes at 640×360 (his
   `rendereg_2` load report), his render at 1920×1080: nine times the pixels a frame, and nothing on screen
   says so. The render window predicts nothing, and no render records how it compared with what was
   expected.

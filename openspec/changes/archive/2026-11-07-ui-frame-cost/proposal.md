@@ -3,8 +3,8 @@
 ## Why
 
 The owner, 2026-11-07, on build kt26.11.07-61414dba with his own project (`docs/ktprompts/kkt-26.11.07b.txt`,
-item 1, registry row G1): "движение мышкой на паузе стоящей на событии при движении мышки по превью - в htop
-показывает cpu 25%", and "это не prefetch". In his `load-report.txt` the UI thread holds a whole core
+item 1, registry row G1): "moving the mouse on a pause standing on an event, the mouse moving over the preview - htop
+shows cpu 25%", and "this is not prefetch". In his `load-report.txt` the UI thread holds a whole core
 whenever it draws: during playback 45–50 UI frames a second saturate it, and with the effects window
 open it draws two frames a second at 100 %, half a second a frame. Earlier (`kkt-26.11.07` E9) he said the
 cost of a mouse move depends on the timeline's scroll position.

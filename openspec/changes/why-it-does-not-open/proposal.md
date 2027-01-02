@@ -1,8 +1,8 @@
 # Proposal: why-it-does-not-open
 
 > mosh-sharp, 2026-12-22. The card F-RES-009, "Codec and format: it does not open my file"
-> (`docs/features/resilience/environment/codec-and-format-availability.md`), by the owner's «в.2.
-> открывай» (kkt-26.12.20 M10, verbatim in `docs/user-feedback.md`, "2026-12-21, about 12:20"):
+> (`docs/features/resilience/environment/codec-and-format-availability.md`), by the owner's "v.2.
+> open it" (kkt-26.12.20 M10, verbatim in `docs/user-feedback.md`, "2026-12-21, about 12:20"):
 > "Cards of priority A become changes; what a person meets first is opened first." Propose only: the
 > design and the specs; the apply after a review, in stage 30 or 31. Every fact is read from the tree at
 > orch `685861ac`; nothing is built or run, no row of found-defects is closed, no test number is used

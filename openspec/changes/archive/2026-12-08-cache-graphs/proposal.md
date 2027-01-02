@@ -1,15 +1,15 @@
 # Proposal: cache-graphs
 
-> DESIGN (spec-engine, 2026-12-05, orch `bca9f4ce`). The owner's з3 (kkt-26.12.05 H9, H13). Tests reserved: t4520–t4525.
+> DESIGN (spec-engine, 2026-12-05, orch `bca9f4ce`). The owner's z3 (kkt-26.12.05 H9, H13). Tests reserved: t4520–t4525.
 
 ## Why
 
-The owner (з3):
+The owner (z3):
 
-> "если у нас есть кэш проекта - то где в графиках диагностики v-enc? или мы сырые фреймы храним? да и вообще там нет графиков по
-> новым кэшам, наверное надо в них/нем сделать"
-> "Не очень понимаю как results cache работает … в папке results cache есть v3/<hash>/frames и там пусто, я порендерил еще пару
-> регионов и даже подпапок еще не создалось и в ui я вообще нигде следов render cache не нашел."
+> "if we have a project cache - then where is v-enc in the diagnostics graphs? or are we storing raw frames? and anyway there are no graphs for the
+> new caches, probably we should make them in them/it"
+> "I do not quite understand how results cache works … in the results cache folder there is v3/<hash>/frames and it is empty, I rendered a couple more
+> regions and even the subfolders have not been created yet and in the ui I found no traces of render cache anywhere at all."
 
 What the code does:
 

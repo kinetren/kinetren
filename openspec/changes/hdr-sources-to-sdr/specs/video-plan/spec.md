@@ -23,8 +23,8 @@ opens, and nothing elsewhere, saying why.
 
 The precision SHALL be part of the plan key and of every durable key. A 16-bit frame SHALL be byte-equal
 between runs on one device and within the float tolerance classes of `FrameTol` across devices.
-Why: kkt-26.11.20b line 10 ("HDR на HDR-монитор сразу"); kkt-26.11.20 line 33 ("нужно от настроек проекта-композиции определять, если включено то тракт f16
-чтобы было нормально, если нет - то быстрый i8"); hdr-sources-to-sdr D8, D11, D13, D15.
+Why: kkt-26.11.20b line 10 ("HDR to an HDR monitor at once"); kkt-26.11.20 line 33 ("it has to be determined from the project-composition's settings, if it is on then the f16 path
+so that it is fine, if not - then the fast i8"); hdr-sources-to-sdr D8, D11, D13, D15.
 
 #### Scenario: The setting, its undo and its key
 - **WHEN** a project is switched to 16-bit, a composition set to 8-bit inside it, then undone

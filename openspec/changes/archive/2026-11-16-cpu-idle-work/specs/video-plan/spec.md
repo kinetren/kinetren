@@ -20,7 +20,7 @@ time and start none while the display composes. A moment that comes out incomple
 to one moment for the rest of the lap. `KT_LOOP_FILL_WIDTH=N` overrides the width.
 Why: `found-defects.md` row 251 — on a display slower than the project's frames each lap showed a
 different subset and only shown moments were kept: a covered loop composed "for the first time" lap
-after lap. The width: the owner's `kkt-26.11.15` item 4 ("он тупо простаивает") — on his iGPU one fill
+after lap. The width: the owner's `kkt-26.11.15` item 4 ("it just sits idle") — on his iGPU one fill
 moment took ~170 ms of wall for ~20 ms of device work, one at a time, the processor at 13 % of one core
 and the card a third busy.
 

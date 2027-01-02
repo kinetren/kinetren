@@ -13,8 +13,8 @@
 - **found-defects 1054:** an HD export is written as BT.601 limited by default; the owner chose BT.709
   from HD up (kkt-26.11.20 A3). The mosh-sharp executor built it (t3603 in `export/spec.md`), so this
   change no longer modifies that requirement.
-- **The owner's decision** (Q48/Q49, kkt-26.11.20 line 33): "нужно от настроек проекта-композиции
-  определять, если включено то тракт f16 чтобы было нормально, если нет - то быстрый i8". So both:
+- **The owner's decision** (Q48/Q49, kkt-26.11.20 line 33): "it has to be determined from the project-composition's settings:
+  if it is on then the f16 path so that it is fine, if not - then the fast i8". So both:
   - **off** (the default): today's fast 8-bit path, with HDR sources mapped to SDR at decode so they
     are no longer grey (the design's D1–D7);
   - **on**: a 16-bit float path from decode to output, in which an HDR picture keeps its highlights and
@@ -96,19 +96,19 @@
 
 ## The owner's answers taken
 
-- **Q48/Q49 (HDR working space and output):** "нужно от настроек проекта-композиции определять, если
-  включено то тракт f16 чтобы было нормально, если нет - то быстрый i8". Both paths are built, chosen per
+- **Q48/Q49 (HDR working space and output):** "it has to be determined from the project-composition's settings: if
+  it is on then the f16 path so that it is fine, if not - then the fast i8". Both paths are built, chosen per
   project and per composition. The earlier Q1 (8-bit with mapping, or a linear float space) is answered
   "both, by the setting". The earlier Q2 (HDR output later) is answered by the 16-bit path: its export
   writes HDR (the owner's Q4 a: SDR, HDR10 and HLG).
-- **Q50 (export default):** "709 от HD, 601 ниже" (design D4; found-defects 1054, executor mosh-sharp).
+- **Q50 (export default):** "709 from HD, 601 below" (design D4; found-defects 1054, executor mosh-sharp).
 
 ## The owner's answers to the revised questions (kkt-26.11.20b, lines 8–10, row B4)
 
-- **Q1 a — "1.0 = белый SDR, 203 кд/м² (Recommended)".** Design D9.
-- **Q2 a — "Работает, помечен «8 бит» (Recommended)".** An effect without a float kernel runs as a marked
+- **Q1 a — "1.0 = white SDR, 203 cd/m2 (Recommended)".** Design D9.
+- **Q2 a — "It works, marked "8 bit" (Recommended)".** An effect without a float kernel runs as a marked
   island (D12).
-- **Q3 b and Q4 a — "HDR на HDR-монитор сразу".**
+- **Q3 b and Q4 a — "HDR to an HDR monitor at once".**
   - The preview presents HDR on an HDR monitor in this change, wherever the system gives an HDR surface,
     and tone-maps to SDR elsewhere (D13).
   - The export writes SDR, HDR10 and HLG (D14).

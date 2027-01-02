@@ -1632,7 +1632,7 @@ fn graph(
     // ---- SEGMENT SELECTION (segment-shape-fields) ----
     let (ctrl, shift) = ui.input(|i| (i.modifiers.ctrl || i.modifiers.command, i.modifiers.shift));
     // Shift+click on a KEY takes it into the selection or out of it (curve-key-selection, the
-    // owner's U9: "шифтом прокликать ключи нужные")
+    // owner's U9: "click the needed keys with shift")
     if resp.clicked()
         && shift
         && let Some((ci, ki)) = hit
@@ -1671,7 +1671,7 @@ fn graph(
     // a drag over EMPTY space sweeps the segments it covers (Ctrl — adds to the selection);
     // before this round such a drag did nothing
     if resp.drag_started() && hit.is_none() && view.shape_drag.is_none() && view.seg_at(press).is_none() {
-        // Ctrl or Shift add (the owner's U9: "шифтом выделить еще несколько участков"); a plain
+        // Ctrl or Shift add (the owner's U9: "select a few more spans with shift"); a plain
         // sweep starts anew, the keys taken in by Shift+click with it
         let adds = (ctrl || shift) && view.seg_sel.ci == view.active;
         if !adds {

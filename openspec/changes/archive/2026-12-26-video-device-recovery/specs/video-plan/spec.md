@@ -13,9 +13,9 @@ until the end of the session: the program replaces it without a restart of the p
 device is restarted without the program", ui-timeline), and an executor that stands again composes as
 ever. In export a GPU error SHALL be an export error.
 Why: the owner, told that the render on a machine with no card would cost more, deleted the CPU
-composite ("удаляй", 2026-11-04). A silent substitute for the picture would look like a healthy
+composite ("delete it", 2026-11-04). A silent substitute for the picture would look like a healthy
 program. The poison kept to the end of the session (kkt-26.11.15 N1: a wgpu error never ends the
-program) stood until the owner's kkt-26.12.20 M8 — "почему не дать перезапустить устройство?".
+program) stood until the owner's kkt-26.12.20 M8 — "why not let the device be restarted?".
 
 #### Scenario: An export renders 3D, and with no device it refuses
 - **WHEN** a project with Pan3d is exported on a device; then a project is exported with no device
@@ -59,8 +59,8 @@ wgpu's words. Every composing entry point of an engine SHALL read the device's f
 SHALL say the source in words a person can read, and the reason a poison carries SHALL be those words,
 never the one word of a debug print.
 Why: one word named different things. On the screen "lost" covered a validation error of our own (the
-device alive), a readback that did not stand (the device alive) and a real loss; the owner asked "почему
-теряется видеоустройство? это же явно наш косяк" and the journal could not say which it was: the reason
+device alive), a readback that did not stand (the device alive) and a real loss; the owner asked "why
+is the video device lost? this is clearly our own screw-up" and the journal could not say which it was: the reason
 was `format!("{e:?}")` — the one word — at nine sites whose source is not the device
 (`src/libs/kt-gpu/src/engine.rs:2853`, `:2856`, `:2868-2875`, `:3176`, `:3181`, `:3408`, `:3415`,
 `:3610`, `:3614`) and at five that cannot fire (`:2716`, `:2845`, `:3174`, `:3405`, `:3607`).

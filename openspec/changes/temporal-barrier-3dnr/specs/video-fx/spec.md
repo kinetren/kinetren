@@ -8,7 +8,7 @@ precision. Its mis-tuning SHALL produce trails behind moving objects, longer in 
 threshold is higher. The view SHALL offer the motion map. Rolling shutter SHALL read each row between
 frames N−1 and N by its readout time, and mains flicker SHALL modulate each row by the light at its readout
 time; both default off.
-Why: the owner, 2026-11-01 (I1): "шумодав может быть временной … хромо-шлейфы"; a simulation, not an
+Why: the owner, 2026-11-01 (I1): "the denoiser can be temporal … chroma trails"; a simulation, not an
 imitation.
 
 #### Scenario: Noise falls where nothing moves, trails follow where the detector misses

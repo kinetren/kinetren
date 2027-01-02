@@ -1,5 +1,5 @@
 //! Video segments of the preview's disk tier (render-cache-disk D2; the owner's decision kkt-26.11.18b U4:
-//! "сделай ты сжатие видео нормальное"). A segment is a run of consecutive preview composites written
+//! "make video compression proper"). A segment is a run of consecutive preview composites written
 //! as a short video by the machine's HARDWARE encoder (the export's own cascade, in-process) and read
 //! back by our libav decoder. The engine knows only the traits: kt-engine depends on no FFmpeg, the host
 //! hands it a [`SegmentCodec`] (kt-app, kt-cli: [`ffmpeg::FfmpegSegments`]).
@@ -127,7 +127,7 @@ pub mod ffmpeg {
     //! Segments through our runtime-loaded libav (invariants 9, 10): the export's encoder cascade with
     //! a real open check, every frame a keyframe (any moment decodes alone: a loop's wrap and a seek
     //! start at once), no audio, Matroska. The cascade's whole length is taken (disk-cache-during-play D2,
-    //! the owner's kkt-26.12.06 I2 "кодировать превью всегда"): a hardware H.264 encoder where one opens, the
+    //! the owner's kkt-26.12.06 I2 "encode the preview always"): a hardware H.264 encoder where one opens, the
     //! processor's libx264 at its fastest step where none does, and mpeg4, which every libavcodec has, where
     //! the build has no H.264 encoder at all. The host may force one (`KT_RENDER_CACHE_ENCODER`).
     use super::*;

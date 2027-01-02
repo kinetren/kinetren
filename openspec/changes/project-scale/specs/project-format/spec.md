@@ -45,7 +45,7 @@ idempotence and a canonical key order" are the rules' homes).
 Why: in the JSON of the exchange format there is NO object identity; the body of a reel was written anew into each of its
 instances (three reels gave 15 220 clips and 115 MB). Records a line keep the diff in units of lines per entity. The sorted
 events are the file's own index for opening the middle first, with no table of offsets to go stale (the owner, 2026-11-30:
-"почему нельзя сделать "стриминговый" формат. я за breaking changes").
+"why a "streaming" format cannot be made. I am for breaking changes").
 
 #### Scenario: A second instance of a reel does not double the file
 - **WHEN** a project with a reel is saved; then the same reel is placed as a second and third instance and the project is saved again
@@ -79,7 +79,7 @@ Reading a project file SHALL check the version on the first line before the body
 in one typed pass, without an intermediate document tree. Writing SHALL serialise the project borrowed, without cloning it,
 and the relativised media paths SHALL be written through a map, not through a cloned project.
 
-Why: the owner, C2a ("нужен замер, чтобы поискать узкие места"); the double parse held the whole file twice, and the write
+Why: the owner, C2a ("a measurement is needed to look for the narrow places"); the double parse held the whole file twice, and the write
 cloned the project twice.
 
 #### Scenario: Allocations of a read stay near the model's size
@@ -98,8 +98,8 @@ once, as a `chain` record keyed by the hash of its canonical text, and each carr
 that occurs once SHALL be written in its carrier's line. The reader SHALL expand every reference into an independent copy,
 and an unknown key SHALL be a named error with the carrier's address.
 
-Why: the owner, C2c, option A ("10тыс раз поставлю событие с 100 одинаковыми эффектами … сколько места экономит и скорости
-чтения"), confirmed 2026-11-30 (Q71: "п.1"); in the program every copy stays independent.
+Why: the owner, C2c, option A ("I will place an event with 100 identical effects ten thousand times … how much room it saves and reading
+speed"), confirmed 2026-11-30 (Q71: "item 1"); in the program every copy stays independent.
 
 #### Scenario: Ten thousand copies of a hundred effects
 - **WHEN** an event with 100 effects and curves is copied 10 000 times at different positions and sources, written, read back, and one copy's effect is edited and written again
@@ -136,7 +136,7 @@ Budgets on the reference machine, release build, a flat project of a million eve
 
 Tests hold counts, not time.
 
-Why: the owner, 2026-11-30 (Q70): "п.2. и я не понимаю почему нельзя сделать "стриминговый" формат"; 240 MB cannot be read
+Why: the owner, 2026-11-30 (Q70): "item 2. and I do not understand why a "streaming" format cannot be made"; 240 MB cannot be read
 and checked whole in 2 s, so the view comes first.
 
 #### Scenario: The view phase reads the window, not the file
@@ -182,7 +182,7 @@ allocations and peak memory of:
 
 The paths of the project file and the model SHALL grow at most linearly under the counting guard.
 
-Why: the owner, 2026-10-30, question 3: "сотни тысяч - миллион, нужен замер".
+Why: the owner, 2026-10-30, question 3: "hundreds of thousands - a million, a measurement is needed".
 
 #### Scenario: The tool runs and reports every path
 - **WHEN** `kt-cli scale --events 10000 --shape copies` runs

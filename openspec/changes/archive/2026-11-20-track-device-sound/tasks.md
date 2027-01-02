@@ -1,6 +1,6 @@
 # Tasks: track-device-sound
 
-> His answer kkt-26.11.18b line 29 "Дать звук отдельно"; the orchestrator's go 2026-11-20. Tests t3230–t3249.
+> His answer kkt-26.11.18b line 29 "Give it sound separately"; the orchestrator's go 2026-11-20. Tests t3230–t3249.
 
 ## 1. Model and file
 - [x] 1.1 `Track.sound`, `TrackProps.sound`; validation in `SetTrackProps` and `Project::validate`

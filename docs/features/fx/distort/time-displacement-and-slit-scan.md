@@ -85,9 +85,9 @@ gives it the map.
 
 ## What users say
 
-The owner, `docs/ktprompts/kkt-26.11.29.txt` line 24, whole: "TODO: time displacement, как МИНИМУМ: vertical gradient,
-slit-scan, footage as gradient, https://www.youtube.com/watch?v=-crzMGEj36o еще куча всего в
-https://www.flong.com/archive/texts/lists/slit_scan/index.html. Может с flong стоит начать изучение других эффектов(не time
+The owner, `docs/ktprompts/kkt-26.11.29.txt` line 24, whole: "TODO: time displacement, as a MINIMUM: vertical gradient,
+slit-scan, footage as gradient, https://www.youtube.com/watch?v=-crzMGEj36o a whole lot more in
+https://www.flong.com/archive/texts/lists/slit_scan/index.html. Maybe the study of other effects should start from flong (not time
 displacement)."
 
 NO QUOTES: of other users. His video (src 2) is titled "Time Displacement Slit-Scan Techniques MIND BENDING EFFECTS"; its

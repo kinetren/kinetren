@@ -23,9 +23,9 @@ switch, zoom to fit as Frame all, zoom in/out as detail/chips — no new key, th
 get them. Every gesture SHALL be one undo step. A gesture
 the engine cannot execute yet (a branch, a second input, a cycle) SHALL be refused with a reason in
 the status line, changing nothing. No layout SHALL be stored and no window SHALL be added.
-Why: kkt-26.11.18b item 3 — "компактного удобного графа"; U7 — "Вместо полоски", "везде в окнах
-разных единым стилем в одном месте чтобы не скролить … типо как в blender"; R.63 — no new window;
-rule 17 — one widget. U8 — "2-3 ползунка, но … как уместить огромные эффекты типо isp".
+Why: kkt-26.11.18b item 3 — "a compact convenient graph"; U7 — "Instead of the strip", "everywhere in different windows
+in one uniform style in one place so as not to scroll … like in blender"; R.63 — no new window;
+rule 17 — one widget. U8 — "2-3 sliders, but … how to fit huge effects like isp".
 
 #### Scenario: A device's halves stand in one column
 - **PATH** double click a morpher block carrying a Blur, VHS Tape and a Gain → the morpher window shows its node editor: the purple source node, Blur and VHS Tape on the picture lane, Gain and VHS Tape's sound (with the speaker) on the sound lane, the tape's two halves one above the other in one frame

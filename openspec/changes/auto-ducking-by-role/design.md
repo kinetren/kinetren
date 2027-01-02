@@ -23,7 +23,7 @@ On an audio track, `Ducking`:
   envelope G(t) from the title spans: 1 outside, the raise or 0 inside, linear fades of `title_fade_ms` centred on each
   span edge; a pure function of the spans (no state), so seek, loop and export agree.
 - `Mute` also unmutes: a track tagged "Title sound" whose ducking rule is `titles: OnlyInTitles` plays only inside title
-  spans (the same envelope inverted) — the owner's "размут заголовочного звука".
+  spans (the same envelope inverted) — the owner's "unmute the title's sound".
 
 ## D2. The key of several tracks and roles
 
@@ -71,7 +71,7 @@ band under each background event's level line; matches the rendered gain within 
 Roles, `Ducking` and `Set` keys by content (the next free `.kt` version when present); a project with R.65's single
 track key reads as `Set { tracks: [it], roles: {} }` with no text change. OTIO: in `metadata["kt"]`.
 
-## D9. Marking made trivial (E2: "чтобы ему максимально просто было")
+## D9. Marking made trivial (E2: "so that it is as simple as possible for him")
 
 Each is one gesture, each its own undo step, each said in the status line:
 1. **A track's role** — a role chip on the track header: click it, pick the role. Every event on the track, now and later,

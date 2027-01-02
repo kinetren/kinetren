@@ -34,7 +34,7 @@ least as large as wanted SHALL be used; a smaller one SHALL be used while a back
 SHALL be deleted after the swap; lowering the quality SHALL start no job. In the modes 1/2 and 1/4 the size SHALL be
 that fraction; in the mode Off no copy SHALL be read. Without a click, only costly files SHALL get a copy: a long-GOP
 codec above 1920×1080, or one the player measured decoding slower than real time at the wanted size.
-Why: the owner, A10 — "как играем в превью так и храним? и если выбрали лучшее качество то рендерим лучшее чем есть".
+Why: the owner, A10 — "we store as we play in the preview? and if the best quality is chosen then we render better than what is there".
 
 #### Scenario: Raising the quality makes a better copy, lowering costs nothing
 - **WHEN** a costly 4K file plays at preview 1/4 with "As in the preview"; the quality is raised to 1/2; then lowered to 1/8; then raised to 1/1

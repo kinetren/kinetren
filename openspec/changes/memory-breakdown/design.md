@@ -98,6 +98,6 @@ the undo estimates. `approx_bytes` runs at most once a second and only when the 
 
 ## Rejected
 
-- `/proc/self/smaps` — "не про тупое чтение procinfo". - `generate_allocator_report` — it lists every allocation under the
+- `/proc/self/smaps` — "not about the dumb reading of procinfo". - `generate_allocator_report` — it lists every allocation under the
   allocator's lock, a second's reading of thousands. - `VK_EXT_memory_budget` — the whole machine's heaps. - A walk of the
   folder every 5 s. - A pop-up.

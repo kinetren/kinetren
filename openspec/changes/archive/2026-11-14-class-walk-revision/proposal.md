@@ -2,9 +2,9 @@
 
 ## Why
 
-The owner, 11.11 (`docs/ktprompts/kkt-26.11.11.txt` L3; earlier kkt-26.11.10b K4 "а ты когда фиксы
-всякие делал - мы по другим местам проблемы проверяли ти или нет??"): "п.3 - надо проверять по другим
-местам может где забыли еще".
+The owner, 11.11 (`docs/ktprompts/kkt-26.11.11.txt` L3; earlier kkt-26.11.10b K4 "when you made all those
+fixes - did we or did we not check the problem in other places??"): "p.3 - one must check in other
+places, maybe somewhere else was forgotten too".
 
 Every change of stages 9–10 kept a class walk in its `design.md`, yet later runs found places each one
 missed: one-scheduler made the save async but not its callers ("Next lesson", "Save and continue") and

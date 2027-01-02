@@ -310,7 +310,7 @@ What's new pane is headed by the same line (no request of its own).
 
 ## CI speed (change `ci-speedup`, archived 2026-11-05)
 
-The owner: "все что больше 10мин+ это ужас". The run of 9e1f1a45 took 13.0 min, and 12.9 of them were
+The owner: "anything over 10min+ is horrible". The run of 9e1f1a45 took 13.0 min, and 12.9 of them were
 `windows-build` then `windows-test`, compiling 308 crates from nothing on every push. The measured
 tables and the estimate of ~9 min are in the archived change's design; the estimate waits for the
 logs of a warm master run.

@@ -73,7 +73,7 @@ Read and Write did. Not done ahead of that.
   - nothing when the switch is Off or the tier is not running: the switch's own value says Off, and a state "Off" beside "Auto" would contradict it (spec-features' B1 on 2.x, checklist 33);
   - the encoder in its hover, "processor encoder" said in the control where no hardware one opens (the owner's I2: the
     preview is always encoded).
-  - The control obeys the window form rules: it is not lengthened past its row. The owner's з4 complained of an over-long control
+  - The control obeys the window form rules: it is not lengthened past its row. The owner's z4 complained of an over-long control
     here, so the state shortens to an icon plus the hover when the row is narrow.
 - **The rendered-run bar.** It draws moments kept on disk in a darker band of the same colour as moments kept in memory. Both play
   without work (invariant 4), but the person can see what survives a restart.
@@ -85,8 +85,8 @@ Read and Write did. Not done ahead of that.
 ### D4. No hardware encoder: answered — the processor encodes, always
 
 - Asked as Q92 on 2026-12-06 with three options (stay off; a software encoder at rest; the same behind a setting).
-- **The owner (kkt-26.12.06 line 7, I2):** "кодировать превью всегда. и причем тут в покое? … мы делаем кэширование даже НЕ В
-  ПОКОЕ! в этом же и смысл!!! иначе оно в регион-лупе вообще никогда не построит кеш пока пользователь не остановится".
+- **The owner (kkt-26.12.06 line 7, I2):** "encode the preview always. and what does at rest have to do with it? … we do caching even NOT AT
+  REST! that is the very point!!! otherwise in the region loop it will never build the cache at all until the user stops".
 - So none of the three: the tier writes while playing as well as at rest, and a machine with no hardware encoder writes with the
   processor's. That is the change `disk-cache-during-play` (D1, D2). This change only says it: the control names the processor
   encoder, and V-enc graphs its cost.

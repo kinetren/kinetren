@@ -14,7 +14,7 @@ the instance's right-click menu. A state of the flow SHALL stand where the perso
 it stands: the sync's rows in the create window (the percentage, and the hold's cause while held), the
 not-found row until answered, the dimmed former frame of a starved cell — and nothing SHALL flash, open
 or close by itself; the grid stays until pressed off.
-Why: UI rules 9, 17, 20, 22; the owner's M1 — not the morpher's UI, nothing "куда-попало"; C33 — the
+Why: UI rules 9, 17, 20, 22; the owner's M1 — not the morpher's UI, nothing "just anywhere"; C33 — the
 states' places are designed here, shown by the live scenario's screenshots, never asked.
 
 #### Scenario: From three clips to a switched edit by mouse

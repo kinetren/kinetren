@@ -7,8 +7,8 @@
 //! while thumbnails are an endless queue of small requests,
 //! living as long as the picker is open.
 //!
-//! **A cell of an event is the real frame** (chain-everywhere, the owner 2026-11-14: "НИГДЕ НЕ
-//! ДОПУСТИМО чтобы эффекты накладывались мимо цепочки"): the project the player plays at the
+//! **A cell of an event is the real frame** (chain-everywhere, the owner 2026-11-14: "NOWHERE IS IT
+//! ACCEPTABLE for effects to be applied past the chain"): the project the player plays at the
 //! cursor's moment, the candidate appended to the event's chain (or to a morpher's patch), composed
 //! by `frame_plan` on the offline device — the event's placement, the slots in front, a stream
 //! stage's history, the track's stages and a reel around it run as the preview will run them after
@@ -16,7 +16,7 @@
 //! candidates over the un-moshed frame (found-defects 460). For that the service opens its OWN
 //! short-lived sources — invariant 5's offline path: not shared, no promised pace, finite and
 //! cancellable by generation — and only after the misclick guard; until a cell's composite is
-//! complete it is Loading (the owner's п.1: nothing partial is shown), never the sample in its place.
+//! complete it is Loading (the owner's p.1: nothing partial is shown), never the sample in its place.
 //!
 //! What the service does NOT have and must not have:
 //! * a decoder of the live path: the drawing only ENQUEUES requests (invariant 8); the decoding of a
@@ -976,7 +976,7 @@ pub(crate) fn compose_scene(
     let mut rgba = Vec::new();
     let held = stop.clone();
     let composed = kt_engine::stop_when(JOB, held, || video.compose_on(&*engine, &sc.cache, t, q, &mut rgba));
-    // either the frame is there or not (the owner's п.1): an incomplete composite is never shown
+    // either the frame is there or not (the owner's p.1): an incomplete composite is never shown
     if !matches!(composed, Ok(true)) || rgba.len() != (q.width * q.height * 4) as usize {
         return Err(if stop() { SceneOut::Stopped } else { SceneOut::Incomplete });
     }

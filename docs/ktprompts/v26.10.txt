@@ -1,114 +1,114 @@
-Мои претензии, их надо поделить на стадии, обсудить и решить.
-Нужно доделывать капитально эти моменты. Прямо по отдельности каждый момент прорабатываем. Обратной совместимости не надо.
-Обратной совместимости не надо.
-По любым пунктам могу быть не прав, задавай вопросы где я не прав и по тонким моментам, не ограничивайся в вопросах.
-Делай важные заметки для агентов, тесты и т.д. чтобы не возвращаться к однотипным проблемам, нюансам, подходам.
+My claims; they must be divided into stages, discussed and decided.
+These points must be finished thoroughly. We work through each point separately. No backward compatibility is needed.
+No backward compatibility is needed.
+On any point I may be wrong; ask questions where I am wrong and on the subtle points, do not limit yourself in questions.
+Make important notes for agents, tests, etc., so as not to return to one-type problems, nuances, approaches.
 
 
    == GENERATORS ==
 
 
-      Мои претензии, их надо поделить на стадии, обсудить и решить:
-    1. генераторы очень скудно сделаны, запрятаны опять в жопу, я не могу пкм по треку сделать и там создать его, я должен за каким-то хером лезть в File. Не вижу смысла делать выпадающие меню с перечислением всех видов генераторов это утомительно. Кстати у переходов в ПКМ тоже такой же громоздкий бред. Достаточно в самом окне менять тип.
-    2. У генераторов нет автоматизаций почему-то.
-    3. У большинства генераторов очень мало параметров, например, тот же таймкод является текстом, но я не могу управлять им так же гибко как текстом, что очень странно. Ну и т.д.
-    4. Еще хотелось бы чтобы управление генератором было как бы "хлебной крошкой" после которой можно было накладывать эффекты, т.е. сократить кол-во лишних действий - в том же окне управлять и генератором и эффектами его.
-    5. очень мало генераторов
-    6. нет превью генераторов при выборе в окне, у переходов так же нету, ты опять допускаешь ошибку и в половине программы нормальный интерфейс(как у эффектов - и автоматизация и превью и пресеты и копирование т.д.) а у половины обрубки зачатков какие-то
-    7. У генераторов типо SMPTE bars есть опция 1 khz но она не работает, нет звука от нее, да и при добавлении генератора ничего не добавляется на аудио-трек.
-      Обратной совместимости не надо.
-      По любым пунктам могу быть не прав, задавай вопросы где я не прав и по тонким моментам, не ограничивайся в вопросах.
-      Делай важные заметки для агентов, тесты и т.д. чтобы не возвращаться к однотипным проблемам, нюансам, подходам.
+My claims; they must be divided into stages, discussed and decided:
+    1. the generators are made very meagrely, hidden again in the ass; I cannot rmb on a track and create one there; I must, for what fucking reason, climb into File. I see no sense in making drop-down menus enumerating all kinds of generators, it is tiresome. By the way, the transitions in rmb have the same bulky nonsense. It is enough to change the type in the window itself.
+    2. The generators have no automations for some reason.
+    3. Most generators have very few parameters; for example, the same timecode is a text, but I cannot control it as flexibly as a text, which is very strange. And so on.
+    4. I would also like the generator's control to be like a "breadcrumb" after which effects can be applied, i.e. to cut down the number of extra actions — to control both the generator and its effects in the same window.
+    5. very few generators
+    6. there is no preview of the generators when choosing in the window; the transitions have none either — you again make a mistake, and in half the program there is a proper interface (like the effects — and automation, and preview, and presets, and copying, etc.), while in the other half there are some stumps of beginnings
+    7. In generators like SMPTE bars there is a 1 khz option but it does not work, there is no sound from it, and when adding the generator nothing is added to the audio track.
+      No backward compatibility is needed.
+      On any point I may be wrong; ask questions where I am wrong and on the subtle points, do not limit yourself in questions.
+      Make important notes for agents, tests, etc., so as not to return to one-type problems, nuances, approaches.
 
 
    == USABILITY ==
-      1. если я рендерю и есть файл с тем же именем - надо спросить - заменять ли его...
-      2. если я зажимаю Ctrl+пробел - то мы мотаем скорость в обратную скорость(реверс)
-      3. при отжатии паузы надо не резко переходит в скорости а плавно, но скорость сброса скорости должна быть больше скорости ее набора
-      4. если я начал зажимать пробел(и ctrl+пробел) вне воспроизведения - то отпускание пробела прекращает воспроизведение. сейчас в любом случае если я отпускаю пробел воспроизведение продолжается, даже если я нажимал пробел стоя на паузе
-      5.1. у событий нижний угол по ярлычок верхнего угла - должно быть только горизонтальная тяга длинны события, а сейчас там триггерится изменение gain/прозрачности аудио/видео, что неудобно. учитывай масштаб таймлайна
-      5.2. мы уже когда-то чинили эту проблему юзабилити - у аудио-события тяжело нащупать грань чтобы его расширить в бок, мы делали так чтобы верхняя 1/4 отвечала за fade, а остальное за расширение, оно работает прекрасно если зазумится на это событие по вертикали, а если оно мелкое - то почти невозможно попасть в точку растяжки, не особо имеет смысл в маленьком зуме на боковых гранях давать возможность менять прозрачность/gain, надо только fade и растяжку оставить
-      5.3. в целом при мелком зуме(как по вертикали так и по горизонтали) не надо сразу давать возможность менять прозрачность/gain, вот я столько раз хотел быстро подвигать события, а у меня постоянно триггерится смена громкости звука, надо это тоже обыграть как-то.
-      6. У звука надо дать возможность gain выкрутить до mute, а не только до -6(или сколько там). Также - надо бы отображать где-то на событии какой стоит gain/opacity/etc, например, отдельным кубиком после названия сурса события.
-      7. нужно разрешить двигать второй маркер в marked_region. А... оно еще позволяет "marker over the region..", он почему-то меняет уже выделенный регион, это полезно, надо вынести в отдельный пункт и нормально его назвать, а этот пункт надо чтобы всегда регион создавал новый, а не менял текущий.
-      8. нужен механизм заметок(чтобы прям можно было текст писать многострочный с пометками и т.д.)
-      9. нужна функция cut(ножницы) региона и чтобы еще с клавиатуры можно было (кнопка "C" свободна?)
-      10. для окна с маленьким размером по ширине хотелось бы возможность скролить тулбар влева-вправо колесиком мышки
-      11. окно превью видео хотелось бы перетаскивать хватаясь прямо за него + дизайн титлбара у окна сделать такой же как у основного окна. и основное окно тоже хочется перетаскивать даже хватаясь за превью
+      1. if I render and there is a file with the same name — one must ask whether to replace it...
+      2. if I hold Ctrl+space — we wind the speed into the reverse speed (a reverse)
+      3. on releasing the pause one must not jump into the speed abruptly but smoothly, and the speed of the speed's release must be greater than the speed of its gain
+      4. if I begin holding space (and ctrl+space) outside playback — releasing the space stops the playback. now in any case, when I release space the playback continues, even if I pressed space standing on pause
+      5.1. on events the lower corner clings to the upper corner's tab — there must be only a horizontal drag of the event's length, but now the change of gain/transparency of audio/video is triggered there, which is inconvenient. take the timeline scale into account
+      5.2. we already fixed this usability problem once — on an audio event it is hard to feel the edge to widen it sideways; we made the upper 1/4 answer for the fade and the rest for widening; it works perfectly if you zoom vertically onto this event, but if it is small — it is almost impossible to hit the stretching point; in a small zoom it does not make much sense to give the side edges the possibility to change transparency/gain — only the fade and the stretch must be left
+      5.3. in general, at a small zoom (both vertical and horizontal) the possibility to change transparency/gain must not be given at once; so many times I wanted to quickly move events, and the change of the sound volume keeps triggering; this must be played around with somehow too.
+      6. The sound must be given the possibility to turn the gain up to mute, and not only to -6 (or how much it is there). Also — it would be good to display somewhere on the event what gain/opacity/etc stands, for example, by a separate little cube after the event source's name.
+      7. it must be allowed to move the second marker in marked_region. A... it also allows "marker over the region..", it for some reason changes the already selected region; this is useful; it must be carried out into a separate item and named properly, and this item must always create a new region, not change the current one.
+      8. a mechanism of notes is needed (so one can really write multi-line text with remarks etc.)
+      9. a cut (scissors) function of a region is needed, and also from the keyboard (the "C" button is free?)
+      10. for a window small in width I would like the possibility to scroll the toolbar left-right with the mouse wheel
+      11. the video preview window I would like to drag by taking hold of it directly + the titlebar design of the window made the same as the main window's. and the main window I would also like to drag even by taking hold of the preview
 
 
 
-      1. Если скейлить таймлайн по вертикали - то почему-то он улетает вниз, т.е.  когда мы по горизонтали скейлим - он скейлит относительно того куда смотрит мышка, и сохраняет позицию по вертикали, а когда скейлишь по вертикали - позиция по вертикали улетает на самый нижний трек.
-      2. Очень сложно нащупать боковой скроллбар таймлайна, либо триггерится изменение размера окна, либо триггерится область быстрого прыжка
-      3. добавленные кнопки у трэков таймлайна сломали половину зоны быстрого прыжка слева. агенты не думали.
+      1. If one scales the timeline vertically — for some reason it flies down, i.e. when we scale horizontally, it scales relative to where the mouse looks and keeps the vertical position, but when you scale vertically — the vertical position flies to the lowest track.
+      2. It is very hard to feel the timeline's side scrollbar; either the window resize is triggered, or the quick jump area is triggered
+      3. the added buttons at the timeline tracks broke half of the quick jump zone on the left. the agents did not think.
 
-      4. если в зоне быстрого прыжка оказывается событие - то оно зачем-то открывается, даже если я у самого "сильного" края прожимаю прыжок - все равно открывает событие
-      4. бессмысленные очевидные надписи над треками "Add morpher here" и у камерного тоже, прошу запретить агентам делать тупые надписи.
-      5. если приложение запустилось на развернутый экран, и потянуть за заголовок окна - то оно начнет перемещаться в том же размере. если его после этого развернуть на весь экран и опять потянуть - то оно наконецто чуть-чуть уменьшится в размерах, т.е. есть случай когда оно не переводится в размере, значит код говно.
-      6. кстати - хотелось бы мышкой сбоку перетягивать туда-сюда порядок треков
-      7. все кнопки копирования-вставки пресетов/кривых/fx/и т.д. надо бы подсократить текст, иконки сделать
-      8. в ui эффектов при разворачивании аудио/видео у них есть боковая полоска слева, она вообще-то занимает место в интерфейсе - ее бы нафиг выкинуть
-      9. если ui эффектов подвинуть в самый верх окна, то на заголовке ui окна пролезает надпись именя_проекта+kt+версия_программы
-      10. по всей программе есть такой косяк с параметрами, например, "Radial Blur" имеет параметры центра X Y, и эти параметр находятся на разных строках. Мало того - я еще не могу как в том же Vegas указать центр по самой превью. А Vegas - это базовый минимум, нужно лучше чем в нем и Pr/Ae. Везде такие моменты надо проследить.
-      11. кнопки back/forward надо добавить режим чтобы при shift они просто ходили на один кадр назад/вперед
-      12. окно рендера после рендера считает дальше статистику скорости и времени почему-то
-      13. в окне рендера может быть в конце video 517/516 audio 412672/413364 - не понятно как так, фреймов на 1 больше, а аудио меньше и при этом оно уже отрендерилось.
-      14. в окне рендера нет акцента у loudless и второй строки to если я например прорендерю отрывок с сильным неприятным gain на одном канале или например на тишине у другого или всё вместе..., на цифры вообще внимание не обратишь такие. а еще не понятно что является нормой у каждого параметра.. ну и оформить это получше надо, а не просто текстом насрать на отъебись
-      15. а для видео такой же оценки нет? ну типо что-то про картинку я не знаю... то что помогает от частых ошибок или что-то такое
-      16. если выбрать h264_vaapi то приложение при рендере просто падает
-      17. и при падении никак не понять что произошло - ничего просто не дает юзеру, просто схлопывается
-      18. странно что не дает выбрать h265 или vp9 и т.д., разные форматы и кодеки вообщем. да и в целом кнопка "render to mp4" - хотелось бы форматы тоже разные.
+      4. if an event lands in the quick jump zone — it opens for some reason, even if I press the jump at the very "strong" edge — it still opens the event
+      4. the meaningless obvious captions over the tracks "Add morpher here", and the camera one too; I ask to forbid the agents to make dumb captions.
+      5. if the app started on a maximised screen, and one pulls the window title — it begins to move in the same size. if one then maximises it to the full screen and pulls again — it finally shrinks a little bit in size, i.e. there is a case when it does not translate in size, so the code is shit.
+      6. by the way — I would like to drag the order of tracks back and forth sideways with the mouse
+      7. all the copy-paste buttons of presets/curves/fx/etc. should have their text shortened, icons made
+      8. in the effects ui, when unfolding audio/video, they have a side strip on the left; it actually takes place in the interface — it should be thrown the hell out
+      9. if the effects ui is moved to the very top of the window, the caption name_of_project+kt+version_of_program crawls onto the title of the ui window
+      10. all over the program there is this flaw with parameters; for example "Radial Blur" has the centre parameters X Y, and these parameters are on different rows. Moreover — I cannot, as in the same Vegas, set the centre right on the preview. And Vegas is the base minimum; it must be better than it and Pr/Ae. Such moments must be traced everywhere.
+      11. the back/forward buttons need a mode so that with shift they simply step one frame back/forward
+      12. the render window, after the render, keeps computing the statistics of speed and time for some reason
+      13. in the render window it may be at the end video 517/516 audio 412672/413364 — it is not clear how so: one frame more, and the audio less, and at that it has already rendered.
+      14. in the render window there is no accent at loudless and the second to line, if, for example, I render an excerpt with a strong unpleasant gain on one channel or, for example, on silence at the other, or all together... — one pays no attention to such figures at all. and it is also not clear what the norm is for each parameter.. and it must be laid out better, not just shitted out as text and to hell with it
+      15. and is there no such evaluation for video? well, like something about the picture I do not know... that which helps against frequent mistakes or something like that
+      16. if one chooses h264_vaapi, the app at render simply falls
+      17. and at the fall there is no way to understand what happened — nothing is given to the user, it simply collapses
+      18. it is strange that h265 or vp9 etc. cannot be chosen, different formats and codecs in general. and in general the button "render to mp4" — I would like different formats there too.
 
-      1. у preview и монитора аудио есть glow-эффект, который работает двояко:
-      1.1. если подвинуть на них fx-окно то создается впечатление что окно полу-прозрачное, появляется красивый блюр, НО светящийся монитор аудио "просвечивает" только с левой стороны, а его "тело" не просвечивается в окно, т.е. эффект там получается сделан через несколько объектов, что говорит нам о плохом коде - можно упростить и сделать всё на одном объекте?
-      1.2. если возможно - надо починить чтобы не просвечивало сквозь непрозрачное окно
-      2. окна fx и прочие окна не должны ограничиваться основным окном приложения, хочется их выдвигать и за пределы основного окна, без потери производительности, и с полностью тем же стилем самого окна.
-      3. В окнах редактирования событий (fx/gen/transition) хотелось бы чтобы в заголовке что-то по делу отображалось вместо абстрактного номера события. Но номер события нужно хотя бы в самом окне где-то непринужденно отображать, не выделяя отдельно место по горизонтали.
+      1. the preview and the audio monitor have a glow effect that works in two ways:
+      1.1. if one moves an fx window onto them, the impression is created that the window is semi-transparent, a beautiful blur appears, BUT the glowing audio monitor "shines through" only on the left side, and its "body" does not shine through into the window, i.e. the effect there turns out to be made through several objects, which tells us of bad code — can it be simplified and everything done on one object?
+      1.2. if possible — it must be fixed so that it does not shine through a non-transparent window
+      2. the fx windows and other windows must not be limited by the app's main window; one wants to push them out beyond the main window, without losing performance, and with fully the same style of the window itself.
+      3. In the event editing windows (fx/gen/transition) I would like something to the point to be displayed in the title instead of the abstract event number. But the event number must be displayed somewhere casually in the window itself at least, without allotting a separate place horizontally.
 
 
 
-      1. в таймлайне автоматизации нужна также возможность выделения ключей и перемещения их
-      2. нужно чтобы пользователь мог сохранять свои кривых/пресетов fx-chain/конкретных эффектов, а также - возможность без отдельного сохранения в архив - взять кривую/пресет fx-chain/конкретных эффектов из другого события(ссылка),
-      3. У всех(fx-chain/кривые/переходы и т.д. и т.п.) - у всех есть возможность копирования кривых, выбор дефолтных пресетов, и пользовательских пресетов.
+      1. in the automation timeline the possibility to select keys and move them is also needed
+      2. the user must be able to save his own curves/presets of an fx-chain/concrete effects, and also — the possibility, without a separate saving into the archive — to take a curve/a preset of an fx-chain/concrete effects from another event (a link),
+      3. For all (fx-chain/curves/transitions etc. etc.) — all have the possibility of copying curves, choosing default presets, and user presets.
 
-      1. При первом входе в программу или в настройках - предлагать выбрать "Layout & Controls style" - как в самых известных коммерческих программах. Первой плиточкой идет наша и подпись "like Vegas". Про трейдмарки и права не забудь подписать что они принадлежат тем кому пренадлежат.
-      2. Есть еще customize-кнопка, типо выбираем нашу плитку и далее можно кастомизировать всё, и в итоге получить "код сохранения" настроек, чтобы можно было при переустановке его ввести (как в старых играх сохранения).
+      1. At the first entry into the program or in the settings — offer to choose "Layout & Controls style" — as in the best-known commercial programs. The first tile is ours and the caption "like Vegas". Do not forget about trademarks and rights — sign that they belong to those to whom they belong.
+      2. There is also a customize button, like, we choose our tile and then everything can be customised, and in the end one gets a "save code" of the settings, so that one could enter it at a reinstall (as in old games' saves).
 
-      1. быстрого
+      1. quick
 
     == COMPOSITOR ==
 
     == NLE ==
-      1. Нет базовых функций NLE, например, той же мультикамеры
-      2. нужно и другие базовые функции сделать из редакторов, кстати, проверь нашу бд фич
-      3. Также хотелось бы в функции что-то типо: Авто-мут трека(-ов) аудио во время основного контента, т.е.
-        вступление-заголовок1-контент-заголовок2-контент2-заголовок3 и т.д.,
-          во время контента звук контента и задний звук, а во время заголовка может быть либо автоматом усиление заднего звука или мут заднего звука и размут заголовочного звука. можно это всё руками проставлять (т.к. звуки разные и т.д.) а можно какую-то штуку придумать, чтобы оно автоматом могло туда-сюда переключаться.
-          Эта функция может быть по другому в редакторах устроена и называется - лучше как у них сделать, я могу чего-то не знать и сузить смысл.).
-        мне казалось у нас даже какой-то код дакинга есть
-      4. помимо базовых функций и дакинга - можно и whisper использовать и прочие функции базирующиеся на нем, учитывая что он есть в ffmpeg - как минимум поиск по тексту, обрезка/отметка пауз(кстати, по звуку можно тоже анализ пауз сделать отдельно, но надо учесть и про шумное аудио)
-      5. функции динамического анализа аудио/видео - например, темпа/бита, чтобы делать динамический монтаж, ведь смотреть на то же статическое лицо человека не интересно, можно определять что где-то есть более выразительное лицо, или движение или т.д. даже тот же md sad уже полезен для построения более сложного анализа.
+      1. There are no basic NLE functions, for example, the same multicamera
+      2. the other basic functions must also be made out of the editors; by the way, check our feature database
+      3. I would also like in the functions something like: Auto-mute of the audio track(s) during the main content, i.e.
+        intro-title1-content-title2-content2-title3 etc.,
+          during the content, the sound of the content and the background sound, and during the title there may be either an automatic boost of the background sound, or a mute of the background sound and an unmute of the title sound. One can set all this by hand (because the sounds are different etc.), or invent some gadget so that it can switch back and forth automatically.
+          This function may be arranged and named differently in the editors — it is better to do it as they do; I may not know something and narrow the meaning.).
+        it seemed to me we even have some code of ducking
+      4. besides the basic functions and ducking — whisper and other functions based on it can also be used, given that it is in ffmpeg — at minimum search over the text, cutting/marking pauses (by the way, a pause analysis can be done separately by sound too, but noisy audio must also be accounted for)
+      5. functions of dynamic analysis of audio/video — for example, tempo/beat, to do dynamic editing; after all, watching the same static face of a person is not interesting; one can determine that somewhere there is a more expressive face, or a movement, etc.; even the same md sad is already useful for building a more complex analysis.
 
 
     == CORE ==
-      Otio файл при использовании вложенных композициях может очень сильно расползаться в размере, 100мб, а в сжатом xz - 60кб, это ужасно:
-      1. Мы уходим от стандарта otio, прямо сейчас нужно взять и убрать все костыли под otio, переместив их в экспорт otio-standard, экспорт мы поддерживаем в последнюю очередь, т.е. любой агент при добавлении новой любой фичи ломающей otio должен записать это в отдельный список, и только условно через год мы к этому вернемся, с импортом аналогично. Новый формат называется ktproj.
-      2. Импорт старых ktproj удаляй, новый формат придумай так, чтобы это было:
-      a. как можно быстрее индексируемо парсером (условно проект на 10млн элементов не должен вешать систему если мы смотрим только серединку проекта, да даже если отзумили весь проект - все должно достаточно хитро работать, вероятно - как random-stream, может быть я бред полный говорю).
-      b. легко индексируемо в git, по сути несколько человек могут одновременно работать над проектом
-      c. как можно меньше копипасты внутри файла, надо может-быть механизм ссылок ввести для вложенных композиций? чтобы поменьше оно места сжирало. Ну и идя дальше - если представим что я взял одно событие, навешал 100 эффектов и скопировал 1000 раз и не менял события - то chain-эффектов тоже можно сделать ссылочными, или даже все скопированные события ссылать
+      An otio file, when nested compositions are used, can spread in size very strongly, 100mb, while compressed in xz — 60kb, this is horrible:
+      1. We leave the otio standard; right now one must take and remove all the crutches under otio, moving them into an otio-standard export; we support the export last of all, i.e. any agent, when adding any new feature that breaks otio, must write it into a separate list, and only, say, in a year will we return to it; the same with the import. The new format is called ktproj.
+      2. Delete the import of old ktproj; invent the new format so that it is:
+      a. indexable by a parser as fast as possible (say, a project of 10m elements must not hang the system if we look only at the middle of the project; even if the whole project is zoomed out — everything must work rather cunningly, probably like a random-stream; maybe I am talking complete nonsense).
+      b. easily indexable in git; in essence several people can work on the project at the same time
+      c. as little copy-paste inside the file as possible; maybe a mechanism of links must be introduced for nested compositions? so that it eats less space. And going further — if we imagine that I took one event, hung 100 effects on it and copied it 1000 times without changing the events — then the chains of effects too can be made referential, or even all the copied events referred
 
-      1. Прочти ktprompts и будущие фишки программы из бд - нужно продумать очень грамотную систему плагинов, которая супер-гибкая.
-      2. Вполне вероятно что половину кода нужно переломать чтобы внедрить различные возможности для плагинов.
-      3. Хотелось бы помимо прочего - перенести генераторы в плагины, эффекты, всякие заморочки, чтобы можно было уже параллельно их разрабатывать.
-      4. Нужно учесть что плагины - это про творчество, и может потребоваться то, что вообще не угадать, вот как rate в slowed&reverb - очень уникальная и сложная вещь; физика даже у букв; 3d у элементов - все очень сложно и нужно реально гибкую вещь делать, расширяемую.
-      5. Учти что плагины могут быть и на разных языках, вот например наши генераторы так и останутся на rust, и возможно будут built-in, а кому-то проще на rust+wasm свой плагин собрать, а кому-то прямо на rust код писать, собирать и запускать(в тот же wasm), те же скрипты/шейдеры пользовательские будут в будущем.
-      6. или вот те же композиции-сурсы если рассматривать - наверное существуют такие способы и форматы обмена между программами, чтобы например, передать отрисованную сцену в виде сложной композиции слоев и т.д. - может элементы где-то там полупрозрачные быть, или по определенному переотражаться - и нам можно было бы туда вкладывать-накладывать свои треки-события. это тоже что на будущее может быть.
+      1. Read ktprompts and the future features of the program from the database — a very literate plugin system must be thought out, one that is super-flexible.
+      2. It is quite probable that half the code must be broken to introduce various possibilities for plugins.
+      3. I would like, among other things — to move the generators into plugins, the effects, all kinds of tricks, so that they can already be developed in parallel.
+      4. It must be accounted that plugins are about creativity, and something may be needed that cannot be guessed at all, like the rate in slowed&reverb — a very unique and complex thing; physics even for letters; 3d of elements — everything is very complex and a really flexible, extensible thing must be made.
+      5. Account that plugins can be in different languages too; for example our generators will stay on rust, and maybe be built-in, while for someone it is simpler to build his own plugin on rust+wasm, and for someone to write code straight on rust, build and run it (into the same wasm); the same user scripts/shaders will be there in the future.
+      6. or take the same composition-sources if we consider them — probably there exist such ways and exchange formats between programs that, for example, a drawn scene can be handed over in the form of a complex composition of layers etc. — maybe elements can be semi-transparent somewhere there, or reflect in a certain way — and we could put and lay our own tracks-events into there. this too is something for the future maybe.
 
     == FX ==
-     1. Текущие эффекты очень скудные, например, lens если делать камеру как fisheye то по углам невозможно подкинуть туда "уголки объектива", также нереально чем-то вложить "мусор/капли/блики" на линзу, они же дают свои эффекты.
-     2. Генератор текста скудный, управляется не удобно, нихера не удобно. Также генератор слишком топорный, например, можно было бы разрешить ввести буквы как физические объекты,
-     и когда, например, есть та же бегущая строка - если управлять например rate таким событием, например, через slowed&reverb - то можно было бы добавить инерцию буквам, они ведь могут туда-сюда относительно себя двигаться/падать/таскаться/висеть и т.д.
+     1. The current effects are very meagre; for example lens — if one makes the camera a fisheye, then in the corners it is impossible to toss in the "corners of the lens"; it is also unreal to lay "dirt/drops/glare" on the lens with anything, yet they give their own effects.
+     2. The text generator is meagre, controlled inconveniently, nothing is fucking convenient. Also the generator is too crude; for example, one could allow entering letters as physical objects,
+     and when, for example, there is the same running line — if one controls, say, the rate of such an event, for example, through slowed&reverb — then inertia could be added to the letters; after all they can move/fall/drag/hang back and forth relative to themselves etc.
 
 
 
@@ -118,80 +118,80 @@
 
 
 
-   1. Нужно провести фич-исследование профессиональных редакторов в аспкете составления сложных 3d сцен. Собрать их список, найти их багтрекеры. Сейчас у нас очень грустно всё с 3d, интересно как работают проффесионалы.
-   2. Сдампить багтрекеры.
-   3. Провести анализ чего хотят, на что жалются, где плюсы-минусы.
-   4. Дополнить нашу бд будущих фич.
+   1. A feature study of professional editors must be done in the aspect of composing complex 3d scenes. Collect their list, find their bug trackers. Right now everything is very sad for us with 3d; it is interesting how the professionals work.
+   2. Dump the bug trackers.
+   3. Analyse what they want, what they complain about, where the pluses-minuses are.
+   4. Supplement our database of future features.
 
 
 
 
 
-   1. OpenFX, прикрутить поддержку эффектов.
-   2. где есть эффекты/плагины openfx которые мы можем скачать-собрать-воспользоваться?
-   3. что там еще в ofx есть? какие-то другие апи или что, что оттуда можно использовать кроме fx?
-   4. по каким моментам мы не совместимы с openfx в худшую сторону? что есть в ofx чего из-за нашей архитектуры сейчас нереально использовать?
+   1. OpenFX, attach the support of effects.
+   2. where are there openfx effects/plugins that we can download-build-use?
+   3. what else is there in ofx? some other apis or what, that can be used from there besides fx?
+   4. on which points are we incompatible with openfx for the worse? what is there in ofx that is unreal to use now because of our architecture?
 
 
 
-   1. FastCachedRender - нужно при рендере каждого видео в что-то типо SEI/etc вкладывать хэши кэша таймлайна, чтобы можно было в последующих рендарах переиспользовать кадры/nalu/etc из одного файла в другом. И можно даже объединять видео разного качества (условно же не мешает pps/sps/vps/etc перед сегментами класть), таким образом FCR будет работать. В финальном рендере конечно же управление битрейтом/параметрами и разрешение видео должно быть одинаковым на всех участках, т.е. юзеру надо обозначать это, и юзеру можно дать в окне рендера утилитку по выкидыванию SEI/etc, может дать возможность при рендере хранить мета-инфу рядом с файлом а не в SEI/etc. Даже для финальных рендеров FCR будет полезен если обнаружилась мелкая оплошность(склейка кривая обнаружена/еще что-то), самое главное в финале, например, для h26x - соблюсти pts nalu. FCR можно и отображать как отдельный шаг настройки рендера, где показывается какая зона уже откеширована.
+   1. FastCachedRender — at the render of every video into something like SEI/etc one must put the hashes of the timeline's cache, so that in later renders the frames/nalu/etc from one file could be reused in another. And one can even merge videos of different quality (after all, nothing prevents putting pps/sps/vps/etc before the segments), and thus FCR will work. In the final render, of course, the bitrate/parameter control and the video resolution must be the same on all pieces, i.e. the user must be shown this, and the user can be given, in the render window, a little utility for stripping SEI/etc, maybe give the possibility at render to keep the meta-info beside the file and not in SEI/etc. Even for final renders FCR will be useful if a small slip is found (a crooked splice found/something else); the most important in the final is, for example, for h26x — to keep the pts of the nalu. FCR can also be displayed as a separate step of the render setup, where the already cached zone is shown.
 
 
-      4. avx/simd для аудио-эффектов
-      5. что означает "playback froze: 5"? это кстати если важная вещь - то она в notices должна быть, а не где-то там в жопях. это ко всему ui относится, я уже писал об этом чтобы агенты всё соблюдали.
+      4. avx/simd for audio effects
+      5. what does "playback froze: 5" mean? by the way, if this is an important thing, it must be in notices, not somewhere in the ass. this concerns the whole ui; I already wrote about it that the agents must observe everything.
 
-   1. Счеткик ОЗУ внизу основного окна не равен счетчику ОЗУ в окне диагностики, они действительно разные вещи считают или что?
-   2. Даже если считают разные вещи - процесс kt вообще может занимать 4гб или 10, а счетчик отражает только 500мб, что тоже странно
-   3. впринципе внизу окна хочется компактный счетчик видеть, а в окне диагностики все-таки какой-то раскрытый список-1d-граф заполнения по секциям - что где и чего, и я не про тупое чтение procinfo, мы должны не только базовую procinfo вывести но еще и распределить в ней информацию по нашему управлению памятью и постоянной памятью проекта, тот же ktindex.
+   1. The RAM counter at the bottom of the main window does not equal the RAM counter in the diagnostics window; do they really count different things or what?
+   2. Even if they count different things — the kt process can occupy 4gb or 10 in general, while the counter reflects only 500mb, which is also strange
+   3. in principle, at the bottom of the window one wants to see a compact counter, while in the diagnostics window still some unfolded list-1d-graph of filling by sections — what is where and how much; and I do not mean the dumb reading of procinfo; we must output not only the base procinfo but also distribute its information over our memory management and the project's persistent memory, the same ktindex.
 
-   1. На будущее - коррелятор, т.е. поиск в сурсах определенных последовательностей из другого сурса/события, чтобы подгенерить те же ключи автоматизации. Может еще из FL подсинькать чет хз
-   2. поиск курящих и прочего - для автозамазывания чтобы на тот же ютуб заливать видос
+   1. For the future — a correlator, i.e. a search in the sources for certain sequences from another source/event, to generate the same automation keys. Maybe also to sync something from FL, who knows
+   2. a search of smokers and the like — for auto-blurring, so as to upload the video to youtube
 
-   1. Удобный способ "застопить" событие, вот хочу стоп кадр и всё, и потом опять его продолжить. - мб это с slowed&reverb/rate-fx сделать...
+   1. A convenient way to "freeze" an event; I just want a freeze frame and that is it, and then continue it again. - maybe this is done with slowed&reverb/rate-fx...
 
-   1. Сейчас наш композиционный "движок" основывается на факте обратимости per-pixel UV-маппинга во фрагментном шейдере. Это накладывает свои ограничения, например, если понадобится необратимые прямые отображения (настоящие 3d-меши с перекрытием). Хотелось бы сохранить некоторую скорость-гибкость движка и внедрить настоящий 3d не потеряв в производительности и не усложнив код - что-то выкинув. Ну и тот же эффект параллакса - хотелось бы и кастомными шейпами делать.
+   1. Right now our composition "engine" rests on the fact of the reversibility of per-pixel uv-mapping in a fragment shader. This imposes its restrictions; for example, if irreversible direct mappings are needed (real 3d meshes with overlapping). I would like to keep some speed-flexibility of the engine and introduce real 3d without losing performance and without complicating the code — throwing something out. And the same parallax effect — I would like to make it with custom shapes too.
 
    == MEDIA-WIDGET ==
 
-      в медиа-виджете конечно прикольно что скролится предпросмотр, но можно таки отображать там внутри таймкод курсора и как-то все таки обыграть перенос на таймлайн чтобы видео встало в нужную точку сразу типо, но мб его порезать захотят или нет..
+      in the media widget it is of course cool that the preview scrolls, but one could really display the cursor's timecode inside it and somehow still play around with carrying over to the timeline so that the video lands at the right point at once, but maybe they will want to cut it or not..
 
 
-  TODO: в пример сложной системе объектов - хотелось бы НАПРИМЕР написать в генераторе текста некоторую бегущую строчку и на одно слово натравить эффекты, ну например, блюр. это маленький пример относящийся к нашей системе.
-  TODO: туда же в капилку падающих букв при ускорении-замедлении, можно было бы прикрутить эффект fisheye и в момент ускорения-замедления его начать активировать, а когда обычно все двигается - отключать его плавно. это тоже в копилку, не хочется руками вылавливать и подстраиваться под уже существующие кривые тормажения-скольжения которые находятся у другого события.
-  Ну и важны моменты:
-  1. ускорение то можно наложить на всю композицию или весь морфер - и надо как-то удобно продумать это связывание с тем же fisheye/
-  2. в момент обычного проигрывания некоторого участка t0-t1 - у нас fisheye не должен активироваться а вот в момент перемотки тот же участок события/композиции t0-t1 уже будет с fisheye, т.е. возникает двоякость-композиционность. Это как с плавностью движения букв при замедлении.
-  Нужно очень хорого над этим подумать и как это связано например с физикой.
+  TODO: as an example of a complex system of objects — I would like, FOR EXAMPLE, to write some running line in the text generator and set effects on one word, well, for example, a blur. this is a small example related to our system.
+  TODO: to the same collection, to the cup of falling letters at acceleration-deceleration, one could attach the fisheye effect and at the moment of acceleration-deceleration begin activating it, and when everything usually moves — switch it off smoothly. this is also into the collection; one does not want to catch by hand and adjust to the already existing braking-sliding curves that belong to another event.
+  And the important moments:
+  1. the acceleration can be laid onto the whole composition or the whole morpher — and this binding must somehow conveniently be thought out with the same fisheye/
+  2. at the moment of the ordinary playing of some piece t0-t1 — our fisheye must not be activated, but at the moment of seeking the same piece of the event/composition t0-t1 will already be with fisheye, i.e. an ambiguity-compositionality arises. This is like the smoothness of the letters' movement at slowing.
+  One must think very well about this and about how it is connected, for example, with physics.
 
 
 
-ПОТОМ/FUTURE/черновик:
+LATER/FUTURE/draft:
 
-   1. midi-клавиатура, чтобы накидывать разных моментов с сурса(раскидываем метки на самом сурсе(не событии), и далее наигрываем на клавиатурке секвенс)
+   1. a midi keyboard, to throw on different moments from a source (we scatter marks on the source itself (not the event), and then play a sequence on the little keyboard)
 
 
-   11. отдельно fruc_vulkan - framegeneration для 30->60fps
+   11. separately fruc_vulkan — framegeneration for 30->60fps
     objectdetection/scene-description
-    mcp-сервер
+    an mcp server
 
 
-https://www.youtube.com/watch?v=nE5h_U-3LvE 67 нишевых плагинов
-https://www.youtube.com/watch?v=SqzbWQkb9mE джаг эдит, вроде делают через тайм ремап, а есть еще и викстер и как-то в комбо их делают
-параллаксинг - базовая херь из ае первых версий..
+https://www.youtube.com/watch?v=nE5h_U-3LvE 67 niche plugins
+https://www.youtube.com/watch?v=SqzbWQkb9mE jag edit; it seems they do it through time remap, and there is also vixster and somehow they are combined
+parallaxing — a basic thing from the first versions of ae..
 
-приколы:
-https://youtu.be/FYWBjUtYGc0?si=IHypm4jQ0kq7fayO&t=137 блендинг текста, там еще дальше три кружка с шейпами в которых внутри сурсы
+tricks:
+https://youtu.be/FYWBjUtYGc0?si=IHypm4jQ0kq7fayO&t=137 blending of text; further on there are also three circles with shapes in which the sources are inside
 
-эффект гомотетии (backrums literally)
-как должен выглядеть управлние ключами автоматизации https://www.youtube.com/watch?v=oIiF85hKfVw
-пример SaaS анимаций https://www.youtube.com/watch?v=VM6V-T1k3Js
+the homothety effect (backrums literally)
+how the control of automation keys must look https://www.youtube.com/watch?v=oIiF85hKfVw
+an example of SaaS animations https://www.youtube.com/watch?v=VM6V-T1k3Js
 
-бампмапинг https://www.youtube.com/watch?v=57fY0LeESQY
+bumpmapping https://www.youtube.com/watch?v=57fY0LeESQY
 
-эффект буфера + уровни наложения: https://www.youtube.com/watch?v=DPm9RVpwOLQ
-blender imposter card для ебейшего рендера (это как grid только для 3d и не привязанный к сетке). кстати 2d grid надо отвязать от жеской сетки
+the buffer effect + levels of overlay: https://www.youtube.com/watch?v=DPm9RVpwOLQ
+blender imposter card for an awesome render (this is like grid but for 3d and not tied to the grid). by the way, the 2d grid must be untied from the hard grid
 
 
-HDR10, и т.д. и т.п.
+HDR10, etc. etc.
 
-прикольно под аудио зум https://youtu.be/rQEneWyi4nA?si=Jm5_sAPh4YAEPo4Z&t=77
+cool for audio zoom https://youtu.be/rQEneWyi4nA?si=Jm5_sAPh4YAEPo4Z&t=77

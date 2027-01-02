@@ -2,14 +2,14 @@
 
 ## Why
 
-The owner, 2026-11-14 (`kkt-26.11.14` п.2, registry row M2): "нет, НИГДЕ НЕ ДОПУСТИМО чтобы эффекты
-накладывались мимо цепочки, и это ко всему применимо а не только к datamosh". Found-defects 460 is his
+The owner, 2026-11-14 (`kkt-26.11.14` p.2, registry row M2): "no, IT IS NOT ALLOWED ANYWHERE for effects
+to be applied past the chain, and this applies to everything, not only to datamosh". Found-defects 460 is his
 example: an effects-picker cell for a chain holding Datamosh laid each candidate over the un-moshed
 frame — the picker ran "the event's chain + candidate" on a still source thumbnail through
 `chain_plan`, where a stream slot without a history passes the base through, and neither the leading
 Geometry node, nor the track's stages, nor a reel around the event ran. The mechanism is wider than
 Datamosh: every path that builds an effect's picture or sound outside the one composition path
-(`frame_plan`) or the audio render chain can lay the effect past its place. And п.1 (M1) holds inside
+(`frame_plan`) or the audio render chain can lay the effect past its place. And p.1 (M1) holds inside
 this area: a cell that cannot show the effect in its place shows Loading, never a stand-in.
 
 ## What Changes
