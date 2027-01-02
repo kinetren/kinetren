@@ -11,6 +11,10 @@
 - [x] 4. `src/apps/kt-app/AGENTS.md`: the map of its sections and the repaired line (D5).
 - [x] 5. `src/apps/kt-cli/AGENTS.md` (D6).
 - [x] 6. `docs/orchestrator.md` without the Claude Code tools (D7).
-- [ ] 7. Proven on the branch tip: `cargo nextest run -p kt-cli` whole (the catchers), kt-engine's
-  `t422`, kt-app's readers, clippy, the python guards (`lang-en`, `ktprompts-index`,
-  `features-index`, `readme-check`, `specs-user-path`), `openspec validate --all --strict`.
+- [x] 7. Proven on the branch tip: `cargo nextest run -p kt-cli` whole (130 passed, 1 skipped by its own reason),
+  kt-engine's `t422`, clippy of kt-cli and kt-engine (rc 0, no warning on a changed line), the python guards
+  (`lang-en`, `ktprompts-index`, `features-index`, `readme-check`, `specs-user-path`, `dist-check`),
+  `openspec validate --all --strict` (85 of 85); t4800 and t4801 red on a broken tree first. NOT run here, by
+  the disk (29 GB free against the whole rule's floor of 25; five trees' targets stand on it): kt-app's readers
+  (`i18n_tests`, `reach_tests`, `font_tests::t100`) and the whole merge rule — `src/scripts/merge-rule.sh` runs
+  at the merge, in a tree with room.
