@@ -5,7 +5,7 @@
 Cache of bursts + coverage. Without FFmpeg/audio hardware.
 
 ## Invariants
-- The cache is the ONLY truth about coverage (invariant No. 4 of the root CLAUDE.md). No parallel "warmth" structures — the old ms buckets (defect g) lied in four ways.
+- The cache is the ONLY truth about coverage (invariant No. 4 of the root AGENTS.md). No parallel "warmth" structures — the old ms buckets (defect g) lied in four ways.
 - Quality is part of the key; the audio key has no quality. The decode scale step (R.46) changes NOTHING here: it enters through the quality itself (a clip frame at step 2 lies under the key 2×Quality). The consequence for the UI: the bars MUST ask for coverage by the clip's DECODE QUALITY, otherwise a warmed clip looks cold (t317).
 - Coverage is an interval set, updated on insert/evict; a query is O(log n), without sampling.
 - Pin (a loop region) excludes records from eviction, but not from coverage.

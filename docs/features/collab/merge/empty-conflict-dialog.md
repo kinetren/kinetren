@@ -77,7 +77,7 @@ The author specifies that the only thing one can press in the window is "Stop Re
 - `src/libs/kt-model/src/model.rs:336` — `CommandError::NothingToUndo`: the most degenerate refusal we have ("there is nothing to undo"), and it is NAMED. The model does not return emptiness: each refusal has its own variant with text —
   `ClipOverlap`, `MediaInUse`, `MarkerExists(Tick)`, `AreaUnnamed`
   (`src/libs/kt-model/src/project.rs:3204` and nearby).
-- `src/apps/kt-app/CLAUDE.md` item 16 — "the impossibility of an action is shown as an ERROR, not as a faded hint": the obstacle is highlighted, the style is an error style, and it is said where to look if the cause lies outside the view. Closed by t172 ("obstacle as error").
+- `src/apps/kt-app/AGENTS.md` item 16 — "the impossibility of an action is shown as an ERROR, not as a faded hint": the obstacle is highlighted, the style is an error style, and it is said where to look if the cause lies outside the view. Closed by t172 ("obstacle as error").
 - `src/apps/kt-app/src/reach_tests.rs:211` — t252 `no_orphan_commands`: an implemented command that no interface row of the application creates breaks the build. Introduced over a concrete loss — the named areas of R.35 existed in the model and were unreachable from the interface.
 - `src/apps/kt-app/src/reach_tests.rs:459` — t253: for each timeline entity the full set of verbs is checked, and the table is exhaustive over `TlEntity` — a new entity will not compile until its row is filled in.
 
@@ -98,7 +98,7 @@ NETWORK COST: the content of the conflict window — project-as-database — the
 
 ### Which invariants it touches
 
-Of the twelve — none. Of the rules of the `src/apps/kt-app/CLAUDE.md` checklist — two, and both on substance: item 16 (impossibility must be an ERROR: an empty window is the extreme case of a "faded hint," it does not even speak with colour) and item 20 ("nothing grows or is cut off by itself" — a surface laid down under a mechanism that does not exist has grown by itself). The note does not propose a new window and does not touch the prohibition of pop-up surfaces.
+Of the twelve — none. Of the rules of the `src/apps/kt-app/AGENTS.md` checklist — two, and both on substance: item 16 (impossibility must be an ERROR: an empty window is the extreme case of a "faded hint," it does not even speak with colour) and item 20 ("nothing grows or is cut off by itself" — a surface laid down under a mechanism that does not exist has grown by itself). The note does not propose a new window and does not touch the prohibition of pop-up surfaces.
 
 ## Estimate
 
@@ -129,5 +129,5 @@ Boundaries: why there is no merging anywhere and where the window itself came fr
 - The VEGAS and After Effects rows are marked `[NOT VERIFIED]` directly in the table.
 - Our code read on 08.09.2026: `src/libs/kt-model/src/model.rs` (336),
   `src/libs/kt-model/src/project.rs` (3204),
-  `src/apps/kt-app/src/reach_tests.rs` (211, 459), `src/apps/kt-app/CLAUDE.md`
+  `src/apps/kt-app/src/reach_tests.rs` (211, 459), `src/apps/kt-app/AGENTS.md`
   (items 16, 20 of the checklist).

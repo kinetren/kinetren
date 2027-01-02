@@ -2621,7 +2621,7 @@ fn nest_read_window(
 /// `prefetch_audio_pass` made 885 `coverage` requests there under the cache mutex
 /// and submitted duplicates — even though there is exactly one burst there.
 /// The collapse changes nothing in meaning (the union of sets is the same) and
-/// removes the contention warned about in `apps/kt-app/CLAUDE.md`.
+/// removes the contention warned about in `apps/kt-app/AGENTS.md`.
 fn merge_burst_ranges(
     mut v: Vec<(kt_model::MediaId, std::ops::Range<i64>)>,
 ) -> Vec<(kt_model::MediaId, std::ops::Range<i64>)> {

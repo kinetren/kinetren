@@ -52,7 +52,7 @@ the Jacobian: Fold contributes `in_w / cw` and `in_h / ch` (`geom.rs:1225-1232`)
 `ss_taps` caps it at `SS_MAX = 4` per axis (`geom.rs:562-586`). So a grid with ≥4 columns
 and ≥4 rows takes 16 sub-samples per pixel, and 2×2 takes 4. The CPU executor
 (`exec_geom_cpu`, `geom.rs:1921-1955`) is a scalar f64 double loop, single-threaded
-(`src/libs/kt-fx/CLAUDE.md`: "The merged pass is SCALAR f64"). The WGSL fragment does the same loop
+(`src/libs/kt-fx/AGENTS.md`: "The merged pass is SCALAR f64"). The WGSL fragment does the same loop
 (`geom_fused.wgsl:505-528`), up to 64 `textureLoad` per pixel. EventGrid is never an identity,
 even at 1×1 (`geom.rs:88`).
 

@@ -185,14 +185,14 @@ clip.
 
 ### Which invariants it touches
 
-Root `CLAUDE.md`: No. 7 (the composition code is one — the stage over the composite is
+Root `AGENTS.md`: No. 7 (the composition code is one — the stage over the composite is
 written in `frame_plan`, not in a backend; on one backend preview ==
 export byte for byte), No. 4 (the cache is the only truth about coverage: a new
 kind of post-FX key), No. 11 (determinism: GOLDEN_VIDEO must remain
 untouched at strength 1.0, cross-backend — only via
 `kt_gpu::assert_frames_close`). The audio side of the morpher additionally
 touches No. 2 — the audio blend strength cannot be computed anywhere except
-the audio-render thread. UI rules in `src/apps/kt-app/CLAUDE.md`: 13 (do not
+the audio-render thread. UI rules in `src/apps/kt-app/AGENTS.md`: 13 (do not
 waste space — the thin morph row), 17 (paired ways: the strength
 must be settable both with the mouse on the block and with a number in the window), 20 (nothing
 grows by itself — a fade does not appear on the morpher by itself).

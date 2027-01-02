@@ -2,7 +2,7 @@
 
 ## Context
 
-The owner wants a camera's sensor and image processor SIMULATED, not imitated (root `CLAUDE.md`,
+The owner wants a camera's sensor and image processor SIMULATED, not imitated (root `AGENTS.md`,
 2026-11-01): the look must come out of the physical chain, the parameters must be physical or ISP
 quantities, and wrong settings must produce the artifacts a wrong camera produces. The
 reconnaissance is F-FX-010 (`docs/features/fx/simulate/camera-sensor-and-isp.md`): no editor

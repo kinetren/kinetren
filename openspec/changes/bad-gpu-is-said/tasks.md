@@ -47,7 +47,7 @@
 
 - [ ] 6.1 Whole kt-app and whole kt-gpu through `heavy.sh` under the lock.
 - [ ] 6.2 The eight guards and `openspec validate --all --strict`, rc 0.
-- [ ] 6.3 The UI checklist of `src/apps/kt-app/CLAUDE.md`, items 1–43, read against the change and named in the report.
+- [ ] 6.3 The UI checklist of `src/apps/kt-app/AGENTS.md`, items 1–43, read against the change and named in the report.
 - [ ] 6.4 The touched live scenarios re-run (the crash window's words are untouched; `live-coverage`'s untouched count — the new places get live steps or the count is moved in one line with the reason).
 - [ ] 6.5 The orchestrator's wine stand after the report: the refusal with `KT_GPU_ENUM_EMPTY=1` — the journal names the refusal, the exit code is 3, the crash window is not opened, the dialog is shown through its seam.
 

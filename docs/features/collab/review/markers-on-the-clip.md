@@ -198,7 +198,7 @@ Boundaries: edit markup and its address — F-COL-020; who said it and when — 
   2026-09-08)
 - Semantics of `Item.markers` — the reference OpenTimelineIO 0.18.x library
   (`docs/features/_editors.md`, `otio-lib-0.18`) and our analysis in
-  `src/libs/kt-otio/CLAUDE.md`
+  `src/libs/kt-otio/AGENTS.md`
 - Our code checked by grep and reading in `src/` on 08.09.2026:
   `kt-model/src/project.rs` (`ClipEvent`, `Project.markers`),
   `kt-model/src/model.rs` (`Command::Split`, `clip_slice`),

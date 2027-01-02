@@ -72,7 +72,7 @@ The scenarios' new clauses are written in the main specs' scenarios themselves, 
 - kt-engine: `src/render_cache.rs` (`ReadAsk` is an enum; `DiskStore::forget`; `sync`, `drop_segment` and
   `make_room` let the reader go before they remove; a failed reader is dropped), tests t3687, t3688, t3689 in
   its `tests` module; `tests/wand_follow.rs` (t4622b, t4624b); `tests/audio_fx_cost.rs` (t1980);
-  `CLAUDE.md` (the rule, one sentence).
+  `AGENTS.md` (the rule, one sentence).
 - kt-cli: `tests/cli.rs` (`no_video_device`; t2086, t2808, t290), `tests/dist_guard.rs` (t3239).
 - kt-plugin-api: `tests/math.rs` (t4181, its classes).
 - kt-time: `src/lib.rs` (`testing::under_wine`).

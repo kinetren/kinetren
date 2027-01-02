@@ -5,7 +5,7 @@
 The owner asked (kkt-26.11.01, line 50; registry row D1) for a REAL datamosh — "not the snot of
 our VHS and of some transition, but a real motion-compression path that we can break carefully
 with parameters". His answer p.4 (`docs/user-feedback.md`, 2026-11-01): a real effect is first a
-physics problem; the interface is secondary. The root `CLAUDE.md` rule says an imitation of a
+physics problem; the interface is secondary. The root `AGENTS.md` rule says an imitation of a
 physical effect (block shifts, RGB split — our `glitch` transition and `vhs`) is not a
 simulation of it. A datamosh is what a motion-compensated DECODER produces when it is fed a
 broken stream; the only honest way to give it is to run such a codec. The reconnaissance is

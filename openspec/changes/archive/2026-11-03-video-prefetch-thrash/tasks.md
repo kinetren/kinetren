@@ -28,7 +28,7 @@ Test numbers t1416–t1418 (with t1416b, t1417b, t1418b) are used by this change
 
 ## 3. Close
 
-- [x] 3.1 Crate CLAUDE.md lines, What's new, `cargo test --workspace`, clippy
+- [x] 3.1 Crate AGENTS.md lines, What's new, `cargo test --workspace`, clippy
   - Done. kt-cache 11, kt-engine all green, clippy clean on the touched crates; the workspace runs
     in finish.sh
 - [x] 3.2 The README diagnostics image re-taken on the release build, looked at

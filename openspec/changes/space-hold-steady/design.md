@@ -22,7 +22,7 @@ Read on `03e2d016`:
 - `SpaceEdge::Down { ctrl, shift }`, and `SpacePress` gets `steady: bool` from the press's own modifiers. A chord is
   what was held when its key went down (UI checklist: t1672's rule).
 - A proven steady hold sets `space_boost = Some(1.0)` and never steps it. The speed strip then shows the base speed while
-  held, like any temporary speed (kt-app CLAUDE.md, "everything that shows a state must also show a TEMPORARY state").
+  held, like any temporary speed (kt-app AGENTS.md, "everything that shows a state must also show a TEMPORARY state").
   From pause it starts the play at `space_rate(1.0, reverse)`, as the ramping hold does.
 - Release: `on_space_released` is unchanged.
   - From pause it pauses where the picture got to.

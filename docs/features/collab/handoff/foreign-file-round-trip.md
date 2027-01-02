@@ -221,7 +221,7 @@ NETWORK COST: for a foreign edit to stop going round in circles and losing somet
 
 ### Which invariants it touches
 
-None of the twelve — and this is a strong argument for "cheap". Only the invariants of the crate itself are touched (`src/libs/kt-otio/CLAUDE.md`): idempotence of
+None of the twelve — and this is a strong argument for "cheap". Only the invariants of the crate itself are touched (`src/libs/kt-otio/AGENTS.md`): idempotence of
 writing, passthrough "do not understand half-way" and the canonical order of keys.
 The first of them today even masks the defect: `write(parse(write(x))) == write(x)`
 checks the SECOND round, when the loss has already happened on the first.
@@ -284,7 +284,7 @@ project — F-PRJ-003.
 - Our code and fixtures, checked by reading on 08.09.2026:
   `src/libs/kt-otio/src/schema.rs` (`decode_marker`, `Marker`),
   `src/libs/kt-otio/src/convert.rs` (`TrackExtra`, the marker reader and writer,
-  the branch `if c.enabled`, `emit_track`), `src/libs/kt-otio/CLAUDE.md`,
+  the branch `if c.enabled`, `emit_track`), `src/libs/kt-otio/AGENTS.md`,
   `src/fixtures/demo-3d.otio` (our `Marker.2` with the field `comment`),
   `src/fixtures/otio-samples/{premiere_example,screening_example}.otio`
   (four and three `Marker.3` respectively, two same-named on one clip).

@@ -38,4 +38,4 @@ message, the first line = the stage and what was done, no attribution lines).
 - [x] 5.2 Tests of the specs, `cargo test` of what was touched, clippy, live `render`
   - kt-engine 362, kt-cli 57, kt-cache, kt-app 518 green; no clippy warning on a changed line; live
     `render` and `hwencode` green.
-- [x] 5.3 `docs/found-defects.md` rows 66 and 67, What's new, `kt-cache/CLAUDE.md`; archive; `target-prune.py`
+- [x] 5.3 `docs/found-defects.md` rows 66 and 67, What's new, `kt-cache/AGENTS.md`; archive; `target-prune.py`

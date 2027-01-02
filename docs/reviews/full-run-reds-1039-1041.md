@@ -68,7 +68,7 @@ other groups are rows of their own (1032, 1036, 1037, 1038, 1039, 1041). Two mem
 
 ## Advisories
 
-- A1. `src/apps/kt-app/CLAUDE.md`, "Writing the project to disk": one bullet — under test the periodic autosave
+- A1. `src/apps/kt-app/AGENTS.md`, "Writing the project to disk": one bullet — under test the periodic autosave
   fires only when a test sets `last_autosave` back (found-defects 1040); `layout_tests.rs:660` is true by
   construction; the product's branch is the live scenarios'.
 - A2, A3: above.

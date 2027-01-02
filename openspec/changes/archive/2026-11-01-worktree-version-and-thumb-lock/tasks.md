@@ -12,7 +12,7 @@
 
 - [x] 2.1 `MediaIndexDb::open`: the per-path setup lock, WAL read before set, `BEGIN IMMEDIATE` for the
       schema — t1171 (red 4 of 4 without the lock)
-- [x] 2.2 t640 alone and inside the whole kt-app suite; `kt-media/CLAUDE.md` rule; What's new line
+- [x] 2.2 t640 alone and inside the whole kt-app suite; `kt-media/AGENTS.md` rule; What's new line
 
 ## 3. Close
 

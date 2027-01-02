@@ -10,7 +10,7 @@
 //! The allocator is NOT declared here: a global allocator belongs to the binary (one
 //! per process), and kt-alloc is the one line every binary carries.
 //!
-//! UI invariants - see the root CLAUDE.md (No. 3, No. 8) and this crate's CLAUDE.md.
+//! UI invariants - see the root AGENTS.md (No. 3, No. 8) and this crate's AGENTS.md.
 
 #[cfg(test)]
 pub mod alone;

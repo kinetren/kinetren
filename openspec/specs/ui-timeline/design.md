@@ -20,7 +20,7 @@ rebuild.
 ## Decisions and why
 
 - **Repaint = movement, the preview key on the fps grid, meshes instead of primitives,
-  throttling by epoch.** This is invariant 12 of the root CLAUDE.md: the UI has no right
+  throttling by epoch.** This is invariant 12 of the root AGENTS.md: the UI has no right
   to heat up the system. Any new animated state MUST converge; a raw tick
   as the preview key is forbidden.
 - **The display clock is interpolated** between the steps of the master clock (capability

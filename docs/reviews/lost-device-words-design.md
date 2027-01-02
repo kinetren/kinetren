@@ -3,7 +3,7 @@
 Reviewer: spec. Scope: the propose phase — five files, +507: the proposal, the design, the tasks and the delta of
 `openspec/changes/lost-device-words/`; no line of code, no run. Read against the brief (`brief-fx-graph-lost-device-words-26-12-20.md`),
 the owner's M4 (`docs/ktprompts/kkt-26.12.20.txt:17`: "c29: write it"), found-defects 1188, the UI checklist 1–43
-(`src/apps/kt-app/CLAUDE.md:365-453`), the five catalogs and the code at orch `d5eb26c1` — the commit changes no code. A trial merge
+(`src/apps/kt-app/AGENTS.md:365-453`), the five catalogs and the code at orch `d5eb26c1` — the commit changes no code. A trial merge
 into orch `d5eb26c1` is clean.
 
 **Verdict: merge-ok 6da4f1336bee34eb36d20189e5e99e99148fc2e5 — as a design; builds allowed.** Every line of code the design cites says
@@ -76,14 +76,14 @@ program publishes 621 places, scenarios touch 541, with the mouse never touched 
    `#[cfg(test)]` is at `:14295`, below `draw_preview` and `init_video_gpu` (`:13287`), so the catalog scanners will see the new
    product lines (A8 keeps it so).
 4. **The words with no device are beyond the letter of C29.** His question (M3) and his answer (M4) were of a loss. They follow
-   from his rules 33–34 (`CLAUDE.md:434-435`) and from the brief's state 2, which asked for one decision with its reason; the design
+   from his rules 33–34 (`AGENTS.md:434-435`) and from the brief's state 2, which asked for one decision with its reason; the design
    gives it (`design.md:116-120`). They should be named as a second thing he will see, in C29's check line (`docs/owner-checks.md:63`)
    — What's new's line says it already (`design.md:227-230`) (A4).
 5. **The controls with the picture gone.** As in a preview that has shown nothing: by the code none of them is drawn without a
    picture (`app.rs:8866-8983`), so the person loses nothing he has today in that state. The modes are not switched off — `geom_ctl`
    keeps its value and the place's menu offers it (`:8812-8813`); the edit stays in the inspector and the timeline; the canvas zooms
    and pans (`:8857`). Rule 34 is met by the words. One line to add to D1: "the mode is not switched off".
-6. **`KT_VIDEO_DEVICE=none`.** No guard lists the app's debug envs. The lists are `CLAUDE.md`'s "Debug env" (`:253-265`; task 4.5)
+6. **`KT_VIDEO_DEVICE=none`.** No guard lists the app's debug envs. The lists are `AGENTS.md`'s "Debug env" (`:253-265`; task 4.5)
    and a features note where one speaks of the place — none does. The live runner hands its environment to the program
    (`src/scripts/live/kt_live.py:373`), as `device_wait.py:25` does with its own. `scripts/live/no_device_words.py` is the
    neighbours' form (`main(out)`, `app.step`), and the scenarios carry their `PATH` (the delta `:87-91`).
@@ -96,9 +96,9 @@ program publishes 621 places, scenarios touch 541, with the mouse never touched 
    first frame after that loss is noticed, the same branch forgets it. The limit goes into the row's words (A3).
 
 **The three decisions the author asked about.** No test for the state on its way: the reason is true (above), and t3634 keeps the
-asks — accepted. The debug env for the live scenario: one read in one place, the line in `CLAUDE.md`, the precedent of
-`KT_METER_DEMO` (`CLAUDE.md:264`) — accepted. The loss not shown live: accepted with one line in the apply report — the look is one
-code path and one style, the owner's rule that an item closes with a live scenario (`CLAUDE.md:402`) is met by the no-device
+asks — accepted. The debug env for the live scenario: one read in one place, the line in `AGENTS.md`, the precedent of
+`KT_METER_DEMO` (`AGENTS.md:264`) — accepted. The loss not shown live: accepted with one line in the apply report — the look is one
+code path and one style, the owner's rule that an item closes with a live scenario (`AGENTS.md:402`) is met by the no-device
 scenario for the look, and the loss itself is held by t4648 in the harness alone.
 
 ## Advisories
@@ -126,7 +126,7 @@ scenario for the look, and the loss itself is held by t4648 in the harness alone
 - **A7. Two nouns on one screen** at the first start of a machine with no device: the bell says "No video device…"
   (`en.toml:1126`), the place "No graphics device…" — the guide's noun (`docs/guide/whats-new.md:12`). A decision, not a defect;
   one noun for one thing would be cleaner, and in English the catalog's own is "video device".
-- **A8. R.49 for the apply phase** (`CLAUDE.md:275`): the fake that answers `DeviceLost` stays in the test files (t4615's,
+- **A8. R.49 for the apply phase** (`AGENTS.md:275`): the fake that answers `DeviceLost` stays in the test files (t4615's,
   `idle_tests.rs:2321-2329`); no `#[cfg(test)]` above `draw_preview` or `init_video_gpu` in `app.rs`.
 - **A9. D1's lines run every frame under the branch** (`design.md:46-56`): give the buffer back once, when it is not empty — the
   composer keeps one spare (`src/libs/kt-engine/src/compose_queue.rs:126-128`), and an empty `Vec` each frame replaces it.

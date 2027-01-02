@@ -3,7 +3,7 @@
 > **Sections 1–4 (the 8-bit path) are IMPLEMENTATION-READY** (revision 3, 2026-11-24, orch `229c694b`). Section 5 (16-bit, kkt-26.11.20 A25) is a stage of
 > its own, re-read when its turn comes. Tests: t3800–t3807, t3810, t3811, t4142, t4143 (8-bit); t3877–t3899 (16-bit). Areas of 1–4: DECODE (`colour.rs`, new `hdr.rs`, `source_impl.rs`, `kt-media/ffmpeg.rs`), one
 > constant in `render_cache.rs`, `copy.rs`'s name. Needs `persistent-cache` merged (`ffmpeg.rs`, `copy.rs`); NOT `device-decode-sources` (t3807 runs where it is in; whichever comes second adds it). Not beside
-> `device-decode-sources` 1–2 (`source_impl.rs`, `ffmpeg.rs`). Read: design D1–D7, kt-ffmpeg `CLAUDE.md`. Commit per section; target-prune after each.
+> `device-decode-sources` 1–2 (`source_impl.rs`, `ffmpeg.rs`). Read: design D1–D7, kt-ffmpeg `AGENTS.md`. Commit per section; target-prune after each.
 
 ## 0. Notes first
 

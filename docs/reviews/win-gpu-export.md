@@ -38,7 +38,7 @@ for this verdict: both findings are by reading and hold on every system.
   a shape compiles, bounded at sixteen pairs with the reason in the message (`tests/fused_runs.rs:371-379`).
 - **The paper.** Row 1187 says the cause is a hypothesis and the stands are not run; the change stays active (3.1–3.3
   open); no What's new line before the stands (3.2). The delta is the main spec's new requirement, three scenarios,
-  each with its TEST line. `src/libs/kt-gpu/CLAUDE.md:234-241` has the writing rule. t4551 and t4552 are
+  each with its TEST line. `src/libs/kt-gpu/AGENTS.md:234-241` has the writing rule. t4551 and t4552 are
   mosh-sharp's by its brief (the analysis proposed them), so they take nothing of mine.
 
 ### (a) May the gate be merged before the stands?
@@ -318,7 +318,7 @@ conditions, each a line of that commit:
   says "the program could crash while closing after an export". No file shows an export: the two reproduced faults
   are at the close of a test of the persistent cache, and the first job's t3998 fault was mid-test. An export of
   the product has no shadow at all (`src/libs/kt-gpu/src/engine.rs:1506-1510`, `:1628`;
-  `src/libs/kt-gpu/CLAUDE.md:226`), so by the arms it is not where the fault was. A person on a machine without a
+  `src/libs/kt-gpu/AGENTS.md:226`), so by the arms it is not where the fault was. A person on a machine without a
   card had the per-run shadow in the preview's engine (`src/apps/kt-app/src/app.rs:972`), the offline one
   (`src/libs/kt-gpu/src/lib.rs:197-198`) and kt-cli's (`src/apps/kt-cli/src/main.rs:1256`): "while closing" is the
   moment the files show. Task 3.2 in the archive repeats the same words.

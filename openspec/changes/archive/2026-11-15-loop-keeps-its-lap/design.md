@@ -71,7 +71,7 @@ Every holder a loop or a repeated range reads, by subsystem.
 | `MixStore` (kept final mix) | the render thread, every lap | was fixed 64 MB | none | **fixed**: D1–D3 (row 550) |
 | `BurstCache` video pool | prefetch, composite, every lap | ledger by the loop (frames-cache-growth) | none past the grant | **fixed**: D4 (row 551) |
 | `BurstCache` audio pool | the render thread's live chunks, prefetch | 64 MB base | loop head pinned only | **fixed**: D4; the kept mix serves what it holds, so the pool serves the rest |
-| `BurstCache` `PostFxVideo` kind | no executor reads it (kt-gpu CLAUDE.md) | the video pool's | D4 applies (same pool) | n/a |
+| `BurstCache` `PostFxVideo` kind | no executor reads it (kt-gpu AGENTS.md) | the video pool's | D4 applies (same pool) | n/a |
 | front memo (`video_stream.rs`) | a re-walk of a stream stage's history | was fixed 64 MB, outside the ledger | none | **fixed**: D5 (row 542) |
 | `StreamMemo` (preview) | the stream stages' history walks | ledger (stream-memo-budget) | window past the kept part (t2490) | ok |
 | `StreamMemo` (export, strip, poster) | one linear pass | fixed | no laps | ok |

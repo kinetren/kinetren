@@ -56,7 +56,7 @@ section, for the file's next rewrite.
 - `docs/found-defects.md`: rows 80, 370, 907, 911, 912, 915, 837, 838, 1002 name the changes as the fix — history rows, right as they stand.
 - `openspec/changes/archive/2026-12-17-chroma-key-upgrade/design.md:3` — "built 2026-11-25 on `ui-disk-calls`": history.
 - Nothing in `docs/orchestrator.md`, the feature cards under `docs/features`, the registries under `docs/ktprompts`, the main specs' designs or the
-  crates' `CLAUDE.md` names either change.
+  crates' `AGENTS.md` names either change.
 
 ## Advisories
 

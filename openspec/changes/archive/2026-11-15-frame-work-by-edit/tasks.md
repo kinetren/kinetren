@@ -29,7 +29,7 @@
 ## 7. Guards and contracts
 - [x] 7.1 `kt_time::cost` rows `FrameClip`, `ChainClone`, `ParamByName`
 - [x] 7.2 Tests t2660–t2669, t2672 (count guards, equivalences); red on the scan form
-- [x] 7.3 Spec deltas; crate CLAUDE.md rules; found-defects rows closed, new rows 640–
+- [x] 7.3 Spec deltas; crate AGENTS.md rules; found-defects rows closed, new rows 640–
 - [x] 7.4 Release measurements: frame, edit, idle (pause, hover, effects window)
 
 ## 8. Check

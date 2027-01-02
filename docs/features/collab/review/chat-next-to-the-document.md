@@ -131,5 +131,5 @@ NETWORK COST: a remark must have an author and an order — the user account —
 - The unit of occupancy of services (bin and timeline for Resolve, sequence for Team Projects, the whole library for Final Cut) — `docs/features/_services.md`
 - Our code checked by reading and grep on 08.09.2026: `src/apps/kt-app/src/meters.rs`
   (`meter_holds_level`, `SCRUB_SHOW_MS`, absence of accesses to the model),
-  `src/apps/kt-app/src/theme.rs` (`tooltip_delay`), `src/apps/kt-app/CLAUDE.md`
+  `src/apps/kt-app/src/theme.rs` (`tooltip_delay`), `src/apps/kt-app/AGENTS.md`
   (rules 10, 12, 13 of the checklist)

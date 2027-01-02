@@ -85,7 +85,7 @@ red was run again on the final tests and the old product lines (5.3).
 - [x] 4.4 `openspec/specs/ui-timeline/design.md`: a section at the end (the why, the branch, the two states, the
       words, the tests, the live scenario). `openspec/specs/video-plan/design.md`: the bullet "What stayed as found
       — until lost-device-words" and the bullet of the three states name the words
-- [x] 4.5 `src/apps/kt-app/CLAUDE.md`, "Debug env": the line of `KT_VIDEO_DEVICE=none`
+- [x] 4.5 `src/apps/kt-app/AGENTS.md`, "Debug env": the line of `KT_VIDEO_DEVICE=none`
 - [x] 4.6 The delta: the scenario "The words at any size, in every language" names the live scenario in its TEST
       line; the scenario "No device, and a Play waiting for the sound device" is added (the review's A1: one text
       in the centre); the words of the requirement are the screen's

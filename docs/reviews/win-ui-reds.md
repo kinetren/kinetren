@@ -85,7 +85,7 @@ only). No blocker; ten advisories, the first one a decision to take before maste
   `morpher_editor.rs:138`), two are data, a hash (`ffmpeg_setup.rs:870`, `:894`). The first five go to the status line
   through `hint_into` under the length check — which also takes their per-frame `String` away; the hash is a text a
   person can select, or the status line. One change, a row of its own, and t83 taught to hover each place.
-- A4. `src/apps/kt-app/CLAUDE.md`, one bullet by `:643` and item 10: a hint with words of its own goes through
+- A4. `src/apps/kt-app/AGENTS.md`, one bullet by `:643` and item 10: a hint with words of its own goes through
   `app::hint_when` (found-defects 947, t4613).
 - A5. Row 947's verdict is "fixed in part; open: the list above", and the list is long (seven tooltips, two
   checkboxes of Preferences, the axis hint, the probe names — 14 in the graph, 86 in kt-app — `tail`, `sockets()`,

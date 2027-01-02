@@ -3,7 +3,7 @@
 //! The trigger, verbatim: “half of it is dead ends… I am tired of reminding agents to
 //! think about these details. MAKE THEM CHECK THIS, WHAT IS THE PROBLEM??”
 //!
-//! The problem is that the checklist in `apps/kt-app/CLAUDE.md` is PROSE, and prose
+//! The problem is that the checklist in `apps/kt-app/AGENTS.md` is PROSE, and prose
 //! breaks nothing. Three R.38 complaints violate the rules recorded there
 //! verbatim (1 “hit it with the mouse the first time”, 7 “the text fits”,
 //! 17 “paired ways are identical”), and it did not help.
@@ -5707,7 +5707,7 @@ impl StepF32 for std::ops::Range<f32> {
 ///
 /// Every window built by hand drifted a little: seven kept egui's collapse arrow, four kept a
 /// window-level scroll (the morpher window's width ratchet, kkt item 2), six did not react to
-/// Esc. The rule (kt-app CLAUDE.md, "A window is made only by the shell"): the frame options —
+/// Esc. The rule (kt-app AGENTS.md, "A window is made only by the shell"): the frame options —
 /// id, title cross, collapsing, resizing, scroll, Esc — are set in `window_shell.rs` and
 /// nowhere else.
 #[test]
@@ -5747,7 +5747,7 @@ fn t921_no_window_outside_the_shell() {
     assert!(
         bad.is_empty(),
         "a window built outside the shell (rule “a window is made only by the shell; its kind decides \
-         Esc, cross, scroll and width”, apps/kt-app/CLAUDE.md): {}",
+         Esc, cross, scroll and width”, apps/kt-app/AGENTS.md): {}",
         bad.join(", ")
     );
 }

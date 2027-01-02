@@ -3,7 +3,7 @@
 Reviewer: spec. Scope: the propose phase — seven files, +921, under `openspec/changes/video-device-recovery/` (the
 proposal, the design D1–D12, the tasks, four deltas); no line of code, no run. Read against the owner's kkt-26.12.20 M8
 (`docs/ktprompts/kkt-26.12.20.txt:30-31`, his z1 and z2), what he corrected at stage 29 (`docs/user-feedback.md:3320-3326`),
-the UI checklist 1–43 (`src/apps/kt-app/CLAUDE.md:370-454`), ui-reach (`:57`, `:182`, `:207`, `:243`, `:534`), the code at
+the UI checklist 1–43 (`src/apps/kt-app/AGENTS.md:370-454`), ui-reach (`:57`, `:182`, `:207`, `:243`, `:534`), the code at
 orch `ec1929e5`, wgpu, wgpu-core, wgpu-types 30.0.0 and egui-wgpu, eframe 0.36.1 under `~/.cargo/registry/`. The branch's
 tip is `9281698e` (the propose and a merge of orch `ec1929e5`); a trial merge of `bc7e73a1` into orch `ec1929e5` is clean
 (tree `66ec5e99`); `openspec validate --all --strict` on the merged tree: 76 of 76. A review by reading: no build, no test,
@@ -79,7 +79,7 @@ on GL and for the headless device, and the line should say so.
   `plugins.rs:18`). The design names five of them; the rest is A1.
 - **`set_video_gpu` at any moment** (`player.rs:1525-1541`): the poison cleared and the epoch moved under the lock, the old
   executor dropped with the lock free, a prewarm and two wakes. `init_video_gpu` (`app.rs:948-988`) runs on the first frame of
-  each `KtApp` (`:13336`) — once more when a project is opened (`src/apps/kt-app/CLAUDE.md:65`) — and `take_video_gpu`
+  each `KtApp` (`:13336`) — once more when a project is opened (`src/apps/kt-app/AGENTS.md:65`) — and `take_video_gpu`
   (`:991-1031`) hands the engine to the player and the display. A fact for the owner's z2, by this: for the two kinds where
   the device is alive — the two he met, by the rows — a project opened again already built a new executor and brought the
   picture back; nobody told him, and the words said "until a restart".
@@ -118,7 +118,7 @@ on GL and for the headless device, and the line should say so.
   goes with them; in each pause the words of the next attempt stand and the button is back, enabled — the centre changes its
   text up to nine times in fifteen seconds, the button five. The owner: "for one microframe that an editor will never see?
   … such behaviour is inadmissible"; the rule written from it: "nothing that tells a cause may flash" (`docs/user-feedback.md:3326`);
-  rule 30: a detached window's "buttons do not flicker" (`src/apps/kt-app/CLAUDE.md:428`). What to change: one text from the
+  rule 30: a detached window's "buttons do not flicker" (`src/apps/kt-app/AGENTS.md:428`). What to change: one text from the
   first sight of the loss to the end of the run — "Restarting the video device: attempt N of 5" stands through the build of
   attempt N; Loading is the start's alone (found-defects 990 keeps it there); the button is disabled from the first sight until
   the machine gives up, the pauses included. And the count is the run's: five attempts from the first loss whatever the
@@ -136,7 +136,7 @@ on GL and for the headless device, and the line should say so.
   process's — `lost-after=N` loses the first executor alone, the executors of the attempts are whole; `lost-for=K` loses the
   first K, each at its first compose. And a loss at rest has no live stand: the wrapper answers an error at a compose, which
   is a frame asked — the way of D6 (the callback, the queue, the wake) is held by t4669 alone. By the owner's rule a live
-  scenario is a condition of an item's closing (`src/apps/kt-app/CLAUDE.md:403`, ui-reach `:243`): a third value of the
+  scenario is a condition of an item's closing (`src/apps/kt-app/AGENTS.md:403`, ui-reach `:243`): a third value of the
   stand-in (the loss declared by kt-gpu's seam, nothing answered) and a third scene, or the orchestrator's word that the item
   stays open.
 - **A6. D1 contradicts itself: `DeviceLost` "stays a unit variant" and "answers `DeviceLost` with the callback's message in the

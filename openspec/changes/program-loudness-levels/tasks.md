@@ -3,7 +3,7 @@
 > DESIGN (spec-engine, 2026-12-05). Tests t4500–t4508 (t4509 spare). Areas: kt-fx (meter readouts), kt-engine (probe meter,
 > play record, scopes, track match, render step), kt-model (marks, render preset), kt-app (meters column, Loudness panel,
 > menus, render dialog, analysis window). H27 and H28 may go first, alone (section 1). Read: design D1–D9, F-AUD-015,
-> loudness-norms D1–D10 (archive), kt-engine and kt-app `CLAUDE.md`.
+> loudness-norms D1–D10 (archive), kt-engine and kt-app `AGENTS.md`.
 
 ## 0. Notes first
 

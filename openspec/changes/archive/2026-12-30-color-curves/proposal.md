@@ -81,7 +81,7 @@ commit (design D8, tasks 0.3–0.4), and nothing else.
 1. **The rule "one curve editor"** is the rule of the KEYFRAME editor. The spec
    (`openspec/specs/automation/spec.md:544`) says it already: "A window that lets you edit a value over time
    without this widget MUST NOT exist." A colour curve's axis is a value, not time. The rule book's shorter
-   line (`src/apps/kt-app/CLAUDE.md:773`–`:777`) is reworded at the apply to say KEYFRAME; the shared part —
+   line (`src/apps/kt-app/AGENTS.md:773`–`:777`) is reworded at the apply to say KEYFRAME; the shared part —
    the point gestures — is one module (design D6).
 2. **Dithering is not in the effect.** One effect rounds once, at its own output. Dither is a property of the
    PATH's 8-bit encode (the display's and the export's), and its place is hdr-sources-to-sdr's sections 5–6,

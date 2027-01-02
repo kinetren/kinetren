@@ -68,7 +68,7 @@ hundred pixels wide should not cost a full-window paint.
     stays and means full damage;
   - idle_tests;
   - live `idle.py` targets;
-  - kt-app CLAUDE.md's "Redraw and frame cost" paragraph.
+  - kt-app AGENTS.md's "Redraw and frame cost" paragraph.
 - Memory: one full-window texture per viewport, about 8 MB at 1920×1080 and 33 MB at 3840×2160.
 - No model, file, engine or determinism change. It depends on `hover-rest-2` (the shape compare it extends) being
   merged first.

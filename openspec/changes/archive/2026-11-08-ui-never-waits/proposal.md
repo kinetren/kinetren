@@ -11,7 +11,7 @@ thread blocked 0.3–4.5 s inside single frames during playback (4509, 3704, 334
 whole process takes a quarter to half a core: the UI thread waited, it did not compute. Found-defects
 121 ("the composite stays on the UI thread during playback") is the same.
 
-CLAUDE.md: "No interface action waits for a picture: a slow effect costs frames, never the Undo."
+AGENTS.md: "No interface action waits for a picture: a slow effect costs frames, never the Undo."
 
 ## The mechanism
 

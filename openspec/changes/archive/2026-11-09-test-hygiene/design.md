@@ -3,7 +3,7 @@
 ## Context
 
 Row 12 of `docs/engine-audit.md`'s order table, mechanism M11: "tests that depend on the wall clock or
-on load". The owner's rule (CLAUDE.md, t1671): a red under load is a cause to find, not noise to rerun.
+on load". The owner's rule (AGENTS.md, t1671): a red under load is a cause to find, not noise to rerun.
 The lone rerun of `live-check.sh` (R.68) stays; what changes is that nothing it reruns goes unexplained.
 
 The evidence: the finish.sh logs of the last stages (finish-5…9, read only), and this change's own

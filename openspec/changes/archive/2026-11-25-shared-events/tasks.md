@@ -4,7 +4,7 @@
 > folder, the audio-reactive generators). **After `fx-graph-dag` v2d and `durable-moment-key` merge** (MODEL: v2d's slot
 > commands; `video.rs`, `incremental.rs`: the key's leaves). The owner chose to build it now (kkt-26.11.20 A19, his Q31 b). Tests: t3367–t3375
 > (t3376, t3377 are section 2's; spare t3378). Read first: `design.md` D1, D1a (the container), D2–D4, D6 (the class walk);
-> `src/libs/kt-model/CLAUDE.md`; `openspec show project-format --type spec` and `transport`. Commit per
+> `src/libs/kt-model/AGENTS.md`; `openspec show project-format --type spec` and `transport`. Commit per
 > section; `scripts/target-prune.py` after each commit.
 
 ## 0. Notes first
@@ -80,6 +80,6 @@
 - [x] 6.1 the "after" numbers of 1.1 into design D5 (release); found-defects 192 and 641 point here
 - [x] 6.2 the idle check on the heavy showcase (pause, the mouse over a static place, an effects window
       open): unchanged at rest; a drag on the ×10 showcase measured in the trace (`kt-cli trace during`)
-- [x] 6.3 `src/libs/kt-model/CLAUDE.md`: "an event is written only through `edit()`; `iter_mut` on an event
-      vector copies every shared cell"; kt-engine `CLAUDE.md`: event keys are `fp()`; the report's
+- [x] 6.3 `src/libs/kt-model/AGENTS.md`: "an event is written only through `edit()`; `iter_mut` on an event
+      vector copies every shared cell"; kt-engine `AGENTS.md`: event keys are `fp()`; the report's
       "Found, not fixed"; target-prune

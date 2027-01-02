@@ -56,7 +56,7 @@ artifacts) and for a Docker build with simple `make` commands.
 - Renamed binary: `src/apps/kt-app/Cargo.toml` (`[[bin]]`), `src/packaging/{install.sh,
   kinetren.desktop}`, scripts that start `target/debug/kt-app` (`finish.sh`, `live-check.sh`,
   `live/*.py`, `ui-probe.py`, `subset-fonts.py`, `specs-user-path.py`), root and crate
-  `CLAUDE.md`, `CONTRIBUTING.md`. Internal file names (`kt-app.log` in the data dir) stay.
+  `AGENTS.md`, `CONTRIBUTING.md`. Internal file names (`kt-app.log` in the data dir) stay.
 - New files: `.github/workflows/ci.yml`, `.github/workflows/release.yml`,
   `src/packaging/Dockerfile`, `Makefile`, `src/scripts/dist-check.py`,
   `src/apps/kt-cli/tests/dist_guard.rs`.

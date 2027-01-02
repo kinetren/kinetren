@@ -3,7 +3,7 @@
 spec-engine, 2026-12-08. Read against `partial-repaint` at `b51d3907` (stages `a6c18780`, `089dad38`, `57875ee6` and
 `b51d3907`, from orch `43234875`), checked against:
 - design rev 2;
-- the UI checklist in kt-app's CLAUDE.md;
+- the UI checklist in kt-app's AGENTS.md;
 - published egui-wgpu 0.36.1 from the cargo registry (`winit.rs`, `renderer.rs`, `lib.rs`).
 
 The code read:
@@ -105,7 +105,7 @@ I read the code only; nothing was built or run.
   - The strict live check (t4489) stays a printout until then. Say that in tasks.md as an open item with its owner, so
     the targets are not read as met.
 
-## The UI checklist (kt-app CLAUDE.md, items 1–43)
+## The UI checklist (kt-app AGENTS.md, items 1–43)
 
 kt-app's part is three small changes:
 - an opaque `clear_color`, the panel fill at alpha 255;
@@ -132,4 +132,4 @@ the path stayed off while every headless test passed. t4604 guards `clear_color`
 | N3 | t4482 | a changed Arabic and CJK text at 1.25 in frame B; grow text if red | before archive |
 | N4 | D5 | merge orch (`wake::pace`), re-measure playback and idle | before archive |
 | N5 | tasks.md | the D5 targets are not met: an open item, with 847's leads as the next lever | before archive |
-| — | kt-app CLAUDE.md checklist | the wrapper forwards every `App` method `KtApp` overrides; t4604 walks them all | with the change |
+| — | kt-app AGENTS.md checklist | the wrapper forwards every `App` method `KtApp` overrides; t4604 walks them all | with the change |

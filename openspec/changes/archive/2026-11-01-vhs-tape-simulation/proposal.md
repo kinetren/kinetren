@@ -8,7 +8,7 @@ write a magnetic signal onto a tape and really read it back; drums of good quali
 heads, with four heads instead of two (still frame), with one of two heads chipped; two drums
 (record and play) or one doing both. His answer to question 4 (`docs/user-feedback.md`, 2026-11-01):
 "you pay a lot of attention to the UI and completely ignore the complexity of the effects' physical
-mechanics". The root `CLAUDE.md` rule written in the same round: an IMITATION of a physical effect
+mechanics". The root `AGENTS.md` rule written in the same round: an IMITATION of a physical effect
 is not a SIMULATION of it.
 
 The existing `vhs` (`src/plugins/fx-video-stylize`) is an imitation: an RGB shift, scan lines and

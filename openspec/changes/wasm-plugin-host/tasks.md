@@ -1,7 +1,7 @@
 # Tasks: wasm-plugin-host
 
 > IMPLEMENTATION-READY (revision 2, 2026-11-25, orch `fc60a5d9`). Tests: t3957–t3961, t4151, t4152, t4157, t4158. Areas: new `kt-plugin-wasm`, `kt-plugin-sdk`; kt-plugin-api (`Decl`'s two fields), the two mains (the trial), kt-cli, SHELL (Preferences), FX-UI (a mark). It shares no hot file with anybody; `Decl`'s type change touches the audio plugins' declarations (mechanical, one commit).
-> The network is needed once (wasmtime's crates). Read: design D1–D6, `kt-plugin-api/CLAUDE.md`, `openspec show plugins --type spec`. Commit per section; target-prune after each.
+> The network is needed once (wasmtime's crates). Read: design D1–D6, `kt-plugin-api/AGENTS.md`, `openspec show plugins --type spec`. Commit per section; target-prune after each.
 
 ## 0. Notes
 
@@ -28,4 +28,4 @@
 
 ## 4. Close
 
-- [ ] 4.1 the size of the dist binary before and after, into design D9; dist-guard; What's new; the guide's "Plugins" page (what a package is, the SDK); F-EXT-003 verdict; registry P1–P5 (P6 to its own design); the root `CLAUDE.md` workspace map (the orchestrator's text); commit
+- [ ] 4.1 the size of the dist binary before and after, into design D9; dist-guard; What's new; the guide's "Plugins" page (what a package is, the SDK); F-EXT-003 verdict; registry P1–P5 (P6 to its own design); the root `AGENTS.md` workspace map (the orchestrator's text); commit

@@ -1,7 +1,7 @@
 //! Camera simulations (camera-isp-simulation; F-FX-010): `camera_isp` takes the frame as a picture
 //! another camera DEVELOPED, unprocesses it back into the scene, and films that scene with a
 //! simulated lens and sensor developed by a simulated ISP. A SIMULATION, not an imitation (root
-//! CLAUDE.md, 2026-11-01): every defect of the optics and the sensor is a physical step, and every
+//! AGENTS.md, 2026-11-01): every defect of the optics and the sensor is a physical step, and every
 //! one of them has the ISP block that real cameras use to remove it — and that block can be
 //! bypassed or mis-tuned (the owner, 2026-11-01: "what is hidden in real ISPs — the distortions and
 //! the ways to remove them — you had to put into the fx").

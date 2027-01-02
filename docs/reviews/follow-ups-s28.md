@@ -14,7 +14,7 @@ orchestrator's trial merge shows is textual, and its resolution is to keep both 
 - **Guard 852** — t4800 (`src/apps/kt-cli/tests/dist_guard.rs:1932`), t4801 (`:2079`), t3685 (`:1811`): each backticked
   path in `AGENTS.md` exists from the root — wildcards and `<placeholder>` allowed, a bare name beside the previous
   path, in the root, or as the tail of a path named in full elsewhere — and each quoted heading stands in the
-  `CLAUDE.md` the same item names. Linux only, as the row says. Row 852 is fixed with its three runs named.
+  `AGENTS.md` the same item names. Linux only, as the row says. Row 852 is fixed with its three runs named.
 - **`ffmpeg-download-keep-first`.**
   - `download_and_install` (`src/apps/kt-app/src/ffmpeg_setup.rs:216-256`): a folder of the final name found at the
     rename step (`:242-243`, `symlink_metadata`) is not touched — the answer is `KEPT` (`:208`), the archive and the

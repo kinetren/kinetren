@@ -47,7 +47,7 @@ See proposal.md — Why. The spec delta is `specs/video-plan/spec.md` (one requi
   one (`context.rs:218–227`), on a machine with two cards the one built for an export, as in the product.
 - No requirement named the testkit's door. `openspec/specs/video-plan/spec.md` holds pipeline-prewarm (the shadow,
   the settle before the first frame) and the LLVM gate (t4551, t4552, t2515); the testkit is named in kt-gpu's
-  `CLAUDE.md` ("one engine per test process").
+  `AGENTS.md` ("one engine per test process").
 
 ## Goals / Non-Goals
 

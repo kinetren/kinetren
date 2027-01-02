@@ -34,7 +34,7 @@ So this note is about the physical chain. Our existing `vhs` (`src/plugins/fx-vi
 is an IMITATION: an RGB shift, scan lines and row jitter reproduce the LOOK by image
 operations. A SIMULATION reproduces the CAUSES: the look comes out of an FM carrier that a
 clogged gap no longer reads, of a chroma signal that an adjacent track leaks into, of a time base
-that a stretched tape bends. The imitation stays for old projects (root `CLAUDE.md`: an imitation
+that a stretched tape bends. The imitation stays for old projects (root `AGENTS.md`: an imitation
 is never renamed into a simulation).
 
 ## Who has it and how

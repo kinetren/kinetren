@@ -3,7 +3,7 @@
 > IMPLEMENTATION-READY (2026-11-22). The owner answered (kkt-26.11.20b B2); layout B is the orchestrator's final
 > decision (D1, D1b); `persistent-cache` (spec-features) builds on this change. Tests: t3824–t3843, t3808, and
 > the sidecar's existing tests rewritten. Code references checked against orch `873934f7` (design D1c). Read
-> first: design D1–D5, D1c; `src/libs/kt-media/CLAUDE.md`, `src/libs/kt-engine/CLAUDE.md`;
+> first: design D1–D5, D1c; `src/libs/kt-media/AGENTS.md`, `src/libs/kt-engine/AGENTS.md`;
 > `openspec show media-index --type spec`. Build-queue area: CACHE, plus `app.rs` (hot) and Preferences.
 > Commit per section; target-prune after each.
 
@@ -83,7 +83,7 @@
       `reach_tests`, `layout_tests`, font tests; t3842; planned live scenario `cache_folder` with a screenshot
       per step
 - [x] 5.4 the idle check on the heavy showcase: at rest nothing scans or trims; t3843
-- [x] 5.5 media-index `design.md` (why no SQLite, the class walk), kt-media and kt-engine `CLAUDE.md`; What's
+- [x] 5.5 media-index `design.md` (why no SQLite, the class walk), kt-media and kt-engine `AGENTS.md`; What's
       new line ("a project's caches live in a `kinetren-cache` folder beside it; Preferences shows what they
       take"); commit; the report's "Found, not fixed"
 

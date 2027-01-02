@@ -29,4 +29,4 @@
 - [x] 6.1 Measurements: a heavy loop with and without the store, two processes (design Measurements)
 - [x] 6.2 Live scenario `render_cache` (t2988) and the `idle` scenario on a heavy project
 - [x] 6.3 Tests of kt-engine, kt-time, kt-cli, kt-app touched; clippy; target-prune
-- [x] 6.4 found-defects rows, kkt-26.11.17 S5, What's new, crate CLAUDE.md
+- [x] 6.4 found-defects rows, kkt-26.11.17 S5, What's new, crate AGENTS.md

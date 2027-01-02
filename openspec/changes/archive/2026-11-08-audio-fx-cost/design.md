@@ -117,7 +117,7 @@ core, 3 % of a core on a pause with the effects window open.
 - **The dispatch is a second compile of the same text**, not hand-written SIMD: nothing to keep
   bit-equal by hand, every kernel gets it with one line, and a new kernel gets it the same way. AVX2
   without FMA: Rust never contracts `a * b + c`, never reorders a float sum.
-- **The guard is a ratio.** CLAUDE.md, `test_deadline`: a wall-clock limit is no check. t1980 counts each
+- **The guard is a ratio.** AGENTS.md, `test_deadline`: a wall-clock limit is no check. t1980 counts each
   kind in units of a reference kernel measured alternately in the same run, best of three; the bounds
   are twice what the test profile measured (the test profile measures within a third of release).
 

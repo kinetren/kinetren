@@ -38,7 +38,7 @@ def main(out):
         #
         # We read AFTER the picture CHANGES (`pixel_settled`), not at once: the preview
         # normally keeps the last frame until the decoded one arrives
-        # (rule in `apps/kt-app/CLAUDE.md`). Previously the cost of the read itself hid this —
+        # (rule in `apps/kt-app/AGENTS.md`). Previously the cost of the read itself hid this —
         # a snapshot of the whole screen via ImageMagick took 84 ms and gave the program a head start;
         # with a direct read from X (R.69) the head start disappeared, and the
         # scenario started reading the PREVIOUS frame.

@@ -135,7 +135,7 @@ Found by grep of `read_video_frame`, `read_video_span`, `read_video_span_qualiti
   The export's peak RSS rose 8 % on the showcase piece.
 - **Diagnostics**: `decode_debug_stats` sums every decoder of the file (unchanged); `kt-ffmpeg::iostats`
   counts every decoder's pictures and reopens (unchanged) — the numbers above are from them.
-- **Docs that held the old rule**: kt-media `CLAUDE.md` ("keys more than 2 s apart start a new run",
+- **Docs that held the old rule**: kt-media `AGENTS.md` ("keys more than 2 s apart start a new run",
   "fewer than `MAX_CURSORS` (2)") and the media-index design's export-throughput entry — updated.
 
 ## Not done (found-defects)

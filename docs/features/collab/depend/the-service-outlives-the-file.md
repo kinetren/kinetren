@@ -115,7 +115,7 @@ NETWORK COST: a document living not as a file but as rows on someone else's side
 
 ### Which invariants it touches
 
-Invariant 11 is the only one, and here it works as an argument, not as an obstacle: determinism with committed references turns "the file will open" into "the file will open and give the same bytes", that is, into a verifiable promise of durability. Rule 16 of the UI checklist (`src/apps/kt-app/CLAUDE.md`) — "the impossibility of an action is shown as an ERROR, not as a faded hint" — at this point is not fulfilled at all today: the impossibility of reading an effect is not shown even as a faded hint, but goes as a line into the log, that is, more quietly than the mildest of the forbidden variants of the rule.
+Invariant 11 is the only one, and here it works as an argument, not as an obstacle: determinism with committed references turns "the file will open" into "the file will open and give the same bytes", that is, into a verifiable promise of durability. Rule 16 of the UI checklist (`src/apps/kt-app/AGENTS.md`) — "the impossibility of an action is shown as an ERROR, not as a faded hint" — at this point is not fulfilled at all today: the impossibility of reading an effect is not shown even as a faded hint, but goes as a line into the log, that is, more quietly than the mildest of the forbidden variants of the rule.
 
 ## Estimate
 

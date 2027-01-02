@@ -1,4 +1,4 @@
-//! Work counters (idle-cpu; the rule "the program at rest costs nothing" in `CLAUDE.md`): how many
+//! Work counters (idle-cpu; the rule "the program at rest costs nothing" in `AGENTS.md`): how many
 //! times the program did each kind of job, process-wide. Percent of a processor depends on the
 //! machine; "composites on a pause" does not, and at rest every one of these stands still.
 //!

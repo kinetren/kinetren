@@ -2,7 +2,7 @@
 
 Reviewer: spec. Scope: the propose phase of the change `dot-memo-popups` — `git show 37c92b80` (five files under
 `openspec/changes/dot-memo-popups/`) and `git show 71d1bdee` (my advisories A1, A2, A4, A5 on 6ab596b7 as text: two
-rows, kt-app's CLAUDE.md, `hint_when`'s doc, t4613's constants and reader). Read only; nothing built or run. From an
+rows, kt-app's AGENTS.md, `hint_when`'s doc, t4613's constants and reader). Read only; nothing built or run. From an
 export of the tip, no checkout: `openspec validate --all --strict` is 92 of 92. egui 0.36.1 and epaint 0.36.1 were read
 from the registry. Line numbers are the tip's; `design.md`, `spec.md`, `proposal.md` and `tasks.md` are the change's
 own files.
@@ -23,7 +23,7 @@ written; its test edits are unbuilt, as its message says.
 - **They open nothing — true.** `theme.rs:129-130` sets `tooltip_delay = 1.0e6` and `tooltip_grace_time = 0.0`; egui
   0.36.1 opens a tooltip only after that stillness (`containers/tooltip.rs`). So the two hints were shown in no
   language, and row 947's "a Tooltip layer when hovered" was not true.
-- **The owner's bar is met in direction.** Rule 10 (`src/apps/kt-app/CLAUDE.md:387`): one hint, in the status line.
+- **The owner's bar is met in direction.** Rule 10 (`src/apps/kt-app/AGENTS.md:387`): one hint, in the status line.
   What Delete does belongs in a hint by his own decision (`docs/user-feedback.md:860`: "deletion warns about this
   with a hint"); that hint was shown nowhere, which is the unfinished item he cried about (`:62`). The ban stands
   (`:573`), and the reconnaissance was "not for a return of popups" (`:588`): D5's rejections are right.
@@ -33,7 +33,7 @@ written; its test edits are unbuilt, as its message says.
   or select it"), so refusing it is right. A `Label` with `selectable(true)` overrides the style
   (`widgets/label.rs:141-143`), senses click and drag and takes no focus (`:161-166`), and a double-click selects a
   word — for a hash, the whole of it — a triple-click the paragraph (`text_selection/text_cursor_state.rs:68-73`).
-- **71d1bdee.** Rows 1200 and 1201 say what is true; kt-app's CLAUDE.md has the bullet in "UI texts" and the clause in
+- **71d1bdee.** Rows 1200 and 1201 say what is true; kt-app's AGENTS.md has the bullet in "UI texts" and the clause in
   item 10. `BARE_POPUPS = 7` and `CALLS_SEEN = 66` are the counts I had from a scratch replica of t4613's reader on
   4c357d3b.
 
@@ -59,7 +59,7 @@ name is readable today, or "here":
   preset's name).
 - `timeline.rs:6982-6991` — a lane's label (`LANE_LABEL_MAX_W`).
 
-Item 7 says the helper is one for all places (`CLAUDE.md:384`); the first two are a second rule by a count of letters.
+Item 7 says the helper is one for all places (`AGENTS.md:384`); the first two are a second rule by a count of letters.
 
 Of the two the table leaves "not read one by one" (`design.md:32`), I read both, so they are decided:
 
@@ -82,7 +82,7 @@ change replaces covered only the names over 22. The class the scenario names —
 is larger than what the check lets through.
 
 What to do: the check is "the label was cut", measured, for all five sites — the rule item 7 already gives ("measure
-`layout_no_wrap` + `galley.size()` and decide", `CLAUDE.md:384`; the helpers at `widgets.rs:2339-2345`); the scenario's
+`layout_no_wrap` + `galley.size()` and decide", `AGENTS.md:384`; the helpers at `widgets.rs:2339-2345`); the scenario's
 WHEN reads "is cut with an ellipsis"; and t4641 holds a name under 22 characters on a chip, which is red on the
 design's own condition.
 
@@ -100,7 +100,7 @@ is 13 points (`egui-0.36.1/src/style.rs:1421`) in Hack (epaint's default for the
 400-point window has less room than that by any margin: the least width goes from 400 to about the default, and the
 window can no longer be narrowed. Only at 9 points (≈ 346) does the line fit at 400, and the design names no size.
 That is item 29's matter
-(`CLAUDE.md:424`: guards t779, t1125, t1127 and the live `forms` scenes), and this window's own earlier decision: "the
+(`AGENTS.md:424`: guards t779, t1125, t1127 and the live `forms` scenes), and this window's own earlier decision: "the
 body must not widen the 560 px window" (`openspec/specs/ui-reach/design.md:316-317`).
 
 What to do — choose one and write it the same in the four files:
@@ -130,7 +130,7 @@ FFmpeg window checks is a text a person can select").
 
 `spec.md:30`: the status line shows "why the factory preset has no menu ("factory preset")". The comment at the site
 says the same ("the hint says why", `fx_registry.rs:858-859`), and item 33 is the owner's rule — "a text says what the
-person cannot see" (`CLAUDE.md:432`). "factory preset" (`i18n/en.toml:1156`) names the kind; the reason is in the
+person cannot see" (`AGENTS.md:432`). "factory preset" (`i18n/en.toml:1156`) names the kind; the reason is in the
 comment: such a preset is not renamed or deleted. The string has one use (`fx_registry.rs:861`).
 
 What to do, one of the two: the words get their reason here — one string, five catalogs; the catalog and font guards

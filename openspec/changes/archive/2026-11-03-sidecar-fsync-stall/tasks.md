@@ -6,7 +6,7 @@
       took 137 s; the stalled-disk VFS shim gives the finish.sh `DatabaseBusy` on the old code — t1460
 - [x] 1.2 `MediaIndexDb::try_open`: `synchronous=NORMAL` and `SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE` on
       every opening; t1460 red on the old code and with NORMAL alone, green with both
-- [x] 1.3 `kt-media/CLAUDE.md` rule, `docs/media-index.md`; the kt-media and kt-app tests green
+- [x] 1.3 `kt-media/AGENTS.md` rule, `docs/media-index.md`; the kt-media and kt-app tests green
 
 ## 2. Close
 

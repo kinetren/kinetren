@@ -321,7 +321,7 @@ tests'.
 
 ## The UI checklist at apply
 
-Items of `src/apps/kt-app/CLAUDE.md`, "Checklist before closing ANY UI item" and "Classes the owner repeated, numbered":
+Items of `src/apps/kt-app/AGENTS.md`, "Checklist before closing ANY UI item" and "Classes the owner repeated, numbered":
 
 - **One door for one action**: the session's buttons stand in the tracker's row alone; the preview's right click places a
   point as it makes a mask (D4).

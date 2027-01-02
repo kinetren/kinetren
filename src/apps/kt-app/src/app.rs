@@ -7040,7 +7040,7 @@ impl KtApp {
     /// here” menu item (item 11 from the user: “marker here with a selected region
     /// must produce a region marker… obviously there are paired ways to do something”).
     /// Paired ways must take the context into account identically —
-    /// item 17 of the checklist in apps/kt-app/CLAUDE.md.
+    /// item 17 of the checklist in apps/kt-app/AGENTS.md.
     pub fn marker_here(&mut self, at: Tick) {
         // R.24 (the user’s gesture, verbatim): “with a selected region and
         // the cursor inside it — m gives marked_range, with the cursor outside the region —

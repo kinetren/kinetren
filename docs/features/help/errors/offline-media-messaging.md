@@ -134,7 +134,7 @@ Separately, it is worth remembering FCP's warning "You can't undo the Relink Fil
 
 ### Which invariants it touches
 
-Invariant 5 (one MediaWorker owns one source) — the substitution must go through `Player::replace_media`, not around it; invariant 11 (determinism) — the placeholder frame is already in the GOLDEN paths, and its drawing cannot be changed without recomputing the references. The rules of the checklist in `src/apps/kt-app/CLAUDE.md`: 13 (do not create new strips — warnings live inside the existing windows), 18 (a menu item says WHAT and WHERE), 19 (the dialog says where the decision is returned) — broken today.
+Invariant 5 (one MediaWorker owns one source) — the substitution must go through `Player::replace_media`, not around it; invariant 11 (determinism) — the placeholder frame is already in the GOLDEN paths, and its drawing cannot be changed without recomputing the references. The rules of the checklist in `src/apps/kt-app/AGENTS.md`: 13 (do not create new strips — warnings live inside the existing windows), 18 (a menu item says WHAT and WHERE), 19 (the dialog says where the decision is returned) — broken today.
 
 ## Estimate
 

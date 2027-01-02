@@ -148,7 +148,7 @@
       (`kt_model::marked_count` per role per frame — the t1914-class walk the instrument was built to catch; at
       20k it sat under the frame's noise floor, at the owner's 200k it would have followed the project). THE CURE
       landed with the guard: `KtApp::duck_counts()` — the counts computed ONCE per (instance, revision), lent out
-      as an Arc; the section's list reads the map (the CLAUDE.md's per-state-cache discipline). The band mesh's
+      as an Arc; the section's list reads the map (the AGENTS.md's per-state-cache discipline). The band mesh's
       key was already cached per revision (`duck_bands::key_for`); the section's roles lists build from the
       palette (six strings, no walk). t4301 green with the cure; the section's neighborhood 6/6 (t3915/t4300/
       t3917/t4301/t252/t757))

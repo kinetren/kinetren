@@ -34,4 +34,4 @@
 
 ## 5. Close
 
-- [ ] 5.1 the answers to O2–O4 in the guide's page; What's new; F-EXT-001 verdict; registry O1–O4; kt-gpu `CLAUDE.md` (where hal is touched); commit
+- [ ] 5.1 the answers to O2–O4 in the guide's page; What's new; F-EXT-001 verdict; registry O1–O4; kt-gpu `AGENTS.md` (where hal is touched); commit

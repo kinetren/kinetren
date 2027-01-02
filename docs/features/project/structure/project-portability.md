@@ -186,9 +186,9 @@ The other pressure points:
 
 ### Which invariants it touches
 
-The root `CLAUDE.md`: **9** (the export is in-process, the encoder is chosen on the recipient's machine by a real opening check) and **10** (dlopen of the system FFmpeg) are the two thanks to which our class "foreign hardware" is already solved better than in nine open editors taken together, and they must not be touched; **11** (determinism) is really affected: the promise "the recipient will get the same result" is not fulfilled by construction on the GPU path, and the note must speak about tolerances, not about bytes; **7** (the composition code is one) only as a reminder that it concerns backends, not machines.
+The root `AGENTS.md`: **9** (the export is in-process, the encoder is chosen on the recipient's machine by a real opening check) and **10** (dlopen of the system FFmpeg) are the two thanks to which our class "foreign hardware" is already solved better than in nine open editors taken together, and they must not be touched; **11** (determinism) is really affected: the promise "the recipient will get the same result" is not fulfilled by construction on the GPU path, and the note must speak about tolerances, not about bytes; **7** (the composition code is one) only as a reminder that it concerns backends, not machines.
 
-Checklist rules of `src/apps/kt-app/CLAUDE.md`: **16** (impossibility must be an ERROR: today a foreign `C:` path gives neither an error nor a placeholder, because it turns into a valid relative one), **19** (the dialog must say where to change the decision — applies to any future path mapping), **20** (nothing grows by itself: the move rule is created by a command, not by a habit of the program).
+Checklist rules of `src/apps/kt-app/AGENTS.md`: **16** (impossibility must be an ERROR: today a foreign `C:` path gives neither an error nor a placeholder, because it turns into a valid relative one), **19** (the dialog must say where to change the decision — applies to any future path mapping), **20** (nothing grows by itself: the move rule is created by a command, not by a habit of the program).
 
 ## Estimate
 

@@ -81,7 +81,7 @@ on a system that had moved to it, and refused what gyan.dev's "latest" and winge
 #### Scenario: The release binary is not linked with libav*
 - **WHEN** the release tarball (Linux) or zip (Windows) is built
 - **THEN** on Linux `ldd … | grep -c libav` gives 0; on Windows the PE import table of `kinetren.exe` and `kt-cli.exe` names no `av*`/`sw*` DLL and no mingw runtime DLL (`libgcc_s*`, `libstdc++*`, `libwinpthread*`); otherwise the build is rejected
-- **TEST** guard in `src/scripts/release-build.sh` (the rule of invariant 10 of the root CLAUDE.md)
+- **TEST** guard in `src/scripts/release-build.sh` (the rule of invariant 10 of the root AGENTS.md)
 
 #### Scenario: The search order on Windows and the DLL names by major
 - **WHEN** the search plan is built over substituted environment and file system: the chosen directory, the variable, the directory next to the exe, the download directory, a `PATH` of three directories, known locations; a complete set 9 lies in a known location, a complete set 7 — in the chosen directory
@@ -210,7 +210,7 @@ raised a new thread on every call (three per project, writing into orphaned `Arc
 `let _ =` were silent about the index not being built — a person saw placeholders without a single word.
 
 #### Scenario: The text of the rule and the feasibility of its conditions
-- **WHEN** invariant 5 of the root CLAUDE.md is read by the guard
+- **WHEN** invariant 5 of the root AGENTS.md is read by the guard
 - **THEN** it names "Live playback", "Offline path", "is not shared", "does not promise a pace", "finite and cancellable"; the task has a `Drop`, the index service has a `Drop`
 - **TEST** t422 (`src/libs/kt-engine/tests/offline_sources.rs`)
 

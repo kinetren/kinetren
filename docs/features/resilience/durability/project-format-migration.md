@@ -288,9 +288,9 @@ the file went through a downgrade" has not been solved by anyone.
 
 ### Which invariants it touches
 
-None of 1–12 of the root `CLAUDE.md`: reading and writing the project touch neither the audio path,
+None of 1–12 of the root `AGENTS.md`: reading and writing the project touch neither the audio path,
 nor the FX state, nor the cache, nor render determinism. Three items of the checklist in
-`src/apps/kt-app/CLAUDE.md` are touched, and only on the side of the message, not the engine: **16**
+`src/apps/kt-app/AGENTS.md` are touched, and only on the side of the message, not the engine: **16**
 (an impossibility is shown as an ERROR, not as a soft line — today the refusal goes to the log as a raw English tail),
 **19** (the banner about the version bump must name where the decision is reversed) and **20** ("nothing is switched off by itself" — a silent
 reassignment of `ClipId` on a broken clip envelope violates it literally). The absence of engine invariants is a strong argument for the cost.

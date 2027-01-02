@@ -99,7 +99,7 @@ against the old product lines.
       (`engine.rs`, `Inner::guarded`'s callers) — commit `bba10cfd` (t4661 green)
 - [ ] 2.4 The bases in one holder (`src/libs/kt-gpu/src/base.rs`, new): `share_display`'s context,
       `PREVIEW_BASE`, `OFFLINE`, `SIDE`, the wand's — built again when their device is flagged lost
-- [ ] 2.5 The rule book of kt-gpu: the contract of the errors (`src/libs/kt-gpu/CLAUDE.md:136-138`) and the
+- [ ] 2.5 The rule book of kt-gpu: the contract of the errors (`src/libs/kt-gpu/AGENTS.md:136-138`) and the
       module's doc (`errors.rs:1-13`)
 
 ## 3. kt-engine: the poison carries the source; the hook
@@ -114,7 +114,7 @@ against the old product lines.
 - [x] 3.3 `kt_engine::testkit::LostGpu` — one executor that answers what it is told (`DeviceLost`, `Refused`,
       `Validation`), for every test that needs one — commit `81773c8a`; with an `inner` and `after: N` it is the
       live stand-in's wrapper (D12); the six kt-app copies died in W2 (`10a9f47e5`)
-- [ ] 3.4 The rule book of kt-engine (`src/libs/kt-engine/CLAUDE.md:13`)
+- [ ] 3.4 The rule book of kt-engine (`src/libs/kt-engine/AGENTS.md:13`)
 
 ## 4. kt-app: the restart, the buttons, the block
 
@@ -137,9 +137,9 @@ against the old product lines.
       `81773c8a`: the read sits in `draw_all` (the harness draws the same body), the install next to
       `errors::set_sink` in `run`; a loss of display/preview poisons the player (t5002), headless waits for 4.7
 - [ ] 4.6 The stand-in `KT_VIDEO_DEVICE=lost-after=N` and `lost-for=K`, one read in `take_video_gpu`
-      (`app.rs:991-1031`); the rule book's line of the variable (`src/apps/kt-app/CLAUDE.md:266`)
+      (`app.rs:991-1031`); the rule book's line of the variable (`src/apps/kt-app/AGENTS.md:266`)
 - [ ] 4.7 The slow and the ahead executor set again when the headless base was rebuilt (`app.rs:1012-1027`)
-- [ ] 4.8 The rule book of kt-app (`src/apps/kt-app/CLAUDE.md:65-66`)
+- [ ] 4.8 The rule book of kt-app (`src/apps/kt-app/AGENTS.md:65-66`)
 
 ## 5. The words, What's new, the check
 

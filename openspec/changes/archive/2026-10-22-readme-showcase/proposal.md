@@ -8,7 +8,7 @@ complete README, screenshots and documentation, with a timeline "packed with all
 editing" cut from the real footage in `kt.9/sources/README_SOURCES`, including slowed+reverb
 automation curves shown in the README. The owner also set a standing rule: **commits and all
 text from now on are in English** — which contradicts the current Russian-only convention in
-`openspec/config.yaml`, `CLAUDE.md` and the apply guidance, so that convention has to be
+`openspec/config.yaml`, `AGENTS.md` and the apply guidance, so that convention has to be
 revised explicitly rather than silently ignored.
 
 Screenshots made by hand rot on the next UI change (the landing page's `site/screenshots.py`
@@ -48,7 +48,7 @@ directory, one command re-takes every README image in a virtual screen.
   referenced, no image exceeds its size budget, README and `docs/guide` contain no Cyrillic,
   every relative link resolves.
 - **Language convention revised** — `openspec/config.yaml` context and apply guidance,
-  root `CLAUDE.md` agent rules and the owner's memory note switch new text and commit
+  root `AGENTS.md` agent rules and the owner's memory note switch new text and commit
   messages to English; existing Russian documents are not translated by this change.
 
 ## Capabilities
@@ -71,7 +71,7 @@ directory, one command re-takes every README image in a virtual screen.
 - Scripts: new `src/scripts/readme-shots.py`, `src/scripts/readme-check.py`;
   `src/scripts/finish.sh` runs the guard.
 - Docs: `README.md`, `CONTRIBUTING.md`, `docs/guide/*.md`, `docs/images/*.webp`,
-  `docs/user-feedback.md` (owner's words), `openspec/config.yaml`, `CLAUDE.md`.
+  `docs/user-feedback.md` (owner's words), `openspec/config.yaml`, `AGENTS.md`.
 - Repository size: screenshots committed as WebP within a total budget (≈ 8 MB); the source
   footage (≈ 375 MB) is never committed.
 - Independent of the open change `r71-ktprompts-index` (it reserves t823; this change

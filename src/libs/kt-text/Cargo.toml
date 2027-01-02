@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-# EXACT PINS (the determinism rule, CLAUDE.md of this crate): the bytes
+# EXACT PINS (the determinism rule, AGENTS.md of this crate): the bytes
 # of a title are a function of these versions; their cargo update is a deliberate
 # regeneration of the goldens. The versions coincide with the transitive ones of epaint —
 # on a future upgrade of egui two will LEGITIMATELY appear in the tree.

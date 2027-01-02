@@ -2,7 +2,7 @@
 
 > IMPLEMENTATION-READY (revision 3, 2026-11-24, orch `229c694b`). The owner answered (kkt-26.11.20 A16: Q20 b, Q21 a, Q22 b). Tests: t3322–t3335, t3870–t3876, t4138–t4141.
 > Areas: EXPORT, kt-ffmpeg (`muxer_impl.rs`, new `nal.rs`, `gop.rs`), kt-plugin-api + plugins (two facts), CACHE (`Tenant::Render`), DIALOG. One at a time with
-> `loudness-norms` and `export-into-surface` 4 (EXPORT, DIALOG). 1.1 may go alone, at once. Read: design D1–D8; kt-ffmpeg and kt-engine `CLAUDE.md` (the export part). Commit per section; target-prune after each.
+> `loudness-norms` and `export-into-surface` 4 (EXPORT, DIALOG). 1.1 may go alone, at once. Read: design D1–D8; kt-ffmpeg and kt-engine `AGENTS.md` (the export part). Commit per section; target-prune after each.
 
 ## 0. Notes first
 

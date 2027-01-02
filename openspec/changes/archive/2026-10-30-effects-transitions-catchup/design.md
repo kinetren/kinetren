@@ -13,7 +13,7 @@ See proposal.md — Why. What exists and shapes the plan:
   command); chain presets that carry curves (`FxPresetStore`, `src/apps/kt-app/src/user_store.rs`,
   factory file `src/apps/kt-app/assets/fx-presets-factory.json`, F-AUT-004); segment shapes with a
   zigzag (R.61, `SegShape`, `project.rs`); the formula layer (R.67).
-- **Kernel families a new kind plugs into** (`src/libs/kt-fx/CLAUDE.md`, "Video effects of R.47"):
+- **Kernel families a new kind plugs into** (`src/libs/kt-fx/AGENTS.md`, "Video effects of R.47"):
   geo through the closed primitive set (`GeomPrim`, `src/libs/kt-fx/src/geom.rs:470`; a new Warp MODE
   is a core edit of `geom.rs` + `geom_fused.wgsl` in one commit — `plugin-api-stage1` D5 keeps the
   fused map closed to plugins), point-wise through one f64 tap function, barriers with the K× rule.

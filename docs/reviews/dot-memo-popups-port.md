@@ -19,9 +19,9 @@ and was free. No finding. Four advisories, all words.
 - **Three cherry-picks and nothing else.** `git range-diff 4c357d3b..adfa432e ec1929e5..7fde18c3`: the messages carry "(cherry
   picked from commit …)"; the differences are context lines of `docs/found-defects.md` (its neighbours moved: 1197–1199 stand
   above, 1204 and on below). By a script that compares, per file, the lines each range adds and removes: 14 files on both sides,
-  13 equal line for line (the change's folder — five files; `kt-app/CLAUDE.md`, 5; the five catalogues, 2 each; `app.rs`, 13;
+  13 equal line for line (the change's folder — five files; `kt-app/AGENTS.md`, 5; the five catalogues, 2 each; `app.rs`, 13;
   `reach_tests.rs`, 48); `docs/found-defects.md` — the same six lines in another place.
-- **What stands on the port.** The change's folder whole. Rows 1200–1203 between 1199 and 1204. `kt-app/CLAUDE.md`: the bullet
+- **What stands on the port.** The change's folder whole. Rows 1200–1203 between 1199 and 1204. `kt-app/AGENTS.md`: the bullet
   "All hints go through `KtApp::hint()`" says the status line alone and names t4613; item 10's clause for `app::hint_when`. The
   doc comments of `hint()` and `hint_when()` (`app.rs`): the door, its three blind sides, the picker's `axis_hint` (row 1201).
   t4613 (`reach_tests.rs:10601`): `CALLS_SEEN = 66` (`:10607`), `BARE_POPUPS = 7` (`:10610`) and the reader of the bare calls

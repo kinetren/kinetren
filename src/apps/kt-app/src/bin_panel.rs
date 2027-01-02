@@ -2,7 +2,7 @@
 //! scrubbing by moving the mouse over the preview (hover x → file moment → thumbnail from the
 //! shared cache/sidecar DB), name + duration; click — place at the cursor.
 //!
-//! Lessons from CLAUDE.md: repaint on a pending thumbnail — request_repaint_after,
+//! Lessons from AGENTS.md: repaint on a pending thumbnail — request_repaint_after,
 //! not unconditional; textures — the application's shared thumb_textures/LRU;
 //! “last good” for media — the preview does not flicker while buckets are not fully loaded.
 

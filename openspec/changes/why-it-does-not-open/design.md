@@ -464,7 +464,7 @@ headless tests'.
 
 ## The UI checklist at apply
 
-Items of `src/apps/kt-app/CLAUDE.md`, "Checklist before closing ANY UI item" and "Classes the owner
+Items of `src/apps/kt-app/AGENTS.md`, "Checklist before closing ANY UI item" and "Classes the owner
 repeated, numbered", that this change meets and how:
 
 - **16 — an impossibility is an ERROR, not a faded hint**: the three refusals are `refuse()` — red in

@@ -21,7 +21,7 @@
 - [x] 4.1 The bright "plays without work" layer on the top strips and the event's line (t1936)
 
 ## 5. Contracts
-- [x] 5.1 Root CLAUDE.md invariants 2 and 4; kt-engine, kt-cache, kt-gpu CLAUDE.md
+- [x] 5.1 Root AGENTS.md invariants 2 and 4; kt-engine, kt-cache, kt-gpu AGENTS.md
 - [x] 5.2 Spec deltas: audio-render, video-plan, media-index, transport, compositions
 - [x] 5.3 What's new line; user-feedback round note; registry rows G2–G4
 

@@ -1,7 +1,7 @@
 # Tasks: durable-history-and-mix
 
 > IMPLEMENTATION-READY (2026-11-22; revised 2026-11-24 for the owner's D6, re-read 2026-11-25 at orch `fc60a5d9`: D5, D10). `project-cache-folder` and
-> `persistent-cache` are in. After `track-stage-preroll` (`mix.rs`). Tests: t3336, t3337, t3346–t3352, t4145. Read first: design D1, D2, D5, D10; `src/libs/kt-engine/CLAUDE.md`;
+> `persistent-cache` are in. After `track-stage-preroll` (`mix.rs`). Tests: t3336, t3337, t3346–t3352, t4145. Read first: design D1, D2, D5, D10; `src/libs/kt-engine/AGENTS.md`;
 > `openspec show audio-render --type spec`. Build-queue areas: CACHE (`mix/`), AUDIO (`mix.rs`), PLAYER. Commit per section; target-prune after each.
 
 ## 0. Notes first
@@ -26,6 +26,6 @@
 - [x] 2.2 the prefetch thread asks the lane; the ring; the drain in `audio_render_loop` into `MixStore::write` as first recordings; the render thread never opens a file; t3346–t3350, t2684 green
 - [x] 2.3 the bars' scan at rest adds restorable bursts; the export never reads the tier; t3351, t3352
 - [x] 2.4 `cargo test -p kt-engine -p kt-cli`; clippy; the idle check on the heavy showcase (after the writes,
-      nothing at rest); kt-engine `CLAUDE.md` ("the render thread never reads a file; a new kept result names its
+      nothing at rest); kt-engine `AGENTS.md` ("the render thread never reads a file; a new kept result names its
       durable salt"); What's new line ("a restart no longer renders the covered sound again"); found-defects 770
       and 771 moved; commit; the report's "Found, not fixed"

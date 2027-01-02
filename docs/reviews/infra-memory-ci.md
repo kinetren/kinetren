@@ -79,7 +79,7 @@ system's Docker is outside the slice, and how it is bounded instead.
 
 - **N1. The rule for sessions is left to the orchestrator.** It reads: every cargo build, test, clippy and nextest goes
   through `scripts/heavy.sh`. Without it, an agent's own `cargo test` runs unbounded beside a bounded finish, which is
-  K1's case. The root CLAUDE.md line should land in the same merge. A guard cannot see what agents type, so it is a
+  K1's case. The root AGENTS.md line should land in the same merge. A guard cannot see what agents type, so it is a
   rule; a shell function or a `cargo` wrapper on PATH would make it a default.
 - **N2. (c), t199 and t3735**, are still running. Their row (1184) should name whether the CI's configuration reproduces
   them now that (a) and (b) are equal.

@@ -52,7 +52,7 @@ hardware; the public API MUST NOT accept or return floating-point time, except t
 #### Scenario: Building the core without system libraries
 - **WHEN** kt-time, kt-model, kt-fx, kt-cache and the kt-engine core are built
 - **THEN** the build does not require the FFmpeg, clang and ALSA dev packages
-- **TEST** `cargo test -p kt-time -p kt-model -p kt-fx -p kt-cache` on a machine without FFmpeg (the rule in the root CLAUDE.md, section "Build and tests")
+- **TEST** `cargo test -p kt-time -p kt-model -p kt-fx -p kt-cache` on a machine without FFmpeg (the rule in the root AGENTS.md, section "Build and tests")
 
 ### Requirement: A reading of the warp map for a whole curve is linear in the curve
 A function that reads the warp map at many points of one speed profile (the direction-change

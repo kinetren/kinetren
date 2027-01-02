@@ -60,7 +60,7 @@
   the scale `(2cy+y)/(2y)`, 0 at y 0), the attribute stage in `f32` behind its uniform `u0.z`, off at rest;
   t4918, t4924 (`src/libs/kt-fx/tests/video_fx.rs`) — t4918 holds the table, the gate and the frame
   saturation through `kt_gpu::testkit::chain`
-- [x] A.6 the registration places of `src/libs/kt-fx/CLAUDE.md`'s checklist (as color-wheels's A.4):
+- [x] A.6 the registration places of `src/libs/kt-fx/AGENTS.md`'s checklist (as color-wheels's A.4):
   the family's `plugins()`, `BUILTIN_IDS`, kt-app's `VIDEO_ORDER` (`fx_registry.rs`), the `fxreg.*` keys
   ×5 catalogs (kw + the three variant keys; the tab names ride A.11), the note's "Our catalogue"
   35 → 36 (t978); the GPU side of the table slot (the `Rgba32Float L×1` texture, its layouts, the
@@ -88,7 +88,7 @@
   curve has no point within 0.02; a centre at a domain end carries its value at BOTH ends — the
   closed hue domain, 0 ≡ 1, the t4918 form), the four points on the tone curves; one pick is one
   undo step; t4921 (`src/apps/kt-app/src/layout_tests.rs`)
-- [x] A.10 the rule book's line reworded — KEYFRAME (`src/apps/kt-app/CLAUDE.md`, "Automation in the UI"):
+- [x] A.10 the rule book's line reworded — KEYFRAME (`src/apps/kt-app/AGENTS.md`, "Automation in the UI"):
   the KEYFRAME curves by ONE widget, a value-axis curve by the curve editor on the shared
   `point_gestures`
 - [x] A.11 the words: i18n ×5 (the nine tab names `›` for the arrow — no font of ours has `→`, the

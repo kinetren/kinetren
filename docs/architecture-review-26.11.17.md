@@ -4,7 +4,7 @@ Asked by the owner (kkt-26.11.17 S3): "I am already a bit tired of doing this fo
 as a separate agent — maybe some fundamentally breaking changes are needed there? maybe our architecture
 is not right?"
 
-Sources read: `CLAUDE.md`, `docs/architecture.md`, `docs/engine-audit.md` (the 2026-11-08 audit that
+Sources read: `AGENTS.md`, `docs/architecture.md`, `docs/engine-audit.md` (the 2026-11-08 audit that
 answered "a new engine?" with "no"), `openspec/specs/video-plan/design.md`, the archived designs of
 `gpu-arbiter`, `gpu-throughput`, `cpu-idle-work`, `loop-laps-regression` and `compute-kernels-render`,
 `docs/found-defects.md` (rows 690–712), the registries `kkt-26.11.10` to `kkt-26.11.17`, and

@@ -31,7 +31,7 @@
 - [ ] A.3 the passport (seventeen rows, by wheel), the kernel of D4 in f64 over the frozen math, the identity
   at the defaults by construction, the compensation on the grey (D5), the one pass `color_wheels.wgsl`;
   t4909, t4910 (`src/libs/kt-fx/tests/video_fx.rs`)
-- [ ] A.4 the registration places of `src/libs/kt-fx/CLAUDE.md`'s checklist "add a video effect": the
+- [ ] A.4 the registration places of `src/libs/kt-fx/AGENTS.md`'s checklist "add a video effect": the
   family's `plugins()`, `BUILTIN_IDS`, kt-app's `VIDEO_ORDER` (`fx_registry.rs`), `param_label`
   (`widgets.rs`), the `fxreg.*` keys; the note's "Our catalogue" lists 35 → 36 (t978); a tolerance class
   in t329's table; the semantic test in geo_fuse
@@ -50,7 +50,7 @@
 - [ ] A.9 the live scenario `src/scripts/live/color_wheels.py` (the `src/` prefix is taken here — the delta
   names it without it); `scripts/live-check.sh color_wheels` green; the PATH of `ui-reach` walked by hand
   and written into the report with what was seen
-- [ ] A.10 the UI checklist of `src/apps/kt-app/CLAUDE.md` (items 1–27, 28–43) walked on the running window
+- [ ] A.10 the UI checklist of `src/apps/kt-app/AGENTS.md` (items 1–27, 28–43) walked on the running window
   through `scripts/live-check.sh`; `cargo test` of the touched crates, clippy; commit
 
 ## B. The 16-bit path — after hdr-sources-to-sdr 5.4

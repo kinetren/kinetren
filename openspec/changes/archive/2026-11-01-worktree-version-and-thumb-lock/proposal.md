@@ -40,5 +40,5 @@ Two defects of master that wave 0–1 executors of round kkt-26.11.01 found on t
 
 `src/libs/kt-version/{build.rs,git_watch.rs,tests/git_watch.rs}`, `src/libs/kt-media/src/index.rs`,
 `src/libs/kt-media/tests/index_db.rs`; specs `distribution`, `media-index` (+ their design.md);
-`kt-media/CLAUDE.md`. No format change, no UI change. What's new: one line for the reel previews
+`kt-media/AGENTS.md`. No format change, no UI change. What's new: one line for the reel previews
 (a person could see a composition preview rebuilt on reopening).

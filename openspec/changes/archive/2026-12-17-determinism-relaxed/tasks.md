@@ -24,7 +24,7 @@
 
 ## 3. Rules and salts
 
-- [x] 3.1 CLAUDE.md invariant 11 and the caches rule; the crate CLAUDE.md files (kt-plugin-api, kt-fx, kt-engine, kt-gpu, kt-text, kt-ffmpeg)
+- [x] 3.1 AGENTS.md invariant 11 and the caches rule; the crate AGENTS.md files (kt-plugin-api, kt-fx, kt-engine, kt-gpu, kt-text, kt-ffmpeg)
 - [x] 3.2 (rebuilt after spec-engine's reading of 43d8d74a: the salts keep the source and WGSL hashes, and a kind's version adds its stored references (`kt_time::refver`), so a re-store moves it too; `crate:harfrust`/`crate:ab_glyph` in `composite-path.txt`; the first build, references INSTEAD of the source, is recorded as rejected in D4) the durable stores' salts carry the kinds' reference versions (D4); t4183
 - [x] 3.3 (harfrust `~0.12.0`, ab_glyph `~0.2.32`; t480's hash anchor became the stored raster `t480_title` within GEOM in kt-media's `title_raster.rs`) the shaper pins loosened to patch releases (D3)
 

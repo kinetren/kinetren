@@ -16,7 +16,7 @@ are verifiable separately; each ends with a commit in English (owner, 2026-10-21
 
 ## 3. Rule for agents
 
-- [x] 3.1 In the root `CLAUDE.md` — the rule: a model change that the OTIO exchange file does not express is recorded in the "what export loses" section of the claims registry (the owner's requirement, CORE section); in `openspec/specs/project-format/design.md` — a reference to the registry from the R.70 section. Check: `openspec validate --all --strict`.
+- [x] 3.1 In the root `AGENTS.md` — the rule: a model change that the OTIO exchange file does not express is recorded in the "what export loses" section of the claims registry (the owner's requirement, CORE section); in `openspec/specs/project-format/design.md` — a reference to the registry from the R.70 section. Check: `openspec validate --all --strict`.
 
 ## 4. Owner's answers and the nearest plan
 

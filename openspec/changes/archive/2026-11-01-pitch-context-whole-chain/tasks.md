@@ -16,7 +16,7 @@ ends with a commit and `src/scripts/target-prune.py`.
   - Green: `cargo test -p kt-fx -p kt-engine` whole, t973c unchanged. The owner's shape
     (`zz_probe_owner`): `[slowed, pitch +5]` joins 0.034 → 0.894 (pitch alone 0.891, the body
     0.893); his file's events 2135–2138 now get the context.
-- [x] 1.3 kt-fx/kt-engine CLAUDE.md lines; `cargo test --workspace`, `cargo clippy --all-targets`; commit
+- [x] 1.3 kt-fx/kt-engine AGENTS.md lines; `cargo test --workspace`, `cargo clippy --all-targets`; commit
 
 ## 2. Finish
 

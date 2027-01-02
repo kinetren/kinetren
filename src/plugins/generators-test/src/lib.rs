@@ -240,7 +240,7 @@ fn window(p: &[f64], _: Tick, w: u32, h: u32) -> Box<[u8]> {
 
 // ---- the sync flash (gen-technical, `v26.10` G5) ---------------------------------------------------
 
-/// The flash period in ticks: the one float of the kind, in the preamble (kt-media CLAUDE.md).
+/// The flash period in ticks: the one float of the kind, in the preamble (kt-media AGENTS.md).
 fn sync_period(p: &[f64]) -> i64 {
     ((p[0].clamp(0.5, 10.0) * 90_000.0).round() as i64).max(1)
 }

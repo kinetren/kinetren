@@ -35,7 +35,7 @@ address, three stale sentences, a promise kept for the building alone, and t4626
   - No old test is touched; by count kt-app has 970 `#[test]` and 3 `#[ignore]` (968 and 3 before — t4626 and t4626b), kt-otio 92 and 2
     (91 and 2 before — t4809): the author's "90 of 90, 2 skipped" is the count.
 - **The words of 3.3** (the 2.4 review's A1, A3, A4, A7, A8, taken where each was asked): rows 1252–1256 (`docs/found-defects.md:474-478`),
-  the kt-engine's `CLAUDE.md` (the count's rule and the export's own order), the design `:628-639` and its "Not verified" (`:648-664`),
+  the kt-engine's `AGENTS.md` (the count's rule and the export's own order), the design `:628-639` and its "Not verified" (`:648-664`),
   What's new's second bullet (`docs/guide/whats-new.md:54`, D9.7's line), the card F-MSK-010 (`status: done`; its verdict names the live
   `idle` as open, `:106-107`), the lost list's row, the delta's cut-span scenario. Task 3.2 is open and says what is owed
   (`openspec/changes/wand-follow/tasks.md:94-102`); 3.3 is ticked (`:103-116`). Three sentences there are stale since — A3.

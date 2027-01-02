@@ -100,8 +100,8 @@ may hold another session's uncommitted edits.
   - The full run: green, with `formula`, `fxwin`, `nestshare`, `readme_shots`, `recover` passing on
     the alone re-run (red only in the parallel run under load: a click or a double click that did
     not land — the same pattern as `trans` in the previous change).
-- [x] 4.2 `src/apps/kt-app/CLAUDE.md`: the rule "a window is made only by the shell; its kind decides Esc, cross, scroll and width" next to the R.66 form contract. Verify t921 names this rule in its failure message
-  - Added next to "the window title ≠ its id" (the kt-app CLAUDE.md has no R.66 paragraph of its
+- [x] 4.2 `src/apps/kt-app/AGENTS.md`: the rule "a window is made only by the shell; its kind decides Esc, cross, scroll and width" next to the R.66 form contract. Verify t921 names this rule in its failure message
+  - Added next to "the window title ≠ its id" (the kt-app AGENTS.md has no R.66 paragraph of its
     own), with a second rule found on the way: a frameless button in a row that sets a window's
     width grows it on hover.
 - [x] 4.3 Commit stage 4

@@ -37,7 +37,7 @@ t4612 is a real test.
 - **While hovered, two small vectors are still built every frame** (A1'): `mine` (the lane's slot indices) and
   `strip.wiring(lane)` (which returns a `Vec<SlotInputs>`).
   - These were there before. The plan's clones of the chain, and the plan itself, now happen only on a miss.
-  - kt-app CLAUDE.md allows a hint to be built only while hovered (a `tf!` per hovered frame, line 643), and this falls
+  - kt-app AGENTS.md allows a hint to be built only while hovered (a `tf!` per hovered frame, line 643), and this falls
     in the same class, so it is not a blocker.
   - If wanted, both can go:
     - compute `at` and the `fx` comparison by iterating `(0..of.len()).filter(..)` without collecting;

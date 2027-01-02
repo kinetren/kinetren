@@ -200,7 +200,7 @@ stage that moves it.
   - For comparison, 1.3: an edit of `kt-fx/src/video.rs`, where the barriers lived, took 19.1 s /
     40.4 s (tests of 5 packages). The binaries cost about the same; the test build is ~4× dearer for
     the reason recorded in 1.3, and the proposed follow-up removes it.
-- [x] 5.3 Update `src/libs/kt-fx/CLAUDE.md` and `src/libs/kt-gpu/CLAUDE.md` (the "add a video effect" checklist for a barrier), `docs/architecture.md` and the root `CLAUDE.md` (no barrier kinds left in the core); commit stage 5
+- [x] 5.3 Update `src/libs/kt-fx/AGENTS.md` and `src/libs/kt-gpu/AGENTS.md` (the "add a video effect" checklist for a barrier), `docs/architecture.md` and the root `AGENTS.md` (no barrier kinds left in the core); commit stage 5
 
 ## 6. Finish
 

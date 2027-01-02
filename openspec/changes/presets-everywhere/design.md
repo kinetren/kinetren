@@ -11,7 +11,7 @@
 - The clipboard blocks `FxSlotBlock`, `FxChainBlock`, `EnvelopeBlock` (`src/libs/kt-model/src/ops.rs`): a paste
   re-hangs keys on the target's entry point; an envelope pastes only into its own kind.
 - Keys' domains: an effect curve in the material tick (R.33), a transition curve from the window start, a camera
-  by the event's progress (kt-model CLAUDE.md).
+  by the event's progress (kt-model AGENTS.md).
 - Links (R.61), the slot Preset menu (change `fx-preset-change`), title presets (generators).
 
 ## D1. Entities and their blocks

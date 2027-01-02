@@ -161,7 +161,7 @@ NETWORK COST: to trust a frame taken from someone else's document — invariant 
 Invariant 7 (one composition code for preview and export) — touched from the useful side: it is what makes an export from
 read-only meaningful, because the second person gets the same bytes as the owner, not "an approximate picture for viewing".
 Invariant 8 (scrolling and zooming do not generate decodes) — the reason why looking at someone else's edit is cheap: waveforms
-and thumbnails are read from the sidecar. From the rules of `src/apps/kt-app/CLAUDE.md` rule 16 is touched: a prohibition must
+and thumbnails are read from the sidecar. From the rules of `src/apps/kt-app/AGENTS.md` rule 16 is touched: a prohibition must
 arrive as a message with a reason, not as a grey button. Rule 2 ("works during playback") gets here a mirror formulation: the
 mode has no right to forbid what does not write.
 

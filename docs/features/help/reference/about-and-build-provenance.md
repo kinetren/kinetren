@@ -102,7 +102,7 @@ Further in the same thread: the user answered "Build 143 / Vegas Pro Plus", that
 
 ## How it fits Kinotrain
 
-The industry argument ("that is how it is done") is the second one here. The first is local: **the question "which build did you just launch" has already cost the project two rounds.** The root `CLAUDE.md`, the section "Rules for agents", verbatim:
+The industry argument ("that is how it is done") is the second one here. The first is local: **the question "which build did you just launch" has already cost the project two rounds.** The root `AGENTS.md`, the section "Rules for agents", verbatim:
 
 > "`cargo test` builds a SEPARATE test binary and does NOT rebuild
 > `target/debug/kt-app` — the one the user runs: twice because of this he got

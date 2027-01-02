@@ -12,4 +12,4 @@
 - [x] 2.2 drag and click both complete, Esc and an empty click cancel, a cursor, a strong highlight; Datamosh's vectors dot; t4415, t4416, t4417 with PATH; live step: `datamosh` covers the drag, the click is the harness's
 
 ## 3. Close
-- [x] 3.1 checklist items in `apps/kt-app/CLAUDE.md` with their guards; registry rows H19–H22; the idle check — done: checklist 31 and 38 in `apps/kt-app/CLAUDE.md` with their guards (t4447 over every canvas, t4415 the pick); H19–H22 done in `kkt-26.12.05-index.md`; the idle check in `canvas-view` 6.1 (`idle_tests.rs`)
+- [x] 3.1 checklist items in `apps/kt-app/AGENTS.md` with their guards; registry rows H19–H22; the idle check — done: checklist 31 and 38 in `apps/kt-app/AGENTS.md` with their guards (t4447 over every canvas, t4415 the pick); H19–H22 done in `kkt-26.12.05-index.md`; the idle check in `canvas-view` 6.1 (`idle_tests.rs`)

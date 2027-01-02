@@ -1,7 +1,7 @@
 # Review: testkit-export-engines — 83d0a461f558ff04b5f8f60a7c22aab6a9deaec9 (fx-graph's branch, on orch `6e1eab66`) — 2026-12-20
 
 Reviewer: spec. Scope: one commit, ten files, +512/−9 — `src/libs/kt-gpu/src/testkit.rs`, the new `src/libs/kt-gpu/tests/testkit_engine.rs`,
-`src/libs/kt-engine/tests/export_totals.rs`, `src/libs/kt-gpu/CLAUDE.md`, `docs/found-defects.md` (row 1199), the change's four
+`src/libs/kt-engine/tests/export_totals.rs`, `src/libs/kt-gpu/AGENTS.md`, `docs/found-defects.md` (row 1199), the change's four
 documents and its delta. The branch's tip is the sha. Read by reading; by count and by script in an export of the tip
 (`/tmp/spec-r62-tke-z98R0v`). A trial merge into orch `59e51cac` (the tip at the reading) is clean.
 
@@ -46,7 +46,7 @@ words.
 - **The documents.** The delta holds one ADDED requirement and four scenarios, each with its TEST and its path; its title is in no
   main spec; nothing is MODIFIED, so nothing has to equal main's text. The main `video-plan` (2291 lines) and its design (964) name no
   door of the testkit — "the testkit's one-frame chain" alone (`openspec/specs/video-plan/spec.md:2183`) — so no old fact is left
-  there. The one sentence of `src/libs/kt-gpu/CLAUDE.md` (`:226-229`) says the rule. Row 1199 keeps its five cells and says where the
+  there. The one sentence of `src/libs/kt-gpu/AGENTS.md` (`:226-229`) says the rule. Row 1199 keeps its five cells and says where the
   price was paid. No test is weakened or removed, no word of the owner is touched, and What's new is right to hold nothing: no line
   of the product moved.
 
@@ -150,7 +150,7 @@ a trial merge into orch `d5eb26c1` is clean.
   `:60-72`, is the four advisories). The requirement stands in the main spec at `openspec/specs/video-plan/spec.md:2293-2336` and
   EQUALS its delta by my script, text equal ignoring wraps. The section written by hand, `openspec/specs/video-plan/design.md:966-988`,
   says what I verified at the first reading — what paid, what did not (with the geometry shape), the door, what stays the
-  preview's, the evidence. `src/libs/kt-gpu/CLAUDE.md:226-229` names the change beside the row.
+  preview's, the evidence. `src/libs/kt-gpu/AGENTS.md:226-229` names the change beside the row.
 
 Verified by script, in two exports of the tip (`/tmp/spec-r62-tkea-pbmYIK` — `openspec/` alone; `/tmp/spec-r62-tkea-full-upqiGG` —
 the whole tree): `openspec validate --all --strict` 78 of 78; the delta against main EQUAL; the four guards rc 0. The trial-merge

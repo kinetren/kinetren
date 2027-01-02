@@ -920,7 +920,7 @@ impl KtApp {
                 {
                     let fps = self.model.project().settings.fps;
                     // the DISPLAY position: the raw playhead during play jumps in quanta
-                    // of the audio callback (item 12 of the root CLAUDE.md)
+                    // of the audio callback (item 12 of the root AGENTS.md)
                     let live = self.player.video_playhead();
                     let font = egui::FontId::monospace(15.0);
                     let bright = egui::Color32::from_rgb(235, 235, 240);

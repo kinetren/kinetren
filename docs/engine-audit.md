@@ -233,7 +233,7 @@ Priority between owners exists only inside `MediaWorker`.
 | row 140: ~70 repaints a second after a pause, nothing composing | llvmpipe 500 % (bench only) | **open**, check outside the bench |
 | timers that still run at rest (code map §9): prefetch 100 ms, index-service 200 ms, audio-render 250 ms, media-watchdog 900 ms, load watch 1 s, fx-thumbs 1 s, thumbs 2 s; compose_queue busy-polls the device every 1 ms after a present | each small, not measured one by one | **open** |
 
-The rule "the program at rest costs nothing" (CLAUDE.md) is enforced today by the live `idle`
+The rule "the program at rest costs nothing" (AGENTS.md) is enforced today by the live `idle`
 scenario and a count. Each new service brings its own `wait_timeout`. **Architectural** in that
 sense; each timer is a local fix.
 
@@ -727,7 +727,7 @@ unconstrained.
   start, a share of the available memory in the ledger's order of value (kept mix, present memo, frames,
   stream memo, compute pool), with today's constants as the ceiling. The prefetch window, the stream
   pacing and the export chunks already derive from the bases and follow without new rules.
-- **3G is the export's** (kt-engine CLAUDE.md: a chunk or look-ahead change is checked under
+- **3G is the export's** (kt-engine AGENTS.md: a chunk or look-ahead change is checked under
   `MemoryMax=3G` more than once). A 3G failure of scenario 4 alone is the export's own row, not the
   bases'.
 

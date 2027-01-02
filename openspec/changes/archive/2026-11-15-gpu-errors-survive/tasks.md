@@ -14,4 +14,4 @@
 
 ## 4. Docs
 
-- [x] 4.1 design.md class walk; specs durability and video-plan; kt-gpu and kt-app CLAUDE.md; found-defects rows for what is left; claims registry row N1; What's new
+- [x] 4.1 design.md class walk; specs durability and video-plan; kt-gpu and kt-app AGENTS.md; found-defects rows for what is left; claims registry row N1; What's new

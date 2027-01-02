@@ -27,7 +27,7 @@ marker. A half-renamed program is worse than either name.
   had is lost. `kt-cli` and the app agree on the lock directory.
 - `install.sh` removes the old `kinotrain` desktop entry, icons and MIME file when it
   installs the new ones.
-- The landing page (`site/`) and the live development documents (root `CLAUDE.md`, crate
+- The landing page (`site/`) and the live development documents (root `AGENTS.md`, crate
   notes, current spec texts that quote UI strings) use the new name. Historical
   chronicles (owner quotes in `docs/user-feedback.md`, archived
   changes) are left as written.

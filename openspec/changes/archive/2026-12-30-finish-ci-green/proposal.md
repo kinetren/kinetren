@@ -46,7 +46,7 @@ drop is its own repeat, and only when a GREEN CI run exists on the SAME sha.
    stage in silence; `target/finish-status` says `workspace not-run` with the run. Build, live
    scenarios, container stages, guards, cleanup — exactly as without the flag. Without the flag —
    the old behaviour, byte for byte.
-3. **The documents** (root `CLAUDE.md`, `docs/orchestrator.md`, `docs/user-feedback.md`) carry the
+3. **The documents** (root `AGENTS.md`, `docs/orchestrator.md`, `docs/user-feedback.md`) carry the
    rule to its readers: when the flag is lawful (after the owner's push and a green CI run on that
    sha), where it runs (the worktree standing on that sha — never the main checkout, whose
    `.claude/worktrees` the walking guards read as sources), and what it does not cover.
@@ -65,7 +65,7 @@ drop is its own repeat, and only when a GREEN CI run exists on the SAME sha.
 - Tests: t5400–t5402 (`src/apps/kt-cli/tests/dist_guard.rs`, the house form: the catchers read the
   script and RUN its refusals on the real file — the refusals must happen before the first stage,
   so they are safe to run as tests); t800's selftest grows one case.
-- Documents: root `CLAUDE.md` (one bullet's two sentences), `docs/orchestrator.md` (one bullet),
+- Documents: root `AGENTS.md` (one bullet's two sentences), `docs/orchestrator.md` (one bullet),
   `docs/user-feedback.md` (the owner's question and his word, appended to the 2026-12-30 review).
 - Not changed: the budget arithmetic (`BUDGET = 3600`, the selftest's budget=300 case), the live
   scenarios, the container stages, the guards, the machine lock, the status file's other lines.

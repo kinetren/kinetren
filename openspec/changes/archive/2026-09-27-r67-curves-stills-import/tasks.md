@@ -12,7 +12,7 @@
 - [x] 0.3 `docs/features/help/hints/formula-input-help.md` (F-HLP-034): reference and completion
   in the formula field (AE expression menu, Resolve Fusion, Blender drivers) without pop-ups; the verdict form
   `TEST: t789 …`; `ui_rules: [10]`. Check: `--check`.
-- [x] 0.4 Rules in `CLAUDE.md` (root, kt-otio, kt-app): "repairs of old files — only in the
+- [x] 0.4 Rules in `AGENTS.md` (root, kt-otio, kt-app): "repairs of old files — only in the
   import, with the version, they die out with the version"; "a new UI scenario has a PATH line, a live
   scenario has a screenshot per step, the list goes into the report"; "the key only from a gesture, the widget does not
   write by itself". Check: t799 (task 7.2) reads the threshold from the same words; `docs/user-feedback.md`

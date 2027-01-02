@@ -8,7 +8,7 @@ Today one decision of a round is smeared across five chronicles: `docs/features/
 other editors), the porting log (7,191 lines; from §440 on it is a log of rounds in the
 genre "what was / cause / rule", not a catalogue of defects), `docs/user-feedback.md` (2,637 lines of
 the owner's decisions), `docs/architecture.md` (150 lines, empty) and the test table in the root
-`CLAUDE.md` (lines of 5 KB each). A new change in OpenSpec will not see any of this automatically:
+`AGENTS.md` (lines of 5 KB each). A new change in OpenSpec will not see any of this automatically:
 in the long term OpenSpec reads only `openspec/specs/<capability>/spec.md` and `openspec/config.yaml`.
 
 ## What Changes
@@ -32,7 +32,7 @@ in the long term OpenSpec reads only `openspec/specs/<capability>/spec.md` and `
 - Fill in `openspec/config.yaml`: `context` — the time model and the 12 invariants, one line each;
   `rules.proposal` and `rules.design` — the obligation to read `design.md` of every affected capability
   and to formalize a contradiction of it as an explicit "revision" item with a reason.
-- Root `CLAUDE.md`: the table "crate → mandatory tests" moves into the scenarios of the specs; the file
+- Root `AGENTS.md`: the table "crate → mandatory tests" moves into the scenarios of the specs; the file
   keeps a pointer to `openspec/specs/`. Invariants 1–12 remain (this is the text most readable by
   agents), but without the history of items.
 - `docs/features/README.md`: rule 5 ("How it fits" with code paths) is replaced by the rule "How it
@@ -59,7 +59,7 @@ None.
 - Only documentation and OpenSpec configuration: `openspec/specs/**`, `openspec/config.yaml`,
   `docs/features/**` (truncation of sections), `docs/features/README.md` and
   `src/scripts/features-index.py` (the rule "How it fits"), the porting log
-  (freezing, header), the root `CLAUDE.md` (test table), `docs/architecture.md`.
+  (freezing, header), the root `AGENTS.md` (test table), `docs/architecture.md`.
 - Code and tests are not touched. `cargo test` and `features-index.py --check` must remain green.
 - Environment: the `openspec` CLI requires Node ≥ 20 (`import … with` in cli-spinners); the system
   Node 18 does not fit, `~/.nvm/versions/node/v24.21.0` works.

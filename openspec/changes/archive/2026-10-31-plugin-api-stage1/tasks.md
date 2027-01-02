@@ -121,7 +121,7 @@ once (English message, first line = the stage and what was done).
     The workspace run turned t804 red (82 untouched places over the limit 81): the coverage guard
     reads every quoted dotted string in kt-app's sources as a place, and the test plugin's
     `"fxreg.cat.color"` (then a comment's own example) was one. The test plugin names the key by
-    its constant (`i18n::key_name`); the rule is in kt-app's CLAUDE.md; the limit did not move.
+    its constant (`i18n::key_name`); the rule is in kt-app's AGENTS.md; the limit did not move.
     Workspace: green except t476 (load; green alone); kt-app + plugin crates + kt-cli 453/453.
 - [x] 2.6 Speed check of the pilot on release: `cargo build --release -p kt-cli` and `kt-cli probe <fixture> 0 10 --time` before/after on a chain with Posterize; record here; over 3 % slower blocks the stage (design, Risks)
   - Measured the CPU path, not `kt-cli probe --time`: the probe times the AUDIO render, and this
@@ -168,7 +168,7 @@ once (English message, first line = the stage and what was done).
     on c53131f before anything moved; red proof: a 1.3 width clamp in the moved node turns
     `stereo_width (at 70 %)` red. t973 got `stereo_width` with 1.0 / 0.0 / 0.123456789 (the last
     one is red with an `F64` row: 0.37 was not — f32 and f64 print it alike).
-- [x] 3.2 Rewrite the "add an audio effect" checklist in `src/libs/kt-fx/CLAUDE.md` for the plugin form; commit stage 3
+- [x] 3.2 Rewrite the "add an audio effect" checklist in `src/libs/kt-fx/AGENTS.md` for the plugin form; commit stage 3
   - Done in 3.1c (e2fa282: eq, distortion, bitcrusher), 3.1d (aa5e85f: gain, gate, limiter),
     3.1e (1b6330f: the six LFO kinds), 3.1f (811cc02: pitch_shift) and 3.1g (filter, delay): 17
     audio kinds in `fx-audio-tone` (filter, eq, distortion, bitcrusher, stereo_width),
@@ -271,7 +271,7 @@ once (English message, first line = the stage and what was done).
     plus noise and greenscreen (4.1b). Its contract: a CPU kernel, an optional SIMD twin the host gates,
     a declared GPU pass graph of host nodes and plugin passes, and the raster helpers reached through a
     `RasterHost` so the resample keeps one text. Reserved t1051–t1056; pilot pixelate.
-- [x] 4.2 FX picker, variants and thumbnails from manifests (`fx_registry.rs`, `fx_thumbs.rs`); verify t48, t252, t253, t976 and `layout_tests.rs`/`reach_tests.rs` green; rewrite the "add a video effect" checklist in `src/libs/kt-fx/CLAUDE.md` and `src/libs/kt-gpu/CLAUDE.md`; commit stage 4
+- [x] 4.2 FX picker, variants and thumbnails from manifests (`fx_registry.rs`, `fx_thumbs.rs`); verify t48, t252, t253, t976 and `layout_tests.rs`/`reach_tests.rs` green; rewrite the "add a video effect" checklist in `src/libs/kt-fx/AGENTS.md` and `src/libs/kt-gpu/AGENTS.md`; commit stage 4
 
 ## 5. Transitions
 
@@ -345,7 +345,7 @@ once (English message, first line = the stage and what was done).
     kt-model edit before. The seconds are noisy on this machine (the 1.1 numbers were taken quiet, and
     the build column moved 2 → 30 s under load). Cutting the test cost is its own change: fewer test
     binaries per crate, or registry-wide tests gathered into the crates that need the set.
-- [x] 7.3 Update `docs/architecture.md` (the crate map) and the root `CLAUDE.md` workspace map with `kt-plugin-api`, `kt-plugins-builtin` and `src/plugins/`; commit stage 7
+- [x] 7.3 Update `docs/architecture.md` (the crate map) and the root `AGENTS.md` workspace map with `kt-plugin-api`, `kt-plugins-builtin` and `src/plugins/`; commit stage 7
 
 ## 8. Finish
 

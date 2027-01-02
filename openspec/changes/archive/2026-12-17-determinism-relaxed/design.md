@@ -1,7 +1,7 @@
 # Design: determinism-relaxed
 
 > DESIGN ONLY, revision 1 (spec-engine, 2026-11-30, base orch `de970e81`). The owner's G17 (kkt-26.11.30 line 22).
-> The class walk was read from the tree: specs, crate CLAUDE.md files, `kt-plugin-api/src/math.rs`, the golden tests.
+> The class walk was read from the tree: specs, crate AGENTS.md files, `kt-plugin-api/src/math.rs`, the golden tests.
 
 ## Context
 
@@ -43,7 +43,7 @@ reductions, a fixed order of passes and sums, zeroing load ops) and five things 
 - **Two forms of one path are equal.** Pipelined = serial (t1451); several software devices = one (t1457, t1573);
   incremental = fresh (t2004); preview = export by one executor (t11_preview_equals_export_frame, t67, t479, t184);
   device decode = processor decode (t3307).
-- **Tests are reproducible.** A red that does not repeat is noise to rerun, and CLAUDE.md forbids rerunning a red.
+- **Tests are reproducible.** A red that does not repeat is noise to rerun, and AGENTS.md forbids rerunning a red.
 - **A plugin's state handover.** `AudioState::fork` continues exactly (t1330).
 
 The rule is a FIXED order, not a SPECIFIC one. A change may choose a new order of a sum (a tree, lanes, threads with a fixed
@@ -135,19 +135,19 @@ What this does not cover:
 
 | Machinery | Where | Cost now | Under the new rule |
 |---|---|---|---|
-| Frozen transcendental math (`FrozenMath`) | `kt-plugin-api/src/math.rs` (250 lines); 221 call sites in 52 files | `pow` costs seven times `exp` (`math.rs:82`), which forced `exp10f`, `powf_neg_half` and `dsp::Memo` (`kt-plugin-api/CLAUDE.md:94-96`). Every new kernel learns a second vocabulary. | The module stays as the one door, as `#[inline]` forwards to `std` (the platform's libm), with `mul_add` allowed. The call sites stay (no churn); new code may call `std` directly. The guard and the sweep go. |
+| Frozen transcendental math (`FrozenMath`) | `kt-plugin-api/src/math.rs` (250 lines); 221 call sites in 52 files | `pow` costs seven times `exp` (`math.rs:82`), which forced `exp10f`, `powf_neg_half` and `dsp::Memo` (`kt-plugin-api/AGENTS.md:94-96`). Every new kernel learns a second vocabulary. | The module stays as the one door, as `#[inline]` forwards to `std` (the platform's libm), with `mul_add` allowed. The call sites stay (no churn); new code may call `std` directly. The guard and the sweep go. |
 | The scanner forbidding `std` functions | t1066 `kt-cli/tests/frozen_math.rs` (95 lines), over 7 crates and every plugin family | Every kernel author meets it. | Deleted. |
 | The glibc sweep | t1065 (`kt-plugin-api/tests/math.rs`), 200 000 inputs × 10 functions | A test minute a run. | Deleted. |
 | Bit-proofs of cheaper forms | t1982 (`powf_neg_half`), t2682 (`exp10f`), with their fallback branches near rounding boundaries | Every speedup of a `pow` needs an exhaustive proof, or is not taken. | Deleted. A cheaper form is held by `CLOSE` through its kind's reference; the fallback branches go. |
 | rubato's sinc copy | `kt-fx/src/audio/sinc.rs` (172 lines), t1067 | A fork of a library to keep in step by hand. | Kept for its shared table, its bit rule and t1067 deleted (revision 2 below): rubato's own builds the table at every construction. |
-| SIMD as a byte-exact twin | `plugins` "An audio kernel's block runs at the CPU's level, with the same bytes"; `kt-fx/CLAUDE.md:100`; `video-plan/design.md:91` (no FMA, reassociation or rcp in SIMD) | An SSE tier was rejected ("a bit-exact second implementation kept forever", `video-plan/design.md:65`); hand SIMD was rejected (`plugins/design.md:169`); AVX2 of the fused geometry waits on the 1.3× rule (`video-plan/design.md:100`). | The tiers agree within the kind's class. FMA, reassociation, `rcp`/`rsqrt` with a refinement step, and `f32` where `f64` was are allowed. Each tier is repeatable on its machine (level 2). |
+| SIMD as a byte-exact twin | `plugins` "An audio kernel's block runs at the CPU's level, with the same bytes"; `kt-fx/AGENTS.md:100`; `video-plan/design.md:91` (no FMA, reassociation or rcp in SIMD) | An SSE tier was rejected ("a bit-exact second implementation kept forever", `video-plan/design.md:65`); hand SIMD was rejected (`plugins/design.md:169`); AVX2 of the fused geometry waits on the 1.3× rule (`video-plan/design.md:100`). | The tiers agree within the kind's class. FMA, reassociation, `rcp`/`rsqrt` with a refinement step, and `f32` where `f64` was are allowed. Each tier is repeatable on its machine (level 2). |
 | A specific order of float sums | `overlap_weight` in ascending index (`audio-render/design.md:67`); track stages must not reorder; loop laps oldest first; lane splits in the original order (`audio-fx` "cheaper keeps its bytes") | Every optimisation reproduces the old arithmetic verbatim. Frozen oracles live inside tests (t603d, t643, t695b, t2060, t1910). | A FIXED order (level 2), any order a change chooses. The oracles become `CLOSE` comparisons where a change moves them; they stand as they are until then. |
 | The per-platform golden table | t11 `golden_export.rs:314-328` (linux/x86_64, windows/x86_64); "a new platform's constant after its first green run" | A new platform is a re-based constant and a recorded machine. | One stored reference per stream, held by the class on every platform. |
 | `hash_holds` (a video hash on a software adapter only) | `kt-gpu/src/testkit.rs:50`; GOLDEN_VIDEO, GOLDEN_TITLE_VIDEO | Two references for one picture (the hash and the stored frames). | The video hashes go; the stored frames under `FrameTol` remain the one reference. |
 | One-constant hashes of results | GOLDEN_ALL t328, t544 (FX thumbs), t1269 (masks), t973c's table, t1019, t1048, t1105, t1155 | Any optimisation that moves a bit re-bases them "by a conscious decision with a record of the previous value". | Stored references through the class. |
 | ARM equal to x86 | `arm-build` D2 ("never a second golden"), D4 t3980 | NEON's and aarch64 libm's last bits must match x86. This was the hardest part of the ARM build. | aarch64 is held by the same stored references within the classes. |
-| Pinned shapers | `harfrust`, `ab_glyph` pinned `=x.y.z` (`kt-text/CLAUDE.md:12-30`) | An update re-bases the title goldens. | Pins may move to `~x.y` (patch releases); the title is held by `GEOM` on its stored frame. A minor version that moves glyphs is a visible change and reviewed. The vendored font stays pinned. |
-| HDR tables "no FMA, no libm" | `kt-ffmpeg/CLAUDE.md:119` | Frozen `pow`/`exp` in table building. | `std` in the table building; `HDR_MAP_VERSION` rises only on a change outside the class (D4). |
+| Pinned shapers | `harfrust`, `ab_glyph` pinned `=x.y.z` (`kt-text/AGENTS.md:12-30`) | An update re-bases the title goldens. | Pins may move to `~x.y` (patch releases); the title is held by `GEOM` on its stored frame. A minor version that moves glyphs is a visible change and reviewed. The vendored font stays pinned. |
+| HDR tables "no FMA, no libm" | `kt-ffmpeg/AGENTS.md:119` | Frozen `pow`/`exp` in table building. | `std` in the table building; `HDR_MAP_VERSION` rises only on a change outside the class (D4). |
 | Re-synthesis rejected for bytes | `speech-voiceover/design.md:290` | — | The takes are still kept beside the project: the owner chose the folder (Q87 option 1) so the voice he approved travels with the project. The reason is now approval, not bytes. |
 
 ### D3, revision 2 (2026-12-01): the warp's sinc stays, without its bit rule
@@ -227,7 +227,7 @@ New:
 
 ## D6. Class walk: every place the rule acts
 
-Walked over `openspec/specs/*` (about 320 byte-exact phrases), the crate CLAUDE.md files and the code. By mechanism:
+Walked over `openspec/specs/*` (about 320 byte-exact phrases), the crate AGENTS.md files and the code. By mechanism:
 
 1. **Frozen math:** D3 (math.rs, t1065, t1066, the bit-proofs, the HDR tables, wasm-plugin-host's `kt.math_*` exports, which
    become forwards too).

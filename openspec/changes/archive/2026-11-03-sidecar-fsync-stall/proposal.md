@@ -53,5 +53,5 @@ also its own process.
 ## Impact
 
 - `src/libs/kt-media/src/index.rs`, `src/libs/kt-media/tests/sidecar_stall.rs` (new test binary),
-  `src/libs/kt-media/CLAUDE.md`, `docs/media-index.md`.
+  `src/libs/kt-media/AGENTS.md`, `docs/media-index.md`.
 - No schema change and no format change. A sidecar written by an older build opens as before.

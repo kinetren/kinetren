@@ -98,7 +98,7 @@ on other mounts. `xdg-run/pipewire-0` is not needed (audio goes through `pulseau
 
 ### D5. Permissions and why each one
 `ipc` (X11 shared memory), `wayland`, `fallback-x11` (x11rb `QueryPointer` during DnD on X11 —
-kt-app CLAUDE.md "File DnD"; never plain `x11`), `pulseaudio` (cpal's ALSA goes through the runtime's
+kt-app AGENTS.md "File DnD"; never plain `x11`), `pulseaudio` (cpal's ALSA goes through the runtime's
 pulse plugin), `dri` (wgpu, VAAPI, and the NVIDIA device nodes flatpak exposes with it), `network`
 (telemetry, update check — both switchable in View), the D4 file access, and the optional D3 env.
 No `--device=all` in the manifest: the guide tells NVIDIA users to add it themselves when NVENC needs

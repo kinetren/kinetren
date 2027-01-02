@@ -7,4 +7,4 @@
 - [x] 4 A ring's waiter looks at every device in flight (D3, t2865)
 - [x] 5 The present checks stop growing (D4, t2866)
 - [x] 6 Benches on release: showcase with Datamosh, `kt-cli preview` with `--trace`, `trace gpu`, idle load (D5)
-- [x] 7 found-defects rows 662, 693; What's new; kt-gpu CLAUDE.md; tests, clippy; commit, target-prune; archive
+- [x] 7 found-defects rows 662, 693; What's new; kt-gpu AGENTS.md; tests, clippy; commit, target-prune; archive

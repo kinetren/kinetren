@@ -594,7 +594,7 @@ what `kt-cli probe` prints.
 **`overrides_touch_sources`** answers one question for the engine: can
 the set reach the STATE OF A SOURCE (`Generator`, `Nested`,
 `ClipAttr media`). The salt of the generator address depends on the answer — see
-kt-engine/CLAUDE.md.
+kt-engine/AGENTS.md.
 
 ## Typed property (R.59)
 

@@ -69,7 +69,7 @@ installing FFmpeg — exactly at the moment when the user has just done what the
 #### Scenario: The release binary is not linked with libav*
 - **WHEN** the release tarball (Linux) or zip (Windows) is built
 - **THEN** on Linux `ldd … | grep -c libav` gives 0; on Windows the PE import table of `kinetren.exe` and `kt-cli.exe` names no `av*`/`sw*` DLL and no mingw runtime DLL (`libgcc_s*`, `libstdc++*`, `libwinpthread*`); otherwise the build is rejected
-- **TEST** guard in `src/scripts/release-build.sh` (the rule of invariant 10 of the root CLAUDE.md)
+- **TEST** guard in `src/scripts/release-build.sh` (the rule of invariant 10 of the root AGENTS.md)
 
 #### Scenario: The search order on Windows and the DLL names by major
 - **WHEN** the search plan is built over substituted environment and file system: the chosen directory, the variable, the directory next to the exe, the download directory, a `PATH` of three directories, known locations; a complete set 8 lies in a known location, a complete set 7 — in the chosen directory

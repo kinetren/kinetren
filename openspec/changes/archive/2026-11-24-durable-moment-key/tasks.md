@@ -1,7 +1,7 @@
 # Tasks: durable-moment-key
 
 > IMPLEMENTATION-READY (spec-engine, 2026-11-24, orch `887c2972`). Read first: design D1–D6; `kt-cache`, `kt-engine`,
-> `kt-gpu` `CLAUDE.md`. Tests t4108–t4116. Areas: CACHE, PLAYER, STREAM (`video_stream.rs` `ident`), GPU (`plan_key`
+> `kt-gpu` `AGENTS.md`. Tests t4108–t4116. Areas: CACHE, PLAYER, STREAM (`video_stream.rs` `ident`), GPU (`plan_key`
 > only). Best taken by the executor of `project-cache-folder`, before its section 3: both write `durable_hash`.
 > Commit per section; target-prune after each.
 
@@ -29,7 +29,7 @@
       `probe_durable`, `FileIds`, `files`, `restored_key` deleted; `restore_from_disk`, `kept_picture`, `scan`, `one` follow;
       t2981 rewritten (the identities adopted in the caches, the scenario's outcomes kept); t4115
 - [x] 2.3 kt-gpu `engine.rs:4336`: `plan_hash` and its helpers deleted, `plan_key` over `moment_key`; the two
-      "hash it in both" rules of the CLAUDE.md files deleted; t2294, t1457, t1574, t1607, t250 green as they are
+      "hash it in both" rules of the AGENTS.md files deleted; t2294, t1457, t1574, t1607, t250 green as they are
 - [x] 2.4 t4108 green; t4109 (the retune race)
 - [x] 2.5 `cargo test -p kt-engine -p kt-gpu`; clippy; commit
 

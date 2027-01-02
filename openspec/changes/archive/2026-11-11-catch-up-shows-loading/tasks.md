@@ -31,5 +31,5 @@
 
 - [x] 5.1 Release: `kt-cli showcase --mosh` and the relinked copy of his project — `kt-cli preview` V-fps / incomplete before and after over the moshed region (the pause is the live `datamosh` step)
 - [x] 5.2 Workspace tests of touched crates (nextest, bounded), clippy
-- [x] 5.3 found-defects 403 closed, rows 460+ for what is left; What's new line; crate CLAUDE.md notes; registry K1/K2/K5 moved
+- [x] 5.3 found-defects 403 closed, rows 460+ for what is left; What's new line; crate AGENTS.md notes; registry K1/K2/K5 moved
 - [x] 5.4 Archive (specs merged, design into capability design.md); commit, target-prune

@@ -106,7 +106,7 @@ NETWORK COST: to say who is entitled to seize — access rights — today the ri
 
 ### Which invariants it touches
 
-None of the twelve: the topic lives entirely in `kt-app`, next to the project record. Of the checklist rules in `src/apps/kt-app/CLAUDE.md` two are touched. Item 5 "an action does not switch off a neighboring state" is already violated today and without any network: Ctrl+S in one instance deletes the recovery file belonging to another. Item 19 "a dialog must say where the decision can be changed later" is the frame for a future seizure window: this is the only place in the topic where a person presses a button whose consequence is irreversible for a neighbor.
+None of the twelve: the topic lives entirely in `kt-app`, next to the project record. Of the checklist rules in `src/apps/kt-app/AGENTS.md` two are touched. Item 5 "an action does not switch off a neighboring state" is already violated today and without any network: Ctrl+S in one instance deletes the recovery file belonging to another. Item 19 "a dialog must say where the decision can be changed later" is the frame for a future seizure window: this is the only place in the topic where a person presses a button whose consequence is irreversible for a neighbor.
 
 ## Estimate
 

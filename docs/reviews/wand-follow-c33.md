@@ -32,7 +32,7 @@ t4817–t4824 are free; the merge is clean, the guards green (section 4). Three 
   pass ends (C33); an unfollowed switch shown on (33).
 - **The words are not asked of the owner.** The live scenario `wand_states` shows them: eight steps, a screenshot each (checklist 26), on copies of the
   sources it touches — a file renamed away and back — never on his media. What's new's sentence and C31's are proposed for the orchestrator to number.
-- **The checklist's items the design cites** — 3, 7, 9, 10, 13, 16, 26, 33, 34, 35 — are those of `src/apps/kt-app/CLAUDE.md` (`:371-470`), each apt to
+- **The checklist's items the design cites** — 3, 7, 9, 10, 13, 16, 26, 33, 34, 35 — are those of `src/apps/kt-app/AGENTS.md` (`:371-470`), each apt to
   its use. "The bell (item 18, as built)" names no list (A1).
 
 ## (2) The facts D10 reads from the tree (`1fc63400`)

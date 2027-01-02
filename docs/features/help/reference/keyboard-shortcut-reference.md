@@ -200,7 +200,7 @@ These are the same two keys that F-HLP-017 found absent in all 522 values of eac
 
 **Invariant 12 — not touched by the chosen form and touched by the rejected one.** A window with a static list does not set up any timer, animation or decaying state: it is redrawn exactly when the frame is redrawn, and does not change the frequency (the idle tick of 250 ms, `repaint_delay(false)`, guard t20). The rejected form 3 (the overlay on hold) requires MEASURING the duration of the hold, that is, polling time in frames without input — this is a direct dispute with invariant 12 and with t20, and it is one of the three reasons why it is not proposed here.
 
-Rules of the checklist `src/apps/kt-app/CLAUDE.md`:
+Rules of the checklist `src/apps/kt-app/AGENTS.md`:
 
 - **13 "do not waste space"** — the main argument "for" precisely the window: a closed cheat sheet costs nothing, while a permanent panel pays every second, and an overlay pays with overlap at the moment of showing.
 - **14 "works repeatedly, focus returns"** — the window must enter the `Esc` cascade and give the focus back; see "What gets in the way".

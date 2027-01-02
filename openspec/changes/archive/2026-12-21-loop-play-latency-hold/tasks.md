@@ -52,7 +52,7 @@ message, the first line = the stage and what was done).
     cursor INSIDE; the region now starts at 6.5 s and the step asserts that Play jumped. The
     virtual output's latency is 0 ms, so this run proves the path, not the latency — t905 and the
     owner's wine run (1.3/3.5) do.
-- [x] 3.3 Correct `src/apps/kt-app/CLAUDE.md` line 23 ("a rollback ≤2 cells is ignored" — the ratchet has had no size tolerance since R.14 item 14) and name the display lap there. Verify `features-index.py --check` and `specs-user-path.py --check` are green
+- [x] 3.3 Correct `src/apps/kt-app/AGENTS.md` line 23 ("a rollback ≤2 cells is ignored" — the ratchet has had no size tolerance since R.14 item 14) and name the display lap there. Verify `features-index.py --check` and `specs-user-path.py --check` are green
 - [x] 3.4 Run the UI guards of the ui-reach and ui-timeline specs (`reach_tests.rs`, `layout_tests.rs`) and `cargo test --workspace --no-fail-fast`. Verify green; commit stage 3
   - `cargo test --workspace --no-fail-fast`: 1146 passed, 4 red. t476, t411, t640 are load flakes of the
     full parallel run (each green alone; t640 is the sqlite "database is locked" the `t640-sigbus` branch

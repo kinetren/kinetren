@@ -1552,7 +1552,7 @@ SHALL open, draw and close, the gallery SHALL add an effect, Ctrl+Z SHALL undo, 
 start and stop, each at the next UI frame; the telemetry journal SHALL note no UI frame blocked for
 the composite. The effects window SHALL ask whether the compute device works without opening it.
 Why: the owner, kkt-26.11.07 E8 ("don't offer dumb solutions, the right ones are needed") and kkt-26.11.08 H9;
-CLAUDE.md: "a slow effect costs frames, never the Undo".
+AGENTS.md: "a slow effect costs frames, never the Undo".
 
 #### Scenario: The effects window and Ctrl+Z with the kernel stuck
 - **WHEN** an effect is added to an event while the executor's composite never ends, its window is opened, Ctrl+Z is pressed, Space twice, and the window's Done is clicked

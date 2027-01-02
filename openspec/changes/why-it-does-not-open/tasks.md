@@ -133,8 +133,8 @@
 - [ ] 8.2 `docs/owner-checks.md`: his check of the three drops and the plate, with the stand-in's
       command line; his rule of C33 met: the warning stands, nothing flashes.
 - [ ] 8.3 `docs/found-defects.md`: 1300–1305 closed by this change, each with its test's red and green.
-- [ ] 8.4 The rule books: `src/libs/kt-ffmpeg/CLAUDE.md` (the variants, the stand-in, the anchor's
-      rule), `src/libs/kt-media/CLAUDE.md` (the bridge, the plate), `src/apps/kt-app/CLAUDE.md` ("Missing
+- [ ] 8.4 The rule books: `src/libs/kt-ffmpeg/AGENTS.md` (the variants, the stand-in, the anchor's
+      rule), `src/libs/kt-media/AGENTS.md` (the bridge, the plate), `src/apps/kt-app/AGENTS.md` ("Missing
       sources": the gesture by cause, the watch by cause; "Localization": the phrase's one place).
 - [ ] 8.5 The card F-RES-009: `status`, `tests`, `checked` at the close; its row in
       `docs/features/README.md`.
@@ -144,7 +144,7 @@
 - [ ] 9.1 The whole of kt-ffmpeg, kt-media and kt-app once through `scripts/heavy.sh` under the lock;
       the CI's test job's commands once; `kt-cli` whole.
 - [ ] 9.2 The seven guards and `openspec validate --all --strict`, rc 0.
-- [ ] 9.3 The UI checklist of `src/apps/kt-app/CLAUDE.md`, items 1–27 and 28–43, read against the
+- [ ] 9.3 The UI checklist of `src/apps/kt-app/AGENTS.md`, items 1–27 and 28–43, read against the
       change; the list of what is met is in the design's last section and is made true.
 - [ ] 9.4 The Windows side: the stand-in and the classifier under `windows-test.sh --check`; the
       fixtures pre-generated for the test archive (`gen.sh`'s two new lines run where the archive is

@@ -173,7 +173,7 @@ the type-check is red (a coupling nobody needs: the wine job runs its own compil
   them; it keeps the token out of the three builds), where to look (the `windows-cross` stage's
   `binutils-mingw-w64-x86-64` and `gcc-mingw-w64-x86-64` of Ubuntu 22.04; the test profile's links — the two
   exes of the release build print none), the two ways, open.
-- `CLAUDE.md`, the `--check` lines (`:73-76`): it type-checks AND refuses any rustc warning; a red names each as
+- `AGENTS.md`, the `--check` lines (`:73-76`): it type-checks AND refuses any rustc warning; a red names each as
   an error; finish.sh runs it as a stage with the line `win-check`.
 - `docs/orchestrator.md`: the list of the lines the merge reads (`:47`) gets `win-check`; "In ZCode" (`:188`) —
   an executor's proof is green with 0 warnings, which the check itself refuses; the `-e VAR` sentence (`:229`)

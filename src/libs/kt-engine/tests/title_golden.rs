@@ -1,7 +1,7 @@
 //! Test 485 (R.52 C2; determinism-relaxed D5): TITLE GOLDEN — the scene “a kt-text title over a solid generator”, held to
 //! its stored frames (`references/t485_title_video.bin`) within `FrameTol::GEOM`, on every platform. It guards kt-text
 //! (the vendored font, the shapers): a change that moves glyphs past the class turns red HERE, and re-storing is
-//! deliberate (kt-text/CLAUDE.md, FONT-MANIFEST.txt). The frames were stored from the tree whose hash was
+//! deliberate (kt-text/AGENTS.md, FONT-MANIFEST.txt). The frames were stored from the tree whose hash was
 //! GOLDEN_TITLE_VIDEO 0x95267f57405a8c95 (its history: git log of this file).
 
 use kt_engine::{VideoRenderer, };

@@ -37,7 +37,7 @@ use crate::project::{
 pub enum GeneratorKind {
     // solid (src/plugins/generators-basic) is a plugin since plugin-api-stage1 (D13).
     /// Title (F-TXT-001): the text is drawn by kt-text (vendored font,
-    /// the determinism rule — kt-text/CLAUDE.md). Everything is relative:
+    /// the determinism rule — kt-text/AGENTS.md). Everything is relative:
     /// the size is a fraction of the frame height, tracking/outline/shadow/padding are fractions of
     /// an em. The styling fields (F-TXT-005) and `order` are IN THE FORMAT from day one
     /// (a Kdenlive lesson: changing the order with a constant redrew other people's projects),

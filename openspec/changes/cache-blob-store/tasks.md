@@ -2,7 +2,7 @@
 
 > DESIGN (spec-engine, 2026-12-05). Tests t4512–t4519. Areas: kt-media (`blobs.rs`, `cache_folder.rs`, `index.rs`,
 > `mix_disk.rs` in kt-engine), kt-cli (`cache-bench`). After mosh-sharp's H8/H11 (the folder's place and the restore). Read:
-> design D1–D11, project-cache-folder D1–D10 (archive), durable-history-and-mix D11, kt-media `CLAUDE.md`.
+> design D1–D11, project-cache-folder D1–D10 (archive), durable-history-and-mix D11, kt-media `AGENTS.md`.
 
 ## 0. Notes first
 

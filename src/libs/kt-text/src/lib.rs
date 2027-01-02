@@ -1,5 +1,5 @@
 //! Rasterization of titles (R.52, F-TXT-001): a pure function
-//! (parameters, W, H) → straight-RGBA bytes. The rules — the crate's CLAUDE.md:
+//! (parameters, W, H) → straight-RGBA bytes. The rules — the crate's AGENTS.md:
 //! a vendored font, pinned harfrust/ab_glyph, no GUI whatsoever.
 //!
 //! harfrust gives the POSITIONS (GPOS kerning, ligatures, shaping), ab_glyph —
@@ -226,7 +226,7 @@ fn build_face(bytes: &'static [u8], index: u32) -> Option<Face> {
 
 /// The result of resolving the font family (C4): what we draw with and why. `System` carries
 /// the file path — together with the bytes it enters the identity of the frame
-/// (kt-text/CLAUDE.md, rule 1); `MissingFallback` must give a visible
+/// (kt-text/AGENTS.md, rule 1); `MissingFallback` must give a visible
 /// notice in the UI.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FontResolve {

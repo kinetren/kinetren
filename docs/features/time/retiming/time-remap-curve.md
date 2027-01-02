@@ -256,7 +256,7 @@ The "material" tick of a key for us is a disguised offset along the body of the 
 - **The model ALREADY VETOES a cut because of the circle.** The predicate
   `FxInstance::warps_time` stands FIRST in `windows_on`
   (`src/libs/kt-model/src/project.rs`): the morpher layer does not cut a clip with a warp, "the linear `source_in` of the piece would point to the wrong place"
-  (`src/libs/kt-model/CLAUDE.md`). A full-fledged retime curve will extend this zone of prohibition from the layer to all geometric operations - or will force them to learn the map.
+  (`src/libs/kt-model/AGENTS.md`). A full-fledged retime curve will extend this zone of prohibition from the layer to all geometric operations - or will force them to learn the map.
 - **The coverage bar on a warped clip lies.** `coverage_runs`
   (`src/apps/kt-app/src/app.rs`) asks the cache about the range
   `source_in .. source_in + duration`, while the run is drawn linearly:
@@ -277,7 +277,7 @@ the same map and at the end performs `sort()` + `dedup()` - the output is always
    ceases to be strictly increasing and `T = S⁻¹` is undefined, while the calculation of the source window for audio (`chain_source_window_ext`) rests on it.
 2. **The sequential cursor.** `ClipProcessor` consumes the source STRICTLY
    SEQUENTIALLY through the internal cursor of rubato - "no skips, no
-   duplicates" (`src/libs/kt-fx/CLAUDE.md`); reverse means the cursor going backwards,
+   duplicates" (`src/libs/kt-fx/AGENTS.md`); reverse means the cursor going backwards,
    which the resampler does not have, and invariant No. 2 forbids touching the FX state
    from anywhere except the audio-render thread.
 3. **The mirror is a property of the WHOLE window, not of a piece.** The reverse of an event is done as a

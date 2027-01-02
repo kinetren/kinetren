@@ -42,7 +42,7 @@ or run.
   - t3670 covers the arithmetic: 4 ms in waits 12; a burst lands on one frame; past the period it is at once; `SOON`
     keeps its time; at rest it is at once.
   - The live `idle` judges a play against 75 frames a second, and prints who asked, from `ui_causes`.
-- The spec's rest requirement and kt-app CLAUDE.md now say that the cadence is a ceiling as well.
+- The spec's rest requirement and kt-app AGENTS.md now say that the cadence is a ceiling as well.
 
 **N1. The row says FIXED, but the ~460 that opened it is not accounted for.**
 - The measured mechanism (a frame per wake on a screen with no vsync) explains ~110 a second at a normal load, which is

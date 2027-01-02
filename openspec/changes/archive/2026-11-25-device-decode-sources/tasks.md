@@ -4,7 +4,7 @@
 > Settings. Tests: t3300–t3311, t4100–t4102. Code references re-checked
 > against orch `229c694b` (2026-11-24); D2, D4, D6, D8 revised that day. Line numbers below are of `286c406c` and have moved
 > by tens of lines: names decide. Read first:
-> `design.md` D1–D4, D6, D11; `src/libs/kt-ffmpeg/CLAUDE.md`, `src/libs/kt-media/CLAUDE.md`;
+> `design.md` D1–D4, D6, D11; `src/libs/kt-ffmpeg/AGENTS.md`, `src/libs/kt-media/AGENTS.md`;
 > `openspec show media-index --type spec`. Commit per section; `scripts/target-prune.py` after each.
 > Build-queue areas: DECODE, `kt-time` mem/trace, SHELL (Preferences). Do not run beside another change
 > writing `source_impl.rs`, `mem.rs` or `trace.rs`. **Section 1 and 2.1 may start beside anything; 2.2 on not
@@ -75,7 +75,7 @@ What exists (keep it): `Source::open_hw` (`lib.rs:1080` → `source_impl.rs:726`
       writer list (`welcome_prefs_tests.rs:350`), the checkbox in `prefs_window.rs`'s FFmpeg section (`:556`, after the Economy pattern `:494–500`), the bit set at start and on toggle, the player's sources reopened
       on toggle; the Diagnostics line in `draw_diagnostics` (`app.rs:11244`); i18n in every catalog;
       `reach_tests`, `layout_tests`, font tests; t4100, t4101
-- [x] 3.5 kt-media and kt-ffmpeg `CLAUDE.md`: "a new device format gets its exact layout or stays on the
+- [x] 3.5 kt-media and kt-ffmpeg `AGENTS.md`: "a new device format gets its exact layout or stays on the
       processor"; What's new line ("video decodes on the card where it can, with the same picture; a
       checkbox in Preferences turns it off"); found-defects 775's follow-up closed
 - [x] 3.6 the idle check on the heavy showcase (pause, the mouse over a static place, an effects window

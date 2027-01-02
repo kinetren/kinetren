@@ -21,7 +21,7 @@
 ## 4. kt-app
 
 - [x] 4.1 `preview_display.rs`: `touch_texture(id)` for the display and the glow (D4)
-- [x] 4.2 kt-app CLAUDE.md "Redraw and frame cost": a painted frame costs its damage; any new native texture calls `touch_texture(id)` whenever its pixels change; the kept target's memory (one surface-sized texture per painted viewport)
+- [x] 4.2 kt-app AGENTS.md "Redraw and frame cost": a painted frame costs its damage; any new native texture calls `touch_texture(id)` whenever its pixels change; the kept target's memory (one surface-sized texture per painted viewport)
 - [x] 4.3 `App::clear_color` opaque (D4)
 
 ## 5. Measure and close

@@ -45,7 +45,7 @@
 
 ## 4. Documents
 
-- [x] 4.1 root `CLAUDE.md`: the finish bullet's sentences — when the flag is lawful, where it runs
+- [x] 4.1 root `AGENTS.md`: the finish bullet's sentences — when the flag is lawful, where it runs
   (a worktree on the sha, not the main checkout), what it does not cover
 - [x] 4.2 `docs/orchestrator.md`: one bullet in "Stages and finish.sh" — the same rule for the
   finish run and what the merge reads in `finish-status`

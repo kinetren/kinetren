@@ -18,7 +18,7 @@ video track decodes the track's composite"), so a deleted keyframe, a bloom or a
 timeline moment in both. A segment with nothing before it starts the codec afresh; between segments the sound is coded intact. A moved cut
 SHALL reach the live half without resetting its state (invariant 3), and SHALL forget the kept mix only where that segment or the next is
 heard.
-Why: kkt-26.11.18b line 29, "Give the sound separately"; CLAUDE.md — a simulated device that records
+Why: kkt-26.11.18b line 29, "Give the sound separately"; AGENTS.md — a simulated device that records
 picture and sound simulates both, driven by the same device state. Datamosh was kept out while its
 picture did nothing on a track (found-defects 820); track-stream-stage D6 gives it one.
 

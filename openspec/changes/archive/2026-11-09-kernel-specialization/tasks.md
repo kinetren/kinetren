@@ -10,4 +10,4 @@
 - [x] 2.6 Camera microphone resampler: doubled rings
 - [x] 3.1 Tests t2170–t2176; t1980/t1981 green on both paths
 - [x] 3.2 Measure after (the same three), CPU at rest on the heavy showcase
-- [x] 3.3 The class walked and written down (design.md); crate CLAUDE.md, engine-audit row, found-defects row 129
+- [x] 3.3 The class walked and written down (design.md); crate AGENTS.md, engine-audit row, found-defects row 129

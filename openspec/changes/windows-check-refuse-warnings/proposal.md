@@ -43,7 +43,7 @@ clippy in the CI and in a session, `cargo check` and the test builds — have th
   cases of the guard; t4655 runs finish.sh's status block as the script writes it and reads `win-check` in each of
   its states; t3686's table names both values of `RUSTFLAGS` with their reasons.
 - Words: found-defects 1253's class closed for the type-check by this change; row 1208 — the linker's warning in
-  every linked unit of the Windows builds (found by the walk); `CLAUDE.md` and `docs/orchestrator.md` where the
+  every linked unit of the Windows builds (found by the walk); `AGENTS.md` and `docs/orchestrator.md` where the
   Windows check is described.
 
 ## Capabilities
@@ -53,13 +53,13 @@ clippy in the CI and in a session, `cargo check` and the test builds — have th
 - `distribution`: two requirements are added — "The Windows type-check refuses a rustc warning" (the `--check`
   container of `scripts/windows-test.sh`; the guards that keep it) and "finish.sh names the Windows type-check
   among its jobs" (the stage, its line in `target/finish-status`, its three states). The Windows type-check had no
-  requirement of its own: it came with the move to ZCode (`a7be1946`) as a script's key and a line in `CLAUDE.md`.
+  requirement of its own: it came with the move to ZCode (`a7be1946`) as a script's key and a line in `AGENTS.md`.
 
 ## Impact
 
 - Files: `src/scripts/windows-test.sh`, `src/scripts/finish.sh`, `src/scripts/dist-check.py`,
   `src/apps/kt-cli/tests/dist_guard.rs` (t3686's table; t4653, t4654, t4655), `docs/found-defects.md` (row 1253's
-  last cell; row 1208), `CLAUDE.md`, `docs/orchestrator.md`; at the archive `openspec/specs/distribution/spec.md`
+  last cell; row 1208), `AGENTS.md`, `docs/orchestrator.md`; at the archive `openspec/specs/distribution/spec.md`
   and its `design.md`. The workflow is not touched.
 - What turns red at once: nothing in the type-check — it says 0 warnings on orch after `a7e3e48f`
   (`fs-w24-d1.log`). Said as a reading, not as a run: the apply's first run says it (design.md, D6). clippy is not

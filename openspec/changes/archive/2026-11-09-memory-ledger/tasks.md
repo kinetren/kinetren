@@ -44,7 +44,7 @@
   export peaks at 1080p and 4K; into design.md
 - [x] 5.3 Live `idle` and `heavy_loop` (rest costs nothing, the loop turns bright); CPU at rest with
   Diagnostics open on the heavy showcase
-- [x] 5.4 docs: crate CLAUDE.md (kt-time, kt-gpu, kt-engine, kt-cache), `docs/engine-audit.md` row 9
+- [x] 5.4 docs: crate AGENTS.md (kt-time, kt-gpu, kt-engine, kt-cache), `docs/engine-audit.md` row 9
   and M9, `docs/found-defects.md` (310, 119 out; 10, 85, 96 updated; 330–331 in), whats-new line,
   F-RES-011 verdict
 - [x] 5.5 Archive (specs merged); `src/scripts/finish.sh` is run by the orchestrator per stage

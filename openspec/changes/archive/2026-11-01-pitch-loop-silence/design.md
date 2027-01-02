@@ -21,7 +21,7 @@ See proposal.md — Why. Observed in the code (read-only):
   around those positions, which after the restart hold zeros: `La` = `PITCH_LOOKAHEAD_FRAMES` = 4 608
   frames (`nodes.rs:1670`, 96 ms) of silence after every wrap, plus up to half a grain. A loop of
   about `La + PITCH_GRAIN/2` ≈ 5 100 frames (107 ms) or less is silent throughout. This breaks the
-  crate's own rule "the state survives `seam`" (`src/libs/kt-fx/CLAUDE.md:182`).
+  crate's own rule "the state survives `seam`" (`src/libs/kt-fx/AGENTS.md:182`).
 - **The limiter is the mirror case.** `LimiterNode` (`nodes.rs:1543-1559`, `process` at
   `nodes.rs:1603…`) is a FIFO: it does not restart, so after a wrap it outputs the `La` frames it read
   past the region end (5 ms = 240 frames by default) — a click of foreign material, not silence.

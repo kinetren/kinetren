@@ -4,7 +4,7 @@
 
 Row 12 of the order table in `docs/engine-audit.md` (mechanism M11), started on the owner's standing go
 of 2026-11-09 (`docs/ktprompts/kkt-26.11.09-index.md` I10, I11: "when these finish - keep doing the others
-by the table"). CLAUDE.md: "A red under load is a cause to find, not noise to rerun: a retry of a
+by the table"). AGENTS.md: "A red under load is a cause to find, not noise to rerun: a retry of a
 test is not a fix" (t1671). Several stage checks this week passed only because `live-check.sh` reran a
 red scenario alone, and the rerun overwrote what the red try had left.
 

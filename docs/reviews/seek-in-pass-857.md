@@ -1,7 +1,7 @@
 # Review: the fix of found-defects 857 — a seek inside a pass of the audio-render thread — 2534281fb220d6828d516613ffbae707c4061903 (features-slow's, branch `seek-in-pass-857`, from orch `1a024cbd`) — 2026-12-21 09:00
 
 Reviewer: spec. Scope: one commit over orch `1a024cbd`, three files, +209/−20 — `src/libs/kt-engine/src/player.rs` (+78/−4),
-`src/libs/kt-engine/tests/program_player.rs` (+149/−16), `src/libs/kt-engine/CLAUDE.md` (one line, `:122`). The trial merge into orch
+`src/libs/kt-engine/tests/program_player.rs` (+149/−16), `src/libs/kt-engine/AGENTS.md` (one line, `:122`). The trial merge into orch
 `0ffc6e12` is clean (tree `ea73a5cd`), and the three blobs of the merged tree are the commit's own. On a full export of it
 `openspec validate --all --strict` 75 of 75 (53 changes and 22 specs; the author's 76 of 76 was orch `1a024cbd`'s count, before archive-a and
 the propose of `windows-check-refuse-warnings`) and six guards rc 0. A review by
@@ -145,7 +145,7 @@ the pass ends; the door that reproduces it on any machine.
   coordinate's sound goes on until the pass ends; then the ring is dropped (`:3517`, `:3555`) and the sound restarts from the playhead —
   nothing of the former stays; the meter's reading stands meanwhile. (c) The door: the gates of this commit land a sign change or a flip
   inside a pass on any machine (`RenderHold::Push` stands the thread before a push; set the rate's sign or the loop there), and
-  `PASS_BURST_HOLD_MS` makes a pass that does not end. And the crate's note (`CLAUDE.md:122`) could name the row where it says "nothing
+  `PASS_BURST_HOLD_MS` makes a pass that does not end. And the crate's note (`AGENTS.md:122`) could name the row where it says "nothing
   of them stays in the ring".
 - **A5. Row 1261's width.** On orch `0ffc6e12`, by a split of every row on unescaped pipes: the Internal table (`:144`, five columns —
   `#`, Item, Where, State, Verdict) has 412 rows, of which **253 carry six cells** in the first table's shape (a cell of their own for

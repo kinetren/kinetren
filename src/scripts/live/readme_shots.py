@@ -339,7 +339,7 @@ class Shooter:
 
     def double_click_until(self, app, step, x, y, name, tries=3):
         """Double click until the window's probe shows: a slow UI frame can
-        split the two clicks in egui's frame clock (kt-app CLAUDE.md)."""
+        split the two clicks in egui's frame clock (kt-app AGENTS.md)."""
         for _ in range(tries):
             app.double_click(x, y)
             if app.has_probe(name, tries=8):

@@ -117,7 +117,7 @@ small. The holds watcher names any wait.
 run. Dropping it under the gate is the minimum; not reopening it removes the repeated device create and destroy
 on the shared screen.
 
-**Write down the reason.** It goes into kt-gpu's CLAUDE.md and `video-plan` design.md: "on a CPU adapter every
+**Write down the reason.** It goes into kt-gpu's AGENTS.md and `video-plan` design.md: "on a CPU adapter every
 LLVM use in the process passes one gate: lavapipe on Mesa 23 / LLVM 15 corrupts codegen memory under
 concurrent use (found-defects 1187)".
 

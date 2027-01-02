@@ -16,12 +16,12 @@ but it must be said in words).
 - `9de71efd` removed from `apartment_joined` the report `ctl.report("COM apartment: CoInitializeEx answered 0x…")` and rewrote the doc line («the person is told nothing»).
   `e655322c` returned **the same hunk verbatim** and rewrote the doc line back («an answer out of the three good ones is reported»); the anchor commit's message says not a
   word of it; your order file (`§2`) lists `9de71efd` as «A6 (the person — nothing)».
-- The root: the A6 commit was **incomplete from birth** — it touched only the code; row 1216 and `kt-app/CLAUDE.md:9` kept saying «goes through `OutputCtl::report`»
+- The root: the A6 commit was **incomplete from birth** — it touched only the code; row 1216 and `kt-app/AGENTS.md:9` kept saying «goes through `OutputCtl::report`»
   (I read them in the catcher's reading — so). The anchor commit, updating those documents for the anchor, aligned **the code to the documents**, not the documents to the code: the tree is now
   internally consistent — and the branch's net on A6 is zero.
 - My earlier word (A6): `Joined::Other` is the E_OUTOFMEMORY class; a device that did not open says its own «the sound device did not open: …»
   on the very next line; a raw English phrase with an HRESULT in the bell adds nothing and is not named by the catalogue's word (checklist 9).
-- **The decision is yours, two ways:** (a) — mine — finish A6: take the hunk out of the code **and** replace the two phrases in row 1216 and `kt-app/CLAUDE.md:9` («goes through
+- **The decision is yours, two ways:** (a) — mine — finish A6: take the hunk out of the code **and** replace the two phrases in row 1216 and `kt-app/AGENTS.md:9` («goes through
   `OutputCtl::report`») with «the HRESULT rides the trace»; (b) withdraw A6 in words — then in `order-review-anchor-860.md` an edit of «A6 (the person — nothing)» and my
   counter-word: if the report stays, then by the catalogue's word, not a raw HRESULT. The hunk can ride in fx-graph's W1 commit.
 
@@ -87,13 +87,13 @@ the catcher's record at a red t4455 now says the thread's apartment in the words
 Both read after the fact (they landed while this file was written). `aed30393` is the shape checked above, exactly: after `join()`, `anchor()` is asked in a loop
 whose only bound is `crate::test_deadline()` (`apartment.rs:283-293`), 2 ms between asks, and the answer is asserted after the wait — the class of t1671 is taken.
 `fbd7277a` is one line, `assert_eq!(anchor(), Some(stood))` — the type error the Linux run could not see (the test module is Windows alone), found by the wine stand.
-On the tip `fbd7277a` F1 stands unchanged: the report at `audio_out.rs:415` is there, and with it row 1216's cell and `kt-app/CLAUDE.md:9`. **The verdict holds:
+On the tip `fbd7277a` F1 stands unchanged: the report at `audio_out.rs:415` is there, and with it row 1216's cell and `kt-app/AGENTS.md:9`. **The verdict holds:
 merge-ok `fbd7277a` after F1's hunk** (which can ride with the next small commit, as can the A7 sentence or its word).
 
 ## F1 taken — `ba4a731e` (the orchestrator, way (a)), read at orch `cad7f100` — 2026-12-23, 20:25
 
 **merge-ok `ba4a731e`.** The hunk is exact: the report is out of `apartment_joined`, which no longer takes `ctl` (the call site `apartment_joined();`), the unused
-`use …Joined;` is out and the file names `Joined` nowhere; the doc line says the A6 words verbatim; row 1216's cell and `kt-app/CLAUDE.md:9` say «the person is told
+`use …Joined;` is out and the file names `Joined` nowhere; the doc line says the A6 words verbatim; row 1216's cell and `kt-app/AGENTS.md:9` say «the person is told
 nothing: the HRESULT rides the trace» — «goes through `OutputCtl::report`» stands nowhere (by grep), and the row names "(the review's A6, finished by the
 orchestrator after F1)". **A7's third form is accepted**: the second scene's comment now claims no more than its scene checks, says why the claim holds (the anchor's
 construction) and names the exact proof (t4681, on Windows alone) — better than either of my two ways. His Linux numbers (cargo check rc 0; kt-time + kt-cli whole

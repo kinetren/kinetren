@@ -189,7 +189,7 @@ The texture walk of D1.3 goes into `Shape::Vec` recursively, as the callback sea
 `texture_id`, a `RectShape`'s brush texture and, for text, the atlas. A debug assertion in `partial.rs` was to guard the
 native textures (a frame naming a `TextureId::User` whose registration's generation changed, with neither a touch nor a
 registration in this frame). NOT BUILT (spec-engine's N1): egui-wgpu keeps no generation of a native registration, and
-`update_egui_texture_from_wgpu_texture` re-binds an id in place; the rule stays a rule of kt-app's CLAUDE.md (every
+`update_egui_texture_from_wgpu_texture` re-binds an id in place; the rule stays a rule of kt-app's AGENTS.md (every
 native texture calls `touch_texture(id)` whenever its pixels change), and a missed touch is a stale area.
 
 ## D4. kt-app's side

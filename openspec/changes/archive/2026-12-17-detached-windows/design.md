@@ -26,7 +26,7 @@
 - egui 0.36 viewports: an IMMEDIATE viewport runs its closure inside the parent's frame and can borrow the app;
   a DEFERRED viewport has its own repaint but its closure must be `'static + Send + Sync` (no borrow of
   `KtApp`). The effect windows borrow `&self.model`, so the immediate form is the one that fits.
-- The rest rules (kt-app CLAUDE.md): no frame at rest; `wake::now()`; work counters.
+- The rest rules (kt-app AGENTS.md): no frame at rest; `wake::now()`; work counters.
 
 ## D1. The detached form of a shell window (rev 2)
 

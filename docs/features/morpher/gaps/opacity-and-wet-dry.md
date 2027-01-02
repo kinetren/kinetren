@@ -68,7 +68,7 @@ And the place of the mix for us is not at the edge of the chain: `MorphPatch::ap
 - The post-FX cache key is computed by `fx_chain_hash` from the Debug representation of the chain plus geometry; the layer's strength is not part of the chain, so without extending the key 40% and 100% would return ONE frame. The same is true on the GPU — `plan_hash` mixes in `s.fx_hash`. This is invariant 4, not a detail.
 - The slider means different things by eye for different effects: for blur it is "weaker", for pan — a ghost. One widget, two meanings — the very thing we criticize other editors for.
 - An audio chain with `SlowedReverb` cannot be mixed with its own input in principle: it warps time, and the input and output have different lengths (`chain_avg_rate`, `chain_source_window`). The morpher already knows this and does not cut such clips — so the audio side of the slider will have an exception, and it will have to be shown as an error (UI rule 16), not silently skipped.
-- The default must be an identity BYTE-FOR-BYTE: `src/libs/kt-fx/CLAUDE.md` requires an explicit branch "default → verbatim the previous code, including AVX2". Otherwise GOLDEN_VIDEO, 26 goldens of t26 and t67 would be regenerated — and they are the definition of determinism (invariant 11).
+- The default must be an identity BYTE-FOR-BYTE: `src/libs/kt-fx/AGENTS.md` requires an explicit branch "default → verbatim the previous code, including AVX2". Otherwise GOLDEN_VIDEO, 26 goldens of t26 and t67 would be regenerated — and they are the definition of determinism (invariant 11).
 - `Pan3d` is not computed on the CPU at all (catch-all `_ => frame`), so on the CPU fallback there is nothing to mix: the behaviour of the strength on the two backends will have to be described explicitly, not left "as it turns out".
 
 ## What users say
@@ -120,7 +120,7 @@ A slider as a model field, as a multiplier in both executors, as part of the cac
 
 - **The mix point is the middle of the chain.** Because of `c.fx.extend(add)`, the layer's strength must mix not the input with the output, but the frame AT THE BOUNDARY between its own part and the morpher part. So `apply_video_chain_pooled` receives both the strength and the index of the start of the morpher part, and holds a copy of the frame at that point; the same goes for `chain_ops` and for the WGSL pass.
 - **The cache key.** `fx_chain_hash` (`src/libs/kt-engine/src/video.rs`, line 103) hashes the Debug of the chain and the geometry; the strength does not get into it. The same defect is in `plan_hash` in `src/libs/kt-gpu/src/engine.rs` and in `BurstKind::PostFxVideo { quality, fx_hash }` in `src/libs/kt-cache/src/lib.rs`.
-- **Byte-for-byte default.** The rule of `src/libs/kt-fx/CLAUDE.md`: a new parameter must have an explicit branch "as it was", otherwise the goldens move.
+- **Byte-for-byte default.** The rule of `src/libs/kt-fx/AGENTS.md`: a new parameter must have an explicit branch "as it was", otherwise the goldens move.
 - **Audio exception.** A time-warping chain (`FxInstance::warps_time`) changes length: there is no mix of input with output. The morpher already refuses to cut such clips (`src/libs/kt-model/src/project.rs`, ~line 954) — the refusal to mix goes in the same place.
 - **Format.** A new field → `KT_META_VERSION` in `src/libs/kt-otio/src/meta.rs` (now 4) is raised to 5: an old reader would silently lose the strength.
 - **Place in the UI.** The morph row is three times lower than the clip rows (`THIN_ROW_DIV` in `src/apps/kt-app/src/timeline.rs`, line 537); the level line and the corner handle physically cannot be placed there in the same form as on a clip.
@@ -132,7 +132,7 @@ A slider as a model field, as a multiplier in both executors, as part of the cac
 - **No. 11** — CPU byte-for-byte against GOLDEN_VIDEO at strength 1.0; GPU against CPU only through `kt_gpu::assert_frames_close`.
 - **No. 3** — the slider is dragged with the mouse during live playback: this is `set_params` with smoothing and reuse of state, not a rebuild of the graph.
 - **No. 2** — the audio side of the strength is computed only in the audio-render thread.
-- UI rules of `src/apps/kt-app/CLAUDE.md`: **13** (the slider takes the already occupied place of the chain strip, not a new row), **17** (the strength from the window and the strength by gesture on the block behave alike), **8** (not "an egui slider in the middle of the branded strip"), **20** (for old files the strength reads 1.0, rather than being "filled in by meaning").
+- UI rules of `src/apps/kt-app/AGENTS.md`: **13** (the slider takes the already occupied place of the chain strip, not a new row), **17** (the strength from the window and the strength by gesture on the block behave alike), **8** (not "an egui slider in the middle of the branded strip"), **20** (for old files the strength reads 1.0, rather than being "filled in by meaning").
 
 ## Estimate
 

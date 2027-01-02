@@ -32,4 +32,4 @@
 
 ## 5. Close
 
-- [ ] 5.1 What's new ("3D tracks: layers cross and stand behind each other; a photo cut by its masks becomes a parallax in one step"); the guide's page; F-CMP-005 verdict; registry R1–R4, E1; kt-gpu `CLAUDE.md` (`mesh.rs` is the one place with a sampler and unorm targets besides the display); commit
+- [ ] 5.1 What's new ("3D tracks: layers cross and stand behind each other; a photo cut by its masks becomes a parallax in one step"); the guide's page; F-CMP-005 verdict; registry R1–R4, E1; kt-gpu `AGENTS.md` (`mesh.rs` is the one place with a sampler and unorm targets besides the display); commit

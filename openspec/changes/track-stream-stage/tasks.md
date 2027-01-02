@@ -3,7 +3,7 @@
 > IMPLEMENTATION-READY (revision 2, 2026-11-24, orch `229c694b`). The owner answered Q1 a, Q2 a, Q3 a (kkt-26.11.20 A23). Tests: t3379–t3398, t4137. Areas: STREAM,
 > `video.rs`, GPU (one op in `engine.rs`), AUDIO, EXPORT (`stream_preroll`'s predicate only), FX-UI (`track_window.rs`). After
 > found-defects 1068's fix (one helper, anyone) and not beside `shared-events` sections that write `video.rs`/`audio.rs`, `durable-history-and-mix`
-> (`audio.rs`) or `export-into-surface` 3–4 (`engine.rs`). Read: design D1–D9, kt-engine `CLAUDE.md` (the stream and fx-graph parts). Commit per section;
+> (`audio.rs`) or `export-into-surface` 3–4 (`engine.rs`). Read: design D1–D9, kt-engine `AGENTS.md` (the stream and fx-graph parts). Commit per section;
 > target-prune after each.
 > ORDER (spec-engine, 2026-11-29, orch `4ab8449c`): 1.0 is done (`track-graph-picture`, row 1067); 1.1 now; 1.2–5 after `motion-driven-params` 2, and 2.1 gains one line: a `TrackStream` position reads an outer channel at the first outer moment that plays it (`OuterPath::first`), its sub-context inheriting `ctx.outer`; 6.x after `durable-history-and-mix`.
 
@@ -53,4 +53,4 @@
       Video 2 visible; the sound half off and on)
 - [ ] 7.2 rest measured with the track window open on the heavy showcase + a track mosh (pause, mouse over a static place, the window open); t3394
 - [ ] 7.3 found-defects 820 closed; registry A23; What's new ("Datamosh works on a whole track: it smears across every cut with the titles and effects that
-      were on screen"); kt-engine `CLAUDE.md`: "what builds a plan takes a `Look`; what walks streams goes over `streams_at`"; `cargo test` of the touched crates, clippy, target-prune; commit
+      were on screen"); kt-engine `AGENTS.md`: "what builds a plan takes a `Look`; what walks streams goes over `streams_at`"; `cargo test` of the touched crates, clippy, target-prune; commit

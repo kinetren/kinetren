@@ -249,7 +249,7 @@ a compose meets; at rest row 1207; the What's new line says it; his check line o
   build answers: the bell's `msg.video_device_missing` ("No video device, the picture and the render are off:
   KT_VIDEO_DEVICE=none") and no build. Precedents: `KT_METER_DEMO=1` (a look that cannot be checked without
   hardware, `src/apps/kt-app/src/meters.rs:362`) and `KT_AUDIO_OPEN_DELAY_MS` (`scripts/live/device_wait.py`). A
-  line in kt-app's `CLAUDE.md`, "Debug env".
+  line in kt-app's `AGENTS.md`, "Debug env".
 - **The lost state is not shown live, by decision.** It would need a seam in the player's or the engine's path — a
   wrapper that answers `DeviceLost` after some frames — which is product code for one screenshot of a look that
   differs from the other state by two words. The state is held by t4648, and the notices by t185 and t3819.
@@ -271,7 +271,7 @@ a compose meets; at rest row 1207; the What's new line says it; his check line o
 - `openspec/specs/video-plan/design.md`, "Nothing is asked where nothing can compose": the bullet "What stays as
   found" (`:950`) says the picture stays — corrected by hand to point at this change; the bullet "Three states of
   the device, one place" (`:941`) gets the words.
-- kt-app `CLAUDE.md`: the line of `KT_VIDEO_DEVICE=none`.
+- kt-app `AGENTS.md`: the line of `KT_VIDEO_DEVICE=none`.
 - The report of the apply phase walks the UI checklist, items 1–43, by number.
 
 ## What is not verified
