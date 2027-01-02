@@ -2505,39 +2505,27 @@ fn t4658_guard_catches_the_windows_test_wer_drift() {
     assert_each_is_caught("t4658", &cases);
 }
 
-/// The symbolic links under `dir`, a link not followed: it is an end of the walk.
-fn links_under(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
-    for e in rd.flatten() {
-        // `DirEntry::file_type` answers of the entry itself, not of what a link points at
-        if e.file_type().is_ok_and(|t| t.is_symlink()) {
-            out.push(e.path());
-        } else if e.file_type().is_ok_and(|t| t.is_dir()) {
-            links_under(&e.path(), out);
-        }
-    }
-}
-
-/// t4800 (found-defects 852; spec's A8 on a7be1946): `.agents/` is what gives a tool that reads `AGENTS.md` — and
-/// nothing else of this repository — the OpenSpec steps and the skills: two links, `.agents/commands/opsx` to
-/// `.claude/commands/opsx` and `.agents/skills` to `.claude/skills`. A dropped or a renamed target would leave the
-/// file pointing at nothing, and no test said it. Every link under `.agents` resolves, inside the repository, to a
-/// folder of the link's own name, and the two are there.
+/// t4800 (found-defects 852; spec's A8 on a7be1946; turned around by agents-md, 2027-01-02): the OpenSpec steps
+/// and skills live in `.agents/`, the tool-neutral home a tool that reads `AGENTS.md` finds by itself, and
+/// `.claude/` holds the two links that give them to a tool that reads only `.claude/`: `commands/opsx` and
+/// `skills`, each to the path of its own name under `.agents/`. A dropped or a renamed target would leave the
+/// link pointing at nothing, and no test said it. Each link exists, resolves inside the repository to the folder
+/// of its own name, and that folder carries what it must (the commands, the skills). `.claude/` is not walked:
+/// it holds the sessions' worktrees, each a whole tree of its own.
 #[test]
 fn t4800_agents_links_resolve_to_the_folders_they_name() {
     if cfg!(windows) {
-        eprintln!("t4800 skipped on Windows: `.agents` holds symbolic links, which a checkout there may write as files; it runs in the Linux job");
+        eprintln!("t4800 skipped on Windows: `.claude` holds symbolic links, which a checkout there may write as files; it runs in the Linux job");
         return;
     }
     let root = repo();
-    let mut links = Vec::new();
-    links_under(&root.join(".agents"), &mut links);
-    for must in [".agents/commands/opsx", ".agents/skills"] {
-        assert!(links.contains(&root.join(must)), "{must} is no longer a link under `.agents`: a tool that reads `AGENTS.md` finds no OpenSpec steps there");
-    }
-    for link in &links {
-        let target = std::fs::read_link(link).unwrap_or_else(|e| panic!("{}: {e}", link.display()));
-        let resolved = std::fs::canonicalize(link)
+    for (rel, must) in [
+        (".claude/commands/opsx", vec!["propose.md", "apply.md", "archive.md", "sync.md", "update.md", "explore.md"]),
+        (".claude/skills", vec!["openspec-propose/SKILL.md", "openspec-apply-change/SKILL.md", "openspec-archive-change/SKILL.md"]),
+    ] {
+        let link = root.join(rel);
+        let target = std::fs::read_link(&link).unwrap_or_else(|e| panic!("{} is no longer a link: {e}", link.display()));
+        let resolved = std::fs::canonicalize(&link)
             .unwrap_or_else(|e| panic!("{} -> {} resolves to nothing: {e}", link.display(), target.display()));
         assert!(resolved.is_dir(), "{} -> {} is not a folder", link.display(), resolved.display());
         assert_eq!(
@@ -2547,7 +2535,12 @@ fn t4800_agents_links_resolve_to_the_folders_they_name() {
             link.display(),
             resolved.display()
         );
+        let home = root.join(".agents").join(rel.strip_prefix(".claude/").unwrap());
+        assert!(resolved == home, "{} -> {} resolves to {}, not to the tool-neutral home {}", link.display(), target.display(), resolved.display(), home.display());
         assert!(resolved.starts_with(&root), "{} -> {} leaves the repository", link.display(), resolved.display());
+        for m in must {
+            assert!(resolved.join(m).is_file(), "{} -> {} lacks {m}: the OpenSpec step or skill is gone", link.display(), resolved.display());
+        }
     }
 }
 
@@ -2672,7 +2665,9 @@ fn starts_item(line: &str) -> bool {
 /// `src/scripts/heavy.sh`). A double-quoted string in an item is a heading of the root file itself or of an
 /// `AGENTS.md` the item names (the root's "Invariants" and "Rules for agents"; kt-app's "UI/UX is made FOR
 /// THE USER", its checklist and its numbered classes). A path of the host (`~/…`) and a worktree of a
-/// session (a fresh checkout has none) are not the repository's and are not asked.
+/// session (a fresh checkout has none) are not the repository's and are not asked. Then the map of kt-app's
+/// own file: its section "Read first" names every section by the start of its heading, and no heading that is
+/// gone (agents-md).
 #[test]
 fn t4801_agents_md_names_what_exists() {
     if cfg!(windows) {
@@ -2758,6 +2753,34 @@ fn t4801_agents_md_names_what_exists() {
         assert!(checked.contains(&must.to_string()), "AGENTS.md no longer names `{must}`, or the guard did not read it (found-defects 852's list, after the rename of 2027-01-02)");
     }
     assert!(quoted >= 5, "AGENTS.md names {quoted} headings in quotes; the root's two, kt-app's section, its checklist and its classes were 5");
+
+    // the map of kt-app's file (agents-md, 2027-01-02): its section "Read first" names every section of the file
+    // by the start of its heading, and names no heading that is gone — the file has 59 sections and a reader
+    // needs the way in; a new section is named there in the same change
+    let kt_app_path = root.join("src/apps/kt-app/AGENTS.md");
+    let kt_app = std::fs::read_to_string(&kt_app_path).expect("src/apps/kt-app/AGENTS.md");
+    let map: Vec<&str> = kt_app
+        .lines()
+        .skip_while(|l| l.trim() != "## Read first")
+        .skip(1)
+        .take_while(|l| !l.starts_with("## "))
+        .collect();
+    assert!(!map.is_empty(), "src/apps/kt-app/AGENTS.md has no section \"Read first\" with the map of its sections");
+    let named: Vec<String> = map
+        .join("\n")
+        .split('"')
+        .skip(1)
+        .step_by(2)
+        .map(|q| q.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect();
+    let headings: Vec<&str> = kt_app.lines().filter_map(|l| l.strip_prefix("## ")).filter(|h| *h != "Read first").collect();
+    for h in &headings {
+        let title = h.split(" (").next().unwrap_or(h);
+        assert!(named.iter().any(|n| n == title), "src/apps/kt-app/AGENTS.md: the section \"{h}\" is not named in the map of its \"Read first\" (a new section is named there in the same change)");
+    }
+    for n in &named {
+        assert!(has_heading(&kt_app_path, n), "src/apps/kt-app/AGENTS.md: the map names \"{n}\", which is the start of no heading of the file");
+    }
 }
 
 // ---- finish-ci-green: `finish.sh --ci-green <run id>` --------------------------
