@@ -110,8 +110,6 @@ Every brief carries the standing rules, because executors start fresh:
   scheduler/ledger/arbiter, keys a cache without what now determines it, ignores a stop/held/reset
   flag, or is a tool measuring the old behaviour. A walk of threads or tenants alone missed eleven
   times in stages 9–10 (`docs/engine-audit.md`, "Class-walk revision 2026-11");
-- **A session that starts in another tool reads its handover first** (2026-12-15): the last continuation summary of
-  the session whose work it takes (see "In ZCode"), beside the files above; the brief says which of its orders are void;
 - do not merge into `master`; report ONCE, in Russian, when done (no interim notes); a question
   for the owner goes into that report, addressed to the orchestrator, which carries it; the report
   ends with "Found, not fixed" (see "What executors find and leave").
@@ -122,57 +120,45 @@ Every brief carries the standing rules, because executors start fresh:
 you time. Remember this for the future for orchestrators." One executor stood 69 minutes on its questions
 for the owner and another 50 minutes unmerged, while the last word to him was "three are working".
 
-- **Silence proves nothing.** The app wakes the orchestrator only when NONE of its sessions still
-  works. While one works, the note of a finished one waits for the owner's next message, and the
-  orchestrator cannot see it.
-- **Subscribe right after every start**: `SendMessage` with `notify_when_idle: true` and no message,
-  addressed by the name and ref `ListAgents` prints (the short handle does not resolve). It is
-  one-shot: subscribe again after sending it a follow-up, or once it is busy again; a subscription
-  on a session already idle fires at once. A session id does not take a subscription, and a session
-  still starting is not listed yet. The tool's reply must say "Subscribed"; a failure is fixed
-  before the turn ends. Between notices, `list_sessions` is checked on every turn.
-- **A watcher ran while any executor ran** (the Claude Code orchestra): `python3 src/scripts/executor-watch.py <worktree
-  names>` in the background; its exit woke the orchestrator, which read the report, handled it and
-  started the watcher again. The script left on 2026-12-30 (the CI review, the owner's «let us do everything»): it read
-  Claude Code's transcripts and had no work in ZCode. Its lesson stands: an idle notice alone is not enough — it
-  also fires on a pause with a
-  background test run, and the real end then passes unseen (2026-11-04: `sim-audio-pairs` stood
-  2 h 18 min, hours after this very section was written).
-- **"Working" is a measured claim.** Any statement of who works comes from
-  `mcp__ccd_session_mgmt__list_sessions` in the same turn and carries its time. An `isRunning: false`
-  session is said to have stopped, with what it waits for. An earlier statement is never repeated.
+- **Silence proves nothing.** A finished executor does not wake the orchestrator by its report alone in
+  every tool; what does wake it is written for the tool in use ("In ZCode": a report reaches an idle
+  orchestrator at once, a busy one at the end of its turn; a turn of the orchestrator's ends only with a
+  waiter armed).
+- **An idle notice is not the end** (the Claude Code orchestra's watcher, `executor-watch.py`, left on
+  2026-12-30 with the tool it read): it also fires on a pause with a background test run, and the real
+  end then passes unseen (2026-11-04: `sim-audio-pairs` stood 2 h 18 min, hours after this very
+  section was written). The end is the chat's last message, read, and the processes of its worktree.
+- **"Working" is a measured claim.** Any statement of who works comes from `ListSessions` in the same
+  turn and carries its time. An idle session is said to have stopped, with what it waits for. An
+  earlier statement is never repeated.
 - **An executor that ends with a question has stopped.** The orchestrator decides it, or carries it
   to the owner at once with its context and consequences. The owner is not expected to open
   executor sessions; a brief says that questions end in the report to the orchestrator.
 - **A finished executor is handled in that turn**: its report read, its branch merged, the merge
   test started, the next slot filled.
-- **A free slot is a defect.** The app refuses to start a session on a turn an event started, so on
-  such a turn the next executor goes up as a card and the message says in one line what it waits
-  for. On every turn the owner writes, free slots are filled first, from the stage's list; when
-  the current stage's work no longer fills three slots, the next stage's work that touches other
-  files starts early.
+- **A free slot is a defect.** On every turn the owner writes, free slots are filled first, from the
+  stage's list; when the current stage's work no longer fills them, the next stage's work that
+  touches other files starts early. A chat is started with `CreateSession` and named at once ("In ZCode").
 
 ## In ZCode (2026-12-15)
 
 The owner moved the work from Claude Code to ZCode ("We have moved to another AI", kkt-26.12.15). The rules above
 stay; the tools differ:
 
-- **ZCode loads `AGENTS.md`, not `CLAUDE.md`**, and does not see `.claude/commands` or `.claude/skills`. The root
-  `AGENTS.md` points at the rules; `.agents/commands/opsx` and `.agents/skills` link the OpenSpec commands and skills.
-  Both reach a session only from the main checkout, so once `master` carries them (stage 28's merge); until then, and
-  always for a worktree's older tree, the brief says what to read.
+- **ZCode loads `AGENTS.md`** and does not see `.claude/commands` or `.claude/skills`. Since `agents-md` (2027-01-02,
+  the owner's order) the root `AGENTS.md` is the rulebook itself — the read-first list and the rules in one file —
+  every crate's rules are its own `AGENTS.md`, and the OpenSpec steps and skills live in `.agents/` (`.claude/` holds
+  two links to them, for a tool that reads only that folder). Before that the root file pointed at `CLAUDE.md`.
+  Always for a worktree's older tree, the brief says what to read.
 - **Every chat starts in the main checkout** (the workspace is `kinotrain.9`, on `master`). A brief names the
   worktree by absolute path and says that nothing is edited, committed or built in the main checkout.
 - **A chat is started with `CreateSession`** (the project as `ListProjects` prints it, the owner's default model) and
   named at once with `RenameSession`, so the owner sees who works. `SendToSession` to a busy chat queues its message
   for the end of its turn: nothing reaches a working chat at once.
 - **The wake is `WaitSessions`** on the chat's last operation, five minutes at a time, in a loop; `ListSessions` says
-  who is idle between the waits. The old tools (`SendMessage` with `notify_when_idle`, `ListAgents`,
-  `mcp__ccd_session_mgmt__list_sessions`) do not exist here, and `src/scripts/executor-watch.py` (deleted
-  2026-12-30) read Claude Code's
-  transcripts. The lesson of "Never let a stopped executor stand" stands whole: a turn that ends on "waiting for the
-  build" is not a report — read the chat's last message (`ReadSession`) and `ps` for its worktree before saying it
-  stopped.
+  who is idle between the waits. The lesson of "Never let a stopped executor stand" stands whole: a turn that ends
+  on "waiting for the build" is not a report — read the chat's last message (`ReadSession`) and `ps` for its
+  worktree before saying it stopped.
 - **A report is the chat's last message.** Reviews and verdicts are carried by the orchestrator (`SendToSession`), as
   before. The reviewer is one chat (`spec`), which does what spec-engine and spec-features did.
 - **A chat's turn ends when its model answers with text and no tool call** (2026-12-20: features-slow at 09:36 after its
@@ -201,9 +187,6 @@ stay; the tools differ:
   fingerprints stay true), runs `scripts/windows-test.sh <filter>` (or `--sh <command>` for a look under wine), returns
   to `orch-26-11-01` and sends the result. A target directory is never shared between two worktrees: both mount at
   `/kt`, and the older tree's files would read as fresh beside the younger tree's outputs.
-- **The old sessions' state**: `/home/e/.config/Claude/side-session-notes/local_cdd61969-aef3-4ffe-8dce-51ca43d10397/`
-  — `handover-<name>.md` is each Claude Code session's last continuation summary (its orders of the moment are void),
-  beside the reviews and analyses written since November.
 - **A chat that is not open in the owner's window answers `proto.sessionNotFound`** to `SendToSession`, although
   `ListSessions` names it: `OpenSession` on it, then send again (2026-12-15, fx-graph after the restart).
 - **Not known whether ZCode removes a worktree when its chat is archived or deleted** (2026-12-15): a chat whose
