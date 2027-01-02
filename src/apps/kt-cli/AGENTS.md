@@ -23,7 +23,7 @@ The headless door to the engine, and the home of the repository's catchers. The 
 
 ### Adding a catcher
 
-- **A number from a block.** Test numbers are taken per session (`docs/orchestrator.md`, "Test numbers by block"; the blocks since 2026-12-16 are in `docs/build-queue.md`). A number taken twice is renumbered on the later branch.
+- **A number from a block.** Test numbers are taken per session (`docs/orchestrator.md`, "Test numbers by block"; the blocks since 2026-12-16 are in the same file, "Blocks since 2026-12-16"). A number taken twice is renumbered on the later branch.
 - **A catcher is a function of texts.** It is first run on a broken copy — a tree copied from `FILES` into a temporary folder (`copy_tree`), or a text held in memory — and must go red there, naming the culprit; then on the tree, green. Nothing is written into the repository.
 - **A file a new check reads goes into `FILES`** of `dist_guard.rs`: the drift guards run on a copy made from that list, and a file missing there makes the copy's check red or blind. A test named in `src/.config/nextest.toml` goes there too.
 - **A wait is bounded by `kt_time::test_deadline()`**, never by a fixed `Duration`: t1671 reads every test's sources. A limit that IS the check stands in its `LIMIT_IS_THE_CHECK` with its reason.

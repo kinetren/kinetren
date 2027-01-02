@@ -95,6 +95,6 @@ journal line that keeps the prediction honest.
 
 ## Sources
 
-- `docs/architecture-review-26.11.17.md` R8; `docs/found-defects.md` rows 710, 711 (read 2026-11-17).
+- the architecture review of 2026-11-17 R8; `docs/found-defects.md` rows 710, 711 (read 2026-11-17).
 - Our code: `src/apps/kt-app/src/render_dialog.rs`, `src/libs/kt-gpu/src/pass_time.rs`,
   `src/libs/kt-engine/src/player.rs` (read 2026-11-17).

@@ -51,7 +51,7 @@ a row; it does not close the row.
 
 ## Questions waiting for his decision
 
-The ready text of every question, in Russian with computed options, is in [`owner-questions.md`](owner-questions.md) (2026-11-25). Asked in chat together, his items quoted whole. Numbers start at Q66: the branch `claude/youtube-channel-specs`
+Every question was asked in chat together, his items quoted whole (2026-11-25; the ready texts are not kept). Numbers start at Q66: the branch `claude/youtube-channel-specs`
 (not merged, another session's) holds its own Q55–Q65.
 
 | # | Since | Question (the options and what each changes are in the proposal) | Change |
@@ -80,16 +80,16 @@ The ready text of every question, in Russian with computed options, is in [`owne
 | Q79 | 2026-11-25 | `ripple-and-trim-modes` Q3: does dragging an event ripple while the mode is on | the same — answered 2026-11-30 → kkt-26.11.30 G8 |
 | Q80 | 2026-11-25 | `project-extension-ktren`: which release takes the breaking change he decided on 2026-11-07 ("v.8. .ktren breaking change") — a `.kt` then opens only through the import | `openspec/changes/project-extension-ktren/proposal.md` — answered 2026-11-30 → kkt-26.11.30 G10 |
 | Q81 | 2026-11-25 | The project's own frame rate (23.976, 29.97, 59.94): four options with what each does to the tick invariant, to his `.kt` files and to the picture; the text to put to him is verbatim there | `docs/features/time/retiming/frame-rate-conform.md`, "The project's own rate"; found-defects 823 — answered 2026-11-30 → kkt-26.11.30 G11 |
-| Q82 | 2026-11-29 | Where an effect takes its second source from (Datamosh's vectors and the seven other places): three options, all for any source | `docs/owner-questions.md`; note F-CMP-006; kkt-26.11.29 F9 — answered 2026-11-30 → kkt-26.11.30 G1 |
-| Q83 | 2026-11-29 | which voice engine is downloaded (Kokoro / Kyutai / both) | `docs/owner-questions.md`; `speech-voiceover` on `claude/channel-specs-r2` — answered 2026-11-30 → kkt-26.11.30 G13 |
-| Q84 | 2026-11-29 | where the narration script is typed | `docs/owner-questions.md`; `speech-voiceover` on `claude/channel-specs-r2` — answered 2026-11-30 → kkt-26.11.30 G15 |
-| Q85 | 2026-11-29 | a re-spoken sentence changes length: what moves | `docs/owner-questions.md`; `speech-voiceover` on `claude/channel-specs-r2` — answered 2026-11-30 → kkt-26.11.30 G16 |
-| Q86 | 2026-11-29 | other languages of the voice now or later | `docs/owner-questions.md`; `speech-voiceover` on `claude/channel-specs-r2` — answered 2026-11-30 → kkt-26.11.30 G19 |
-| Q87 | 2026-11-29 | where the spoken takes are kept | `docs/owner-questions.md`; `speech-voiceover` on `claude/channel-specs-r2` — answered 2026-11-30 → kkt-26.11.30 G17 |
-| Q88 | 2026-11-29 | Short and extended version: what a fix in one does to the other | `docs/owner-questions.md`; `edit-versions` on `claude/channel-specs-r2` — answered 2026-11-30 → kkt-26.11.30 G14 |
-| Q89 | 2026-11-29 | which markers become chapters | `docs/owner-questions.md`; `chapters-from-markers` on `claude/channel-specs-r2` — answered 2026-11-30 → kkt-26.11.30 G18 |
-| Q90 | 2026-11-29 | a saved frame into the bin too? | `docs/owner-questions.md`; `save-frame` on `claude/channel-specs-r2` — answered 2026-11-30 → kkt-26.11.30 G20 |
-| Q91 | 2026-11-29 | what a saved frame holds where nothing covers it | `docs/owner-questions.md`; `save-frame` on `claude/channel-specs-r2` — answered 2026-11-30 → kkt-26.11.30 G21 |
+| Q82 | 2026-11-29 | Where an effect takes its second source from (Datamosh's vectors and the seven other places): three options, all for any source | the questions put to him on 2026-11-25; note F-CMP-006; kkt-26.11.29 F9 — answered 2026-11-30 → kkt-26.11.30 G1 |
+| Q83 | 2026-11-29 | which voice engine is downloaded (Kokoro / Kyutai / both) | the questions put to him on 2026-11-25; `speech-voiceover` on `claude/channel-specs-r2` — answered 2026-11-30 → kkt-26.11.30 G13 |
+| Q84 | 2026-11-29 | where the narration script is typed | the questions put to him on 2026-11-25; `speech-voiceover` on `claude/channel-specs-r2` — answered 2026-11-30 → kkt-26.11.30 G15 |
+| Q85 | 2026-11-29 | a re-spoken sentence changes length: what moves | the questions put to him on 2026-11-25; `speech-voiceover` on `claude/channel-specs-r2` — answered 2026-11-30 → kkt-26.11.30 G16 |
+| Q86 | 2026-11-29 | other languages of the voice now or later | the questions put to him on 2026-11-25; `speech-voiceover` on `claude/channel-specs-r2` — answered 2026-11-30 → kkt-26.11.30 G19 |
+| Q87 | 2026-11-29 | where the spoken takes are kept | the questions put to him on 2026-11-25; `speech-voiceover` on `claude/channel-specs-r2` — answered 2026-11-30 → kkt-26.11.30 G17 |
+| Q88 | 2026-11-29 | Short and extended version: what a fix in one does to the other | the questions put to him on 2026-11-25; `edit-versions` on `claude/channel-specs-r2` — answered 2026-11-30 → kkt-26.11.30 G14 |
+| Q89 | 2026-11-29 | which markers become chapters | the questions put to him on 2026-11-25; `chapters-from-markers` on `claude/channel-specs-r2` — answered 2026-11-30 → kkt-26.11.30 G18 |
+| Q90 | 2026-11-29 | a saved frame into the bin too? | the questions put to him on 2026-11-25; `save-frame` on `claude/channel-specs-r2` — answered 2026-11-30 → kkt-26.11.30 G20 |
+| Q91 | 2026-11-29 | what a saved frame holds where nothing covers it | the questions put to him on 2026-11-25; `save-frame` on `claude/channel-specs-r2` — answered 2026-11-30 → kkt-26.11.30 G21 |
 | Q66 | 2026-11-24 | `detached-windows` Q1: which windows stand outside (three options, counted) | `openspec/changes/detached-windows/proposal.md` — answered 2026-11-29: "Tools and turn (rec.)" → kkt-26.11.29 E5, `detached-windows` Q1 a |
 | Q68 | 2026-11-24 | `presets-everywhere` Q1: "take the curve/preset … from another event (link)": a copy or a live link | `openspec/changes/presets-everywhere/proposal.md` — answered 2026-11-29: "Ask every time" → kkt-26.11.29 E3, `presets-everywhere` Q1 c |
 | Q69 | 2026-11-24 | `presets-everywhere` Q2: which built-in presets first | the same — answered 2026-11-29: "Sets for everything" → kkt-26.11.29 E4, `presets-everywhere` Q2 b |
@@ -98,5 +98,5 @@ The ready text of every question, in Russian with computed options, is in [`owne
 | — | 2026-11-19 | A1 (curve keys) and MW1 (bin drag) | kkt-26.11.18b lines 31–32, U9 |
 | Q1–Q54 | 2026-11-20 | answered in chat; verbatim `docs/ktprompts/kkt-26.11.20.txt`, rows A1–A26 | `docs/ktprompts/kkt-26.11.20-index.md`; the questions themselves in git history of this file (c5b9eb30) |
 | 2nd round | 2026-11-20..22 | answered in chat; verbatim `docs/ktprompts/kkt-26.11.20b.txt`, rows B1–B12 | `docs/ktprompts/kkt-26.11.20b-index.md` |
-| Q76 | 2026-11-24 | closed without asking on 2026-11-25: he ordered these specs (2026-11-20); a merge of documents is the orchestrator's, four things to do first | `owner-questions.md`, "Closed without asking" |
+| Q76 | 2026-11-24 | closed without asking on 2026-11-25: he ordered these specs (2026-11-20); a merge of documents is the orchestrator's, four things to do first | closed without asking (the questions file is not kept) |
 | Q55–Q58 | 2026-11-22..23 | answered in chat; verbatim `docs/ktprompts/kkt-26.11.22.txt`, rows D1–D5 | `docs/ktprompts/kkt-26.11.22-index.md` |

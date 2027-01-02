@@ -480,7 +480,7 @@ The rules above were written down — and did not work: the R.38 mechanism turne
 
 ### How to read user remarks
 
-- **The history of his requirements — `docs/user-feedback.md`** (primary source: what he asked for, how he phrased it, what he already repeated). Read it before working, append to it right after receiving a new list.
+- **His requirements — `docs/user-feedback.md`** (what he asked for in the rounds still open, how he phrased it). The rounds won are not kept there (the owner, 2027-01-02): their rules are this checklist and the specs, a limit set at his request carries a comment at its place, and `git log -S` finds its commit. Read the file before working, append to it right after receiving a new list.
 
 - **"A class of problems" ≠ "shrink everything in a row" (item 4 of R.13).** The complaint "the meters panel stretches over half the screen" did NOT mean "shrink the neighbouring panels too". The limit of the left column was cut "by analogy" — and it broke the user's work with the media bin for the THIRD time in a row. A remark may be generalised to uniform DEFECTS, but not to settings nobody asked about.
 - **Before changing a numeric limit — `git log -S '<place>'`.** If the limit was already moved AT THE USER'S REQUEST, there is a comment next to it saying "set per item N of round M" — such a limit is not touched without a new request. If you set a limit yourself, leave the same kind of comment with the reason.

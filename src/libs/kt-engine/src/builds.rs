@@ -1,4 +1,4 @@
-//! One build per project version, shared (edit-without-rebuild, `docs/engine-audit.md` M1).
+//! One build per project version, shared (edit-without-rebuild, the engine audit of 2026-11-08 M1).
 //!
 //! An edit used to be built by every consumer on its own: the UI thread built a video renderer, the
 //! `audio-build` thread an audio one, prefetch its own pair, the probe (meters, the loop's pinned head)

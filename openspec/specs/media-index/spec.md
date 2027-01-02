@@ -923,7 +923,7 @@ Why: the owner, kkt-26.11.08 H15 (the scheduler may pause thumbnails, analysis a
 playing): "Yes" — a permission; kkt-26.12.05 line 37 (H28): "the analysis will not finish until I stop the
 playback... and I am not even told about this anywhere and I sit and wait", read under kkt-26.12.06 I2: "we
 are caching even NOT AT REST!" — an analysis, a peak pyramid and a thumbnail are cached results, and
-in a region loop they never ended; `docs/engine-audit.md` §2b counted about ten queue disciplines and
+in a region loop they never ended; the engine audit of 2026-11-08 §2b counted about ten queue disciplines and
 seven timers at rest; a filmstrip wider than its cap ordered its own pictures round in a circle (row 114).
 
 #### Scenario: Lanes are FIFO one at a time, classes run in order, an answer never waits
@@ -1000,7 +1000,7 @@ it no longer may hold at once. With the memory unknown nothing above the bases S
 of an offline job SHALL stay stronger than any cap. No grant, cap or eviction SHALL change a byte of a
 frame or a mix (invariant 11), and the ledger SHALL do nothing at rest: it acts only when a want, a
 claim or a tenant's size changes.
-Why: found-defects 310, M9 of `docs/engine-audit.md` — ten caches each picked their own constant, and
+Why: found-defects 310, M9 of the engine audit of 2026-11-08 — ten caches each picked their own constant, and
 nobody saw the sum or took back a byte where it was worth least; the owner (kkt-26.11.08 H13): no
 limit tuned for one machine. loop-keeps-its-lap (rows 542, 550): the kept mix was a fixed 64 MB and the
 front memo stood outside the ledger; a minute of a loop's mix is 22 MB and saves the whole audio render,

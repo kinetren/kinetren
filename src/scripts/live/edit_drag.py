@@ -2,7 +2,7 @@
 """Live scenario edit-without-rebuild (t2007): a slider dragged in the effects window of a big project
 while it plays.
 
-The class (`docs/engine-audit.md` M1): an edit, and every step of a slider drag, rebuilt the whole
+The class (the engine audit of 2026-11-08 M1): an edit, and every step of a slider drag, rebuilt the whole
 engine several times — the UI thread built a video renderer and raised the generator sources, the
 audio-build thread, prefetch and the probe each built their own. The project is ours
 (`kt-cli showcase --heavy`): ten releases of a composition under Slowed, VHS Tape and Camera ISP over a
