@@ -219,7 +219,7 @@ job from list", and kde-invent #210 and #656 (2019–2020) — "progress bar sho
 loading progress", separately for opening a project and separately for importing clips.
 
 The owner's own user complained about the "progress" class in the form "the audio
-preview disappeared" in an unnamed project (`docs/user-feedback.md`, item 3), and the fix
+preview disappeared" in an unnamed project (the owner's feedback rounds, item 3), and the fix
 was not to show progress but to build the pyramid in memory. Indexing still
 did not get any progress after that.
 

@@ -164,4 +164,4 @@ a preview at reduced resolution.
   — the thread of 24.02.2015 about disappearing particles at the layer boundary; it was read as a confirmation of the class of failure, the quote was not taken into the note (access date
   2026-09-21)
 - `docs/features/fx/simulate/physics-and-dynamics.md` (F-FX-005) — the shared subsystem of history and the owner's decision about the fixed step;
-  `docs/user-feedback.md`, section "Round R.59 (2026-09-20)", item 4 — the requirement of zero cost for a project without tricks.
+  the owner's feedback rounds, section "Round R.59 (2026-09-20)", item 4 — the requirement of zero cost for a project without tricks.

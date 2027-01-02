@@ -92,7 +92,7 @@ And the reply, in which both the cure and the reason it did not work are named:
 > — Piotr_Adamowicz, ibid., 03.11.2019,
 > https://blenderartists.org/t/the-big-blender-sculpt-mode-thread-part-1/1150731/2923
 
-Our owner complains about the same thing, only in other words — R.38 item 16 (`docs/user-feedback.md`):
+Our owner complains about the same thing, only in other words — R.38 item 16 (the owner's feedback rounds):
 
 > a feeling that effects have some separate "default" state of values
 

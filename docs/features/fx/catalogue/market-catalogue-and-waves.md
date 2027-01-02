@@ -178,7 +178,7 @@ The quote is a reviewer's, not a user's complaint; it is used for the trick (pre
 mechanisms), not as evidence of demand. A live user quote about CapCut's catalogue breadth could not
 be obtained: CapCut has no public tracker (`_trackers.md`), the search returned vendor SEO pages and
 third-party tutorials, and reddit is closed from this environment (`_editors.md`). The demand side is
-the owner's own words (`docs/user-feedback.md`, round of 2026-10-27, item 6) and his ktprompts FX
+the owner's own words (the owner's feedback rounds, round of 2026-10-27, item 6) and his ktprompts FX
 items.
 
 ## How it fits Kinotrain

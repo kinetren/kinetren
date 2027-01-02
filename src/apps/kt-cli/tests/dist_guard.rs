@@ -1800,44 +1800,49 @@ assertion `left == right` failed: the sound stopped (a rebuild took 902ms)</fail
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// t3675 (stage 28, the second-try journal; spec-engine's F1): a live scenario green only on its lone retry fails
-/// `second-tries.py` until a found-defects row names it in backticks AND that run (the commit or the time of its journal
-/// line). An old row about the same scenario does not cover a new second try; an empty journal passes. finish.sh runs
-/// the check after the live stage, so an unrecorded first-try red no longer passes in silence.
+/// t3675 (stage 28, the second-try journal; spec-engine's F1; the acknowledgement moved into the scenario's own
+/// file by docs-rulebook, 2027-01-02 — no list of defects is kept): a live scenario green only on its lone retry
+/// fails `second-tries.py` until a comment line of its own file under `src/scripts/live/` says "second try" AND
+/// that run (the commit or the time of its journal line). An old line about the same scenario does not cover a new
+/// second try; a line in another scenario's file covers nothing; an empty journal passes. finish.sh runs the check
+/// after the live stage, so an unrecorded first-try red no longer passes in silence.
 #[test]
-fn t3675_a_second_try_without_its_found_defects_row_fails_the_check() {
+fn t3675_a_second_try_without_its_acknowledgement_fails_the_check() {
     if cfg!(windows) {
         eprintln!("t3675 skipped on Windows: a repository guard run by python3; it runs in the Linux job");
         return;
     }
     let dir = std::env::temp_dir().join(format!("kt-t3675-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let (journal, defects) = (dir.join("second-tries.txt"), dir.join("found-defects.md"));
-    let run = |text: &str, rows: &str| {
+    let (journal, live) = (dir.join("second-tries.txt"), dir.join("live"));
+    std::fs::create_dir_all(&live).unwrap();
+    // the scenario files the journal can name: `space_hold.py` gets the lines under test, `journal.py` another's
+    std::fs::write(live.join("journal.py"), "").unwrap();
+    let run = |text: &str, lines: &str| {
         std::fs::write(&journal, text).unwrap();
-        std::fs::write(&defects, rows).unwrap();
+        std::fs::write(live.join("space_hold.py"), lines).unwrap();
         Command::new("python3")
             .arg(repo().join("src/scripts/second-tries.py"))
             .arg(&journal)
-            .arg("--defects")
-            .arg(&defects)
+            .arg("--live")
+            .arg(&live)
             .output()
             .expect("python3 for the second-try check")
     };
-    let old = "| 1 | `space_hold` red on its first try, stage 27 (b4bd621d) | FIXED | x |\n";
+    let old = "# Second try of stage 27 (b4bd621d): the device's open.\n";
     let try_ = "space_hold\t2026-12-08T10:00:00Z\tabc1234\t/x/first-try\n";
-    // the same scenario, an old row, a new second try: not acknowledged (F1)
+    // the same scenario, an old acknowledgement, a new second try: not acknowledged (F1)
     let out = run(try_, old);
-    assert!(!out.status.success(), "an old row covered a new second try");
+    assert!(!out.status.success(), "an old line covered a new second try");
     assert!(String::from_utf8_lossy(&out.stderr).contains("space_hold"), "the check names the unacknowledged scenario");
-    // a row naming the run's commit, or its time, acknowledges it
-    let by_commit = format!("{old}| 2 | `space_hold` second try at abc1234: the device's open | OPEN | x |\n");
-    assert!(run(try_, &by_commit).status.success(), "a row naming the run's commit did not acknowledge it");
-    let by_time = format!("{old}| 2 | `space_hold` second try 2026-12-08T10:00:00Z | OPEN | x |\n");
-    assert!(run(try_, &by_time).status.success(), "a row naming the run's time did not acknowledge it");
-    // the run named, another scenario: not acknowledged
-    let other = "| 2 | `journal` second try at abc1234 | OPEN | x |\n";
-    assert!(!run(try_, other).status.success(), "a row about another scenario acknowledged this one");
+    // a line naming the run's commit, or its time, acknowledges it
+    let by_commit = format!("{old}# Second try at abc1234: the device's open\n");
+    assert!(run(try_, &by_commit).status.success(), "a line naming the run's commit did not acknowledge it");
+    let by_time = format!("{old}# Second try 2026-12-08T10:00:00Z: the device's open\n");
+    assert!(run(try_, &by_time).status.success(), "a line naming the run's time did not acknowledge it");
+    // the run named in another scenario's file: not acknowledged
+    std::fs::write(live.join("journal.py"), "# Second try at abc1234\n").unwrap();
+    assert!(!run(try_, old).status.success(), "a line in another scenario's file acknowledged this one");
     assert!(run("", old).status.success(), "an empty journal failed");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -2743,9 +2748,7 @@ fn t4801_agents_md_names_what_exists() {
     for must in [
         "src/libs/*/AGENTS.md",
         "src/apps/kt-app/AGENTS.md",
-        "docs/user-feedback.md",
-        "docs/orchestrator.md",
-        "docs/found-defects.md",
+        "docs/ktprompts/",
         "src/scripts/heavy.sh",
         "scripts/live-check.sh",
         ".agents/commands/opsx/",

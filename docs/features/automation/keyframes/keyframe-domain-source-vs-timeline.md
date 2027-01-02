@@ -114,7 +114,7 @@ The disadvantages are the price of the same design.
   `src/libs/kt-model/src/project.rs` carries `video_fx`/`audio_fx` and bypass flags, but has NO `fx_auto` field: `apply_to` appends the layer's effects to `c.fx` of the target, not touching its `fx_auto`. A layer has no material of its own, and the material of each target is its own — there is nothing to hang a curve on (see F-MPH-008).
 - **The audio domain is not mirrored on reverse.** `AutoProfiles::from_curves`
   (`src/libs/kt-fx/src/lib.rs`) receives `src_in_frames` and the length, but does NOT receive `reversed`; the UI and the video mirror. A reversed audio clip with curves has its graph and sound diverge — a defect recorded in the R.37 reconnaissance
-  (`docs/user-feedback.md`), to be fixed in its own stage.
+  (the owner's feedback rounds), to be fixed in its own stage.
 - **A missing source gives "infinite" material.**
   `src/libs/kt-media/src/placeholder.rs` declares a duration of 1000 hours so as not to cut the edit, while the media-duration model does not know about it at all. Keys are placed on an axis with no picture behind it; when the file returns (t211) the coordinates will match — but if the returned file is shorter, some keys will remain beyond its end and will hold the extreme value.
 - **We have no track envelopes at all**, so "track vs clip" from other editors is not yet a dispute for us but a gap: in `Project`
@@ -221,7 +221,7 @@ Ours:
   `fx_chain_hash`, `TransAnim`), `src/libs/kt-fx/src/lib.rs`
   (`AutoProfiles::from_curves`), `src/apps/kt-app/src/automation.rs` and
   `fx_editor.rs`, `src/libs/kt-media/src/placeholder.rs`.
-- items 212–215; `docs/user-feedback.md` R.33
+- items 212–215; the owner's feedback rounds R.33
   (the decision on the domain) and R.37 (the axis stopped depending on speed, the list of known domain defects); `src/libs/kt-model/AGENTS.md` section
   "Parameter automation of FX"; `src/apps/kt-app/AGENTS.md` section
   "Automation in the UI".

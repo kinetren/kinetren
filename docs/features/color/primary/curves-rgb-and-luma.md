@@ -165,7 +165,7 @@ Done in `color-curves` (2026-12-26): the nine curves (Luma, R, G, B and the five
 
 ## Verdict
 
-We take it. Colour correction and LUTs entered the roadmap by the owner's direct choice (`docs/user-feedback.md`, R.18 item 6), and curves are the part of it that costs least in our integer 8-bit path: a 256-entry table fits onto the existing video-FX road without a single new concept in the engine.
+We take it. Colour correction and LUTs entered the roadmap by the owner's direct choice (the owner's feedback rounds, R.18 item 6), and curves are the part of it that costs least in our integer 8-bit path: a 256-entry table fits onto the existing video-FX road without a single new concept in the engine.
 
 The order is mandatory: first RGB/Luma — one kernel, one table, one window; feature-based curves as a second step. They are expensive not because of arithmetic but because of three things, each of which is broken in competitors and observable: a point on them is a TRIPLE (the centre plus two selection boundaries), the hue domain is CLOSED, and the eyedropper must take the colour FROM THE PICTURE. What to copy is not the list of five curves — VEGAS has that already since 2022 — but exactly these three properties: without them it becomes one more tool that "exists" but nobody uses.
 

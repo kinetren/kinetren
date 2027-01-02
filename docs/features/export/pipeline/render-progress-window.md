@@ -102,7 +102,7 @@ NO QUOTES: searched the Vegas forum for the Cancel→Close trap ("Accidentally c
 `vegascreativesoftware.info` redirect to `forum.borisfx.com` (2026-10-28) and the posts could not be
 read with their dates; `helpx.adobe.com` and the BMD forum are unreachable from this environment
 (same as F-EXP-004). The owner's own words are the primary signal here: "a very sparse render
-window — the C++ version used to have a fuller one" (`docs/user-feedback.md`, 2026-10-27) and
+window — the C++ version used to have a fuller one" (the owner's feedback rounds, 2026-10-27) and
 ktprompts v26.10 T12 "the render window counts statistics after finish".
 
 ## How it fits Kinotrain

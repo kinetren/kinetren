@@ -19,12 +19,12 @@
 #   - kt-app's readers: i18n_tests (t933 — Cyrillic outside ru.toml), reach_tests (t799, t804, t823 — the
 #     registries' and the scenarios' checks), font_tests::t100 — skipped when kt-app itself is in the diff;
 #   - clippy --all-targets of the same members;
-#   - `openspec validate --all --strict`; the five cells of every found-defects row the diff adds or changes.
-# The whole-workspace suite stays where it was: the change's own finish run before "done" (docs/orchestrator.md),
+#   - `openspec validate --all --strict`.
+# The whole-workspace suite stays where it was: the change's own finish run before "done" (the root AGENTS.md, "The orchestrating session"),
 # and the CI runs it on every push. The workspace's own Cargo.toml, Cargo.lock, .cargo/config or toolchain in
 # the diff runs every member.
 #
-# A load-timing red is NOT retried here: it is rerun solo by hand — the row-1466 protocol (docs/found-defects.md).
+# A load-timing red is NOT retried here: it is rerun solo by hand — the row-1466 protocol: rerun solo three times and explain it in the report.
 # The script holds the machine's heavy lock for its whole run (do not wrap it in flock), never commits (a green
 # run exits 0; the commit is the orchestrator's) and exits 75 under the disk floor, having run nothing.
 #
@@ -119,7 +119,6 @@ if [ "$dry" -eq 1 ]; then
     [ "$readers" -eq 1 ] && echo "  nextest run -p kt-app -E 'test(/i18n_tests::/) | test(/reach_tests::/) | test(/font_tests::t100_/)'"
     echo "  clippy ${sel[*]} --all-targets"
     echo "  openspec validate --all --strict"
-    case "$paths" in *docs/found-defects.md*) echo "  found-defects rows: five cells, six pipes" ;; esac
     exit 0
 fi
 
@@ -142,33 +141,6 @@ openspec_validate() {
     (cd "$root" && PATH="$(dirname "$node"):$PATH" openspec validate --all --strict)
 }
 
-found_rows() {
-    python3 - "$root" "${spec[@]}" <<'PY'
-import subprocess
-import sys
-
-root, spec = sys.argv[1], sys.argv[2:]
-diff = subprocess.run(["git", "-C", root, "diff", "-U0", *spec, "--", "docs/found-defects.md"],
-                      capture_output=True, text=True, check=True).stdout
-bad, rows = [], 0
-for n, line in enumerate(diff.splitlines(), 1):
-    if not line.startswith("+") or line.startswith("+++"):
-        continue
-    row = line[1:]
-    if not row.lstrip().startswith("|"):
-        continue
-    rows += 1
-    pipes = row.count("|")
-    cells = row.strip().strip("|").split("|")
-    if pipes != 6 or len(cells) != 5:
-        bad.append(f"  diff line {n}: {pipes} pipes, {len(cells)} cells: {row[:110]}")
-print(f"found-defects rows added or changed: {rows}; malformed: {len(bad)}")
-for b in bad:
-    print(b)
-sys.exit(1 if bad else 0)
-PY
-}
-
 stage "nextest: ${members:-no crate of the diff} + kt-cli" \
     scripts/heavy.sh cargo nextest run ${sel[@]+"${sel[@]}"} --no-fail-fast
 if [ "$readers" -eq 1 ]; then
@@ -178,10 +150,6 @@ if [ "$readers" -eq 1 ]; then
 fi
 stage "clippy of the same members" scripts/heavy.sh cargo clippy ${sel[@]+"${sel[@]}"} --all-targets
 stage "openspec validate --all --strict" openspec_validate
-case "$paths" in
-    *docs/found-defects.md*) stage "found-defects rows: five cells, six pipes" found_rows ;;
-esac
-
 echo
 echo "== merge rule: $what; members [$(echo "$members" | tr '\n' ' ')]"
 if [ "${#FAILED[@]}" -eq 0 ]; then

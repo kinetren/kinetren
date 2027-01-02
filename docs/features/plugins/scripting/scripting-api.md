@@ -253,7 +253,7 @@ The supports of this path in the code:
   rename forty clips simply will not learn about this capability.
 - **Export from kt-cli ignores the region** — a deliberate divergence from
   the GUI, a direct decision of the user in R.34 ("kt-cli and region — we do not do this",
-  `docs/user-feedback.md`). For the scenario "render a piece for each
+  the owner's feedback rounds). For the scenario "render a piece for each
   marker" this is exactly the brick that is missing, and touching it without
   a new request is not allowed.
 - **Working with an OPEN project is impossible, and this is not just "inconvenient".**
@@ -294,7 +294,7 @@ action behave identically) gives a ready constructive requirement:
 everything the script can do must be a `Command`, otherwise we get two truths about the
 model — a gesture and a script diverging in details.
 
-**The fourth constraint — the user's requirement, and it must be read precisely, not conveniently.** The verbatim wording in `docs/user-feedback.md` (section
+**The fourth constraint — the user's requirement, and it must be read precisely, not conveniently.** The verbatim wording in the owner's feedback rounds (section
 "Cross-cutting requirements"): **"no own build of FFmpeg and no
 plugins"**; the same phrase is repeated in `docs/architecture.md:73`. The line in
 the table is called "System FFmpeg" and is tied to invariant No. 10,

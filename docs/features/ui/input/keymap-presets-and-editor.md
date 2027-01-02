@@ -122,7 +122,7 @@ editor" is here not advice but a condition.
 
 Priority **B**, and honestly: for our single user this is closer to C — he is not a
 migrant from Avid and asks not for a setting but for the RIGHT default straight away
-("Shift+A / Shift+D (as in pro programs)", item 2 of R.16 in `docs/user-feedback.md`;
+("Shift+A / Shift+D (as in pro programs)", item 2 of R.16 in the owner's feedback rounds;
 "as in Vegas — the later one on top"; "as on YouTube — holding the space bar"). For any
 second user this is A: all five competitors have configurable layouts, two of them
 ship each other's layouts as a bundle, and a veteran editor changes the layout, not his

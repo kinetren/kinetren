@@ -129,7 +129,7 @@ Ours:
   `src/libs/kt-gpu/src/shaders/composite.wgsl` (`trans`),
   `src/libs/kt-model/src/project.rs` (`TransitionKind`,
   `TransitionEvent`), `src/apps/kt-app/src/transition_editor.rs`.
-- `docs/user-feedback.md` R.33 (decisions about the 16 kinds and sound), R.51
+- the owner's feedback rounds R.33 (decisions about the 16 kinds and sound), R.51
   (the claim and the decisions of this round); items 222–227.
 - Related note: `docs/features/timeline/structure/same-track-transitions.md`
   (F-TL-010) — overlap as a state and a transition on overlap.

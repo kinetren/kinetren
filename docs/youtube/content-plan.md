@@ -260,7 +260,7 @@ card links the project file.
 - One pair a week: the Short on Tuesday, the extended version on Friday.
 - The same Shorts go to Instagram Reels and TikTok.
 - After each video, every friction met while making it becomes a row of the next round in
-  `docs/user-feedback.md`. The channel is also the program's field test.
+  the owner's feedback rounds. The channel is also the program's field test.
 
 ## What is measured
 

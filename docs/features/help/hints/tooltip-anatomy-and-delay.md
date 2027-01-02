@@ -141,7 +141,7 @@ To bring pop-up hints back anywhere at all, one would have to weaken exactly the
 The owner's words, which contradict any revision — verbatim:
 
 > I want it to always be there — so, it is absent when hovering?
-> — `docs/user-feedback.md`, R.6 (item 15 and the decisions on the topic)
+> — the owner's feedback rounds, R.6 (item 15 and the decisions on the topic)
 
 and the requirement of item 14 of round 8, recorded in the code: "there are NO pop-up hints at all — the only place for hints is the bottom right of the status line". The first is about the delay, the second is about overlap. The real hole, however, lies in the third decision (capacity and direction), which nobody made, and it is fixed without a single pop-up.
 

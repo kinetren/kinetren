@@ -243,7 +243,7 @@ Linear-space working, which all five editors talk about, belongs here too. The b
 
 ## Verdict
 
-**We take it, priority A.** Colour correction stands in the roadmap by the owner's direct choice (R.18 item 6 of `docs/user-feedback.md`: "titles and transitions, colour correction and LUTs…"), and an editor without a single way to adjust the brightness of a frame looks unfinished more than an editor without any of the notes already written in this base. The wheels are the right first note of the category: this is the base on which curves, secondaries and LUTs will lie.
+**We take it, priority A.** Colour correction stands in the roadmap by the owner's direct choice (R.18 item 6 of the owner's feedback rounds: "titles and transitions, colour correction and LUTs…"), and an editor without a single way to adjust the brightness of a frame looks unfinished more than an editor without any of the notes already written in this base. The wheels are the right first note of the category: this is the base on which curves, secondaries and LUTs will lie.
 
 But it must be taken with open eyes and in the right order. The tool itself is cheap — it is one more point-wise `FxInstance` in a ready skeleton, and in 8 bits it is even simplified to a table 256→256, removing the `pow()` parity problem between the scalar code, AVX2 and WGSL. What is expensive is something else: the wheel is the first tool that the current precision of the path actively hinders. Between each pair of effects, both on GPU and on CPU, there is a u8, and the YUV↔RGB matrix is not defined for us at all. So the sensible sequence is: first a separate note and work on bit depth and colour management, then the wheels; otherwise the first grade of a sky will bring banding and a complaint "why is the picture different after export", and we will be repairing the path by complaints instead of repairing it in advance.
 
@@ -264,7 +264,7 @@ The forums (here live the "trick" and all the negative feedback; all quotations 
 - The Vegas Pro forum (Boris FX), "Patch: Vegas Pro 2026 Build 105" — https://forum.borisfx.com/t/patch-vegas-pro-2026-build-105/23462
 - The Vegas Pro forum (Boris FX), "Bug Report b189: Color Grading Panel LUT Replacement Issue" — https://forum.borisfx.com/t/bug-report-b189-color-grading-panel-lut-replacement-issue/25314
 
-Our code and our documents (checked by grep, not from memory): `src/libs/kt-model/src/project.rs`, `src/libs/kt-fx/src/video.rs`, `src/libs/kt-fx/AGENTS.md`, `src/libs/kt-gpu/src/pool.rs`, `src/libs/kt-gpu/src/shaders/common.wgsl`, `src/libs/kt-engine/src/video.rs`, `src/libs/kt-cache/src/lib.rs`, `src/libs/kt-ffmpeg/src/source_impl.rs`, `src/libs/kt-ffmpeg/src/muxer_impl.rs`, `src/apps/kt-app/src/fx_editor.rs`, `src/apps/kt-app/src/widgets.rs`, items 158, 217, 228, `docs/user-feedback.md` (R.18 item 6).
+Our code and our documents (checked by grep, not from memory): `src/libs/kt-model/src/project.rs`, `src/libs/kt-fx/src/video.rs`, `src/libs/kt-fx/AGENTS.md`, `src/libs/kt-gpu/src/pool.rs`, `src/libs/kt-gpu/src/shaders/common.wgsl`, `src/libs/kt-engine/src/video.rs`, `src/libs/kt-cache/src/lib.rs`, `src/libs/kt-ffmpeg/src/source_impl.rs`, `src/libs/kt-ffmpeg/src/muxer_impl.rs`, `src/apps/kt-app/src/fx_editor.rs`, `src/apps/kt-app/src/widgets.rs`, items 158, 217, 228, the owner's feedback rounds (R.18 item 6).
 
 Access date for all links — 2026-09-07.
 

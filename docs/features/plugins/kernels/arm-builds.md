@@ -55,7 +55,7 @@ baseline build already vectorizes.
 ## What users say
 
 > point 5. yes ARM is needed
-> — the owner, answering the `compute-backends` memo, 2026-11-04 (`docs/user-feedback.md`, section "2026-11-04 — the
+> — the owner, answering the `compute-backends` memo, 2026-11-04 (the owner's feedback rounds, section "2026-11-04 — the
 > math is everywhere, not one effect")
 
 The registry item it serves: `docs/ktprompts/v26.10.txt` line 140 (M4): "avx/simd for audio effects".
@@ -104,4 +104,4 @@ CI runner, the audio digests equal to x86's; Windows on ARM and macOS later.
 
 ## Sources
 
-- `docs/user-feedback.md` (2026-11-04, item 5); `docs/ktprompts/v26.10.txt` line 140 (M4).
+- the owner's feedback rounds (2026-11-04, item 5); `docs/ktprompts/v26.10.txt` line 140 (M4).

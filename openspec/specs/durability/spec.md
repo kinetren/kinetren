@@ -439,7 +439,7 @@ or the mark "no note"), `question` (with the text of the question to the owner),
 SHALL have a stage (a round number or "later"). The guard SHALL fail if a source item
 has no row, a state is outside the set, a `done` has no test `tNNN` existing in the
 sources, or a `question` has no text; the guard SHALL be part of `finish.sh`. The owner's answer to a
-question SHALL be recorded verbatim in `docs/user-feedback.md`, and move the row from
+question SHALL be recorded verbatim in the owner's feedback rounds, and move the row from
 `question` to a decision. An item that the OTIO exchange file cannot express SHALL go into
 the registry section "what export loses".
 Why: the owner asked "to make notes for agents and tests, so as not to return to the
@@ -674,7 +674,7 @@ media lane, and the gesture lands when it answers. Autosave writes on a backgrou
 playback no longer holds but the play's pressure vote and an export do (capability `media-index`), except
 the insurance autosave ("The insurance autosave reaches the recovery file while playing"). On these
 gestures the UI thread SHALL make no blocking call.
-Why: `found-defects.md` row 98 (Ctrl+S stood 6.7 s on a busy disk) and row 148 (the UI thread opened
+Why: defect row 98  of the old list(Ctrl+S stood 6.7 s on a busy disk) and row 148 (the UI thread opened
 files and joined a decoder on media gestures); the owner: "No interface action waits".
 
 #### Scenario: Media and save gestures block nothing
@@ -755,7 +755,7 @@ project, edits, Undo and Save SHALL act on it: an edit made during the load is b
 load's version, and a source changed during the load is swapped after its first open. Play pressed
 during the load SHALL start only when the version and its sound are there (time stands before the
 first frame). On these gestures the UI thread SHALL make no blocking call.
-Why: `found-defects.md` row 270 — the new app's constructor opened every source (FFmpeg probe and
+Why: defect row 270  of the old list— the new app's constructor opened every source (FFmpeg probe and
 sidecar) and built the player's first version on the UI thread, and the closed project's player
 joined its decoders there; on the heavy showcase the window stood for seconds. The owner: "No
 interface action waits".
@@ -785,7 +785,7 @@ interface action waits".
 Ctrl+S while another writer saturates the same disk SHALL leave the UI thread's blocking counter at
 zero and its frames under the journal's long-frame threshold: the write and both fsyncs stand on
 the save lane, and the asterisk clears when the write lands.
-Why: `found-defects.md` row 252 — `formula` under a full live run held a UI frame 2.0–3.6 s per
+Why: defect row 252  of the old list— `formula` under a full live run held a UI frame 2.0–3.6 s per
 Ctrl+S on a base before the save lane; proved again on the current tree.
 
 #### Scenario: Ctrl+S under a disk writer

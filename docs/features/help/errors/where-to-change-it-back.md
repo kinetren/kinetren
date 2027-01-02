@@ -24,7 +24,7 @@ checked: 2026-09-08
 
 The program asks the user once (or itself makes the decision on his behalf) — and in the same screen says in which menu or setting this is switched back. Not "how to undo the last action" (that is undo), but "where lives the toggle that I have just clicked without looking". The strong form of the mechanism is not a phrase with a path but a BUTTON that opens the needed place; then the pointer cannot go stale when a menu item is renamed.
 
-The owner formulated the requirement in capitals and in one breath with the option itself (R.28 item 9, `docs/user-feedback.md:477-480`):
+The owner formulated the requirement in capitals and in one breath with the option itself (R.28 item 9, `the owner's feedback rounds:477-480`):
 
 > "I am interested in a project option that would allow several events of one track to overlap at the same time… Make such an option in the context menu and enable it by default… ALSO, IN THE BANNER, MANDATORILY SAY WHERE IT CAN BE SWITCHED BACK. And oblige the agents too to THINK about the user in ui/ux."
 

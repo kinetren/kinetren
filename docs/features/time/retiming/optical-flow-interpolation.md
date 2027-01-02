@@ -218,7 +218,7 @@ video retiming in five stages. Verified by grep, not from the brief.
   `frames_nearest`/`frames_blend` (`src/apps/kt-app/i18n/en.toml:325`).
   The third option is one more line in an array, not a new widget.
 - **The owner has already named the third stage**: "fruc_vulkan - as a third mode
-  later" (`docs/user-feedback.md`, R.37 decisions, item 3). The same is written in
+  later" (the owner's feedback rounds, R.37 decisions, item 3). The same is written in
   the code: the comment above `FrameMode` (`project.rs:2466`) states directly
   "The third will fit here: fruc_vulkan".
 - **The verification apparatus is ready**: `FrameTol { EXACT, BILINEAR, THRESHOLD }` and

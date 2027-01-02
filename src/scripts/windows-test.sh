@@ -19,7 +19,7 @@
 # wanted, on the caller's own responsibility for the disk. A session that changes a test for Windows proves it with
 # --check (target/win-check, the metadata of a check: about 1 GB; target-prune does not know that folder, it goes
 # when the branch is done) and hands the run under wine to the orchestrator, who makes it on the committed sha in
-# the tree that has the target (docs/orchestrator.md, "In ZCode"). --check type-checks: linking and running are the
+# the tree that has the target (the root AGENTS.md, "In ZCode"). --check type-checks: linking and running are the
 # orchestrator's. --sh runs a command after a run built the tests (the wine prefix, the Windows FFmpeg and the
 # target are the run's): to look at a device, a prefix or an exit code under wine.
 # inside the machine's memory bound (found-defects 849): the script runs itself again through heavy.sh, in the user
@@ -36,7 +36,7 @@ cd "$(dirname "$0")/.." # src/
 # the one tree with room for a Windows test build (the header): the tests and --sh refuse a tree without it. The
 # triple's folder, which only cargo makes, is the sign: an empty target/win-container says nothing
 if [ "${1:-}" != "--check" ] && [ ! -d target/win-container/x86_64-pc-windows-gnu ] && [ -z "${KT_WIN_TARGET_NEW:-}" ]; then
-    echo "windows-test.sh: this tree has no target/win-container. A test build for Windows is 49 GB and the disk has room for one, the orchestrator's: the tests under wine are run there, on the committed sha (docs/orchestrator.md, \"In ZCode\"). A session proves its Windows change here with: scripts/windows-test.sh --check. KT_WIN_TARGET_NEW=1 builds a new target in this tree, on the caller's own responsibility for the disk" >&2
+    echo "windows-test.sh: this tree has no target/win-container. A test build for Windows is 49 GB and the disk has room for one, the orchestrator's: the tests under wine are run there, on the committed sha (the root AGENTS.md, \"In ZCode\"). A session proves its Windows change here with: scripts/windows-test.sh --check. KT_WIN_TARGET_NEW=1 builds a new target in this tree, on the caller's own responsibility for the disk" >&2
     exit 2
 fi
 

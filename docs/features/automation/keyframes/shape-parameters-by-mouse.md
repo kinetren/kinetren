@@ -83,7 +83,7 @@ is visible and edited in the same place as the line.
 
 ## What users say
 
-NO QUOTES: the reconnaissance was done from the help of the five core editors and Blender (Graph Editor, Curve editor, Video Animation editor, F-Curve Modifiers); no search of forums was carried out — the requirement came from the owner verbatim (`docs/user-feedback.md`, R.67: "visually for the user you can't see at all what the curve is, and there isn't even a way to adjust it with the mouse instead of typing numbers into fields").
+NO QUOTES: the reconnaissance was done from the help of the five core editors and Blender (Graph Editor, Curve editor, Video Animation editor, F-Curve Modifiers); no search of forums was carried out — the requirement came from the owner verbatim (the owner's feedback rounds, R.67: "visually for the user you can't see at all what the curve is, and there isn't even a way to adjust it with the mouse instead of typing numbers into fields").
 
 ## How it fits Kinotrain
 CAPABILITY: openspec/specs/ui-timeline/ — the contract is in `spec.md`, the "why" and the code paths are in `design.md`.

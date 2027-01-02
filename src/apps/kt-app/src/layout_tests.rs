@@ -3943,7 +3943,7 @@ fn t194_autosave_runs_in_background() {
         h.step();
     }
     assert!(h.state().autosave_rx.is_none(), "autosave result collected");
-    // R.49 item 351 (the owner's decision, user-feedback.md): autosave NO LONGER
+    // R.49 item 351 (the owner's decision): autosave NO LONGER
     // writes to the user's file and does NOT clear the asterisk. The test from the frozen
     // range 1-221 was rewritten by direct sanction of the owner: “the background write
     // goes to its own recovery file; the project changes only on an explicit save”.

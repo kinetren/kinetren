@@ -190,7 +190,7 @@ fallback. This is invariants No. 9 and No. 10 in action, covered by test 25
 (`sanitize_name_part`, line 113), and `default_render_name()` (line 147)
 substitutes the name of a range marker ONLY if it matched the region exactly. The test
 is t201 in `src/apps/kt-app/src/layout_tests.rs:4252`. Important: the template was set by
-the DIRECT REQUEST of the user (R.33 item 9, `docs/user-feedback.md`: "generally the template
+the DIRECT REQUEST of the user (R.33 item 9, the owner's feedback rounds: "generally the template
 for all renders is always `kt-<projectname>-<region_name>-<its length in
 seconds>`"), therefore parametrisation has no right to change the default.
 

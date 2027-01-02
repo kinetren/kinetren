@@ -140,7 +140,7 @@ The difference from all five is one, and it must be named aloud, because it chan
 
 ## Sources
 
-- R.59, `docs/user-feedback.md`, section "Round R.59" — the owner's verbatim statement of the task (a template project of a news programme, OBS scenes) and the decisions: six types of public parameters at once, curves for a number and a colour, names — free author text, the instance overrides ONLY what is published (date 2026-09-20)
+- R.59, the owner's feedback rounds, section "Round R.59" — the owner's verbatim statement of the task (a template project of a news programme, OBS scenes) and the decisions: six types of public parameters at once, curves for a number and a colour, names — free author text, the instance overrides ONLY what is published (date 2026-09-20)
 - F-TL-004 `timeline/structure/nested-sequences.md` and F-TL-011
   `timeline/structure/inline-nest-expansion.md` — what exactly we have done in R.50/R.55/R.56/R.58 and which nesting laws are already fixed by tests
 - F-TXT-002 `titles/text/title-styles-and-templates.md` — reconnaissance of the public interface, protected zones and the instance-copy (2026-09-07). The quotes and links below are taken from there without changes and were NOT re-verified this time

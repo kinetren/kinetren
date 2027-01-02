@@ -136,5 +136,5 @@ are [NOT VERIFIED] live):
 
 ## Sources
 
-- `docs/ktprompts/kkt-26.11.01b.txt` lines 7–9; `docs/user-feedback.md` "the second list" (taken 2026-11-01).
+- `docs/ktprompts/kkt-26.11.01b.txt` lines 7–9; the owner's feedback rounds "the second list" (taken 2026-11-01).
 - `src/plugins/fx-video-distort/src/lib.rs`, `src/libs/kt-fx/src/geom.rs`.

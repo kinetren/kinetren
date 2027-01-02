@@ -88,7 +88,7 @@ The product manager of the panel replied in the thread on 30.10.2025 that the V4
 Half of the mechanism works with us and has worked for a long time — the half that is about the ADDRESS.
 
 - The project marker: `Project.markers` (`src/libs/kt-model/src/project.rs:458`) — a flat list sorted by time. The address is a tick of the TIMELINE.
-- The marker itself — `Marker { t, duration, name, color }` (`src/libs/kt-model/src/project.rs`, "marker identity — by `t`"); the range form came from OTIO `marked_range` (R.24). The user explicitly asked for the range to be treated as primary: "in the editor I always did it myself with two markers, but used them essentially as marked_range" (`docs/user-feedback.md`).
+- The marker itself — `Marker { t, duration, name, color }` (`src/libs/kt-model/src/project.rs`, "marker identity — by `t`"); the range form came from OTIO `marked_range` (R.24). The user explicitly asked for the range to be treated as primary: "in the editor I always did it myself with two markers, but used them essentially as marked_range" (the owner's feedback rounds).
 - The address works as navigation: markers are magnetic targets and scrub points (`src/apps/kt-app/src/app.rs`, the assembly of `snap_targets`); a double click on the strip of a range marker sets a region by its boundaries (t170, `layout_tests.rs`).
 - The name of a marker is written on the time-label row, not in its own band — the decision of item 3 of R.12, the reference for UI rule 13.
 - The foreign markers of the root Stack are read and written back (`src/libs/kt-otio/src/convert.rs`); the OTIO color is stored specifically for the sake of the round trip — `color: Option<String>`.
@@ -111,7 +111,7 @@ NETWORK COST: both sides are obliged to look at ONE and the same immutable video
 
 ### What blocks it
 
-The main obstacle is not technology but an accepted decision. In R.35 (item 4 of `docs/user-feedback.md`) the option "introduce real ids" for markers was REJECTED: "markers today are addressed by time, and translating all five marker commands to ids costs more than the uniqueness of names." Review is the only scenario that reopens this question, because for a foreign remark an address by time does not work by construction (OTRN answers this with `noteId`). This note records the connection and does NOT propose changing the decision: a new request from the user is a mandatory condition.
+The main obstacle is not technology but an accepted decision. In R.35 (item 4 of the owner's feedback rounds) the option "introduce real ids" for markers was REJECTED: "markers today are addressed by time, and translating all five marker commands to ids costs more than the uniqueness of names." Review is the only scenario that reopens this question, because for a foreign remark an address by time does not work by construction (OTRN answers this with `noteId`). This note records the connection and does NOT propose changing the decision: a new request from the user is a mandatory condition.
 
 The second obstacle is space. The text of a remark is an order of magnitude longer than a marker name, and UI rule 13 forbids creating a band for a caption that appears occasionally; UI rule 7 requires measuring the gallery and truncating (`widgets::elided_name`), not hoping for something short.
 
@@ -159,4 +159,4 @@ Boundaries: what is paid for two remarks on one frame — F-COL-021; who said it
   — markers, regions and command markers of VEGAS (access date 2026-09-08); the VEGAS row, in the part "there is no review service of its own," is marked `[NOT VERIFIED]` for 2026.0 — the help is published for line 22
 - Our code checked by grep over `src/` on 08.09.2026: `kt-model/src/project.rs`
   (`Project.markers`, `Marker`, `FORMAT_VERSION`), `kt-model/src/model.rs`
-  (five marker commands, none of them shifting), `kt-otio/src/schema.rs` (`Marker` with `comment`), `kt-otio/src/convert.rs` (reading and writing of Stack markers), `kt-app/src/app.rs` (magnet, region by marker); `docs/user-feedback.md`, R.35 item 4
+  (five marker commands, none of them shifting), `kt-otio/src/schema.rs` (`Marker` with `comment`), `kt-otio/src/convert.rs` (reading and writing of Stack markers), `kt-app/src/app.rs` (magnet, region by marker); the owner's feedback rounds, R.35 item 4

@@ -70,7 +70,7 @@ that sets it against the actual time after each render.
 
 NO QUOTES: the vendors' forums and help pages are unreachable from this environment (as for
 F-EXP-004/005, 2026-11-17). The primary signal is the owner's: "our final render is very
-slow in all versions, slower than the preview" (`docs/user-feedback.md`, 2026-11-15 item 3).
+slow in all versions, slower than the preview" (the owner's feedback rounds, 2026-11-15 item 3).
 
 ## How it fits Kinotrain
 
@@ -95,6 +95,6 @@ journal line that keeps the prediction honest.
 
 ## Sources
 
-- the architecture review of 2026-11-17 R8; `docs/found-defects.md` rows 710, 711 (read 2026-11-17).
+- the architecture review of 2026-11-17 R8; defect rows 710, 711  of the old list(read 2026-11-17).
 - Our code: `src/apps/kt-app/src/render_dialog.rs`, `src/libs/kt-gpu/src/pass_time.rs`,
   `src/libs/kt-engine/src/player.rs` (read 2026-11-17).

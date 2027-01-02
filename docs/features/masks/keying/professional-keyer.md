@@ -122,5 +122,5 @@ as an assist; light wrap waits for a second-layer input.
 
 ## Sources
 
-- `docs/ktprompts/kkt-26.11.01b.txt` line 5; `docs/user-feedback.md` "the second list" (2026-11-01).
+- `docs/ktprompts/kkt-26.11.01b.txt` line 5; the owner's feedback rounds "the second list" (2026-11-01).
 - The Nuke IBK, Keylight and Delta Keyer documentation from prior knowledge [NOT VERIFIED live].

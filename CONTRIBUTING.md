@@ -109,9 +109,10 @@ them before changing a crate. The `openspec` CLI needs Node.js 20 or newer.
   which non-obvious detail makes it work.
 - A new **defect** is documented right away: the scenario and its test in the spec, the
   reason in `design.md`.
-- The owner's requests and decisions are recorded verbatim in `docs/user-feedback.md`
-  before the work starts. A limit, mode or look the owner asked for is not changed
-  without a new request.
+- The owner's requests and decisions are recorded in `docs/ktprompts/` (his claims and
+  their registries) before the work starts; the rule a request wins goes into the UI
+  checklist or a spec in the same change. A limit, mode or look the owner asked for is
+  not changed without a new request.
 - Every finished stage is committed with a green check. The first line of the message
   names the stage and what was done; the body says which tests cover it.
   **Commits carry no `Co-Authored-By` or other attribution lines.**

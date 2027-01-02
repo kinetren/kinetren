@@ -138,7 +138,7 @@ A title is a source (a generator), not a layer of the plan: it gets trim, transi
 
 ## Verdict
 
-We take it, and it is the first candidate of the `titles/` category: the owner chose titles on the roadmap in a direct line (`docs/user-feedback.md`, item 6 of the section on the landing page —
+We take it, and it is the first candidate of the `titles/` category: the owner chose titles on the roadmap in a direct line (the owner's feedback rounds, item 6 of the section on the landing page —
 "titles and transitions, color correction and LUT…"), and the transitions from the same line were already done in R.33. An editor without a single way to put text into the frame
 looks unfinished more strongly than an editor without color correction.
 
@@ -176,4 +176,4 @@ Follower) is not taken in this pass — it is a separate note of the category.
   `src/libs/kt-engine/tests/golden_export.rs`,
   `src/apps/kt-app/src/icons.rs`, `src/apps/kt-app/src/i18n/bidi.rs`,
   `src/scripts/subset-fonts.py`, `src/apps/kt-app/assets/SUBSET-MANIFEST.txt`,
-  `docs/file-format.md`, `docs/user-feedback.md`.
+  `docs/file-format.md`, the owner's feedback rounds.

@@ -2,7 +2,7 @@
 """Live scenario background-during-play (formerly one-scheduler's pause): background work goes on while playing, and
 the play's pressure stops it.
 
-The owner (2026-12-06): caching goes on during play, not at rest only (`docs/user-feedback.md`, the round of
+The owner (2026-12-06): caching goes on during play, not at rest only (his round of
 2026-12-06, item 3). The project is ours (`kt-cli showcase`): on opening its files are indexed (peaks) and its
 filmstrips ordered, so background work is pending when Space is pressed at once, and a zoom while playing orders more
 thumbnails. The plain showcase, not the heavy one: on this stand (llvmpipe) the heavy one plays at a few frames a

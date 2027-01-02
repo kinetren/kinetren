@@ -262,5 +262,5 @@ ripple acts in one reel.
   The confirmations found are only the titles of training videos, which by the rules of `_editors.md` is a confirmation, not a source
 - Kinotrain code: `src/libs/kt-model/src/{model.rs,ops.rs,project.rs}`,
   `src/libs/kt-otio/src/convert.rs`, `src/apps/kt-app/src/{timeline.rs,
-  toolbar.rs,thumbs.rs,automation.rs}`, `docs/user-feedback.md` (R.26, R.28
+  toolbar.rs,thumbs.rs,automation.rs}`, the owner's feedback rounds (R.26, R.28
   item 12), item 246

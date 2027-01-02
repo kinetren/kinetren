@@ -83,7 +83,7 @@ There, about the price of saving:
 The industry's negative experience can also be read in the workarounds: Adobe answers growth not with a format but by cutting the project ("Productions"), and compression on
 save in Premiere is disabled for speed — that is, the user is offered a choice between the size of the file and the time of saving.
 
-Our own owner (`docs/user-feedback.md`, R.68 and R.70): three reels gave
+Our own owner (the owner's feedback rounds, R.68 and R.70): three reels gave
 115 MB and 15 220 clips; the decision — "we are moving away from the otio format, leaving otio
 only for export, and making breaking changes so that our format becomes a hundred times
 better".

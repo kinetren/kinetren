@@ -176,7 +176,7 @@ The reply of R Neil Haugen (19.08.2026): "That's coming, the thing isn't nearly 
 
 ## Verdict
 
-**Take it — as the first step into colour.** The LUT is the only one in its category that requires neither a parameter editor nor scopes: a file plus interpolation, and "colour correction and LUT" stand on the roadmap chosen by the owner himself (`docs/user-feedback.md`, R.18 item 6; the landing-page line "Colour grading: curves, white balance, LUTs and scopes").
+**Take it — as the first step into colour.** The LUT is the only one in its category that requires neither a parameter editor nor scopes: a file plus interpolation, and "colour correction and LUT" stand on the roadmap chosen by the owner himself (the owner's feedback rounds, R.18 item 6; the landing-page line "Colour grading: curves, white balance, LUTs and scopes").
 
 Cheap as it is, this is true only up to the point of interpolation: for us the GPU and the CPU must compute ONE thing (invariant No. 7), while kt-gpu has deliberately refused hardware filtering — so trilinear/tetrahedral is written by hand in three copies (scalar, AVX2, WGSL) and checked by t181. This is the price of honest parity, and it is known in advance, not discovered in the middle of a round.
 

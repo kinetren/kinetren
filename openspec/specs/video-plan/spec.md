@@ -1360,7 +1360,7 @@ offline device that shares its compiled pipelines but not the frame's state or l
 route of the preview SHALL have the offline engine to itself. The offline device's ring SHALL bound
 its flight once the slow route serves the preview from it: a lower-class frame submitted there is
 cut at pass boundaries when the slow route's frame waits, so that frame waits for at most one piece.
-Why: `found-defects.md` row 290 — the offline engine's lock was held for a whole frame, so the
+Why: defect 290 of the old list — the offline engine's lock was held for a whole frame, so the
 slow-route frame waited behind an effect cell or a poster on the mutex, not on the ring that bounds
 it; on a software device that ring did not bound either.
 

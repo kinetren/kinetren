@@ -168,7 +168,7 @@ Not the volume of code, but the **occupancy of channels**. On the clip colour al
 is the identity of the source, the white outline is selection, the translucent white is hover, red is
 offline, the yellow line is level, amber is a marker, turquoise is an area, purple is the morpher. There
 is no free colour for a user label, and rule 13 of the UI checklist and the direct requirement of
-R.13 item 2 (`docs/user-feedback.md`) forbid opening a new strip for it:
+R.13 item 2 (the owner's feedback rounds) forbid opening a new strip for it:
 
 > "I did not say that one may not drive onto the clips — I said not to make a mess out of letters…
 > you could at least have guessed to write track names EXACTLY under the names of the clips themselves."
