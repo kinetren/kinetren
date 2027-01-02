@@ -1,4 +1,4 @@
-//! One arbiter per ring (gpu-arbiter, `docs/engine-audit.md` M5, rows 134 and 149).
+//! One arbiter per ring (gpu-arbiter, the engine audit of 2026-11-08 M5, rows 134 and 149).
 //!
 //! A hardware card runs every `wgpu::Device` the program opens on it — the display's, the offline
 //! engine's, the export's, the compute host's — through ONE graphics ring, interleaved by

@@ -1,4 +1,4 @@
-//! The render-ahead producer (render-ahead, `docs/architecture-review-26.11.17.md` R2; the owner,
+//! The render-ahead producer (render-ahead, the architecture review of 2026-11-17 R2; the owner,
 //! kkt-26.11.17 S4). While the transport plays, the display only presents composites its executor keeps
 //! (`compose_queue`); this one producer composes the moments ahead of the frame on screen and keeps them
 //! there. It replaced the loop fill (its lanes, width, claims, narrow mode and display gate).

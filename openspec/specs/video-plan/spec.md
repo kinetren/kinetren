@@ -1028,7 +1028,7 @@ while one of a higher class waits. The class is the one its caller runs as (the 
 the prefetch thread: near; a scheduler job: its lane's class; an export: offline); an untagged thread
 is background. Admission changes timing only: the passes, their order and their bytes do not change
 (invariant 11).
-Why: `docs/engine-audit.md` M5, rows 134 and 149: the devices of one card share its ring and the
+Why: the engine audit of 2026-11-08 M5, rows 134 and 149: the devices of one card share its ring and the
 compute host ran whoever submitted first, so the frame on screen waited behind look-ahead and offline
 work.
 
@@ -1696,7 +1696,7 @@ display's executor. The moments in flight at once (the depth) SHALL be measured,
 one machine: the wall a moment takes from its plan to its completion over the producer's own time per
 moment, at least one, at most the moments whose bytes the memory ledger has room for. A kept composite's
 bytes SHALL equal the bytes the display's own `present` would have kept for the same plan.
-Why: `docs/architecture-review-26.11.17.md` §1–§2, R2 — on the owner's iGPU the loop fill's moment took ~174
+Why: the architecture review of 2026-11-17 §1–§2, R2 — on the owner's iGPU the loop fill's moment took ~174
 ms of wall for ~12 ms of device, the card was 4–26 % busy while frames were missing, and a VHS Tape loop the
 card could compose in real time took seven laps; the owner raised the bound and asked for computing ahead
 (kkt-26.11.17 S4, kkt-26.11.11 L4). Found-defects 251 — a display slower than the project's frames kept only

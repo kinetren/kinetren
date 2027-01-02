@@ -475,7 +475,7 @@ over every family and core node, D-measure).
 
 ## One ring per physical queue (gpu-arbiter, 2026-11-09)
 
-The mechanism (M5 of `docs/engine-audit.md`): a resource two subsystems share had no owner that ordered
+The mechanism (M5 of the engine audit of 2026-11-08): a resource two subsystems share had no owner that ordered
 them, so whoever submitted first held the other for as long as its own unit lasted. A hardware card
 runs every `wgpu::Device` we open on it through one graphics ring: a 300 ms offline submission stood in
 front of the display's frame (row 149), and the compute host ran the look-ahead's Datamosh jobs before
@@ -783,7 +783,7 @@ preview bench does not move; his next trace is the measure: near admission share
 
 The two sections above ("A saturating display keeps near work at the bound", "The loop fill's width") are
 history: render-ahead deleted the rooms by class, `AHEAD_PIECES`, the loop fill and its width. The
-architecture review (`docs/architecture-review-26.11.17.md`) found the scheduling layer, not the
+architecture review (the architecture review of 2026-11-17) found the scheduling layer, not the
 computation, to be the weak point: one frame in flight, a round trip per frame (admit → pieces → readback →
 upload), several devices on one card; on the owner's iGPU the card was 4–26 % busy while frames were missing.
 

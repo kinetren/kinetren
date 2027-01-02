@@ -1,4 +1,4 @@
-//! One scheduler for the program's background work (one-scheduler, `docs/engine-audit.md` §2b).
+//! One scheduler for the program's background work (one-scheduler, the engine audit of 2026-11-08 §2b).
 //!
 //! Before it every service had a thread of its own with its own queue discipline and its own timer:
 //! nothing knew what ran, nothing paused it while playing, nothing cancelled it by one rule. Here:

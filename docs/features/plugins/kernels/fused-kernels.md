@@ -94,7 +94,7 @@ DSP compilers. The verdict needs their numbers and their failure modes.
 - No 8-bit quantization between fused effects: the intermediate stays f32.
 - On the CPU, a curve or a formula compiled once per build turns per-sample and per-frame walks
   into O(1) reads. Our measured build cost (~450 ms an edit on the relinked haski,
-  `docs/engine-audit.md` §0) and prefetch pass (160–280 ms, found-defects row 144) are such walks.
+  the engine audit of 2026-11-08 §0) and prefetch pass (160–280 ms, found-defects row 144) are such walks.
 - A disk pipeline cache plus prewarm at project open removes first-use stalls. Found-defects row 64
   (6.6 s first Datamosh frame under load) and row 139 (a geometry shape compiled inside a frame) are
   this.
@@ -219,7 +219,7 @@ Nothing measured on the CPU is bound by dispatch or by an interpretation closure
 would be a second implementation of byte-exact audio. Cranelift for formulas is the one candidate if
 a profile after step 1 still shows them.
 
-Per-area table and order: `docs/engine-audit.md` §3–§4.
+Per-area table and order: the engine audit of 2026-11-08 §3–§4.
 
 ## Sources
 
@@ -237,4 +237,4 @@ Read 2026-11-08; core-editor rows from vendor documentation and forums, not chec
 - https://dev.epicgames.com/documentation/unreal-engine/pso-precaching-for-unreal-engine ; https://dolphin-emu.org/blog/2017/07/30/ubershaders/
 - https://faustdoc.grame.fr/manual/embedding/ ; https://faustdoc.grame.fr/manual/options/ ; https://docs.cycling74.com/userguide/gen/_gen_overview ; https://github.com/cmajor-lang/cmajor ; https://docs.rs/synfx-dsp-jit ; https://rhizome-lab.github.io/resin/design/jit-optimization-log.html
 - https://dawn.googlesource.com/tint/+/b293f51f83cab41b45f334414c44e6d50fe64ba0
-- Our measurements: `openspec/changes/archive/2026-11-08-gpu-pass-cost/design.md` (D2), `openspec/changes/archive/2026-11-08-audio-fx-cost/design.md`, `docs/engine-audit.md` §0.
+- Our measurements: `openspec/changes/archive/2026-11-08-gpu-pass-cost/design.md` (D2), `openspec/changes/archive/2026-11-08-audio-fx-cost/design.md`, the engine audit of 2026-11-08 §0.

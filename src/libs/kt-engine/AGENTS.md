@@ -594,7 +594,7 @@ opening. This is not a regression — the key is a function of the model, not of
   1254) — a test that waits for the pass's `progress()` may read the store and `mask_state` at once. An export's `lay_for` keeps
   its own order: it publishes before it lays and says its count after each put, with no look after — its rows say laid from the
   pass's next look, which it wakes; a reader of the export's count waits for that look before it reads `mask_state` (the review of
-  2.4, `docs/reviews/wand-follow-s3b.md`, A1). Two events of one file hold one span of each per key: the look keeps the
+  2.4, the wand-follow-s3b review, A1). Two events of one file hold one span of each per key: the look keeps the
   longer. The executor is a giver (`Config::executor`, kt-gpu's `wand_engine`), asked by a look that has a composition's span
   to lay and by nothing else. t4627 (composes: needs a device), t4628, t4635, t4636, t4629, t4807, t4808 (`wand_paths.rs`).
 

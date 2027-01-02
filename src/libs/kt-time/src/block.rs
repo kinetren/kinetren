@@ -1,4 +1,4 @@
-//! Blocking calls on the threads that must not wait (one-scheduler, `docs/engine-audit.md` M3).
+//! Blocking calls on the threads that must not wait (one-scheduler, the engine audit of 2026-11-08 M3).
 //!
 //! The UI thread and the audio render thread mark themselves ([`mark`]); a call that can stand for
 //! as long as the disk or a build likes — a file open, an fsync, a thread join, a renderer build, a

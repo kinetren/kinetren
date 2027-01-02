@@ -1,7 +1,6 @@
 # The Kinetren YouTube channel — content plan
 
-Owner's requests: [`kkt-26.11.20-channel`](../ktprompts/kkt-26.11.20-channel-index.md). The round
-of 2026-11-20 is in [`docs/user-feedback.md`](../user-feedback.md).
+Owner's requests: [`kkt-26.11.20-channel`](../ktprompts/kkt-26.11.20-channel-index.md).
 
 ## The idea
 

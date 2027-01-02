@@ -42,7 +42,7 @@ WANDS = ("wand_file_frames", "wand_reel_frames", "wand_builds")
 # the thread existed) — a pass that looks again on a clock stands here, whatever the counters say
 OURS = NO_WAKE_THREADS + ("wand-follow",)
 
-# The rest's window judges two things apart (the reviewer's word on row 1270, decision (a), `docs/reviews/wand-follow-s5-fixes.md`):
+# The rest's window judges two things apart (the reviewer's word on row 1270, decision (a), the wand-follow-s5-fixes review):
 # the PROGRAM's own word — the work counters but the frame pipeline's, the threads', `uncounted` — strict zero always, none of it
 # moves under external load; and the MACHINE's signs — a window starved of CPU paints a frame late, replays its events and writes
 # the trace without any counter of ours moving (rows 1352, t1671's class) — judged by a budget that names itself, the load named

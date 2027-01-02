@@ -598,7 +598,7 @@ profile are each found or computed once, never by a scan or a rebuild per elemen
 structure. The guard counts, never times (t1671): the elements whole-structure walks touched
 (`kt_time::cost`) and the bytes allocated on the building thread, at a generated project ×1, ×4 and
 ×16 along each axis; ×16 may cost at most 32× the ×1 work.
-Why: the class of found-defects row 151 (`docs/engine-audit.md` M2) — an O(whole) helper in a loop
+Why: the class of found-defects row 151 (the engine audit of 2026-11-08 M2) — an O(whole) helper in a loop
 over its parts — is invisible on hand-made projects, and every edit pays every build (2 audio and
 2–3 video builds per edit, rows 110, 111, 117, 150).
 

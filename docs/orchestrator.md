@@ -111,7 +111,7 @@ Every brief carries the standing rules, because executors start fresh:
   later, reads a value now sized elsewhere, holds a second copy of a constant, goes around the new
   scheduler/ledger/arbiter, keys a cache without what now determines it, ignores a stop/held/reset
   flag, or is a tool measuring the old behaviour. A walk of threads or tenants alone missed eleven
-  times in stages 9–10 (`docs/engine-audit.md`, "Class-walk revision 2026-11");
+  times in stages 9–10 (the class-walk revision of 2026-11);
 - do not merge into `master`; report ONCE, in Russian, when done (no interim notes); a question
   for the owner goes into that report, addressed to the orchestrator, which carries it; the report
   ends with "Found, not fixed" (see "What executors find and leave").
@@ -265,14 +265,6 @@ cure it; a new chat cannot be created from a session (`Project is unavailable`) 
 owner's hand opens the chat in his window. The order stays in its file under `/tmp/kt-handover/` until then, and is sent
 again.
 
-**Stage 28, where it stands (2026-12-17, 21:45).** master is Stage 28 — `0a17e0fc72f75be7a001bcaa5c4cb0ec767f7b3f`, the merge of orch `58ab4a6f`, pushed by the owner; orch moves with each merge (`git log orch-26-11-01`). Three finish runs closed the stage: the first (`7276dfa1`, 03:55–05:59) red on the FFmpeg 9 job — found-defects 1187: on the image's Mesa 23.2 / LLVM 15 a test process crashed at its exit, with the LLVM gate merged, and once without the shadow device too (`22d87c66`, the lever of the morning: no cure); the second (`56984ccc`, 08:05–08:53) green on the FFmpeg 9 job's new image (Ubuntu 24.04 since `37901d32`: 1013 of 1013 in 247 s) and red by one test under wine (found-defects 1204, t4507's race with the Play's sound device); the third (`3e5c8f48`, 10:43–11:29) green everywhere: workshop tests 2831 of 2831, live 149 of 149, the FFmpeg 9 job 1013 of 1013 in 247 s, the Windows job 2815 of 2815. The release is `kt26.12.17-0a17e0fc` in `src/target/dist-out/`. The product's defect on the stack of 22.04 stays OPEN in row 1187: no job of the CI runs that stack from now on; the witness to come is a counted stand in the kept image `kinetren-build:ffmpeg-test-22.04`, and the cure is a change after the stage. **The first CI run of that master (135374988666; the owner, kkt-26.12.17):** `test` 2831 of 2831, `ffmpeg9` 1013 of 1013 — its Mesa 25.2.8 / LLVM 20.1.2 in the first lines, the job's first green in the CI — `windows-build` and `flatpak` green; `windows-test` ran no test: its FFmpeg download got the site's 503 four times (found-defects 856, by the owner's word no fix); `windows-picture`, the job's first run on the real runner, red by 187 of 426, by two causes (found-defects 855: the Vulkan loader ignores `VK_DRIVER_FILES` for an administrator's process and the GitHub runner is one — 155 tests; the job fetches no FFmpeg for Windows — 32). The fix is the change `windows-picture-icd-registry` (fx-graph); the job stays `continue-on-error` until its first green, which needs his push. The other open changes go on beside it (kkt-26.12.16 M3).
-
-**Stage 29, where it stands (2026-12-20, 18:45).** master is Stage 29 — `ddbc7f7fe0229b17acae5ba84413c4bb5c17a58f`, the merge of orch `9da30ca6`, pushed by the owner; orch moves with each merge. The release is `kt26.12.20-ddbc7f7f` in `src/target/dist-out/`. The stage took one finish run and one job alone. The finish run (`2d65d36f`, 12:33–14:31, 7065 s) was green on three stages — the workshop tests 2856 of 2856 (21 skipped by their own reason), live 150 of 150, the FFmpeg 9 job 1026 of 1026 (5 skipped) in 300 s — and red on the Windows job: 2838 of 2840 under wine, the two reds t4649 and t4652 of `lost-device-words`. The cause was in the change, not in the stand: the tests measured the no-device words by the picture's rect, which under wine is `NOTHING` (no picture is ever painted there), while on Linux a device stands first and the rect the painted picture left stood in for the canvas; and in the product that rect went on answering where a forgotten picture had stood. The cure is `71ad3c16` (fx-graph's — found-defects 1209: the rect goes with the picture, the tests measure by the canvas the product notes as `preview.picture`; the review `2598646e`; the wine stand on it 5 of 5). The stage was closed by the Windows job alone on the final tree (2840 of 2840), the live scenario `no_device_words` on it (1 of 1) and finish.sh's guards on it — the numbers are in the note of the close in `docs/build-queue.md`. **What the stage brought:** the preview says in words when its video device is gone (the owner's C29; his check C32); the magic wand follows on a composition's instance and on an event under a time-stretch effect (wand-follow 2.4 and 3.3; his check C31); the CI's `windows-picture` job names lavapipe by the registry and fetches FFmpeg for Windows (found-defects 855's two causes); the testkit's export doors open the product's export engine (1199); t4507's wait ends on the device's own notice (1204); the follow-ups of stage 28 with their archives; sixteen built changes archived; the Windows type-check without warnings (1253). **What stays open:** found-defects 1187 (the program's defect on the stack of Ubuntu 22.04), 1207 (a device lost at rest is noticed at the first click), 1257–1259 (wand-follow: the cells' key, the follows cache keyed by an address, the clone at each draw); the live `idle` with three wands and D9.4's numbers on the heavy showcase go first after the stage, before the archive of wand-follow; the CI's `windows-picture` job has had no green run — its first green is his push of this master, and the icd change's tasks 3.3, 4.1–4.3 with row 103 wait for it; the Windows type-check takes `-D warnings` in the change `windows-check-refuse-warnings` (proposed).
-**After the push (2026-12-20, the evening; read 2026-12-21).** The CI's run of that master is red in two jobs: `test` — t4501, a race of the render thread found and reproduced here (found-defects 857; the fix ordered), its other reds wait for the job's log; `windows-test` — its first complete run on the real runner: ten kt-gpu tests that do not skip on WARP (858), the `pow` of UCRT (859), `t4455` by an access violation whose stack the runner keeps nowhere (860). The Linux jobs are the orchestrator's to run and to explain before a push is asked for; what the wine stand proves is the stand's, never the runner's.
-
-
-**Stage 30, where it stands (2026-12-22, 21:50).** master is Stage 30 — `5a79c188d60d1e6933256efbd48d6aaae34a3d02`, the merge of orch `c678da1c` (21:38), its tree equal to orch's; the push is the owner's alone; orch moves with each merge. The stage closed EARLY, the same day, as a bugfix stage: the owner asked at 16:52 «can I push master already? and why has the work stopped again? the chats are doing nothing again.» and at about 18:40 «when will I see the edits in master then?» (kkt-26.12.22 M3), and the CI of master `ddbc7f7f` was red in two jobs. What the stage brought: the cure of the CI's `test` job — found-defects 857 (in orch since stage 29's close), 1260 (`pass-head-1260`: `PASS_SPAN`, a running pass ends by its time; the bench 12 → 59 passes a second at 19 ms) and its race 1263 (`pause-race-1263`: one read of the play at a burst and a re-read behind every raise; t4534 makes certain of the race; the author's stands 199 of 200 and 200 of 200 red before, 2000 of 2000 twice green after); the `windows-test` job's twelve reds as far as they were read — 858, 859 (the doors of kt-gpu's tests by the no-adapter answer, `bound()` narrowed to `pow(10, x)`; 860's crash keeps its WER evidence by the job itself at the next push), 1212; the orchestrator's wine stand on `windows-test-followup` before its merge: 18 of 18, t4181 at 0.099 s. Merged as proposes: `video-device-recovery` (its design's revision is fx-graph's next order), the port of `dot-memo-popups`, `arm-build-port`, `why-it-does-not-open` (F-RES-009), `point-tracker` revision 4; `loop-play-latency-hold` archived. The finish run (orch `5628c2b2`, 19:36–21:30, 6842 s of verification): the workshop tests 2863 of 2863 (627 s); live 150 scenarios green (1545 s; the stage's merge message says 152, the number of files in `scripts/live/`, three of which are no scenario: corrected here for the record) — `render_cache` on its second try alone, explained in found-defects 1349 (the scenario's: it reads the status line's first change behind a hover and met a neighbour's hint), the journal's check green with the row and the scenario alone on the final tree 1 of 1 on its first try; the FFmpeg 9 job 1031 of 1031 (299 s); the Windows job under wine 2847 of 2847 (332 s; six leaky) — the first run of that job with the ten kt-gpu tests and t4181 green. `src/target/finish-status` says `live red` by that one line alone — the second-try journal without a row, read before the row stood; the other four lines are as this paragraph says. **The merge into master went with that red line in the file**, against the letter of "Stages and finish.sh": an exception by the stage-29 precedent (the job's evidence complete, the journal's check green with the row, the scenario alone on the final tree), read by the orchestrator and said to the owner in the report he answered with his push (21:42, before 22:11); the reviewer's word on the documents came after (merge-ok, `docs/reviews/stage-30.md`, its A1). **Read by the orchestrator, not by the reviewer:** the cure of 1263 before its merge and the stage's documents — his chat is held (a message of mine stood queued when I interrupted its turn; the owner's click in that chat opens it), and his reading of both is the first thing after. What stays open: found-defects 1187, 1207, 1210, 1257–1259 (as at stage 29), 860, 1262 and 1264 (ordered: his «treat it», 22:15), 1265 (in `wand-follow-c33`, its design merged at 21:30), 1300–1305, 1349; the question of a decoder after a change of the system's FFmpeg (18:46) is the owner's. **The CI of that master (run 51145633501, ended 23:03; the owner's job log, kkt-26.12.22 M8):** `test`, `ffmpeg9`, `flatpak` and `windows-build` green; `windows-picture` red by our one line (found-defects 1350) and `windows-test` red with three of 2847 — 860 again (WER kept nothing), 1351 (`t1980`: Windows' own bounds) and 1352 (`t4813`: the stand past the scene's end); the cures are ordered at 23:26. The release is `kt26.12.22-5a79c188` in the main checkout's `src/target/dist-out/` (the Linux tarball 21:42, the Windows zip 21:47; `/tmp/kt-handover/release-s30.log`).
-
 ## A UI review is against the whole checklist (2026-12-05)
 
 The owner, kkt-26.12.05 H34: "I keep reminding that the agents write down the problems we run into and do not
@@ -330,7 +322,8 @@ we ought to be collecting and thinking over this too.."
 - **Every executor's report ends with "Found, not fixed"**, or the word "nothing". A report
   without the section goes back to the executor before the merge.
 - **The merge is not finished until the list is updated**: each item gets a row in the turn its
-  branch is merged, or the row of an item the merge fixed moves to `fixed`.
+  branch is merged, and the row of an item the merge fixed leaves the file — no closed row is kept (the owner,
+  2027-01-02: "no history — to the trash; what is worth keeping is in the specs").
 - **Thought over, not only collected.** At the end of each stage the orchestrator gives every open
   row a verdict (fix in the coming stage, fix later, not a defect) and reports to the owner what it
   decided; a person-visible defect goes into the next stage's plan unless he says otherwise.
@@ -393,7 +386,7 @@ apply: no second spec session reads it.
 
 **Test numbers by block** (2026-11-20, after three collisions in one day): each session takes numbers only
 from its own block: fx-graph t3200–t3299, spec-engine t3300–t3399, spec-features t3400–t3599, mosh-sharp
-t3600–t3699, features-slow t3700–t3799, spec-engine's second block t3800–t3899 (2026-11-20, its first ran out), spec-features' second block t3900–t4099 (2026-11-20). spec-engine's third block t4100–t4199 (2026-11-22), spec-features' third block t4200–t4299 (2026-11-24), spec-features' fourth block t4300–t4399 (2026-11-29; the channel designs of `claude/youtube-channel-specs`, once t4100–t4179, renumbered into t4310–t4389). spec-features' fifth block t4400–t4499 (2026-11-30). spec-engine's fourth block t4500–t4599 (2026-12-06; `program-loudness-levels` t4500–t4511, `cache-blob-store` t4512–t4519, `cache-graphs` t4520–t4525, `disk-cache-during-play` t4526–t4531, renumbered from t4420–t4445 which collided with `frame-hold-kinds` and `controls-preset-look`). The paragraph above is the 12-15 snapshot: since then the blocks moved (see docs/build-queue.md, "Blocks since 2026-12-16") — t4600 is long taken, t5100-t5110 stand with dot-memo-popups and the property-system propose, the new-agent blocks are named in the orders; read the queue file, not this line. A collision found at a merge is renumbered on the later branch.
+t3600–t3699, features-slow t3700–t3799, spec-engine's second block t3800–t3899 (2026-11-20, its first ran out), spec-features' second block t3900–t4099 (2026-11-20). spec-engine's third block t4100–t4199 (2026-11-22), spec-features' third block t4200–t4299 (2026-11-24), spec-features' fourth block t4300–t4399 (2026-11-29; the channel designs of `claude/youtube-channel-specs`, once t4100–t4179, renumbered into t4310–t4389). spec-features' fifth block t4400–t4499 (2026-11-30). spec-engine's fourth block t4500–t4599 (2026-12-06; `program-loudness-levels` t4500–t4511, `cache-blob-store` t4512–t4519, `cache-graphs` t4520–t4525, `disk-cache-during-play` t4526–t4531, renumbered from t4420–t4445 which collided with `frame-hold-kinds` and `controls-preset-look`). The paragraph above is the 12-15 snapshot: since then the blocks moved (see "Blocks since 2026-12-16" below) — t4600 is long taken, t5100-t5110 stand with dot-memo-popups and the property-system propose, the new-agent blocks are named in the orders; read that paragraph, not this line. A collision found at a merge is renumbered on the later branch.
 
 **found-defects rows by block** (2026-11-20, after rows 819–823 were taken twice): fx-graph 900–949,
 mosh-sharp 950–999, features-slow 1000–1049, spec-engine 1050–1099, spec-features 1100–1149; the
@@ -410,17 +403,6 @@ the guards t804 and t799 read active changes too, so a path to a scenario not ye
 The executor that applies the change writes `src/scripts/live/<name>.py` and the path together. Every UI
 scenario in a design carries its PATH line.
 
-## Standing go (2026-11-09)
-
-"when these finish - go on making the others by the table" — the owner's word to start, without asking
-again, the remaining rows of the order table in `docs/engine-audit.md` as slots free (≤3 at once):
-`one-scheduler`, `gpu-arbiter` (both after `structured-telemetry` merges, so its trace can judge
-them), `stream-layout-per-build`, `memory-ledger`, `fused-pointwise-runs`, the local cost queue
-(row 128 only on his word), test hygiene. Stages and finish.sh as usual; master by a merge commit.
-"do not wait for me - launch everything yourself as things finish" (same day): no card waits for his click.
-A turn an executor's notice started cannot start a session (the app refuses), so the start goes as
-a card AND is made with its `proposal_id` on the first turn that can — his reply or the next notice.
-
 ## No questions, no runaway processes (2026-11-10)
 
 "You ask me nonsense for too long and burn cpu with some debug tests... AGAIN there is no
@@ -431,35 +413,3 @@ left by an executor whose worktree was removed, ran 21 hours at a full core.
 - Tests run under nextest (`.config/nextest.toml` kills past 15 min) or `timeout`; an executor checks
   `ps` for its worktree's processes before its report; the orchestrator checks `ps` for
   `target/*/deps/*` older than an hour at every merge and before removing a worktree.
-
-## Current plan (2026-11-06)
-
-Stage closed: `finish.sh` at kt26.11.07-677c2f5b, master there: 1588 of 1588, 79 of 79 live, 578 s. It
-adds `idle-cpu` to the stage of kt26.11.06-b42cbff4, which held `gpu-render-hardening`, `render-speed-no-card` (a render with no card beats
-the deleted CPU build), `control-layouts`, `test-stability`. Next, in the owner's order:
-
-0a. **Now (owner, 2026-11-07 evening): maximum performance of everything**, "it is impossible to use
-   the program". Running: `ui-frame-cost`, `cached-range-plays` (merging), `telemetry-journal`.
-   Queue by his words: `edit-without-rebuild` (found-defects 110, 111, 117: a real edit, a loop
-   region or a meter read rebuilds the whole audio engine, 412-447 ms on his project), then
-   `audio-fx-cost` (every audio effect against real time). Deferred: `window-content-reach`, the
-   VHS audio dropout as a level dip (his choice b), any change to an effect's substance.
-0. **Out of turn, the owner, 2026-11-07** (`kkt-26.11.07`), each its own change, each on his word:
-   `idle-cpu` (E1, merged; the code of E2, E3, E9, E11 came with it), `hover-static-load` (E2), `scroll-position-cost` (E9),
-   `load-proof-tool` (E3), `hover-composition-load` (E4), `fx-window-load` (E10), `idle-load-guard`
-   (E11), `ui-never-waits` (E8), `fx-preset-change` (E6), `fx-form-width`
-   (E7). `ctrl-s-writes-nothing` (row 47) waits for his word too.
-2. **Performance**: rows 93 (preview on the VHS span), 94, 96, and the older 10, 37, 42, 52, 53, 55, 72.
-3. **Build and CI speed**: logs of a real master run and the first `windows-picture` and FXC result,
-   both need the owner's push; the plugin test-build cost (card); an ARM build (owner, 2026-11-04).
-4. **Usability**: `preview-canvas-and-gizmos` (card, B9),
-   the small defects (`region-copy-of-selected`, `fader-wheel-and-region-edges` cards, the transparent
-   tail at widths not divisible by 8, the vocoder level at start phase).
-
-5. **The owner's answers of 2026-11-07** (`docs/user-feedback.md`): the VEGAS tile apart from ours,
-   the fuller settings code, other interface-scale keys, the marker split, the warning before a
-   render, the Noise default, `.ktren`, the tests' temp files in tmpfs. He said to start nothing yet.
-
-After them: the effects (`temporal-barrier-3dnr`, `chroma-key-upgrade`, `geometry-fx-flex`,
-`pro-keyer`) and the big features to discuss (subtitles and text editing, ripple, scopes, several
-frame formats, proxies, multicam, point tracker, magic-wand mask).

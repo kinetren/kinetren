@@ -687,7 +687,7 @@ SHALL be recorded with its reasons and the jobs waiting. The UI thread and the a
 SHALL count every blocking call they make — a file open, an fsync, a thread join, a renderer build,
 a sidecar open — and record it with its length. `kt-cli trace during` SHALL name them: a job by its
 class and lane, a pause, a resume, a cancel by its lane, a blocking call by its thread and kind.
-Why: `docs/engine-audit.md` M3/M10: nothing knew what background work ran, and nothing stopped the
+Why: the engine audit of 2026-11-08 M3/M10: nothing knew what background work ran, and nothing stopped the
 next panel from calling a blocking API on the UI thread — "no type, lint or counter".
 
 #### Scenario: Every job and pause is traced
@@ -713,7 +713,7 @@ finds nothing new, until the next counted activity; the media watch looks at the
 opening, a focus change and play or stop, never on a clock and never on a pointer move. A pointer
 over a still place SHALL start no job. On a settled pause of the heavy showcase none of the
 engine's, the scheduler's or the services' threads makes a context switch.
-Why: the owner, 2026-11-07: "WHY ARE THE AGENTS NOT ORDERED TO TEST THIS?!?"; `docs/engine-audit.md`
+Why: the owner, 2026-11-07: "WHY ARE THE AGENTS NOT ORDERED TO TEST THIS?!?"; the engine audit of 2026-11-08
 §2b counted seven timers at rest (rows 122, 174).
 
 #### Scenario: The pool sleeps at rest
@@ -743,7 +743,7 @@ frame or job they belong to as the cause. `kt-cli trace gpu` SHALL report, per r
 submissions and compute jobs per second, admission waits and pieces, and the display's present
 latency, and SHALL mark the ring that carries the display and a ring that fronts the person's frame
 without one (the slow route; the preview's own device on GL).
-Why: `docs/engine-audit.md` §2b — "every job is counted per class"; row 134 asked whether the
+Why: the engine audit of 2026-11-08 §2b — "every job is counted per class"; row 134 asked whether the
 look-ahead's Datamosh submissions fell, which only a count by class answers.
 
 #### Scenario: The query reports the ring by class
@@ -1016,7 +1016,7 @@ last pass's end, `aux` its role) when the timer harvests it. `kt-cli trace loop`
 the device's busy share (the device nanoseconds of the frames harvested in the lap over the lap's wall),
 and, over the laps that had a moment not kept, the share "while frames were missing"; `kt-cli trace gpu`
 SHALL print the run's frames and their device time.
-Why: `docs/architecture-review-26.11.17.md` §2 — a performance change was accepted when the mechanism found
+Why: the architecture review of 2026-11-17 §2 — a performance change was accepted when the mechanism found
 in the owner's trace was gone, never by the property he notices: on his iGPU the card was 4–26 % busy while
 frames were missing. render-ahead is accepted by that share.
 
