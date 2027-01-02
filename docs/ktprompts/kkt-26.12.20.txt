@@ -41,8 +41,8 @@ test too, a job dies, for example, on t4501_a_clean_play_is_a_measurement — th
 
 At about 12:20, with my report of 12:15 in his hands (four questions and the CI job's log) — verbatim.
 
-v.4. A.
+v4 — A.
 to send the log of a job I need to be able to push something... and I have nothing..
-v.1. archive
-v.2. open
-v.3. re-propose
+v1 — archive
+v2 — open
+v3 — re-propose
