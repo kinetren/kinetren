@@ -480,7 +480,7 @@ fn t2456_backspaces_read_in_one_frame_each_take_a_pen_point() {
     assert_eq!(h.state().mask_ctl.as_ref().map(|e| e.pen.len()), Some(1), "two Backspaces in one frame took one point");
 }
 
-/// Test t4230 (preview-canvas-and-gizmos D2, A26: "Контуры"): with the preview zoomed out, a rectangle drawn from the
+/// Test t4230 (preview-canvas-and-gizmos D2, A26: "Outlines"): with the preview zoomed out, a rectangle drawn from the
 /// grey pasteboard across the picture's edge keeps its numbers past the frame; a path's vertex outside the canvas
 /// is dragged there; a title's frame is dragged on the grey and at 400 %, its position following the same numbers
 /// as at Fit, laid out at Fit's size.

@@ -1,5 +1,5 @@
-//! The structured trace (structured-telemetry; the owner, kkt-26.11.09: "у тебя телеметрия должна
-//! быть такая, чтобы всё было ок а не возня в ASCII логи которые вообще мало что говорят"): typed
+//! The structured trace (structured-telemetry; the owner, kkt-26.11.09: "your telemetry must be
+//! such that everything is fine, not fiddling with ASCII logs that say next to nothing"): typed
 //! records of what the program did and why, read by a tool (`kt-cli trace`), never by eye.
 //!
 //! The rules, each with its test:

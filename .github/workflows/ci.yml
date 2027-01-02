@@ -4,7 +4,7 @@
 # real windows-latest runner — nothing is compiled there; and the FFmpeg tests
 # against FFmpeg 9 built from source in Docker (change ffmpeg-9).
 #
-# Two pipelines in one file (owner, 2026-12-27: «давай переносить» — the survey's lever: the
+# Two pipelines in one file (owner, 2026-12-27: «let's move it over» — the survey's lever: the
 # picture's wall held every push back): the push/pull-request pipeline — test, flatpak, ffmpeg9,
 # windows-build, windows-test — and the picture's own, on the nightly (03:00 UTC) and a manual
 # `workflow_dispatch`: those two events run windows-build and the sharded windows-picture alone,
@@ -65,11 +65,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     # push and pull requests only: the nightly (03:00 UTC) and a manual dispatch run
-    # windows-build and windows-picture alone (owner, 2026-12-27: «давай переносить»)
+    # windows-build and windows-picture alone (owner, 2026-12-27: «let's move it over»)
     if: github.event_name == 'push' || github.event_name == 'pull_request'
     strategy:
-      # Sharded ×4 (owner, 2026-12-30: «проревизируем ci и тесты - есть ли что-то, что мы делаем тупо и
-      # бессмыслено?»): this job WAS the push's whole wall — 37–40 minutes in the last pushes, 33–36 of them
+      # Sharded ×4 (owner, 2026-12-30: «let's review the CI and tests - is there anything we do stupidly and
+      # senselessly?»): this job WAS the push's whole wall — 37–40 minutes in the last pushes, 33–36 of them
       # the tests: 3002 tests, a 100-minute sum of test time over a 28.7-minute run (3.5 tests at once on
       # the average, four cores). The tests are split by nextest's hash partition (`hash:<shard>/4` — the
       # form windows-picture took on 2026-12-27; one shard's red names its own tests), every shard runs the
@@ -434,7 +434,7 @@ jobs:
       run:
         shell: bash
     # Sharded ×2 after the nightly picture job's form (owner, 2026-12-30, on the CI's speed:
-    # «давай всё делаем»): the Linux `test` shards (run 52743810585: 17.1 / 19.8 / 21.4 / 21.9
+    # «let's do it all»): the Linux `test` shards (run 52743810585: 17.1 / 19.8 / 21.4 / 21.9
     # minutes) left the push wall on the Windows chain — `windows-build` 11.3 minutes, then one
     # `windows-test`: the 3.3-GB archive download, the unpack and 2847 tests on the runner's four
     # cores, about 12 minutes together. Each shard takes its half by nextest's hash partition
@@ -589,7 +589,7 @@ jobs:
     # and its first run was red by two causes (found-defects 855: the driver named by a variable the
     # loader ignores, and no FFmpeg for Windows; the FFmpeg step and the registry step below are their
     # fix, change windows-picture-icd-registry). The flag left on 2026-12-30 (the owner's word at the
-    # CI review, «давай всё делаем»): the nights since are green on both shards (run 52501059422,
+    # CI review, «let's do it all»): the nights since are green on both shards (run 52501059422,
     # 25.6 and 26.0 minutes), and a red night must look red. Sharded ×2 (owner, 2026-12-27, the CI
     # pipeline's length —
     # the survey: the suite is CPU-saturated, kt-gpu 77 % of its test-sum, the job's wall 53.5 min):
@@ -597,7 +597,7 @@ jobs:
     # its own tests), the shards are independently green/red, each runs the whole setup. The timeout
     # is 90, not 60: the old 60 gave the 53.5-min wall no headroom, and a CDN outlier cancelled the
     # run red instead of finishing (run 52002762601). Off the push pipeline (owner, 2026-12-27:
-    # «давай переносить»): the nightly — 03:00 UTC — and a manual dispatch run it; a push or a
+    # «let's move it over»): the nightly — 03:00 UTC — and a manual dispatch run it; a push or a
     # pull request does not wait for the picture.
     needs: windows-build
     runs-on: windows-latest

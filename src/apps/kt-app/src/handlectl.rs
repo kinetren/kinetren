@@ -1,6 +1,6 @@
-//! An effect's handles dragged on the preview (preview-canvas-and-gizmos D3–D4, the owner's B9: "нет нормальнго
-//! управления эффектом в превью"; before it fx-center-on-preview, `v26.10` T10: "я еще не могу как в том же Vegas
-//! указать центр по самой превью").
+//! An effect's handles dragged on the preview (preview-canvas-and-gizmos D3–D4, the owner's B9: "no proper
+//! control of an effect in the preview"; before it fx-center-on-preview, `v26.10` T10: "I still cannot, as in Vegas,
+//! set the centre by the preview itself").
 //!
 //! An effect declares which rows of its passport are a place on the frame (`UiDecl.handles`: a centre, a ring, a
 //! dial, a quad); the selected slot of an open effects, morpher or track window shows them over the preview, on

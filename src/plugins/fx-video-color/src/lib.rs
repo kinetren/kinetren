@@ -365,7 +365,7 @@ const VIGNETTE_VARIANTS: &[UiVariant] = &[
     UiVariant { name_key: "fxreg.var.tight", sets: &[("strength", 0.7), ("radius", 0.4), ("softness", 0.2)] , curves: &[] },
 ];
 
-/// Chroma key by colour difference (chroma-key-upgrade; the owner's A22: "Все ключи на новую модель"): a
+/// Chroma key by colour difference (chroma-key-upgrade; the owner's A22: "All keys onto the new model"): a
 /// DUAL-POSITION kind (plugin-api-barriers D4). Inside a fused geometry series it is a TAP; at a series
 /// edge, or with a choke or a soften (they need neighbours), it is the BARRIER graph, whose first pass is
 /// the same formula (`key_px.wgsl`). It PRODUCES alpha (the alpha rule, R.53 item 417).

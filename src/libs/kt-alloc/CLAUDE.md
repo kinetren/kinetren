@@ -1,7 +1,7 @@
 # kt-alloc
 
 > The process's allocator for every binary of ours. Landed by the owner's order
-> (kkt-26.12.25 з4: «все же я хотел бы попробовать по умолчанию jemalloc») over the
+> (kkt-26.12.25 з4: «still, I would like to try jemalloc as the default») over the
 > research recommendation; the measurement — `openspec/changes/memory-pools-research/
 > proposal.md` (Part 4 and the addendum). Tests t9000–t9005 here, t9004 in
 > `tests/wiring.rs` (the global-allocator wiring: a binary that declares `KtAlloc`).

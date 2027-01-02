@@ -442,8 +442,8 @@ impl KtApp {
                 t
             }
         };
-        // The cell is the REAL frame (chain-everywhere, the owner 2026-11-14: "НИГДЕ НЕ ДОПУСТИМО
-        // чтобы эффекты накладывались мимо цепочки"): the project the player plays at this moment,
+        // The cell is the REAL frame (chain-everywhere, the owner 2026-11-14: "NOWHERE IS IT ACCEPTABLE
+        // for effects to be applied past the chain"): the project the player plays at this moment,
         // the candidate at the tail of the anchor's chain, its track soloed — the event's placement,
         // the slots in front, a stream history, the track's and a reel's stages run as after the
         // click. Before the misclick guard nothing is opened and the cells are Loading (item 430).

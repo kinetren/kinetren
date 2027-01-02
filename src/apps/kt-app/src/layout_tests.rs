@@ -1006,8 +1006,8 @@ fn t99_bin_groups() {
     );
     assert!(!h.state().bin_sel.contains(&MediaId(3)), "the frame captured an extra card");
 
-    // --- group drag BY ITS FRAME: both cards moved by one delta (the owner's H29 of kkt-26.12.05: "сгруппированные
-    // медиа разрешить перемещать только за саму рамку группы, а не за сами медиа")
+    // --- group drag BY ITS FRAME: both cards moved by one delta (the owner's H29 of kkt-26.12.05: "grouped
+    // media may be moved only by the group's frame itself, not by the media themselves")
     let gi = h.state_mut().bin_group_selection("Pair".into()).expect("group");
     h.step();
     let drag_by = |h: &mut Harness<'static, KtApp>, from: egui::Pos2, dy: f32| {
@@ -20222,7 +20222,7 @@ fn t957_finished_render_is_frozen_and_opened_from_the_window() {
 /// telemetry journal, not in a file of its own.
 ///
 /// v1 kept 800 lines and wrote a file on error; `render.log` then repeated every line the telemetry
-/// journal (and so the trace) already held — kkt-26.11.18 T4: "объедини лог рендера в телеметрию".
+/// journal (and so the trace) already held — kkt-26.11.18 T4: "merge the render log into the telemetry".
 #[test]
 fn t959_render_log_is_bounded_and_in_the_telemetry() {
     use crate::render_dialog::{LOG_LINES, RenderMsg};
@@ -21762,7 +21762,7 @@ fn t2533_no_picture_yet_is_an_empty_place_under_loading() {
     );
 }
 
-/// Test t4648 (lost-device-words, the owner's C29 "c29: написать"; found-defects 1188's open half): a device
+/// Test t4648 (lost-device-words, the owner's C29 "c29: write it"; found-defects 1188's open half): a device
 /// lost in the middle of a session — the picture shown before does not stay. The place says in words that the
 /// video device is lost, where Loading is written; no picture is drawn in it and the picture's handles are
 /// forgotten; nothing is asked, no scrim stands, and the notice is said once (t185).
@@ -22629,8 +22629,8 @@ fn t3117_a_bin_card_lands_with_the_scrubbed_moment_under_the_mouse() {
 }
 
 /// t3118 (the owner's I1 of kkt-26.12.06, inverting U9's reading): Alt pressed mid-drag puts the event's start AT THE
-/// PLAYHEAD, Alt+Shift its end there — "поставить по началу к курсору … кнопка для начала и кнопка по концу", and
-/// "курсор" in his words is the timeline's cursor; the track is the one under the mouse.
+/// PLAYHEAD, Alt+Shift its end there — "place it by its start at the cursor … a button for the start and a button for the end", and
+/// "cursor" in his words is the timeline's cursor; the track is the one under the mouse.
 /// - **PATH** the playhead at 0:30 → drag a bin card over track V1 at 0:20 → hold Alt → the green outline starts at the
 ///   playhead on V1 → release → the event starts at 0:30 on V1; again with Alt+Shift → it ends at 0:30
 #[test]
@@ -22673,8 +22673,8 @@ fn t3119_the_drop_ghost_is_the_real_event() {
     crate::i18n::set_lang(crate::i18n::Lang::En);
 }
 
-/// t3127 (generator-from-track, `v26.10` G1: "у переходов в ПКМ тоже такой же громоздкий бред. Достаточно
-/// в самом окне менять тип"): "Transition with next" is ONE plain item — no list of kinds — that makes
+/// t3127 (generator-from-track, `v26.10` G1: "transitions in the RMB have the same bulky nonsense. Changing
+/// the type in the window itself is enough"): "Transition with next" is ONE plain item — no list of kinds — that makes
 /// a dissolve with the neighbour as one history step and opens its window, where the kind gallery is.
 /// - **PATH** right click on an event butted to the next one → "Transition with next" (no submenu) →
 ///   a dissolve between them, its window open with the Kind field
@@ -23637,7 +23637,7 @@ fn t3277_a_click_in_a_slow_frame_lands_where_it_happened() {
 }
 
 /// t3278 (kkt-26.11.29 F6; capability `ui-timeline`): in an open effects window each gesture is its own history
-/// step. The owner: "я жму ctrl+z в кривых автоматизациях - а оно всё нахуй отменяет все мои шаги там" — the
+/// step. The owner: "I press ctrl+z in curve automations - and it fucking undoes all my steps there" — the
 /// window's whole session was one step, so Ctrl+Z took back every drag at once. Two drags of the radius
 /// field (it writes a key of the curve at the cursor), then Ctrl+Z: the first drag stays.
 #[test]
@@ -23717,8 +23717,8 @@ fn t3279_the_toolbars_more_menu_opens_over_the_row_and_fits() {
 }
 
 /// t3280 (kkt-26.11.29 F12; capability `ui-timeline`): the timeline's vertical scrollbar looks like the media bin's.
-/// The owner: "у таймлайна вертикальный скролл не выглядит так же как скролл у медиа бина... это что-то
-/// кастомное??" — it was: a 6-point gray bar with its own colours. Now it is painted from egui's scroll style as
+/// The owner: "the timeline's vertical scroll does not look like the media bin's scroll... is that
+/// something custom??" — it was: a 6-point gray bar with its own colours. Now it is painted from egui's scroll style as
 /// every `ScrollArea` is: thin at rest, the full bar under the pointer, the style's colour and rounding.
 #[test]
 fn t3280_the_timeline_scrollbar_is_the_styles() {
@@ -23818,8 +23818,8 @@ pub fn settle_view(h: &mut Harness<'_, KtApp>) {
     panic!("the preview's canvas never stood still");
 }
 
-/// t3597 (preview-canvas-and-gizmos, the owner's B9: "нет возможности отзумиться в превью чтобы поправить большой
-/// зум, или задать поворот"): an event zoomed past the preview runs off it; Ctrl+wheel down shrinks the canvas, the
+/// t3597 (preview-canvas-and-gizmos, the owner's B9: "no way to zoom out in the preview to fix a big
+/// zoom, or set a rotation"): an event zoomed past the preview runs off it; Ctrl+wheel down shrinks the canvas, the
 /// frame and its handles stand on the grey around it and are dragged there, one undo step each; Shift+0 fits.
 #[test]
 fn t3597_a_3x_zoom_is_edited_on_the_pasteboard() {
@@ -23999,7 +23999,7 @@ pub(crate) fn harness_marker_kinds() -> Harness<'static, KtApp> {
     h
 }
 
-/// t4402 (marker-kinds D3, the owner's G5: "чтобы не запутаться в своих маркерах кашу не устроить"): Checks
+/// t4402 (marker-kinds D3, the owner's G5: "so as not to get tangled in my own markers and make a mess"): Checks
 /// hidden by the ruler's Show menu disappear from the ruler, D jumps past the hidden finding to the next shown stop,
 /// a drag does not snap to it, and the ruler's hint counts each kind, the hidden one said so; shown again, all
 /// come back. Speech is hidden until the person touches it.
@@ -24375,7 +24375,7 @@ fn t4367_chapters_from_markers_by_mouse() {
     assert!(crate::widgets::field_probe::rect_of("render.chapters.add_start").is_some(), "the action did not come back with undo");
 }
 
-/// t4414 (canvas-view-and-pick D4; the owner's з6: "shift+0 на нумпаде не работает"): Shift and the numpad's 0 fit the
+/// t4414 (canvas-view-and-pick D4; the owner's з6: "shift+0 on the numpad does not work"): Shift and the numpad's 0 fit the
 /// preview. With NumLock on, Shift inverts it: the event's key is Insert and only its physical key is the digit, so the
 /// table's Shift+0 never matched.
 /// - **PATH** the preview zoomed in by Ctrl+wheel (its corner says a percent) → Shift held, numpad 0 pressed → the
@@ -24743,8 +24743,8 @@ fn selection_over_event_and_blocks() -> Harness<'static, KtApp> {
     h
 }
 
-/// t3763 (kkt-26.12.07 J1, the owner: "при выделении selection (который ctrl + мышь) - морфер выделяется но при
-/// попытке перенести - переносятся только основные события"): a selection moves everything it selected. Grabbed by
+/// t3763 (kkt-26.12.07 J1, the owner: "when selecting a selection (ctrl + mouse) - the morpher is selected but on
+/// an attempt to move - only the main events move"): a selection moves everything it selected. Grabbed by
 /// an event, the selected morph and camera blocks go with it by the same shift; grabbed by the morph block, the
 /// events go with it. One Undo puts all of it back.
 /// - **PATH** a frame over event 2 and the morph and camera blocks above it → all three are lit → drag event 2
@@ -24790,8 +24790,8 @@ fn t3763_a_selection_moves_its_service_blocks_with_its_events() {
     );
 }
 
-/// t3764 (kkt-26.12.07 J1, the owner: "если начать выделение на одном зуме и покрутить колесико - то это выделение
-/// останется относительно позиции экрана, а должно пересчитываться по зуму таймлайна"): a gesture in progress is
+/// t3764 (kkt-26.12.07 J1, the owner: "if you start a selection at one zoom and turn the wheel - the selection
+/// stays relative to the screen position, and should be recomputed by the timeline's zoom"): a gesture in progress is
 /// anchored in the timeline's time, not on the screen. The frame started at 0.6 s keeps its corner there through a
 /// wheel scroll and a Ctrl+wheel zoom in the middle of the drag.
 /// - **PATH** the selection tool → press on an empty spot at 0.6 s → drag to 0.9 s → turn the wheel (the view
@@ -24942,8 +24942,8 @@ fn t3761b_a_clamped_bin_is_laid_out_once_not_per_frame() {
     assert_eq!(h.state().bin_list.drawn_layouts, laid + 1, "a moved card did not lay the bin out again");
 }
 
-/// Test t4455 (space-hold-steady D1, kkt-26.12.07 J5, the owner: "к пробел/ctrl+пробел не хватает какой-то возможности
-/// отключить ускорение, может с shift например"): Shift held at the press of Space plays at the set speed while held,
+/// Test t4455 (space-hold-steady D1, kkt-26.12.07 J5, the owner: "space/ctrl+space lack some way
+/// of switching the speed-up off, maybe with shift for example"): Shift held at the press of Space plays at the set speed while held,
 /// with no speed-up, backward with Ctrl; the release from pause pauses; the speed strip shows the held speed.
 /// - **PATH** paused at 00:00:10 → hold Shift+Space → after a moment the picture plays at normal speed and does not speed
 ///   up → release → it stops where it was

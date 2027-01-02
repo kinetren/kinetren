@@ -775,7 +775,7 @@ pub(crate) fn compose_offline_frame(
     }
     // either the frame is there or not: an incomplete composite ran the track's and the reel's
     // stages over the layers that were there, and the strip kept it on disk (catch-up-shows-loading
-    // D6, kkt-26.11.10b K5 "либо есть кадр либо нет"); on the offline device's side engine, beside
+    // D6, kkt-26.11.10b K5 "either there is a frame or there is not"); on the offline device's side engine, beside
     // the preview's slow route (scheduler-followups D6)
     let composed = kt_gpu::side_engine().map(|e| video.compose_on(&*e, cache, t, q, buf));
     if !matches!(composed, Some(Ok(true))) {

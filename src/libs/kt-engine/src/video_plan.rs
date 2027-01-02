@@ -380,7 +380,7 @@ pub enum GpuExecError {
     /// A frame was refused while the device is alive: `what` names the site in one word ("map", "read",
     /// "wait", "copy", "slot"), `text` is wgpu's words or the state read (video-device-recovery D1: one
     /// word covered a validation of our own, a refused readback and a real loss — the owner asked
-    /// "почему теряется видеоустройство?").
+    /// "why does the video device get lost?").
     Refused {
         what: &'static str,
         text: String,

@@ -1,6 +1,6 @@
 //! Roles and auto-ducking (auto-ducking-by-role, D1–D3, D9): a role is a label a person puts on
 //! a THING — an event of any kind, a track, a range marker, a named area — never a property of a
-//! kind (the owner's E1: no rule keyed to an event kind; E2: "только помеченное" is the
+//! kind (the owner's E1: no rule keyed to an event kind; E2: "only what is marked" is the
 //! minimum). The rules read the SPANS of what is marked (`role_spans`, merged where closer than
 //! `2 × fade`); the content rule's key is a SET of tracks and roles (D2); a key cycle is refused
 //! at write time, by name (D2, t3914).
@@ -155,7 +155,7 @@ pub enum TitleAction {
     Mute,
     /// Nothing.
     Leave,
-    /// Play ONLY inside the spans (the owner's "размут заголовочного звука").
+    /// Play ONLY inside the spans (the owner's "un-duck the title sound").
     OnlyIn,
 }
 

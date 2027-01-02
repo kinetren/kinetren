@@ -1,4 +1,4 @@
-//! The disk tier of preview composites (render-cache-disk; the owner, kkt-26.11.17 S5 "Сам в фоне";
+//! The disk tier of preview composites (render-cache-disk; the owner, kkt-26.11.17 S5 "By itself in the background";
 //! review R3). A slow moment, once composed, is kept on disk and played from it later — the next lap,
 //! after an eviction, after a restart — with no decode, no stream stage and no chain.
 //!
@@ -2040,7 +2040,7 @@ enum Offered {
 }
 
 /// Offer the kept moment `t` to the writer: every moment the display keeps is written (the owner's kkt-26.12.06 I2,
-/// "кодировать превью всегда"; H11: what the bars draw bright survives a restart), the store's cap bounds it.
+/// "encode the preview always"; H11: what the bars draw bright survives a restart), the store's cap bounds it.
 #[allow(clippy::too_many_arguments)]
 fn offer(
     parts: &crate::player::PreviewParts,

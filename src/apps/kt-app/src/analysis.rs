@@ -230,7 +230,7 @@ impl Analysis {
 }
 
 /// The analysis lane (one-scheduler): class `Background`, so it pauses while playing or exporting
-/// (the owner's "Да", kkt-26.11.08 H15); one job at a time is the lane's own rule as well as the
+/// (the owner's "Yes", kkt-26.11.08 H15); one job at a time is the lane's own rule as well as the
 /// gate's.
 pub fn lane() -> &'static kt_time::sched::LaneRef {
     static L: std::sync::OnceLock<kt_time::sched::LaneRef> = std::sync::OnceLock::new();

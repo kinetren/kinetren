@@ -131,7 +131,7 @@ The full text of each invariant, its scenarios and mandatory tests are in `opens
 reasons and history are in the `design.md` next to it. Here — one line each, to remember.
 
 1. **Audio inside the engine is always f32 48 kHz/2ch.** FX and the mix never see the file's sample rate — `audio-render`.
-2. **FX state is touched only by the audio render thread, and so is the final mix it keeps.** No mutexes around FX, no access from prefetch/meters (the meters' probe keeps a store of its own); prefetch fills only the pre-FX cache. The render thread keeps the final mix of what it rendered (after effects, track stages, reels) per burst, keyed by the scene hash of the events heard there, and hands a covered range out again with no decode and no effect run; leaving it, the effects are brought back to the continuous play before anything is kept (kept-mix-settle) (owner, kkt-26.11.07b: "вариант А" — a covered range keeps its sound like a prerender in VEGAS) — `audio-render`.
+2. **FX state is touched only by the audio render thread, and so is the final mix it keeps.** No mutexes around FX, no access from prefetch/meters (the meters' probe keeps a store of its own); prefetch fills only the pre-FX cache. The render thread keeps the final mix of what it rendered (after effects, track stages, reels) per burst, keyed by the scene hash of the events heard there, and hands a covered range out again with no decode and no effect run; leaving it, the effects are brought back to the continuous play before anything is kept (kept-mix-settle) (owner, kkt-26.11.07b: "variant A" — a covered range keeps its sound like a prerender in VEGAS) — `audio-render`.
 3. **A model edit does not destroy FX state.** Chains are diffed by clip id: the same chains → the same state objects, parameters → `set_params`, buffers are zeroed only on seek — `audio-render`.
 4. **The cache is the only truth about coverage.** Coverage bars = `BurstCache::coverage()`; quality and the decode scale step are part of the key and part of the ORDER (prefetch, composite, export and the bars all ask the same thing). What the bars draw bright plays without work: the executor's kept composites and the kept final mix, as their owners report them — `video-plan`, `media-index`.
 5. **A decoder instance is owned by exactly one thread.** **Live playback** owns no sources: playback and prefetch go through the MediaWorker priority queue with generation cancellation, and playback never blocks. **The offline path** (thumbnails and effect cells among it) opens its OWN short-lived source under three conditions: it **does not share** it with anyone, it **promises no tempo** and its job is **finite and cancellable**. Breaking any of them — back to the queue — `media-index`.
@@ -140,7 +140,7 @@ reasons and history are in the `design.md` next to it. Here — one line each, t
 8. **Timeline scroll/zoom produces no decode requests.** Waveforms come from the peak pyramid, thumbnails from the sidecar, reel previews from the cache keyed by `content_hash` with a disk tier — `media-index`, `compositions`.
 9. **Export is fully in-process.** libavformat/libavcodec of the system FFmpeg, an encoder cascade with a real open check; no temporary files, no external binary. The one exception: our own binary, started once, meets a libva driver first, so a driver that faults cannot end the render — `export`.
 10. **The binary does not link against libav*.** FFmpeg loaded at run time, the major version from `avcodec_version()`, one binary for FFmpeg 6/7/8/9: Linux by SONAME (`ldd … | grep -c libav` == 0), Windows from ONE folder found by the search plan or downloaded on a click (the PE imports name no av*/sw* DLL and no mingw runtime) — `media-index`.
-11. **Determinism, in three levels** (determinism-relaxed; owner, 2026-11-30: "отменяем строгость правила байт в байт"). Exact everywhere: inputs, keys, integer kernels, the file text. The same bytes run to run on one machine and build, and between two forms of one path there. Across machines, builds and libms: within the kind's class of ONE stored reference (`AudioTol` for sound, `FrameTol` for pictures), re-stored only by a change that leaves the class, with its measurement. No wall clock in offline paths — `video-plan`, `export`, `audio-render`.
+11. **Determinism, in three levels** (determinism-relaxed; owner, 2026-11-30: "we relax the byte-for-byte strictness of the rule"). Exact everywhere: inputs, keys, integer kernels, the file text. The same bytes run to run on one machine and build, and between two forms of one path there. Across machines, builds and libms: within the kind's class of ONE stored reference (`AudioTol` for sound, `FrameTol` for pictures), re-stored only by a change that leaves the class, with its measurement. No wall clock in offline paths — `video-plan`, `export`, `audio-render`.
 12. **Video display is not quantized by the audio callback, the UI does not heat the system.** The display position is interpolated (`video_playhead()`), repaint only while something moves, no allocations in draw paths — `transport`, `ui-timeline`.
 
 ## Rules for agents
@@ -173,8 +173,8 @@ reasons and history are in the `design.md` next to it. Here — one line each, t
 - **`master` changes only by a merge from a branch** (owner, 2026-11-01: "I forbid any agent to
   make edits in master directly without a merge from a branch"). Every session works on its own
   branch in its own worktree (`.claude/worktrees/<name>`); `master` receives that branch by a merge
-  COMMIT, never a fast-forward (owner, 2026-11-09: "чтобы в master на правки было по одному коммиту,
-  а всякие промежуточные были в петле сбоку"): `git merge --no-ff`, so `git log --first-parent
+  COMMIT, never a fast-forward (owner, 2026-11-09: "so that in master there is one commit per change,
+  and all the intermediate ones sit in a loop at the side"): `git merge --no-ff`, so `git log --first-parent
   master` reads one commit per change and the intermediate commits sit on the side loop. The merge
   itself is done or ordered by the orchestrating session or the owner. A commit made on `master`
   itself is a process defect.
@@ -219,20 +219,20 @@ reasons and history are in the `design.md` next to it. Here — one line each, t
     a device-like panel, not a column of sliders.
   - An imitation is never offered as the answer to such a request, nor renamed into one.
   - **A simulated device that records picture AND sound simulates both** (owner, 2026-11-03:
-    "агенты … не подумали что к тому же vhs tape должен быть парный audio-фильтр, к datamosh
-    тоже"). The tape, the codec, the phone: the audio half is a paired effect on the linked
+    "agents … did not think that the vhs tape also needs a paired audio filter, and datamosh
+    too"). The tape, the codec, the phone: the audio half is a paired effect on the linked
     audio, driven by the SAME device state (one tape, one deck, one stream), so a dropout, a
     head clog or a broken keyframe is seen and heard at the same moment. A new simulation
     effect is not done until its pair exists or its note says why the device has no sound.
 - **A problem is a CLASS, examined in every subsystem** (owner, R.8 item 17, repeated 2026-11-07:
-  "любые проблемы которые мы обсуждаем ОБЯЗАНЫ БЫТЬ РАССМОТРЕНЫ К ДРУГИМ ПОДСИСТЕМАМ/КЕЙСАМ/МЕСТАМ").
+  "any problem we discuss MUST BE CHECKED AGAINST OTHER SUBSYSTEMS/CASES/PLACES").
   His example names one place; the defect is the mechanism behind it. A change taking a complaint
   first states that mechanism, then walks EVERY subsystem, window, panel, effect and path where it
   can act the same way, and writes the list of what was checked and found into its `design.md`;
   the report names them. A change named after one widget or one effect is a sign of looking
   "through a crack", not a revision. (This is not "squeeze everything": a limit he set stays.)
-- **The program at rest costs nothing, and this is tested** (owner, 2026-11-07: "ПОЧЕМУ АГЕНТАМ НЕ
-  ПРИКАЗЫВАЕТСЯ ТЕСТИРОВАТЬ ЭТО?!?"). A change that touches the UI, the preview, the engine or an
+- **The program at rest costs nothing, and this is tested** (owner, 2026-11-07: "WHY ARE THE AGENTS NOT
+  ORDERED TO TEST THIS?!?"). A change that touches the UI, the preview, the engine or an
   effect is measured for processor load on a pause, with the mouse moving over a static place, and
   with an effects window open, on a project that carries heavy effects, not on an empty one. A
   green test says nothing about load. No interface action waits for a picture: a slow effect costs
@@ -250,10 +250,10 @@ reasons and history are in the `design.md` next to it. Here — one line each, t
 - **The dev profile builds with `opt-level = 1`, dependencies with 2** (item 301). `[profile.dev.package."*"]` covers ONLY dependencies: our own crates were built unoptimized, and on a dense edit the audio render in dev went past 100 % of real time (112 % against 10 % in release) — the ring drained, callback underruns grew. With level 1 the same spot takes 18 %. Overflow checks and `debug_assert!` do NOT depend on the level and stay on. **Still judge SPEED on release**: measure with `cargo build --release -p kt-app` and `kt-cli probe … --time`.
 - **Work ends with `./scripts/finish.sh` and the version in the report** (requirement item 7 round 12). `cargo test` builds a SEPARATE test binary and does NOT rebuild `target/debug/kinetren` (the kt-app package binary; that is the program's on-disk name since 2026-10-22) — the one the user runs: twice because of this he got a stale program and took defects as unfixed. The script rebuilds kt-app/kt-cli, prints the version `vYY.MM.DD-hash` and cleans old tarballs out of `target/dist-out`; `--release` adds a tarball, `--deep` removes the regenerable `target/release` and `target/dist-container`. **One finish.sh at a time on the machine** (owner, 2026-11-01): a machine-wide lock (`$XDG_RUNTIME_DIR/kinetren-finish.lock`, held by `flock -o` around the run) makes a second run wait and say who holds it; three parallel runs made each several times slower. `KT_FINISH_NO_LOCK=1` skips it. **When an orchestrating session runs the work in stages,
   `finish.sh` runs once per STAGE on the merged tree, by the orchestrator** (owner, 2026-11-03:
-  "finish.sh надо прогнать после каждой стадии, а не на каждом окончании отдельного запроса"): an
+  "finish.sh must be run after every stage, not at the end of every separate request"): an
   executor ends with the tests of its specs, `cargo test` of what it touched, clippy, its own live
   scenario — not finish.sh; target-prune is the session's, in ZCode the orchestrator's. **`--ci-green <run id>`** (the
-  owner, 2026-12-30: «да 1 и 4 согласен» — one commit carried the Linux suite four times): after his push and a green
+  owner, 2026-12-30: «yes, I agree with 1 and 4» — one commit carried the Linux suite four times): after his push and a green
   CI run on master's sha, the finish run may go as `finish.sh --ci-green <run id>` — the script itself asks the public
   runs API and refuses before the first stage unless the run is green on this tree's `HEAD`; the workshop stage then
   keeps its 0 s line in the cost table naming the run, and the rest of the run (build, live scenarios, the CI's

@@ -847,7 +847,7 @@ impl KtApp {
 
     /// The monitor's own row under the loudness readout (program-loudness-levels D6): what the person LISTENS at —
     /// the mute and the listening level — drawn as one band of its own, apart from the readout of what the program
-    /// measures (the owner's з10: "кнопка мута над ней… как будто бы потеря места или несуразность").
+    /// measures (the owner's з10: "a mute button above it… like a loss of space or an absurdity").
     pub fn draw_monitor_row(&mut self, ui: &mut egui::Ui) {
         let rect = ui.max_rect();
         ui.painter().rect_filled(rect, 3.0, egui::Color32::from_gray(24));

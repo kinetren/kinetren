@@ -313,8 +313,8 @@ fn input_name_of(app: &crate::app::KtApp, pick: SourcePick) -> String {
     }
 }
 
-/// The armed pick's strong highlight of what it is over (canvas-view-and-pick D5; the owner's з5: "хайлайт очень не
-/// выделяющийся его сложно заметить"): a filled tint and a thick outline, the accent or the error colour.
+/// The armed pick's strong highlight of what it is over (canvas-view-and-pick D5; the owner's з5: "the highlight barely
+/// stands out, it is hard to notice"): a filled tint and a thick outline, the accent or the error colour.
 fn highlight(ctx: &egui::Context, r: egui::Rect, ok: bool) {
     let c = if ok { crate::theme::ACCENT } else { crate::app::HINT_ERROR };
     let p = ctx.layer_painter(crate::app::under_windows());

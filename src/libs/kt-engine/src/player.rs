@@ -341,7 +341,7 @@ pub struct LoopStats {
 pub struct Player {
     /// The prefetch thread's address: a test asks whether it rests (`rest::reached_for`).
     prefetch_hand: kt_time::rest::Hand,
-    /// The scheduler's pause vote (one-scheduler, the owner's "Да", kkt-26.11.08 H15): while this
+    /// The scheduler's pause vote (one-scheduler, the owner's "Yes", kkt-26.11.08 H15): while this
     /// player plays, thumbnails, effect cells, posters, reel strips, analysis and the index start
     /// nothing; dropped with the player.
     bg_pause: kt_time::sched::Vote,
@@ -2097,8 +2097,8 @@ impl PreviewParts {
         }
         let aligned = video.grid.align_floor(t);
         let mut target = target;
-        // A KEPT MOMENT IS SHOWN BEFORE ANYTHING IS ASKED (structured-telemetry, kkt-26.11.09 I8: "если
-        // хоть сто раз пройтись по небольшому куску - он все равно что-то loading делает"): the key of
+        // A KEPT MOMENT IS SHOWN BEFORE ANYTHING IS ASKED (structured-telemetry, kkt-26.11.09 I8: "even if
+        // you walk over a small piece a hundred times - it still does some loading"): the key of
         // the moment's composite comes from a plan that runs no stream stage, so a covered frame is
         // found without its history, its decodes or the look-ahead's leftovers — the plan of a
         // kept frame used to wait for a history the memo had dropped, and showed "Loading".

@@ -1,5 +1,5 @@
 //! The checks of an edit, its picture and its sound, each with its own switch (picture-check D6, the owner's G6:
-//! "нужно по всем проверкам делать галочку в рендере отдельную типо в раздел комплаенса"), and their findings as
+//! "every check needs its own tick in the render, like a compliance section"), and their findings as
 //! one list: a row moves the playhead to its place and selects its event, "Mark" puts the findings of a check on the
 //! ruler as that check's markers (`marker-kinds`, the owner's G5), replacing its former ones and never his.
 

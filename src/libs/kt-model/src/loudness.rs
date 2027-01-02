@@ -1,5 +1,5 @@
-//! The project's loudness target and its program stage (loudness-norms, the owner's B6: "на уровне
-//! проекта нормализация а не в пресетах рендера"): the document's, never a reel's nor a render
+//! The project's loudness target and its program stage (loudness-norms, the owner's B6: "normalization at the
+//! project's level, not in render presets"): the document's, never a reel's nor a render
 //! preset's. The stage is absent until the person asks for it.
 
 use crate::project::{ClipEvent, ClipId, ClipKind, LaneKind, MediaId, Project};

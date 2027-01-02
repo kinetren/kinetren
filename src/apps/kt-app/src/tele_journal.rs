@@ -1,8 +1,8 @@
 //! The telemetry journal (telemetry-journal, kkt-26.11.07b G6/G10): ONE local file of what the
 //! program did and what the person did, each record stamped at the moment it happened.
 //!
-//! The owner: "агент который делал лог - не думал и сделал отложенную запись и я не могу тебе
-//! сказать точное время", and "телеметрия != трекинг использования в posthog". Nothing here is
+//! The owner: "the agent who made the log did not think and made it a deferred write, and I cannot tell you
+//! the exact time", and "telemetry != usage tracking in posthog". Nothing here is
 //! sent anywhere, and `telemetry.rs` never reads it.
 //!
 //! The rules, each with its test:

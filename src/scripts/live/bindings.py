@@ -2,10 +2,10 @@
 """Live scenario bindings (`property-system`, the owner's з6 of kkt-26.12.25): one parameter
 follows another — the door ON THE ROW, the picker, Unlink; the event's Bindings section.
 
-His words (з6, verbatim): «Крутой pointracker, или как это называется в AE. А у нас даже
-применить то его не куда, даже система свойств до сих пор наверное не сделана хорошая, чтобы
-привязывать одно к другому и т.д. - это отдельный запрос, нужно внедрять систему свойств, мы
-вроде пытались уже но результатов я особо не вижу.» The model's ground stood since R.59-R.63;
+His words (з6, verbatim): «Cool pointracker, or whatever it is called in AE. And we have nowhere to even
+apply it, even the property system is probably still not made well enough, to
+bind one thing to another etc. - that is a separate request, a property system needs introducing, we
+seem to have tried already but I do not really see any results.» The model's ground stood since R.59-R.63;
 the visible half is this change: the LINK button beside the value, the driven mark, the one
 list that answers "what drives what".
 

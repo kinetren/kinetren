@@ -1,10 +1,10 @@
-//! The preview's zoom and pan (preview-canvas-and-gizmos D1, the owner's B9: "нет возможности отзумиться в
-//! превью чтобы поправить большой зум, или задать поворот").
+//! The preview's zoom and pan (preview-canvas-and-gizmos D1, the owner's B9: "no way to zoom out in
+//! the preview to fix a big zoom, or set a rotation").
 //!
 //! The canvas is shown at Fit or at a step of [`STEPS`] percent of the PROJECT's pixels, moved by a pan;
 //! nothing is composed for it: the presented picture is drawn scaled. [`Viewer2d::canvas_rect`] is the one
 //! place the canvas's rectangle comes from, for the picture and for every control drawn over it (the frame,
-//! masks, effect handles, the title). Not stored (A26: "не запоминать"): a project opens at Fit.
+//! masks, effect handles, the title). Not stored (A26: "do not remember"): a project opens at Fit.
 
 use crate::canvas_view::{Axes, CanvasOpts, CanvasView, D2, DRect, PlainWheel};
 use eframe::egui;

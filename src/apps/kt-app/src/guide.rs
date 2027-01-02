@@ -18,8 +18,8 @@
 //! entries and the English headings — no stemming (F-HLP-023: a few dozen topics).
 //!
 //! The search is by WORDS, ranked, with a line of each section under it, and the words stay marked
-//! on the page it opens, where the page's own find field takes over (kkt-26.12.05 H1: "поиск в
-//! гайде выдает мусор, нет подсветки слов, нет поиска внутри документов"; F-HLP-023 "Inside the
+//! on the page it opens, where the page's own find field takes over (kkt-26.12.05 H1: "search in
+//! the guide gives garbage, no highlighting of words, no search inside documents"; F-HLP-023 "Inside the
 //! program").
 
 use crate::i18n::{k, tr};

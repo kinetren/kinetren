@@ -58,7 +58,7 @@ if [ "$avail_g" -lt "$session_g" ] && [ -z "${KT_HEAVY_INSIDE:-}" ]; then
 fi
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$((session_g * 2 / 3 > 1 ? session_g * 2 / 3 : 1))}"
 export NEXTEST_TEST_THREADS="${NEXTEST_TEST_THREADS:-$CARGO_BUILD_JOBS}"
-# The workshop's rustc cache (2026-12-30, the owner's «как работу ускорить?»): sccache keeps the DEPENDENCIES'
+# The workshop's rustc cache (2026-12-30, the owner's «how do we speed the work up?»): sccache keeps the DEPENDENCIES'
 # artifacts by the hash of their inputs, so a new worktree's first build compiles only its own crates — the registry
 # crates come from the cache in seconds. Every worktree keeps its own target: a shared target directory is unsound
 # here, cargo names a workspace crate's artifact by its path RELATIVE to the workspace root (the same

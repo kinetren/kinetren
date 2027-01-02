@@ -152,7 +152,7 @@ impl Datamosh {
                     // the stream's sound rows: the picture never reads them
                     foreign_rows: &["audio_kbps", "audio_predict"],
                     // a Datamosh added from now on is sharp; a saved one keeps its value (the owner,
-                    // kkt-26.11.18b U7: "Вкл. для новых")
+                    // kkt-26.11.18b U7: "Enable for new ones")
                     fresh: FRESH,
                     ..Decl::default()
                 },

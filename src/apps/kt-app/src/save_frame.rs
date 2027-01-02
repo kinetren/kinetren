@@ -814,7 +814,7 @@ impl KtApp {
     }
 
     /// The card's still items (D13): Sync ▸ Off / By hand / Automatic, and Update the frame — nothing else is added to
-    /// any window (the owner's "без нагромождений").
+    /// any window (the owner's "without clutter").
     pub(crate) fn still_menu(&mut self, ui: &mut egui::Ui, id: kt_model::MediaId) {
         let Some(o) = self.model.doc().file(id).and_then(|m| m.still_of) else { return };
         let own = self.frame_save.states.get(&id).is_some_and(|s| s.own);

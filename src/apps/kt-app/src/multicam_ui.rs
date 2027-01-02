@@ -1,6 +1,6 @@
 //! The multicam's interface (multicam-convenience 3.1/3.3): the creation
-//! window and the switch. The owner's M1: «Удобный multicam… не через ui
-//! морфера "в тупую"… не выкидывать фичи куда-попало» — the window is where
+//! window and the switch. The owner's M1: «A convenient multicam… not through the
+//! morpher's UI "dumbly"… features are not thrown any old where» — the window is where
 //! the creation happens, the switch is on the picture he judges and on the
 //! digits, the angle and the sound ride the instance's own composition
 //! parameters.

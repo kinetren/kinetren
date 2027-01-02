@@ -61,7 +61,7 @@ pub fn search_box(feature: &Rect, view: (f64, f64)) -> Rect {
 /// the event first (`<event>/tracker<id>/…`), so the id is local like a mask's.
 pub type TrackerId = u32;
 
-/// The two kinds behind one address (the owner, A20: "первые два").
+/// The two kinds behind one address (the owner, A20: "the first two").
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TrackerKind {

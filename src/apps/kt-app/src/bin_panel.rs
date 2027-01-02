@@ -388,7 +388,7 @@ impl KtApp {
                     && !self.bin_locked(*id)
                 {
                     // a card of a group does not move in the bin: its group moves by its frame (the owner's H29:
-                    // "сгруппированные медиа разрешить перемещать только за саму рамку группы"); carried out, it still
+                    // "grouped media may be moved only by the group's frame itself"); carried out, it still
                     // lands on the timeline
                     let mates = if self.bin_group_of(*id).is_some() {
                         Vec::new()
@@ -563,8 +563,8 @@ impl KtApp {
             }
         }
         if media.is_empty() {
-            // the empty bin is the drop place it names (the owner's H29: "полезная подсказка и ее надо дооформить
-            // нормально.. а то она там брошена некрасиво"): a dashed frame over the bin's free room, the film icon and
+            // the empty bin is the drop place it names (the owner's H29: "a useful hint, and it needs finishing
+            // properly.. it sits there thrown down ugly"): a dashed frame over the bin's free room, the film icon and
             // the words centred in it
             let room = ui.available_rect_before_wrap();
             let area = egui::Rect::from_min_size(room.min, egui::vec2(room.width(), room.height().clamp(96.0, 220.0))).shrink(6.0);

@@ -219,8 +219,8 @@ elif [ -z "${NO_LIVE:-}" ]; then
     LIVE_WHY="no Xvfb"
 fi
 
-# THE CI'S CONTAINER JOBS, HERE TOO (found-defects 850 d; the owner, kkt-26.12.09 K3: "этапы делают тестирование но
-# при этом не падают а в ci падают"): the FFmpeg 9 job and the Windows job ran only in the CI, and their reds were
+# THE CI'S CONTAINER JOBS, HERE TOO (found-defects 850 d; the owner, kkt-26.12.09 K3: "the stages run the testing but
+# do not fail there while in the CI they do"): the FFmpeg 9 job and the Windows job ran only in the CI, and their reds were
 # found there. They run in Docker images cached by the Dockerfile's hash; without Docker they are said skipped.
 # NO_CONTAINER_TESTS=1 skips them on purpose (a loop of finish.sh runs, say).
 if [ -z "${NO_CONTAINER_TESTS:-}" ] && command -v docker > /dev/null; then

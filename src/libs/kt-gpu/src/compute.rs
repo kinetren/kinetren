@@ -189,7 +189,7 @@ pub fn compute_pick(adapters: &[crate::AdapterFact]) -> Option<&crate::AdapterFa
 }
 
 /// Why the compute host does not run on the window's device `display`, or `None` — it does
-/// (stream-picture-stays D2; the owner, kkt-26.11.20 Q51: "Сделать сейчас"). On GL the window's device
+/// (stream-picture-stays D2; the owner, kkt-26.11.20 Q51: "Do it now"). On GL the window's device
 /// computes nothing; on another adapter than the one the host would open (a hybrid laptop's window
 /// on the integrated chip, the host on the card) the host keeps its own device.
 pub fn share_refusal(display: &wgpu::AdapterInfo, pick: Option<&crate::AdapterFact>) -> Option<&'static str> {

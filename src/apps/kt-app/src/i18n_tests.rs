@@ -793,7 +793,7 @@ fn t3711_render_item_is_render_in_every_catalog() {
     }
 }
 
-/// Test t3450 (persistent-cache; the owner's "не называй это прокси никогда"): no text of the interface
+/// Test t3450 (persistent-cache; the owner's "never call it a proxy"): no text of the interface
 /// calls the persistent cache a proxy, in any language; the switch has its name in each.
 /// - **PATH** switch the language to Russian → open the switch beside the quality and a clip card's menu →
 ///   every item reads "Постоянный кэш" or a copy's own name, none "прокси"

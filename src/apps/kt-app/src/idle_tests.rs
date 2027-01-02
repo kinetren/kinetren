@@ -1127,7 +1127,7 @@ fn t3281_an_expired_refusal_asks_for_no_frame() {
 
 /// Test t3599 (preview-canvas-and-gizmos D5): zooming and panning a paused preview composes nothing, decodes
 /// nothing and asks no compose; after the last gesture no frame is asked. The display draws the presented
-/// picture scaled (A26: "Контуры"), the preview's key is the moment and the raster, not the rectangle.
+/// picture scaled (A26: "Outlines"), the preview's key is the moment and the raster, not the rectangle.
 #[test]
 fn t3599_a_look_at_the_preview_composes_nothing() {
     crate::alone::own_process!();

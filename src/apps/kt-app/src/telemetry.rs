@@ -773,7 +773,7 @@ pub(crate) fn send_crash_from_report_with(
 
 /// One `app_refused` per process: the slot is claimed only past the consent, at the call —
 /// a refused or consent-off call consumes nothing, and a second refusal sends nothing (the
-/// owner's «один отказ — одно событие»; t4839).
+/// owner's «one failure — one event»; t4839).
 // the refusal's call stands in app.rs's refusal block under cfg(windows) (the change
 // bad-gpu-is-said); on the other targets nothing in the bin reaches it and the tests do —
 // lifted when a caller stands on every target
@@ -2862,10 +2862,10 @@ mod tests {
         );
     }
     /// t4835 (found-defects 1369, the change telemetry-start-at-launch): the launch's start leaves
-    /// BEFORE the first frame, and the first frame's own event follows it exactly once. (а) The start
+    /// BEFORE the first frame, and the first frame's own event follows it exactly once. (a) The start
     /// is reported without any frame: the sink's first event is `app_started`, and its `$set` holds no
-    /// screen or GPU value (they are unknown at the launch). (б) The first frame adds exactly one
-    /// `app_first_frame` with the screen and GPU facts; the second frame adds nothing. (г) The event's
+    /// screen or GPU value (they are unknown at the launch). (b) The first frame adds exactly one
+    /// `app_first_frame` with the screen and GPU facts; the second frame adds nothing. (g) The event's
     /// keys equal its SCHEMA row — nothing outside the allow-list.
     #[test]
     fn t4835_the_launchs_start_leaves_before_the_first_frame() {
@@ -2886,7 +2886,7 @@ mod tests {
         assert_eq!(ev.len(), 2, "{ev:?}");
         assert_eq!(ev[1]["event"], "app_first_frame");
         assert_eq!(ev[1]["properties"]["$session_id"], ev[0]["properties"]["$session_id"]);
-        // (г) the keys equal the row: nothing outside the allow-list
+        // (g) the keys equal the row: nothing outside the allow-list
         let row = schema_row("app_first_frame").unwrap();
         let mut keys: Vec<String> =
             ev[1]["properties"].as_object().unwrap().keys().cloned().collect();

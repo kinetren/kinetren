@@ -1,4 +1,4 @@
-//! The picture beside the loudness (picture-check D2, the owner's T15: "а для видео такой же оценки нет?"): black
+//! The picture beside the loudness (picture-check D2, the owner's T15: "is there no such score for video?"): black
 //! spans, frozen footage, highlights past the legal white and flashing, measured on the frames the export already
 //! has on the host — the RGBA a sink converts or the luma plane the device converted — and never steering anything.
 //!

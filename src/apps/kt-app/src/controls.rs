@@ -2,10 +2,10 @@
 //! commands, what each style binds them to, where each style puts the panels, what the wheel does,
 //! and the settings code that carries all of it.
 //!
-//! The owner (`docs/ktprompts/v26.10.txt`, L1, L2): "предлагать выбрать "Layout & Controls style" -
-//! как в самых известных коммерческих программах. Первой плиточкой идет наша и подпись "like
-//! Vegas"" and "кастомизировать всё, и в итоге получить "код сохранения" настроек, чтобы можно было
-//! при переустановке его ввести (как в старых играх сохранения)".
+//! The owner (`docs/ktprompts/v26.10.txt`, L1, L2): "offer choosing a "Layout & Controls style" -
+//! as in the best-known commercial programs. The first tile is ours, captioned "like
+//! Vegas"" and "customize everything, and in the end get a "save code" of the settings that can be
+//! entered on a reinstall (like saves in old games)".
 //!
 //! This file is pure: no window, no store. `handle_keys` asks [`Controls::pressed`], the menus and
 //! the hints ask [`Controls::label`], the panels ask `choice.layout`, the timeline asks
@@ -420,7 +420,7 @@ pub enum Style {
     FinalCut = 3,
     AfterEffects = 4,
     /// controls-vegas-tile D1: VEGAS as VEGAS behaves, a tile of its own beside ours (the owner,
-    /// 2026-11-07: "делаем для нас отдельную плитку, а для vegas - тоже отдельную под них").
+    /// 2026-11-07: "we make a separate tile for us, and for vegas a separate one for them").
     Vegas = 5,
 }
 
@@ -529,8 +529,8 @@ const OWN: &[(Cmd, &[Chord])] = &[
     (Cmd::NavNext, &[p(Key::D), p(Key::End)]),
     (Cmd::ProjectStart, &[s(Key::Home)]),
     (Cmd::ProjectEnd, &[s(Key::End)]),
-    // Ctrl+A / Ctrl+D: a frame, as the Back/Forward buttons' Ctrl+click (kkt-26.12.07 J3: "не работает ctrl+a ctrl+d
-    // когда хочешь покадрово пройтись - работает только ctrl+мышкой_по_кнопке")
+    // Ctrl+A / Ctrl+D: a frame, as the Back/Forward buttons' Ctrl+click (kkt-26.12.07 J3: "ctrl+a ctrl+d do not work
+    // when you want to step frame by frame - only ctrl+mouse_on_the_button works")
     (Cmd::FramePrev, &[p(Key::ArrowLeft), c(Key::A)]),
     (Cmd::FrameNext, &[p(Key::ArrowRight), c(Key::D)]),
     // the same steps with Shift drag the region (F-TL-018), as Shift+A / Shift+D do by stop points
@@ -550,7 +550,7 @@ const OWN: &[(Cmd, &[Chord])] = &[
     (Cmd::TrackSolo, &[a(Key::S)]),
     (Cmd::RegionIn, &[p(Key::I)]),
     (Cmd::RegionOut, &[p(Key::O)]),
-    // the owner's key (`v26.10` line 35: "cut(ножницы) региона … кнопка "C" свободна?"); the other
+    // the owner's key (`v26.10` line 35: "cut(scissors) of the region … is the "C" button free?"); the other
     // styles bind C to a razor/blade tool we do not have, so it stays unbound there
     (Cmd::PunchOut, &[p(Key::C)]),
     // H for Hold, free in our style (frame-hold-kinds, checklist 41: a simple action is a key at the playhead); the
@@ -1369,7 +1369,7 @@ impl Controls {
 }
 
 /// The key a person pressed when Shift turned a numpad digit into a navigation key (canvas-view-and-pick D4; the
-/// owner's з6: "shift+0 на нумпаде не работает"). With NumLock on, Shift inverts it: Shift+KP0 arrives as KP_Insert, so
+/// owner's з6: "shift+0 on the numpad does not work"). With NumLock on, Shift inverts it: Shift+KP0 arrives as KP_Insert, so
 /// the logical key is Insert and the table's Shift+0 never matched; the physical key is still the digit.
 pub fn numpad_digit(key: Key, physical: Option<Key>) -> Key {
     let nav = matches!(

@@ -3,10 +3,10 @@
 //! sound are values of two RESERVED handles, resolved in the same single output
 //! point as every other override — before the morpher layers.
 //!
-//! The owner's request (M1, `kkt-26.11.01` line 55): «Удобный multicam, т.е. так
-//! чтобы не нужно было страдать при сведении камер, у нас по коду всё есть - тот же
-//! морфер - спокойно меняет сурсы туда-сюда. Но это не значит что я прошу это делать
-//! через ui морфера "в тупую"…». The mechanism is NOT the morpher and NOT a second
+//! The owner's request (M1, `kkt-26.11.01` line 55): «A convenient multicam, i.e. one
+//! where you need not suffer when switching cameras; in the code we already have everything - the same
+//! morpher - swaps sources back and forth with ease. But that does not mean I ask for it to be done
+//! through the morpher's UI "dumbly"…». The mechanism is NOT the morpher and NOT a second
 //! field on the event (the old design's D0.1 still holds: a copy of what `Override`
 //! already carries would need every reader taught twice, and forgetting one shows
 //! another angle's picture) — the angle rides the override set the instance already

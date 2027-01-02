@@ -2393,8 +2393,8 @@ fn pack_rows(rows: &[std::ops::Range<usize>]) -> Vec<std::ops::Range<usize>> {
 }
 
 /// The shared grid's rows: one field a row (the columns of the flow give the density), but an
-/// `<stem>_x`/`<stem>_y` pair is ONE row (`v26.10` T10: "параметры центра X Y … находятся на разных
-/// строках"): a point reads as one value.
+/// `<stem>_x`/`<stem>_y` pair is ONE row (`v26.10` T10: "the centre X Y parameters … sit on different
+/// rows"): a point reads as one value.
 fn grid_rows(specs: &[ParamSpec]) -> Vec<std::ops::Range<usize>> {
     let mut rows = Vec::new();
     let mut i = 0;
@@ -2461,7 +2461,7 @@ pub struct ChainEdit<'a> {
     /// it is a source substitution. Its own checkbox, a purple label, it is not
     /// rearranged with the mouse and has no cross.
     pub head: Option<HeadSlot<'a>>,
-    /// What applies to the chain's output AFTER it (fx-graph v1c, the owner's Q3 "Да, коробками"):
+    /// What applies to the chain's output AFTER it (fx-graph v1c, the owner's Q3 "Yes, as boxes"):
     /// the morpher layers over the event bottom up, then its track's stage. Shown as read-only
     /// boxes; a double click asks their own window (`ChainChanged::open`).
     pub context: Vec<ContextBox>,
@@ -2826,8 +2826,8 @@ pub fn media_picker_raw(
 /// A scrollbar the program draws itself (the timeline's rows), painted as egui paints a `ScrollArea`'s, from the
 /// same style: the width (thin at rest and full under the pointer when the style floats), the colours and the
 /// opacities, the rounding. `bar` is the full-width bar's rectangle (its right edge is the bar's), `handle` the
-/// handle's span along it; `near` is the pointer over what scrolls (kkt-26.11.29 F12: "у таймлайна
-/// вертикальный скролл не выглядит так же как скролл у медиа бина... это что-то кастомное??").
+/// handle's span along it; `near` is the pointer over what scrolls (kkt-26.11.29 F12: "the timeline's
+/// vertical scroll does not look like the media bin's scroll... is that something custom??").
 /// Returns the handle's painted rectangle.
 pub fn paint_scrollbar(ui: &egui::Ui, id: egui::Id, bar: egui::Rect, handle: egui::Rangef, resp: &egui::Response, near: bool) -> egui::Rect {
     let style = ui.spacing().scroll;
@@ -2870,8 +2870,8 @@ pub fn paint_scrollbar(ui: &egui::Ui, id: egui::Id, bar: egui::Rect, handle: egu
 }
 
 /// A multi-line field of one purpose (a marker's note, a title's text): Ctrl+Enter makes a new line and Enter applies
-/// (UI checklist item 37; the owner, kkt-26.12.05 line 42: "нажатие enter приводило к применению заметки. ну да а
-/// ctrl+enter новая строка"). Build the field through this, then ask `enter_applies` after adding it.
+/// (UI checklist item 37; the owner, kkt-26.12.05 line 42: "pressing enter applied the note. well yes, and
+/// ctrl+enter a new line"). Build the field through this, then ask `enter_applies` after adding it.
 pub fn one_purpose(te: egui::TextEdit<'_>) -> egui::TextEdit<'_> {
     te.return_key(egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Enter))
 }

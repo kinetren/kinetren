@@ -3110,8 +3110,8 @@ pub struct Marker {
     /// phrase. OTIO Marker.2 `comment` carries it. A file with a note is format 5.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub note: String,
-    /// Whose marker it is (marker-kinds, the owner's G5: "нужно наверное ввести типизацию маркеров, чтобы не
-    /// запутаться в своих маркерах кашу не устроить"). Every marker a person makes and every marker of an older
+    /// Whose marker it is (marker-kinds, the owner's G5: "I probably need to introduce marker typing, so I don't
+    /// get tangled in my own markers and make a mess"). Every marker a person makes and every marker of an older
     /// file is Mine; the program makes only its own kinds and never touches Mine. A file with another kind is
     /// format 12.
     #[serde(default, skip_serializing_if = "MarkerKind::is_mine")]
@@ -4315,8 +4315,8 @@ pub enum PitchEngine {
 }
 
 /// The picture precision of a project or a composition (hdr-sources-to-sdr D8, the owner's
-/// kkt-26.11.20 A25 line 33: "нужно от настроек проекта-композиции определять, если включено
-/// то тракт f16 чтобы было нормально, если нет - то быстрый i8"). `Eight` — today's fast
+/// kkt-26.11.20 A25 line 33: "it should be decided from the project-composition settings: if enabled
+/// the f16 track so it is fine, if not - the fast i8"). `Eight` — today's fast
 /// 8-bit path; `Deep` — the 16-bit float path that keeps an HDR source's highlights and bits.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

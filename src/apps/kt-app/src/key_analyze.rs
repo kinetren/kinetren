@@ -1,5 +1,5 @@
-//! "Analyze" of a chroma key (chroma-key-upgrade D7; the owner's B3: "кнопку автоанализа … чтобы не подбирать
-//! всё руками"): the project is cut to what the key receives, five moments of its owner are composed in the
+//! "Analyze" of a chroma key (chroma-key-upgrade D7; the owner's B3: "an auto-analyze button … so as not to pick
+//! everything by hand"): the project is cut to what the key receives, five moments of its owner are composed in the
 //! background, and what `kt_fx::key_analyze` finds is set in one undo step.
 
 use crate::analysis::{AnalysisKind, AnalysisOut};

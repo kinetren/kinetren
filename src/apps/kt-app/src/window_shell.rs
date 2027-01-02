@@ -24,8 +24,8 @@
 //! The guard is t921: `egui::Window::new`, `Modal::new`, `.vscroll(`, `.hscroll(` and
 //! `.collapsible(` stand in this file and nowhere else.
 //!
-//! **A window may stand outside the main window** (detached-windows; the owner, v26.10 line 65: "за пределы
-//! основного окна, без потери производительности, и с полностью тем же стилем"). A site opts in with
+//! **A window may stand outside the main window** (detached-windows; the owner, v26.10 line 65: "outside the
+//! main window, with no loss of performance and with exactly the same style"). A site opts in with
 //! `detachable("<registry id>")`; detached, the shell registers a DEFERRED viewport, which is painted only when
 //! it asks (its input, or `request_repaint_of` when the window's stamp moved), never with the main window's
 //! frames. Its callback is the app's `Host`: it locks the app and runs the window sites in a CHILD PASS, where
@@ -326,8 +326,8 @@ impl Shell {
                 ctx.data_mut(|d| d.insert_persisted(f, size));
             }
         }
-        // a window dragged by its title out of the main window stands outside from then on (the owner, H3: "вытаскиваешь
-        // окно за пределы основного - значит оно уже вытаскивается и всё"): the pointer leaving the main window while
+        // a window dragged by its title out of the main window stands outside from then on (the owner, H3: "you drag the
+        // window outside the main one - so it is already dragged out, that is it"): the pointer leaving the main window while
         // the title is held detaches it under the pointer. No button does it.
         if let (Some(key), Some(r)) = (self.detach, r.as_ref())
             && !out

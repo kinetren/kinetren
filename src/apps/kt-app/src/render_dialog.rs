@@ -2033,8 +2033,8 @@ impl KtApp {
                             // Loudness is computed on the same pass (R.49, item 371), FOR
                             // REFERENCE: the normalization target is a person's choice. Each value
                             // stands against its norm and a bad one is coloured (F-EXP-010, v26.10
-                            // T14: "на цифры вообще внимание не обратишь … не понятно что является
-                            // нормой у каждого параметра")
+                            // T14: "you pay no attention to the numbers at all … it is unclear what counts
+                            // as the norm for each parameter")
                             if let Some(l) = stats.loudness {
                                 loudness_table(ui, &l, &job.loudness, stats.program.as_ref());
                             }

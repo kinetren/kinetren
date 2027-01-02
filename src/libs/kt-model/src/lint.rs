@@ -1,5 +1,5 @@
-//! The edit check (picture-check D1, the owner's T15: "а для видео такой же оценки нет? … то что помогает от частых
-//! ошибок"): mistakes a person ships because nothing said, found in the model alone — no decode, instant, pure.
+//! The edit check (picture-check D1, the owner's T15: "is there no such score for video? … something that guards against common
+//! mistakes"): mistakes a person ships because nothing said, found in the model alone — no decode, instant, pure.
 //!
 //! Flash frames left by a cut, gaps where no picture plays, events on missing media, slots of a plugin this build
 //! lacks, and events barred by the fit rule. The root's own events are read (an instance of a composition is one

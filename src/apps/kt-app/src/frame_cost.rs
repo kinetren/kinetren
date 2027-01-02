@@ -1,5 +1,5 @@
-//! What one UI frame costs, stage by stage (ui-frame-cost, the owner's kkt-26.11.07b item 1: "движение
-//! мышкой на паузе ... по превью - в htop показывает cpu 25%").
+//! What one UI frame costs, stage by stage (ui-frame-cost, the owner's kkt-26.11.07b item 1: "moving
+//! the mouse while paused ... over the preview - htop shows cpu 25%").
 //!
 //! The work counters (`kt_time::work`) say HOW MANY frames ran; this says what each one cost and
 //! where. The time is the UI thread's own processor time, not the wall clock: a frame that waits

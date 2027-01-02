@@ -1,6 +1,6 @@
 //! The native-crash report (segv-crashes; capability `durability`).
 //!
-//! The owner, kkt-26.11.08 H5: "краш скудный" — a SIGSEGV left a report that named the signal and
+//! The owner, kkt-26.11.08 H5: "the crash report is skimpy" — a SIGSEGV left a report that named the signal and
 //! nothing else. A process that dies by a native signal cannot be asked anything afterwards, so the
 //! report is written AT the signal, by a handler that does only what is safe there:
 //!

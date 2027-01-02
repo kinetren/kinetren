@@ -7,8 +7,8 @@
 //! while thumbnails are an endless queue of small requests,
 //! living as long as the picker is open.
 //!
-//! **A cell of an event is the real frame** (chain-everywhere, the owner 2026-11-14: "НИГДЕ НЕ
-//! ДОПУСТИМО чтобы эффекты накладывались мимо цепочки"): the project the player plays at the
+//! **A cell of an event is the real frame** (chain-everywhere, the owner 2026-11-14: "NOWHERE IS IT
+//! ACCEPTABLE for effects to be applied past the chain"): the project the player plays at the
 //! cursor's moment, the candidate appended to the event's chain (or to a morpher's patch), composed
 //! by `frame_plan` on the offline device — the event's placement, the slots in front, a stream
 //! stage's history, the track's stages and a reel around it run as the preview will run them after
