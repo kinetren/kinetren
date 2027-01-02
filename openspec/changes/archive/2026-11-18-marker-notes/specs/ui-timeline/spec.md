@@ -5,8 +5,8 @@ The marker's right-click menu SHALL offer "Note…", which opens a multi-line fi
 flag: Enter SHALL start a new line, Ctrl+Enter or a click elsewhere SHALL keep the text as one undo
 step, Esc SHALL leave the note as it was. A marker with a note SHALL show the note glyph after its
 name on the time-label row, and hovering its flag SHALL read the note in the status line.
-Why: `v26.10` line 34, the owner: "нужен механизм заметок(чтобы прям можно было текст писать
-многострочный…)".
+Why: `v26.10` line 34, the owner: "a notes mechanism is needed (so one can really write multi-line text
+with annotations…)".
 
 #### Scenario: A note is typed at the flag and read on hover
 - **WHEN** a marker's menu gives Note…, two lines are typed with Enter between them and a click lands

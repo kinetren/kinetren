@@ -2,7 +2,7 @@
 
 ### Requirement: Panel order and one hint in one place
 Everything that is filled in during a frame (the hover hint) SHALL be drawn at the END of the frame by a separate non-interactive layer; a panel drawn before the sources MUST NOT read it. The hint SHALL be exactly one — the bottom right of the status line through a single sink, priority hover → mode → message → standby line; there are no pop-up instruction tooltips. The test SHALL check what is DRAWN, not the internal field. While a mask tool is armed on the preview, the tool's gestures SHALL stand in the MODE slot of that same line — what a click does, what the modifier adds, how the tolerance ring is dragged, how to end — so the armed tool speaks off the picture too; a hover keeps its priority over it.
-Why: "WHERE HAVE THE BUTTON HINTS GONE?!" — the status bar was a second panel of the frame and always read an empty hint; the tests read the field after the frame and were falsely green. The owner's з1 of 2026-12-25 — «не понятно как» with the wand armed: its gestures were said only under the pointer (wand-rework D7).
+Why: "WHERE HAVE THE BUTTON HINTS GONE?!" — the status bar was a second panel of the frame and always read an empty hint; the tests read the field after the frame and were falsely green. The owner's z1 of 2026-12-25 — "unclear how" with the wand armed: its gestures were said only under the pointer (wand-rework D7).
 
 #### Scenario: The hint reaches the status line
 - **WHEN** the cursor is over a button, a zone of the timeline, a combo box, the preview, the meters
@@ -43,8 +43,8 @@ the pass starts no look for the drag's ticks, and the exact key lays at the gest
 ticks write through the coalesced gesture, as every live drag of a mask does: the region's picture is
 the composite, and one undo step is what the person keeps).
 Why: R.64 — "editing right in the preview, convenient"; F-MSK-001's admission that a contour needs a
-third kind of editor, introduced once and shared by every owner; the owner's з1 of 2026-12-25 — «очень
-неудобно» (the ring's handle inside the seed's grab at a small tolerance; the silent per-tick keying);
+third kind of editor, introduced once and shared by every owner; the owner's z1 of 2026-12-25 — "very
+inconvenient" (the ring's handle inside the seed's grab at a small tolerance; the silent per-tick keying);
 wand-rework D5, D6.
 
 #### Scenario: A rectangle drawn from the preview menu is one step

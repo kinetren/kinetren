@@ -60,7 +60,7 @@ known only then (`screen_scale`, `screen_w`, `screen_h`, `gpu_vendor`, `gpu_name
 Why: "slow on my machine" and "won't open my video" reports become checkable against what the
 machines actually are; `ffmpeg_source == missing` on Windows counts people stuck at the first
 step. The screen and GPU facts moved from `app_started` to `app_first_frame` because they are
-known only when the window is up (the owner's word «2. а» of 2026-12-24).
+known only when the window is up (the owner's word «2. a» of 2026-12-24).
 
 #### Scenario: The probe reads coarse facts and nothing personal
 - **WHEN** the probe runs over an `os-release` sample (`NAME="Ubuntu"`, `VERSION_ID="24.04"`),
@@ -92,7 +92,7 @@ launch share a session. One refusal — one event: a second call in the same pro
 
 Why: the owner asked to see the machines the program refuses to start graphics on (the stand of
 2026-12-24, row 1369); the refusal is discovered inside `app::run`, long after the launch's start left,
-so it cannot be a property of that start («один отказ — одно событие», by the model of the supervisor's
+so it cannot be a property of that start («one refusal — one event», by the model of the supervisor's
 `app_crashed`).
 
 #### Scenario: The refusal leaves once, with its keys and this launch's session

@@ -44,4 +44,4 @@
 ## 5. Close
 
 - [x] 5.1 (rows 839, 958, 960, 961 closed at the archive; 772 closed in 3.2) rows 958 (`idle`), 839, 960, 961 closed (966, 967, 969 are), 772 closed or re-read; `distribution/design.md` gains the four shapes;
-      `scripts/live` README line on `rest`; target-prune; the report's "Найдено, не исправлено"
+      `scripts/live` README line on `rest`; target-prune; the report's "Found, not fixed"

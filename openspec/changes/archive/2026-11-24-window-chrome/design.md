@@ -42,8 +42,8 @@
 
 The mechanism (reproduced live under openbox): eframe saves at exit the state AND the size a maximized window has, the
 screen; at the next start winit sends the maximized state before the window is mapped, and the window manager drops it
-(X11). The window comes up the size of the screen and NOT maximized: a drag moves it at full size (his "в том же
-размере"); maximized for real and dragged, it goes back to its "normal" size — the screen — and only the frame shrinks.
+(X11). The window comes up the size of the screen and NOT maximized: a drag moves it at full size (his "in the same
+size"); maximized for real and dragged, it goes back to its "normal" size — the screen — and only the frame shrinks.
 - `window_frame::note_normal` keeps the last size that was not maximized in egui's saved memory (written when it changes);
 - `window_frame::adopt_start`, once, on the third frame: a window over the whole monitor that is not maximized gets its
   normal size (or 80 % of the monitor), centred, and then the maximized state, so the window manager knows both;
@@ -60,7 +60,7 @@ after them slide under, the clipped edges fade over 12 px; the "more" menu holds
 
 ## D4. (dropped)
 
-Dragging a window by the preview picture is dropped (the owner, B9: "пропускаем это требование."). The detached
+Dragging a window by the preview picture is dropped (the owner, B9: "we skip this requirement."). The detached
 preview's title row is the shell's (change `detached-windows`).
 
 ## D5. Folds and buttons (T8, T7)

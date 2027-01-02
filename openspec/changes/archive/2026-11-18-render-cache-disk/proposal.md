@@ -4,7 +4,7 @@ A heavy region (VHS Tape, Camera ISP, Datamosh) is composed again on every lap a
 the render-ahead producer keeps its composites in the display's memory only, and the owner's loop fills
 from lap 5–15 (kkt-26.11.16, kkt-26.11.18 T2). The architecture review (R3,
 `docs/architecture-review-26.11.17.md`) proposed a prerender like VEGAS's; asked how it should run, the
-owner answered "Сам в фоне" (kkt-26.11.17 S5): the program prerenders slow regions to disk by itself in the
+owner answered "On its own in the background" (kkt-26.11.17 S5): the program prerenders slow regions to disk by itself in the
 background — his one exception to "the program at rest costs nothing".
 
 ## What Changes

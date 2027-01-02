@@ -7,8 +7,8 @@ with its rotation handle, masks, effect handles and the title's frame wherever t
 and handles only. The canvas's rectangle SHALL come from one function for the picture and every control. The zoom SHALL NOT
 be stored: a project opens at Fit. At Fit the preview SHALL be drawn as before. Zooming and panning on a pause SHALL cost no
 composite and no decode.
-Why: the owner's B9 — "нет возможности отзумиться в превью чтобы поправить большой зум, или задать поворот"; A26 —
-"Контуры; не запоминать".
+Why: the owner's B9 — "no way to zoom out in the preview to fix a big zoom, or set a rotation"; A26 —
+"Outlines; do not remember".
 
 #### Scenario: A 3× pan is edited at 33 %
 - **WHEN** an event's Geometry zoom runs its frame off the preview (2 in the live scenario), the preview is zoomed out with Ctrl+wheel until the frame is in view, a corner handle and the rotation handle are dragged on the pasteboard, then Fit is pressed

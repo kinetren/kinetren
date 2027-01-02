@@ -2,7 +2,7 @@
 
 ## Why
 
-The orchestrator's brief (stage С.1, performance): close the open rows of `docs/found-defects.md`
+The orchestrator's brief (stage S.1, performance): close the open rows of `docs/found-defects.md`
 about work in inner loops — 128 (Phaser's per-sample filter math), 350–360 (the audio render's
 per-chunk allocations and per-sample constants), 361–363 (the composite's, Camera ISP's and the
 transitions' per-pixel constants). The class is "an inner loop recomputes, per element, what is

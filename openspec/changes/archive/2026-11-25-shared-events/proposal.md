@@ -1,7 +1,7 @@
 # Proposal: shared-events
 
 > IMPLEMENTATION-READY (spec session, 2026-11-20). The owner chose to build it now (kkt-26.11.20 A19, his
-> Q31 b: "Строить сейчас"); the orchestrator gives the go. Design D1a names the container that keeps the
+> Q31 b: "Build it now"); the orchestrator gives the go. Design D1a names the container that keeps the
 > diff mechanical. Tests reserved: t3367–t3378. Base: `orch-26-11-01` at `502947e3`.
 
 ## Why
@@ -77,4 +77,4 @@ Row 641 measured only the last of these. This is the audit's step 4 (`docs/engin
 ## The owner's decision
 
 **Q1. Do this now, or when a project of 10 000+ events is reported?** — his answer (kkt-26.11.20, line 27,
-A19): "Строить сейчас" (b). The `edit-cost` numbers are taken before and after as a record, not as a gate.
+A19): "Build it now" (b). The `edit-cost` numbers are taken before and after as a record, not as a gate.

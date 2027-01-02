@@ -7,7 +7,7 @@
 > exist). Stages, each a commit and its review: W1 (1.x, the engine's quality), W2 (2.x, the gestures), W3 (3.x,
 > the states' semantics and the words), W4 (4.x, live and close).
 
-## 1. The result (W1) — «работает отвратительно»
+## 1. The result (W1) — "works disgustingly"
 
 - [x] 1.1 kt-fx: the sample's `found` fact (a step that snapped to a within-tolerance pixel; true at a key's own
   frame; false on a carried or lost position), `FOLLOW_REV` 3; the region gated by it in `contours` — a seed whose
@@ -66,7 +66,7 @@
   its FILL's first frame (`GaveUp.cut`, `Laid::Cut` carries it), its laid part's losses keep `lost_at`; a cut at
   the span's first read emits no laid-part run (t4945, the review of W3's MF-2). t4859 green.
 
-## 2. The gestures (W2) — «очень неудобно»
+## 2. The gestures (W2) — "very inconvenient"
 
 - [x] 2.1 kt-app `maskctl.rs`: the ring clear of the seed — the HANDLE's offset `max(tol_radius(tol),
   2.5 × GRAB)` (GRAB is 14, so 35 px); the CIRCLE's own stroke (drawn at the true `tol_radius(tol)`) is the
@@ -108,7 +108,7 @@
   ripple's keeps its `tf!`. The harness's pointer sits on a dead stretch of the status bar (the delta's "onto
   the timeline" minus the timeline's own per-zone hover hints, which keep their priority). t4857 green.
 
-## 3. The states' semantics and the words (W3) — «не понятно как»
+## 3. The states' semantics and the words (W3) — "unclear how"
 
 - [x] 3.1 kt-app `masks.rs` + the corner line's source (wand-follow 4.4's place): the row and the line take the
   run the frame on screen stands in (`state_at_frame`) for their click-to time; the row keeps the earliest loss

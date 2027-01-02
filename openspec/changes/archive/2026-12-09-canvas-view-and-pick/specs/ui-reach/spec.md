@@ -7,7 +7,7 @@ and Esc SHALL NOT also close the window that armed it. While armed the pointer S
 under it SHALL be tinted and outlined, and a target the pick cannot take SHALL be shown in the error colour with its reason
 before the release or the click. A thing a window covers SHALL NOT be a target; a control's hit zone SHALL stand inside its
 own panel; a control nothing completes SHALL NOT be drawn.
-Why: the owner's kkt-26.12.05 з5 — Datamosh's vectors dot could not be dragged (it hung past the graph, over the form), a
+Why: the owner's kkt-26.12.05 z5 — Datamosh's vectors dot could not be dragged (it hung past the graph, over the form), a
 click armed it with no way out, the highlight was faint and there was no cursor.
 
 #### Scenario: The source dot by a click, refused before, and put down three ways

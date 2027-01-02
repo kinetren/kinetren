@@ -8,7 +8,7 @@ device has finished as soon as it has finished, in submission order, waiting for
 ring is full. The frames written SHALL be byte for byte those of a ring of any other depth and of
 `execute_into`. The ring's depth and every frame's time from submission to collection SHALL be recorded in
 the export's profile and the trace.
-Why: kkt-26.11.18 T3, "отрендерил даже самый простой регион - и скорость 1x cur". His trace: the device
+Why: kkt-26.11.18 T3, "rendered even the simplest region - and the speed is 1x cur". His trace: the device
 worked 1.06 ms a 1080p frame and handed it back 52.7 ms after its submission; a fixed ring of three frames
 made the export three frames per 52.7 ms, 0.94× real time of a 60 fps project, with every stage idle.
 
@@ -40,8 +40,8 @@ mirrors them into the run's trace; no other file SHALL be written for them (no `
 failure the window's Open log SHALL open the telemetry journal.
 Why: v1 had an 800-line log panel and wrote a log file on error
 (`projectrenderer.cpp`, `render-error-<UTC>.log`); a failed render used to leave one error line in
-the window and nothing on disk. kkt-26.11.18 T4: "объедини лог рендера в телеметрию, нахуя ты его
-выделил отдельно то?!?" — every line already went into the journal and the trace, and `render.log` was a
+the window and nothing on disk. kkt-26.11.18 T4: "merge the render log into telemetry, why the fuck did you
+split it out separately?!?" — every line already went into the journal and the trace, and `render.log` was a
 third copy the owner had to collect apart from the trace he sends.
 
 #### Scenario: The log is bounded, rotated and named

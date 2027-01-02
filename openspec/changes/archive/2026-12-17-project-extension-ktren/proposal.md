@@ -5,7 +5,7 @@
 
 ## Why
 
-The owner, 2026-11-07: "в.8. .ktren breaking change". What it decides (the recorded reading): a `.kt` no longer opens by
+The owner, 2026-11-07: "v.8. .ktren breaking change". What it decides (the recorded reading): a `.kt` no longer opens by
 plain Open and goes through the import door (R.67). The cause: `*.kt` is also Kotlin's glob, and a name-only guess opens
 a project in a code editor (`packaging/com.kinetren.Kinetren.xml` has a magic rule because of it; it helps only those
 programs that sniff content).
@@ -33,5 +33,5 @@ programs that sniff content).
 
 ## The owner's answers (2026-11-30, `docs/ktprompts/kkt-26.11.30.txt`)
 
-- Q80, line 15, whole: "Ближайший выпуск (рек.)" — row G10: `.ktren` ships in the nearest release; What's new says it as a
+- Q80, line 15, whole: "The nearest release (rec.)" — row G10: `.ktren` ships in the nearest release; What's new says it as a
   breaking change with its one step.

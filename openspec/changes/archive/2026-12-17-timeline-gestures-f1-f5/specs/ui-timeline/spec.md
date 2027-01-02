@@ -53,13 +53,13 @@ Ctrl+C copy every event of every track inside the loop.
 
 #### Scenario: A selection moves everything it caught
 - **WHEN** a frame catches an event, the morph block and the camera block over it; the event is dragged 30 px to the right; undo; the frame again, and the morph block is dragged 30 px to the right
-- **THEN** the morph and camera blocks moved by the event's shift, each on its own row; one undo brings all three back; grabbed by the morph block, the event and the camera block go by its shift and the selection stays (kkt-26.12.07 J1: "морфер выделяется но при попытке перенести - переносятся только основные события" — the press on the event cleared the service blocks' selection before the move)
+- **THEN** the morph and camera blocks moved by the event's shift, each on its own row; one undo brings all three back; grabbed by the morph block, the event and the camera block go by its shift and the selection stays (kkt-26.12.07 J1: "the morpher is selected but on trying to move it - only the main events move" — the press on the event cleared the service blocks' selection before the move)
 - **PATH** a frame over event 2 and the morph and camera blocks above it → all three are lit → drag event 2 to the right → the morph and camera blocks travel with it while the button is held and stay there on release → Ctrl+Z → all three are back → the frame again → drag the morph block to the right → event 2 and the camera block travel with it
 - **TEST** t3763 (`src/apps/kt-app/src/layout_tests.rs`); live `selection_carry`
 
 #### Scenario: A frame in progress keeps its corner in time under the wheel
 - **WHEN** the frame is pressed at 0.6 s and dragged to 0.9 s; the wheel slides the view and Ctrl+wheel zooms it out while the button is held; release
-- **THEN** the frame's corner stays at 0.6 s on the ruler and the frame remembered starts at 0.6 s, not at the tick now under the screen point of the press (kkt-26.12.07 J1: "выделение останется относительно позиции экрана, а должно пересчитываться по зуму таймлайна")
+- **THEN** the frame's corner stays at 0.6 s on the ruler and the frame remembered starts at 0.6 s, not at the tick now under the screen point of the press (kkt-26.12.07 J1: "the selection stays relative to the screen position, but it should be recomputed by the timeline's zoom")
 - **PATH** the selection tool → press on an empty spot at 0.6 s → drag to 0.9 s → turn the wheel (the view slides) → Ctrl+wheel (the view zooms out) → the frame's corner stays at 0.6 s on the ruler → release → the frame remembered starts at 0.6 s
 - **TEST** t3764 (`src/apps/kt-app/src/layout_tests.rs`); live `selection_carry`
 

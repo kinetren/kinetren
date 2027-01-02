@@ -6,8 +6,8 @@ draw and accept these handles for the selected slot of an event's, a morpher's a
 gesture one undo step editing the key at the cursor where the row has a curve, with the number the form shows. A
 declaration naming a row the passport lacks SHALL be refused at registration. Every built-in row that is a place on the
 frame SHALL be declared.
-Why: F-UI-011 trick 2 — handles from types, so every effect is controllable on screen; the owner's B9 — "нет нормальнго
-управления эффектом в превью".
+Why: F-UI-011 trick 2 — handles from types, so every effect is controllable on screen; the owner's B9 — "no normal
+control of an effect in the preview".
 
 #### Scenario: Twirl and Corner Pin by their handles
 - **WHEN** a Twirl slot is selected and its circle and dial are dragged, the dial past a full turn; a Corner Pin slot's four corners are dragged onto a quad; a Vignette on a track is selected in the track's window and its two rings dragged

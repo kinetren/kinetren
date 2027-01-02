@@ -1,8 +1,8 @@
 ## Why
 
 `render-cache-disk` stored each prerendered moment as a lossless file (a byte delta, deflated). Asked how
-the prerender is stored (kkt-26.11.18b U4), the owner refused a processor codec ("слабо я верю что ffv1
-аппаратно ускорен.. у нас datamosh лагает") and then decided: "сделай ты сжатие видео нормальное" — a normal
+the prerender is stored (kkt-26.11.18b U4), the owner refused a processor codec ("I hardly believe ffv1 is
+hardware accelerated.. our datamosh lags") and then decided: "make the video compression normal yourself" — a normal
 video codec on the machine's hardware encoder and decoder. U5 adds that the cached final render
 (F-EXP-003) will later reuse the prerender's keys, so the key must be a stable, documented value apart from
 the codec.

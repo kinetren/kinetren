@@ -4,7 +4,7 @@
 
 ## Why
 
-"я жму ctrl+z в кривых автоматизациях - а оно всё нахуй отменяет все мои шаги там.. это пиздец..". Every window
+"I press ctrl+z in the automation curves - and it fucking cancels all my steps there.. this is fucked..". Every window
 that edits live (effects with its curves, graph, Geometry form, masks; morpher; transition; camera; track;
 composition parameters) coalesced its whole session into one undo step under one token, by an old rule
 ("a window's session is one history step"), so Ctrl+Z took back every step made in it.

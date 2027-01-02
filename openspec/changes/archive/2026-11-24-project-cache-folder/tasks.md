@@ -85,7 +85,7 @@
 - [x] 5.4 the idle check on the heavy showcase: at rest nothing scans or trims; t3843
 - [x] 5.5 media-index `design.md` (why no SQLite, the class walk), kt-media and kt-engine `CLAUDE.md`; What's
       new line ("a project's caches live in a `kinetren-cache` folder beside it; Preferences shows what they
-      take"); commit; the report's "Найдено, не исправлено"
+      take"); commit; the report's "Found, not fixed"
 
 After section 3, `persistent-cache` (final frames, copies, the value measure) and `durable-history-and-mix` (the
 mix) can start; they use `ask_room`, the header and the key of this change.

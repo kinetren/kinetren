@@ -6,7 +6,7 @@ planes into a surface of the encoder's own pool, imported as a dma-buf, and hand
 copy through host memory. The surface SHALL go to the encoder only after its submission finished. The samples SHALL equal
 the conversion's reference, so the file does not depend on the way. A surface SHALL be imported once for the encoder's
 life and released before its pool.
-Why: the owner, kkt-26.11.20 A13 ("Сделать сейчас"); found-defects 741 — a frame left the card, was copied twice by the
+Why: the owner, kkt-26.11.20 A13 ("Do it now"); found-defects 741 — a frame left the card, was copied twice by the
 processor and was uploaded to the same card (export-into-surface D1–D4).
 
 #### Scenario: The two draws equal the reference

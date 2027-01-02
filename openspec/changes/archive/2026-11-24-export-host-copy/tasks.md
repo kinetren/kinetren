@@ -7,7 +7,7 @@
 
 - [x] 0.1 proposal, design (D1–D8, class walk D7), deltas `export`, `video-plan`, `telemetry`;
       `openspec validate export-host-copy --strict`
-- [x] 0.2 his answer Q1: kkt-26.11.20 A13, "Сделать сейчас" — the zero-copy path (D6) is the change
+- [x] 0.2 his answer Q1: kkt-26.11.20 A13, "Do it now" — the zero-copy path (D6) is the change
       `export-into-surface`
 
 ## 1. Measure every move

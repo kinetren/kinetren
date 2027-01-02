@@ -12,11 +12,11 @@
 render-cache-disk gave the video composites of slow moments a disk tier, so a heavy loop plays whole from
 lap 0 after a restart. Its class walk left two other per-process results:
 
-- **found-defects 771** — the audio's kept final mix (`MixStore`, cached-range-plays, the owner's "вариант
-  А" of invariant 2) is the render thread's memory. After a restart every covered range is rendered
+- **found-defects 771** — the audio's kept final mix (`MixStore`, cached-range-plays, the owner's "variant
+  A" of invariant 2) is the render thread's memory. After a restart every covered range is rendered
   live again: decode and every effect, each lap until it is kept again.
 - **found-defects 770** — the Datamosh history (the stream memo) lives in one process. The owner decided
-  (D6, answering the cache audit's cut 5): "Только финальные кадры". A moment whose final frame is on disk
+  (D6, answering the cache audit's cut 5): "Only the final frames". A moment whose final frame is on disk
   needs no history; any other moment walks its history from the cut again. The row is closed by that
   decision, not by a disk tier.
 
@@ -61,8 +61,8 @@ bounded, invisible to determinism.
 
 ## The owner's decisions
 
-- **A14 (kkt-26.11.20 line 19), Q1 b — build now;** "у нас … будет подпапка в папке проекта с разными кешами":
+- **A14 (kkt-26.11.20 line 19), Q1 b — build now;** "we … will have a subfolder in the project folder with different caches":
   the mix runs are a tenant of the project's cache folder.
-- **D6 (kkt-26.11.22 line 9) — "Только финальные кадры":** no history on disk. It replaces A14's "build now" and
+- **D6 (kkt-26.11.22 line 9) — "Only the final frames":** no history on disk. It replaces A14's "build now" and
   Q2 b's LZ4 for the history half. His question about compressing the history (D9 of the previous revision)
   fell with it.

@@ -2,11 +2,11 @@
 
 The owner's list `kkt-26.11.18b` (his answer of 18.11.2026 to found-defects 734):
 
-- **U1** — "на 144p получаются красивые изломы но они мыльные, а есть ли возможность сделать их не мыльными?
-  … не пиксилизацию включить а чтобы именно расчет был такой хитрый чтобы оно в разрешение проекта
-  превращалось если я хочу". At a low encoded height Datamosh's break has the look he wants (a coarse block
+- **U1** — "at 144p the breaks come out beautiful but they are mushy — is there a way to make them not mushy?
+  … not to turn on pixelation but for the calculation itself to be that clever so it turns into the project's
+  resolution if I want". At a low encoded height Datamosh's break has the look he wants (a coarse block
   grid moving as one) but its picture is the codec's 144-line picture stretched over the frame.
-- **U2** — "да - тут бы конечно как-то учитывать настройки превью проекта чтобы поменьше работы было".
+- **U2** — "yes - here one should of course somehow account for the project's preview settings so there is less work to do".
   Row 734: the effects in front of a Datamosh (his Camera ISP) run at the codec's size; with a codec coding
   more lines than the 640×360 preview a history position cost 59 ms of his iGPU against ~14 ms at 360p.
 

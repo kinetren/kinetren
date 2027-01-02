@@ -8,7 +8,7 @@ With nothing selected it SHALL create a solid colour on video track 1. Its windo
 kind SHALL be changed in the window's gallery. A kind change, from the gallery or from the bin card,
 SHALL keep the generator's sound pair in step in the same history step: a kind that sounds beside its
 picture SHALL have its linked sound event on audio track 1, and a kind with no sound SHALL have none.
-Why: the owner, kkt-26.11.20 line 4 (A1): "Один пункт, по дорожке (Recommended)".
+Why: the owner, kkt-26.11.20 line 4 (A1): "One item, on the track (Recommended)".
 
 #### Scenario: Edit and the bin by the selected track
 - **WHEN** nothing is selected and Edit → "Create a generator…" is pressed; then an event on video track 2 is selected and the bin's background menu's item is pressed

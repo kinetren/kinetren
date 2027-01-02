@@ -1,7 +1,7 @@
 # Design: decode-waste
 
 Found-defects row 712 (render-speed, kkt-26.11.15 N2–N4: the preview, the final render and the processor use
-are too slow). The owner's standing word of 16.11: "делай другие сам без меня".
+are too slow). The owner's standing word of 16.11: "do the others yourself without me".
 
 ## D0. What was measured
 

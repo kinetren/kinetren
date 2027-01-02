@@ -7,8 +7,8 @@
 
 ## Why
 
-The owner, answering Q23/Q24 (kkt-26.11.20, line 19): "давай сделаем следующее - у нас не будет все в одной
-базе sqlite хранится а будет подпапка в папке проекта с разными кешами, вот с тем же превью кэшем".
+The owner, answering Q23/Q24 (kkt-26.11.20, line 19): "let's do the following - we will not keep everything in one
+sqlite database, there will be a subfolder in the project folder with different caches, with the same preview cache".
 
 What the program keeps today, and where:
 
@@ -36,9 +36,9 @@ Four things follow from that layout:
   - the persistent cache ("Постоянный кэш", the owner's B1, change `persistent-cache`) as one store of two
     kinds: `results/v<FORMAT>/<device class>/frames/` (the FINAL preview frames, the prerender moved from
     `<data>`) and `media/<content id>/copy-*.mkv` (heavy sources' copies). The Datamosh history is not stored
-    (the owner's D6, kkt-26.11.22 line 9: "Только финальные кадры"). It keeps
-    no result of a stage inside a chain: the owner's D1 (kkt-26.11.22 line 4), "делай кеш имменно финального
-    превью а не на каком-то конкретном этапе цепочки fx". One key layout (`durable_hash` plus the decoder major, the kernels' versions and
+    (the owner's D6, kkt-26.11.22 line 9: "Only the final frames"). It keeps
+    no result of a stage inside a chain: the owner's D1 (kkt-26.11.22 line 4), "make the cache exactly the final
+    preview, not at some concrete stage of the fx chain". One key layout (`durable_hash` plus the decoder major, the kernels' versions and
     `COMPOSITE_PATH_VERSION`; not the build) and one order by value per byte (design D1b);
   - `mix/` — the heard mix of `durable-history-and-mix`, in the same value order;
   - `renders.tsv` — earlier renders found again by `cached-final-render`;
@@ -110,10 +110,10 @@ Four things follow from that layout:
 
 ## The owner's answers (kkt-26.11.20b, lines 3–4, row B2)
 
-- **Q1 a — "Одна на папку (Recommended)".** One `kinetren-cache/` per project folder, shared by the projects
+- **Q1 a — "One per folder (Recommended)".** One `kinetren-cache/` per project folder, shared by the projects
   in it.
-- **Q2 and Q3 are replaced by one rule:** "непринимающая папка - это цикличесская запись с подчисткой старого
-  говна и алерт в уведомлениях". A folder that cannot take more keeps writing in a cycle: the oldest
+- **Q2 and Q3 are replaced by one rule:** "a folder that does not accept is cyclic writing with the old
+  shit cleared out and an alert in the notifications". A folder that cannot take more keeps writing in a cycle: the oldest
   entries are dropped to make room, and a notice says so. Design D3 and D4 carry it:
   - a full disk, a quota or the folder's cap all count as "cannot take more";
   - a folder that cannot be written at all (read-only, a write test fails) has nothing to cycle. Its cache

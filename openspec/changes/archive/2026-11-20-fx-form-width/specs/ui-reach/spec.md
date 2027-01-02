@@ -8,7 +8,7 @@ widening a form SHALL never make it taller. A guard SHALL open every registered 
 generator kind and every registry window at a narrow, the default and a wide width and fail when the wide
 form leaves more than a quarter of its width unused while it does not fit one screen, when a wider form is
 taller, or when a row is narrower than its minimum; a form that cannot pass SHALL be listed with its reason.
-Why: the owner, 2026-11-07: "половина ширины этой портянки - ПУСТАЯ … Я СТОЛЬКО РАЗ ПРОСИЛ НАВСЕГДА".
+Why: the owner, 2026-11-07: "half the width of this scroll is EMPTY … I HAVE ASKED SO MANY TIMES, FOREVER".
 
 #### Scenario: The camera ISP form fills a wide window
 - **WHEN** the camera ISP slot's form is opened at 420, at its default and at 1600 points wide

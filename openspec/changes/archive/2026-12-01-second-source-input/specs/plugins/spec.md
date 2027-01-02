@@ -7,8 +7,8 @@ so its frames and bursts are in the order and the bars; past its end or with not
 moment; a source of the wrong kind, in another reel, or closing a cycle SHALL be refused by name. The former rows that chose a
 place (`vectors_from`, the key's track, the generators' `track`) SHALL NOT exist; an older file SHALL be opened through the import
 door, which turns them into sources.
-Why: the owner, `kkt-26.11.29.txt` line 19 ("own/track above/belowe - ну прям крайне дешево и топорно") and `kkt-26.11.30.txt`
-line 4 ("старые можешь удалить, я за breaking changes").
+Why: the owner, `kkt-26.11.29.txt` line 19 ("own/track above/belowe - just extremely cheap and crude") and `kkt-26.11.30.txt`
+line 4 ("you can delete the old ones, I'm for breaking changes").
 
 #### Scenario: The refusals
 - **WHEN** a sound source is set on Datamosh's Vectors, a source in another composition, and a compressor whose key reads an event whose key reads the row that holds the first

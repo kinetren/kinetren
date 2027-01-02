@@ -2,7 +2,7 @@
 
 ## Why
 
-The owner answered Q1 (`docs/ktprompts/kkt-26.11.20.txt` line 4, row A1): "Один пункт, по дорожке
+The owner answered Q1 (`docs/ktprompts/kkt-26.11.20.txt` line 4, row A1): "One item, on the track
 (Recommended)". After generator-from-track a track's right-click menu had one "Create a generator…"
 item, while Edit and the bin still listed every kind in groups. Now they get the one item too. The kind
 goes by the selected track: a video track gives a solid colour, an audio track a tone. With nothing

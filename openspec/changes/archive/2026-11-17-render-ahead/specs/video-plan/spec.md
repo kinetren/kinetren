@@ -100,7 +100,7 @@ Why: row 149 — on a real card the display and the offline device share the gra
 long submission held the display. Found-defects 480 — waiting for the earlier piece's completion cost a
 Datamosh walk 96–98 % of its wall on his iGPU. The bound was half a frame period until 2026-11-17; two
 designs called it "the owner's latency limit", which he never set (gpu-arbiter D3: "a general rule … the
-owner may want to revisit"). Asked with context, he raised it ("Поднять", kkt-26.11.17 S4): a lower piece
+owner may want to revisit"). Asked with context, he raised it ("Raise it", kkt-26.11.17 S4): a lower piece
 may delay a displayed frame by up to one period, and while playing the display presents kept frames only.
 
 #### Scenario: The in-flight bound applies only with a display
@@ -191,7 +191,7 @@ again on the next pass only while it walks or while the decoded-frame cache gain
 pass before; one that walked nothing over a pass that decoded nothing waits for the pass state to move. The player SHALL tell the stream memo its view (the loop region's start while the playhead is inside
 it, else the frame on screen), from which on a walk keeps every picture.
 Why: found-defects 391 — one advance per frame made every position its own submission while playing.
-Found-defects 482 and the owner's 11.11 L4 ("я не против чтобы оно наперед считало") — twice the display's
+Found-defects 482 and the owner's 11.11 L4 ("I don't mind it computing ahead") — twice the display's
 reach was ~100 positions a lap of his 715-position loop, six laps to finish it. render-ahead D6: the eight
 retries of `FAR_STALLS` were a count of one machine; a decoded frame is what lets a stalled walk move.
 
@@ -224,7 +224,7 @@ reasons are in render-ahead's design).
 
 ### Requirement: A saturating display keeps near work at the bound
 **Reason**: The rooms by class (a quarter bound for `visible`/`background`, the display's slack for an
-export) and `AHEAD_PIECES` are deleted with the half-frame bound (owner: "Поднять", kkt-26.11.17 S4).
+export) and `AHEAD_PIECES` are deleted with the half-frame bound (owner: "Raise it", kkt-26.11.17 S4).
 While playing the display presents kept frames, so its present no longer saturates the period.
 
 **Migration**: every lower class keeps the bound of one frame period ("A ring that carries a display holds

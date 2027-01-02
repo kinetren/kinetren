@@ -23,7 +23,7 @@ rendering is this change's), and SHALL be disabled with a hint that says why whi
 the playhead (a track's tools are never disabled). Falloff SHALL carry a hint.
 Why: kkt-26.11.01 line 55 — "do not throw features anywhere"; the places are those of AE (the layer's
 masks), Premiere (each effect's masks) and Resolve (a window on the node); rule 24 — one widget; the
-owner's з7 of 2026-12-26 — «Удобный механизм классических масок. Сейчас это какой-то пиздец.» — the repeat
+owner's z7 of 2026-12-26 — "A convenient mechanism of classic masks. Right now it is a fucking mess." — the repeat
 of his line 66: the row overflowed its window and clipped the delete button at a size the window allows,
 the shape's numbers existed nowhere (a rectangle could be sized only by dragging, and a sliver had no
 numeric cure), a mask could not be renamed while the model forbids duplicate names, the armed tool was

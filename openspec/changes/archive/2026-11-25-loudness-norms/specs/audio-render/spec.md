@@ -8,7 +8,7 @@ the scene hash or drop a kept burst. It SHALL be fed the mix its look-ahead earl
 loop's wrap. A reel opened for editing, a reel's envelope, the golden stream, the analysis jobs and the probe SHALL run
 no stage; a reverse play and a paused level SHALL apply the gain and a clamp at the ceiling. Its detector SHALL be the
 meter's own interpolator. The monitoring volume SHALL stay outside the project and every measurement.
-Why: the owner, kkt-26.11.20b B6 — "это должно быть на уровне проекта нормализация … проффесиональный путь". A stage
+Why: the owner, kkt-26.11.20b B6 — "this should be normalization at the project level … a professional way". A stage
 inside the renderer would drop every kept burst at each change of its gain.
 
 #### Scenario: Match the program, then edit

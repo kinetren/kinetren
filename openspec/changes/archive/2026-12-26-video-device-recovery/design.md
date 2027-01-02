@@ -32,7 +32,7 @@ request on a slot whose mapping still stands (`MapAlreadyPending`), an `unmap` b
 (`MapAborted`), a buffer destroyed under it. Each is a bug of ours in the ring's bookkeeping, and each is
 curable once it is named: today it is "DeviceLost".
 
-So to the owner's «з1» — "это же явно наш косяк": by the code, in two of the three kinds it is; the third is the
+So to the owner's «z1" — "this is clearly our own screw-up": by the code, in two of the three kinds it is; the third is the
 driver's or the device's memory. Which one he would meet, the program cannot say today.
 
 ## Why the program is restarted today, not the device
@@ -64,7 +64,7 @@ that cannot be replaced.
 - The crash report: the panic, the backtrace, the flight recorder and "--- GPU calls in flight ---"
   (`src/apps/kt-app/src/journal.rs:270-308`).
 
-### What the traces of the past could say (the answer to «з1» by the rows)
+### What the traces of the past could say (the answer to «z1» by the rows)
 
 Twenty-eight rows of `docs/found-defects.md` have a GPU error, a lost device or a missing adapter as their
 subject. Read one by one:

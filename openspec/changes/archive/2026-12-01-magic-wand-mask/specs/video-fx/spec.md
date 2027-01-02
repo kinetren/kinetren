@@ -6,7 +6,7 @@ at that frame and its numbers: the region contiguous to the add seeds within the
 minus the subtract seeds' regions, with holes joined when asked, cut where the colour crosses the tolerance between
 pixels. The contours SHALL be drawn by the one mask rasterizer with the mask's feather, falloff, expansion, opacity, invert
 and mode. The same inputs SHALL give the same bytes on one machine and SHALL agree within the mask class of `FrameTol` across machines. The colour of a seed SHALL be read from the frame.
-Why: invariants 7 and 11 — one rasterizer; F-MSK-008; the owner, kkt-26.11.20 A20 — "самые удобные и точные".
+Why: invariants 7 and 11 — one rasterizer; F-MSK-008; the owner, kkt-26.11.20 A20 — "the most convenient and precise".
 
 #### Scenario: Contiguous against every matching pixel
 - **WHEN** a synthetic frame has two blue discs, one with a hole, and a blue-green gradient; a seed is put in the left disc, then "every matching pixel" is turned on, a subtract seed put in the right disc, "fill holes" turned on

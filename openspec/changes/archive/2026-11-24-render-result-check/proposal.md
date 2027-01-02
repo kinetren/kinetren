@@ -4,8 +4,8 @@
 
 ## Why
 
-The owner's item, whole, `docs/ktprompts/v26.10.txt` line 55: "13. в окне рендера может быть в конце video 517/516 audio
-412672/413364 - не понятно как так, фреймов на 1 больше, а аудио меньше и при этом оно уже отрендерилось."
+The owner's item, whole, `docs/ktprompts/v26.10.txt` line 55: "13. in the render window at the end there can be video 517/516 audio
+412672/413364 - unclear how that is, one more frame, less audio, and yet it has already rendered."
 
 The video half was fixed (`render-crash-and-recovery`, t1070: the total is the rendered frames). The audio row left the
 window, so its half was hidden, not proved: nothing checks that the samples written are the samples of the range, nor

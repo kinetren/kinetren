@@ -14,7 +14,7 @@ that would close a loop, the leading Geometry moved into an arm, a branch past `
 past `MAX_READS` and a wire across lanes SHALL be refused as an
 error in the status line, changing nothing. This supersedes the refusal of "a branch, a second input, a cycle" in the editor's
 requirement (fx-graph), except the cycle.
-Why: U7 — "типо как в blender"; v1 promised branches and refused them honestly until the engine
+Why: U7 — "like in blender"; v1 promised branches and refused them honestly until the engine
 executes them.
 
 #### Scenario: A branch, a Merge, a refusal

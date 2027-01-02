@@ -12,8 +12,8 @@ remain the wand's region from that frame's picture and the seeds at that frame, 
 frame says the step found no pixel of its class SHALL give NO region there — the mask absent, never a region of another
 colour; a seed at its own key, a seed with follow off and a track's seed keep the read at the frame itself. The path SHALL
 be a cache keyed only by what determines it, bounded by bytes, with a disk tier, and SHALL change no number of the result.
-Why: the owner, kkt-26.12.05 H23 — "нормальный magic wand который работает в реальном времени"; F-MSK-010; invariants 4,
-5, 11, 12; his з1 of 2026-12-25 — «оно работает отвратительно» (a lost seed's held point stood on a foreign colour and
+Why: the owner, kkt-26.12.05 H23 — "a normal magic wand that works in real time"; F-MSK-010; invariants 4,
+5, 11, 12; his z1 of 2026-12-25 — "it works disgustingly" (a lost seed's held point stood on a foreign colour and
 the region flooded it; an occlusion was a dead loss to the span's end); wand-rework D1, D2. This MODIFIED amends, of
 wand-follow's delta (unarchived at this change's propose), the two SHALLs named here; at the archive order
 (wand-follow first) it lands on the archived text.
@@ -88,8 +88,8 @@ again for it. The frame at a seed's reference frame SHALL be complete from the k
 While a gesture of the wand is open (a seed, tolerance, space or ring drag), seed positions for the preview MAY be read
 from the held path of the same reference whose key differs only in the tolerance or the space; the exact key SHALL be laid
 at the gesture's end, and an export SHALL always read the exact key.
-Why: invariants 7 and 11 — one rasterizer; F-MSK-008; the owner, kkt-26.11.20 A20 — "самые удобные и точные"; his з1 of
-2026-12-25 — «оно работает отвратительно» (the flood of a lost seed, the flicker of a dial); wand-rework D1–D5.
+Why: invariants 7 and 11 — one rasterizer; F-MSK-008; the owner, kkt-26.11.20 A20 — "the most convenient and precise"; his z1 of
+2026-12-25 — "it works disgustingly" (the flood of a lost seed, the flicker of a dial); wand-rework D1–D5.
 
 #### Scenario: Contiguous against every matching pixel
 - **WHEN** a synthetic frame has two blue discs, one with a hole, and a blue-green gradient; a seed is put in the left disc, then "every matching pixel" is turned on, a subtract seed put in the right disc, "fill holes" turned on
@@ -141,7 +141,7 @@ carry no loss line — and the mask row SHALL keep the earliest loss's time, as 
 loss and a span the pass gave up (the source cuts it short) SHALL be named apart wherever they are said: `stopped_at`
 SHALL stand beside `lost_at`, each with its own time, its own words and its own place to go; where both stand, the row
 and the line say the earlier one's word with that one's time — never one cause's time under the other's word.
-Why: the owner's з1 of 2026-12-25 — «не понятно как» (a line that stands over a recovered wand lies; a stop's words
+Why: the owner's z1 of 2026-12-25 — "unclear how" (a line that stands over a recovered wand lies; a stop's words
 over a tracking loss's time send the person to check a file that is fine); wand-rework D2, D8; it amends the loss's
 time of wand-follow's follow requirement at the archive order (its "at or past F" becomes the run's).
 

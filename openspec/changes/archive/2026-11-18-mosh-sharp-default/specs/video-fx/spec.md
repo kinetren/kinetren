@@ -13,10 +13,10 @@ residual is not empty in the plane, adds `gain ×` the source's own difference (
 frame moved by the packet's own vector, scaled likewise). The carrier SHALL be computed by the batched walk
 on the device with the bytes of the per-position reference. The paired sound SHALL not read the row.
 
-Why: kkt-26.11.18b U1 — "на 144p получаются красивые изломы но они мыльные … не пиксилизацию включить а
-чтобы именно расчет был такой хитрый чтобы оно в разрешение проекта превращалось если я хочу". The look is
+Why: kkt-26.11.18b U1 — "at 144p the breaks come out beautiful but they are mushy … not to turn on pixelation but
+for the calculation itself to be that clever so it turns into the project's resolution if I want". The look is
 the codec's decisions; the softness is only its picture's size (F-FX-015, design D1). On for new instances: kkt-26.11.18b U7
-("«Резко» по умолчанию для новых Datamosh? — Вкл. для новых").
+("«Резко» on by default for new Datamosh? — On for new ones").
 
 #### Scenario: An intact sharp stream is the source
 - **WHEN** a moving picture goes through the codec at 144 lines with `sharp` on and no breakage, the input at 4× the codec's size
@@ -58,8 +58,8 @@ codec's size and nothing is resampled). The kernel SHALL resample an input of an
 same integer rule on the device and on the processor, and with the input at the codec's size SHALL read it
 as before. In the preview the layer's size is the preview quality's, in an export the project's.
 
-Why: kkt-26.11.18b U2 — "тут бы конечно как-то учитывать настройки превью проекта чтобы поменьше работы
-было"; row 734: Camera ISP in front of a 720-line Datamosh cost 59 ms a history position on his iGPU
+Why: kkt-26.11.18b U2 — "here one should of course somehow account for the project's preview settings so there is less work
+to do"; row 734: Camera ISP in front of a 720-line Datamosh cost 59 ms a history position on his iGPU
 against ~14 ms at the 360p preview (design D2). Only a front gains: with nothing in front the resample
 cost a software device's walk a quarter more and t2044 missed its frames under load (found-defects 762).
 

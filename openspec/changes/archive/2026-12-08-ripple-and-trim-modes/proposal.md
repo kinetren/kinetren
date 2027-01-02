@@ -7,10 +7,10 @@
 
 The owner took candidate ★1 on 2026-11-01 (`docs/ktprompts/kkt-26.11.01-candidates.md`, registry
 `kkt-26.11.01-index.md` P1; also `v26.10` N2 "other basic NLE features, check the feature DB" and U9
-"a ripple variant waits for F-TL-001"): "Нет ripple — после каждого удалённого куска интервью я руками
-тащу весь хвост. Хочу как в Vegas: auto-ripple кнопкой (трек / все треки) с красным индикатором,
-ripple-delete, roll, slip, slide, «закрыть все дыры на треке», и ножницы по региону с клавиатуры,
-которые сразу схлопывают дырку."
+"a ripple variant waits for F-TL-001"): "No ripple — after each deleted piece of an interview I drag by hand
+the whole tail. I want it like in Vegas: auto-ripple by a button (track / all tracks) with a red indicator,
+ripple-delete, roll, slip, slide, "close all gaps on the track", and scissors over a region from the keyboard,
+which close the gap at once."
 
 Today the model has no shift operation at all: `ops::punch_out_region` says "Without ripple" in its
 doc comment, `C` (region-cut-key, F-TL-015) keeps the gap, paste always overwrites, there is no slip
@@ -67,8 +67,8 @@ F-TL-002 (slip and slide) and F-TL-008 (close gaps) did the reconnaissance and t
 ## The owner's answers (2026-11-30, `docs/ktprompts/kkt-26.11.30.txt`)
 
 - Q1 (A9, 2026-11-20): the ripple refuses and highlights a spanning event; his live check C9.
-- Q2, line 10, whole: "Три режима как Vegas" — option (c), row G7: the button has four positions: off, affected tracks, affected
+- Q2, line 10, whole: "Three modes like Vegas" — option (c), row G7: the button has four positions: off, affected tracks, affected
   tracks with markers and areas, all tracks with markers and areas (design D1, D3).
-- Q3, line 11, whole: "Перенос есть перенос (рек.)" — option (a), row G8: a dragged event never ripples.
+- Q3, line 11, whole: "A move is a move (rec.)" — option (a), row G8: a dragged event never ripples.
 
 No question is left.

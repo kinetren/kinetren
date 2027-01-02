@@ -15,7 +15,7 @@ the window first appears there and is the person's after. Class walk: every `.an
 pitch) stand at the combo width with their longest choices; the render window's are cards that fit their column
 (t3593). t3755 holds the switch at every choice in five languages, and its list.
 
-## D3. A long job says its progress and what holds it (H27, з10, item 35)
+## D3. A long job says its progress and what holds it (H27, z10, item 35)
 
 The analysis lane is `Background`: it pauses while the project plays or a render runs, and the window said nothing; its
 bar had no number. `analysis_bar` writes the percentage and, when held, why (`analysis_held`) on the bar itself — a line

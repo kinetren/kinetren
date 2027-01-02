@@ -6,8 +6,8 @@ playhead and keeps each complete composite in the display executor's present mem
 costs nothing on the next lap — inside one process and while the memo holds it. A restart, an eviction or
 an edit elsewhere that moves the memo makes a heavy region slow again for every lap until it is kept.
 
-Review R3 (`docs/architecture-review-26.11.17.md`) proposed a disk tier; the owner chose its mode: "Сам в
-фоне" (kkt-26.11.17 S5) — the program prerenders slow regions by itself in the background. Feature note:
+Review R3 (`docs/architecture-review-26.11.17.md`) proposed a disk tier; the owner chose its mode: "On its
+own in the background" (kkt-26.11.17 S5) — the program prerenders slow regions by itself in the background. Feature note:
 `docs/features/export/pipeline/background-prerender.md` (F-EXP-008): Resolve's Smart cache picks the work
 by cost class, FCP starts 5 s after the last input including pointer motion and stops at the first input,
 both keep the cache on disk with a cap the user complains about when there is none.

@@ -2,9 +2,9 @@
 
 ## Why
 
-The owner (`docs/ktprompts/v26.10.txt` line 52, row T10): "Radial Blur имеет параметры центра X Y, и
-эти параметр находятся на разных строках. Мало того - я еще не могу как в том же Vegas указать центр
-по самой превью. А Vegas - это базовый минимум". The centre was two numbers on two rows.
+The owner (`docs/ktprompts/v26.10.txt` line 52, row T10): "Radial Blur has centre X Y parameters, and
+these parameters sit on different rows. Worse - I cannot, as in Vegas itself, set the centre right on the
+preview. And Vegas is the baseline minimum". The centre was two numbers on two rows.
 
 ## What Changes
 

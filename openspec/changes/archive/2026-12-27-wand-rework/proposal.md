@@ -1,8 +1,8 @@
 # Proposal: wand-rework
 
-> DESIGN ONLY (propose draft, 2026-12-25, base orch `7f179cd8`). The owner's з1 of the round of 2026-12-25
-> (verbatim, `docs/user-feedback.md`): «По поводу magic wand - оно работает отвратительно, и кстати - очень
-> неудобно с ней работать и не понятно как». Nothing built here. It stands on `wand-follow` — S1–S3b, S4 and
+> DESIGN ONLY (propose draft, 2026-12-25, base orch `7f179cd8`). The owner's z1 of the round of 2026-12-25
+> (verbatim, `docs/user-feedback.md`): "About the magic wand - it works disgustingly, and by the way - very
+> inconvenient to work with and unclear how". Nothing built here. It stands on `wand-follow` — S1–S3b, S4 and
 > D10's 4.1/4.3 are built; its open tasks 4.2 (Loading's word), 4.4 (the picture's corner line), 4.5 (the bell),
 > 4.6 (the idle) and 4.7 (the live `wand_states`) are THE FLOOR of this change: the states' places are designed
 > there (D10, the owner's C33) and are not proposed again. Tests t4850–t4859 (features-slow's block; renumbered
@@ -10,9 +10,9 @@
 
 ## Why
 
-The owner asked for a "нормальный magic wand который работает в реальном времени" (H23, kkt-26.12.05 line 27);
-wand-follow built the follow, and with the follow in his hands he says the wand «работает отвратительно», is
-«очень неудобно» and «не понятно как». Three complaints in one line, and each is a mechanism in the tree, not a
+The owner asked for a "normal magic wand that works in real time" (H23, kkt-26.12.05 line 27);
+wand-follow built the follow, and with the follow in his hands he says the wand "works disgustingly", is
+"very inconvenient" and "unclear how". Three complaints in one line, and each is a mechanism in the tree, not a
 mood (the design's diagnosis names every place):
 
 - **The result breaks where the follow ends.** The region is grown, at every frame, from the colour read at the
@@ -60,11 +60,11 @@ mood (the design's diagnosis names every place):
 - **The armed tool says its gestures.** While a mask tool is armed, its gestures stand in the status line's MODE
   slot (the existing priority hover → mode → message → standby) — not only under the pointer. The seed's hint
   says what the drag does: a key on this frame.
-- **The mixed case names each cause.** `stopped_at` stands beside `lost_at` (the review's variant (а), named in
+- **The mixed case names each cause.** `stopped_at` stands beside `lost_at` (the review's variant (a), named in
   `masks.rs:350-362` as the later feature): a tracking loss at T1 and a stop at T2 say their own words in the row
   and on the picture's line — today the one line names the earlier time under whichever word comes first.
 - **Not here:** the states' places (row, corner line, Loading's word, bell) — wand-follow's open 4.2/4.4–4.7, the
-  floor; a neural tracker (A20); any new window, panel or strip (the owner's з5 prohibition; rule 22); a change of
+  floor; a neural tracker (A20); any new window, panel or strip (the owner's z5 prohibition; rule 22); a change of
   the follow's on-by-default (H23).
 
 ## Capabilities

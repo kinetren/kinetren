@@ -4,9 +4,9 @@
 
 ## Why
 
-"три точки которые раскрывают свернутый тулбар - на разворачиваемой части тулбара накладывается подсказки из
-правого нижнего угла - нужно поднять тулбар.. скругления убрать.. и если окно прям узенькое - то эта свернутая
-часть тулбара по прежнему не вмещается в окно. И кстати - нафига эти точки обнесены рамочкой..".
+"the three dots that unfold the collapsed toolbar - on the unfolded part of the toolbar the hints from the
+bottom right corner overlap - the toolbar needs raising.. remove the roundings.. and if the window is really narrow - this collapsed
+part of the toolbar still does not fit in the window. And by the way - why the fuck are these dots framed in a little border..".
 
 ## What Changes
 

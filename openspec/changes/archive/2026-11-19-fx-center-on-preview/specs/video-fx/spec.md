@@ -7,8 +7,8 @@ Geometry node before it, the canvas after it). Dragging it SHALL write the pair 
 the base, or the key at the playhead when the pair has a curve. There SHALL be no crosshair during
 playback or for an effect without a centre. The parameters grid SHALL keep every `_x`/`_y` pair on
 one row. The hover text SHALL exist in all five catalogs.
-Why: `v26.10` line 52 (T10): "Radial Blur имеет параметры центра X Y, и эти параметр находятся на
-разных строках. Мало того - я еще не могу как в том же Vegas указать центр по самой превью".
+Why: `v26.10` line 52 (T10): "Radial Blur has centre X Y parameters, and these parameters sit on
+different rows. Worse - I cannot, as in Vegas itself, set the centre right on the preview".
 
 #### Scenario: The centre is dragged
 - **WHEN** a Radial Blur slot is selected and its crosshair is dragged a quarter of the picture right and up

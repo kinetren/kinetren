@@ -12,7 +12,7 @@ variant) is the base only where no chain exists: the sample job is "fit and appl
 the offline engine with `in_scale = 1`; its icon of a kind with an identity default is the first
 variant; the grain of noise SHALL be pinned to the tick.
 Why: the picture in the picker must coincide with what results after a click; the owner
-(2026-11-14): "НИГДЕ НЕ ДОПУСТИМО чтобы эффекты накладывались мимо цепочки" — a still with
+(2026-11-14): "NOWHERE IS IT ALLOWED for effects to be applied past the chain" — a still with
 "chain + candidate" showed Datamosh's candidates over the un-moshed frame (found-defects 460).
 Pixel parameters give a different strength at 96×54 and at 1080p — the reference size stays.
 

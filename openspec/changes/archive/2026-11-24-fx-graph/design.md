@@ -1,14 +1,14 @@
 # Design: fx-graph
 
 > Revision 2 (2026-11-18), after the owner's answers (kkt-26.11.18b lines 21–24, registry U7):
-> the graph REPLACES the strip; "везде в окнах разных единым стилем в одном месте чтобы не
-> скролить … графовое представление эффектов? типо как в blender? все таки у нас композинг должен
-> быть и вообще говоря более сложные графы". Revision 1's two-rail row is superseded by a node
+> the graph REPLACES the strip; "everywhere in different windows in one uniform style in one place so as not to
+> scroll … a graph representation of effects? like in blender? we are a compositor after all and
+> generally speaking more complex graphs". Revision 1's two-rail row is superseded by a node
 > editor; its defect fix (D1, D2) stands unchanged.
 >
 > Revision 3 (2026-11-18), his answers to Q1–Q5 (kkt-26.11.18b lines 26–29, registry U8): nodes laid
-> out automatically by order; "я бы хотел 2-3 ползунка, но и нужно учесть как уместить огромные
-> эффекты типо isp чтобы не нагромождали" — 2–3 main sliders in a node, a huge device kept compact
+> out automatically by order; "I would like 2-3 sliders, but one must also account for how to fit huge
+> effects like isp so they don't pile up" — 2–3 main sliders in a node, a huge device kept compact
 > (D4a); layers and the track's effects shown as read-only boxes; Slowed keeps one switch in a layer
 > for now; sound for a device on a video track — a separate later change (D9). No question is open.
 
@@ -433,7 +433,7 @@ picture-only there.
 
 ## Risks
 
-- t244/t218 pin the strip; they are rewritten to the node editor by his answer "вместо полоски"
+- t244/t218 pin the strip; they are rewritten to the node editor by his answer "Instead of the strip"
   (U7 line 21), with the same claims: the source swap first and unmovable, effects of both kinds in
   one editor, the source field takes a file.
 - The live scenarios that click strip crumbs (`vhs_sound`, `stream_sound`, `camera_mic`, the morpher

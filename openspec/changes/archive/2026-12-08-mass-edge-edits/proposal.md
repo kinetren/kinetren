@@ -2,14 +2,14 @@
 
 ## Why
 
-The owner, kkt-26.12.07 line 4 (J2, verbatim in `docs/ktprompts/kkt-26.12.07.txt`): "не хватает какого-то
-_интуитивно-понятного_ способа массового редактирования, например - есть звук с повторяющейся фразой … режешь фразы на 4
-слова например выделяешь ctrl четные события - копируешь, а дальше хочешь их продлить до исходной длинны с левого края а с
-правого - укоротить (т.е. по сути получить нечетные события) - вот приходится руками возиться... это только мелкий пример
-интуитивно понятной вещи. так-то там побольше можно насобирать."
+The owner, kkt-26.12.07 line 4 (J2, verbatim in `docs/ktprompts/kkt-26.12.07.txt`): "some
+_intuitively clear_ way of mass editing is missing, for example - there is sound with a repeating phrase … you cut the phrases into 4
+words, say, select the even events with ctrl - copy, and then you want to extend them to the original length from the left edge and from the
+right - shorten (i.e. in essence get the odd events) - and you have to fiddle by hand... this is only a small example
+of an intuitively clear thing. one can gather more of them there."
 
-The request is the CLASS, not the example (kkt-26.11.22; the owner repeated it on this very design, J8: "это просто был
-пример"): one edit made on ANY selection of events at once, each event landing relative to its own material. How he
+The request is the CLASS, not the example (kkt-26.11.22; the owner repeated it on this very design, J8: "it was just an
+example"): one edit made on ANY selection of events at once, each event landing relative to its own material. How he
 selected, how many events and what they hold are the example's incidentals. On today's build the example fails twice:
 - **A trim moves only the event under the hand.** The selection travels with a move, not with a trim.
 - **Each edge must land on its own place.** That place is the cut in the SOURCE, and the magnet does not know it: once a

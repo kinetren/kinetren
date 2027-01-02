@@ -1,7 +1,7 @@
 # Design: detached-windows
 
-> **Revision 2 (2026-12-01, the executor, against master `23535d6a`).** D1 and D2 as written could not keep "без потери
-> производительности": an IMMEDIATE viewport is run and PAINTED on every frame of its parent (eframe
+> **Revision 2 (2026-12-01, the executor, against master `23535d6a`).** D1 and D2 as written could not keep "without losing
+> performance": an IMMEDIATE viewport is run and PAINTED on every frame of its parent (eframe
 > `render_immediate_viewport`; egui's own doc: "it will require the parent viewport to repaint anytime the child is
 > repainted, and vice versa … double work"), and a viewport not shown in a pass is closed, so the D2 gate had nothing
 > to skip. A playing main window would have painted every detached window at its frame rate. Rev 2 takes the rejected
@@ -81,8 +81,8 @@ The other way: a child pass that changed the model, the transport or a hint asks
 
 ## D3. Detaching and docking (rev 3, the owner's remarks of 2026-12-05, H2–H7)
 
-- **Dragged out, it stands out; no button** (H3: "вытаскиваешь окно за пределы основного - значит оно уже
-  вытаскивается и всё.. без дополнительного нажатия"). The inner window has no detach button. While its title (or its
+- **Dragged out, it stands out; no button** (H3: "you pull the window outside the main one - it is already
+  pulled out and that's it.. without an extra press"). The inner window has no detach button. While its title (or its
   body, egui's area "move") is held and the pointer leaves the main window, the window goes out under the pointer,
   held where its title was taken (`press_origin`), at its inner size.
 - **Out, it stands anywhere, over the main window too** (H2). Rev 2 docked a window whose title was dropped wholly
@@ -146,4 +146,4 @@ follows the playhead (t3903b).
 - **Immediate viewports** (rev 1's choice) — painted with every parent frame; see the note at the top.
 - **A `'static` state per window for the deferred callback** — every window would be rewritten; the lock on the one app
   costs a wrapper in `run` and keeps every site as it is.
-- **OS decorations** — "с полностью тем же стилем самого окна".
+- **OS decorations** — "with exactly the same style as the window itself".

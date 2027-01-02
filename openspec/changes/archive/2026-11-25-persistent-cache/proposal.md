@@ -9,22 +9,22 @@
 
 The owner's items, whole:
 
-- `kkt-26.11.01` candidate ★18 (registry P1): "4K HEVC 10 бит с телефона тормозит на скрабе. Хочу «сделать прокси» в
-  фоне, переключатель прокси/оригинал одним кликом, индикатор, а рендер — всегда с оригиналов."
-- `kkt-26.11.20.txt` lines 12–15 (A10): "адаптивный? как играем в превью так и храним? и если выбрали лучшее качество
-  то рендерим лучшее чем есть. ну и не мешает сделать рядом переключатель где будет "как в превью" или чет такое. не
-  называй это прокси никогда. неудачное название. пусть будет постоянный кэш или что-то такое более компактное. просто
-  кэш тоже нельзя - не понятно что он не в озу."
+- `kkt-26.11.01` candidate ★18 (registry P1): "4K HEVC 10-bit from a phone lags on scrubbing. I want a "make proxy"
+  in the background, a proxy/original switch in one click, an indicator, and the render — always from the originals."
+- `kkt-26.11.20.txt` lines 12–15 (A10): "adaptive? we store as we play in the preview? and if the best quality is chosen
+  then we render better than what is there. and it would not hurt to make a switch beside it reading "as in the preview" or something. not
+  call it proxy ever. a bad name. let it be a persistent cache or something more compact. just
+  cache also will not do - it is unclear it is not in RAM."
 - `kkt-26.11.20b.txt` line 6 (B1, the name): "«Постоянный кэш»".
-- `kkt-26.11.20b.txt` line 7 (B1, which files): "тяжелые. и мне не нравится почему ты думаешь только о проигрывании и
-  декоде - А КАК ЖЕ ЭФФЕКТЫ??? У НАС СУТЬ ПО БОЛЬШЕЙ ЧАСТИ В КЭШИРОВАНИИ ЧТОБЫ ЭФФЕКТЫ ТЯЖЕЛЫЕ НЕ СЧИТАТЬ!"
-- `kkt-26.11.20b.txt` lines 8–9 (B2, the folder): one cache folder per project folder; "непринимающая папка - это
-  цикличесская запись с подчисткой старого говна и алерт в уведомлениях".
-- `kkt-26.11.22.txt` lines 4–5 (D1, D2), the answer to Q55: "я не понимаю зачем тебе такие сложности - делай кеш
-  имменно финального превью а не на каком-то конкретном этапе цепочки fx. у тебя что, после каждой цепочки есть
-  отдельный кэш?!?!? а не дохера ли мы данных сейчас в таком случае храним??"
+- `kkt-26.11.20b.txt` line 7 (B1, which files): "the heavy ones. and I don't like why you think only about playback and
+  decode - WHAT ABOUT THE EFFECTS??? OUR POINT IS FOR THE MOST PART CACHING SO THAT HEAVY EFFECTS ARE NOT COMPUTED!"
+- `kkt-26.11.20b.txt` lines 8–9 (B2, the folder): one cache folder per project folder; "a folder that does not accept is
+  cyclic writing with the old shit cleared out and an alert in the notifications".
+- `kkt-26.11.22.txt` lines 4–5 (D1, D2), the answer to Q55: "I don't understand why you need such complications - make the cache
+  exactly the final preview, not at some concrete stage of the fx chain. do you have, what, a separate cache after
+  every chain?!?!? aren't we storing a shitload of data in that case??"
 
-**Reading of D1, checked.** "Финальное превью" is the picture the preview shows: the whole composite of a moment,
+**Reading of D1, checked.** "The final preview" is the picture the preview shows: the whole composite of a moment,
 after every layer, track stage and reel. The heavy effects' work is kept INSIDE that picture — a heavy moment is
 not composed again while its frame is held. What goes is revision 3's second store of pictures at a cut inside a
 chain (`layers/`). His D2 question (does every chain keep a cache of its own today, do we store far too much) is an
@@ -41,7 +41,7 @@ nothing of `layers/` was built, and after this revision the persistent cache hol
     time) at the size the preview plays (revision 2's adaptive rule kept).
 - **No result at a stage of a chain** is written anywhere on disk by this store: no layer, node, track-stage or
   reel-output picture. A test scans the store for any other kind.
-- **Adaptive, "как играем в превью так и храним"**: frames are written at the preview's current quality; a higher
+- **Adaptive, "we store as we play in the preview"**: frames are written at the preview's current quality; a higher
   quality makes better frames at rest (the old ones are no longer read and go by the eviction order); a lower quality
   writes its own.
 - **An edit costs only the moments it touches**: a frame's key covers its whole plan, so a moved title re-renders the
@@ -78,4 +78,4 @@ nothing of `layers/` was built, and after this revision the persistent cache hol
 ## Questions to the owner
 
 None open. Q55 (how exact a stage result is) fell with the stages: frames stay on the hardware codec at a high quality,
-your own earlier choice for the prerender (`kkt-26.11.18b` U4, "сделай ты сжатие видео нормальное").
+your own earlier choice for the prerender (`kkt-26.11.18b` U4, "make the video compression normal yourself").

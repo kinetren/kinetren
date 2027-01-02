@@ -40,7 +40,7 @@ the same fallback the crash send uses when the report names no session.
 ## Decision 4 — one refusal, one event, the slot past the consent
 
 A per-process slot (an `AtomicBool`) is claimed only AFTER the consent check passes, before the send —
-a second call sends nothing (the owner's «один отказ — одно событие»). The slot sits past the consent
+a second call sends nothing (the owner's «one refusal — one event»). The slot sits past the consent
 so a call with the consent off consumes nothing: the person switching telemetry on mid-session keeps a
 working refusal send. The slot is claimed at the call, not on the send's success — the same shape as the
 supervisor's rename-once: a timed-out send does not produce a second event.
@@ -48,8 +48,8 @@ supervisor's rename-once: a timed-out send does not produce a second event.
 ## The owner's words
 
 - 2026-12-24 07:45 (via the orchestrator, the reviewer's word): the refusal cannot ride `app_started`;
-  the new event with the three keys; the session of this launch; the call before the dialog; «один
-  отказ — одно событие».
+  the new event with the three keys; the session of this launch; the call before the dialog; «one
+  refusal — one event».
 - 2026-12-24 07:05 (the same day): the names `gpu`/`gpu_reason`/`gpu_adapter` — `gpu_reason` and
   `gpu_adapter` survive on the new event; `gpu` (`ok`/`refused`) has no place: the event exists only for
   the refusal, the OK case is `app_first_frame`'s GPU facts.

@@ -28,4 +28,4 @@
 - [x] 2.4 `cargo test -p kt-engine -p kt-cli`; clippy; the idle check on the heavy showcase (after the writes,
       nothing at rest); kt-engine `CLAUDE.md` ("the render thread never reads a file; a new kept result names its
       durable salt"); What's new line ("a restart no longer renders the covered sound again"); found-defects 770
-      and 771 moved; commit; the report's "Найдено, не исправлено"
+      and 771 moved; commit; the report's "Found, not fixed"

@@ -18,7 +18,7 @@ SHALL first restore it and then move it, under the pointer; a window that has no
 given its remembered normal size (kept between runs) or, when it had none, 80 % of the monitor; the restore button and
 the double click SHALL do the same; a window that comes up over the whole monitor without being maximized SHALL be
 given its normal size and maximized in truth.
-Why: the owner, v26.10 T5 — "оно начнет перемещаться в том же размере".
+Why: the owner, v26.10 T5 — "it will start moving in the same size".
 
 #### Scenario: Started maximized, dragged
 - **WHEN** the program starts maximized with no remembered size and its title strip is dragged; then it is maximized again and dragged

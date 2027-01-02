@@ -2,9 +2,9 @@
 
 ## Why
 
-kkt-26.11.16, the owner's words: "поставил loop туда просто первое что попалось под руку - и он ни с 5 ни с
-10 ни с 20го раза, а раза с 25го смог всё прогрузить чтобы оно шло разом без прогрузок, старая версия смогла
-по ощущениям с 11-го раза прогнать. это пиздец." His trace `problem_region_26_11_09/new` (kt26.11.16-8c4ca513,
+kkt-26.11.16, the owner's words: "I put the loop there just as the first thing at hand - and neither on the 5th nor the
+10th nor the 20th try, only around the 25th could it load everything so it ran in one go without loadings; the old version could
+run it from about the 11th try, by feel. this is fucked." His trace `problem_region_26_11_09/new` (kt26.11.16-8c4ca513,
 Ryzen 7700X iGPU, RADV) read in `trace gpu` as compute jobs whose buffers came back "p50 607 ms p95 1990 ms"
 after the device ended them (found-defects 693), and near work waiting for admission 486 % of its wall while
 the card idled (found-defects 662).

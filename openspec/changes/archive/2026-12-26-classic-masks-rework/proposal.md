@@ -1,7 +1,7 @@
 # Proposal: classic-masks-rework
 
-> DESIGN ONLY (2026-12-26, base `7f179cd8` — the code read at this tip, this worktree). The owner's з7 of the round of 2026-12-26 (verbatim): «Удобный
-> механизм классических масок. Сейчас это какой-то пиздец.» The first sentence is his kkt-26.11.01 line 66
+> DESIGN ONLY (2026-12-26, base `7f179cd8` — the code read at this tip, this worktree). The owner's z7 of the round of 2026-12-26 (verbatim): "A convenient
+> mechanism of classic masks. Right now it is a fucking mess." The first sentence is his kkt-26.11.01 line 66
 > (row S1 of that registry), answered by `shape-masks` — the classic masks exist, and the verdict now is the
 > second sentence. Nothing built here. The magic wand's flow is NOT this change: it is the sibling
 > `wand-rework` (the same base, its propose merged in orch `2bc0030a0`); where the two changes touch one file

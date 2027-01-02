@@ -58,7 +58,7 @@ stream history keyed by event and read). The layer's program SHALL take the read
 place of that slot's output. The order (`layers_at`, `wanted_frames`) SHALL list every read's frames,
 the event's coverage strip SHALL draw a row per read and show the event warm only where every read is,
 and a layer SHALL have at most `MAX_READS` reads.
-Why: the owner's answer Q3 b (kkt-26.11.20 A6), "Разрешить в ветке" at the cost of a second read; a
+Why: the owner's answer Q3 b (kkt-26.11.20 A6), "Allow in a branch" at the cost of a second read; a
 read shaped as today's clip keeps invariants 4, 5 and 8 per read instead of inventing a second
 reading machine.
 

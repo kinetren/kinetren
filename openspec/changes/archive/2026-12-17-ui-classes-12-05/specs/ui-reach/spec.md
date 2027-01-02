@@ -3,7 +3,7 @@
 ### Requirement: Every window moves by its title
 Every window of the registry SHALL move when its title is dragged; a place the program gives a window SHALL be where it
 first appears, never a pin.
-Why: the owner, kkt-26.12.05 line 19 (H15): "rendersettings окно несдвигаемо.. я не могу смотреть маркеры комплаенса".
+Why: the owner, kkt-26.12.05 line 19 (H15): "the rendersettings window is immovable.. I cannot look at the compliance markers".
 
 #### Scenario: The render settings window moves off the markers
 - **WHEN** each registry window is opened and dragged by its title toward the screen's middle
@@ -14,8 +14,8 @@ Why: the owner, kkt-26.12.05 line 19 (H15): "rendersettings окно несдв�
 ### Requirement: A control stays as narrow as its column and lists every step
 The persistent cache switch SHALL stay at the width of its neighbouring combos at every choice in every catalog, and its
 list SHALL offer every step the preview offers (Auto, 1/2, 1/4, 1/8, 1/16, Off).
-Why: the owner, kkt-26.12.05 line 18 (H14): "As in the preview - СЛИШКОМ длинный … почему там так мало пунктов? ну типо 1/16
-по какой причине нет?".
+Why: the owner, kkt-26.12.05 line 18 (H14): "As in the preview - TOO long … why are there so few items there? like why is there no 1/16
+for what reason?".
 
 #### Scenario: The cache switch at every choice
 - **WHEN** each choice is set in each of the five catalogs; the list is opened and 1/16 picked
@@ -26,8 +26,8 @@ Why: the owner, kkt-26.12.05 line 18 (H14): "As in the preview - СЛИШКОМ 
 ### Requirement: A background analysis says its progress and what holds it
 The analysis window and the program loudness window SHALL show the running analysis's percentage on its bar and, while the
 analysis lane is paused (the project plays, a render runs), say on the bar what holds it and that it goes on after.
-Why: the owner, kkt-26.12.05 lines 36–37 (H27): "в окне анализа материала - нет прогресс бара никакого… анализ не завершится
-пока я не остановлю проигрывание... и мне об этом даже не говорится".
+Why: the owner, kkt-26.12.05 lines 36–37 (H27): "in the material analysis window - no progress bar at all… the analysis will not finish
+until I stop the playback... and I am not even told about it".
 
 #### Scenario: Playing holds the analysis, and the window says so
 <!-- the name is kept; since background-during-play (archived 2026-12-09) a play no longer holds an analysis, its pressure does -->
@@ -40,8 +40,8 @@ Why: the owner, kkt-26.12.05 lines 36–37 (H27): "в окне анализа м
 The render window SHALL list the edit's findings within the range the render covers and say that they are the edit's
 before a render; each finding SHALL offer Ignore (not shown again in this project, its marker removed); the list and a
 compliance marker's menu SHALL offer Clear markers, and the marker's menu Resolve.
-Why: the owner, kkt-26.12.05 lines 20–21 (H16, H17): "я не делал рендера проекта а комплаенс уже показывает… вне региона
-рендера", "маркеры комплаенса можно пометить все.. но их нельзя все убрать.. их нельзя резолвить или ставить в игнор".
+Why: the owner, kkt-26.12.05 lines 20–21 (H16, H17): "I did no render of the project yet compliance already shows… outside the
+render region", "the compliance markers can all be marked.. but they cannot all be removed.. they cannot be resolved or put into ignore".
 
 #### Scenario: A gap outside the region, ignored and cleared
 - **WHEN** a gap stands at 4–18 s and the region is 0–3 s; then the whole project is chosen; Mark all, Clear markers, Mark
@@ -55,8 +55,8 @@ Why: the owner, kkt-26.12.05 lines 20–21 (H16, H17): "я не делал ре�
 ### Requirement: Esc undoes the newest state first
 Esc SHALL clear a region or a selection made after the window on top opened before it closes that window; one made
 before stays until the window is closed.
-Why: the owner, kkt-26.12.05 line 41 (H32): "открываю fx-окно, выделяю регион, и esc не окно закрывает а все таки регион
-снимает".
+Why: the owner, kkt-26.12.05 line 41 (H32): "I open the fx window, select a region, and esc does not close the window but after all
+clears the region".
 
 #### Scenario: The region made after the window goes first
 - **WHEN** the effects window opens, then a region is set, then Esc twice; again with the region first
@@ -69,8 +69,8 @@ Why: the owner, kkt-26.12.05 line 41 (H32): "открываю fx-окно, вы�
 No always-shown text SHALL state what the person sees anyway or a plan of the program's; the empty media bin SHALL say
 what to do inside a place of its own; the program stage's button SHALL name its quantity before it is pressed; a bin
 group SHALL move by its frame alone.
-Why: the owner, kkt-26.12.05 line 38 (H29): "текст что гайд на английском… empty - drop media files on the window
-сделать нормально… сгруппированные медиа перемещать только за рамку… кнопка Program… не понятно что делает".
+Why: the owner, kkt-26.12.05 line 38 (H29): "the text that the guide is in English… empty - drop media files on the window
+make it normal… grouped media moved only by the frame… the Program button… unclear what it does".
 
 #### Scenario: The empty bin, the LUFS button and the group's frame
 - **WHEN** a new project opens; then a file's card is grouped, the card is dragged, then the frame
@@ -88,7 +88,7 @@ The Guide's search SHALL find sections holding every word of the query (two char
 word in the heading, the whole phrase, the section a found index entry opens; the version history at half), each with
 a line of its text; the words SHALL be marked in the list and on the page a result opens, and the page's own find
 field SHALL count them and go to the next and previous match.
-Why: the owner, kkt-26.12.05 line 4 (H1): "поиск в гайде выдает мусор, нет подсветки слов, нет поиска внутри документов".
+Why: the owner, kkt-26.12.05 line 4 (H1): "search in the guide gives garbage, no word highlighting, no search inside documents".
 
 #### Scenario: "loop" in the Guide
 - **WHEN** "loop" is typed in the Guide's search, its first result clicked, "region" typed in the page's find field and

@@ -10,7 +10,7 @@
 ## Why
 
 **A. The budget the spec still misstates.** The code is already in master (`9c1a34bd6`:
-`src/scripts/finish-budget.py` holds `BUDGET = 3600` — the owner's hour, his «давай всё делаем» at
+`src/scripts/finish-budget.py` holds `BUDGET = 3600` — the owner's hour, his "let's do everything" at
 the review, because R.68's five minutes was every run's overrun: the suite grew threefold since, one
 stage cost 2803 s). The spec did not move with it: the requirement still says "a total longer than
 **five minutes** (the budget set by the owner)", and its scenario is still named "The cost of each
@@ -20,7 +20,7 @@ is the "red under someone else's name" class: the document lies about what the g
 **B. The suite ran four times on one commit.** On one merged commit the Linux suite ran four times:
 the executor's run, the merge rule's run, `finish.sh`'s stage, and the CI's `test` job on the owner's
 push. Asked whether `finish.sh` may leave out its suite when CI has just run it green on the same
-sha, the owner answered — **«да 1 и 4 согласен»**. The other three runs stay: an executor proves its
+sha, the owner answered — **"yes, I agree with 1 and 4"**. The other three runs stay: an executor proves its
 own tree, the merge rule proves the tree that will be merged, and CI is CI; what `finish.sh` may
 drop is its own repeat, and only when a GREEN CI run exists on the SAME sha.
 

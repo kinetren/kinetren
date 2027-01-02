@@ -9,8 +9,8 @@ MUST NOT enter the measurement. The project's program stage (a gain and a true-p
 norm and a state (within, within tolerance, outside), per-channel peak, loudness, balance and silence, and timed
 findings (over the ceiling, a silent channel, an imbalance), each moving the playhead to its place; render presets SHALL carry no target.
 Why: the number in the preview and the number in the file match BY CONSTRUCTION only if one code counts both over the
-same material; the owner — "на уровне проекта нормализация а не в пресетах рендера"; T14 — "на цифры вообще внимание не
-обратишь такие".
+same material; the owner — "normalization at the project level, not in render presets"; T14 — "you pay no attention at all to
+numbers like that".
 
 #### Scenario: Loudness hears the event level
 - **WHEN** the same event is exported at 0 dB and at −10 dB with no program stage
@@ -40,8 +40,8 @@ stage did, each beside its norm (the project's target ± 1 LU; the project's cei
 limiter at most 1 LU), a value out of its norm in amber, and a level 3 LU off or louder than −9 LUFS, a peak over the
 ceiling, a silent channel or channels 6 LU apart in the error colour; the title counts what is out, and what is out is a
 line of the render log. kt-cli export SHALL print the same.
-Why: the owner, `v26.10` line 56 — "на цифры вообще внимание не обратишь такие. а еще не понятно что
-является нормой у каждого параметра"; a mix with one channel silent measured exactly −23 LUFS.
+Why: the owner, `v26.10` line 56 — "you pay no attention at all to numbers like that. and it is also unclear what
+counts as the norm for each parameter"; a mix with one channel silent measured exactly −23 LUFS.
 
 #### Scenario: Each channel on its own
 - **WHEN** a −20 dBFS 1 kHz tone is measured in both channels, with the right one 10 dB down, and with the right one silent

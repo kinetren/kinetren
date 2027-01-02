@@ -6,8 +6,8 @@ The owner's kkt-26.12.05 lines 23–26 (rows H19–H22): in the effect graph "Fr
 drag, Ctrl+wheel "works every other time, as if it had to be aimed into emptiness", and the graph jumps between chips and
 nodes with no smooth zoom; a click on a node does not open its effect below. The preview has "the same cheapness", and
 Shift+0 on the numpad does nothing. The source dot (Datamosh's vectors) cannot be dragged onto a track or an event, a click
-arms it with no way to cancel, the highlight is faint and there is no cursor. His words: "агенты опять (!) не работали и
-опять (!) не запоминали эти болячки" — each is a CLASS, and each class goes into kt-app's UI checklist.
+arms it with no way to cancel, the highlight is faint and there is no cursor. His words: "the agents again (!) did not work and
+again (!) did not remember these ailments" — each is a CLASS, and each class goes into kt-app's UI checklist.
 
 ## What Changes
 

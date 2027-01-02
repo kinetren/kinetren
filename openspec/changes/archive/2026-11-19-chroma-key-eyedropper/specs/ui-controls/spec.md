@@ -7,8 +7,8 @@ click anywhere in the program window SHALL be taken by the eyedropper alone — 
 — and SHALL write the screen's colour under the pointer into that row as one history step. Esc, or the
 eyedropper again, SHALL put it down without writing. Where the screen cannot be read the bell SHALL
 say so. The texts SHALL exist in all five catalogs.
-Why: kkt-26.11.01b line 3 (B2): "greenscreen не имеет пипетки, чтобы ткнуть в тот же кадр превью или
-еще где-либо взять цвет с экрана".
+Why: kkt-26.11.01b line 3 (B2): "greenscreen has no eyedropper, to click the same preview frame or
+take a colour from the screen anywhere else".
 
 #### Scenario: The key colour is picked from the preview's frame
 - **WHEN** a Greenscreen slot's pipette is clicked, then the preview's picture is clicked

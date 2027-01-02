@@ -8,7 +8,7 @@ on a preview plan SHALL give no picture for that plan, and in an export it SHALL
 `DeviceLost`/`Validation` SHALL "poison" the device until the end of the session: no picture, a
 warning exactly once. In export a GPU error SHALL be an export error.
 Why: the owner, told that the render on a machine with no card would cost more, deleted the CPU
-composite ("удаляй", 2026-11-04). A silent substitute for the picture would look like a healthy
+composite ("delete it", 2026-11-04). A silent substitute for the picture would look like a healthy
 program.
 
 #### Scenario: An export renders 3D, and with no device it refuses

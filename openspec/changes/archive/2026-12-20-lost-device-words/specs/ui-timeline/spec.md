@@ -15,8 +15,8 @@ no video device at all, or a lost one, nothing is asked and nothing is loading: 
 clock, no retries — the program rests (found-defects 1188). The place is empty — the picture shown before
 the loss does not stay — and says why in words ("The preview's place says in words when no picture can
 come", lost-device-words); the Performance line and the notice say it too.
-Why: kkt-26.11.14 M1 — "пустое, нигде не допустима частичный показ и введение в заблуждение, частичный
-показ - это опять лишняя работа по отрисовке!!" (found-defects 461: the first picture of a fresh preview
+Why: kkt-26.11.14 M1 — "empty, a partial showing and misleading is not allowed anywhere, a partial
+showing - that is again extra drawing work!!" (found-defects 461: the first picture of a fresh preview
 was presented incomplete, `show_incomplete: !shown_any`, because the scrim was drawn only over a picture).
 
 #### Scenario: No picture yet is an empty place under Loading
@@ -52,7 +52,7 @@ device is said first, and the words stand again when the wait ends. The words SH
 device is on its way — Loading is the truth then — and when an executor stands again they SHALL go and the
 frame SHALL be asked anew. The words SHALL ask for no frame: no clock, no retry, no wake. Nothing of this
 touches the export, the compose thread or the notice, which is said once as before.
-Why: the owner's C29 (kkt-26.12.20 M4: "c29: написать") — found-defects 1188 left the last frame on screen
+Why: the owner's C29 (kkt-26.12.20 M4: "c29: write it") — found-defects 1188 left the last frame on screen
 after a loss, and an empty place that says why is the honest one. The words with no device at all are an
 extension of his letter, by his rules 33 and 34 (a text says what the person cannot see; what stands still
 says why).

@@ -3,11 +3,11 @@
 ## Why
 
 The owner's remarks of 2026-11-29 (`docs/ktprompts/kkt-26.11.29.txt` lines 11–15, registry F1–F5), verbatim:
-"При выделении нескольких событий их нельзя взять и переместить на другие треки мышкой почему-то"; "по прежнему
-если выделить регион и сделать ctrl+c ctrl+v то почему-то копируется событие целиком вместо выделенного региона с
-соытиями"; "ctrl+x или ctrl+s тоже не работает - хочется вырезать регион и вставить в другое место"; "я немогу
-расширить событие если у него есть фейд? оно просто не дает тянуть"; "я не могу фейд уменьшить в ноль вообще … это
-зависит от масштаба таймлайна". Five defects, found-defects 1006–1010.
+"With several events selected they somehow cannot be taken and moved to other tracks with the mouse"; "still,
+if you select a region and do ctrl+c ctrl+v, for some reason the whole event is copied instead of the selected region with
+events"; "ctrl+x or ctrl+s does not work either - one wants to cut a region and paste it elsewhere"; "I cannot
+extend an event if it has a fade? it just does not let me drag"; "I cannot shrink a fade to zero at all … this
+depends on the timeline's scale". Five defects, found-defects 1006–1010.
 
 ## What Changes
 

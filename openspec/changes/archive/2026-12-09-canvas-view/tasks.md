@@ -30,4 +30,4 @@
 
 ## 6. Close
 - [x] 6.1 `CANVASES` and the guard over every gesture; idle with all four open on a heavy chain; t4447 (`canvas_view_tests.rs`, `idle_tests.rs`) — done
-- [x] 6.2 live step in `fx_graph` and `preview` (an ease, Frame all, Shift+Insert); What's new; kkt-26.12.05 rows of з5/з6 — done: live `node_graph` steps 03–06 (the graph's ease, Frame all, the preview's ease, Shift+the numpad's 0), H19–H22 done
+- [x] 6.2 live step in `fx_graph` and `preview` (an ease, Frame all, Shift+Insert); What's new; kkt-26.12.05 rows of z5/z6 — done: live `node_graph` steps 03–06 (the graph's ease, Frame all, the preview's ease, Shift+the numpad's 0), H19–H22 done

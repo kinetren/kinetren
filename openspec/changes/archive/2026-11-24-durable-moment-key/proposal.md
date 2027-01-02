@@ -5,9 +5,9 @@
 
 ## Why
 
-- `kkt-26.11.22` D2: "у тебя что, после каждой цепочки есть отдельный кэш?!?!? а не дохера ли мы данных сейчас в таком
-  случае храним??" The audit's largest row is the decoded frames: 7.9 GB of 10.7 GB resident on the heavy showcase.
-- `kkt-26.11.22` D7: "у тебя есть кэш рендера - ты его декодируешь как видео и отображаешь - дальше что не так?" What
+- `kkt-26.11.22` D2: "do you have, what, a separate cache after every chain?!?!? aren't we storing a shitload of data in that
+  case??" The audit's largest row is the decoded frames: 7.9 GB of 10.7 GB resident on the heavy showcase.
+- `kkt-26.11.22` D7: "you have a render cache - you decode it as video and display it - what is wrong next?" What
   is held final needs no source. On disk that is true. In memory it is not: a kept composite is found by a key that
   contains the decoded frames, so the program must keep both.
 - Found-defects 965 (mosh-sharp): leaving the kept moments' frames out of the decoded-frame cache's want turned a

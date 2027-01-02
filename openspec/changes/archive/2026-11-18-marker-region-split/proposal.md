@@ -2,11 +2,11 @@
 
 ## Why
 
-The owner (`docs/ktprompts/v26.10.txt` line 33, registry U7): "оно еще позволяет "marker over the
-region..", он почему-то меняет уже выделенный регион, это полезно, надо вынести в отдельный пункт и
-нормально его назвать, а этот пункт надо чтобы всегда регион создавал новый, а не менял текущий".
+The owner (`docs/ktprompts/v26.10.txt` line 33, registry U7): "it also allows "marker over the
+region..", it for some reason changes the already selected region — this is useful, move it into a separate item and
+name it properly, and this item must always make the region create a new one, not change the current one".
 R.72 left the split to him (`r72-timeline-transport-defects`, found-defects "Changes left
-unfinished"); his answer of 2026-11-07, в.4 "а": split it into "always a new one" and "stretch the
+unfinished"); his answer of 2026-11-07, v.4 "a": split it into "always a new one" and "stretch the
 existing one". Today the region-edge menu's "Marker over the region" does three things under one
 name: a new range marker, stretching a point marker at the region's start, removing an equal range.
 

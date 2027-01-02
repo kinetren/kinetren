@@ -1,7 +1,7 @@
 ## Why
 
-The owner's claim T1 of `kkt-26.11.18`: "закрытие программы при catching up не срабатывает приходится
-убивать процесс" — on release kt26.11.17-2abc3af9, closing the window while a loop catches up does not
+The owner's claim T1 of `kkt-26.11.18`: "closing the program while catching up does not work, I have to
+kill the process" — on release kt26.11.17-2abc3af9, closing the window while a loop catches up does not
 end the program; he kills it.
 
 His trace (`fails/26.11.18/new`) shows why it could not be answered from the trace, and what the close

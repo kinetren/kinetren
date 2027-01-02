@@ -54,7 +54,7 @@
 ## 3. v1c — the windows
 
 - [x] 3.1 FX window: the event and its partners in one editor (3.10); the form stays under the graph, where
-      his "не скролить" put the whole width at its service (fx-form-width)
+      his "not to scroll" put the whole width at its service (fx-form-width)
 - [x] 3.2 morpher window: the purple Source-swap node, both vectors as lanes (v1b: t2994, t2995)
 - [x] 3.3 track window: the key box with a dashed wire into its compressor (`ChainEdit.keys`); a
       composition instance's chain already uses the editor (the head is its parameters)

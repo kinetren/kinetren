@@ -20,7 +20,7 @@ its rule and its last result; an edit or picture check that is off SHALL be neit
 off SHALL not be reported (the sound's findings ride the loudness meter's one pass); with a picture check on the card SHALL say BEFORE
 the render that the frames are read on the computer, and the export SHALL then pass every frame through it so the checks measure;
 "Mark" SHALL make markers of kind Check of that check only, replaced by its next run.
-Why: the owner, `kkt-26.11.30.txt` line 9: "нужно по всем проверкам делать галочку в рендере отдельную типо в раздел комплаенса";
+Why: the owner, `kkt-26.11.30.txt` line 9: "every check needs its own checkbox in the render, like a compliance section";
 line 8: marker kinds.
 
 #### Scenario: Two checks off, one marked twice

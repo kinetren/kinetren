@@ -6,7 +6,7 @@ store with the other start choices. The environment's `KT_DECODE_DEVICE=off|on` 
 it off or on SHALL reopen the player's sources, so the next decoded picture follows it; an export SHALL read
 it at its start. Diagnostics SHALL show one line: how many files decode on the card and how many on the
 processor, with the reason for each processor file, or "off in Settings".
-Why: kkt-26.11.20 A12 ("Вкл. + галочка"): on by default, and a switch for a driver that decodes correctly
+Why: kkt-26.11.20 A12 ("On + a checkbox"): on by default, and a switch for a driver that decodes correctly
 but slowly; the choice cannot change a frame (device-decode-sources D1, D11).
 
 #### Scenario: The checkbox turns card decoding off and on

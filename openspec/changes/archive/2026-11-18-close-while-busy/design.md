@@ -1,6 +1,6 @@
 ## Context
 
-kkt-26.11.18 T1: "закрытие программы при catching up не срабатывает приходится убивать процесс". Release
+kkt-26.11.18 T1: "closing the program while catching up does not work, I have to kill the process". Release
 kt26.11.17-2abc3af9, his iGPU (Raphael, RADV), a Datamosh loop catching up.
 
 What his trace (`fails/26.11.18/new`, read with `kt-cli trace … summary|during|dump`) says:

@@ -60,4 +60,4 @@
 
 ## 5. Close
 
-- [x] 5.1 What's new; F-MED-002 verdict; registry B1 moved; the report's "Найдено, не исправлено"
+- [x] 5.1 What's new; F-MED-002 verdict; registry B1 moved; the report's "Found, not fixed"

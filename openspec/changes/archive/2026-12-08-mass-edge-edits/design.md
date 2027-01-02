@@ -8,10 +8,10 @@
 
 ## The owner's example, and the mechanism behind it
 
-kkt-26.12.07 line 4 (J2), verbatim: "есть звук с повторяющейся фразой ну например "Hello world! Hello borland!" и ты
-режешь фразы на 4 слова например выделяешь ctrl четные события - копируешь, а дальше хочешь их продлить до исходной
-длинны с левого края а с правого - укоротить (т.е. по сути получить нечетные события) - вот приходится руками
-возиться... это только мелкий пример интуитивно понятной вещи. так-то там побольше можно насобирать."
+kkt-26.12.07 line 4 (J2), verbatim: "there is sound with a repeating phrase, say "Hello world! Hello borland!" and you
+cut the phrases into 4 words, say, select the even events with ctrl - copy, and then you want to extend them to the original
+length from the left edge and shorten from the right (i.e. in essence get the odd events) - and you have to fiddle by hand
+... this is only a small example of an intuitively clear thing. one can gather more of them there."
 
 Walked through on today's build:
 1. He cuts the phrase into words (S at each boundary): four events of one file, butt-joined.
@@ -168,14 +168,14 @@ landing?
 
 ## D8. Removed in revision 2 (the owner's J8), and why
 
-The owner, kkt-26.12.07 line 13 (J8), on the first revision's "Every other": "зачем блядь? я же привел пример того как я
-выделил... это просто был пример … ты еще каждое третье и пятнадцатое бы добавил если бы я написал". This is the rule of
+The owner, kkt-26.12.07 line 13 (J8), on the first revision's "Every other": "why the fuck? I gave an example of how I
+selected... it was just an example … you would have added every third and fifteenth if I had written that". This is the rule of
 kkt-26.11.22 (the example is not the request), broken again. Revision 1 turned how he selected in his example into a
 command. The walk below takes every item of revision 1 and asks where it came from.
 
 | Item of revision 1 | Where it came from | Now |
 |---|---|---|
-| Edit › Select › **Every other** | HOW he selected in the example ("выделяешь ctrl четные события") | **removed**: a copy of an incidental detail; the request is the edge edit of any selection |
+| Edit › Select › **Every other** | HOW he selected in the example ("you select the even events with ctrl") | **removed**: a copy of an incidental detail; the request is the edge edit of any selection |
 | Edit › Select › **Invert**, **None** | the same paragraph: "selecting every other word is clicking each" — a reason built on the example's selection | **removed**: no use was named outside the example; None is already Esc and a click on empty space |
 | Edit › Select › **Same source** | the example's "one file cut into words" | **removed**: built on the example's material; no request names it |
 | Edit › Select › **Forward / Backward from the playhead**, **All** | other editors' selection lists, pulled in with the submenu above | **removed from this change**: selection tools are their own topic, not this request. That the timeline has no Select All is recorded in F-TL-017's "What is missing" for a request of its own |

@@ -8,13 +8,13 @@
 
 The owner's items, whole:
 
-- `kkt-26.11.01b.txt` line 4 (B3): "greenscreen очень скудный, и откровенно плохого качества - его надо доработать, а еще
-  проще было бы кнопку автоанализа добавлять, чтобы не подбирать всё руками"
-- `kkt-26.11.20.txt` line 30 (A22), the one answer to Q38, Q39, Q46 and Q47: "Все ключи на новую модель"
+- `kkt-26.11.01b.txt` line 4 (B3): "greenscreen is very scant, and frankly of poor quality - it needs work, and it would
+  also be simpler to add an auto-analysis button, so as not to pick everything by hand"
+- `kkt-26.11.20.txt` line 30 (A22), the one answer to Q38, Q39, Q46 and Q47: "All keys to the new model"
 
 **The reading, checked.** A22 answers Q38 by its text: every greenscreen goes to the new model, old projects look
 different after opening. It says nothing of Q39 (what Analyze looks at), Q46 and Q47; the registry took the
-recommended answers there (five frames; the pro keyer's two). "Все ключи" also decides what happens to a key whose
+recommended answers there (five frames; the pro keyer's two). "All keys" also decides what happens to a key whose
 colour is not a screen's (a neutral one): it may not keep the old formula, and it may not silently stop keying (D2).
 
 **Today.** `greenscreen` (`plugins/fx-video-color/src/lib.rs:311–423`) takes the Euclidean RGB distance to the key with a

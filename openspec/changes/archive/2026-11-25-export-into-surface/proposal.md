@@ -7,7 +7,7 @@
 
 The owner's answer, whole, `docs/ktprompts/kkt-26.11.20.txt` line 21 (registry A13):
 
-> 18. Q19 export through dma-buf: "Сделать сейчас"
+> 18. Q19 export through dma-buf: "Do it now"
 
 The question it answers (`owner-checks.md` at `c5b9eb30`, Q19): "Export with no host copy at all (dma-buf into VAAPI)? This
 change already moves the colour conversion onto the card and reads 2.7× less. (a) recommended: only if your next render's

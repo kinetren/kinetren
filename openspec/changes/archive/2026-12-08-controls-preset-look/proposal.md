@@ -4,9 +4,9 @@
 
 ## Why
 
-The owner, `docs/ktprompts/kkt-26.12.05.txt` line 44 (H35), whole: "если я не ошибаюсь, то в других программах пики
-аудио дорожек отображаются по разному, а когда я переключаюсь на другие \"пресеты управления\" - я по прежнему вижу наш
-вариант.. да и в целом программа слабо имитирует другие лейауты и привычки в этом плане."
+The owner, `docs/ktprompts/kkt-26.12.05.txt` line 44 (H35), whole: "if I am not mistaken, other programs display the peaks
+of audio tracks differently, and when I switch to other \"control presets\" - I still see our
+variant.. and overall the program imitates other layouts and habits weakly in this respect."
 
 Today a style (`controls.rs` `Style`: ours, VEGAS, Premiere, Resolve, Final Cut, After Effects) carries keys, a panel
 arrangement and the wheel. The look of the timeline and the habits of a click are ours under every tile. He is right on

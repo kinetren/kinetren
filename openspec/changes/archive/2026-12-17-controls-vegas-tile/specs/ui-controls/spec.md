@@ -6,7 +6,7 @@
 The Layout & Controls window SHALL offer six tiles, ours first under the program's own name with no "like …" line, then
 VEGAS. Choosing ours SHALL give the keys, wheel and panels it gave before; choosing VEGAS SHALL give the plain wheel
 that zooms the timeline and J, K, L on the transport. A project or a store of a person who had our tile SHALL keep it.
-Why: the owner, 2026-11-07: "делаем для нас отдельную плитку, а для vegas - тоже отдельную под них".
+Why: the owner, 2026-11-07: "we make a separate tile for us, and for vegas - a separate one for them too".
 
 #### Scenario: Two tiles, one unchanged
 - **WHEN** the person opens Layout & Controls, sees the tiles, picks VEGAS, rolls the wheel over the timeline and presses L, then picks the program's own tile

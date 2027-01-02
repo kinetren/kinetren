@@ -2,7 +2,7 @@
 
 > F-CLR-002 "RGB/Luma curves and curves by attribute", wave W9 of F-FX-007 (the wave's lines are added
 > at the apply — design D8). A propose of 2026-12-22 (mosh-sharp), opened by the owner's decision of
-> 2026-12-21 (kkt-26.12.20 M10, «в.2. открывай»): nothing is asked of him — how a state is seen, made and
+> 2026-12-21 (kkt-26.12.20 M10, «v.2. open it»): nothing is asked of him — how a state is seen, made and
 > shown is designed here and checked by a live scenario. Documents only until the orchestrator's word.
 > Tests reserved: t4915–t4924. Live scenario: `scripts/live/color_curves.py`.
 

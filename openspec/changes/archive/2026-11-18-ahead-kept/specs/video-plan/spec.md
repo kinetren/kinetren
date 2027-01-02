@@ -21,7 +21,7 @@ Why: row 149 — on a real card the display and the offline device share the gra
 long submission held the display. Found-defects 480 — waiting for the earlier piece's completion cost a
 Datamosh walk 96–98 % of its wall on his iGPU. The bound was half a frame period until 2026-11-17; two
 designs called it "the owner's latency limit", which he never set (gpu-arbiter D3: "a general rule … the
-owner may want to revisit"). Asked with context, he raised it ("Поднять", kkt-26.11.17 S4): a lower piece
+owner may want to revisit"). Asked with context, he raised it ("Raise it", kkt-26.11.17 S4): a lower piece
 may delay a displayed frame by up to one period, and while playing the display presents kept frames only. Pieces were cut at the whole bound from then until ahead-kept: a piece that size fitted only an EMPTY
 ring, so every piece of the history walk waited for the one before to end, and the owner's card was busy
 32–46 % while a VHS Tape + Camera ISP + Datamosh loop missed frames (kkt-26.11.18 T2: a history position's

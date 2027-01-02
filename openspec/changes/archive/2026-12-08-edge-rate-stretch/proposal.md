@@ -2,9 +2,9 @@
 
 ## Why
 
-The owner, kkt-26.12.07 line 6 (J4, verbatim in `docs/ktprompts/kkt-26.12.07.txt`): "не хватает как в sony vegas -
-ctrl+потягивание за край события дает либо замедление либо ускорение события (можно в тупую просто slowedreverb
-накидывать с разным рейтом и отключенным ревербом, но лучше просто отдельный эффект slowed сделать)".
+The owner, kkt-26.12.07 line 6 (J4, verbatim in `docs/ktprompts/kkt-26.12.07.txt`): "missing like in sony vegas -
+ctrl+dragging an event's edge gives either slowing or speeding of the event (one could brute-force it by just throwing slowedreverb
+with different rates and reverb off, but better to just make a separate slowed effect)".
 
 What the build has (read on `03e2d016`):
 - An event's speed is the `rate` row of a time-warping slot. Today the only such kind is Slowed+Reverb

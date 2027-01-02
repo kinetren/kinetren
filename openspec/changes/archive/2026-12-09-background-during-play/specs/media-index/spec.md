@@ -26,9 +26,9 @@ normal-priority aside or the arbiter. The insurance autosave runs on a lane no v
 effect cells SHALL never evict what the last two UI frames drew. Decoder owners stay threads of their
 own (invariant 5); a lane's job drops any source it opened before it ends.
 Why: the owner, kkt-26.11.08 H15 (the scheduler may pause thumbnails, analysis and the index while
-playing): "Да" — a permission; kkt-26.12.05 line 37 (H28): "анализ не завершится пока я не остановлю
-проигрывание... и мне об этом даже не говорится нигде а я сижу жду", read under kkt-26.12.06 I2: "мы
-делаем кэширование даже НЕ В ПОКОЕ!" — an analysis, a peak pyramid and a thumbnail are cached results, and
+playing): "Yes" — a permission; kkt-26.12.05 line 37 (H28): "the analysis will not finish until I stop the
+playback... and I am not even told about it anywhere, I just sit and wait", read under kkt-26.12.06 I2: "we
+do caching even NOT AT REST!" — an analysis, a peak pyramid and a thumbnail are cached results, and
 in a region loop they never ended; `docs/engine-audit.md` §2b counted about ten queue disciplines and
 seven timers at rest; a filmstrip wider than its cap ordered its own pictures round in a circle (row 114).
 

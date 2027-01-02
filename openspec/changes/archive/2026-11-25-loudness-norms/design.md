@@ -131,7 +131,7 @@ Jobs run only on request on the analysis lane, paused while playing; the stage r
 
 Another session designed the same claim two days before B6, with the target in the render settings ("NOT in the
 project"), normalization in a measuring pass of each export, and a "Listen as delivered" switch. B6 answers against its
-first half in the owner's words ("на уровне проекта нормализация а не в пресетах рендера"), and with the stage in the
+first half in the owner's words ("normalization at the project level, not in render presets"), and with the stage in the
 project the preview always plays what is delivered, so the switch has no work. Its Q60 (a limiter or no limiter) and Q61
 (the fader) fall: the professional path has the limiter, and the fader stays a monitor. Taken from it:
 - the meter's interpolator gets one home that the stage's detector reads too (`loudness::TruePeakInterp`);
@@ -160,7 +160,7 @@ Not taken: a memo of the measurement (the stage stores it), a −14 factory rend
 
 ## Rejected
 
-- **The norm in render presets** (revision 1) — the owner: "на уровне проекта … а не в пресетах рендера".
+- **The norm in render presets** (revision 1) — the owner: "at the project level … not in render presets".
 - **Normalizing the rendered file afterwards** — another encode; the stage is in the mix.
 - **The stage inside the renderer** — D3.
 - **A gain that follows edits** — proposal, Decided.

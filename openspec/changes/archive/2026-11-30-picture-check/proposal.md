@@ -5,8 +5,8 @@
 
 ## Why
 
-The owner, `v26.10` line 57: "а для видео такой же оценки нет? ну типо что-то про картинку я не знаю... то что
-помогает от частых ошибок или что-то такое" — after the loudness report of the render (capability `export`,
+The owner, `v26.10` line 57: "and for video there is no such assessment? like something about the picture I don't know... something
+that helps against frequent errors or something" — after the loudness report of the render (capability `export`,
 "Loudness is measured in the export pass").
 
 ## What Changes
@@ -43,8 +43,8 @@ The owner, `v26.10` line 57: "а для видео такой же оценки 
 
 ## The owner's answers (2026-11-30, `docs/ktprompts/kkt-26.11.30.txt`)
 
-- Q72, line 8, whole: "п.1. но нужно наверное ввести типизацию маркеров, чтобы не запутаться в своих маркерах кашу не устроить" —
+- Q72, line 8, whole: "p.1. but we probably need to introduce marker typing, so as not to get tangled in one's markers and not make a mess" —
   option (a) on marker kinds (row G5): "Mark all" makes Check markers of the change `marker-kinds`, replaced by the next run of the
   same check, never mixed with his.
-- Q73, line 9, whole: "п.1. нужно по всем проверкам делать галочку в рендере отдельную типо в раздел комплаенса" — option (a) with a
+- Q73, line 9, whole: "p.1. every check needs its own checkbox in the render, like a compliance section" — option (a) with a
   switch per check (row G6): the render window gets a **Compliance** section, one checkbox per check (design D6).

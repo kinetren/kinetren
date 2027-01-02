@@ -2,8 +2,8 @@
 
 ## Why
 
-The owner, kkt-26.11.18b line 29 (registry U8), asked "VHS Tape, Datamosh, Camera ISP на видеодорожке без
-звука — как быть?", answered "Дать звук отдельно" — option (a) of fx-graph's Q5: "the track's device
+The owner, kkt-26.11.18b line 29 (registry U8), asked "VHS Tape, Datamosh, Camera ISP on a video track without
+sound — what to do?", answered "Give it sound separately" — option (a) of fx-graph's Q5: "the track's device
 node gets a sound lane wired to the audio track you pick in its form". Today a device on an EVENT
 puts its sound half on the linked audio event (sim-audio-pairs); the same device on a whole VIDEO
 TRACK is silent, because a track has no linked audio. The root rule (CLAUDE.md): "A simulated device

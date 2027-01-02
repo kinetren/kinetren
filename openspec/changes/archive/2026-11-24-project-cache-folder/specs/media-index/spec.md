@@ -58,12 +58,12 @@ projects in it.
   size and its projects.
 - **Threads:** no cache SHALL be written by the UI thread.
 
-Why: kkt-26.11.20 line 19 ("у нас не будет все в одной базе sqlite хранится а будет подпапка в папке
-проекта с разными кешами, вот с тем же превью кэшем"). One unbounded SQLite file made a lock or a broken
+Why: kkt-26.11.20 line 19 ("we will not keep everything in one sqlite database but there will be a subfolder in the
+project folder with different caches, with the same preview cache"). One unbounded SQLite file made a lock or a broken
 write cost every cache of a project (t872), and the prerender of every project shared one cap in the
-user's folder (project-cache-folder D1–D5). kkt-26.11.20b line 2 ("СУТЬ … В КЭШИРОВАНИИ ЧТОБЫ ЭФФЕКТЫ ТЯЖЕЛЫЕ НЕ
-СЧИТАТЬ": the effects' results are the store's point, D1b); line 4: "непринимающая папка - это цикличесская
-запись с подчисткой старого говна и алерт в уведомлениях" (D3, D4).
+user's folder (project-cache-folder D1–D5). kkt-26.11.20b line 2 ("THE POINT … IN CACHING SO THAT HEAVY EFFECTS ARE NOT
+COMPUTED": the effects' results are the store's point, D1b); line 4: "a folder that does not accept is cyclic
+writing with the old shit cleared out and an alert in the notifications" (D3, D4).
 
 #### Scenario: The folder, its marks and its fallback
 - **WHEN** a project in a writable folder, one in a read-only folder and an untitled one each open and cache a clip's peaks

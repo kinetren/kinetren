@@ -2,10 +2,10 @@
 
 ## Why
 
-The owner (`docs/ktprompts/v26.10.txt` line 56, registry T14): "в окне рендера нет акцента у loudless и
-второй строки to если я например прорендерю отрывок с сильным неприятным gain на одном канале или
-например на тишине у другого или всё вместе..., на цифры вообще внимание не обратишь такие. а еще не
-понятно что является нормой у каждого параметра.. ну и оформить это получше надо". The render result
+The owner (`docs/ktprompts/v26.10.txt` line 56, registry T14): "in the render window loudless and the
+second line's to have no accent if I for example render a passage with a strong unpleasant gain on one channel or
+for example on silence on the other or all at once..., you pay no attention at all to numbers like that. and it is also
+unclear what counts as the norm for each parameter.. well and this must be dressed up better". The render result
 prints one grey line "Loudness: … LUFS, true peak … dBTP, range … LU" and "to −23 LUFS". A render with
 the right channel silent measures −23.0 LUFS — exactly the R 128 target — because BS.1770 sums the
 channels' energies: the number that should alarm reads as perfect (feature note F-EXP-010).

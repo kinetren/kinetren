@@ -32,7 +32,7 @@ cleanly (owner, 2026-10-22); its last heartbeat bounds how long it ran. A sessio
 2026-12-24 (row 1369). `kt-cli` SHALL send nothing.
 
 Why: the owner asked for launches, time in the program and clean closes (2026-10-22), then for what
-a session was spent on (2026-10-28), and on 2026-12-24 (word «2. а», 04:11) — for the launch to be
+a session was spent on (2026-10-28), and on 2026-12-24 (word «2. a», 04:11) — for the launch to be
 VISIBLE even when the program died before the first frame: his Windows stand lost three old-build
 and six current-build launches with nothing in PostHog (row 1369). The 2026-10-22 decision —
 `app_started` after the first frame, "no crash marker on disk" — is replaced by this word. The

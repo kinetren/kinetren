@@ -6,8 +6,8 @@ zero a freeze frame) and the video `frames` mode, consumed by the same host warp
 two SHALL consume the same material and give the same sound when Slowed+Reverb's mix is 0. Its kernel SHALL be a
 pass-through with no state and no tail. An event SHALL have at most one own speed slot: adding Slowed where Slowed+Reverb
 already sets the speed (or the reverse) SHALL be refused, naming the slot that sets it. The pitch SHALL follow the speed.
-Why: the owner, kkt-26.12.07 line 6 (J4): "можно в тупую просто slowedreverb накидывать с разным рейтом и отключенным
-ревербом, но лучше просто отдельный эффект slowed сделать".
+Why: the owner, kkt-26.12.07 line 6 (J4): "one could brute-force it by just throwing slowedreverb with different rates and reverb
+off, but better to just make a separate slowed effect".
 
 #### Scenario: Slowed sounds as Slowed+Reverb with the reverb off
 - **WHEN** a 440 Hz sine event is rendered once with Slowed at rate 0.5 and once with Slowed+Reverb at rate 0.5, mix 0

@@ -43,5 +43,5 @@ address. Checked:
 - tracks — a name only; not asked;
 - the bin's media and groups — names only; not asked;
 - reels — the name; their public parameters have free author text already.
-"с пометками" is read as free text with lines; a checklist or styled text is not done and would be a
+"with annotations" is read as free text with lines; a checklist or styled text is not done and would be a
 question to him.

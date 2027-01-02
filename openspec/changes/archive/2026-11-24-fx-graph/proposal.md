@@ -6,9 +6,9 @@
 
 ## Why
 
-The owner, kkt-26.11.18b item 3 (registry row U3): "когда морфером добавляю датамош / vhstape / isp
-- нет возможности отключить морфинг эффекта для аудио - там как будто у нас в морфере и впринципе в
-fx-chain управление дебильное получается, нужно что-то типо компактного удобного графа делать"
+The owner, kkt-26.11.18b item 3 (registry row U3): "when I add datamosh / vhstape / isp with the morpher
+- there is no way to switch off an effect's morphing for audio - there, as if in our morpher and in principle in the
+fx-chain the controls turn out moronic, we need something like a compact convenient graph to make"
 (when I add Datamosh / VHS Tape / ISP with a morpher there is no way to turn off the effect's morph
 for the audio; the control in the morpher and in the FX chain in general is clumsy; something like a
 compact, convenient graph is needed).
@@ -38,8 +38,8 @@ Two things are inside it:
   `Project::normalize` materializes the halves of patches read from older files. The sound half's
   switch-off keeps the device state: the halves share rows and timeline time, nothing else
   (sim-audio-pairs D3), so the picture is byte for byte the same with its sound half on or off.
-- **A node editor replaces the chain strip** (owner, U7: "Вместо полоски", "везде в окнах разных
-  единым стилем в одном месте чтобы не скролить … типо как в blender"), in every window that edits
+- **A node editor replaces the chain strip** (owner, U7: "Instead of the strip", "everywhere in different windows
+  in one uniform style in one place so as not to scroll … like in blender"), in every window that edits
   effects — an event and its link partners, a track, a morpher layer, a composition's instance. Not a
   new window (R.63). Blender-style: it opens framed and never scrolls (Home fits, wheel zooms, nodes
   collapse to headers), picture and sound are two socket kinds, a simulated device is ONE node with a
@@ -87,6 +87,6 @@ Two things are inside it:
   other chain on the next save (a canonicalization, as `migrate_gen_to_events`). The graph stores
   nothing. OTIO: no new loss — morphers already travel only in `metadata["kt"]`; the sim-audio-pairs
   row of "What OTIO export loses" gains "and the halves held by a morpher patch".
-- Tests reserved: t2990–t3009 (shared notes `fx-graph.md`). Rewritten by his answer "Вместо полоски": t244 and t218 (the
+- Tests reserved: t2990–t3009 (shared notes `fx-graph.md`). Rewritten by his answer "Instead of the strip": t244 and t218 (the
   morpher's strip assertions), same claims on the node editor.
 - Feature note: `docs/features/ui/editing/fx-chain-graph.md` (F-UI-008).

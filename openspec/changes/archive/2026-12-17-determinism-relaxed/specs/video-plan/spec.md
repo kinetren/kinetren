@@ -23,7 +23,7 @@ Determinism SHALL hold at three levels:
 A golden reference of a result SHALL be a stored frame or stream compared through its class, never a hash of the result.
 Wall-clock time in offline paths MUST NOT be read.
 
-Why: the owner, 2026-11-30 (Q87): "отменяем строгость правила "байт в байт" … его надо ослабить". Inputs and decisions are
+Why: the owner, 2026-11-30 (Q87): "we cancel the strictness of the \"byte for byte\" rule … it must be relaxed". Inputs and decisions are
 exact for free. Run-to-run equality is cheap and keeps the kept stores invisible, the trials comparable and the tests
 reproducible. Last bits across machines and builds cost frozen math, SIMD twins and per-platform goldens, and nobody sees or
 hears them.

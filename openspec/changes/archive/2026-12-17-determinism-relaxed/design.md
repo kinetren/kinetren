@@ -11,7 +11,7 @@
   - No wall clock in offline paths.
   - No platform libm on a frozen path (`export`, "A frozen path never calls the platform's libm", t1066).
 - **The owner's earlier steps the same way.**
-  - 2026-11-04 (acceleration scope): "похер на эталон"; video and audio references may be deleted or updated.
+  - 2026-11-04 (acceleration scope): "to hell with the reference"; video and audio references may be deleted or updated.
   - The 11-17 review: a second executor for the preview, "frames within tolerance instead of byte for byte".
 - **G17 now relaxes the rule itself.** Until this change merges, the invariant stands as written, but no new design may pay
   a heavy cost only to keep bytes equal (`user-feedback.md` 2026-11-30 item 1).

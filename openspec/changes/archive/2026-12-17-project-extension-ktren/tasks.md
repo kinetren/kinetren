@@ -1,6 +1,6 @@
 # Tasks
 
-> ORDER (2026-11-30, the owner's G10 "Ближайший выпуск"): released ALONE in the nearest release, before `project-scale`.
+> ORDER (2026-11-30, the owner's G10 "The nearest release"): released ALONE in the nearest release, before `project-scale`.
 > The streaming version 12 of `project-scale` comes later inside `.ktren`; its `.ktren` files of version 11 then open
 > through the same import in one click (project-scale D6, D7). The extension does not change again.
 

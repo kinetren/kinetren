@@ -5,9 +5,9 @@
 
 ## Why
 
-The owner, `v26.10` line 65: "окна fx и прочие окна не должны ограничиваться основным окном приложения,
-хочется их выдвигать и за пределы основного окна, без потери производительности, и с полностью тем же стилем
-самого окна." Today only the preview detaches (`show_viewport_immediate`, `app.rs`); every registry window lives
+The owner, `v26.10` line 65: "the fx windows and other windows must not be bounded by the application's main window,
+one wants to push them out beyond the main window too, without losing performance, and with exactly the same style
+of the window itself." Today only the preview detaches (`show_viewport_immediate`, `app.rs`); every registry window lives
 inside the main window.
 
 ## What Changes
@@ -40,8 +40,8 @@ inside the main window.
 
 ## The owner's answers (2026-11-30, `docs/ktprompts/kkt-26.11.30.txt`)
 
-- Q66 (2026-11-29, E5): "Инструменты и ход (рек.)" — option (a).
-- Q67, line 5, whole: "Выносить, место — система (рек.)" — option (a), row G2: on Wayland a window is detached too, its size and
+- Q66 (2026-11-29, E5): "The tools and the course (rec.)" — option (a).
+- Q67, line 5, whole: "Detach; the place — the system (rec.)" — option (a), row G2: on Wayland a window is detached too, its size and
   the detached state remembered, its place the system's.
 
 No question is left.

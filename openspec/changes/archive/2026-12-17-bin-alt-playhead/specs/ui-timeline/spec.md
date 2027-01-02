@@ -9,10 +9,10 @@ mid-drag moves the landing before the drop. Before the release the drop ghost SH
 its length at the start the drop will use, with a tick at the mouse — and the status line SHALL name
 which point lands under the mouse and the keys for the others, in all five catalogs. While carried, the card's strip
 SHALL show the pressed moment, and the card SHALL NOT write its own hover text.
-Why: `v26.10` MW1 and his answer U9 of kkt-26.11.18b: "целиком, момент под мышью. а если прожали alt
-то начало события будет под курсором … чтобы уже визуально до вставки была голограма события"; "курсор" there is the
-timeline's cursor, the playhead (kkt-26.12.06 I1: "можно зажать какую-нибудь кнопку и поставить по началу к курсору …
-ЧТОБЫ БЫЛА КНОПКА ДЛЯ НАЧАЛА И КНОПКА ПО КОНЦУ!!!!"); it was built as "under the mouse".
+Why: `v26.10` MW1 and his answer U9 of kkt-26.11.18b: "whole, the moment under the mouse. and if alt was held
+then the event's start will be under the cursor … so that visually, before the insert, there is a hologram of the event"; "cursor" there is the
+timeline's cursor, the playhead (kkt-26.12.06 I1: "one can hold some button and set it by the start at the cursor …
+SO THAT THERE IS A BUTTON FOR THE START AND A BUTTON FOR THE END!!!!"); it was built as "under the mouse".
 
 #### Scenario: The scrubbed moment lands under the mouse
 - **WHEN** a 12 s file's card is pressed at the middle of its strip and dropped on V1 at 20 s

@@ -7,8 +7,8 @@ refusal CANNOT ride `app_started`. The refusal is discovered inside `app::run` (
 `bad-gpu-is-said` marks it there), but the launch's start has already left by then — `started_at_launch()`
 fires before eframe and before any adapter exists. A refusal key on the start's row would stay empty
 always, and the three properties planned for it (`gpu`, `gpu_reason`, `gpu_adapter`) were not declared on
-that row. The orchestrator's decision, by the model of the supervisor's `app_crashed` («словарь один,
-«один отказ — одно событие»»): the refusal gets its OWN event. This small change supersedes the
+that row. The orchestrator's decision, by the model of the supervisor's `app_crashed` («one dictionary,
+«one refusal — one event»»): the refusal gets its OWN event. This small change supersedes the
 intermediate commit `b70070de` (the 07:05 names on `app_started`'s row) — that row returns to its four
 keys, and the refusal's facts move to the new event.
 

@@ -2,8 +2,8 @@
 
 ## Why
 
-The owner (`docs/ktprompts/v26.10.txt` line 156, registry MW1): "в медиа-виджете конечно прикольно
-что скролится предпросмотр, но можно таки отображать там внутри таймкод курсора". Scrubbing a bin
+The owner (`docs/ktprompts/v26.10.txt` line 156, registry MW1): "in the media widget it is of course cool
+that the preview scrolls, but one can really display the cursor's timecode inside it". Scrubbing a bin
 card pages through the file, but the person sees no number: on a long file a pixel is seconds, and
 "the take at about 1:40" cannot be found by the bin alone. Final Cut Pro's Skimmer Info writes the
 source timecode while skimming; Premiere's hover scrub writes none (feature note F-MED-008).
@@ -18,7 +18,7 @@ source timecode while skimming; Premiere's hover scrub writes none (feature note
 - The label is laid out once per moment and replayed on other hover frames (no allocation per
   frame); it asks for no decode (invariant 8) and no repaint of its own.
 - Not in this change: a drag that places the file from the scrubbed moment (the second half of his
-  line, "мб его порезать захотят или нет") — a question to him.
+  line, "maybe they'll want to cut it or not") — a question to him.
 
 ## Capabilities
 

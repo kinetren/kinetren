@@ -6,7 +6,7 @@ under the cursor over the bottom of its thumbnail, in the program's timecode for
 fps, taken from the same hover position that picks the thumbnail. The label SHALL stay inside the
 thumbnail, shortening on a narrow card (without the hours, then the frame, then the milliseconds),
 SHALL leave with the pointer, and SHALL be laid out once per moment, asking for no decode.
-Why: the owner, `v26.10` line 156 — "можно таки отображать там внутри таймкод курсора"; a scrub
+Why: the owner, `v26.10` line 156 — "one can really display the cursor's timecode inside it"; a scrub
 without a number says only "roughly here" (F-MED-008).
 
 #### Scenario: The scrub names the moment and follows the cursor

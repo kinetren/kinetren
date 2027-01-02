@@ -65,8 +65,8 @@ place stays under Loading (a compose asks the frames' decodes before it looks fo
 no video device at all, or a lost one, nothing is asked and nothing is loading: no scrim, no Loading
 clock, no retries — the program rests, and the Performance line ("FX: no device", "FX: GPU lost: …")
 and the notice say why (found-defects 1188). A picture shown before the loss stays as it was held.
-Why: kkt-26.11.14 M1 — "пустое, нигде не допустима частичный показ и введение в заблуждение, частичный
-показ - это опять лишняя работа по отрисовке!!" (found-defects 461: the first picture of a fresh preview
+Why: kkt-26.11.14 M1 — "empty, a partial showing and misleading is not allowed anywhere, a partial
+showing - that is again extra drawing work!!" (found-defects 461: the first picture of a fresh preview
 was presented incomplete, `show_incomplete: !shown_any`, because the scrim was drawn only over a picture).
 
 #### Scenario: No picture yet is an empty place under Loading

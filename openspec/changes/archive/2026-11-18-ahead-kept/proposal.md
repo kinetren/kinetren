@@ -3,7 +3,7 @@
 The owner's first trace of the render-ahead pipeline (kt26.11.17-2abc3af9, `fails/26.11.18/new`, his Ryzen
 7700X iGPU) shows the loop of VHS Tape + Camera ISP + Datamosh complete only from lap 16, the card busy
 32–46 % while frames were missing, and "6 kept of 68 composed", "29 kept of 309" moments ahead a lap
-(`kkt-26.11.18` T2: "мне кажется процессор/gpu вообще не напригался, отрисовалось оно раза с 15го").
+(`kkt-26.11.18` T2: "I think the cpu/gpu was not strained at all, it rendered from about the 15th try").
 
 His trace names two mechanisms:
 

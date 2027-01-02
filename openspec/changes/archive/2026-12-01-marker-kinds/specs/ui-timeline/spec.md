@@ -5,8 +5,8 @@ A marker SHALL have a kind — Mine, Chapter, Check, Speech or Section; every ma
 written before SHALL be Mine; the program SHALL make only its own kinds, a new run of a check SHALL replace that check's markers
 and none other, and no program action SHALL change or remove a Mine marker; each kind SHALL be drawn as itself and be shown or
 hidden by the ruler's Show menu, and navigation and snapping SHALL use the shown kinds.
-Why: the owner, `kkt-26.11.30.txt` line 8: "нужно наверное ввести типизацию маркеров, чтобы не запутаться в своих маркерах кашу не
-устроить"; line 23: "Вид маркера «Глава» (рек.)".
+Why: the owner, `kkt-26.11.30.txt` line 8: "we probably need to introduce marker typing, so as not to get tangled in one's markers and not make a
+mess"; line 23: "The marker's kind «Chapter» (rec.)".
 
 #### Scenario: A check replaces its own markers only
 - **WHEN** a project has three Mine markers and two Chapter markers, the black-frames check marks four places, then runs again and marks two, and one Check marker is kept as mine

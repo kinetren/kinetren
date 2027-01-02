@@ -37,14 +37,14 @@ device work at class `background`, its decodes at the lowest priority of the pla
 write those measured heavy. Any input, Play, an export or the player's close SHALL stop it before its next
 step and abandon the moment. With no store set, nothing is read or written and the preview is as before.
 No export SHALL read or write the store.
-Why: kkt-26.11.17 S5 — the owner chose a prerender of slow regions "Сам в фоне" (review R3), his one
+Why: kkt-26.11.17 S5 — the owner chose a prerender of slow regions "on its own in the background" (review R3), his one
 exception to "the program at rest costs nothing"; a heavy loop was composed again on every restart and
-whenever the display's memo lost it. kkt-26.11.18b U4 — the storage: not raw, not a processor codec ("слабо
-я верю что ffv1 аппаратно ускорен"), a normal video codec on the hardware ("сделай ты сжатие видео
-нормальное"); lossy accepted, the export never reads it. U5 — the key is reused later by the cached final
+whenever the display's memo lost it. kkt-26.11.18b U4 — the storage: not raw, not a processor codec ("I hardly
+believe ffv1 is hardware accelerated"), a normal video codec on the hardware ("make the video compression
+normal yourself"); lossy accepted, the export never reads it. U5 — the key is reused later by the cached final
 render. kkt-26.11.20b B1 — it is the frames kind of the persistent cache, salted by the kernels that ran
 rather than the build (agreed with change `persistent-cache`), so a release keeps what it did not change.
-kkt-26.11.20 A14 — the store moves beside the project ("вот с тем же превью кэшем"),
+kkt-26.11.20 A14 — the store moves beside the project ("with the same preview cache"),
 so one heavy project no longer evicts another's loop (project-cache-folder D3).
 
 #### Scenario: The store keeps segments within its cap

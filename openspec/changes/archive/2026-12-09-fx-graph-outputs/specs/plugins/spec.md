@@ -6,8 +6,8 @@ let a wire start from any declared output; an output SHALL be computed only when
 node's main output, so a graph without such wires plans and renders as before. A sound node's outputs SHALL share its one
 state and its latency. The crossover `band_split` SHALL give two to four bands that, merged by Sum with nothing between,
 equal the input within its class (flat magnitude for the minimum-phase split, within the audio tolerance class for the linear-phase one).
-Why: the owner, `kkt-26.11.29.txt` line 20 — "filter частот так, чтобы у него было несколько выходных компонент, которые
-можно дальше чейнить.. это только пример того как вообще разные фильтры должны быть устроены".
+Why: the owner, `kkt-26.11.29.txt` line 20 — "a frequency filter so that it has several output components that
+can be chained further.. this is only an example of how different filters in general should be built".
 
 #### Scenario: A declaration is checked
 - **WHEN** plugins register with a picture output on a sound kind, nine outputs, and a matte output on a sound kind

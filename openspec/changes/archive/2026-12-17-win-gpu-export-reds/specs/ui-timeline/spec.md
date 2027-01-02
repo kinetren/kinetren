@@ -17,7 +17,7 @@ be redrawn from what was built for its last sample: a frame without a new sample
 nothing, and an open Diagnostics window SHALL NOT make an idle program repaint more often.
 Why: the user read `Underruns X/Y` as L/R; in the debug build the audio render
 of a dense edit ran at 112 % of real time against 10 % in release. The owner, kkt-26.11.01
-item 14: "Perfomance надо переместить в окно diagnostics, чтобы там три графика было" — the box
+item 14: "Perfomance must be moved into the diagnostics window, so there are three graphs there" — the box
 squeezed the bin all the time, and diagnosing a slow spot meant looking in two places.
 
 #### Scenario: Underrun labels and silence in ms

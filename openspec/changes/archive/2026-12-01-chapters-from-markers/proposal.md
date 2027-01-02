@@ -7,9 +7,9 @@
 ## Why
 
 The owner is starting a YouTube channel whose videos are made entirely in Kinetren
-(`docs/ktprompts/kkt-26.11.20-channel.txt`, 2026-10-31): "Суть в том что эти самые ролики сделаны в этом же
-редакторе..."; each video exists twice — "типо короткие рилсы ютуба и расширенная версия ролика" (2026-11-20),
-and "всё остальное - делай спеки". An extended tutorial is watched by chapters: "Intro", "Import", "The cut",
+(`docs/ktprompts/kkt-26.11.20-channel.txt`, 2026-10-31): "The point is that these very videos are made in this same
+editor..."; each video exists twice — "like YouTube's short reels and an extended version of the video" (2026-11-20),
+and "everything else - do the specs". An extended tutorial is watched by chapters: "Intro", "Import", "The cut",
 "Export". YouTube shows chapters only from a timestamp list in the video's description and ignores chapters inside
 the file (F-EXP-012 trick 1); players (VLC, mpv, QuickTime, TVs) read the file's chapters.
 
@@ -63,5 +63,5 @@ was shorter than 10 seconds.
 
 ## The owner's answers (2026-11-30, `docs/ktprompts/kkt-26.11.30.txt`)
 
-- Q89, line 23, whole: "Вид маркера «Глава» (рек.)" — option (a), row G18, built on the marker kinds of `marker-kinds`: a Chapter is a
+- Q89, line 23, whole: "The marker's kind «Chapter» (rec.)" — option (a), row G18, built on the marker kinds of `marker-kinds`: a Chapter is a
   marker of kind Chapter (design D1 rewritten), no boolean.

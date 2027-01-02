@@ -6,8 +6,8 @@
 
 ## Why
 
-His words, whole: Q72 — "п.1. но нужно наверное ввести типизацию маркеров, чтобы не запутаться в своих маркерах кашу не
-устроить"; Q89 — "Вид маркера «Глава» (рек.)". Today a marker has a time, a length, a name, a note and a colour carried from foreign
+His words, whole: Q72 — "p.1. but we probably need to introduce marker typing, so as not to get tangled in one's markers and not make a
+mess"; Q89 — "The marker's kind «Chapter» (rec.)". Today a marker has a time, a length, a name, a note and a colour carried from foreign
 files; the program is about to put its own markers on the ruler (the picture check's findings, the subtitles' pauses and fillers),
 and chapters were designed as a boolean on a marker.
 

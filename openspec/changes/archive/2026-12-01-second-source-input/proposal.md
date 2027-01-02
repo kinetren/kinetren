@@ -5,9 +5,9 @@
 
 ## Why
 
-The owner, `kkt-26.11.29.txt` line 19, whole: "в datamosh (и других местах) крайне не удобно сделан например select
-motion-источника - типо own/track above/belowe - ну прям крайне дешево и топорно.. а по нормальному я не знаю как, предлагай";
-his answer to Q82 (`kkt-26.11.30.txt` line 4), whole: "п.1. старые можешь удалить, я за breaking changes" — option (a): an input
+The owner, `kkt-26.11.29.txt` line 19, whole: "in datamosh (and other places) the select of the motion source, for example, is extremely
+inconveniently made - like own/track above/belowe - just extremely cheap and crude.. but how to do it properly I don't know, propose";
+his answer to Q82 (`kkt-26.11.30.txt` line 4), whole: "p.1. you can delete the old ones, I'm for breaking changes" — option (a): an input
 pin on the node with a pick gesture onto the timeline and a source box in the graph; the old relative modes removed.
 
 Today eight places choose "where from" eight ways (F-CMP-006's walk): Datamosh `vectors_from` (own / track above / below), the
