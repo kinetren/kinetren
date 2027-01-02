@@ -40,7 +40,7 @@ Project.transcripts: Vec<Transcript>                         // empty = not writ
 Transcript { media: MediaId, lang, engine: String, words: Vec<Word> }
 Word { t0, t1: Tick /* material */, conf: u8, para, edited: bool, text }
 ```
-In the file a word is a string: `"1234500 1267800 92 p Привет"` (`p` paragraph, `e` edited): one line each, a retyped word is one line of `git diff`.
+In the file a word is a string: `"1234500 1267800 92 p Hello"` (`p` paragraph, `e` edited): one line each, a retyped word is one line of `git diff`.
 An event shows the words of its material window through `clip_timeline_at` (trims, reverse, warp): no edit of an event touches a word. A morpher that swaps
 the source shows the swapped file's. An instance of a composition shows its leaves' text (the panel reads the resolved reel). Commands `SetTranscript`,
 `SetWord`, `MergeWords`, `SplitWord`, `RemoveTranscript`; content, undo, one media one transcript per language.

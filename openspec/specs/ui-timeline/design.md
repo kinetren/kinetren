@@ -438,8 +438,8 @@ the status items to 190 points in every language.
 ## Loading names the catch-up; V-fps counts complete pictures (catch-up-shows-loading, archived 2026-11-11)
 
 - **What changed and why:** the owner decided against the held stream frame (kkt-26.11.10b K1, K5:
-  "либо есть кадр либо нет") and put the catch-up where Loading is written (K2: "в том же месте где
-  loading писать"). The corner note and the held/s count of stream-history-on-device go: a frame short of
+  "either there is a frame or there is not") and put the catch-up where Loading is written (K2: "in the same place
+  where loading is written"). The corner note and the held/s count of stream-history-on-device go: a frame short of
   its history is incomplete, the app keeps the last full picture under the scrim, and the scrim's text is
   "Loading — catching up: N" (`perf.loading_catching_up`, five catalogs; the "noun: N" form, no plurals)
   while `Composed.catching_up` is above zero, plain "Loading" otherwise. The probe `preview.catching_up`
@@ -458,7 +458,7 @@ the status items to 190 points in every language.
 
 ## "Marker over the region" split (marker-region-split, 2026-11-18, F-TL-016)
 
-The owner (`v26.10` line 33; his answer of 2026-11-07, в.4): the region-edge item did three things under
+The owner (`v26.10` line 33; his answer of 2026-11-07, v.4): the region-edge item did three things under
 one name. Now "Marker over the region" (`marker_over_region_new`) ALWAYS adds a range; an equal range is
 removed (M's toggle); a different marker at the region's start is not changed — the model keeps one
 marker per tick, so the item refuses with a notice naming "Stretch the marker over the region"
@@ -475,7 +475,7 @@ by Ctrl+Enter or a click elsewhere (a stray click does not throw a typed note aw
 one `SetMarkerNote` when it closes. The note glyph (Phosphor `note`) stands after the name on the
 time-label row (rule 13), the text is read in the status line on hover (rule 10), its lines joined by
 " · ". Class walk (a remark with only a name to hold it): areas, events, tracks, the bin's media and
-groups have names only and no request; reels have their public parameters' author text. "с пометками"
+groups have names only and no request; reels have their public parameters' author text. "with remarks"
 is read as free text with lines; a checklist or styled text would be a question to him.
 
 ## bin-drag-moment (2026-11-19, v26.10 MW1, kkt-26.11.18b U9)
@@ -491,7 +491,7 @@ lands under the mouse, as before.
 ### D2. Which point lands under the mouse
 
 `timeline::BinLanding` from the modifiers of THIS frame: none — the moment; Alt — the start; Alt+Shift
-— the end (his "еще какую-то комбинацию": Shift is added to Alt, the end being the start's mirror; the
+— the end (his "some other combination": Shift is added to Alt, the end being the start's mirror; the
 right button he also named is the context menu and stays so). The tick under the mouse is snapped
 first (the magnet catches what is under the mouse), then the start is that tick minus the offset,
 held at the time floor; a start held at the floor shows in the ghost, which is drawn from the same
@@ -579,8 +579,8 @@ read from the trace, not guessed.
 
 The mechanism (reproduced live under openbox): eframe saves at exit the state AND the size a maximized window has, the
 screen; at the next start winit sends the maximized state before the window is mapped, and the window manager drops it
-(X11). The window comes up the size of the screen and NOT maximized: a drag moves it at full size (his "в том же
-размере"); maximized for real and dragged, it goes back to its "normal" size — the screen — and only the frame shrinks.
+(X11). The window comes up the size of the screen and NOT maximized: a drag moves it at full size (his "in the same
+size"); maximized for real and dragged, it goes back to its "normal" size — the screen — and only the frame shrinks.
 - `window_frame::note_normal` keeps the last size that was not maximized in egui's saved memory (written when it changes);
 - `window_frame::adopt_start`, once, on the third frame: a window over the whole monitor that is not maximized gets its
   normal size (or 80 % of the monitor), centred, and then the maximized state, so the window manager knows both;
@@ -652,9 +652,9 @@ for them. t4391 walks the timeline, the status bar, the preview, the bin and the
 
 ## A selection moves all it caught; a gesture in progress lives in time (kkt-26.12.07 J1, 2026-12-07)
 
-The owner: "при выделении selection (который ctrl + мышь) - морфер выделяется но при попытке перенести -
-переносятся только основные события. а еще если начать выделение на одном зуме и покрутить колесико - то
-это выделение останется относительно позиции экрана, а должно пересчитываться по зуму таймлайна".
+The owner: "when selecting with selection (the one that is ctrl + mouse) - the morpher is selected but when trying to move it -
+only the main events move. and also if you start the selection at one zoom and turn the wheel - then
+this selection stays relative to the screen position, but it should be recomputed by the timeline zoom".
 
 ### D1. The press keeps the selection, the batch carries the service blocks
 
@@ -756,7 +756,7 @@ Measured in the live `idle` with a frame log (each painted frame's first differi
 
 - **Why.** Found-defects 1188 cured the false Loading with no video device and after a loss, and left the picture
   shown before a loss on screen — what a paused picture looks like, with nothing in the place to say it will never
-  move again; with no device the place was an empty rectangle. The owner's C29 (kkt-26.12.20 M4: "c29: написать"):
+  move again; with no device the place was an empty rectangle. The owner's C29 (kkt-26.12.20 M4: "c29: to write"):
   the place says in words that the device is gone; the last picture does not stay.
 - **One branch.** `draw_preview`'s `!compose` — no executor and none on its way — forgets the picture: the bytes'
   texture and its glow, the display's registration (freed by its `Drop`), the bytes of the last frame (given back

@@ -5,7 +5,7 @@ A mask of the text-range shape on a title event SHALL cover exactly the pixels w
 occurrence of its text) as the title lays them out at that frame — the crawl, the reveal and a shown value included — by the title's own layout, a pixel
 belonging whole to the glyph with the most ink in it; edits of the title's text SHALL move the range with the edit, and a fully deleted range
 SHALL leave an empty mask named as deleted.
-Why: the owner, v26.10 TD1 — "на одно слово натравить эффекты".
+Why: the owner, v26.10 TD1 — "onto one word set effects".
 
 #### Scenario: The word's coverage rides the crawl
 - **WHEN** a crawling title "BIG SALE TODAY" has a text-range mask on "SALE" and is rendered at 50 frames; then "VERY " is typed before "BIG"
@@ -16,7 +16,7 @@ Why: the owner, v26.10 TD1 — "на одно слово натравить эф
 A text-range mask SHALL hold a list of spans; adding a word selected later SHALL add a span to the same mask; every
 text-range mask of a title SHALL be computed from one layout of the title per frame (an id map of mask groups), so the
 cost of a mask does not grow with its number of spans and the cost of several masks is one layout plus a select each.
-Why: the owner, kkt-26.11.20b B8 — "что будет если выделено по отдельности 20 слов например".
+Why: the owner, kkt-26.11.20b B8 — "what if 20 words are selected separately for example".
 
 #### Scenario: Twenty words picked one by one
 - **WHEN** twenty words of a crawl are added to one isolating Blur mask one at a time, and another three words to a second slot's mask (a Glow)

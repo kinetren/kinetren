@@ -6,9 +6,9 @@
 
 ## Why
 
-The owner, answering Q14–Q16 (kkt-26.11.20, line 19): "на будущее - все что у нас качается - надо
-переносить и делать архитектурно в виде некоторой библиотеки, типо как плагины чтоли их же тоже можно
-будет качать. вот и сделат библиотеку плагинов."
+The owner, answering Q14–Q16 (kkt-26.11.20, line 19): "for the future - everything we download - has to be
+moved and made architecturally in the form of some library, like plugins maybe, since they too could
+be downloaded. so make a library of plugins."
 
 What is downloaded today and what is about to be:
 
@@ -86,17 +86,17 @@ update that silently made the models unusable (F-EXT-006).
 
 ## The owner's answers (kkt-26.11.20b, lines 10–12, row B3)
 
-- **Q1 b — "Всё с сервера".** Every kind's entries come from our signed list (design D1). The release
+- **Q1 b — "Everything from the server".** Every kind's entries come from our signed list (design D1). The release
   carries the list as of its build as the offline floor, so "Install from file…" and an offline first start
   work. A newer list replaces it only when its signature verifies and its sequence number is higher.
-- **Q2 a — "Библиотека сейчас, плагины с wasm (Recommended)".** The library ships with FFmpeg, speech and
+- **Q2 a — "The library now, plugins with wasm (Recommended)".** The library ships with FFmpeg, speech and
   font packs. The plugin rows come with the wasm host (change `wasm-plugin-host`, the owner's B11:
   wasmtime + WGSL).
-- **Q3 a — "Заглушка + «Скачать» (Recommended)".** A title whose pack is missing draws a marked placeholder
+- **Q3 a — "A placeholder + "Download" (Recommended)".** A title whose pack is missing draws a marked placeholder
   with a Download button, and the export refuses until the pack is installed or the person chooses the
   fallback for that render (design D7).
 
 ## The owner's answers (2026-11-30, `docs/ktprompts/kkt-26.11.30.txt`)
 
-- Q4, line 17, whole: "kinetren.com, ключ у тебя (рек.)" — option (a), row G12: `/library/catalogue.toml` and its signature on
+- Q4, line 17, whole: "kinetren.com, the key is yours (rec.)" — option (a), row G12: `/library/catalogue.toml` and its signature on
   kinetren.com, the key on the owner's machine only, `scripts/library-sign.py` signs before publishing. Stage 5 starts.

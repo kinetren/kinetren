@@ -396,7 +396,7 @@ pairs: `openspec/changes/archive/2026-11-06-render-speed-no-card/design.md`.
 
 ## Render settings (render-settings, kkt-26.11.15 N5, F-EXP-006)
 
-The owner: "очень скудные настройки финального рендера прям очень". The note F-EXP-006 decides each
+The owner: "very meagre settings of the final render, really very". The note F-EXP-006 decides each
 option; the reasons kept here:
 - **One `OutputFormat`, its `Default` is the former file** (MP4, H.264, Quality 23, `veryfast`/`p4`,
   2 s GOP, no B-frames, 8-bit, BT.601 limited, AAC). `ExportOptions` keeps its old fields beside it;

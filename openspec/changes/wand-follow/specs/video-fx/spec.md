@@ -9,7 +9,7 @@ falls below confidence 50, or finds no such pixel for 3 frames running, SHALL ho
 SHALL be marked lost at that frame. The region at each frame SHALL remain the wand's region from that frame's picture and
 the seeds at that frame. The path SHALL be a cache keyed only by what determines it, bounded by bytes, with a disk tier,
 and SHALL change no number of the result.
-Why: the owner, kkt-26.12.05 H23 — "нормальный magic wand который работает в реальном времени"; F-MSK-010; invariants 4,
+Why: the owner, kkt-26.12.05 H23 — "a normal magic wand that works in real time"; F-MSK-010; invariants 4,
 5, 11, 12.
 
 #### Scenario: One click holds a moving object
@@ -125,8 +125,8 @@ the frame on screen is at or past it; a wand the pass cannot follow SHALL have i
 bell SHALL say a wand that stopped or cannot follow once per finding, with a button that goes to its event. A loss SHALL NOT be
 noticed in the bell. Nothing of a wand's state SHALL be a transient note, and nothing that names a cause SHALL flash. A span the
 pass gave up SHALL be shown from its cut — the seed lost at its last position — and never left under Loading.
-Why: the owner, kkt-26.12.20 C33 — "твое вот это СТРОКА - она блядь где появится? на один микрокадр который монтажер не увидет
-никогда?"; a state is shown where the person looks, for as long as it stands (`docs/user-feedback.md`, 2026-12-20), and how is
+Why: the owner, kkt-26.12.20 C33 — "this STRING of yours - where the hell will it appear? on one microframe the editor will never see
+it?"; a state is shown where the person looks, for as long as it stands (`docs/user-feedback.md`, 2026-12-20), and how is
 designed and shown to him by a live scenario's screenshot, never asked as words; his K2 of kkt-26.11.10b for Loading's place;
 checklist 9, 10, 13, 16, 33, 34. wand-follow D10; found-defects 1265.
 

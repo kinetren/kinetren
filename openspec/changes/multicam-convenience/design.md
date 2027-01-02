@@ -41,7 +41,7 @@ What the old documents planned that the tree has since settled — named as grou
    by its own budget; the sync job is the
    person's to watch — a job with a progress like the analysis bar's (`app.rs:10250`).
 
-**The ground reused, named honestly** (his «по коду всё есть» — it is ground, never wrapped):
+**The ground reused, named honestly** (his "by code we have everything" — it is ground, never wrapped):
 
 - **The morpher's swap**: `MorphPatch::apply_to` (`project.rs:2003`), `replaces_source` (`:1810`), the one
   rule of a piece's entry point (`clip_slice`, the integral of the speed — an ordinary split goes through
@@ -268,7 +268,7 @@ style's Shift+8 Marker, named in the row), cameras 10–16 click-only.
 
 ## Rejected
 
-- **The morpher's UI, takes on events, raw cells** — he forbade the first ("через ui морфера в тупую"),
+- **The morpher's UI, takes on events, raw cells** — he forbade the first ("through the morpher's ui dumbly"),
   his Q3 answer refused the raw cells, his answers named the composition of angles (A18).
 - **A field of its own for the angle on the event** — a second copy of what `Override` carries, with
   every place that reads instance content to be taught twice; forgetting one shows another angle's

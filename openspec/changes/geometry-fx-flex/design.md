@@ -5,10 +5,10 @@
 
 ## D0. What revision 1 said and the code (or his words) contradict
 
-1. **Tile "fills the canvas with a source rectangle".** His B8: "после отзеркаливания я хочу **из верхней части** сделать «пилу»,
-   чтобы **там** текстура ездила": the top part becomes the saw and moves, the rest stays. A tile that repeats the top half
+1. **Tile "fills the canvas with a source rectangle".** His B8: "after mirroring I want to make **out of the upper part** a "saw",
+   so that **there** the texture rides": the top part becomes the saw and moves, the rest stays. A tile that repeats the top half
    over the whole canvas destroys the mirrored bottom. Tile gets a DESTINATION rectangle: outside it the picture is as it was (D3).
-2. **Two Mirrors in a row for B7.** "отзеркалить по вертикали, и **вертикальное отражение** отзеркалить по горизонтали": the object of the
+2. **Two Mirrors in a row for B7.** "mirror it vertically, and mirror the **vertical reflection** horizontally": the object of the
    second mirror is the reflection. Two whole-frame reflects mirror the upper half too. Both readings are his words'; a
    reflect gets "also flip the reflected side along the line" (D1), so either is one slot.
 3. **"Integer-exact, the lone kernel", `GeoStep::Grid` with more fields, a Tile step**: the Fold's arithmetic, `grid_tile` (t943, t944)
@@ -109,7 +109,7 @@ frame equals the chain without the Tile, byte for byte.
 | Mirror flip, EventGrid at defaults | unchanged bytes |
 | Reflect, Cells, Tile | new |
 | Pan 3D, Corner Pin, Cylinder | a homography places the whole picture; a Tile BEFORE them gives what AE's repeat does |
-| Kaleidoscope, Twirl, Ripple, Lens | no centre row: the audit (D8), his "остальное потом" |
+| Kaleidoscope, Twirl, Ripple, Lens | no centre row: the audit (D8), his "the rest later" |
 | a masked slot, a slot in an arm of the graph | a masked Tile breaks the series (a Snapshot) and works; `dst` is the free form of it |
 | strength of a morpher layer, transitions | as any geometry slot |
 | generators (stripes, checker) | their own repeat, not this |

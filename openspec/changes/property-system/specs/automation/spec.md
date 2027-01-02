@@ -15,7 +15,7 @@ and what validation explains addresses with; a NEW owner of sources SHALL appear
 text SHALL complete its own set: a nested composition's published handle SHALL be nameable as `pub<id>` (`12/pub0/radius`) both in parsing and in printing, and SHALL be readable as a
 SOURCE — the instance's effective handle value, the override if there is one, the target's live value if not, computed in this reel so the boundary holds.
 Why: the owner asked for "a view curve taken from another curve of the same event" and chose the address space of the whole project; the axis of the rig is the VALUE, not time, so a snapshot switches
-the font the same way a number moves the size. The enumeration and the `pub<id>` form are the owner's з6 of 2026-12-25 (P4, the property system before the tracker): the model's ground stood
+the font the same way a number moves the size. The enumeration and the `pub<id>` form are the owner's z6 of 2026-12-25 (P4, the property system before the tracker): the model's ground stood
 while the person's half did not — a picker that offered three of six owners and a published handle with no source form; the tracker that follows (`point-tracker`) joins this list by its
 passport alone.
 

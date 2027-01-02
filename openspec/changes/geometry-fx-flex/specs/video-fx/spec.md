@@ -5,8 +5,8 @@ Mirror SHALL offer a reflect mode: a line through a centre at an angle on the sc
 other side as its reflection, with "keep the other side" and "flip the reflected side along the line", as one map of the
 fused geometry pass. A Mirror slot without the mode SHALL keep today's flip and bytes; a Mirror added from the picker
 SHALL start in reflect mode.
-Why: the owner's B6–B7 ("в sony vegas можно назначить угол отражения", "вертикальное отражение отзеркалить по горизонтали");
-A24 ("Старые отражают как раньше").
+Why: the owner's B6–B7 ("in sony vegas one can set the reflection angle", "mirror the vertical reflection horizontally");
+A24 ("The old ones reflect as before").
 
 #### Scenario: Reflect at angles, seam exact
 - **WHEN** a test chart is reflected at 90° through the centre, at 0° through a point at 30 % of the width, at 33°, each also swapped and flipped along the line, on a 16:9 and a 9:16 stage
@@ -23,7 +23,7 @@ EventGrid SHALL offer flipping every other column and row, a gap, a phase that s
 row shift. A new Tile SHALL repeat a source rectangle of the picture in tiles of a given size inside a destination rectangle
 of the canvas, with mirrored edges, a phase and a row shift, and SHALL leave the picture outside that rectangle as it
 was. Both SHALL be maps of the fused geometry pass supersampled by their own scale, without blurring at the edges of cells.
-Why: the owner's B7–B8 — a grid with flips; a repeated texture "чтобы можно было по ней ездить туда-сюда", made "из верхней части".
+Why: the owner's B7–B8 — a grid with flips; a repeated texture "so that one could ride over it back and forth", made "out of the upper part".
 
 #### Scenario: Seamless tiles and a sliding phase
 - **WHEN** a gradient chart is tiled 4×4 with mirrored edges and `phase_x` from 0 to 1 over 25 frames, with a row shift; an EventGrid 3×3 has both flips, a gap and a phase over 1

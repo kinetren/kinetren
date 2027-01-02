@@ -11,13 +11,13 @@ Two claims, one mechanism:
   cached range exports at encoder speed". It was left open: "a frame of the preview's executor (its run
   form) is not proven equal to the export's settled form on a card, and invariant 11 forbids the export's
   bytes depending on what the preview kept".
-- **The owner's FastCachedRender** (`v26.10` X1): "при рендере каждого видео в что-то типо SEI/etc
-  вкладывать хэши кэша таймлайна, чтобы можно было в последующих рендарах переиспользовать
-  кадры/nalu/etc из одного файла в другом … самое главное в финале, например, для h26x - соблюсти pts
-  nalu. FCR можно и отображать как отдельный шаг настройки рендера, где показывается какая зона уже
-  откеширована." And kkt-26.11.18b U5: "там бы в будущем ту же логику кэша использовать, только надо
-  среди уже отрендеренных файлов искать как-то понимать по индексам каким-то что можем переиспользовать
-  из них а что - нет."
+- **The owner's FastCachedRender** (`v26.10` X1): "when rendering every video into something like SEI/etc
+  put the timeline cache's hashes, so that in later renders one could reuse
+  frames/nalu/etc from one file in another … the most important thing in the final, for example, for h26x - is to keep the pts
+  nalu. FCR could also be shown as a separate step of the render settings, where it shows which zone is already
+  cached." And kkt-26.11.18b U5: "there in the future the same cache logic should be used, only one must
+  search among the already rendered files, somehow understand by some indexes what we can reuse
+  from them and what - not."
 
 What the code holds today: the one key of a moment (`moment_key`) names a frame by its sources' identities, and the disk
 prerender keeps it per frame. It cannot serve X1: it holds the moment's PLACE (the timeline tick, the event's start and length, a reel's whole
@@ -42,7 +42,7 @@ So the reusable thing is not the preview's tier: it is an earlier EXPORT.
   run of the timeline changes (an edit point) and at the GOP rule's spacing, as a function of the
   timeline, so a small fix re-encodes only the GOPs it touches.
 - **Parameter sets in-band** (MKV, or MP4 with `avc3`/`hev1` sample entries), so a copied GOP carries
-  its own SPS/PPS/VPS ("не мешает pps/sps/vps/etc перед сегментами класть").
+  its own SPS/PPS/VPS ("it does not hurt to put pps/sps/vps/etc before the segments").
 - **Every offline render names its sources** (found-defects 1068): two renders in one process never read each other's pictures.
 - **The render window shows what is already cached** and, as its own step, which files it reuses.
 - **A draft render** (the owner's Q1 b): an option that takes the frames the preview's prerender holds
@@ -70,9 +70,9 @@ So the reusable thing is not the preview's tier: it is an earlier EXPORT.
 
 ## The owner's decisions (kkt-26.11.20, lines 21–22)
 
-- **Q1 b — "Опция «черновой рендер»".** A draft render may take the preview's prerender. The final render
+- **Q1 b — "A "draft render" option".** A draft render may take the preview's prerender. The final render
   never does, so found-defects 773 is answered by the two modes (design D7).
-- **Q2 a — "Да".** A cached render's bytes depend on the earlier files it reuses. A render with the option
+- **Q2 a — "Yes".** A cached render's bytes depend on the earlier files it reuses. A render with the option
   off is unchanged.
-- **Q3 b — "индекс в видео (SEI)".** The index lives INSIDE the video, one SEI per GOP; nothing is written
+- **Q3 b — "the index in the video (SEI)".** The index lives INSIDE the video, one SEI per GOP; nothing is written
   beside the file. The render window keeps a tool that strips it (design D5).

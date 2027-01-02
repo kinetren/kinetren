@@ -3,7 +3,7 @@
 ## Context
 
 The project's cache folder stores one file per entry. It was set by project-cache-folder D1 (2026-11-24), which replaced the SQLite
-sidecar, and media-index design 600–624 says why it uses files: SQLite's fsyncs stalled the index lane (t1460). The owner (з3, H10)
+sidecar, and media-index design 600–624 says why it uses files: SQLite's fsyncs stalled the index lane (t1460). The owner (z3, H10)
 asks for an fs-in-fs: blobs of N MB, worked in, new blobs as needed, rotation inside the blobs at the limit, no blob file re-created,
 mind btrfs.
 
@@ -229,7 +229,7 @@ So the store must be built so that the bench (D11) settles it on his disk, not o
 
 ## ktindex (H12)
 
-The owner asks: "если есть thumbs внутри cachedir, то как я вижу - ktindex нам больше не нужен?"
+The owner asks: "if there are thumbs inside the cachedir, then as I see it - we no longer need ktindex?"
 
 - **The answer: it is no longer used.** Since project-cache-folder (2026-11-24), everything `<project>.ktindex.db` held lives in
   the cache folder's `media/` and `reels/`: peaks, packet index, thumbs, posters, loudness, series, sync pairs, reel previews.

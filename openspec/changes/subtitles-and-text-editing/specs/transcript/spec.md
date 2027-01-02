@@ -39,7 +39,7 @@ the playhead SHALL be lit and kept in view while playing; a click on a word SHAL
 it; a search SHALL count and step through hits and mark them on the ruler; a drag over words SHALL set
 the region to their span; Delete with words selected SHALL cut that span with ripple in one undo step.
 At rest the panel SHALL cost no work.
-Why: B5 — "ходить по тексту, навигация, поиск"; one ripple rule (change `ripple-and-trim-modes`).
+Why: B5 — "walking through the text, navigation, search"; one ripple rule (change `ripple-and-trim-modes`).
 
 #### Scenario: Walk, search and cut by text
 - **WHEN** the panel shows an interview of three events; a word is clicked; "budget" is searched and Enter pressed twice; three words are dragged over and Delete pressed; Undo

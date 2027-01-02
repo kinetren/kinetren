@@ -440,7 +440,7 @@ Shift? Or just arrows, if that is how other editors do it?"). The program had no
 
 #### Scenario: Ctrl+A / Ctrl+D step a frame, Shift with the step draws the region
 - **WHEN** at a 30 fps project at 1 s, Ctrl+D three times and Ctrl+A once; then Ctrl+Shift+D twice, Ctrl+Shift+A, Shift+→, Ctrl+Shift+click on Forward, Shift+← three times
-- **THEN** the playhead is two frames on and no region is drawn; then the region is frames 2–4 from 1 s, 2–3, 2–4, 2–5, and after the three steps back none (kkt-26.12.07 J3: "не работает ctrl+a ctrl+d … работает только ctrl+мышкой_по_кнопке"; F-TL-018)
+- **THEN** the playhead is two frames on and no region is drawn; then the region is frames 2–4 from 1 s, 2–3, 2–4, 2–5, and after the three steps back none (kkt-26.12.07 J3: "ctrl+a ctrl+d does not work … only ctrl+mouse_on_the_button works"; F-TL-018)
 - **PATH** the playhead at 1 s → Ctrl+D three times, Ctrl+A once → two frames on → Ctrl+Shift+D twice → a region of two frames → Ctrl+Shift+A → one frame shorter → Shift+→ → one longer → Ctrl+Shift+click Forward → one longer again → Shift+← three times → the region shrinks back to nothing
 - **TEST** t3762 (`src/apps/kt-app/src/layout_tests.rs`); live `selection_carry`
 
@@ -576,8 +576,8 @@ render thread and the sound stopped for a burst; a pause's inline build delayed 
 A loop over an event with a stream stage whose history does not fit the cache SHALL come to show frames
 (V-fps above 0) and SHALL NOT drop a decoded frame before it is read; the decoders' work SHALL stay bounded
 by a few times the history, not grow with the time the loop plays.
-Why: the owner, kkt-26.11.08 line 14 (registry H8): "а loop-picture-throughput может связан с тяжелым
-эффектом? типо я поменял там что-то и оно пошло считать?" — four loops in a row "V-fps 0.0, new frames 0"
+Why: the owner, kkt-26.11.08 line 14 (registry H8): "and could loop-picture-throughput be tied to a heavy
+effect? like I changed something there and it went off computing?" — four loops in a row "V-fps 0.0, new frames 0"
 after he selected Datamosh, ~20 000 requests a second (decode-request-storm).
 
 #### Scenario: A cold loop over a cut mosh plays on model decoders
@@ -600,8 +600,8 @@ milliseconds, and without one it shows the last picture. A chain whose executor 
 stands behind it; the first frame of each new project state SHALL be timed there; the plan's own time
 (a stream stage's kernel on the compute host's device) SHALL NOT count. Undo, every window and the
 transport SHALL answer while a composite takes seconds.
-Why: the owner, kkt-26.11.07 E8: an anomalous Datamosh parameter lagged the whole interface until "Я
-просто БУКВАЛЬНО НЕ МОГУ ОТМЕНИТЬ СВОЙ ЖЕ ЭФФЕКТ". His release journal (kkt-26.11.08 H9): UI frames of
+Why: the owner, kkt-26.11.07 E8: an anomalous Datamosh parameter lagged the whole interface until "I
+simply LITERALLY CANNOT UNDO MY OWN EFFECT". His release journal (kkt-26.11.08 H9): UI frames of
 0.3–4.5 s during playback at a quarter of a core. The composite ran in the UI frame, and a stream stage
 decodes the event's history inside the plan, one compute job a frame, each waited for.
 
@@ -770,7 +770,7 @@ frame; it can keep from deciding against the person on that.
 
 ### Requirement: The sound device is open only while there is sound to play
 The output device SHALL be opened by a thread of its own (`audio-output`) on the first Play, and once the transport has stood for `CLOSE_AFTER_REST` (1 s) its stream SHALL be paused and kept, so the next Play resumes it instead of opening the device again; with the stream paused or closed nothing of the sound output wakes. A stream whose pause fails, or whose callbacks keep coming for `PAUSE_CHECK` (300 ms) after a pause, SHALL be closed instead, and a stream that does not resume SHALL be closed and opened again. The thread SHALL park on the player's wake with no clock of its own; the UI thread MUST NOT open a device. The ring SHALL survive a close: the callback owns its consumer while the stream exists and hands it back when the stream drops it. A seek while the device is closed SHALL be flushed by the output thread, and a seek while it is paused by a short resume during which the callback drains it, so the first callback of the next Play hands out the new start's frames from the first. The callback stays the master clock: with no device calling back time stands (invariant 6's "before the first frame"), and the callback allocates nothing and takes no lock. An open that fails at Play SHALL reach the bell, and the next Play SHALL try again. The open's and the resume's cost and the time to their first callback SHALL be in the trace (`play` aux `device_open`, `device_resume`, `device_pause`, `device_close`, `device_error`).
-Why: found-defects 274 — on a pause cpal's ALSA worker woke ~24 times a second and PipeWire's data loop ~48, handing out silence ("the program at rest costs nothing"); the owner decided (kkt-26.11.10, "да звук открывать при Играть"). `cpal::Stream` is not `Send` and its open blocks, which is why a thread of its own owns it. Found-defects 516 (play-start-and-prefetch): every Play then paid an open, 28–112 ms with its first callback beside ~100 busy loops and seconds in a loaded live run (row 425); a paused cpal/PipeWire stream wakes nothing (0 callbacks, the context switches of a closed one) and resumes in 20 µs.
+Why: found-defects 274 — on a pause cpal's ALSA worker woke ~24 times a second and PipeWire's data loop ~48, handing out silence ("the program at rest costs nothing"); the owner decided (kkt-26.11.10, "yes, open the sound on Play"). `cpal::Stream` is not `Send` and its open blocks, which is why a thread of its own owns it. Found-defects 516 (play-start-and-prefetch): every Play then paid an open, 28–112 ms with its first callback beside ~100 busy loops and seconds in a loaded live run (row 425); a paused cpal/PipeWire stream wakes nothing (0 callbacks, the context switches of a closed one) and resumes in 20 µs.
 
 #### Scenario: Play opens, a pause closes after the rest, the thread parks
 - **PATH** the editor stands paused: no sound device is open → Play: the device opens and the playhead runs → Pause: a second later the device has closed

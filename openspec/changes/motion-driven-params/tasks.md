@@ -37,4 +37,4 @@
 ## 5. Close
 
 - [ ] 5.1 What's new ("an effect inside a composition can follow the speed the composition is played at"); F-AUT-014 verdict; registry TD2 and B7; kt-model `CLAUDE.md` ("a curve source that depends on who plays the event is asked at the plan, never made keys for the picture");
-      the report's "Найдено, не исправлено"; commit
+      the report's "Found, not fixed"; commit

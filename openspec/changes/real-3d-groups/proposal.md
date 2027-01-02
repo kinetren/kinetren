@@ -5,11 +5,11 @@
 
 ## Why
 
-The owner, `v26.10` line 152: "Сейчас наш композиционный "движок" основывается на факте обратимости per-pixel
-UV-маппинга во фрагментном шейдере. Это накладывает свои ограничения, например, если понадобится необратимые прямые
-отображения (настоящие 3d-меши с перекрытием). Хотелось бы сохранить некоторую скорость-гибкость движка и внедрить
-настоящий 3d не потеряв в производительности и не усложнив код - что-то выкинув. Ну и тот же эффект параллакса -
-хотелось бы и кастомными шейпами делать." And lines 121–124: a study of how professionals assemble 3D scenes.
+The owner, `v26.10` line 152: "Now our compositional "engine" rests on the fact of the reversibility of per-pixel
+UV mapping in the fragment shader. This imposes its own limits, for example, if irreversible direct
+mappings are needed (real 3d-meshes with overlap). I would like to keep some speed-flexibility of the engine and introduce
+real 3d without losing performance and without complicating the code - throwing something out. And the same parallax effect -
+I would like to do it with custom shapes too." And lines 121–124: a study of how professionals assemble 3D scenes.
 
 Today Pan3d places ONE layer in perspective by an inverse homography; layers stack by track order, so two layers
 cannot cross in depth, a layer cannot pass behind another that is above it in the track list, and a cut-out shape has
@@ -23,8 +23,8 @@ no thickness.
   group's place. A 2D track between 3D tracks splits them into two groups (shown on the track headers).
 - **Each layer of a group is a textured mesh**: its picture after its own effects is the texture; the geometry is a
   plane placed by the layer's 3D position, rotation and scale (the Pan3d rows, now read as the layer's transform),
-  or an **extruded mask** — a mask path given a depth, so a cut-out has thickness and sides (the owner's "кастомными
-  шейпами" parallax).
+  or an **extruded mask** — a mask path given a depth, so a cut-out has thickness and sides (the owner's "with custom
+  shapes" parallax).
 - **Forward rasterization in kt-gpu**: one render pass per group with a depth target, the existing cameras (one rule
   per programme), the same tolerances as the GPU composite. The inverse-UV path stays for every 2D layer and for
   Pan3d outside a group; nothing in the 2D path changes.
@@ -50,13 +50,13 @@ no thickness.
 
 ## Questions to the owner
 
-Decided (2026-11-22, `kkt-26.11.20b` B10, line 22): "A+B; переключатель дорожки (Recommended)" — Q1 (a),
+Decided (2026-11-22, `kkt-26.11.20b` B10, line 22): "A+B; a track switch (Recommended)" — Q1 (a),
 intersecting planes and extruded shapes in this change, models and lights later; Q2 (a), a track switch makes the
 group.
 
 The questions as asked:
 
-**Q1. What comes first?** Your words: "настоящий 3d … не потеряв в производительности и не усложнив код". The steps:
+**Q1. What comes first?** Your words: "real 3d … without losing performance and without complicating the code". The steps:
 planes that intersect (A), extruded shapes for parallax (B), imported models (C), lights and shadows (D).
 - (a) **A and B in this change, C and D later** (*recommended*: they reuse the layers you already have — pictures and
   masks — and need one new pass).

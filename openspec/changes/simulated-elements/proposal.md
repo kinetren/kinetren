@@ -11,16 +11,16 @@
 The owner's items, whole:
 
 - `docs/ktprompts/v26.10.txt` lines 109–111 (the FX section, item 2; line 109 holds item 1 and the start of item 2):
-  > 2. Генератор текста скудный, управляется не удобно, нихера не удобно. Также генератор слишком топорный, например,
-  > можно было бы разрешить ввести буквы как физические объекты,
-  > и когда, например, есть та же бегущая строка - если управлять например rate таким событием, например, через
-  > slowed&reverb - то можно было бы добавить инерцию буквам, они ведь могут туда-сюда относительно себя
-  > двигаться/падать/таскаться/висеть и т.д.
+  > 2. The text generator is meagre, controlled inconveniently, fucking inconvenient. The generator is also too crude, for example,
+  > one could allow letters to be entered as physical objects,
+  > and when, for example, there is the same running line - if one controls, for example, the rate by such an event, for example, through
+  > slowed&reverb - then one could add inertia to the letters, they can after all move back and forth relative to themselves,
+  > move/fall/drag/hang and so on.
 - `kkt-26.11.22.txt` line 6 (D3), the answer to Q56:
-  > нет, речь идет не про то как в очередной раз высрать в форму какой-то контролс и соплями смазать код. а про то - как
-  > построить ТАКУЮ систему композитинга, которая позволит В ТОМ ЧИСЛЕ сделать такого рода эффект. этот эффект это просто
-  > пример применения, а так нужно еще посмотреть по всей программе где такую систему можно применять и добавить еще мест
-  > таких.
+  > no, this is not about how to once again crap some controls into the form and smear the code with snot. it is about - how
+  > to build SUCH a compositing system that will allow, AMONG OTHER THINGS, making this kind of effect. this effect is just an
+  > example of use, and so one should also look across the whole program where such a system can be applied and add more such
+  > places.
 - `docs/user-feedback.md`, round R.59 (2026-09-20), items 3–4: physics for the letters of a title "a really very good
   system must be thought out, so that one can control everything, including from plugins"; "if physics was added to
   only one source - that is no reason to break and weigh down the work of the whole project". His decision then:
@@ -111,8 +111,8 @@ Slowed&Reverb, an instance's speed), not the playhead — the B7 lesson.
 
 ## Decided
 
-- **Q1, what comes first.** His D3 already answers it: "этот эффект это просто пример применения, а так нужно еще
-  посмотреть по всей программе где такую систему можно применять и добавить еще мест таких". Every place of `design.md`
+- **Q1, what comes first.** His D3 already answers it: "this effect is just an example of use, and so one should also
+  look across the whole program where such a system can be applied and add more such places". Every place of `design.md`
   D9 gets the system. The order is an engineering matter: stage A is the system with three applications that differ in
   kind (letters, mask vertices, particles), so that the contract is not shaped around letters; stage B adds the other
   places, one change each (D18).

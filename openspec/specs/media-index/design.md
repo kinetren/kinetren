@@ -507,7 +507,7 @@ The services had a thread each, ten queue disciplines and seven timers at rest (
 §2b). They are lanes of `kt_time::sched` now: a producer's FIFO, one job at a time, so each keeps the
 order its thread gave it; a pool of a quarter of the cores (3 to 6) keeps one worker for the person's
 answers; a playing player and an export vote the visible and background classes paused (the owner's
-"Да", kkt-26.11.08 H15). Rejected: one priority queue of individual jobs — a service's own queue
+"Yes", kkt-26.11.08 H15). Rejected: one priority queue of individual jobs — a service's own queue
 already knows its order (thumbs LIFO, posters replaced by file, effect cells by generation).
 Invariant 5: decoder owners stay threads; the thumbnail pump drops its open sources at the end of
 each run, because the next run may land on another worker. A ready LRU stamps what each UI frame
@@ -562,7 +562,7 @@ configured constant.
 render-speed-no-card D2 left the preview's sources converting a span on the decoder's own thread only
 because the count is read when a source opens. The split is by pictures, so the bytes do not move (t1765);
 the preview now takes the render's count by the memory measured when the project opens (t2440), part of the
-owner's "и процессор тоже" (kkt-26.11.11 L4).
+owner's "and the processor too" (kkt-26.11.11 L4).
 
 ## A replaced source: what the old one left (2026-11-15, t211 red at load ~25)
 
@@ -599,8 +599,8 @@ are read, not converted (found-defects 724: BT.2020/HDR without gamut or tone ma
 
 ## The caches are files of one folder (project-cache-folder, 2026-11-24)
 
-The owner, kkt-26.11.20 A14: "у нас не будет все в одной базе sqlite хранится а будет подпапка в папке проекта
-с разными кешами, вот с тем же превью кэшем". One folder per project folder, cyclic writing with a notice
+The owner, kkt-26.11.20 A14: "we will not have everything stored in one sqlite base but a subfolder in the project
+folder with different caches, with the same preview cache". One folder per project folder, cyclic writing with a notice
 (kkt-26.11.20b B2).
 
 - **Why not SQLite.** Three defects were SQLite's locks, not ours: a lock taken for a broken file and deleted
@@ -645,7 +645,7 @@ decoder, the surface straight into wgpu (the caches hold host frames), the devic
 
 ## Background work goes on during play (background-during-play, archived 2026-12-09)
 
-The owner (2026-12-06, kkt-26.12.05 H28): "мы делаем кэширование даже НЕ В ПОКОЕ". One-scheduler's playing vote paused
+The owner (2026-12-06, kkt-26.12.05 H28): "we are caching even NOT AT REST". One-scheduler's playing vote paused
 the visible and background classes for every play, so an analysis never finished until Stop. Now a play pauses nothing:
 the play's PRESSURE does (`why::PRESSED`). The player raises it on its own signs of being short of time: a ring below a
 third, an audio pass over 75 % of the time it covers (both judged per burst), and a skipped preview frame raised by the

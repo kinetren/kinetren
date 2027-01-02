@@ -29,7 +29,7 @@ A tab beside the media bin SHALL list the spans of the chosen sources ranked by 
 speech and a steady camera, each row showing what made it; a click SHALL scrub it, a drag SHALL place it, and "Instead of
 this" SHALL offer spans of the selected event's length, a synced camera's same moment first, placed above it without
 removing anything.
-Why: "можно определять что где-то есть более выразительное лицо, или движение или т.д."
+Why: "one can determine that somewhere there is a more expressive face, or movement and so on".
 
 #### Scenario: The lively span comes first
 - **WHEN** three sources (a still interview, a street, a dancer) are ranked with motion only, then with steady camera raised

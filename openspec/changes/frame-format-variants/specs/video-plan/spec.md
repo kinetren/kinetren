@@ -7,7 +7,7 @@ correction over it — an offset, a zoom factor and a turn added to the base and
 or a crop or a row's own curve in place of the common one where given — and events hidden in the format are absent. Every
 other event SHALL be placed by the same fractions in the new raster and conformed by its rule. Cuts, effects, transitions,
 layers and sound SHALL be the same in every format. A composite SHALL be keyed by the format it was made for.
-Why: the owner's ★15 ("у каждого своя поправка геометрии события поверх общей"); A17 ("Каждое по своей геометрии");
+Why: the owner's ★15 ("each has its own correction of the event's geometry on top of the common one"); A17 ("Each by its own geometry");
 invariant 7.
 
 #### Scenario: A format without corrections re-conforms every event

@@ -85,7 +85,7 @@ to linear light, as follows:
 
 The frame SHALL carry its pixel format, and the frames cache key SHALL carry the precision. The bytes SHALL
 be the same on every processor.
-Why: kkt-26.11.20 line 33 ("если включено то тракт f16 чтобы было нормально"): the 16-bit path keeps an
+Why: kkt-26.11.20 line 33 ("if it is on then the f16 path so that it is fine"): the 16-bit path keeps an
 HDR source's 10 bits and its highlights for the effects, the display and an HDR export
 (hdr-sources-to-sdr D9, D10).
 

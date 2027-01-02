@@ -56,17 +56,17 @@ the playhead), its device work at class `background`, its decodes at the lowest 
 workers, and offer them to the writer. Any input, Play, an export or the player's close SHALL stop this
 composing before its next step and abandon the moment; it SHALL NOT stop the writer. With no store set, nothing is read or written and the preview is as before.
 No export SHALL read or write the store.
-Why: kkt-26.12.06 I2 — the owner: "кодировать превью всегда. и причем тут в покое? … мы делаем кэширование даже НЕ В
-ПОКОЕ! в этом же и смысл!!! иначе оно в регион-лупе вообще никогда не построит кеш пока пользователь не остановится";
+Why: kkt-26.12.06 I2 — the owner: "encode the preview always. and what does rest have to do with it? … we are caching even NOT AT
+REST! that is the whole point!!! otherwise it will never build the cache in a region loop at all until the user stops";
 it overrides U4's "not a processor codec" where the machine has no hardware encoder (disk-cache-during-play D1, D2).
-kkt-26.11.17 S5 — the owner chose a prerender of slow regions "Сам в фоне" (review R3), his one
+kkt-26.11.17 S5 — the owner chose a prerender of slow regions "On its own in the background" (review R3), his one
 exception to "the program at rest costs nothing"; a heavy loop was composed again on every restart and
-whenever the display's memo lost it. kkt-26.11.18b U4 — the storage: not raw, not a processor codec ("слабо
-я верю что ffv1 аппаратно ускорен"), a normal video codec on the hardware ("сделай ты сжатие видео
-нормальное"); lossy accepted, the export never reads it. U5 — the key is reused later by the cached final
+whenever the display's memo lost it. kkt-26.11.18b U4 — the storage: not raw, not a processor codec ("I hardly
+believe ffv1 is hardware accelerated"), a normal video codec on the hardware ("make the video compression
+proper"); lossy accepted, the export never reads it. U5 — the key is reused later by the cached final
 render. kkt-26.11.20b B1 — it is the frames kind of the persistent cache, salted by the kernels that ran
 rather than the build (agreed with change `persistent-cache`), so a release keeps what it did not change.
-kkt-26.11.20 A14 — the store moves beside the project ("вот с тем же превью кэшем"),
+kkt-26.11.20 A14 — the store moves beside the project ("with the same preview cache"),
 so one heavy project no longer evicts another's loop (project-cache-folder D3).
 
 #### Scenario: The store keeps segments within its cap

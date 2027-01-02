@@ -42,8 +42,8 @@ A voice event SHALL show its words at their times; a word SHALL be edited in pla
 belongs to; a sentence SHALL be pinned to an event or a marker and follow it; "speak along" SHALL lay sentences out at the moments a
 key is pressed during play; a re-spoken sentence SHALL take its new length only into the free room before the next event of its track,
 the rest drawn as an overflow with "Make room" and "Faster"; nothing SHALL move or overlap by itself.
-Why: the owner, `kkt-26.11.30.txt` lines 20–21: "озвучку очень тяжело будет синхронизировать в текущем виде, нету ли вариантов улучшить
-управление? может другой подход?"; "пусть будет длинна новая но само оно там не отрастает и не наползает ни на кого".
+Why: the owner, `kkt-26.11.30.txt` lines 20–21: "the voiceover will be very hard to synchronize in its current form, are there options to improve the
+control? maybe another approach?"; "let the new length stand but it itself does not grow back there and does not crawl over anyone".
 
 #### Scenario: A longer sentence and its overflow
 - **WHEN** a sentence with 0.4 s of room after it is re-worded to be 1.0 s longer, then "Make room" is pressed; and another is made shorter

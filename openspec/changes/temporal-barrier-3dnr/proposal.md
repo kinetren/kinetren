@@ -5,9 +5,9 @@
 
 ## Why
 
-The owner, reviewing `camera-isp-simulation` (2026-11-01, `docs/user-feedback.md`, request I1): "камера
-может иметь шлейфы от шумодава? … шумодав может быть временной, пространственный … хромо-шлейфы … эффект
-не доделан". Taken then: "The denoiser is a full block, spatial AND temporal (3DNR): a recursive temporal
+The owner, reviewing `camera-isp-simulation` (2026-11-01, `docs/user-feedback.md`, request I1): "can a camera
+have trails from the denoiser? … the denoiser can be temporal, spatial … chroma trails … the effect
+is unfinished". Taken then: "The denoiser is a full block, spatial AND temporal (3DNR): a recursive temporal
 filter with its motion detector, whose mis-tuning leaves the classic ghost trails behind moving objects,
 luma and chroma separately (chroma trails)"; the time-dependent defects (3DNR trails, rolling shutter, mains
 flicker) were moved here. The owner chose the real recursive filter and asked for the GPU. Registry
@@ -46,8 +46,8 @@ flicker) were moved here. The owner chose the real recursive filter and asked fo
 
 ## Questions to the owner
 
-Decided (2026-11-20, `kkt-26.11.20.txt` line 32, A21): "Q36/Q37 3DNR: «64 кадра + rolling shutter и мерцание (Recommended)»" — Q1 (a), the trail capped at 64
-frames; Q2 (a), rolling shutter and flicker in the same change. Read again on 2026-11-25 with I1 ("шумодав может быть временной, пространственный … хромо-шлейфы"):
+Decided (2026-11-20, `kkt-26.11.20.txt` line 32, A21): "Q36/Q37 3DNR: "64 frames + rolling shutter and flicker (Recommended)"" — Q1 (a), the trail capped at 64
+frames; Q2 (a), rolling shutter and flicker in the same change. Read again on 2026-11-25 with I1 ("the denoiser can be temporal, spatial … chroma trails"):
 right. No open question.
 
 The questions as asked:

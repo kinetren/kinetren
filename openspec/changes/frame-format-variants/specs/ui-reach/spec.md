@@ -6,7 +6,7 @@ With a format shown, the on-screen geometry frame SHALL write that format's corr
 the Geometry node's form SHALL show the correction as a section under the common rows; the event SHALL carry a mark; its
 menu SHALL offer resetting the correction and hiding or showing the event in the format. Formats SHALL be made in the
 project settings' Formats section from presets. A format's safe areas SHALL be drawn by the preview only.
-Why: the owner's ★15; A17, Q27 ("Пресеты платформ"); UI rules 13, 17, 20, 22.
+Why: the owner's ★15; A17, Q27 ("Platform presets"); UI rules 13, 17, 20, 22.
 
 #### Scenario: A vertical by mouse
 - **WHEN** a 9:16 format is made from its preset, shown, the speaker's event is dragged in the frame, the safe areas are turned on, the master is shown, its event moved, the vertical shown again, and the event's menu resets the correction

@@ -4,9 +4,9 @@
 
 ## Why
 
-The owner, `docs/ktprompts/kkt-26.12.05.txt` line 27 (H23), whole: "когда я просил сделать magic wand - я имел ввиду
-нормальный wagic wand который работает в реальном времени... ты пользователю предлагаешь каждый кадр выделять? или ты не
-доделал другой режим где маска автоматическая - а сейчас добавлен только очень простой вариант?"
+The owner, `docs/ktprompts/kkt-26.12.05.txt` line 27 (H23), whole: "when I asked to make a magic wand - I meant
+a normal magic wand that works in real time... are you offering the user to select every frame? or did you not
+finish the other mode where the mask is automatic - and now only a very simple variant has been added?"
 
 **What the built wand does over a moving shot** (`magic-wand-mask`, merged in stage 26). The region IS found again on every
 frame, from that frame's picture (`kt_fx::wand::contours`). But it is found around the SEEDS, and a seed is a mask row

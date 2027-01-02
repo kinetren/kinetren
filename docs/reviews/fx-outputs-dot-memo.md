@@ -46,5 +46,5 @@ t4612 is a real test.
 
 ## A2
 
-The text now reads "this effect costs twice" in all five catalogs. The zh-Hans text adds 此效果的, and the Arabic text
-adds هذا التأثير. Every one of these characters is already in the same string, so the font subsets need no regeneration.
+The text now reads "this effect costs twice" in all five catalogs. The zh-Hans text adds “此效果的”, and the Arabic text
+adds “هذا التأثير”. Every one of these characters is already in the same string, so the font subsets need no regeneration.

@@ -4,7 +4,7 @@
 "Create multicam…" SHALL be in the selection's right-click menu and the Edit menu (with the sync method);
 the angle viewer SHALL be a corner button of the preview, shown while the playhead is on a multicam instance;
 a click on a cell, a digit 1–9 and the menu item SHALL do the same switch, Shift switching without a cut; the audio mode and "Expand multicam" SHALL be in the instance's right-click menu.
-Why: UI rules 17 and 22; the owner: "не выкидывать фичи куда-попало".
+Why: UI rules 17 and 22; the owner: "not to throw features just anywhere".
 
 #### Scenario: From three clips to a switched edit by mouse
 - **WHEN** three camera clips are selected → right click → "Create multicam…" → "By sound" → OK; the "Angles" toggle is pressed; Play; cells 2 and 1 are clicked; Stop

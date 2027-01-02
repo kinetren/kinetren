@@ -5,8 +5,8 @@ A curve SHALL be able to read the outer speed of its owner — the product of th
 event's warp for the event's effects, the covering morpher layer's warp, the warp of every enclosing reel instance) —
 its acceleration per timeline second (a difference over 1/240 s), and a speed-change value (the largest of the past accelerations, each rising over an attack and falling linearly over a release), each a pure function of the edit at the moment: the same in playback, scrubbing, a seek, a loop
 and an export. It SHALL be refused, naming why, for the speed's own row, a generator's rows, a track's chain and an override's curve; a link to a row led by it SHALL be refused.
-Why: the owner, v26.10 lines 160–164 and kkt-26.11.20b B7 — "Скорость монтажа"; "не хочется руками вылавливать и
-подстраиваться под уже существующие кривые тормажения-скольжения которые находятся у другого события".
+Why: the owner, v26.10 lines 160–164 and kkt-26.11.20b B7 — "The editing speed"; "I do not want to catch by hand and
+adjust to the already existing deceleration-sliding curves that belong to another event".
 
 #### Scenario: The fisheye wakes on the instance's braking
 - **WHEN** a Lens strength inside a reel follows the outer speed change, the instance's speed goes 1 → 0.3 over 1 s and back; the range is rendered, then sought into the release and rendered again

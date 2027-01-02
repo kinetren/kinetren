@@ -5,8 +5,8 @@
 
 ## Why
 
-The owner, `v26.10` line 159: "хотелось бы НАПРИМЕР написать в генераторе текста некоторую бегущую строчку и на одно
-слово натравить эффекты, ну например, блюр. это маленький пример относящийся к нашей системе." Today a title is one
+The owner, `v26.10` line 159: "one would like, FOR EXAMPLE, to write some running line in the text generator and onto one
+word set effects, well for example blur. this is a small example relating to our system." Today a title is one
 event with one chain: a blur blurs the whole line; a rectangle mask over a word slides off it as the line crawls,
 and a masked blur pulls the neighbours' pixels into the word.
 
@@ -22,7 +22,7 @@ and a masked blur pulls the neighbours' pixels into the word.
 - **The range survives edits**: it is stored as character offsets plus the selected text; typing elsewhere moves the
   offsets with the edit (the field knows the edit); an edit inside the range grows or shrinks it; when the range's
   text is deleted entirely the mask is kept empty and named as such in the slot's mask list.
-- **Many words from the start** (the owner: "что будет если выделено по отдельности 20 слов"): one text-range mask holds
+- **Many words from the start** (the owner: "what if 20 words are selected separately"): one text-range mask holds
   a LIST of ranges; Ctrl+selecting another word and "Add to this mask" adds a range to the mask the slot has. Twenty
   words picked one by one are one mask, one coverage raster and one isolate pass per slot — the cost does not grow with
   the number of words. Words that need DIFFERENT effects are different slots, each with its own mask; all of a title's
@@ -51,6 +51,6 @@ and a masked blur pulls the neighbours' pixels into the word.
 
 ## Questions to the owner
 
-Decided (2026-11-22, B8, `kkt-26.11.20b.txt` line 20): "п.1. но это надо сразу учесть что будет если выделено по
-отдельности 20 слов например" — the word is selected in the title's text field and the range follows edits; many words
+Decided (2026-11-22, B8, `kkt-26.11.20b.txt` line 20): "item 1. but this has to be considered at once: what if 20 words are selected
+separately for example" — the word is selected in the title's text field and the range follows edits; many words
 selected one by one are designed for from the start (above). No open question.

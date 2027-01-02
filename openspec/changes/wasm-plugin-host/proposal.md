@@ -5,12 +5,12 @@
 
 ## Why
 
-The owner, `v26.10` lines 101–106: "нужно продумать очень грамотную систему плагинов, которая супер-гибкая … перенести
-генераторы в плагины, эффекты … чтобы можно было уже параллельно их разрабатывать … плагины - это про творчество, и
-может потребоваться то, что вообще не угадать … плагины могут быть и на разных языках … а кому-то проще на rust+wasm
-свой плагин собрать, а кому-то прямо на rust код писать, собирать и запускать(в тот же wasm), те же скрипты/шейдеры
-пользовательские будут в будущем." On 2026-11-20 (A11): "все что у нас качается - надо … делать архитектурно в виде
-некоторой библиотеки, типо как плагины … их же тоже можно будет качать. вот и сделат библиотеку плагинов."
+The owner, `v26.10` lines 101–106: "a very well thought-out plugin system is needed, one that is super-flexible … to move
+generators into plugins, effects … so that they could already be developed in parallel … plugins are about creativity, and
+it may be something one could not guess at all … plugins can be in different languages too … and for some it is easier to build
+their own plugin on rust+wasm, and for others to write rust code directly, build and run it (into the same wasm), the same custom scripts/shaders
+will come in the future." On 2026-11-20 (A11): "everything we download - has to … be made architecturally in the form of
+some library, like plugins … they too could be downloaded. so make a library of plugins."
 
 Stage 1 moved every picked effect, transition and generator into plugin crates against one contract
 (`kt-plugin-api`); they are compiled into the program. Nothing from outside can run yet.
@@ -62,12 +62,12 @@ Stage 1 moved every picked effect, transition and generator into plugin crates a
 ## Questions to the owner
 
 Decided (2026-11-22, `kkt-26.11.20b` B11, lines 23–24): "wasmtime + WGSL (Recommended)" — Q1 (a) wasmtime, Q2 (a)
-video plugins give WGSL; "Отдельным проектом после (Recommended)" — Q3 (a), the layered-scene exchange is a design
+video plugins give WGSL; "A separate project after (Recommended)" — Q3 (a), the layered-scene exchange is a design
 of its own after this one.
 
 The questions as asked:
 
-**Q1. The wasm runtime.** Your words: "rust+wasm … собирать и запускать(в тот же wasm)". An audio effect runs a block
+**Q1. The wasm runtime.** Your words: "rust+wasm … build and run it (into the same wasm)". An audio effect runs a block
 every 21 ms on the render thread, so the runtime's speed decides what a plugin can do.
 - (a) **wasmtime (compiles the module to machine code once; near native speed; +~10 MB to the program)**
   (*recommended*: audio and generators in real time).
@@ -78,8 +78,8 @@ every 21 ms on the render thread, so the runtime's speed decides what a plugin c
   its CPU code in wasm is the reference for tests** (*recommended*: the same shape as our built-in effects).
 - (b) Video plugins run on the CPU in wasm only (simpler, far slower).
 
-**Q3. Exchanging layered scenes with other programs** (your item 6: "передать отрисованную сцену в виде сложной
-композиции слоев … и нам можно было бы туда вкладывать-накладывать свои треки-события").
+**Q3. Exchanging layered scenes with other programs** (your item 6: "to hand over a rendered scene as a complex
+composition of layers … and for us to be able to put our own tracks-events into it").
 - (a) **A design of its own after this one (OpenEXR multi-layer with depth, USD for 3D scenes, Lottie for vector
   animation are the candidates), next to `real-3d-groups`** (*recommended*).
 - (b) In this change.

@@ -11,7 +11,7 @@
   names and its plans no `disk_key`.
 - **The moment key is not a key of the picture** (this reading): `put_plan` hashes the timeline tick; `fx_hash` (`fx_chain_hash`) the event's start, length and `source_in`;
   `u` the progress over the length; a reel's subtree its whole `content_hash`, a track stage its whole `revision`. So a trim of an event's tail renames every frame of the event, and a
-  ripple everything after it. For the preview that costs a recomposition (found-defects 1069); for X1 ("мелкая оплошность (склейка кривая обнаружена)") it is
+  ripple everything after it. For the preview that costs a recomposition (found-defects 1069); for X1 ("a small slip (a crooked join was found)") it is
   the whole feature: the two renders would share only what lies before the fix, and t3328's "another position" could never occur.
 - **The export**: `export_pipeline::run` (chunks over the range, `decode_chunk`, the compose thread, `write_all`), the serial reference in `export.rs`; `write_all` counts a frame where
   the sink took it and `ExportStats` carries announced and written (render-result-check). `Muxer` (kt-ffmpeg) has one video encoder for the file, `drain` writes its packets straight to

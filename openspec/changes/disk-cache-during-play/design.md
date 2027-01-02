@@ -4,8 +4,8 @@
 
 - render-cache-disk and render-cache-codec built the disk frames tier as a prerender **at rest**: not playing, no export, 1.5 s
   with no input.
-- Their requirement says why. In kkt-26.11.17 S5 the owner chose a slow-region prerender "Сам в фоне", his one exception to "the
-  program at rest costs nothing". In U4 he refused a processor codec ("слабо я верю что ffv1 аппаратно ускорен").
+- Their requirement says why. In kkt-26.11.17 S5 the owner chose a slow-region prerender "On its own in the background", his one exception to "the
+  program at rest costs nothing". In U4 he refused a processor codec ("I hardly believe ffv1 is hardware accelerated").
 - durable-history-and-mix D11 wrote the kept mix's blocks at rest on the `mix-disk` lane. That lane is `Background`, which a play
   pauses.
 - cache-graphs D4 asked what a machine with no hardware encoder should do (Q92). The owner answered with more than the question
@@ -28,7 +28,7 @@ the person's commonest way of working, it never does. Every cache tier walked:
 | Reel previews (strips, envelopes; `reels/`) | no: an offline render of the reel's inside, not the frame the play shows | `Visible`, paused while playing | **no** | its decodes and device work compete with the play for what the play needs, and it serves the timeline's look, not the play. Unchanged |
 | Media index (thumbs, peaks, packets, loudness) | no: built from the sources by the index lane | `Background`/`Visible`, paused while playing | **no** | not produced by the play. A file imported during a play shows its waveform after the stop. Said here so nobody takes it for this defect |
 | Source copies (proxies) | no: a transcode job of its own | `Background` copy job | **no** | a heavy encode of a whole source, unrelated to what plays |
-| Stream history (Datamosh's walk) | — | not stored (the owner withdrew it: "Только финальные кадры") | — | his decision stands: final frames only |
+| Stream history (Datamosh's walk) | — | not stored (the owner withdrew it: "Only final frames") | — | his decision stands: final frames only |
 | Compiled pipelines' disk tier | at compile, whenever it happens | at compile | — | already independent of rest |
 | The trace | yes | during play already | — | — |
 
@@ -45,8 +45,8 @@ So two tiers change: frames and mix. The others keep their pause, each for a rea
   The offer is the moment's durable key plus a handle to the kept composite on the display's executor. No copy is made at the offer.
 - **Which moments it takes.** Every moment the preview kept: what the bars draw bright is written (ruling of 2026-12-06 on
   mosh-sharp's `ad9c07c6`, which replaces the "pays" rule of this decision's first text).
-  - The owner's H11 (kkt-26.12.05): he played a region of a saved project, reopened, and "кэша то и нет". His I2: "кодировать
-    превью всегда … кэширование даже НЕ В ПОКОЕ". A played range of light material is the H11 case itself; a rule that skips
+  - The owner's H11 (kkt-26.12.05): he played a region of a saved project, reopened, and "there is no cache". His I2: "encode
+    the preview always … caching even NOT AT REST". A played range of light material is the H11 case itself; a rule that skips
     it brings H11 back (built, the restart drew 0.1 s of a two-second loop's picture).
   - Invariant 4 says the same from the other side: what the bars draw bright plays without work, after a restart too.
   - "Pays" stays only where the tier itself would compose: the rest-time scan of moments nobody played keeps today's heavy

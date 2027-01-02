@@ -85,7 +85,7 @@ The pick reads the pixel of the SCREEN under the pointer (X11 `GetImage` on the 
 root position, Windows `GetPixel` on the screen DC), not a pixel of the preview's composite. What a
 person points at is what they see; the composite stays on the GPU (preview-throughput D2) and a
 one-pixel readback would be a new path through the display. The screen also answers for a bin
-thumbnail or a colour in another of the program's windows — "или еще где-либо". The display's own
+thumbnail or a colour in another of the program's windows — "or anywhere else". The display's own
 transforms are nil for the preview (the display pass reproduces the bytes, t1525): the live scenario
 reads the teal fixture back within one level.
 

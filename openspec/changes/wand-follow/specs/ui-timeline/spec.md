@@ -12,8 +12,8 @@ at most. It SHALL cover no more of the picture than its own strip, SHALL ask no 
 nothing SHALL be written there for a moment only: nothing that names a cause may flash. The detached preview has it
 as it has the frame save's chip. Its probe is `preview.wand_state`; its first tenant is a wand's loss, stop and refusal
 (wand-follow D10).
-Why: the owner, kkt-26.12.20 C33 — "твое вот это СТРОКА - она блядь где появится? на один микрокадр который монтажер не
-увидет никогда?"; a state is shown where the person looks, for as long as it stands (`docs/user-feedback.md`,
+Why: the owner, kkt-26.12.20 C33 — "this STRING of yours - where the hell will it appear? on one microframe the editor will
+never see?"; a state is shown where the person looks, for as long as it stands (`docs/user-feedback.md`,
 2026-12-20). `lost-device-words` put the causes of NO picture where Loading is written; a state over a picture that IS
 shown needs a place of its own, and the frame save's chip is that place (checklist 13: an already occupied spot; 35: a
 state that stands over the picture while its job runs).

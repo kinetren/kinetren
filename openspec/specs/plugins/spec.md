@@ -567,7 +567,7 @@ fixed point of the tick, which then holds until the target moves; not `value == 
 is known) SHALL give the bytes of its general path; `cpu::with_general` runs every such variant on the
 calling thread on its general path, the reference the tests hold the variants to. No variant adds a
 platform math call or an x86-only intrinsic without a fallback.
-Why: the owner, 2026-11-09 (kkt-26.11.09 I9): "запускай edit-without-rebuild и kernel-specialization";
+Why: the owner, 2026-11-09 (kkt-26.11.09 I9): "run edit-without-rebuild and kernel-specialization";
 engine-audit §3, tier T2 — specialized Rust chosen at run time; invariant 11.
 
 #### Scenario: Still is a fixed point; advance is n ticks
@@ -652,8 +652,8 @@ numeric or choice row of its passport; a device's sound half names its own in it
 simulated device (a kind with a pair) SHALL name them, or the registry SHALL refuse it. A plugin that
 names none SHALL get its first three numeric smooth rows. The node editor SHALL show exactly these
 rows in a node.
-Why: kkt-26.11.18b U8 — "2-3 ползунка, но и нужно учесть как уместить огромные эффекты типо isp
-чтобы не нагромождали": the node shows what matters and never grows with an 80-row passport.
+Why: kkt-26.11.18b U8 — "2-3 sliders, but one also has to consider how to fit huge effects like isp
+so they do not pile up": the node shows what matters and never grows with an 80-row passport.
 
 #### Scenario: Every built-in plugin has a valid main set
 - **WHEN** every built-in plugin of the registry is asked its main rows for each lane
@@ -667,8 +667,8 @@ so its frames and bursts are in the order and the bars; past its end or with not
 moment; a source of the wrong kind, in another reel, or closing a cycle SHALL be refused by name. The former rows that chose a
 place (`vectors_from`, the key's track, the generators' `track`) SHALL NOT exist; an older file SHALL be opened through the import
 door, which turns them into sources.
-Why: the owner, `kkt-26.11.29.txt` line 19 ("own/track above/belowe - ну прям крайне дешево и топорно") and `kkt-26.11.30.txt`
-line 4 ("старые можешь удалить, я за breaking changes").
+Why: the owner, `kkt-26.11.29.txt` line 19 ("own/track above/belowe - that is just extremely cheap and crude") and `kkt-26.11.30.txt`
+line 4 ("you can delete the old ones, I am for breaking changes").
 
 #### Scenario: The refusals
 - **WHEN** a sound source is set on Datamosh's Vectors, a source in another composition, and an event whose Vectors read a track that holds the event
@@ -691,8 +691,8 @@ let a wire start from any declared output; an output SHALL be computed only when
 node's main output, so a graph without such wires plans and renders as before. A sound node's outputs SHALL share its one
 state and its latency. The crossover `band_split` SHALL give two to four bands that, merged by Sum with nothing between,
 equal the input within its class (flat magnitude for the minimum-phase split, within the audio tolerance class for the linear-phase one).
-Why: the owner, `kkt-26.11.29.txt` line 20 — "filter частот так, чтобы у него было несколько выходных компонент, которые
-можно дальше чейнить.. это только пример того как вообще разные фильтры должны быть устроены".
+Why: the owner, `kkt-26.11.29.txt` line 20 — "a frequency filter such that it has several output components that
+can be chained further.. that is only an example of how filters in general should be built".
 
 #### Scenario: A declaration is checked
 - **WHEN** plugins register with a picture output on a sound kind, nine outputs, and a matte output on a sound kind

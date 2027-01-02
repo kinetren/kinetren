@@ -5,8 +5,8 @@
 
 ## Why
 
-The owner, kkt-26.11.17 line 7 (2026-11-17), asked by the architecture review: "Процессор как второй вычислитель для финального рендера (кадры совпадают в пределах допусков, а не байт в байт)? — да и я не против второго
-вычеслителя и для превью". His 2026-11-04 decision does not close it: that one deleted the processor's COPIES of the kernels; here the same passes run on a software adapter (llvmpipe, WARP on
+The owner, kkt-26.11.17 line 7 (2026-11-17), asked by the architecture review: "The processor as a second computer for the final render (frames match within tolerances, not byte for byte)? — yes and I am not against a second
+computer for the preview either". His 2026-11-04 decision does not close it: that one deleted the processor's COPIES of the kernels; here the same passes run on a software adapter (llvmpipe, WARP on
 Windows), which is a device like any other (invariant 7), as review R4 proposed it.
 
 R4 names its own gate: "measure llvmpipe on a Zen4 against the Raphael iGPU per effect. If llvmpipe is less than ~30 % of the iGPU, drop it." It has never been measured on a machine with a card, and three things have

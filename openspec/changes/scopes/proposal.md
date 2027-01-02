@@ -7,8 +7,8 @@
 
 The owner took candidate ★8 on 2026-11-01 (`docs/ktprompts/kkt-26.11.01-candidates.md`, registry
 `kkt-26.11.01-index.md` P1; `docs/user-feedback.md`, "The owner's follow-up (2026-11-01)" (7)):
-"Цвет кручу на глаз на некалиброванном мониторе. Нужны waveform, RGB-parade, вектороскоп,
-гистограмма и false color по кадру превью или по событию." Today the program has no instrument at
+"I turn the colour by eye on an uncalibrated monitor. Needed are waveform, RGB-parade, vectorscope,
+histogram and false color by the preview's frame or by the event." Today the program has no instrument at
 all (the one `histogram` in `src/` is the test diagnostics of `kt_gpu::assert_frames_close`), so
 every colour effect (ColorGrade, Duotone, the camera ISP's white balance) and every question "is
 this source already clipping?" is answered by eye. Note F-CLR-005 (`docs/features/color/scopes/`)
@@ -48,15 +48,15 @@ nothing in the picture.
 
 ## Questions to the owner
 
-Decided (2026-11-20, `kkt-26.11.20.txt` line 13, A8): "Q6/Q7 scopes: «Окно, кадр превью (Recommended)»" — Q1 (a), a
+Decided (2026-11-20, `kkt-26.11.20.txt` line 13, A8): "Q6/Q7 scopes: "The window, the preview's frame (Recommended)"" — Q1 (a), a
 Scopes window; Q2 (a), the preview frame while playing, the full-size frame once on a pause. Read again on 2026-11-24
-against the options as asked: both are option (a), nothing else is said. His ★8 also names "или по событию": the Viewer
+against the options as asked: both are option (a), nothing else is said. His ★8 also names "or by the event": the Viewer
 (fx-graph, built) shows the picture after any node of an event, and the scope measures what is shown. No open question.
 
 The questions as asked:
 
-**Q1. Where do the scopes live?** Your words (candidate ★8): "Нужны waveform, RGB-parade,
-вектороскоп, гистограмма и false color по кадру превью или по событию." Your rule R.63 (UI rule
+**Q1. Where do the scopes live?** Your words (candidate ★8): "Needed are waveform, RGB-parade,
+vectorscope, histogram and false color by the preview's frame or by the event." Your rule R.63 (UI rule
 22): "I am putting a ban on any agents producing any additional windows without an obvious purpose."
 Today: there is no place; the meters column is ~70 pt wide, the preview area holds only the picture.
 - (a) **A Scopes window** (Resolve's way): resizable, can sit on a second screen, 1–4 instruments.

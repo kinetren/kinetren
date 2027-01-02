@@ -6,7 +6,7 @@ request, kept in the cache folder under the file's content id, and SHALL be the 
 decoded material; across machines an integer measure SHALL be the same bytes and a measure through the FFT SHALL agree
 within one step of its record (`determinism-relaxed`). One pass SHALL serve every measure asked of it; a measure read from others SHALL cost no decode; a cycle
 SHALL be refused at registration. Scroll, zoom and a closed switch SHALL ask for none.
-Why: the owner, v26.10 line 90 — "даже тот же md sad уже полезен для построения более сложного анализа".
+Why: the owner, v26.10 line 90 — "even the same md sad is already useful for building a more complex analysis".
 
 #### Scenario: One pass, many measures
 - **WHEN** `onset`, `beats` and `audio` are asked of one file with an empty cache folder, then again, then the file's `beats` version is raised
@@ -22,7 +22,7 @@ Why: the owner, v26.10 line 90 — "даже тот же md sad уже поле�
 The beat grid SHALL follow a tempo that drifts, place each beat on its onset, name bars, and SHALL be absent with the
 reason when no steady beat is heard. A person's correction (half, double, a shift, beats per bar, an anchor) SHALL be kept
 in the project and applied to every reader.
-Why: "темпа/бита, чтобы делать динамический монтаж"; a tempo read an octave off is the common fault of every detector.
+Why: "tempo/beat, to make dynamic editing"; a tempo read an octave off is the common fault of every detector.
 
 #### Scenario: Steady, drifting and without a beat
 - **WHEN** a click track at 128 BPM under pink noise, one drifting from 90 to 110 BPM over a minute, and a speech fixture are measured
@@ -42,7 +42,7 @@ Why: "темпа/бита, чтобы делать динамический мо
 ### Requirement: Motion is what moves in the frame, a cut is not a flash
 The picture's measures SHALL separate the camera's motion from the motion inside the frame, and SHALL report a cut only
 where the picture after stays different from the picture before; a dissolve SHALL be a span. Integer arithmetic only.
-Why: "или движение"; detectors that cut on flicker are the first complaint against this feature (Adobe's community).
+Why: "or movement"; detectors that cut on flicker are the first complaint against this feature (Adobe's community).
 
 #### Scenario: A pan is not motion
 - **WHEN** a textured frame pans by 3 px a frame, then stands with a square moving across it, then stands still with sensor noise

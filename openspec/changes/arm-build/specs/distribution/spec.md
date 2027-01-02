@@ -4,7 +4,7 @@
 The release SHALL carry a Linux aarch64 tarball built natively in the same container family with the same checks (no
 libav in `ldd`, the glibc ceiling), and the Flatpak SHALL list aarch64; CI SHALL run the workspace tests on an ARM runner on
 every push, and the stored references there SHALL hold within each kind's class (determinism-relaxed).
-Why: the owner, 2026-11-04 — "п.5. да ARM нужен"; v26.10 M4; invariant 11 as determinism-relaxed set it.
+Why: the owner, 2026-11-04 — "item 5. yes ARM is needed"; v26.10 M4; invariant 11 as determinism-relaxed set it.
 
 #### Scenario: The ARM job proves the bytes
 - **WHEN** the ARM CI job runs the reference tests (the export, every audio kind, the mixdown, the transitions, the generators)

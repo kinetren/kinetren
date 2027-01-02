@@ -6,7 +6,7 @@
 The render window SHALL list, before Start, the events of the rendered range whose picture or sound runs past the end of
 their file and the files the index found truncated, with the moment, the missing length and a jump; the start SHALL stay
 available. A truncated file met while rendering SHALL be named once in the log with its last whole moment.
-Why: the owner, 2026-11-07: told before the render, "а не в конце".
+Why: the owner, 2026-11-07: told before the render, "and not at the end".
 
 #### Scenario: An event past its file
 - **WHEN** a 3 s event reads a 2 s file through a ramp, one ends 5 ms past, one is a still and one is a frame hold

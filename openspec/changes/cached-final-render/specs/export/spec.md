@@ -10,8 +10,8 @@ the device's class). The program's build SHALL NOT be in it. The cached render S
 GOP whose hash does not verify SHALL not be used. A finished cached render SHALL be listed in the project's
 cache folder (`renders.tsv`), and a candidate's GOP table SHALL be read by demuxing its SEIs, with no decode.
 The render window SHALL offer a copy without the index, re-muxed, with no re-encode.
-Why: `v26.10` X1, kkt-26.11.18b U5 — "среди уже отрендеренных файлов искать … по индексам каким-то что
-можем переиспользовать"; kkt-26.11.20 line 22, Q3 b ("индекс в видео (SEI)"); cached-final-render D3, D5.
+Why: `v26.10` X1, kkt-26.11.18b U5 — "search among the already rendered files … by some indexes what
+we can reuse"; kkt-26.11.20 line 22, Q3 b ("the index in the video (SEI)"); cached-final-render D3, D5.
 
 #### Scenario: The index lists what the file holds
 - **WHEN** a three-second H.264 project is exported with the cached render on, and one byte inside its second GOP is then changed
@@ -34,8 +34,8 @@ wiring or running transition; not their values) and otherwise at the GOP rule's 
 function of the timeline; an encoder that gives no key picture where one is asked SHALL end the mode for that file with its
 name, not the render; it SHALL write the parameter sets before every IDR, in MKV, or in MP4 with
 `avc3`/`hev1` sample entries.
-Why: cached-final-render D2, D4 — a small fix must invalidate only the GOPs it touches; X1: "не мешает
-pps/sps/vps/etc перед сегментами класть".
+Why: cached-final-render D2, D4 — a small fix must invalidate only the GOPs it touches; X1: "it does not hurt
+to put pps/sps/vps/etc before the segments".
 
 #### Scenario: GOPs start at cuts
 - **WHEN** a project of three shots is exported with the option on
@@ -98,8 +98,8 @@ The render window SHALL offer the cached render as its own step: the switch, the
 their verdicts, a strip over the render range marking the GOPs found, and an estimate that counts copied
 GOPs at the copy's speed; the finished render SHALL say how many seconds it copied from how many files.
 `kt-cli export --cached` SHALL do the same headless and print the counts.
-Why: X1 — "FCR можно и отображать как отдельный шаг настройки рендера, где показывается какая зона уже
-откеширована"; cached-final-render D6.
+Why: X1 — "FCR could also be shown as a separate step of the render settings, where it shows which zone is already
+cached"; cached-final-render D6.
 
 #### Scenario: The step lists files and the cached zone
 - **WHEN** the window opens on a project with one matching earlier render and one of another bitrate
@@ -126,7 +126,7 @@ default to the preview's; the person MAY pick the project's size, and the window
 are upscaled. The file SHALL be tagged as a draft in its metadata, SHALL carry no render index and SHALL
 never be a candidate for a cached render; the summary SHALL say how many seconds came from the prerender.
 A draft's bytes need not be stable between runs. `kt-cli export --draft` SHALL do the same headless.
-Why: kkt-26.11.20 line 21, Q20 b ("Опция «черновой рендер»"): a heavy loop the preview already prerendered
+Why: kkt-26.11.20 line 21, Q20 b ("A "draft render" option"): a heavy loop the preview already prerendered
 goes into a look-at file at the decoder's speed; the final render stays its own frames (found-defects 773,
 cached-final-render D7).
 

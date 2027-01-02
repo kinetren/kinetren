@@ -52,13 +52,13 @@ make one hash. **That memo is refuted by reading**: a same-tick rewrite is invis
 (path, size, mtime) — the rewrite stores new bytes under the SAME identity — so a memo hit within the
 margin would serve the previous content's hash for new bytes and re-create the 1361 fault inside the
 margin. The witness is t1460 itself: twelve of two hundred writes collided on the runner, and the
-order's own test (г) demands that scene green WITHOUT the test setting mtimes by hand — a time memo
+order's own test (c) demands that scene green WITHOUT the test setting mtimes by hand — a time memo
 fails it (each collision takes the memo's old id, the map stays 188 lines).
 
 The sound form implemented instead: **a single-flight hash per (key, identity) on the folder**. The
 first lane to hash a (key, identity) registers the in-flight hash, hashes, notes, and removes the
 registration; the lanes that JOIN while the hash runs wait for its result and take it — N lanes that
-open the file at the same moment make one hash (the order's "N lane = один хеш", test (в)). A joiner
+open the file at the same moment make one hash (the order's "N lanes = one hash", test (b)). A joiner
 re-reads the file's modification time after the wait and hashes itself if the file changed while it
 waited. What remains unsound and is said here: a rewrite that lands during a joined hash AND inside
 the same clock tick as the registered identity is still invisible — the window is ONE HASH'S DURATION

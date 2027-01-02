@@ -198,8 +198,8 @@ ADDRESS: src/libs/kt-model/src/project.rs:3306 — the class "pressed once and c
   each, **2610 lines** (counted by `^([A-Za-z_0-9]+)\s*=\s*"(.*)"$`). Three
   questions to the corpus:
   1. *Does a value name the path in a menu?* A regex over the menu names of all five
-     languages (`File|Edit|View|文件|编辑|视图|Archivo|Editar|Ver|
-     ملف|تحرير|عرض`) with a mandatory separator `/ → > »`. The result is **one key**,
+     languages (`File|Edit|View|文件|编辑|视图|Archivo|Editar|Ver|`
+     `ملف|تحرير|عرض`) with a mandatory separator `/ → > »`. The result is **one key**,
      `msg.ktproj_import_only` ("The old .ktproj opens only
      via File / Import .ktproj…"), and it is about rule 18 (WHERE to FIND
      the action), not about 19 (WHERE to RESTORE the decision). The separator in the regex

@@ -1,22 +1,22 @@
 # Proposal: project-scale
 
 > DESIGN ONLY (spec session). Revision 2, 2026-11-30, base orch `de970e81`: redesigned around a streaming project file on
-> the owner's answers G3/G4 (Q71 a, Q70 b with "стриминговый формат"). Registry `v26.10-index.md` C2a, C2c;
+> the owner's answers G3/G4 (Q71 a, Q70 b with "a streaming format"). Registry `v26.10-index.md` C2a, C2c;
 > `kkt-26.11.30-index.md` G3, G4. Tests: t3924–t3931 (kept), t4184–t4188.
 
 ## Why
 
 The owner's requests:
 
-- **`v26.10` CORE item 2a:** "проект на 10млн элементов не должен вешать систему если мы смотрим только серединку проекта, да даже если
-  отзумили весь проект … вероятно - как random-stream".
-- **Item 2c:** "если представим что я взял одно событие, навешал 100 эффектов и скопировал 1000 раз … chain-эффектов тоже
-  можно сделать ссылочными".
-- **2026-10-30:** "сотни тысяч - миллион, нужен замер … возможно breaking changes сделать".
+- **`v26.10` CORE item 2a:** "a project of 10 million elements must not hang the system if we look only at the middle of the project, even if
+  we zoomed out over the whole project … probably - like a random-stream".
+- **Item 2c:** "if we imagine I took one event, hung 100 effects on it and copied it 1000 times … chain effects too
+  could be made referential".
+- **2026-10-30:** "hundreds of thousands - a million, a measurement is needed … it may be worth making breaking changes".
 - **2026-11-30:**
-  - Q71: "п.1. и я за breaking changes". Chains with their curves are written once; each event keeps its own fields and a
+  - Q71: "item 1. and I am for breaking changes". Chains with their curves are written once; each event keeps its own fields and a
     reference.
-  - Q70: "п.2. и я не понимаю почему нельзя сделать "стриминговый" формат. я за breaking changes". A project opens within
+  - Q70: "item 2. and I do not understand why a "streaming" format cannot be made. I am for breaking changes". A project opens within
     2 s.
 
 Today the open path does all of this before the window shows anything:

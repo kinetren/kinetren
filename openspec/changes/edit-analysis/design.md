@@ -16,7 +16,7 @@
    its math is `std`'s: `onset` repeats its bytes on one machine and agrees within one step across machines; the stored
    series, not a recomputation, drives what reads it.
 
-**Words read again** (line 90, whole in `proposal.md`): "даже тот же md sad уже полезен для построения более сложного анализа" — D3 keeps the raw SAD as a channel of its own beside `motion`, so it can be read by itself; kept.
+**Words read again** (line 90, whole in `proposal.md`): "even the same md sad is already useful for building a more complex analysis" — D3 keeps the raw SAD as a channel of its own beside `motion`, so it can be read by itself; kept.
 No other difference.
 
 ## Context

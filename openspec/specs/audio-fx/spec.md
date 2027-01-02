@@ -589,8 +589,8 @@ stay within its bound in units of that reference (about twice what it measured w
 A cost is never judged by a wall-clock limit: a busy machine slows the kind and the reference alike.
 `kt-cli fx-cost` prints the same numbers on a release build, and with `--project P --clip ID` the chain
 of a person's own event.
-Why: the owner, kkt-26.11.07b item 5: "врубаю vhs tape на видео - терпимо, добавляю на аудио - всё,
-пиздец, ни кеш не работает у нас как я понимаю ни код не оптимизирован." VHS Tape's sound cost 52
+Why: the owner, kkt-26.11.07b item 5: "I switch on vhs tape on video - tolerable, add it on audio - that is it,
+shit, neither does our cache work as far as I understand nor is the code optimized." VHS Tape's sound cost 52
 reference kernels at its defaults (2.5 % of a core, release) and 78 at heavy settings; ten kernels
 called the C library for every `floor`/`round` per sample.
 
@@ -614,8 +614,8 @@ The optimised path SHALL be repeatable on its machine. A change that leaves the 
 with the reason and the re-stored reference. The kind's digests are held at its defaults and at its heavy settings, and so
 is VHS Tape's output switched mid-stream, on the CPU's path and on the baseline path.
 
-Why: the owner, 2026-11-07: "сейчас мы не трогаем vhs-и всякие фильтры по существу, мы сейчас работаем над максимальной
-производительностью всего". The sound must not change, but its last bits need not stay: "byte for byte" was relaxed on
+Why: the owner, 2026-11-07: "right now we do not touch vhs and the various filters in substance, we are working right now on the maximum
+performance of everything". The sound must not change, but its last bits need not stay: "byte for byte" was relaxed on
 2026-11-30 (Q87).
 
 #### Scenario: The optimised kernels give the bytes they gave
@@ -751,7 +751,7 @@ SHALL run in the audio track's stage, seated at timeline frame 0 with the projec
 derives the device at the timeline moment the picture half reads. A stream device (Datamosh) SHALL
 NOT pair on a track: the engine skips a stream slot on a track stage, so its picture does nothing
 there and a sound half would be the sound of a device absent from the picture.
-Why: kkt-26.11.18b line 29, "Дать звук отдельно"; CLAUDE.md — a simulated device that records
+Why: kkt-26.11.18b line 29, "Give the sound separately"; CLAUDE.md — a simulated device that records
 picture and sound simulates both, driven by the same device state.
 
 #### Scenario: VHS Tape on a video track sounds on its sound track
@@ -820,8 +820,8 @@ zero a freeze frame) and the video `frames` mode, consumed by the same host warp
 two SHALL consume the same material and give the same sound when Slowed+Reverb's mix is 0. Its kernel SHALL be a
 pass-through with no state and no tail. An event SHALL have at most one own speed slot: adding Slowed where Slowed+Reverb
 already sets the speed (or the reverse) SHALL be refused, naming the slot that sets it. The pitch SHALL follow the speed.
-Why: the owner, kkt-26.12.07 line 6 (J4): "можно в тупую просто slowedreverb накидывать с разным рейтом и отключенным
-ревербом, но лучше просто отдельный эффект slowed сделать".
+Why: the owner, kkt-26.12.07 line 6 (J4): "one can just dumbly throw slowedreverb in with a different rate and a switched-off
+reverb, but it is better to simply make a separate slowed effect".
 
 #### Scenario: Slowed sounds as Slowed+Reverb with the reverb off
 - **WHEN** a 440 Hz sine event is rendered once with Slowed at rate 0.5 and once with Slowed+Reverb at rate 0.5, mix 0

@@ -86,7 +86,7 @@ A new point SHALL get a feature box of 1/24 of the shorter picture side (24–96
 box three times larger moved by the predicted motion; one "Track" SHALL run both directions from the frame under the
 playhead to the event's edges; matching SHALL use the native-size frame with sub-pixel refinement whatever the
 preview quality; the stop threshold SHALL be 60 % for points and 70 % for a plane.
-Why: the owner, 2026-11-20 (A20) — "по умолчанию - самые удобные и точные".
+Why: the owner, 2026-11-20 (A20) — "by default - the most convenient and exact".
 
 #### Scenario: One click and one Track, at a low preview quality
 - **WHEN** at preview quality 1/4 a point is placed on a 1080p fixture's patch by one click and "Track" is pressed once in the middle of the event

@@ -68,8 +68,8 @@ moment's key: by hand it is one undo step naming the new file, an undo names the
 stay out of the person's undo history; an update that fails SHALL NOT be tried again at rest for the same moment, and the card
 SHALL say why.
 Where nothing covers the frame it SHALL be black, as in a render.
-Why: the owner, 2026-11-30 (`kkt-26.11.30.txt` lines 25–26): a synced still beside the classic one, "только без нагромождений в ui";
-"Чёрное, как в рендере".
+Why: the owner, 2026-11-30 (`kkt-26.11.30.txt` lines 25–26): a synced still beside the classic one, "only without piling up in the ui";
+"Black, as in the render".
 
 #### Scenario: Classic, by hand, automatic
 - **WHEN** three cards are saved from one moment with sync Off, By hand and Automatic, then the title at that moment is edited, the program rests, and the hand card is updated

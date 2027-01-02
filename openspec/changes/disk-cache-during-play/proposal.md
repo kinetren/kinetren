@@ -7,13 +7,13 @@
 
 The owner (kkt-26.12.06, I2), answering "without a hardware encoder, encode the preview on the processor while the program rests?":
 
-> "кодировать превью всегда. и причем тут в покое? ты че ебнулся? мы делаем кэширование даже НЕ В ПОКОЕ! в этом же и смысл!!! иначе оно
-> в регион-лупе вообще никогда не построит кеш пока пользователь не остановится!?!?!"
+> "encode the preview always. and what does rest have to do with it? are you nuts? we are caching even NOT AT REST! that is the whole point!!! otherwise it
+> will never build the cache in a region loop at all until the user stops!?!?!"
 
 What the program does:
 - **The disk frames tier writes only at rest.** That means not playing, no export, and 1.5 s with no input.
   - A region loop that plays never reaches the disk until the person stops.
-  - The restart then composes it again: the owner's H11, "переоткрываю программу а кэша то и нет".
+  - The restart then composes it again: the owner's H11, "I reopen the program and there is no cache".
 - **It writes only through a hardware encoder.** Without one, it writes nothing (H13).
 - **The kept mix's disk tier writes only at rest too.** A long play keeps only its last 2.9 min there.
 

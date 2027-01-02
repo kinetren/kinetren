@@ -8,25 +8,25 @@
 
 The owner, `docs/ktprompts/v26.10.txt` lines 84–88, whole:
 
-> Также хотелось бы в функции что-то типо: Авто-мут трека(-ов) аудио во время основного контента, т.е.
-> вступление-заголовок1-контент-заголовок2-контент2-заголовок3 и т.д.,
-> во время контента звук контента и задний звук, а во время заголовка может быть либо автоматом усиление заднего звука
-> или мут заднего звука и размут заголовочного звука. можно это всё руками проставлять (т.к. звуки разные и т.д.) а можно
-> какую-то штуку придумать, чтобы оно автоматом могло туда-сюда переключаться.
-> Эта функция может быть по другому в редакторах устроена и называется - лучше как у них сделать, я могу чего-то не
-> знать и сузить смысл.).
-> мне казалось у нас даже какой-то код дакинга есть
+> Also one would like in the functions something like: an auto-mute of the audio track(s) during the main content, i.e.
+> intro-title1-content-title2-content2-title3 and so on,
+> during the content the content's sound and the background sound, and during the title it may be either an automatic boost of the background sound
+> or a mute of the background sound and an unmute of the title's sound. one can place all this by hand (since the sounds differ and so on) or one can
+> invent some thing so that it could switch back and forth automatically.
+> This function may be arranged and named differently in the editors - it is better to do it as they do, I may not
+> know something and narrow the meaning.).
+> it seemed to me we even have some ducking code already
 
-His answers: 2026-10-30, question 10 — "п.1. по типу клипа. еще должен сказать - что у нас дакинг сделан как-то вообще не
-интуитивно понятно... очень не очевидно что и куда крутить чтобы было более-менее нормально, и ощущение что у нас на
-грани возможностей он работает... очень втупую сделан дакинг у нас." 2026-11-22 (`kkt-26.11.20b.txt` line 16): "наверное
-имеется ввиду несколько дорожек а не две. ну и да ручные правки тоже полезны. а вообще мне кажется там в моем тексте
-понятно было что написано а ты подрезал суть".
+His answers: 2026-10-30, question 10 — "item 1. like a clip. I must also say - our ducking is made somehow not at all
+intuitively understandable... it is very unclear what to turn and where so that it works more or less normally, and it feels like it works at
+the edge of its capabilities... our ducking is made very dumbly." 2026-11-22 (`kkt-26.11.20b.txt` line 16): "probably
+several tracks are meant, not two. and yes hand edits are useful too. and in general it seems to me that in my text
+it was clear what was written and you cut down the essence".
 
 What the item asks, read whole: a video runs in SECTIONS (intro, title 1, content, title 2, content 2…). During a
 content section one hears the content's sound AND the background. During a title section either the background is
 raised automatically, or the background is muted and the title's own sound is unmuted. This can be set by hand,
-since the sounds differ, or switched automatically. Name and build it as the editors do. And (2026-11-29, `kkt-26.11.29.txt` lines 4–5, whole): "я читаю твои варианты ответов так, будто бы ты хочешь привязаться к конкретному типу события=Text. Это крайне не допустимо и более я таких предложений от других агентов слышать не хочу, это прямое сужение функций программы." "думаю вариант "только помеченное" - это минимум. А вообще - нужно думать как пользователь - чтобы ему максимально просто было делать такую вещь, без сложностей и узких вещей."
+since the sounds differ, or switched automatically. Name and build it as the editors do. And (2026-11-29, `kkt-26.11.29.txt` lines 4–5, whole): "I read your answer variants as if you want to tie yourself to a particular event kind=Text. That is extremely inadmissible and I do not want to hear such proposals from other agents any more, it is a direct narrowing of the program's functions." "I think the "only what is marked" variant is the minimum. And in general - one needs to think like a user - so that it is as simple as possible for him to do such a thing, without complexities and narrow things."
 
 Today: R.65's compressor with a key input, keyed by ONE track, set by threshold, ratio, attack and release; nothing
 knows where the titles are.
@@ -73,5 +73,5 @@ knows where the titles are.
 
 ## Questions to the owner
 
-None. Q74 (what counts as a title) was answered 2026-11-29 (`kkt-26.11.29.txt` lines 4–5, E1 and E2): "только помеченное" as
+None. Q74 (what counts as a title) was answered 2026-11-29 (`kkt-26.11.29.txt` lines 4–5, E1 and E2): "only what is marked" as
 the minimum, made as simple as possible for the person, and no option keyed to one event kind (design D3, D9).

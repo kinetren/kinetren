@@ -179,11 +179,11 @@ submission.
 1. **Application ID** — DECIDED by the owner (2026-10-28): `com.kinetren.Kinetren`. Was: `com.kinetren.Kinetren` (domain verification on kinetren.com) or
    `io.github.kinetren.Kinetren`? Recommended: `com.kinetren.Kinetren` if the site serves HTTPS on
    kinetren.com; the token file goes into the site repository.
-2. **File access** — DECIDED by the owner (2026-11-30, `kkt-26.11.30.txt` line 12): "Весь диск (рек.)", `--filesystem=host`. Was — `--filesystem=host` or `home` + removable mounts? Recommended: `host`.
-3. **Metainfo languages** — DECIDED by the owner (2026-11-30, line 13): "английский": English only (the Russian lines leave the metainfo). Was — ship all five catalog languages, or English + Russian until a speaker
+2. **File access** — DECIDED by the owner (2026-11-30, `kkt-26.11.30.txt` line 12): "The whole disk (rec.)", `--filesystem=host`. Was — `--filesystem=host` or `home` + removable mounts? Recommended: `host`.
+3. **Metainfo languages** — DECIDED by the owner (2026-11-30, line 13): "english": English only (the Russian lines leave the metainfo). Was — ship all five catalog languages, or English + Russian until a speaker
    reviews es/zh-Hans/ar (Flathub forbids machine-generated translations)? Recommended: English +
    Russian first.
-4. **Settings of a tarball install** — DECIDED by the owner (2026-11-30, line 14): "Не переносить (рек.)". Was — copy them into the sandbox on first start? Recommended: no
+4. **Settings of a tarball install** — DECIDED by the owner (2026-11-30, line 14): "Do not move them (rec.)". Was — copy them into the sandbox on first start? Recommended: no
    (two deliveries, two settings; the sandbox cannot read `~/.local/share` without extra access).
 5. **Licence on Flathub** — CONFIRMED by the owner (2026-10-28): the licence allows Flathub to
    distribute; the listing shows as proprietary. Was: confirm that the Non-Commercial License allows Flathub to distribute

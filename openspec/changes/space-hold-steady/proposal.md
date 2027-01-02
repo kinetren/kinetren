@@ -2,8 +2,8 @@
 
 ## Why
 
-The owner, kkt-26.12.07 line 7 (J5, verbatim in `docs/ktprompts/kkt-26.12.07.txt`): "к пробел/ctrl+пробел не хватает
-какой-то возможности отключить ускорение, может с shift например".
+The owner, kkt-26.12.07 line 7 (J5, verbatim in `docs/ktprompts/kkt-26.12.07.txt`): "space/ctrl+space lack some
+way to switch off the speed-up, maybe with shift for example".
 
 What the build does today, read from the code (`app.rs` `tick_space_boost`, `on_space_released`,
 `space_boost_eased`; `docs/guide/shortcuts.md` lines 14–18):

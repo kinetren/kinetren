@@ -4,7 +4,7 @@
 The outer-speed channels of a reel's content SHALL be read per instance. The picture SHALL read them at the moment of the outermost timeline that is shown, so a value goes on changing while the instance stands still; the instances
 SHALL go on sharing one sub-renderer, and a kept composite SHALL be keyed by the channel values its layers used. The sound SHALL read them at the first outer moment that plays each inner moment, and an instance's sub-mix SHALL have a renderer and a
 scene of its own only when the reel's content reads them. A stream stage's rows SHALL read them as the sound does, with a history per instance.
-Why: the owner's "двоякость-композиционность" — the same t0–t1 plain in one instance and fisheyed in another.
+Why: the owner's "ambiguity-compositionality" — the same t0–t1 plain in one instance and fisheyed in another.
 
 #### Scenario: One reel, two instances, two looks
 - **WHEN** a reel with a Lens following the outer speed change is placed twice, one instance at speed 1, the other braking from 2 to 1 over the same reel range

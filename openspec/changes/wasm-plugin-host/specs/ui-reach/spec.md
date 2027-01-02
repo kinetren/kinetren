@@ -4,7 +4,7 @@
 The Library window SHALL list plugins as items (installed, available, update); "Add a plugin…" SHALL install a
 `.ktplugin` package after its trial and say that it works from the next start, with a button that restarts; a plugin switched off by a fault SHALL be named once in the notices with
 the reason.
-Why: the owner, A11 — "сделат библиотеку плагинов".
+Why: the owner, A11 — "so make a library of plugins".
 
 #### Scenario: Add a plugin from a file and use it
 - **WHEN** the person adds the template package from a file, restarts and opens the effect picker

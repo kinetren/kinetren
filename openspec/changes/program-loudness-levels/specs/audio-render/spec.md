@@ -6,7 +6,7 @@ BS.1770 meter the passes use: momentary (400 ms), short-term (3 s), integrated s
 peak. A second instance SHALL measure the same output before the program stage. The meter SHALL count through a loop's
 wraps; Reset and a seek out of the playing span SHALL clear it; a pause SHALL hold its last value. It SHALL NOT run on the
 device callback, SHALL NOT read effect state, and SHALL do no work and request no repaint while nothing plays.
-Why: the owner, kkt-26.12.05 з10 (H26); every surveyed editor but After Effects meters loudness live (F-AUD-015);
+Why: the owner, kkt-26.12.05 z10 (H26); every surveyed editor but After Effects meters loudness live (F-AUD-015);
 F-AUD-005 deferred "the live EBU mode of the meter" as its own stage. program-loudness-levels D1.
 
 #### Scenario: The live meter equals the pass meter
@@ -59,8 +59,8 @@ own `Sequence.levels`), the person's part in the field he edits (`ClipEvent.gain
 `Project::track_gain` for tracks), a mute staying a mute and a sum held at the level's top without the person's part being
 written. An analysis SHALL write only the computed part; a re-analysis SHALL replace only it; no analysis SHALL write or
 clip the person's part. A project with no computed levels SHALL sound and resolve byte for byte as before.
-Why: the owner, kkt-26.12.09 K4: "чтобы можно было еще пересчет сделать 100500раз и коррекции все равно оставались
-пользовательские (а не «запекались»)". program-loudness-levels D10, D13.
+Why: the owner, kkt-26.12.09 K4: "so that one can re-run the computation 100500 times and the corrections still stay
+the person's (and not "baked in")". program-loudness-levels D10, D13.
 
 #### Scenario: The two parts add at one door
 - **WHEN** an event with a computed −6.2 dB has the person's +2.0 dB; another the person muted; another sums above +6.02 dB; a project with no levels is resolved
@@ -89,8 +89,8 @@ While on, "Level again" SHALL re-analyse on request, any number of times. Each r
 part or a stale one, an equal sound once, and write the list in one undo step, none when nothing changed. Nothing SHALL be
 leveled by itself after an edit. Turning it off SHALL stop the computed parts being heard, keep them stored, and leave the
 person's parts and "Not leveled" marks untouched.
-Why: the owner, kkt-26.12.09 K4: "алгоритмы проставляли выравнивания везде", and line 14: "не надо прям совсем автоматом
-делать - сделай чтобы явное действие было для включения автоподгонки"; "Not leveled" survives because nothing grows
+Why: the owner, kkt-26.12.09 K4: "the algorithms stamped levelling everywhere", and line 14: "do not make it fully automatic
+- make it so there is an explicit action for switching on the auto-levelling"; "Not leveled" survives because nothing grows
 back (rule 20); no background re-level, as D9 refused changing the mix under his hands. program-loudness-levels D11, D12,
 D14.
 

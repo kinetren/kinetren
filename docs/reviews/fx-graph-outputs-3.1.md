@@ -44,7 +44,7 @@ the change adds output dots, socket names and picker entries. Nothing was built 
 
 - **21 (industry names):** Y/Cb/Cr split and join, Spill, "Y (luma)", "Cb (blue difference)" and
   "Cr (red difference)" are the industry words with the explanation in brackets.
-- **11 (glyphs):** the new zh-Hans words use characters already in the catalog (亮度, 蓝, 红, 色差, 溢), so the CJK
+- **11 (glyphs):** the new zh-Hans words use characters already in the catalog (“亮度”, “蓝”, “红”, “色差”, “溢”), so the CJK
   subset needs no rebuild.
 - **33 (texts):** the socket names say what flows on each wire, and nothing else is added to a window.
 - **Keywords:** the picker finds the kinds by ycbcr, yuv, luma and chroma in all five catalogs.

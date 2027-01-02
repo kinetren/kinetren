@@ -5,7 +5,7 @@ The mix tier's writer SHALL write kept bursts as they are kept, while playing, p
 at a lowered priority that no pause vote holds; the render thread SHALL never wait on it, and a burst it could not take
 in time SHALL stay pending under the same bound as before. A play longer than the pending bound SHALL reach the disk
 whole. With nothing pending the writer SHALL wake for nothing.
-Why: the owner, kkt-26.12.06 I2 — "мы делаем кэширование даже НЕ В ПОКОЕ! в этом же и смысл!!!"; written only at rest, a
+Why: the owner, kkt-26.12.06 I2 — "we are caching even NOT AT REST! that is the whole point!!!"; written only at rest, a
 long play kept only its last 2.9 min on disk (durable-history-and-mix D11, B3). disk-cache-during-play D3.
 
 #### Scenario: A five-minute play reaches the disk whole, with no rest

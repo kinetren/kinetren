@@ -588,7 +588,7 @@ vectors, dropped keyframes, which blocks it codes); the softness was only its pi
 - `Decl::fresh` (kt-plugin-api): values a NEW instance takes over its passport's defaults; `PluginSlot::new`
   applies them, `from_value` does not, so a saved slot without the row reads the passport default and
   writes back the same text (t2977). Datamosh and its sound half declare `sharp` = 1 (owner, kkt-26.11.18b
-  U7: "Вкл. для новых"). A plugin that wants another default for new instances uses `fresh`, never the
+  U7: "On for new instances"). A plugin that wants another default for new instances uses `fresh`, never the
   passport default, or every saved project changes its look.
 - The carrier reads the source at `p` and `p−1`; the walk keeps the last source planes under
   `mosh::src_key` (live tier on the device, transient on the host) and `needs` names `p−1` only when the

@@ -300,8 +300,8 @@ MUST NOT enter the measurement. The project's program stage (a gain and a true-p
 norm and a state (within, within tolerance, outside), per-channel peak, loudness, balance and silence, and timed
 findings (over the ceiling, a silent channel, an imbalance), each moving the playhead to its place; render presets SHALL carry no target.
 Why: the number in the preview and the number in the file match BY CONSTRUCTION only if one code counts both over the
-same material; the owner — "на уровне проекта нормализация а не в пресетах рендера"; T14 — "на цифры вообще внимание не
-обратишь такие".
+same material; the owner — "normalization at the project level and not in the render presets"; T14 — "you would not
+pay any attention to numbers like those at all".
 
 #### Scenario: Loudness hears the event level
 - **WHEN** the same event is exported at 0 dB and at −10 dB with no program stage
@@ -751,8 +751,8 @@ mirrors them into the run's trace; no other file SHALL be written for them (no `
 failure the window's Open log SHALL open the telemetry journal.
 Why: v1 had an 800-line log panel and wrote a log file on error
 (`projectrenderer.cpp`, `render-error-<UTC>.log`); a failed render used to leave one error line in
-the window and nothing on disk. kkt-26.11.18 T4: "объедини лог рендера в телеметрию, нахуя ты его
-выделил отдельно то?!?" — every line already went into the journal and the trace, and `render.log` was a
+the window and nothing on disk. kkt-26.11.18 T4: "merge the render log into the telemetry, why the fuck did you
+set it apart separately?!?" — every line already went into the journal and the trace, and `render.log` was a
 third copy the owner had to collect apart from the trace he sends.
 
 #### Scenario: The log is bounded, journaled and named
@@ -1065,7 +1065,7 @@ two-second keyframe interval, no B-frames, 8-bit 4:2:0, AAC — now carrying the
 H.265 in MP4/MOV SHALL be tagged `hvc1`. No creation time is written, and Matroska/WebM are written
 bit-exact (their muxer otherwise draws a random segment id per file) — invariant 11. The keyframe
 interval is the encoder's MAXIMUM: a scene cut may bring a keyframe earlier.
-Why: kkt-26.11.15 N5 — "очень скудные настройки финального рендера"; F-EXP-006 decides each option.
+Why: kkt-26.11.15 N5 — "very meagre settings of the final render"; F-EXP-006 decides each option.
 
 #### Scenario: The chosen settings are read back from the written file
 - **WHEN** a one-second project is exported with libx264 VBR 4 Mbit/s max 6 Mbit/s, keyframes every
@@ -1123,7 +1123,7 @@ limited range; a chosen matrix stays at any size. The text form names the defaul
 Why: the files carried no tags at all; a player guessed BT.709 for HD and showed different colours
 than the preview (F-EXP-006 trick). Found-defects 1054: the default was BT.601 at every size, and a
 player that ignores tags showed an HD file's colours shifted; most HD deliveries are BT.709 (the
-owner, kkt-26.11.20 Q50: "709 от HD, 601 ниже").
+owner, kkt-26.11.20 Q50: "709 from HD, 601 below").
 
 #### Scenario: A saturated colour comes back by the tag
 - **WHEN** a flat saturated red frame is exported with BT.601 limited, BT.709 limited and BT.601 full
@@ -1294,7 +1294,7 @@ device has finished as soon as it has finished, in submission order, waiting for
 ring is full. The frames written SHALL be byte for byte those of a ring of any other depth and of
 `execute_into`. The ring's depth and every frame's time from submission to collection SHALL be recorded in
 the export's profile and the trace.
-Why: kkt-26.11.18 T3, "отрендерил даже самый простой регион - и скорость 1x cur". His trace: the device
+Why: kkt-26.11.18 T3, "rendered even the simplest region - and the speed 1x cur". His trace: the device
 worked 1.06 ms a 1080p frame and handed it back 52.7 ms after its submission; a fixed ring of three frames
 made the export three frames per 52.7 ms, 0.94× real time of a 60 fps project, with every stage idle.
 
@@ -1320,8 +1320,8 @@ exactly the range's samples at 48 kHz, its last burst cut to the range's end. Wh
 final block and the telemetry journal SHALL name both numbers of the pair; the journal's line of a finished render SHALL
 name both pairs always. The file's frame count SHALL be the frames written, and its sound SHALL be as long as the range
 within one frame of the audio codec.
-Why: the owner, v26.10 line 55 — "в окне рендера может быть в конце video 517/516 audio 412672/413364 - не понятно как
-так".
+Why: the owner, v26.10 line 55 — "in the render window there can be at the end video 517/516 audio 412672/413364 - it is unclear how
+that".
 
 #### Scenario: Frames and samples end at their totals
 - **WHEN** ranges on the frame grid, off it, shorter than a burst and ending inside a burst are exported at 24 and 30 fps
@@ -1403,8 +1403,8 @@ stage did, each beside its norm (the project's target ± 1 LU; the project's cei
 limiter at most 1 LU), a value out of its norm in amber, and a level 3 LU off or louder than −9 LUFS, a peak over the
 ceiling, a silent channel or channels 6 LU apart in the error colour; the title counts what is out, and what is out is a
 line of the render log. kt-cli export SHALL print the same.
-Why: the owner, `v26.10` line 56 — "на цифры вообще внимание не обратишь такие. а еще не понятно что
-является нормой у каждого параметра"; a mix with one channel silent measured exactly −23 LUFS.
+Why: the owner, `v26.10` line 56 — "you would not pay any attention to numbers like those at all. and it is also unclear what
+counts as the norm for each parameter"; a mix with one channel silent measured exactly −23 LUFS.
 
 #### Scenario: Each channel on its own
 - **WHEN** a −20 dBFS 1 kHz tone is measured in both channels, with the right one 10 dB down, and with the right one silent
@@ -1423,7 +1423,7 @@ planes into a surface of the encoder's own pool, imported as a dma-buf, and hand
 copy through host memory. The surface SHALL go to the encoder only after its submission finished. The samples SHALL equal
 the conversion's reference, so the file does not depend on the way. A surface SHALL be imported once for the encoder's
 life and released before its pool.
-Why: the owner, kkt-26.11.20 A13 ("Сделать сейчас"); found-defects 741 — a frame left the card, was copied twice by the
+Why: the owner, kkt-26.11.20 A13 ("Do it now"); found-defects 741 — a frame left the card, was copied twice by the
 processor and was uploaded to the same card (export-into-surface D1–D4).
 
 #### Scenario: The two draws equal the reference
@@ -1511,7 +1511,7 @@ The export pass SHALL measure, from the frames it already reads back and without
 spans, frozen spans where the timeline intends no hold, frames with more than 1 % of samples above the legal
 white, and spans with more than three large luminance flashes within one second, and SHALL report them with
 their times beside the loudness; the same project SHALL give the same report on every run.
-Why: the owner, v26.10 T15 — "для видео такой же оценки нет?"; invariant 11.
+Why: the owner, v26.10 T15 — "for video there is no such estimate?"; invariant 11.
 
 #### Scenario: Synthetic mistakes are reported, intended holds are not
 - **WHEN** a project with 1 s of black, 2 s of footage that repeats one frame, a still (a generator) for 3 s, a speed-0 hold, a super-white passage and a 5 Hz strobe is exported twice, then with flashing and levels off

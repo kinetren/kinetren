@@ -7,8 +7,8 @@
 pieces (each a composition placed both in the main edit and in the version, the main edit rendering the same before and after) or as
 copies on choice; a deliverable SHALL never be removed as unused, SHALL be listed in the render window and SHALL render by itself; no
 control SHALL be added above the timeline.
-Why: the owner, `kkt-26.11.30.txt` line 19: "мне несколько не нравится подход что над таймлайном какая-то отдельная херь появляется …
-я не против какой-то логики типо композиций или самих композиций".
+Why: the owner, `kkt-26.11.30.txt` line 19: "several things displease me about the approach that some separate crap appears above the timeline …
+I am not against some logic like compositions or the compositions themselves".
 
 #### Scenario: A Short from three moments
 - **WHEN** three runs of events are selected and "Make a version" makes "Short" 9:16 with a 60 s limit, then a title inside one shared piece is changed in the main edit

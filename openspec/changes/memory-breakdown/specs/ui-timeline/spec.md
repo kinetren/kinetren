@@ -8,7 +8,7 @@ section; the rest named in the first row and "not counted" in the section SHALL 
 devices' memory SHALL be read at most once a second, in frames drawn anyway, and no figure appearing or growing a digit
 SHALL change the window's height.
 Why: found-defects 397 — "cache: 39/535 MB" was audio/video and read as used/limit (kkt-26.11.10 J4); the owner,
-kkt-26.11.20b B12 — "к текущему добавить vram, и убрать лишнее, ну и в gb показывать": the frames pair left the bar.
+kkt-26.11.20b B12 — "to the current add vram, and remove the extra, well and show it in GB": the frames pair left the bar.
 
 #### Scenario: The status bar says the program's memory and the video memory
 - **WHEN** the editor is open with a project, on a machine whose devices count their memory and on one without

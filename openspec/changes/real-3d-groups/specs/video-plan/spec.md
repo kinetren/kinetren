@@ -6,7 +6,7 @@ chain becomes the texture of a mesh (a plane by its Pan3d rows, its track's as a
 active camera with a depth buffer so members intersect and sort per pixel by depth, and its image SHALL enter the 2D
 stack at the group's place; a member's picture SHALL be decoded and drawn as large as its nearest place asks, and ordered so; a pair in a transition SHALL be one member; a 2D track between 3D tracks SHALL split them; preview and export SHALL draw it in the one
 plan, within the GPU composite's tolerance.
-Why: the owner, v26.10 E1 — "настоящие 3d-меши с перекрытием … не потеряв в производительности".
+Why: the owner, v26.10 E1 — "real 3d-meshes with overlap … without losing performance".
 
 #### Scenario: Two planes cross along a line
 - **WHEN** two 3D tracks hold a red and a blue plane rotated ±30° around Y through the same centre, rendered by the default camera; then a 2D track is put between them

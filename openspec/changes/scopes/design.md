@@ -35,7 +35,7 @@ full-size measurement once per paused moment; false colour in the frame it paint
 
 **Non-Goals:** CIE, HDR nits and IRE (the composite is RGBA8; `hdr-sources-to-sdr` stage 5 gives the tap a 16-bit
 twin there); a scope of one event's input as a mode of its own: the Viewer (fx-graph) already shows the picture after
-any node, and the scope measures what is shown ("по кадру превью или по событию"); smoothing (it hides clipping).
+any node, and the scope measures what is shown ("by the preview's frame or by the event"); smoothing (it hides clipping).
 
 ## D1. The tap: the presented composite copied, never waited for
 

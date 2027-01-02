@@ -76,7 +76,7 @@ manifest instead of being re-promised by each crate.
 ### Requirement: The timecode is a title and nothing else
 The program SHALL have one way to put a running timecode into the picture: a title with the timecode as its source. The
 generator kind `timecode` SHALL NOT be registered, listed or created.
-Why: the owner, v26.10 line 14 — "тот же таймкод является текстом, но я не могу управлять им так же гибко как текстом";
+Why: the owner, v26.10 line 14 — "the same timecode is a text, but I cannot control it as flexibly as a text";
 question 5 — "Timecode = a mode of the text".
 
 #### Scenario: The menu's Timecode is a title

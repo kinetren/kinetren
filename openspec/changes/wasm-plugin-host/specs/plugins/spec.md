@@ -6,7 +6,7 @@ built-in plugin and registered in the same registry by family; its audio, genera
 in the module, its video passes SHALL run as WGSL on the one GPU path, and a project SHALL use its kinds by id exactly
 as built-in kinds; the same inputs SHALL give the same bytes run to run on one machine and build, and results within tolerance across
 machines (determinism-relaxed).
-Why: the owner, v26.10 P5 — "rust+wasm свой плагин собрать … собирать и запускать(в тот же wasm)"; invariants 7, 11.
+Why: the owner, v26.10 P5 — "rust+wasm to build one's own plugin … build and run it (into the same wasm)"; invariants 7, 11.
 
 #### Scenario: The template plugin plays and renders like a built-in
 - **WHEN** the template package (a gain and a solid-colour generator) built for wasm32 is added, used on an event, played and exported twice on two backends

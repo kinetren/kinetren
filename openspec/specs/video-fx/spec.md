@@ -209,7 +209,7 @@ variant) is the base only where no chain exists: the sample job is "fit and appl
 the offline engine with `in_scale = 1`; its icon of a kind with an identity default is the first
 variant; the grain of noise SHALL be pinned to the tick.
 Why: the picture in the picker must coincide with what results after a click; the owner
-(2026-11-14): "НИГДЕ НЕ ДОПУСТИМО чтобы эффекты накладывались мимо цепочки" — a still with
+(2026-11-14): "IT IS NOT ALLOWED ANYWHERE for effects to be applied past the chain" — a still with
 "chain + candidate" showed Datamosh's candidates over the un-moshed frame (found-defects 460).
 Pixel parameters give a different strength at 96×54 and at 1080p — the reference size stays.
 
@@ -1100,7 +1100,7 @@ frame SHALL be missing, never the decoded picture in its place.
 Why: found-defects 484 — the order the person built (camera_isp → datamosh → vhs_tape) was not the
 order run (`stream-input-order`); found-defects 541 and 540 — a masked slot in front acted on the
 whole frame, a Pan3d there was skipped, another track was read without its effects (the owner,
-2026-11-14: "НИГДЕ НЕ ДОПУСТИМО чтобы эффекты накладывались мимо цепочки", `chain-everywhere`).
+2026-11-14: "IT IS NOT ALLOWED ANYWHERE for effects to be applied past the chain", `chain-everywhere`).
 
 #### Scenario: A slot in front feeds the stream
 - **WHEN** shot B's chain is posterize → datamosh, composed at a frame inside the mosh
@@ -1232,10 +1232,10 @@ residual is not empty in the plane, adds `gain ×` the source's own difference (
 frame moved by the packet's own vector, scaled likewise). The carrier SHALL be computed by the batched walk
 on the device with the bytes of the per-position reference. The paired sound SHALL not read the row.
 
-Why: kkt-26.11.18b U1 — "на 144p получаются красивые изломы но они мыльные … не пиксилизацию включить а
-чтобы именно расчет был такой хитрый чтобы оно в разрешение проекта превращалось если я хочу". The look is
+Why: kkt-26.11.18b U1 — "at 144p you get nice fractures but they are soapy … not to switch pixelation on but
+so that the computation itself is that cunning, that it turns into the project's resolution if I want". The look is
 the codec's decisions; the softness is only its picture's size (F-FX-015, design D1). On for new instances: kkt-26.11.18b U7
-("«Резко» по умолчанию для новых Datamosh? — Вкл. для новых").
+("Sharp by default for new Datamosh? — On for new instances").
 
 #### Scenario: An intact sharp stream is the source
 - **WHEN** a moving picture goes through the codec at 144 lines with `sharp` on and no breakage, the input at 4× the codec's size
@@ -1277,8 +1277,8 @@ codec's size and nothing is resampled). The kernel SHALL resample an input of an
 same integer rule on the device and on the processor, and with the input at the codec's size SHALL read it
 as before. In the preview the layer's size is the preview quality's, in an export the project's.
 
-Why: kkt-26.11.18b U2 — "тут бы конечно как-то учитывать настройки превью проекта чтобы поменьше работы
-было"; row 734: Camera ISP in front of a 720-line Datamosh cost 59 ms a history position on his iGPU
+Why: kkt-26.11.18b U2 — "here one would of course somehow take the project's preview settings into account so there is less
+work"; row 734: Camera ISP in front of a 720-line Datamosh cost 59 ms a history position on his iGPU
 against ~14 ms at the 360p preview (design D2). Only a front gains: with nothing in front the resample
 cost a software device's walk a quarter more and t2044 missed its frames under load (found-defects 762).
 
@@ -1299,8 +1299,8 @@ Geometry node before it, the canvas after it). Dragging it SHALL write the pair 
 the base, or the key at the playhead when the pair has a curve. There SHALL be no crosshair during
 playback or for an effect without a centre. The parameters grid SHALL keep every `_x`/`_y` pair on
 one row. The hover text SHALL exist in all five catalogs.
-Why: `v26.10` line 52 (T10): "Radial Blur имеет параметры центра X Y, и эти параметр находятся на
-разных строках. Мало того - я еще не могу как в том же Vegas указать центр по самой превью".
+Why: `v26.10` line 52 (T10): "Radial Blur has centre X Y parameters, and these parameters sit on
+different rows. On top of that I cannot, as in Vegas itself, set the centre on the preview itself".
 
 #### Scenario: The centre is dragged
 - **WHEN** a Radial Blur slot is selected and its crosshair is dragged a quarter of the picture right and up
@@ -1332,7 +1332,7 @@ at that frame and its numbers: the region contiguous to the add seeds within the
 minus the subtract seeds' regions, with holes joined when asked, cut where the colour crosses the tolerance between
 pixels. The contours SHALL be drawn by the one mask rasterizer with the mask's feather, falloff, expansion, opacity, invert
 and mode. The same inputs SHALL give the same bytes on one machine and SHALL agree within the mask class of `FrameTol` across machines. The colour of a seed SHALL be read from the frame.
-Why: invariants 7 and 11 — one rasterizer; F-MSK-008; the owner, kkt-26.11.20 A20 — "самые удобные и точные".
+Why: invariants 7 and 11 — one rasterizer; F-MSK-008; the owner, kkt-26.11.20 A20 — "the most convenient and exact".
 
 #### Scenario: Contiguous against every matching pixel
 - **WHEN** a synthetic frame has two blue discs, one with a hole, and a blue-green gradient; a seed is put in the left disc, then "every matching pixel" is turned on, a subtract seed put in the right disc, "fill holes" turned on
@@ -1381,7 +1381,7 @@ that excess, so that a pixel differing from the key colour in the leading channe
 `softness` say. A key colour with no excess SHALL key by closeness in luma and chroma under the same numbers. The
 formula SHALL be one text in the fused geometry pass and at a barrier position; the RGB distance SHALL NOT exist.
 Balance SHALL be 0.95 for a blue screen and 0.5 for a green one unless a person sets it.
-Why: F-MSK-004; the owner, kkt-26.11.20 A22 — "Все ключи на новую модель".
+Why: F-MSK-004; the owner, kkt-26.11.20 A22 — "All keys onto the new model".
 
 #### Scenario: Green and blue screens key equally
 - **WHEN** a synthetic subject (skin, white shirt, light hair strands) over a green and over a blue screen with noise is keyed with the automatic balance
@@ -1424,7 +1424,7 @@ Analyze SHALL compose the key's input at five moments across its owner's span, f
 green or blue cluster, and set the key colour, tolerance, softness, balance and despill in one undo step, saying what it
 set; a row with a curve SHALL keep its curve and be named. When no screen is found, or the project changed while it
 ran, nothing SHALL change and the reason SHALL be said.
-Why: the owner's B3 — "кнопку автоанализа … чтобы не подбирать всё руками".
+Why: the owner's B3 — "an auto-analysis button … so as not to pick everything by hand".
 
 #### Scenario: A plausible key from one click
 - **WHEN** the analysis runs on frames of a subject over an uneven green screen, over a blue one, and on frames with no screen

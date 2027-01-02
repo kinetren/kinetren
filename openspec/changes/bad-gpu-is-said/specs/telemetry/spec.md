@@ -35,12 +35,12 @@ A start the program refuses SHALL be its OWN dictionary event `app_refused` with
 its driver's version or `"unknown"`) — the event's row and the send function `send_refused`
 belong to `telemetry-start-at-launch`; the refusal's door in bad-gpu-is-said calls the function
 at the refusal point, after the journal lines and before the dialog. A start that died before
-its first frame SHALL still be visible in PostHog (the owner's stand words of 02:20: «в posthog
-не видно запусков, которые умерли до появления окна»). The consent gate does not change:
+its first frame SHALL still be visible in PostHog (the owner's stand words of 02:20: "in posthog
+the launches that died before the window appeared are not visible"). The consent gate does not change:
 without it nothing is sent.
 
 Why: the owner asked for launches, time in the program and clean closes (2026-10-22), then for what
-a session was spent on (2026-10-28), and on 2026-12-24 (word «2. а», 04:11) — for the launch to be
+a session was spent on (2026-10-28), and on 2026-12-24 (word «2. a», 04:11) — for the launch to be
 VISIBLE even when the program died before the first frame: his Windows stand lost three old-build
 and six current-build launches with nothing in PostHog (row 1369). The 2026-10-22 decision —
 `app_started` after the first frame, "no crash marker on disk" — is replaced by this word. The

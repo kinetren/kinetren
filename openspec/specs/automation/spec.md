@@ -908,7 +908,7 @@ sampling of a speed curve, the resolution of a link or formula on the frame grid
 preview) SHALL go through a cursor (`CurveCursor`) that gives `curve_value`'s bits for any position.
 An event with nothing left to resolve SHALL NOT be cloned by the link pass, and a stream stage SHALL
 apply its own slot's curves (`AutoPlan::apply_slot`), not clone the chain per position.
-Why: the owner's JIT verdict (H16/H17, "про JIT я вообще-то имел ввиду не только шейдеры"): compiled
+Why: the owner's JIT verdict (H16/H17, "with JIT I actually meant not only shaders"): compiled
 CPU math is tier T1. A segment formula took a global lock, a text clone, a string-keyed lookup and a
 map of four allocated names per reading — per sampled 5 ms point of a speed curve, per frame of a
 link, per pixel of a graph.
@@ -959,9 +959,9 @@ value held inside its parameter's range. The moved block SHALL NOT pass an unsel
 leave the visible axis. The drag SHALL be one history step and the selection SHALL follow its keys. A
 sweep over empty space with Shift (as with Ctrl) SHALL add to the selection; a plain press on a key
 outside the selection SHALL drop it. A key drag SHALL keep the target and the zone of its press point.
-Why: `v26.10` A1 ("выделения ключей и перемещения их") and his answer U9 of kkt-26.11.18b: the keys
-of the selected segments are the key selection, "а еще можно шифтом прокликать ключи нужные или шифтом
-выделить еще несколько участков".
+Why: `v26.10` A1 ("selecting keys and moving them") and his answer U9 of kkt-26.11.18b: the keys
+of the selected segments are the key selection, "and one can also click the needed keys with shift or select
+a few more spans with shift".
 
 #### Scenario: Two segments' keys move as one block and stop before a neighbour
 - **WHEN** a curve of five keys has its second segment selected by Ctrl+click; its left key is dragged right and up past the plot's top; then dragged far right

@@ -5,14 +5,14 @@
 
 ## Why
 
-The owner, `kkt-26.11.07` line 12: "невозможно после добавления эффекта - ПОМЕНЯТЬ ЕГО ПРЕСЕТ НЕ ПЕРЕСОЗДАВАЯ
-ЕГО НУЖНО ПОСТОЯННО ЕГО УДАЛЯТЬ ЕСЛИ ПЕРЕДУМАЛ И ЗАДАВАТЬ ЗАНОВО ИЩЯ УЖЕ ПРЕСЕТ В ВЫПАДАЮЩЕМ МЕНЮ." Today the
+The owner, `kkt-26.11.07` line 12: "after adding an effect it is impossible - TO CHANGE ITS PRESET WITHOUT RECREATING
+IT; YOU HAVE TO KEEP DELETING IT IF YOU CHANGED YOUR MIND AND SET IT AGAIN SEEING THE PRESET ALREADY IN THE DROP-DOWN MENU." Today the
 kind's variants (`UiDecl.variants`) are offered only by the picker when a slot is ADDED, and a chain preset is
 appended at the end of the chain. Note F-UI-010.
 
-His decision, 2026-11-20 (`kkt-26.11.20.txt` lines 7–8, whole): "Q52 preset change: "я думаю если это пресет конкретного эффекта - то заменяется. если
-это прессет цепочки - то можно просто к существующей цепочке на графе соединить ту что с пресета или мышкой быстро
-выделить и удалить лишнее или соединить".
+His decision, 2026-11-20 (`kkt-26.11.20.txt` lines 7–8, whole): "Q52 preset change: "I think if it is a preset of a particular effect - then it replaces. if
+it is a preset of the chain - then one can simply join to the existing chain on the graph the one from the preset or quickly select with the mouse
+and delete the extra or join".
 
 ## What Changes
 

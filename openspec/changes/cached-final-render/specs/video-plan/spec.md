@@ -7,7 +7,7 @@ transition of the plan reads time, and the event's progress only where a slot re
 `source_in` nor a reel's revision. A plan with a leaf that has no durable name SHALL have no picture key. Whether a plugin reads time is a fact
 of the plugin, yes unless it says no; the progress is keyed only where a core slot reads it (no plugin's kernel is given it).
 Why: cached-final-render D2 — the moment's key holds its place, so a trimmed event or a ripple renamed every frame after it and nothing of an earlier render could be used
-(`v26.10` X1: "мелкая оплошность (склейка кривая обнаружена)").
+(`v26.10` X1: "a small slip (a crooked join was found)").
 
 #### Scenario: Every field that makes another picture moves the key
 - **WHEN** each field a kernel is given is changed alone on a plan of files, a title, a reel, a transition, masks, a camera and a graph, and each plugin that says it reads no time is cooked at three ticks over its passport's corners

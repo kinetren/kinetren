@@ -1,6 +1,6 @@
 # Tasks: color-wheels
 
-> Opened 2026-12-22 by the owner's decision of 2026-12-21 (kkt-26.12.20 M10, «в.2. открывай»; F-CLR-001,
+> Opened 2026-12-22 by the owner's decision of 2026-12-21 (kkt-26.12.20 M10, "v.2. open it"; F-CLR-001,
 > wave W8). What may start first: section A — it does not wait for `hdr-sources-to-sdr` section 5 (design
 > D1). Section B waits for its task 5.4. Tests: t4907–t4914. Live: `scripts/live/color_wheels.py`.
 > Rows: 1306.

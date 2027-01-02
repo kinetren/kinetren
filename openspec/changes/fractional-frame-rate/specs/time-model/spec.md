@@ -22,7 +22,7 @@ Why: 360 kHz makes a frame of every rate a camera writes a whole number of ticks
 - 23.976, 29.97, 59.94 and 119.88 (15015, 12012, 6006, 3003 ticks).
 
 So no conversion accumulates error, and frames stay of equal length. 90 kHz held 29.97 only (the owner, 2026-11-30, Q81:
-"дробная частота. я за breaking changes если это проще").
+"fractional rate. I am for breaking changes if that is simpler").
 
 #### Scenario: Frame grids of all rates are integer
 - **WHEN** a frame grid is created for 24, 25, 30, 48, 50, 60, 120, 24000/1001, 30000/1001, 60000/1001 and 120000/1001

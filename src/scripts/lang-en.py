@@ -45,11 +45,15 @@ PROSE_EXTS = {".md", ".txt", ".html", ".adoc", ".rst", ".desktop", ".xml", ".in"
 SKIP_DIRS = {".git", "target", "node_modules", ".claude", ".agents", ".openspec", "orch-logs"}
 
 
-# Docstring fences, string literals and quoted spans (the product's catalog words
-# cited as literals) are data, not prose; all are stripped before the check.
+# Docstring fences, string literals, quoted spans and `code spans` are data,
+# not prose; all are stripped before the check.
 STRING_LITERALS = re.compile(
-    r'"""|\'\'\'|"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'|«[^»]*»|“[^”]*”'
+    r'"""|\'\'\'|"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'|«[^»]*»|“[^”]*”|`[^`\n]*`'
 )
+
+
+def strip_literals(text):
+    return STRING_LITERALS.sub(" “ ” ", text)
 
 
 def comment_scan(text, marker):
@@ -119,18 +123,17 @@ def scan_file(path, rel):
         hits.extend(comment_scan(text, COMMENT_BY_EXT[ext]))
         if ext == ".py":
             for lineno, got in docstrings(text):
-                # A docstring is prose; quoted literals (the product's catalog
-                # words) are exempt, the same as in prose files.
-                body = re.sub(r"«[^»]*»|“[^”]*”", "", STRING_LITERALS.sub(" “ ” ", got))
-                if NON_LATIN.search(body):
+                # A docstring is prose; literals (the product's catalog words,
+                # code spans) are exempt, the same as in prose files.
+                if NON_LATIN.search(strip_literals(re.sub(r"«[^»]*»|“[^”]*”", "", got))):
                     hits.append((lineno, got.splitlines()[0]))
                     break
     elif ext in PROSE_EXTS or ext == "":
         for n, line in enumerate(text.splitlines(), 1):
-            # A quoted span in prose may hold the product's own catalog words — the
-            # literal bytes a project file or a localized catalog carries. Prose
-            # outside the quotes must be English.
-            if NON_LATIN.search(re.sub(r"«[^»]*»|“[^”]*”", "", line)):
+            # A quoted span or a `code span` in prose may hold the product's own
+            # catalog words — the literal bytes a project file or a localized
+            # catalog carries. Prose outside the literals must be English.
+            if NON_LATIN.search(strip_literals(re.sub(r"«[^»]*»|“[^”]*”", "", line))):
                 hits.append((n, line.rstrip()))
     return hits
 

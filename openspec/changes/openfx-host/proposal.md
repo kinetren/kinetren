@@ -9,23 +9,23 @@
 
 The owner, `docs/ktprompts/v26.10.txt` lines 130–133, whole:
 
-> 1. OpenFX, прикрутить поддержку эффектов.
-> 2. где есть эффекты/плагины openfx которые мы можем скачать-собрать-воспользоваться?
-> 3. что там еще в ofx есть? какие-то другие апи или что, что оттуда можно использовать кроме fx?
-> 4. по каким моментам мы не совместимы с openfx в худшую сторону? что есть в ofx чего из-за нашей архитектуры сейчас
-> нереально использовать?
+> 1. OpenFX, attach support for effects.
+> 2. where are there openfx effects/plugins that we can download-build-use?
+> 3. what else is there in ofx? some other apis or what, that can be used from there besides fx?
+> 4. by which points are we incompatible with openfx in the worse direction? what is there in ofx that, because of our architecture, is now
+> unreal to use?
 
 **How this design reads the item**: item 1 asks for support (a host), items 2–4 are questions to be answered — where
 plugins are, what else OFX offers, where our architecture is worse for OFX. The answers are in `design.md` (D1–D3) and
 shape the host (D4–D8).
 
-The owner's answer to Q57, `kkt-26.11.22.txt` line 7 (D4), whole: "п.1. а нахрена копировать кадр? почему shmem ram не
-использовать? или sh mem gpu??? мы же на современных системах используем программу." **Reading, checked:** revision 1
+The owner's answer to Q57, `kkt-26.11.22.txt` line 7 (D4), whole: "item 1. and why the hell copy the frame? why not use
+shmem ram? or sh mem gpu??? we do use the program on modern systems." **Reading, checked:** revision 1
 said "frames cross through shared memory (a copy per frame)" — the copy was the GPU → RAM readback and the RAM → GPU
 upload around every OFX node. He asks for no copy: a plugin that renders on the GPU gets OUR GPU image itself,
 shared across the process boundary; a plugin that renders on the processor gets a RAM buffer shared with the child,
-into which the GPU writes directly. The own process stays (Q2 a holds: a crash costs the node). His R.59 decision stands: "все три; сначала будут built-in и динамические на dlopen в будущем,
-openfx в будущем вернём" — OFX after the built-ins and the wasm host.
+into which the GPU writes directly. The own process stays (Q2 a holds: a crash costs the node). His R.59 decision stands: "all three; first there will be built-in and dynamic ones on dlopen in the future,
+we will bring openfx back in the future" — OFX after the built-ins and the wasm host.
 
 ## What Changes
 

@@ -4,7 +4,7 @@
 
 ## D0. What revision 1 said and the code (or his words) contradict
 
-1. **An override REPLACES the event's geometry.** His ★15: "у каждого своя **поправка** геометрии события **поверх общей**". A
+1. **An override REPLACES the event's geometry.** His ★15: "each has its own **correction** of the event's geometry **on top of the common one**". A
    replacement freezes: a later move of the master, or a Ken Burns of it, no longer reaches the vertical. The format keeps a
    CORRECTION over the common geometry (D2): the master goes on living under it.
 2. **"A title reflows to the narrow width"** (the option he chose says so). kt-text breaks lines only at `\n`, and `size` is a
