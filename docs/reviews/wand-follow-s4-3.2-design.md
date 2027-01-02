@@ -307,7 +307,7 @@ builds are allowed for it; two advisories.**
 - The deltas are additions only: by script, nothing of the main specs' text is removed; `media-index` gains two
   sentences and one scenario (t4802), `ui-reach` one sentence and one scenario with its PATH (t4802). The class walk
   found row 1250 (`remove_stale` takes a live download's files after ten minutes of network silence).
-- The button's words are the catalogues': `rescan` is «Search again» (ru), «Buscar de nuevo», "重新查找", «إعادة البحث»
+- The button's words are the catalogues': `rescan` is «Искать снова» (ru), «Buscar de nuevo», "重新查找", «إعادة البحث»
   (`ru.toml:1811`, the others at the same line). t4802 red first; the 160-character limit is kept (en 154, es 158).
 
 - B1. Row 1250 is the same class left open: "the program removes what another copy of the program may hold". Its
