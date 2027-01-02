@@ -1,34 +1,34 @@
-1. на Windows баг с проигрыванием (по крайней мере в wine) - если выделить регион loop и нажать play - то видео воспроизводится, но замерает, пока не тыкнешь в какую-нибудь зону внутри региона (которая уже прогружена) - и с этого момента в этом проигрывании все становиться нормально.
-  Ну и если выделить другой регион то тоже самое.
+1. on Windows there is a playback bug (at least in wine) — if one selects a loop region and presses play, the video plays but freezes until you click some zone inside the region (one already loaded) — and from that moment everything in this playback becomes normal.
+  And if one selects another region, the same thing.
 
-2. у меня на другой системе окно морфера бесконечно пытается увеличиться по ширине, с другими окнами такого не происходит. Если двигать мышку где угодно в основном окне или окне морфера - то быстро расширяется, если не двигать то медленно.
+2. on my other system the morpher window endlessly tries to grow in width; with other windows this does not happen. If I move the mouse anywhere in the main window or the morpher window — it widens quickly; if I do not move it — slowly.
 
-3. kinetren-mime.xml не переведенн до конца.
+3. kinetren-mime.xml is not translated to the end.
 
-3. окно скачивания ffmpeg не информативное - какая скорость, куда ставит, и т.д.
+3. the ffmpeg download window is uninformative — what speed, where it installs, etc.
 
-4. очень скудное окно рендера - раньше в c++ версии оно было полнее, надо как минимум как там по информативности всё дотянуть.
+4. a very meagre render window — earlier in the c++ version it was fuller; at minimum everything must be brought up to its level of informativeness.
 
-5. давай подумаем как выпуститься в flatpak repo, и обязательно чтобы видеоускорение работало при рендере, или хотя бы дать рекомендации как включить доступ приложению в flatpak.
+5. let us think how to release into a flatpak repo, and necessarily with video acceleration working at render, or at least give recommendations on how to grant the app access in flatpak.
 
-6. У нас очень сильная пробуксовка по эфектам и переходам, очень сильно отстаем от capcut и аналогов. Нужно наверстывать упущенное.
+6. We have very strong slipping on effects and transitions, we lag behind capcut and analogs very much. The lost ground needs to be made up.
 
-7. и что-то мне подсказывает что мы сначала систему плагинов должны сделать, т.к. даже сейчас уже сборка очень долго занимает, и хотелось бы не терять скорости, и унифицировать уже программу и интерфейсы. Поэтому их первее эффектов делать надо.
+7. and something tells me we must first make the plugin system, because even now the build already takes very long, and I would like not to lose speed, and to unify the program and the interfaces already. So they must be done before the effects.
 
-8. у нас нет guideline внутри программы объясняющая что и где можно сделать.
+8. we have no guideline inside the program explaining what can be done where.
 
-Перечисленные пункты возможно уже есть в docs/spec - туда тоже надо глянуть(там раньше спека была на ktprompts 26.10).
-Надо там порыться, может соседние проблемы тоже найдутся, и накидать спек через opsx:propose.
+The listed items may already be in docs/spec — that should be looked at too (the spec on ktprompts 26.10 used to be there).
+One must dig around there, maybe neighbouring problems will be found too, and draft a spec via opsx:propose.
 
 
 
 ====
 
 
-Сайт:
-1. нужно ссылки на скачивание расположить сверу где заголовок большой с слоганом - справа от него, как раз пустоту заполнить. и снизу тоже заменить ссылку на релизы - сразу чтобы кнопки скачивали то что нужно под windows / linux.
-2. желательно ссылки давать с учетом текущей системы пользователя, типо смысл ему пихать linux, если он зашел с windows, лишние дисты можно скрыть. ну и ссылку на предыдущие релизы там же где-то запилить. и там же ссылку на whats new типо.
-3. слоган/призывы нужно несколько штук, чтобы менялись анимированно. слоганы нормальные только, а не то что "2+2=4"
-4. вкладка "video effects" на числе - если на нее навести она заходит под заголовок следующего абзаца - выглядит дешево.
+Website:
+1. the download links must be placed at the top, where the big heading with the slogan is — to the right of it, filling just that emptiness. and below too, replace the link to releases — so the buttons right away download what is needed under windows / linux.
+2. it is desirable to give the links according to the user's current system — like, what is the point of pushing linux at him if he came from windows; extra distros can be hidden. and also put a link to the previous releases somewhere there. and there also a link to whats new, like.
+3. the slogan/calls to action should be several, so that they change animatedly. only normal slogans, though, not something like "2+2=4"
+4. the "video effects" tab on the number — if one hovers over it, it goes under the heading of the next paragraph — looks cheap.
 
 

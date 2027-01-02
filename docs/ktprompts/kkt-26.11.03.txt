@@ -1,5 +1,5 @@
-Запрос:
-У нас ОЧЕНЬ медленный финальный рендер, даже медленее чем превью. А еще - он вроде не распаралелленый, а очень сильно последовательный.
+Request:
+Our final render is VERY slow, even slower than the preview. Also, it seems it is not parallelized but very strongly sequential.
 
-Запрос:
-Как я понимаю, у нас "математика" в каждом месте своя, и она не ускоренная. Нужно подумать как ее ускорять и при том, что на машине может быть как AVX, так и cuda, так и opencl, так и vulkan - т.е. нужен механизм, который позволит ускорять различные расчеты в программе. Наверное уже за нас всё придумано давно, и есть что-то типо шейдеров которые умеют компилироваться. Может быть вообще другой подход выбрать.
+Request:
+As I understand it, our "math" is its own in every place, and it is not accelerated. We need to think about how to accelerate it, given that the machine may have AVX, or cuda, or opencl, or vulkan — i.e. we need a mechanism that lets us accelerate various computations in the program. Probably everything has long been invented for us already, and there is something like shaders that know how to compile. Or maybe choose a completely different approach.

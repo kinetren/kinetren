@@ -1,21 +1,21 @@
 The owner's messages of 2026-12-25, from about 14:05 to 14:20 — verbatim, with the two signed log links of the CI
 jobs `windows-test` and `windows-picture` of master `e600b0b2` (his push of 13:5x; the links taken at 14:1x, before
-their end). His word at the head: «Чини CI, и параллельно давай другие фишки делать» — the CI first, the features
-in parallel. His «Зарегистрируй запросы, нужно отдельно расприотизировать их» named the order himself: the wand
+their end). His word at the head: «Fix the CI, and in parallel let us do other features» — the CI first, the features
+in parallel. His «Register the requests, they need to be prioritized separately» named the order himself: the wand
 before the tracker; the CI before both.
 
 At about 14:05 — verbatim.
 
-Чини CI, и параллельно давай другие фишки делать.
-Вот новые запросы:
-з1. По поводу magic wand - оно работает отвратительно, и кстати - очень неудобно с ней работать и не понятно как.
-з2. а еще Я там вижу в Diagnostics caches строка есть пуннкpt device и он например около 1000 может быть и скачет например в 789 - эти devices это что? это оно какие-то тяжелые хендлы-контексты в момент проигрывания туда-сюда гоняет и не переиспольузет?
-з3. А что у нас с выделением памяти? мы на каждый чих ходим в системный аллокатор и не имеет своих легких пулов памяти?
-з4. а еще может jemalloc нужно по умолчанию.
-з5. Удобный multicam, т.е. так чтобы не нужно было страдать при сведении камер, у нас по коду всё есть - тот же морфер - спокойно меняет сурсы туда-сюда. Но это не значит что я прошу это делать через ui морфера "в тупую", нужно делать удобно и не выкидывать фичи куда-попало как это обычно делают агенты - запрещаю.
-з6. Крутой pointracker, или как это называется в AE.
-А у нас даже применить то его не куда, даже система свойств до сих пор наверное не сделана хорошая, чтобы привязывать одно к другому и т.д. - это отдельный запрос, нужно внедрять систему свойств, мы вроде пытались уже но результатов я особо не вижу.
-з7.Удобный механизм классических масок. Сейчас это какой-то пиздец.
-з8. По мимо того что я перечислил в фич-запросах - нужно составить новые промпты фич-запросов из kt-prompts, из уже проиндексированных чужих фич docs/features, а также из интернета - чем монтажеры живут.
+Fix the CI, and in parallel let us do other features.
+Here are the new requests:
+z1. About the magic wand — it works disgustingly, and by the way — it is very inconvenient to work with it and it is not clear how.
+z2. and also I see there in Diagnostics caches the row punnkt device, and it, for example, can be about 1000 and jump, for example, to 789 — what are these devices? is it that it drives some heavy handle-contexts back and forth at the moment of playback and does not reuse them?
+z3. And what do we have with memory allocation? do we go to the system allocator for every sneeze and have no own light memory pools?
+z4. and also maybe jemalloc is needed by default.
+z5. A convenient multicam, i.e. so that one need not suffer when merging the cameras; by code we have everything — the same morpher calmly swaps sources back and forth. But this does not mean I ask to do it through the morpher's ui "stupidly"; it must be done conveniently, and features must not be thrown somewhere random as the agents usually do — I forbid it.
+z6. A cool pointracker, or whatever it is called in AE.
+And we cannot even apply it anywhere; even the property system is probably still not made good, to bind one thing to another, etc. — this is a separate request, the property system must be implemented; we seem to have tried already but I do not see much of a result.
+z7. A convenient mechanism of classic masks. Right now this is some kind of fucked mess.
+z8. Besides what I listed in the feature requests — new feature-request prompts must be composed from kt-prompts, from the already indexed foreign features docs/features, and also from the internet — what editors live on.
 
-Зарегистрируй запросы, нужно отдельно расприотизировать их, очевидно что не надо лететь сразу делать pointracker т.к. например у нас криворукий magicwand совершенно неудобный и криво работающий, поэтому его починка будет приоритетнее, а еще приоритетнее это починка ci, но параллельно можно другие задачи брать.
+Register the requests, they need to be prioritized separately, obviously one must not rush straight away to do the pointracker, because for example our clumsy-handed magicwand is completely inconvenient and works crookedly, so its repair will be a higher priority, and a still higher priority is fixing the ci, but other tasks can be taken in parallel.

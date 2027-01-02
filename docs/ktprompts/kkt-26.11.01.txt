@@ -1,77 +1,77 @@
-Ты - управляешь кучей исполнителей, которые будут делать спеки.
-Когда делают спеки - нельзя сильно захломлять target-папку, места на диске нет.
-Я тебе пишу различные промпты (запросы) - нужно регистрировать запросы в docs, создавать opsx:propose и apply когда мы всё обсудим и аркестрировать автоматически ими/порядками.
-Их правки вливаются через merge, я запрещаю любым агентам вносить правки в master напрямую без merge из ветки.
-Также агентам таких запросов надо помнить про всё то что уже сто раз обсуждалось/правила другим агентам, про те же breaking changes, про то что кэши можно делать если нужно и т.д.
+You — manage a bunch of executors who will make specs.
+When specs are made — the target folder must not be cluttered much; there is no disk space.
+I write you various prompts (requests) — the requests must be registered in docs, opsx:propose and apply created when we have discussed everything, and orchestrated automatically by them/by orders.
+Their edits are merged in through merge; I forbid any agents to bring edits into master directly without a merge from a branch.
+Also, agents of such requests must remember everything that was discussed a hundred times/the rules given to other agents: about the same breaking changes, about caches being allowed if needed, etc.
 
-Следующий запрос:
+The next request:
 ```
-1. Стартовое окно уродское. Агенты не работали. А также - оно еще и не ресайзится и в нем whats new суженный, и при скроле whatsnew скролится всё подряд
-2. "Play a part in a loop..." в первом уроке не засчитался до тех пор пока я не закрыл окно с генератором текста.
-3. обозначения аля "press + effect... and pick" идут сплощняком, у нас даже в документации есть специальный <kbd> который выделяет элементы. А тут агенты не работали вовсе.
-4. Еще мне кажется что на первом уроке, в "File" мне гайдер подсветил пункт "создать генератор", а во всех остальных уроках нет ни единой подсказки. Кстати - с какого перепугу генератор вообще в File делает.. почему не в Edit? почему не в ПКМ по дорожке? И где генераторы звука, если они оказывается есть в программе?
-5. я не понимаю что делает кнопка "Show" в уроках, на каком уроке бы я не нажимал - ничего не происходит. upd. А, в уроке 4 на show открылся морфер..., что вообщем-то запутывает юзера, он так и не знает где находится морфер..
-6. Урок 3, "make a crossfade: drag a video event onti its neighbour.." я сдвинул событие, и ничего не происходит в уроке, я сдвинул другое - и ни чего тоже. До тех пор пока я сам через ПКМ не нажал пункт из "Transition with previous" - урок завершился на пункте "double-click the crossfade..."
-7. урок 4, вот добавил я эффект, а то что там что-то поменялось мне урок не сказал... и я оказывается сам должен догадаться вернуться курсором в нужную точку и увидеть результат..
-8. на уроке 5 про рендер - можно и шутки какие тупые сделать в блоке с уроками пока идет рендер... а то совсем скучно.
-9. я работал в проекте тот что на 100мб - просто импортировал его но не сохранял, пошел рендерить - kt упал. ладно, открываю kt опять - он предлагает восстанвить проект - я соглашаюсь и он открывает тот 100мб проект но сурсы там синтетиеские какие-то(SMPTE полоски, шум и т.д.), правда в одном месте был оригинальный. либо вообще в других местах сурсов нет. а проект подписан как lesson-5. лог приложил в ../fails/26.10.31. Там кстати тот кусок нормальнго сурса не воспроизводится. И кажется - лог от старого запуска остался... т.е. у нас ни ротации логов нет. Ни окна о краше нет. И баг какой-то с восстановлением или состоянием, не понятно.
+1. The start window is ugly. The agents did not work. And also — it does not resize, and in it whats new is narrow, and when scrolling whatsnew everything scrolls along
+2. "Play a part in a loop..." in the first lesson did not count until I closed the text generator window.
+3. notations like "press + effect... and pick" go in a solid mass; even in our documentation there is a special <kbd> that marks elements. And here the agents did not work at all.
+4. It also seems to me that in the first lesson, in "File", the guider highlighted the item "create a generator" for me, while in all the other lessons there is not a single hint. By the way — why the hell is the generator in File at all.. why not in Edit? why not in RMB on the track? And where are the sound generators, if it turns out there are some in the program?
+5. I do not understand what the "Show" button does in the lessons; whichever lesson I press it in — nothing happens. upd. Ah, in lesson 4 on show the morpher opened..., which in general confuses the user, he still does not know where the morpher is..
+6. Lesson 3, "make a crossfade: drag a video event onti its neighbour.." I moved an event, and nothing happens in the lesson; I moved another one — and nothing again. Until I myself pressed an item from "Transition with previous" through RMB, the lesson stopped at the point "double-click the crossfade..."
+7. lesson 4, here I added an effect, but the lesson did not tell me that something changed there... and it turns out I myself must guess to return the cursor to the right point and see the result..
+8. in lesson 5 about the render — one could also make some dumb jokes in the lessons block while the render goes... otherwise it is quite boring.
+9. I worked in the project that is 100mb — I simply imported it but did not save; I went to render — kt fell. fine, I open kt again — it offers to restore the project — I agree and it opens that 100mb project but the sources there are some synthetic ones (SMPTE bars, noise etc.), true, in one place there was the original one. or in other places there are no sources at all. and the project is signed as lesson-5. I attached the log in ../fails/26.10.31. By the way, there that piece of the proper source does not play. And it seems the log from the old run remained... i.e. we have no log rotation. And no crash window. And some bug with the restoration or the state, it is not clear.
 
-10. кривые автоматизации (которые на конкретный регион) - не понятно как им параметры задавать, я хочу задать парметры зигзага а мне некуда их писать, вот если полностью зигзаз задать - то есть куда... а что если у меня 100 отрезков с параметрами? их же все в одном месте так не напишешь...
-11. а плагины они где? они при сборке в dist-out уже включины в бинарник?
+10. automation curves (the ones on a concrete region) — it is not clear how to set their parameters; I want to set the zigzag parameters and there is nowhere to write them; if the zigzag is set fully — then there is somewhere... but what if I have 100 segments with parameters? one cannot write them all in one place...
+11. and where are the plugins? are they already included in the binary at build in dist-out?
 
-12. в Guide тоже все таблицы кривые, у них первый столбец узкий и выглядит в итоге дешево. Да и в целом окно Guide выглядит не сформированным до конца, вот тот же текст под "I want to..." тупо визуально идут сплощняком, хотя оказывается это отдельные разделы. А еще опять эта болячка которую я сто раз говорил уже в других местах - у окна Guide если его сделать больших размеров - его элементы не займут всю площадь, и опять в игольное ушко смотришь на большом окне... Аналогично с остальными окнами, например, окно эффектов не дает вообще расширяться более определенного размера, и опять в игольное ушко смотришь и так везде... я устал об этом напоминать. А какие-то окна в ширину увеличиваются а в высоту - нет. Кстати про окно эффектов - оно мало того что само по себе маленькое, дак когда ты хочешь добавить fx - там выбор fx делиться еще на два раздела и там тоже игольное ушко получается.
-13. нафига мне галочка welcome window at start И в самом window и еще продублирована в View?!?! Да и пора бы формировать раздел настроек в file, а то у нас в view уже срач из разного.
-14. Perfomance надо переместить в окно diagnostics, чтобы там три графика было
-15. pitch по прежнему провисает, если например подряд 15 событий коротких воткнуть - то звук БЕЗ питча звучит правильно а с питчем - он разрывается как будто
-```
-
-Следующий запрос:
-```
-Помер Ci: logs_111804447070.zip
+12. in the Guide too all the tables are crooked; their first column is narrow and in the end it looks cheap. And in general the Guide window looks not fully formed — the text under "I want to..." simply goes in a solid mass visually, although it turns out these are separate sections. And also again this ache that I have said a hundred times in other places — in the Guide window, if it is made large, its elements will not take the whole area, and again you look through a needle's eye on a big window... Similarly with the other windows; for example the effects window does not let itself grow beyond a certain size at all, and again you look through a needle's eye, and so everywhere... I am tired of reminding about this. And some windows grow in width but not in height. By the way, about the effects window — not only is it small by itself, but when you want to add an fx — the fx choice there is divided into two sections, and there again you get a needle's eye.
+13. why the hell do I have the checkbox welcome window at start BOTH in the window itself AND duplicated in View?!?! And it is time to form a settings section in file, because in view we already have a mess of different things.
+14. Perfomance must be moved into the diagnostics window, so that there are three graphs there
+15. pitch still sags; if, for example, 15 short events are stuck one after another, the sound WITHOUT pitch sounds correctly but with pitch it is as if torn apart
 ```
 
-Следующий запрос:
+The next request:
 ```
-Надо обновить what's new, и вообще обязать агенты при мердже фич - дописывать туда апдейты человеческим языком.
-```
-
-Следуюший запрос:
-```
-По мимо откровенно дешманского (агенты опять не работали) fx VHS, нужно сделать еще один НАСТОЯЩИЙ VHS ФИЛЬТР, который передает ФИЗИКУ процесса VHS. Сделай заметки агентам на будущее на всегда - что есть эмитация физического эффекта, а есть реальная симуляция физического эффекта. Так вот, теперь надо сделать реальную симуляцию VHS эффекта - нужно реально брать vhs пленку, реально писать магнитный сигнал на нее, затем реально его считывать. Барабаны могут быть реально хорошего качества, а могут быть с засраными видео-головками, а может на барабане головок не две а четыре(что позволяет вроде бы делать стоп-кадр, я не помню уже), а может и две но одна сколота. И получается два барабана запись-чтение, а может юзер не хочет морочиться и настраивает один барабан который и как бы записывает и как бы читает. И UI должен быть у таких настоящих fx - реальным, ну типо как в FL Studio делают красивые обёртки для fx, а не как у нас - скучные ползунки.
+Ci died: logs_111804447070.zip
 ```
 
-Следующий запрос:
+The next request:
 ```
-Настоящий физический эффект isp-процессора матрицы камеры, т.е. весь путь от RGB->Bayer-всякие-калибровки-преобразования-шумодавы-и-т.п.-что-есть-в-isp->YUV. И также не забывай что есть RGGB, и другие входные раскладки, а также - даже +Ir-пиксели.
-```
-
-Следующий запрос:
-```
-Настоящий эффект глитчей (data-mosh), не просто какие-то сопли как у нас в vhs, и каком-то там эффекте перехода - а реальный тракт сжатия движений и т.д., который мы можем ломать параметрами аккуратно, создавая data-mosh.
+what's new must be updated, and in general the agents must be obliged, at the merge of a feature, to add updates there in human language.
 ```
 
-Следующий запрос:
+The next request:
 ```
-Удобный multicam, т.е. так чтобы не нужно было страдать при сведении камер, у нас по коду всё есть - тот же морфер - спокойно меняет сурсы туда-сюда. Но это не значит что я прошу это делать через ui морфера "в тупую", нужно делать удобно и не выкидывать фичи куда-попало как это обычно делают агенты - запрещаю.
-```
-
-Следующий запрос:
-```
-Крутой pointracker, или как это называется в AE.
-А у нас даже применить то его не куда, даже система свойств до сих пор наверное не сделана хорошая, чтобы привязывать одно к другому и т.д. - это отдельная история.
+Besides the frankly cheap-ass (the agents again did not work) fx VHS, one more REAL VHS FILTER must be made, one that conveys the PHYSICS of the VHS process. Make notes for the agents for the future, forever — that there is an imitation of a physical effect, and there is a real simulation of a physical effect. So, now the real simulation of the VHS effect must be made — one must really take a vhs tape, really write a magnetic signal onto it, then really read it back. The drums can be of really good quality, or can be with soiled video heads, or maybe the drum has not two heads but four (which, as I remember, allows a freeze frame, I no longer remember), or maybe two but one is chipped. And you get two drums, write-read, or maybe the user does not want to fuss and sets one drum that, as it were, both writes and reads. And the ui of such real fx must be real, well, like in FL Studio they make beautiful wrappers for fx, not like ours — boring sliders.
 ```
 
-Следующий запрос:
+The next request:
 ```
-Удобный механизм классических масок.
-```
-
-Следующий запрос:
-```
-Крутой механизм magic-wand-масок
+A real physical effect of the camera matrix isp-processor, i.e. the whole path from RGB->Bayer-various-calibrations-transformations-denoisers-and-such-what-there-is-in-isp->YUV. And also do not forget that there is RGGB and other input layouts, and even +Ir-pixels.
 ```
 
-Следующий запрос:
+The next request:
 ```
-По мимо того что я перечислил в фич-запросах - нужно составить новые промпты фич-запросов из kt-prompts, из уже проиндексированных чужих фич docs/features, а также из интернета - чем монтажеры живут.
+A real effect of glitches (data-mosh), not just some snot like ours in vhs and in some transition effect — but a real path of motion compression etc., which we can break with parameters carefully, creating data-mosh.
+```
+
+The next request:
+```
+A convenient multicam, i.e. so that one need not suffer when merging the cameras; by code we have everything — the same morpher calmly swaps sources back and forth. But this does not mean I ask to do it through the morpher's ui "stupidly"; it must be done conveniently, and features must not be thrown somewhere random as the agents usually do — I forbid it.
+```
+
+The next request:
+```
+A cool pointracker, or whatever it is called in AE.
+And we cannot even apply it anywhere; even the property system is probably still not made good, to bind one thing to another, etc. — this is a separate story.
+```
+
+The next request:
+```
+A convenient mechanism of classic masks.
+```
+
+The next request:
+```
+A cool mechanism of magic-wand masks
+```
+
+The next request:
+```
+Besides what I listed in the feature requests — new feature-request prompts must be composed from kt-prompts, from the already indexed foreign features docs/features, and also from the internet — what editors live on.
 ```

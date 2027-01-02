@@ -1,24 +1,24 @@
 Answers of the owner, 2026-11-29, to the questions Q74, Q68, Q69, Q66 (docs/owner-questions.md), then his list of
 remarks of the same day. Each answer line: the question, his own words verbatim.
 
-1. Q74 auto-ducking, what counts as a title: "я читаю твои варианты ответов так, будто бы ты хочешь привязаться к конкретному типу события=Text. Это крайне не допустимо и более я таких предложений от других агентов слышать не хочу, это прямое сужение функций программы.
-2. думаю вариант "только помеченное" - это минимум. А вообще - нужно думать как пользователь - чтобы ему максимально просто было делать такую вещь, без сложностей и узких вещей."
-3. Q68 "взять из другого события": a copy or a link: "Спрашивать каждый раз"
-4. Q69 built-in presets first: "Наборы для всего"
-5. Q66 which windows stand outside: "Инструменты и ход (рек.)"
+1. Q74 auto-ducking, what counts as a title: "I read your answer variants as if you want to tie yourself to a concrete event type=Text. This is extremely inadmissible and I do not want to hear such proposals from other agents any more; this is a direct narrowing of the program's functions.
+2. I think the "only the marked" variant is the minimum. And in general — one must think like a user — so that it is maximally simple for him to do such a thing, without complications and narrow things."
+3. Q68 "take from another event": a copy or a link: "Ask every time"
+4. Q69 built-in presets first: "Sets for everything"
+5. Q66 which windows stand outside: "Tools and the run (rec.)"
 
-Тут кучка замечаний и запрос-фишка на будущее:
-1. При выделении нескольких событий их нельзя взять и переместить на другие треки мышкой почему-то.
-2.по прежнему если выделить регион и сделать ctrl+c ctrl+v то почему-то копируется событие целиком вместо выделенного региона с соытиями
-3.ctrl+x или ctrl+s тоже не работает - хочется вырезать регион и вставить в другое место
-4. сука какого хуя я немогу расширить событие если у него есть фейд? оно просто не дает тянуть
-5. и хоб - я не могу фейд уменьшить в ноль вообще - оно в какой-то момент на генераторе текста не дало мне это сделать, это зависит от масштаба таймлайна... несмотря на то что я в шаге от максимального зума - пока не зазумился еще на шаг (последний) оно не дало
-6. я жму ctrl+z в кривых автоматизациях - а оно всё нахуй отменяет все мои шаги там.. это пиздец..
-7. если выходить из композиции - и включить плей то регион луп пролетит - он не будет лупится
-8.в композициях отображаются маркеры из основного проекта...  и наоборот - если ставлю в композиции то они отображаются например в начале проекта.
-9. в datamosh (и других местах) крайне не удобно сделан например select motion-источника - типо own/track above/belowe - ну прям крайне дешево и топорно.. а по нормальному я не знаю как, предлагай
-10. к слову о fx-графах, вот маленький пример по аудио - вполне себе можно же сделать filter частот так, чтобы у него было несколько выходных компонент, которые можно дальше чейнить.. это только пример того как вообще разные фильтры должны быть устроены
-11. три точки которые раскрывают свернутый тулбар - на разворачиваемой части тулбара накладывается подсказки из правого нижнего угла - нужно поднять тулбар.. скругления убрать.. и если окно прям узенькое - то эта свернутая часть тулбара по прежнему не вмещается в окно. И кстати - нафига эти точки обнесены рамочкой..
-12. у таймлайна вертикальный скролл не выглядит так же как скролл у медиа бина... это что-то кастомное??
+Here a heap of remarks and a feature-request for the future:
+1. When several events are selected, for some reason one cannot take them and move them to other tracks with the mouse.
+2. as before, if one selects a region and does ctrl+c ctrl+v, for some reason the event is copied whole instead of the selected region with the events
+3. ctrl+x or ctrl+s also does not work — one wants to cut out a region and paste it in another place
+4. damn it, why the hell can I not widen an event if it has a fade? it simply does not let me drag
+5. and hob — I cannot reduce a fade to zero at all — at some point on the text generator it did not let me do it; it depends on the timeline scale... even though I am one step from maximum zoom — until I zoomed one more step (the last), it did not let me
+6. I press ctrl+z in the curve automations — and it fucking undoes all my steps there.. this is fucked..
+7. if one leaves a composition — and turns play on, the loop region will fly through — it will not loop
+8. in compositions the markers of the main project are displayed... and vice versa — if I put one in a composition, it is displayed, for example, at the start of the project.
+9. in datamosh (and other places) the select motion-source, for example, is made extremely inconvenient — like own/track above/belowe — it is really extremely cheap and crude.. but how to do it properly I do not know, propose
+10. by the way about fx-graphs, here a small example on audio — one can well make a frequency filter with several output components that can be chained further.. this is only an example of how different filters must be arranged in general
+11. the three dots that unfold the collapsed toolbar — on the unfolded part of the toolbar the tooltips from the lower right corner are overlaid — the toolbar needs to be raised.. the rounding removed.. and if the window is really narrow — this collapsed part of the toolbar still does not fit in the window. And by the way — why the hell are these dots framed with a little border..
+12. the timeline's vertical scroll does not look the same as the media bin's scroll... is this something custom??
 
-TODO: time displacement, как МИНИМУМ: vertical gradient, slit-scan, footage as gradient, https://www.youtube.com/watch?v=-crzMGEj36o еще куча всего в https://www.flong.com/archive/texts/lists/slit_scan/index.html. Может с flong стоит начать изучение других эффектов(не time displacement).
+TODO: time displacement, at MINIMUM: vertical gradient, slit-scan, footage as gradient, https://www.youtube.com/watch?v=-crzMGEj36o, a heap more in https://www.flong.com/archive/texts/lists/slit_scan/index.html. Maybe the study of other effects (not time displacement) should start with flong.

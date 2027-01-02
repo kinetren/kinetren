@@ -1,30 +1,30 @@
-сейчас КАК МИНИМУМ остались дефекты kt.9/fails/26.11.08:
+right now AT MINIMUM these defects of kt.9/fails/26.11.08 remain:
 
-* когда открываешь окно эффектов - если там выбран vhs tape то всё лагает, даже на паузе prefetch поток долбит
-* а также в зависимости от положения в проекте - если в rendereg смотришь в одну точку на паузе - не лагает - откатываешься правее - хоб и при появлении другого события начинает лагать жеско, может быть НЕ лагание связано с тем что я на одном событии отрубил vhs - вообщем проблемы мои изначальные не решены.
+* when you open the effects window — if vhs tape is selected there, everything lags; even on pause the prefetch thread hammers
+* and also depending on the position in the project — if in rendereg you look at one point on pause — it does not lag; you move back to the right — hob, and when another event appears it starts lagging hard; maybe the NOT lagging is tied to the fact that I switched vhs off on one event — in short my original problems are not solved.
 
-Это я просто открыл и увидел сразу - остальное не проверял.
-Ты точно там что-то исправил?!?!? Отвечай.
+This is just what I opened and saw at once — I did not check the rest.
+Did you really fix something there?!?!? Answer.
 
-Ну в целом стало лучше конечно не тормозит так рьяно. Но debug сборка как-то обильно падает на SIGSEGV. может так и должно быть..
-лог производительности fails/26.11.08/new, а краш скудный там
-ну и производительность под вопросом общая, кажется что на моем компьютере оно могло бы пошустрее работать.
-Что дальше?
+Well, in general it has become better, of course it does not stall so eagerly. But the debug build falls abundantly on SIGSEGV somehow. maybe that is how it must be..
+the performance log is fails/26.11.08/new, and the crash there is meagre
+and the performance in general is under question; it seems that on my computer it could work a bit faster.
+What next?
 
-а loop-picture-throughput может связан с тяжелым эффектом? типо я поменял там что-то и оно пошло считать? не? new2 папку там посмотри.. ну типо стало лучше конечно но все равно я думаю что на моем компьютере всё что могло бы - работало пошустрее... гораздо..
+and could loop-picture-throughput be tied to a heavy effect? like I changed something there and it went off to compute? no? look at the new2 folder there.. well, it did become better of course, but still I think that on my computer everything that could — could work faster... much more..
 
-Меня интересует вопрос по поводу производительности в целом - может нам учитывая все огрехи которые насобирали за всю историю - придумать новый движок? а этот выкинуть просто как breaking change?
+A question interests me about performance in general — maybe, given all the flaws we have collected over the whole history, we should come up with a new engine? and just throw this one out as a breaking change?
 
-запрос: запускай разбор дефектов по механизмам который сейчас обсудили.
-по поводу планировщика - возможно даже не только GPU но и CPU планировщик. И может быть задуматься JIT математики и вычислений?
+request: launch the parsing of defects by the mechanisms we just discussed.
+about the scheduler — possibly not only a GPU but also a CPU scheduler. And maybe think about JIT of the math and computations?
 
-п.1. про JIT я вообще-то имел ввиду не только шейдеры.
-п.2. а с какого перепуга ты от меня ждешь журнала для построения приоритетов на видеокарте? это же буквально ты весь софт под конкретную машину пытаешься оптимизировать? насколько же это тупо...
-в.1. Да
-в.2. Да
-в.3.Согласен
-в.4. переводи
+item 1. about JIT I meant, actually, not only shaders.
+item 2. and why on earth do you expect a journal from me for building priorities on the video card? it is literally you who tries to optimise the whole software for a concrete machine? how stupid is that...
+v.1. Yes
+v.2. Yes
+v.3. Agreed
+v.4. fast-forward it
 
-запускай compiled-curves и pipeline-prewarm
+launch compiled-curves and pipeline-prewarm
 
-на будущее - все правки в master идут строго через merge, чтобы в master на правки было по одному коммиту, а всякие промежуточные были в петле сбоку и не мешали в истории
+for the future — all edits to master go strictly through merge, so that in master there is one commit per edit, and all kinds of intermediate ones stay in a loop at the side and do not clutter the history

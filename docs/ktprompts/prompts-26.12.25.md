@@ -1,12 +1,14 @@
 # Kinetren — new feature-request prompts (draft, 2026-12-25)
 
-Written on the owner's word of 25.12.2026 (з8): «По мимо того что я перечислил в фич-запросах — нужно составить
-новые промпты фич-запросов из kt-prompts, из уже проиндексированных чужих фич docs/features, а также из
-интернета — чем монтажеры живут.» The successor of [`kkt-26.11.01-candidates.md`](kkt-26.11.01-candidates.md)
+Written on the owner's word of 25.12.2026 (z8): «Besides what I listed in the feature requests — new
+feature-request prompts must be composed from kt-prompts, from the already indexed foreign features of docs/features,
+and also from the internet — what editors live on.» The successor of [`kkt-26.11.01-candidates.md`](kkt-26.11.01-candidates.md)
+feature-request prompts must be composed from kt-prompts, from the already indexed foreign features of docs/features, and also from the
+internet — what editors live on.» The successor of [`kkt-26.11.01-candidates.md`](kkt-26.11.01-candidates.md)
 (same shape: the request in the person's words, the source, what covers it, why it is worth his word).
 
-**Not repeated here.** The owner's claims з1–з8 of 25.12 — wand rework, masks, the property system, multicam,
-the tracker, memory, and з8 itself (this document). The in-flight and designed changes of
+**Not repeated here.** The owner's claims z1–z8 of 25.12 — wand rework, masks, the property system, multicam,
+the tracker, memory, and z8 itself (this document). The in-flight and designed changes of
 [`docs/build-queue.md`](../build-queue.md). The cards that already exist — where a card covers a gap, the card is
 named in the mapping below, not re-drafted. The FX catch-up is `F-FX-007`'s waves W1–W7 and is not re-listed.
 
@@ -26,27 +28,31 @@ owner's tastes — flows and convenience, no feature-throwing, no AI where a phy
 
 | № | Prompt (one line) | Draft card | Source | Ground | Cost | Wave |
 |---|---|---|---|---|---|---|
-| 1 | Чересстрочные сурсы: поля при декоде, не гребёнка | F-MED-012 | forums (VHS/DVD captures); no card | DECODE, sidecar | S–M | now; one decoder change |
-| 2 | Запись войсовера прямо в таймлайн | F-AUD-015 | Resolve 20's voice-over tool; batch 26.11.01 №4 | NEW cpal input, bounded | M | after a free seat; own area |
-| 3 | «Что здесь играет и рисуется» — инспектор точки | F-UI-013 | our own `kt-cli probe` (R.43) has no UI door | PROBE exists whole | S | any seat; kt-app only |
-| 4 | Подгон цвета кадра по образцу | F-CLR-010 | FCP 12 Match Color (01.2026), Resolve | COLOR-FX (wheels/curves in flight) | M | after color-wheels/color-curves merge |
-| 5 | Разделить музыку на голос/бас/драмы/остальное | F-AUD-016 | CapCut in-editor; Vegas users exit to UVR/MVSEP | offline-analysis pass; model by `download-library` | L | after `download-library` 2+4 |
-| 6 | Выбор устройства вывода звука | F-AUD-017 | Windows device switching pain; no card | cpal enumeration exists | S | any seat; small |
-| 7 | Экспорт без картинки: WAV/FLAC/MP3 (+ GIF-петля, PNG-серия) | F-EXP-013 | no card; containers verified absent | EXPORT whole (mix, muxer) | S | any seat; cheapest |
-| 8 | Собрать ленту из выделенного в бине | F-TL-018 | quick-assembly flows; no card | MODEL ops + bin exist | S | any seat |
-| 9 | Занятые куски сурса — полосы на карточке бина | F-MED-013 | FCP used-range marks; no card | model + sidecar (read-only) | S–M | beside F-MED-001 |
-| 10 | Штатная библиотека звуков и фактур — по клику | F-PRJ-007 | CapCut's library is its moat | `download-library` (designed) | M + content | his decision on content first |
+| 1 | Interlaced sources: fields at decode, not combing | F-MED-012 | forums (VHS/DVD captures); no card | DECODE, sidecar | S–M | now; one decoder change |
+| 2 | Voice-over recording straight into the timeline | F-AUD-015 | Resolve 20's voice-over tool; batch 26.11.01 №4 | NEW cpal input, bounded | M | after a free seat; own area |
+| 3 | "What plays and is drawn here" — a point inspector | F-UI-013 | our own `kt-cli probe` (R.43) has no UI door | PROBE exists whole | S | any seat; kt-app only |
+| 4 | Match a frame's colour by a sample | F-CLR-010 | FCP 12 Match Color (01.2026), Resolve | COLOR-FX (wheels/curves in flight) | M | after color-wheels/color-curves merge |
+| 5 | Split music into voice/bass/drums/rest | F-AUD-016 | CapCut in-editor; Vegas users exit to UVR/MVSEP | offline-analysis pass; model by `download-library` | L | after `download-library` 2+4 |
+| 6 | Choice of the sound output device | F-AUD-017 | Windows device switching pain; no card | cpal enumeration exists | S | any seat; small |
+| 7 | Export without picture: WAV/FLAC/MP3 (+ a GIF loop, a PNG series) | F-EXP-013 | no card; containers verified absent | EXPORT whole (mix, muxer) | S | any seat; cheapest |
+| 8 | Assemble a reel from the selection in the bin | F-TL-018 | quick-assembly flows; no card | MODEL ops + bin exist | S | any seat |
+| 9 | The used pieces of a source — strips on the bin card | F-MED-013 | FCP used-range marks; no card | model + sidecar (read-only) | S–M | beside F-MED-001 |
+| 10 | A built-in library of sounds and textures — by a click | F-PRJ-007 | CapCut's library is its moat | `download-library` (designed) | M + content | his decision on content first |
 
 ---
 
 ## The drafts
 
-### 1. Чересстрочные сурсы — F-MED-012 (media/sources)
+### 1. Interlaced sources — F-MED-012 (media/sources)
 
-**The person's words.** «Оцифровки VHS и DVD в программе идут в гребёнку на каждом движении — поля никто не
-раскладывает. Хочу: при декоде программа видит чересстрочность и порядок полей, показывает его у сурса, и по
-умолчанию честно раскладывает поля (или блендит — переключатель на сурсе: поля / бленд / оставить как есть).
-Превью и рендер всегда из целых кадров; порядок полей сурса помню в индексе, руками можно перебить.»
+**The person's words.** «VHS and DVD digitizations in the program go in combing on every movement — nobody
+separates the fields. I want: at decode the program sees the interlacing and the field order, shows it at the
+source, and by default honestly separates the fields (or blends — a switch on the source: fields / blend / leave
+as is). The preview and the render always from whole frames; the source's field order I remember in the index,
+by hand it can be overridden.»
+separates the fields. I want: at decode the program sees the interlacing and the field order, shows it at the source, and by
+default honestly separates the fields (or blends — a switch on the source: fields / blend / leave as is).
+The preview and the render always from whole frames; the source's field order I remember in the index, by hand it can be overridden.»
 
 **Why.** Every digitized tape and DVD rips shows combing on a progressive monitor the whole session; the fix
 today lives in external transcoders. The owner's own domain: he simulates the tape, he digitizes real ones.
@@ -56,11 +62,14 @@ progressive. **Ground.** DECODE area: one decode-side filter after the decoder, 
 media table (invariant 5's offline path is not touched; invariant 11 holds — the filter is part of the key).
 **Wave.** Now: one bounded decoder change, no format change, the tests in `media-index`. Cost S–M.
 
-### 2. Запись войсовера прямо в таймлайн — F-AUD-015 (audio/, a recording subcategory at note time)
+### 2. Voice-over recording straight into the timeline — F-AUD-015 (audio/, a recording subcategory at note time)
 
-**The person's words.** «Хочу писать голос прямо в проект: выбрал вход, вижу уровень на тех же метрах, пишу в
-плейхед или в петлю (punch-in по региону), каждый проход — свой дубль рядом с дорожкой, плохие снёс, лучший
-оставил. Без внешнего рекордера и подгона файлов по волне.»
+**The person's words.** «I want to record voice straight into the project: I chose the input, I see the level on
+the same meters, I record at the playhead or into the loop (punch-in over a region), each pass its own take
+beside the track; the bad ones I deleted, the best one I kept. Without an external recorder and fitting files
+over the wave.»
+playhead or into the loop (punch-in over a region), each pass its own take beside the track; the bad ones I deleted, the best one I
+kept. Without an external recorder and fitting files over the wave.»
 
 **Why.** Narration, tutorials and voice replacement are recorded INTO the edit; the round trip through another
 program loses the moment. The batch of 26.11.01 proposed it (№4) and it is still unclaimed and uncarded; since
@@ -72,25 +81,30 @@ runs in its own thread, never in the callback; at rest it costs nothing.
 **Wave.** After a free seat; its own area (AUDIO + a small kt-app surface), nothing of the two current seats
 touches it. Cost M.
 
-### 3. Инспектор точки: что здесь играет и рисуется — F-UI-013 (ui/viewer)
+### 3. A point inspector: what plays and is drawn here — F-UI-013 (ui/viewer)
 
-**The person's words.** «Когда в точке звучит или видно "не то" — сейчас я иду в консоль за `kt-cli probe`.
-Хочу это же в окне: под плейхедом список, что в этом кадре реально играет и рисуется — событие, сурс, эффект,
-почему оно взято (перекрыто/заглушено/морф), кликом прыгаю к виновнику. Как статус-строка, но по точке.»
+**The person's words.** «When something "wrong" sounds or is visible at a point — now I go to the console for
+`kt-cli probe`. I want the same in the window: under the playhead a list of what really plays and is drawn in
+this frame — the event, the source, the effect, why it was taken (covered/muted/morph); by a click I jump to the
+culprit. Like a status line, but by the point.»
+I want the same in the window: under the playhead a list of what really plays and is drawn in this frame — the event, the source, the effect,
+why it was taken (covered/muted/morph); by a click I jump to the culprit. Like a status line, but by the point.»
 
 **Why.** The engine already answers the whole question — `kt-cli probe` (R.43: effective events after morpher
 layers, the prefetch order, the build cost) — but a person in the GUI has no door to it. This is the owner's
-own complaint class («звук тут из другого события») and his taste: no new engine, one surface over the truth.
+own complaint class («the sound here is from another event») and his taste: no new engine, one surface over the truth.
 **Covered.** No card; the status line says what IS under the cursor of a widget, not what plays at a tick.
 **Ground.** Whole: the probe's logic lives in kt-engine/kt-cli; the UI lists its output for the playhead's
 tick. Invariant 12: read-only, repaint only with the playhead moving.
 **Wave.** Any free seat; kt-app only. Cost S.
 
-### 4. Подгон цвета кадра по образцу — F-CLR-010 (color/grading)
+### 4. Match a frame's colour by a sample — F-CLR-010 (color/grading)
 
-**The person's words.** «Снял одним телефоном в двух комнатах — цвет между кадрами скачет. Выделил кадр-образец,
-потом остальные события — "подогнать по образцу": программа сама снимает разницу в колёса/кривые и пишет её
-обычной коррекцией, которую я дальше правлю руками.»
+**The person's words.** «I shot with one phone in two rooms — the colour jumps between the frames. I select the
+sample frame, then the other events — "match by the sample": the program itself takes the difference into the
+wheels/curves and writes it as ordinary correction, which I then edit by hand.»
+sample frame, then the other events — "match by the sample": the program itself takes the difference into the wheels/curves and writes it
+as ordinary correction, which I then edit by hand.»
 
 **Why.** Mixed cameras and mixed rooms are the everyday colour problem; every core editor answers it (FCP 12's
 Match Color of January 2026, Resolve's Color Match on the Primaries, Premiere's auto-match). The assist must
@@ -103,12 +117,15 @@ wave's conclusion), the result written as the wheels'/curves' own parameters. In
 deterministic arithmetic, no model.
 **Wave.** After `color-wheels`/`color-curves` merge — their parameters are what the match writes. Cost M.
 
-### 5. Разделить музыку на голос/бас/драмы/остальное — F-AUD-016 (audio/processing)
+### 5. Split music into voice/bass/drums/rest — F-AUD-016 (audio/processing)
 
-**The person's words.** «Для переработки нужен чужой трек без голоса — или голос без музыки. Сейчас ухожу на
-сайты-разделители и тяну файлы обратно. Хочу в программе: правый клик по музыке — "разделить" — четыре события
-(голос, бас, драмы, остальное), каждое правится и глушится отдельно. Модель качается по клику, как сам FFmpeg;
-разделение считается в фоне, плейбек не ждёт.»
+**The person's words.** «For a rework I need a foreign track without voice — or voice without music. Now I go off
+to the splitter sites and pull the files back. I want it in the program: right click on the music — "split" —
+four events (voice, bass, drums, rest), each edited and muted separately. The model downloads by a click, like
+FFmpeg itself; the split is computed in the background, the playback does not wait.»
+to the splitter sites and pull the files back. I want it in the program: right click on the music — "split" — four events
+(voice, bass, drums, rest), each edited and muted separately. The model downloads by a click, like FFmpeg itself;
+the split is computed in the background, the playback does not wait.»
 
 **Why.** CapCut keeps its crowd partly by doing this in-editor; Vegas has nothing native and its users exit to
 UVR/MVSEP and reimport (the forums' standard advice). ACID Pro ships "Stem Maker"; iZotope RX sells "Music 4
@@ -120,11 +137,13 @@ model version, the version rides the sidecar row (invariant 11's "stored referen
 carries the model by click.
 **Wave.** After `download-library` stages 2+4 (the door must exist). Cost L.
 
-### 6. Выбор устройства вывода звука — F-AUD-017 (resilience/environment)
+### 6. Choice of the sound output device — F-AUD-017 (resilience/environment)
 
-**The person's words.** «Windows сам перескакивает на HDMI или наушники — программа молча играет в другое
-место, и я думаю, что звук пропал. Хочу выбор устройства вывода в настройках и метку в панели, куда сейчас
-играет; если устройство пропало — сказать и перейти на то, что есть.»
+**The person's words.** «Windows itself jumps to HDMI or to headphones — the program silently plays somewhere
+else, and I think the sound is gone. I want a choice of the output device in the settings and a label in the
+panel of where it plays now; if the device is gone — say so and go to what there is.»
+else, and I think the sound is gone. I want a choice of the output device in the settings and a label in the panel of where it plays
+now; if the device is gone — say so and go to what there is.»
 
 **Why.** The most mundane Windows audio pain; every editor has a device picker (Vegas/Premiere/Resolve all do).
 The program today opens cpal's default device silently (`transport` opens the output on the first Play).
@@ -134,11 +153,13 @@ opens the device (invariant 6's own thread) plus one line in the performance pan
 has the silence-not-stop path.
 **Wave.** Any free seat; TRANSPORT's edge only. Cost S.
 
-### 7. Экспорт без картинки: WAV/FLAC/MP3 — и петля GIF, серия PNG тем же окном — F-EXP-013 (export/presets)
+### 7. Export without picture: WAV/FLAC/MP3 — and a GIF loop, a PNG series, in the same window — F-EXP-013 (export/presets)
 
-**The person's words.** «Часто нужен только звук: черновик микса послушать в дороге, отдать звук переводчику
-или монтажёру-звукачу. Хочу в рендере "без картинки": WAV/FLAC/MP3. И рядом — петля GIF для веба и серия PNG
-кадрами, тем же окном и пресетами.»
+**The person's words.** «Often only the sound is needed: to listen to the mix draft on the road, to hand the
+sound to a translator or a sound editor. I want in the render "without picture": WAV/FLAC/MP3. And beside it —
+a GIF loop for the web and a PNG series by frames, in the same window and with the same presets.»
+sound to a translator or a sound editor. I want in the render "without picture": WAV/FLAC/MP3. And beside it — a GIF loop for the web and a PNG series
+by frames, in the same window and with the same presets.»
 
 **Why.** The mix exists as a first-class thing (invariant 2's final mix; the loudness report measures it), but
 it cannot leave without a picture. GIF loops and frame sequences are the small forms people keep another
@@ -150,11 +171,13 @@ extends them by his word.
 loudness report applies unchanged.
 **Wave.** Any free seat; the cheapest row of this list. Cost S.
 
-### 8. Собрать ленту из выделенного в бине — F-TL-018 (timeline/assembly)
+### 8. Assemble a reel from the selection in the bin — F-TL-018 (timeline/assembly)
 
-**The person's words.** «Лента разбита на части — "часть 1", "часть 2"… — или отснятое лежит по порядку имён.
-Выделяю в бине в нужном порядке — "собрать ленту": куски ложатся подряд на трек в этом порядке, дальше режу
-обычно. По кнопке — и не таскать каждый файл руками.»
+**The person's words.** «The reel is split into parts — "part 1", "part 2"… — or the footage lies in name
+order. I select in the bin in the needed order — "assemble the reel": the pieces lie in a row onto the track in
+this order; further I cut as usual. By a button — and not to drag every file by hand.»
+order. I select in the bin in the needed order — "assemble the reel": the pieces lie in a row onto the track in this order; further I cut
+as usual. By a button — and not to drag every file by hand.»
 
 **Why.** The first minute of any assembly edit is exactly this gesture; CapCut and the slideshow flows of every
 editor answer it, Vegas answers it with multi-select drag (which loses order on small screens). Kinetren has
@@ -165,11 +188,13 @@ multi-select exist (the bin cards are merged into groups and selected already). 
 **Wave.** Any free seat; a small branch beside TIMELINE-UI work that does not write `ops.rs` the same day.
 Cost S.
 
-### 9. Занятые куски сурса — полосы на карточке бина — F-MED-013 (media/organization)
+### 9. The used pieces of a source — strips on the bin card — F-MED-013 (media/organization)
 
-**The person's words.** «Не хочу взять один и тот же момент дважды и не помню, что уже взял. На карточке сурса
-в бине пусть видны полосы занятых кусков: где сурс уже лежит на таймлайне. Навёл — видишь, в какие события;
-клик — прыжок туда.»
+**The person's words.** «I do not want to take the same moment twice and do not remember what I already took. On
+the source's card in the bin let the strips of the used pieces be visible: where the source already lies on the
+timeline. I hover — I see into which events; a click — a jump there.»
+the source's card in the bin let the strips of the used pieces be visible: where the source already lies on the timeline. I hover — I see into which events;
+a click — a jump there.»
 
 **Why.** FCP marks used ranges on bin clips; for anyone cutting interviews or long tapes this is the map of
 what is spent. Today the answer lives only in a person's memory or a `kt-cli probe`.
@@ -180,14 +205,17 @@ the sidecar caches the computed ranges per media id, invalidated by the project 
 rule: keyed by what determines the result). No engine work at all.
 **Wave.** Beside `F-MED-001`'s bin work (same surface, different data). Cost S–M.
 
-### 10. Штатная библиотека звуков и фактур — по клику — F-PRJ-007 (project/structure, next to F-PRJ-004)
+### 10. A built-in library of sounds and textures — by a click — F-PRJ-007 (project/structure, next to F-PRJ-004)
 
-**The person's words.** «В CapCut люди живут библиотекой: звуки, переходы, фактуры — взял и положил. Хочу свою:
-бесплатные звуки и фактуры качаются по клику в общий склад (как сам FFmpeg качается), лежат в бине с поиском.
-Что класть в склад — решаю сам; программа даёт только дверь и полку.»
+**The person's words.** «In CapCut people live by the library: sounds, transitions, textures — took it and put
+it. I want my own: free sounds and textures download by a click into a common store (as FFmpeg itself is
+downloaded), lie in the bin with a search. What to put into the store — I decide myself; the program gives only
+the door and the shelf.»
+it. I want my own: free sounds and textures download by a click into a common store (as FFmpeg itself is downloaded), lie in the bin with a search.
+What to put into the store — I decide myself; the program gives only the door and the shelf.»
 
 **Why.** The library is CapCut's moat and FCP ships a large SFX set for the same reason. Kinetren's door is
-already designed — `download-library` (his F24: «всё что качается — в виде библиотеки») — but the CONTENT
+already designed — `download-library` (his F24: «everything that downloads — in the form of a library») — but the CONTENT
 decision (what a free, licensable set holds) is not made anywhere, and it is his word to give.
 **Covered.** The DOOR is carded (`download-library`, designed; `F-PRJ-004` user storage) — this prompt asks
 only about the content and the bin surface.
@@ -208,7 +236,7 @@ that answers it. Nothing here needs a new prompt.
 | Content search in the bins ("find the shot where…") | Resolve 21 IntelliSearch, FCP 12 Visual Search, Premiere Media Intelligence | `edit-analysis` stage B (faces) + F-MED-001 |
 | Voice isolation / speech cleanup | FCP 11.2+ (Voice Isolation), Premiere Enhance Speech, Resolve AI Dialogue Manager | F-AUD-003 (candidate; the offline-analysis pilot) |
 | Auto-reframe to vertical | Premiere (matured), CapCut, FCP auto-crop | `frame-format-variants` (designed, A17) |
-| AI masking, rotoscoping, object masks | Premiere 26 Object Masks, FCP 12, VEGAS 2027 | **claimed** (з of 25.12: masks, tracker; `point-tracker`, `pro-keyer` designed) |
+| AI masking, rotoscoping, object masks | Premiere 26 Object Masks, FCP 12, VEGAS 2027 | **claimed** (z of 25.12: masks, tracker; `point-tracker`, `pro-keyer` designed) |
 | Auto multicam by who speaks | Resolve 20 SmartSwitch | **claimed** (`multicam` designed, ★) |
 | Colour management and HDR lines | VEGAS 2027's new system, Premiere, Resolve | F-CLR-008 (researched), `hdr-sources-to-sdr` (in flight) |
 | Adjustment layers as an everyday tool | CapCut 2026 tutorials lead with them | the morpher cards F-MPH-001…008; F-MPH-007 is the deliberate divergence |

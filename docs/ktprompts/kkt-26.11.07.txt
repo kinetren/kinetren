@@ -1,17 +1,17 @@
-У меня пришли запросы в не очереди, меня сейчас сожрут и прибьют:
-Тут сразу несколько запросов в одном:
-Сейчас я взбешен тем что в htop kinetren(его подветочка от основной строчки kinetren и до кучки потоков) - ТРАХАЕТ, ЕБЁТ, УБИВАЕТ ПРОЦЕССОР ПРОСТО В УСМЕРТЬ НА ПАУЗЕ. ПАУЗЕ!!!! НИЧЕГО В РЕДАКТОРЕ НЕ ПРОИСХОДИТ НО ОНО ГРУЗИТЬ МАКСИМАЛЬНО КРУТОЙ ПРОЦЕССОР В МАКСИМАЛЬНО ПРОСТОЙ СИТУАЦИИ. ОНО ТАМ ЧЕ, БИТКОИНЫ БЛЯДЬ СЧИТАЕТ ЧТО ЛИ НА ПАУЗЕ?!?!
-Еще веселее - я отмотал таймлайн и повырубал эффекты - нагрузка спала (вероятно что-то где-то считалось) НО ЕСЛИ Я ПРОСТО повожу!!! ПОВОЖУ МЫШКОЙ !!! в любом статичном месте программы(не media bin), ну например по тулбару внизу или его пустому месту справа или превью просмотра - в этот момент подростает нагрузка на процессор... КАК?!?!?! Причем это зависит от позиции скрола таймлайна где я нахожусь.
-И у меня даже нет ИНСТРУМЕНТОВ чтобы тебе принести и доказать свою проблему. Что тебе даст playback journal? да НИЧЕГО! он не для этого. Я даже не уверен что смог бы в таких лагах его включить вообще.
-И давай без тупых вопросов - gpu естественно есть, озу тоже и т.д.
-О, замечательно, переоткрываю проект, ничего не трогаю, навожусь мышкой по событию-композиции где есть поверх нее эффекты slowed+vhs+isp. Открываю эффекты и процессор тоже в полочку - ЧО ОНО ТАМ ВЕЗДЕ ДЕЛАЕТ? ПОЧЕМУ ЛЮБОЙ МОЙ ЧИХ ВЫВАЛИВАЕТСЯ В ПРОБЛЕМУ?!?! КАК АГЕНТЫ ЭТО ВООБЩЕ ДОПУСКАЮТ ТО БЛЯДЬ!?! ПОЧЕМУ АГЕНТАМ НЕ ПРИКАЗЫВАЕТСЯ ТЕСТИРОВАТЬ ЭТО?!?
-Нет я не собираюсь тебе отправлять проект - это явно фундаментальные проблемы в коде есть которые такое допускают.
+Requests have come to me out of queue, I will be eaten alive and killed now:
+Here several requests at once in one:
+Right now I am enraged that in htop kinetren (its little subtree from the main kinetren line and down to a bunch of threads) — FUCKS, RAMS, KILLS THE PROCESSOR SIMPLY TO DEATH ON PAUSE. ON PAUSE!!!! NOTHING IS HAPPENING IN THE EDITOR BUT IT LOADS THE MAXIMUM COOL PROCESSOR IN A MAXIMUM SIMPLE SITUATION. IS IT COUNTING FUCKING BITCOINS THERE ON PAUSE OR WHAT?!?!
+Even merrier — I rewound the timeline and switched the effects off — the load fell (probably something was being computed somewhere) BUT IF I SIMPLY move!!! MOVE THE MOUSE !!! over any static place of the program (not the media bin), well, for example over the toolbar at the bottom or its empty spot on the right or the viewing preview — at that moment the processor load rises... HOW?!?!?! And it depends on the scroll position of the timeline where I am.
+And I do not even have TOOLS to bring you and prove my problem. What will the playback journal give you? NOTHING! it is not for that. I am not even sure I could switch it on at all in such lags.
+And let us go without dumb questions — of course there is a gpu, and ram too, etc.
+Oh, wonderful, I reopen the project, touch nothing, hover with the mouse over an event-composition that has effects slowed+vhs+isp over it. I open the effects and the processor is pegged too — WHAT IS IT DOING THERE EVERYWHERE? WHY DOES EVERY SNEEZE OF MINE FALL INTO A PROBLEM?!?! HOW DO THE AGENTS EVEN ALLOW THIS, DAMN IT!?! WHY ARE THE AGENTS NOT ORDERED TO TEST THIS?!?
+No, I am not going to send you the project — these are clearly fundamental problems in the code that allow such things.
 
-Что ты сделал 26.11.03 конечно тоже подтормаживает достаточно критично НО НЕ ТАК ФАТАЛЬНО ТО БЛЯДЬ, оно хоть какую-то отзывчивость имеет.
+What you did on 26.11.03 of course also stutters quite critically BUT NOT SO FATALLY DAMN IT, it has at least some responsiveness.
 
-Запрос по поводу ui - до сих пор ни один агент не удосужился при работе с эффектами увидеть простую истину - невозможно после добавления эффекта - ПОМЕНЯТЬ ЕГО ПРЕСЕТ НЕ ПЕРЕСОЗДАВАЯ ЕГО НУЖНО ПОСТОЯННО ЕГО УДАЛЯТЬ ЕСЛИ ПЕРЕДУМАЛ И ЗАДАВАТЬ ЗАНОВО ИЩЯ УЖЕ ПРЕСЕТ В ВЫПАДАЮЩЕМ МЕНЮ.
-Запрос по поводу ui - агенты НЕ ДУМАЛИ ВООБЩЕ когда делали фильтр isp - там такая ПОРТЯНКА НА ТРИ КИЛЛОМЕТРА ПАРАМЕТРОВ, и это при том что половина ширины этой портянки - ПУСТАЯ!!!!!!!! ЭТО КАК ВООБЩЕ ВОЗМОЖНО?!? Я СТОЛЬКО РАЗ УКАЗЫВАЛ ТЕБЕ НА ОШИБКИ UI, А АГЕНТЫ ИЗ РАЗУ В РАЗ ДОПУСКАЮТ ДЕТСКИЕ КОСЯКИ. Я СТОЛЬКО РАЗ ПРОСИЛ НАВСЕГДА!!!!! ЗАПОМНИТЬ ЭТИ ПРОБЛЕМЫ!!!! А В ИТОГЕ ВИЖУ ЭТУ ХУЙНЮ КАЖДЫЙ ЕБАНЫЙ РАЗ!
+A request about ui — to this day not one agent has deigned, while working with effects, to see the simple truth — it is impossible, after adding an effect, TO CHANGE ITS PRESET WITHOUT RECREATING IT; YOU CONSTANTLY HAVE TO DELETE IT IF YOU CHANGED YOUR MIND AND SET IT ANEW, LOOKING FOR THE PRESET AGAIN IN THE DROP-DOWN MENU.
+A request about ui — the agents DID NOT THINK AT ALL when they made the isp filter — there is a WALL OF PARAMETERS THREE KILOMETRES LONG, and half the width of this wall is EMPTY!!!!!!!! HOW IS THIS EVEN POSSIBLE?!? I HAVE POINTED UI MISTAKES OUT TO YOU SO MANY TIMES, AND THE AGENTS FROM TIME TO TIME ALLOW CHILDISH BLUNDERS. I HAVE ASKED SO MANY TIMES TO REMEMBER THESE PROBLEMS FOREVER!!!!! AND IN THE END I SEE THIS SHIT EVERY FUCKING TIME!
 
 
 
-Запрос по поводу ui - стоит мне случайно ввести какой-то аномальный параметр эффекта, ну скажем сейчас очень паршивая скорость работы datamosh(но это не суть) - у меня весь ui начинает лагать как хуй знает что, я просто БУКВАЛЬНО НЕ МОГУ ОТМЕНИТЬ СВОЙ ЖЕ ЭФФЕКТ! это очень плохо. И тупых решений не предлагай, нужны правильные.
+A request about ui — should I accidentally enter some anomalous parameter of an effect, well, say now datamosh works at a very poor speed (but that is not the point) — my whole ui starts lagging like who knows what, I SIMPLY LITERALLY CANNOT UNDO MY OWN EFFECT! this is very bad. And do not offer dumb solutions, the right ones are needed.

@@ -1,48 +1,48 @@
-The owner's message of 2026-12-20, 03:38, an hour and a half after "продолжаем" (02:12, `docs/user-feedback.md`),
+The owner's message of 2026-12-20, 03:38, an hour and a half after "we continue" (02:12, `docs/user-feedback.md`),
 with stage 28 in master and pushed and its first CI run read (kkt-26.12.17) — verbatim.
 
-я пушу мастер? ты починил всё?
+do I push master? have you fixed everything?
 
 The same morning, 03:44, after the answer offered him a push of a branch other than master to try the job — verbatim.
 
-я не буду пушить не в мастер НИКОГДА. можешь даже не предлагать
+I will not push anywhere but master NEVER. you need not even propose it
 
 A minute later, 03:47 — verbatim.
 
-я жду.
-где вопросы?
+I am waiting.
+where are the questions?
 
 His answers, 03:50 — verbatim.
 
-c29: написать
-c30: оставить, не еби мозг, она же запустилась тогда на системе той.. а ты про краш говоришь..
+c29: write
+c30: leave it, do not fuck with my brain, it did start on that system then.. and you speak of a crash..
 
 At about 06:00, when the data disk had filled — verbatim.
 
-у нас место на диске закончилось.. чаты видимо засрали всё место..
+we have run out of disk space.. the chats apparently shit up all the space..
 
 At about 06:05, straight into the executor chat features-slow — verbatim.
 
-ЧИСТЬ ДИСК БЛЯДЬ. ЭТО ТВОИ АГЕНТЫ ТАМ ВСЕ ЗАСРАЛИ. НА МАШИНЕ НИКТО БОЛЬШЕ НЕ РАБОТАЕТ КРОМЕ ВАС!!!
+CLEAN THE DISK DAMN IT. IT IS YOUR AGENTS WHO SHIT IT ALL UP THERE. NOBODY ELSE WORKS ON THE MACHINE BUT YOU!!!
 
 At about 18:50, with the report of stage 29 in his hands (master `ddbc7f7f`, the release `kt26.12.20-ddbc7f7f`) — verbatim.
 
-з1. C32 почему теряется видеоустройство? это же явно наш косяк. нужно либо сейчас понять почему оно теряется, либо на будущее расставить трейсы для понимания,  или текущих трейс файлов уже хватило понять прошлые проблемы?
-з2. почему после C32 мы вынуждены перезапускать всю программу? что за бред.. почему не дать перезапустить устройство? плохая архитектура у нас?
-з3. C28 ты дал мне  текст без контекста - что там бядь открыто??
-C33. твое вот это СТРОКА - она блядь где появится? на один микрокадр который монтажер не увидет никогда? или что блядь? такое поведение неприемлемо - думай как нормально делать.
-з4. у нас вроде много незаархивированных спек, и вероятно даже несмерженых - надо аккуратно их архивировать и мержить, а какие-то может и устарели уже.
-там у нас другие спеки еще есть их тоже надо думать
+z1. C32 why is the video device lost? this is clearly our fault. either understand now why it is lost, or, for the future, place traces for understanding, or were the current trace files already enough to understand the past problems?
+z2. why, after C32, are we forced to restart the whole program? what nonsense.. why not let the device be restarted? bad architecture of ours?
+z3. C28 you gave me a text without context — what the fuck is open there??
+C33. this your LINE — where the fuck will it appear? for one microframe the editor will never see? or what the fuck? such behaviour is inadmissible — think how to do it properly.
+z4. we seem to have many unarchived specs, and probably even unmerged ones — they must be archived and merged carefully, and some may already be stale.
+there are other specs of ours there too, they also must be thought about
 
 At about 20:10, after his push of master (the CI's run of it in his hands) — verbatim.
 
-kt.9/fails/26.12.20/ci-fail.txt там опять сдох CI раньше он у нас зеленый был все ок было windows-test.
-test тоже джоба сдыхает, например, на t4501_a_clean_play_is_a_measurement - тестовую джобу то ты и сам можешь прогнать и выяснить проблемы, windows так уж и быть - нет.
+kt.9/fails/26.12.20/ci-fail.txt there CI died again; before it was green for us, all was fine, windows-test.
+test too, a job dies, for example, on t4501_a_clean_play_is_a_measurement — the test job you can run yourself and find out the problems; windows, so be it — no.
 
 At about 12:20, with my report of 12:15 in his hands (four questions and the CI job's log) — verbatim.
 
-в.4. А.
-чтобы скинуть лог джобы нужно чтобы я мог что-то запушить... а мне нечего..
-в.1. архивируй
-в.2. открывай
-в.3. перепредолжить
+v.4. A.
+to send the log of a job I need to be able to push something... and I have nothing..
+v.1. archive
+v.2. open
+v.3. re-propose

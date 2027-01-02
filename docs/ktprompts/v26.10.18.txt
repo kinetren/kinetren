@@ -1,16 +1,16 @@
-Мои претензии, их надо поделить на стадии, обсудить и решить.
-Нужно доделывать капитально эти моменты. Прямо по отдельности каждый момент прорабатываем. Обратной совместимости не надо.
-Обратной совместимости не надо.
-По любым пунктам могу быть не прав, задавай вопросы где я не прав и по тонким моментам, не ограничивайся в вопросах.
-Делай важные заметки для агентов, тесты и т.д. чтобы не возвращаться к однотипным проблемам, нюансам, подходам.
+My claims; they must be divided into stages, discussed and decided.
+These points must be finished thoroughly. We work through each point separately. No backward compatibility is needed.
+No backward compatibility is needed.
+On any point I may be wrong; ask questions where I am wrong and on the subtle points, do not limit yourself in questions.
+Make important notes for agents, tests, etc., so as not to return to one-type problems, nuances, approaches.
 
-1. морфер не дает накинуть аудио-эффекты
-2. slowed не дает накидать генерируемых кривых, оправдания - детские
-3. slowed не дает скопипастить событие и нарезать его, оправдания - детские
-4. я хочу чтобы если я выделил одно событие - то копипастинг происходил его, а не того региона который я выделил
-5. тройной клик по событию - выделяет регион по его границам
-6. окно камеры не закрывается по esc -> у нас есть куча дублей кода, т.к. я просил тобы все виджеты и окна переиспользовали код и имели максимально широкое поведение крутое
-7. fx audio pitch имеет какую-то странную буферизацию, и на loop'е слышен кусок тишины всегда, а если выделить небольшой loop - то будет вовсе тишина
-8. event grid с автоматизацией от 0 до 12x30 до 12x10 до 0 в морфере умудряется просаживать fps, не понятно чем он там занимается если это по сути пиксельный шейдер простой, получается - у нас есть какие-то лишние вычисления? ответь на вопрос в кратце по делу почему так происходит.
-9. кидаю на таймлайн 16:9 квадратную картинку(статичная картинка) - она придавливается почему-то, ну ладно, иду в ее geometry - и ни одна опция frame rule не срабатывает, как так???? у нас там опять дубль кода? почему для видео работает а для статики нет?
-10. в fx-chain композиции есть публишнутый элемент где параметры, и почему-то с какого-то перепугу на английской версии программы там пишется буквально "Лента"
+1. the morpher does not let one throw audio effects on
+2. slowed does not let one throw generated curves on; the excuses are childish
+3. slowed does not let one copy-paste an event and cut it up; the excuses are childish
+4. I want that if I selected one event, the copy-pasting concerns it, and not the region I selected
+5. a triple click on an event — selects the region by its boundaries
+6. the camera window does not close on esc -> we have a heap of code duplicates, because I asked that all widgets and windows reuse code and have the widest cool behaviour
+7. fx audio pitch has some strange buffering, and on a loop a piece of silence is always heard; and if one selects a small loop — there will be silence altogether
+8. event grid with an automation from 0 to 12x30 to 12x10 to 0 in the morpher manages to sag the fps; it is not clear what it is doing there if this is in essence a simple pixel shader; so it turns out we have some excess computations? answer the question briefly and to the point why this happens.
+9. I throw a square picture (a static picture) 16:9 onto the timeline — it is pressed down for some reason; well fine, I go into its geometry — and not one frame rule option works; how so???? do we again have a code duplicate there? why does it work for video and not for statics?
+10. in the fx-chain of a composition there is a published element with parameters, and for some reason, on the English version of the program, it literally writes "Reel"

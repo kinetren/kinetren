@@ -1,15 +1,15 @@
-Мда. Он теперь как будто ленивый стал..
-Вот тот вешаю datamosh тяжелый problem_region_26_11_09 и тупо все в loading. лоадинг даже когда на паузе стою..
-и даже низкая скорость воспроизведения loading не сбивает.
-проект и логи в kt.9/fails/26.11.09
+Hm. It is now as if it had grown lazy..
+Here I hang the heavy datamosh problem_region_26_11_09 and stupidly everything is loading. loading even when I stand on pause..
+and even a low playback speed does not knock the loading out.
+the project and the logs are in kt.9/fails/26.11.09
 
-нет.  я тут посмотрел и через ПАРУ СЕКУНД... или ПЯТЬ он в конце-концов может и прогружает картинку.
-а еще у тебя в логах срач, очень не структурированные логи - действительно ли в них тебе удобно работать?... 
-давай делай телеметрию так - чтобы ты мог понять что у тебя происходит, без мышиной возни туда-сюда версиями или что ты там за бред мне прелагаешь с стендом. у тебя телеметрия должна быть такая, чтобы всё было ок а не возня в ASCII логи которые вообще мало что говорят
-и по поводу кэша тоже пиздешь - если хоть сто раз пройтись по небольшому куску - он все равно что-то loading делает.
+no.  I looked here and through A COUPLE OF SECONDS... or FIVE it may, in the end, load the picture after all.
+and also there is a mess in your logs, very unstructured logs — is it really convenient for you to work with them?...
+let us do the telemetry so — that you can understand what is happening with you, without mouse fussing back and forth between versions or whatever nonsense you offer me with a test stand. your telemetry must be such that everything is fine, not fussing in ASCII logs that say little at all
+and about the cache it is also bullshit — even if one passes over a small piece a hundred times, it still does some loading.
 
-запускай edit-without-rebuild и kernel-specialization
+launch edit-without-rebuild and kernel-specialization
 
-когда эти закончат - продолжай другие делать по таблице
+when these finish — go on making the others per the table
 
-не надо меня ждать - запускай сам по мере завершения все сам
+do not wait for me — launch everything yourself as things complete

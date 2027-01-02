@@ -1,8 +1,8 @@
-запускай пока другие вещи потихоньку когда эти два завершатся.
-про твою просьбу снять дамп - обязательно напомни про нее через часов 7 и 17. но я уже немного устал это делать каждый раз для тебя - ты подумай отдельным агентом - может там фундаментально breaking changes какие-нибудь нужны? может архитектура у нас не верная? или еще что-то?.
+launch the other things slowly meanwhile, when these two complete.
+about your request to take a dump — be sure to remind me of it in about 7 and 17 hours. but I am already a bit tired of doing it for you every time — think with a separate agent — maybe some fundamental breaking changes are needed there? maybe our architecture is wrong? or something else?.
 
 --- answers to the architecture review's four questions (same day) ---
-Потолок «полкадра» работы на карте: поднимаем? — Поднять
-Пререндер медленных участков на диск — как запускать? — Сам в фоне
-Процессор как второй вычислитель для финального рендера (кадры совпадают в пределах допусков, а не байт в байт)? — да и я не против второго вычеслителя и для превью
-Эталонная машина с AMD iGPU? — Купить мини-ПК
+The "half a frame" ceiling of work on the card: raise it? — Raise it
+Prerender of the slow pieces to disk — how to launch it? — By itself in the background
+The processor as a second compute unit for the final render (frames coincide within tolerances, not byte for byte)? — yes, and I am not against a second compute unit for the preview either
+A reference machine with an AMD iGPU? — Buy a mini-PC

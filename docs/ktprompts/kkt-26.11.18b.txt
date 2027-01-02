@@ -1,32 +1,32 @@
-п.1. а у меня кстати вопрос по этой теме - я заметил что например на 144p получаются красивые изломы но они мыльные, а есть ли возможность сделать их не мыльными? типо не пиксилизацию включить а чтобы именно расчет был такой хитрый чтобы оно в разрешение проекта превращалось если я хочу?
-п.2. да - тут бы конечно как-то учитывать настройки превью проекта чтобы поменьше работы было
+item 1. and by the way I have a question on this theme — I noticed that at 144p, for example, beautiful breaks come out but they are soapy; is there a way to make them not soapy? like not switching pixelisation on, but so that the computation itself is that cunning, that it turns into the project's resolution if I want?
+item 2. yes — here one would of course somehow take the project preview settings into account, so there is less work
 
 --- the next message (same day) ---
-п.3. по поводу audio в датамош - я когда морфером добавляю датамош / vhstape / isp - нет возможности отключить морфинг эффекта для аудио - там как будто у нас в морфере и впринципе в fx-chain управление дебильное получается, нужно что-то типо компактного удобного графа делать
-по поводу пререндера - а он будет кодироваться? или ты в raw хочешь его хранить?..
+item 3. about audio in datamosh — when I add datamosh / vhstape / isp with the morpher, there is no way to switch the effect's morphing off for audio; it is as if in the morpher, and in principle in the fx-chain, we get a moronic control; something like a compact convenient graph needs to be made
+about the prerender — will it be encoded? or do you want to keep it raw?..
 
 --- his reply on the prerender's encoding (same day) ---
-слабо я верю что ffv1 аппаратно ускорен.. у нас datamosh лагает как нехуй делать а ты тут для превью это на постоянку предлагаешь...
+I hardly believe ffv1 is hardware accelerated.. our datamosh lags like hell and you offer this for the preview permanently...
 
 --- his decision (same day) ---
-блядь да сделай ты сжатие видео нормальное что ты мозг мне ебешь
+damn it, make normal video compression already, why are you fucking with my brain
 
 --- the next message (same day) ---
-ну и еще по поводу финального рендера - где-то был запрос на кэшированный финальный рендер - там бы в будущем ту же логику кэша использовать, только надо среди уже отрендеренных файлов искать как-то понимать по индексам каким-то что можем переиспользовать из них а что - нет. но это на будущее
+and also about the final render — somewhere there was a request for a cached final render; there, in the future, the same cache logic would be used, only one must somehow, among already rendered files, understand by some indices what we can reuse from them and what — not. but this is for the future
 
 --- the next message (same day) ---
-я бы еще хотел чтобы ты добавил еще один чат который будет потихоньку фишки уже пилить, а то мы над оптимизацией долго сидим уже, а можно потихоньку по мелочи делать вещи
+I would also like you to add one more chat that will slowly chip away at the features, because we have been sitting on optimisation for long already, while things could slowly be done bit by bit
 
 --- his answers to the fx-graph and Datamosh questions (same day) ---
-Где будет жить граф? — Вместо полоски (Recommended)
-Как показывать морфер (одна полоса или две строки)? — я бы хотел везде в окнах разных единым стилем в одном месте чтобы не скролить, вообще может быть перейти на графовое представление эффектов? типо как в blender? все таки у нас композинг должен быть и вообще говоря более сложные графы впринципе..
-Что показывать в окне эффектов события, кроме его собственной цепочки? — вопроса не понял. контекст не ясен.
-«Резко» по умолчанию для новых Datamosh? — Вкл. для новых
+Where will the graph live? — Instead of the strip (Recommended)
+How to show the morpher (one strip or two rows)? — I would like, everywhere in the different windows, one style in one place so as not to scroll; in general, maybe move to a graph representation of the effects? like in blender? after all we must have compositing and, generally speaking, more complex graphs in principle..
+What to show in the event's effects window, besides its own chain? — I did not understand the question. the context is not clear.
+«Sharp» by default for new Datamosh? — On for new ones
 --- his answers to the fx-graph revision's questions (same day) ---
-Узлы свободно, как в Blender, или авто по порядку? — Авто по порядку (Recommended)
-Где крутить параметры эффекта в графе? — я бы хотел 2-3 ползунка, но и нужно учесть как уместить огромные эффекты типо isp чтобы не нагромождали не знаю
-Показывать в окне события слои морфера и эффекты дорожки? — Да, коробками (Recommended)
-VHS Tape, Datamosh, Camera ISP на видеодорожке без звука — как быть? — Дать звук отдельно
+Nodes freely, as in Blender, or auto in order? — Auto in order (Recommended)
+Where does one turn an effect's parameters in the graph? — I would like 2-3 sliders, but one must also account for how to fit huge effects like isp so they do not pile up, I do not know
+Show the morpher's layers and the track's effects in the event window? — Yes, as boxes (Recommended)
+VHS Tape, Datamosh, Camera ISP on a video track without sound — what to do? — Give sound separately
 --- his answers to features-slow's questions on v26.10 A1 and MW1 (2026-11-19) ---
-Выделение ключей на кривой? — п.1 а еще можно шифтом прокликать ключи нужные или шифтом выделить еще несколько участков
-Перетаскивание из медиатеки после скраба? — целиком, момент под мышью. а если прожали alt то начало события будет под курсором, может быть еще какую-то комбинацию чтобы конец был под курсором. и еще - можно просто взять событие перетянуть и до момента отпускания зажать альт или вторую кнопку или отжать их чтобы уже визуально до вставки была голограма события
+Selecting keys on a curve? — item 1, and one can also shift-click the needed keys, or shift-select a few more stretches
+Dragging from the media library after a scrub? — whole, the moment under the mouse. and if alt was pressed, the event's start will be at the cursor; maybe some other combination so that the end is at the cursor. and also — one can simply take an event, drag it, and before the moment of release hold alt or the second button, or release them, so that already visually, before the insert, there is a hologram of the event

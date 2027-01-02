@@ -1,11 +1,11 @@
-Вот еще разные запросы:
-рендерю fails/26.11.01/render_crash регион rend - он при рендере доходит до 100% и всё, дальше приложение схлопывается, версия 26.11.01-a04b201d, и можно даже не все рендерить а небольшой кусок например 0,2сек в любом месте выбрать и оно упадет после рендера, и может быть сохранит даже файл. это ужас...
-greenscreen не имеет пипетки, чтобы ткнуть в тот же кадр превью или еще где-либо взять цвет с экрана
-greenscreen очень скудный, и откровенно плохого качества - его надо доработать, а еще проще было бы кнопку автоанализа добавлять, чтобы не подбирать всё руками
-также нужен новый greenscreen fx, построенный наверное на AI или каком-то другом нормальном алгоритме, учитывающий тени, учитывающий волосы, учитывающий неравномерность фона, учитывающий засветы фантомным светом что дает зелень на нужных объектах - нужен вообщем проффесиональный greenscreen.
-нету speech to text, и сразу забегаю в перед, мне не нужно топорное окно, где мне выводится весь текст в событии, мне нужна возможность "ходить" по этому тексту, нужна навигация по нему... в том числе в поиске, нужно удобство
-текущие эффекты, вот тот же mirror - очень скудный, в том же старейшем sony vegas можно назначить угол отражения, а тут нет, через коледоскоп приходится мучаться; еще про тот же eventgrid тоже скудный как и друие эффекты - у них нет гибкости,
-я вот хочу расклонировать в grid, отзеркалить по вертикали, и вертикальное отражение отзеркалить по горизонтали - а я не могу сделать этого, т.к. у нас все legacy-эффекты очень топорные, мы не дотягиваем ни то что до AE, а даже до Vegas.
-также нету банального эффекта repeat-текстуры, чтобы можно было по ней ездить туда-сюда, например после отзеркаливания я хочу из верхней части сделать "пилу", чтобы там текстура ездила
-когда пытаешься в превью пправить зум панорамирования - нет возможности отзумиться в превью чтобы поправить большой зум, или задать поворот - вообщем нет нормальнго управления эффектом в превью, выглядит дешево
-постоянно не могу понять как из события сделать копию по выделенному региону, он постоянно копирует что-то не то, даже если событие само подсвечено - он копирует его всё целиком
+Here are more various requests:
+I render the region rend of fails/26.11.01/render_crash — during the render it reaches 100% and that is it, then the app collapses, version 26.11.01-a04b201d; and one does not even have to render everything, a small piece for example 0,2sec picked at any place will do and it will fall after the render, and maybe even save the file. this is horrible...
+greenscreen has no eyedropper, to click the same preview frame or anywhere else and take a colour from the screen
+greenscreen is very meagre and frankly of bad quality — it must be refined, and it would be simpler still to add an auto-analysis button, so as not to pick everything by hand
+also a new greenscreen fx is needed, built probably on AI or some other proper algorithm, one that takes shadows into account, takes hair into account, takes background unevenness into account, takes overexposure with phantom light into account, which gives green on the needed objects — in short, a professional greenscreen is needed.
+there is no speech to text, and I run ahead right away: I do not need a crude window where the whole text of the event is shown to me; I need the ability to "walk" through this text, I need navigation over it... including in search, it needs to be convenient
+the current effects, take the same mirror — very meagre; in the same oldest sony vegas one can set the reflection angle, but not here, one has to suffer through the kaleidoscope; also the same eventgrid is as meagre as the other effects — they have no flexibility,
+I want to clone into a grid, mirror it vertically, and mirror the vertical reflection horizontally — and I cannot do that, because all our legacy effects are very crude; we fall short not only of AE but even of Vegas.
+also there is no banal repeat-texture effect, so one could ride over it back and forth; for example after mirroring I want to make a "saw" out of the upper part, so the texture rides there
+when you try to edit zoom/panning in the preview — there is no way to zoom out in the preview to fix a big zoom, or set a rotation — in short there is no proper control of the effect in the preview, it looks cheap
+I constantly cannot understand how to make a copy of an event by the selected region; it constantly copies something wrong, even if the event itself is highlighted — it copies it all whole

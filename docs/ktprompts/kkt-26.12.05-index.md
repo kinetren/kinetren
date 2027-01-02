@@ -1,6 +1,6 @@
 # Registry of the owner's list `kkt-26.12.05`
 
-Source — [`kkt-26.12.05.txt`](kkt-26.12.05.txt) (verbatim, his remarks of 05.12.2026 on version 26.12.01, items з1–з17).
+Source — [`kkt-26.12.05.txt`](kkt-26.12.05.txt) (verbatim, his remarks of 05.12.2026 on version 26.12.01, items z1–z17).
 Columns and states — as in [`v26.10-index.md`](v26.10-index.md). His closing words (line 46): every usability item is an
 EXAMPLE of a class, fixed everywhere and not let back in; the same for the program's substance.
 

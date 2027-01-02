@@ -21,7 +21,7 @@ the crates' `CLAUDE.md` — "how to write code now"; this file answers the quest
 | Tests are mandatory | every engine change — with a regression autotest; do not weaken tests 1–111 | root CLAUDE.md, openspec specs |
 | UI no worse than C++ v1 | "the UI must be professional" | apps/kt-app/CLAUDE.md |
 | UI is made FOR THE USER | "UI/UX is made FOR THE USER, and you are making it for who-knows-whom, and I have to label everything" (R.8 item 17) | checklist in apps/kt-app/CLAUDE.md |
-| A remark = a CLASS of problems | "I often write 1–2 examples, and in the program there are many similar places" (R.8 item 17); 2026-11-07 "ОБЯЗАНЫ БЫТЬ РАССМОТРЕНЫ К ДРУГИМ ПОДСИСТЕМАМ/КЕЙСАМ/МЕСТАМ" | checklist, section "How to read remarks" |
+| A remark = a CLASS of problems | "I often write 1–2 examples, and in the program there are many similar places" (R.8 item 17); 2026-11-07 "THEY MUST BE CONSIDERED AGAINST THE OTHER SUBSYSTEMS/CASES/PLACES" | checklist, section "How to read remarks" |
 | Do not waste space | "DO NOT WASTE SPACE… instead of spawning an empty line across the whole screen — you can neatly write text in the space already allotted on the screen" (R.12 item 4) | checklist item 13 |
 | Check what the user runs | "so you are not checking a damn thing you do. DOUBLE-CHECK" (R.12, after "I took the build from debug") | rule of the finish: `scripts/finish.sh` + version in the report |
 | Check in a maximized window | "you have to check in a maximized window, not the way you do — in a small one" (R.13) | `scripts/ui-probe.py`, test t85 with `maximized` |
@@ -1592,7 +1592,7 @@ And from the CORE section — a requirement for agents that is not yet in the ru
 
 **The registries (2026-10-30, apply).** `docs/ktprompts/{v26.10,v26.10.18,kkt-26.10.27}-index.md` —
 one row per numbered item with its source line; the guard `src/scripts/ktprompts-index.py --check`
-(t823, in `finish.sh`). Building the guard found one more line nobody had read: `1. быстрого`
+(t823, in `finish.sh`). Building the guard found one more line nobody had read: `1. quick`
 (line 77 of `v26.10.txt`, it breaks off after "quick…") — question 12.
 
 **Questions to the owner** (numbered as in the registry's `question` rows; asked one or two at a
@@ -1621,28 +1621,28 @@ time — "work through each point separately, one by one"):
 11. **Order of rounds.** The kkt-26.10.27 defects and features first (their changes are open), then
     R.72 generators → R.73 timeline and transport defects → R.74 render → R.75 windows/glow → R.76
     automation/presets. Is that right?
-12. **The broken-off line** (Z1): `1. быстрого` ("1. quick…") — what was meant?
+12. **The broken-off line** (Z1): `1. quick` — what was meant?
 
 **Answers (AskUserQuestion, 2026-10-30), verbatim:**
 
-- Question 1 (format name): «я не хочу менять форматы, оставляем .kt. мне не понятна мотивация твоего
-  вопроса(контекст)» — "I don't want to change formats, we keep .kt. I don't understand the motivation
+- Question 1 (format name): «I do not want to change formats, we keep .kt. The motivation of your
+  question (the context) is not clear to me»
   of your question (the context)". Explained: the file predates R.70 and says `ktproj`; without a
   recorded answer the next agent reading the file might "fix" the extension back. C1 → done.
 - Question 2 (import): "Keep one door" (the recommended option). C2 → done, the decision of R.67 stands.
-- Question 3 (project size): «п.2. сотни тысяч - миллион, нужен замер, чтобы поискать узкие места в
-  программе, которые мы можем заранее предвидеть и починить, возможно breaking changes сделать, чтобы
-  никто не споткнулся об плохой код в будущем» — "option 2: hundreds of thousands – a million; a
+- Question 3 (project size): «item 2. hundreds of thousands – a million; a measurement is needed, to look
+  for the narrow places in the program that we can foresee and fix in advance, maybe make breaking changes, so
+  that nobody stumbles over bad code in the future»
   measurement is needed to look for the program's bottlenecks we can foresee and fix ahead of time,
   maybe make breaking changes, so that nobody stumbles over bad code in the future". C2a → a
   measurement round (R.78).
-- Question 4 (reference chains), first ask: «я НЕ ПОНИМАЮ ВОПРОСА И НЕ ПОНИМАЮ КОНТЕКСТА, ТЫ МНЕ ЕГО НЕ
-  ДАЛ ВООБЩЕ..» — "I DO NOT UNDERSTAND THE QUESTION AND DO NOT UNDERSTAND THE CONTEXT, YOU DID NOT GIVE
+- Question 4 (reference chains), first ask: «I DO NOT UNDERSTAND THE QUESTION AND DO NOT UNDERSTAND
+  THE CONTEXT, YOU DID NOT GIVE IT TO ME AT ALL..»
   IT TO ME AT ALL..". Re-asked with his own item quoted, what R.70 already did, and the two meanings
-  of "reference" (A — only in the file, B — a live link). The answer: «п.А. мне кажется размер будет
-  заметен если я 10тыс раз поставлю событие с 100 одинаковыми эффектами, мне кажется даже если pts у
-  них будет разный и разные сурсы - это же все равно сколько места экономит и скорости чтения, разве
-  нет?» — "option A. I think the size will be noticeable if I place an event with 100 identical
+  of "reference" (A — only in the file, B — a live link). The answer: «item A. I think the size will be
+  noticeable if I place an event with 100 identical effects ten thousand times; I think even if their pts
+  are different and the sources are different — it still saves this much space and reading speed, does it
+  not?»
   effects 10 thousand times; even if their pts differ and the sources differ — it still saves a lot
   of space and reading speed, doesn't it?" Yes: the key of the reference is the chain content, the
   position and the source live apart from it. The earlier "a few MB" was not measured and was
@@ -1653,8 +1653,8 @@ time — "work through each point separately, one by one"):
   (the recommended option). G3 → R.73.
 - Question 6 (which generators first; the context — there are 15 kinds, not the 8 the plan said, and
   new kinds go as plugins after plugin-api-stage1): all four groups — backgrounds, shapes and plates,
-  technical, audio-reactive — and verbatim: «только делай их не как в 90x, а чтобы еще и нормальные
-  варианты, современные были. стили вообщем» — "only don't make them like in the 90s, there must
+  technical, audio-reactive — and verbatim: «only do not make them like in the 90s, but so that there are
+  also proper variants, modern ones. styles in general»
   also be normal, modern variants. Styles, in short". G5 → R.73: every new kind ships with modern
   style presets.
 
@@ -1662,32 +1662,32 @@ time — "work through each point separately, one by one"):
   boost ramps to 4× and returns to 1× on release): "a threshold ~0.3 s" (the recommended option).
   U4 → R.72.
 - Question 8 (frame step; the context — Shift on Back/Forward and Shift+A/D already drag the region
-  edge, the program has NO frame-step key, the arrows are free): «Ctrl вместо shift? Или просто
-  стрелки, если так в других редакторах?» — "Ctrl instead of Shift? Or just arrows, if that is how
+  edge, the program has NO frame-step key, the arrows are free): «Ctrl instead of Shift? Or just
+  arrows, if that is how it is in other editors?»
   other editors do it?". Taken as: ← / → step one frame (Premiere, Resolve and FCP do so), and
   Ctrl+click on Back/Forward does the same with the mouse; Shift keeps the region edge. T11 → R.72.
 
 - Question 9 (the "Marker over the region" item; the context — in my message BEFORE the dialog: the item
   found, its three behaviours, the range end already draggable by its flag). 9a "always new + a separate
-  stretch item?": «помоему там в регионе из маркеров что-то не так с вторым маркером, ты НЕ ДАЛ МНЕ
-  КОНТЕКСТА ПОЛНОГО.» — "I think in the region made of markers something is wrong with the second marker,
+  stretch item?": «I think in the region made of markers something is wrong with the second marker; you DID NOT GIVE ME
+  THE FULL CONTEXT.»
   YOU DID NOT GIVE ME THE FULL CONTEXT." 9b "which second marker does not move?": "the end of the range
   marker". U7 → a defect at the range marker's end, reproduced live in R.72; the item split is shown to
   him there before it is made.
 - Question 10 (auto-mute by sections; the context IN the question — his item quoted, R.65 ducking reacts
-  to loudness, Premiere's Auto-Ducking by clip type): «п.1. по типу клипа. еще должен сказать - что у нас
-  дакинг сделан как-то вообще не интуитивно понятно... очень не очевидно что и куда крутить чтобы было
-  более-менее нормально, и ощущение что у нас на грани возможностей он работает... очень втупую сделан
-  дакинг у нас.» — "option 1: by clip type. I must also say that our ducking is not intuitive at
+  to loudness, Premiere's Auto-Ducking by clip type): «item 1. by clip type. I must also say — our
+  ducking is made somehow not at all intuitively understandable... it is very unobvious what and where to turn so that
+  it works more or less normally, and there is a feeling that it works on the edge of its abilities... our ducking is made
+  very stupidly.»
   all… it is very unclear what to turn and where to get something more or less normal, and it feels
   like it works at the edge of its abilities… our ducking is made very dumbly." N3 → a round of
   its own (R.75): roles on events/tracks build an editable background curve, and the
   R.65 ducking UX is revised in the same round. A NEW claim about a closed round (R.65) — recorded
   in "What the user repeated" if it comes again.
-- Question 12 (the broken-off line «1. быстрого»): "drop it". Z1 → not a claim.
+- Question 12 (the broken-off line «1. quick»): "drop it". Z1 → not a claim.
 
 - Question 11 (the order of rounds; the context IN the question — the open kkt changes first in any
-  case, then the seven groups of v26.10 with their items): "а → б → в → ж → г → д → е" (the recommended
+  case, then the seven groups of v26.10 with their items): "a → b → v → zh → g → d → e" (the recommended
   option). The rounds: **R.72** timeline and transport defects → **R.73** generators (new kinds as
   plugins, after plugin-api-stage1) → **R.74** render → **R.75** ducking by clip role and its UX →
   **R.76** windows and glow → **R.77** automation and presets → **R.78** project scale (a measurement
@@ -2004,7 +2004,7 @@ nothing indexed**. Its ten claims, translated:
 > and to the point why. 9. I put a square still on a 16:9 timeline — it gets squashed; I go to its
 > Geometry — not one frame-rule option works. Duplicated code again? Why does it work for video
 > and not for stills? 10. In a composition's fx-chain there is a published element with
-> parameters, and in the English version it literally says "Лента".
+> parameters, and in the English version it literally says "Reel".
 
 **Answers (AskUserQuestion, 2026-10-27):** plugins first — *an internal API + crates* (the
 built-ins move into their own crates behind one interface; wasm and dlopen are later stages);
@@ -2105,23 +2105,23 @@ The plugin-api-stage1 scope questions (2026-10-30), the owner's answers:
 
 ## Richer telemetry: identify, instances, activity (2026-10-28)
 
-> Я бы хотел расширить аналитику, сделать чтобы в posthog работал identify, передавать версию
-> программы, исполнение(win/lin), OS, а еще - чтобы в PH шел не только глобальный uuid, но было
-> различие между инстансами kinetren (типо вот запустили два инстанса на одном компе и
-> поработали, вот закидывали исходники в одном и проигрывали, а в другом вот закрыли почти
-> сразу). А то сейчас мало инфы передаем.
-> Это только как пример я сказал, ты может большее предложишь.
+> I would like to extend the analytics, make identify work in posthog, pass the version
+> of the program, the build (win/lin), the OS, and also — that not only the global uuid goes to PH, but there
+> is a distinction between the instances of kinetren (like, you launched two instances on one computer and
+> worked, you dropped sources in one and played them, and in the other you closed almost
+> at once). And now too little information is passed.
+> I said this only as an example; maybe you will propose more.
 
 **Answers (AskUserQuestion, 2026-10-28):** activity — *counters + a heartbeat* (separate events
 only for rare milestones; frequent actions are counters in a 5-minute heartbeat and in
 `app_closed`); extra data — *all four offered*: hardware and graphics, FFmpeg, crashes, export
 and project. On re-showing the notice:
 
-> Нет не показывать, и давай мы вообще отключим это окно впринципе - ограничимся колокольчиком.
-> И имей ввиду - что везде где мы писали про телеметрию - нужно конечно обновить информацию, но
-> не надо пугать юзеров.
-> В окне (хоть его и отрубаем) - тоже обнови инфу и тоже не пугай юзеров. Где можно - делаем
-> все под спойлеры, чтобы не пугать.
+> No, do not show it, and let us switch this window off altogether in principle — we will limit ourselves to the little bell.
+> And keep in mind — everywhere where we wrote about telemetry the information must of course be updated, but
+> there is no need to frighten the users.
+> In the window (even though we switch it off) — update the information too, and do not frighten the users there either. Where possible, put
+> everything under spoilers, so as not to frighten.
 
 **Taken as:** the first-start telemetry message lives ONLY in the bell (no status-line headline;
 the notices window never opened by itself and still does not); it is not shown again to those
@@ -2425,7 +2425,7 @@ records cannot be brought back.
   renderer over the whole notes page). Each column scrolls alone; the window is sized, resizable,
   never larger than the screen.
 - "Settings" became **File › Preferences…** — the industry's word (Resolve, Premiere, Vegas,
-  Blender); in Russian "Настройки программы…", beside "Настройки проекта…". It holds every program
+  Blender); in Russian "Program Settings…", beside "Project Settings…". It holds every program
   preference: the start switch, Language, Economy UI, statistics, the daily update check, FFmpeg.
   View keeps Detach preview, Diagnostics…, Notices.
 - One switch, one place: the welcome window loses its checkbox too (Premiere and Blender keep that
@@ -2451,8 +2451,8 @@ Flatpak build.
 
 ## 2026-11-03 — README screenshots are dull
 
-The owner, verbatim: "надо обновить скриншоты в readme, там скучноватые эффекты используются, не
-показываются новые симуляционные эффекты (ДО/ПОСЛЕ) и пр." (the README screenshots need updating:
+The owner, verbatim: "the screenshots in the readme must be updated, they use boring effects, the new
+simulation effects are not shown (BEFORE/AFTER) etc." (the README screenshots need updating:
 the effects used are dullish, the new simulation effects are not shown (BEFORE/AFTER), and so on).
 
 **Taken as (change `readme-shots-showcase`):** the four shots docs-refresh added to the pipeline
@@ -2469,14 +2469,14 @@ looked at before it is committed.
 
 The owner, verbatim (registry `docs/ktprompts/kkt-26.11.03-index.md`):
 
-- "У нас ОЧЕНЬ медленный финальный рендер, даже медленее чем превью. А еще - он вроде не
-  распаралелленый, а очень сильно последовательный." (our final render is VERY slow, slower even
+- "Our final render is VERY slow, even slower than the preview. And also — it seems it is not
+  parallelized, but very strongly sequential." (our final render is VERY slow, slower even
   than the preview; and it seems not parallel but strongly sequential.)
-- "Как я понимаю, у нас "математика" в каждом месте своя, и она не ускоренная. Нужно подумать как
-  ее ускорять и при том, что на машине может быть как AVX, так и cuda, так и opencl, так и vulkan -
-  т.е. нужен механизм, который позволит ускорять различные расчеты в программе. Наверное уже за нас
-  всё придумано давно, и есть что-то типо шейдеров которые умеют компилироваться. Может быть вообще
-  другой подход выбрать." (as I understand it, the "math" is separate in every place and not
+- "As I understand it, our "math" is its own in every place, and it is not accelerated. One must think how
+  to accelerate it, given that the machine may have AVX, or cuda, or opencl, or vulkan —
+  i.e. a mechanism is needed that will let us accelerate the various computations in the program. Probably
+  everything has long been invented for us already, and there is something like shaders that know how to compile. Maybe one should choose
+  a completely different approach." (as I understand it, the "math" is separate in every place and
   accelerated; we must think how to accelerate it, given the machine may have AVX, CUDA, OpenCL or
   Vulkan — a mechanism that accelerates the program's various computations; probably someone
   invented it long ago, something like shaders that compile; maybe a different approach
@@ -2496,9 +2496,9 @@ the owner's decision on the measured prototype.
 
 ## 2026-11-03 — paired audio for the simulation effects
 
-The owner, verbatim (registry `docs/ktprompts/kkt-26.11.03b-index.md`): "запрос: парные эффекты
-к симуляционным. вот это опять агенты не работали и не подумали что к тому же vhs tape должен быть
-парный audio-фильтр, к datamosh тоже" (request: paired effects for the simulation ones. Again the
+The owner, verbatim (registry `docs/ktprompts/kkt-26.11.03b-index.md`): "request: paired effects
+for the simulation ones. this is again the agents not working and not thinking that, besides, vhs tape must have
+a paired audio filter, and datamosh too" (request: paired effects for the simulation ones. Again the
 agents did not work and did not think that VHS Tape must have a paired audio filter, Datamosh
 too.)
 
@@ -2515,8 +2515,8 @@ simulation", so the next simulation effect is not done without its pair.
 
 ## 2026-11-04 — "three are working" while two had stopped
 
-> Ты врешь. Трое не работали двое тупо меня ждали пока я не отвечу и мы потеряли из-за тебя время.
-> Запомни на будущее для оркестраторов.
+> You are lying. Three did not work, two stupidly waited for me to answer, and we lost time because of you.
+> Remember this for the future for orchestrators.
 
 The owner is right. The transcripts: `compute-backends` ended its turn at 21:21 with questions for
 him and stood 69 minutes until he answered it himself; `export-throughput` ended at 21:41 and stood
@@ -2531,59 +2531,59 @@ working, so the two notes waited for his next message while two of three slots w
 
 ## 2026-11-04 — what the agents find and leave is not collected
 
-> Еще претензия - а ты вообще читаешь что там агенты находят какие-то баги которые не трогают? Как
-> бы нам это надо собирать и обдумывать тоже..
+> Another claim — do you even read that the agents find some bugs there that touch nothing? As
+> it were, we need to collect and think about that too..
 
 The reports were read, but what they left stayed in the orchestrator's session memory and on
 proposal cards, with no list and no verdict.
 
 - Taken as: `docs/found-defects.md`, harvested from the executors' transcripts since 2026-11-01; a
-  mandatory "Найдено, не исправлено" section in every report; the list updated with every merge;
+  mandatory "Found, not fixed" section in every report; the list updated with every merge;
   a verdict on every open row at the end of each stage (`docs/orchestrator.md`, "What executors
   find and leave").
 
 ## 2026-11-04 — the math is everywhere, not one effect (answer to the `compute-backends` memo)
 
-> Речь в моем запросе не шла только про процессорный рендер. У нас в куче мест есть куча математики,
-> как простой пример VHS Tape, Datamosh(там вообще кодер какой-то) И ТАК ДАЛЕЕ В ДРУГИХ МЕСТАХ
-> ПРОГРАММЫ, и я не верю что невозможно взять условный opencl а лучше vulkan и на нем не писать всякие
-> вещи где мы например AVX применяем или еще что-то делаем.
-> Отвечай.
-> п.1. сначала отвечай
-> п.2. похер на эталон
-> п.3. "ограниченный язык ядер" - а нам что нужно какой-то язык еще придумать? мы в каменном веке?!?
-> за нас уже все сто раз придумали
-> п.4. не уверен пока ты не ответишь
-> п.5. да ARM нужен
-> п.6. я не собираюсь снимать замеры
+> My request was not only about the processor render. We have a heap of mathematics in a heap of places,
+> as a simple example VHS Tape, Datamosh (there it is some coder altogether) AND SO ON IN THE OTHER PLACES
+> OF THE PROGRAM, and I do not believe it is impossible to take, say, opencl or better vulkan and write on it all kinds
+> of things where we, for example, apply AVX or do something else.
+> Answer.
+> item 1. answer first
+> item 2. to hell with the reference
+> item 3. "a limited kernel language" — do we really need to invent some language again? are we in the stone age?!?
+> it has all been invented for us a hundred times already
+> item 4. I am not sure until you answer
+> item 5. yes, ARM is needed
+> item 6. I am not going to take measurements
 
 - Taken as: the memo answered a narrower question. The heavy math moves to Vulkan compute written in
   plain WGSL through wgpu, no kernel language, no OpenCL or CUDA; an ARM build is wanted; measuring
   is the agents' work. The one-kernel-text prototype is dropped. Two decisions are open with the
-  owner: what happens on a machine without a GPU API, and whether "эталон" covers video only.
+  owner: what happens on a machine without a GPU API, and whether the "reference" covers video only.
 - His answer, written in the `compute-backends` session the same day:
 
-> в.1. а если мы удалим - мы даже через llvm не сможем работать на текущей машине или что?!?
-> в.2. и видео и аудио можно удалить/обновить эталон
+> v.1. and if we delete it — will we not be able to work on the current machine even through llvm, or what?!?
+> v.2. both video and audio may be deleted; update the reference
 
-- Taken as: "эталон" covers video and audio, a reference may be deleted or updated. The first answer
+- Taken as: the "reference" covers video and audio; a reference may be deleted or updated. The first answer
   is a question back: deleting the CPU copies must not cost this machine its render through llvmpipe.
   `compute-backends` answered that this machine keeps working through Vulkan on llvmpipe; the render
   stops only on Linux without `mesa-vulkan-drivers` and on Windows without a graphics driver.
-- His decision, the same session: "да, удаляем". The CPU and AVX copies of the effects that move to
+  session: "yes, we delete them". The CPU and AVX copies of the effects that move to
   Vulkan compute go; the change is `compute-kernels`, Datamosh first.
 - The first stage showed the premise was wrong for the whole render: with no card the CPU composite
   renders the demo project in 96 s, llvmpipe in 134 s. Asked again with that number, in the same
-  session: "удаляй". The CPU composite goes after every effect has a shader, about 40 % slower here.
+  session: "delete them". The CPU composite goes after every effect has a shader, about 40 % slower here.
 
 ## 2026-11-03 — Can CI be faster?
 
-The owner, verbatim: "Ответь на вопрос - можно ли ускорить CI?" (answer the question: can CI be
+The owner, verbatim: "Answer the question — can CI be accelerated?" (answer the question: can CI be
 sped up?). The answer, from the log archive of run 9e1f1a45: the run takes ~13 min, and the chain
 `windows-build` (8.8 min, of which 6.4 min compile all 308 crates from scratch — no cache) →
 `windows-test` (4.2 min) is the whole critical path; the other jobs end at ~8.5 min. Then, inside
 the jobs, single long tests (t1053 74 s, t943 48 s, t399 59 s; t1171 on Windows) finish last
-while the other cores idle. The owner: "Да, оформи change" (yes, make it a change).
+while the other cores idle. The owner: "Yes, make it a change" (yes, make it a change).
 
 **Taken as (change `ci-speedup`):** the Windows cross-build and the FFmpeg 9 build reuse a
 cache, the Windows build image is cached like the FFmpeg 9 one, every build cache is written only
@@ -2596,23 +2596,23 @@ branches (it changes what is checked, not how fast).
 The seventeen R.72 rows of `docs/ktprompts/v26.10-index.md`, the owner's words (`docs/ktprompts/v26.10.txt`,
 USABILITY and the unnamed timeline list; his answers to questions 7, 8, 9 and 11 of R.71 stand):
 
-> 2. если я зажимаю Ctrl+пробел - то мы мотаем скорость в обратную скорость(реверс)
-> 3. при отжатии паузы надо не резко переходит в скорости а плавно, но скорость сброса скорости должна быть больше скорости ее набора
-> 4. если я начал зажимать пробел(и ctrl+пробел) вне воспроизведения - то отпускание пробела прекращает воспроизведение. сейчас в любом случае если я отпускаю пробел воспроизведение продолжается, даже если я нажимал пробел стоя на паузе
-> 5.1. у событий нижний угол по ярлычок верхнего угла - должно быть только горизонтальная тяга длинны события, а сейчас там триггерится изменение gain/прозрачности аудио/видео, что неудобно. учитывай масштаб таймлайна
-> 5.2. … если оно мелкое - то почти невозможно попасть в точку растяжки, не особо имеет смысл в маленьком зуме на боковых гранях давать возможность менять прозрачность/gain, надо только fade и растяжку оставить
-> 5.3. в целом при мелком зуме(как по вертикали так и по горизонтали) не надо сразу давать возможность менять прозрачность/gain, вот я столько раз хотел быстро подвигать события, а у меня постоянно триггерится смена громкости звука
-> 6. У звука надо дать возможность gain выкрутить до mute, а не только до -6(или сколько там). Также - надо бы отображать где-то на событии какой стоит gain/opacity/etc, например, отдельным кубиком после названия сурса события.
-> 7. нужно разрешить двигать второй маркер в marked_region. А... оно еще позволяет "marker over the region..", он почему-то меняет уже выделенный регион, это полезно, надо вынести в отдельный пункт
-> 1. Если скейлить таймлайн по вертикали - то почему-то он улетает вниз …
-> 2. Очень сложно нащупать боковой скроллбар таймлайна, либо триггерится изменение размера окна, либо триггерится область быстрого прыжка
-> 3. добавленные кнопки у трэков таймлайна сломали половину зоны быстрого прыжка слева. агенты не думали.
-> 4. если в зоне быстрого прыжка оказывается событие - то оно зачем-то открывается, даже если я у самого "сильного" края прожимаю прыжок - все равно открывает событие
-> 4. бессмысленные очевидные надписи над треками "Add morpher here" и у камерного тоже, прошу запретить агентам делать тупые надписи.
-> 6. кстати - хотелось бы мышкой сбоку перетягивать туда-сюда порядок треков
-> 11. кнопки back/forward надо добавить режим чтобы при shift они просто ходили на один кадр назад/вперед
-> [memory block, 5] что означает "playback froze: 5" … если важно - это должно быть в notices, а не где-то в углах
-> [S1] удобный способ "остановить" событие: я хочу стоп-кадр, а потом продолжить его
+> 2. if I hold Ctrl+space — we wind the speed into the reverse speed (a reverse)
+> 3. on releasing the pause one must not jump into the speed abruptly but smoothly, and the speed of the speed's release must be greater than the speed of its gain
+> 4. if I begin holding space (and ctrl+space) outside playback — releasing the space stops the playback. now in any case, when I release space the playback continues, even if I pressed space standing on pause
+> 5.1. on events the lower corner clings to the upper corner's tab — there must be only a horizontal drag of the event's length, but now the change of gain/transparency of audio/video is triggered there, which is inconvenient. take the timeline scale into account
+> 5.2. … if it is small — it is almost impossible to hit the stretching point; in a small zoom it does not make much sense to give the side edges the possibility to change transparency/gain — only the fade and the stretch must be left
+> 5.3. in general, at a small zoom (both vertical and horizontal) the possibility to change transparency/gain must not be given at once; so many times I wanted to quickly move events, and the change of the sound volume keeps triggering
+> 6. The sound must be given the possibility to turn the gain up to mute, and not only to -6 (or how much it is there). Also — it would be good to display somewhere on the event what gain/opacity/etc stands, for example, by a separate little cube after the event source's name.
+> 7. it must be allowed to move the second marker in marked_region. A... it also allows "marker over the region..", it for some reason changes the already selected region; this is useful; it must be carried out into a separate item
+> 1. If one scales the timeline vertically — for some reason it flies down …
+> 2. It is very hard to feel the timeline's side scrollbar; either the window resize is triggered, or the quick jump area is triggered
+> 3. the added buttons at the timeline tracks broke half of the quick jump zone on the left. the agents did not think.
+> 4. if an event lands in the quick jump zone — it opens for some reason, even if I press the jump at the very "strong" edge — it still opens the event
+> 4. the meaningless obvious captions over the tracks "Add morpher here", and the camera one too; I ask to forbid the agents to make dumb captions.
+> 6. by the way — I would like to drag the order of tracks back and forth sideways with the mouse
+> 11. the back/forward buttons need a mode so that with shift they simply step one frame back/forward
+> [memory block, 5] what does "playback froze: 5" mean … if it is important — it must be in notices, not somewhere in the corners
+> [S1] a convenient way to "stop" an event: I want a freeze frame, and then continue it
 
 **The numbers touched (`git log -S`, task 0.1).** `SPACE_HOLD_MS` = 220 came with round 16 (622de963): the
 agent's number, his were 4× and later 5 s. `LEVEL_GRAB_PX` = 5 came with R.28 (7857eff5), `RAIL_DB_SPAN` with the
@@ -2638,8 +2638,8 @@ three things (a new range marker, stretching a point marker at the region start,
 
 The owner's words, `docs/ktprompts/v26.10.txt` lines 74–75:
 
-> 1. При первом входе в программу или в настройках - предлагать выбрать "Layout & Controls style" - как в самых известных коммерческих программах. Первой плиточкой идет наша и подпись "like Vegas". Про трейдмарки и права не забудь подписать что они принадлежат тем кому пренадлежат.
-> 2. Есть еще customize-кнопка, типо выбираем нашу плитку и далее можно кастомизировать всё, и в итоге получить "код сохранения" настроек, чтобы можно было при переустановке его ввести (как в старых играх сохранения).
+> 1. At the first entry into the program or in the settings — offer to choose "Layout & Controls style" — as in the best-known commercial programs. The first tile is ours and the caption "like Vegas". Do not forget about trademarks and rights — sign that they belong to those to whom they belong.
+> 2. There is also a customize button, like, we choose our tile and then everything can be customised, and in the end one gets a "save code" of the settings, so that one could enter it at a reinstall (as in old games' saves).
 
 Decided by the executor, to be shown to him: five tiles in the order Vegas, Premiere, Resolve, Final Cut, After Effects; the code covers the style, the panels, the wheel and the keys, not the language or the other preferences; an update does not ask, only a first entry does; `TimelineOnTop` is offered in Customize, not on his tile.
 
@@ -2649,16 +2649,16 @@ Decided by the executor, to be shown to him: five tiles in the order Vegas, Prem
 
 Verbatim, to the numbered questions of the closed stage:
 
-> в.1. делаем для нас отдельную плитку, а для vegas - тоже отдельную под них
-> в.2. а
-> в.3. а
-> в.4. а
-> в.5. жест уровня НЕ должен мешать управлению события если оно по каким то причинам мелкое(мелкий масштаб этого события) это не удобно
-> в.6. а (но вообще-то это надо говорить ПЕРЕД рендером а не в конце блядь... где логика!??!?)
-> в.7. а
-> в.8. .ktren breaking change
-> в.9. немного не понимаю вопроса, у нас код kt ПИШЕТ В tmpfs при CTRL+S!?!?. ну пусть в tmpfs пишет.
-> в.10. пока на вопросы ответь
+> v.1. we make a separate tile for us, and for vegas also a separate one under them
+> v.2. a
+> v.3. a
+> v.4. a
+> v.5. the level gesture MUST NOT hinder the control of an event if for some reason it is small (a small scale of this event); this is inconvenient
+> v.6. a (but in general this must be said BEFORE the render, and not at the fucking end... where is the logic!??!?)
+> v.7. a
+> v.8. .ktren, a breaking change
+> v.9. I do not quite understand the question; our kt code WRITES INTO tmpfs at CTRL+S!?!?. well, let it write into tmpfs.
+> v.10. first answer the questions
 
 What each decides:
 
@@ -2676,55 +2676,55 @@ What each decides:
 ## 2026-11-07 — the processor on a pause, out of turn
 
 Verbatim in `docs/ktprompts/kkt-26.11.07.txt`, registry `kkt-26.11.07-index.md`. Before the list he
-said: "Мы будем двигаться строго по плану." The list itself opens "У меня пришли запросы в не очереди,
-меня сейчас сожрут и прибьют". So these go first and the plan goes on strictly after them.
+said: "We will move strictly by the plan." The list itself opens "Requests have come to me out of queue,
+I will be eaten alive and killed now". So these go first and the plan goes on strictly after them.
 
 What he asks, in short:
 
 - The processor is taken on a pause; a mouse move over a static place raises the load, by the
   timeline's scroll position; hovering or opening a composition with slowed+vhs+isp takes it all.
-- "Что ты сделал 26.11.03 конечно тоже подтормаживает ... НО НЕ ТАК ФАТАЛЬНО": a hint, not a reference, see below.
-- He has no tool to bring proof, and will not send the project: "это явно фундаментальные проблемы".
-- "ПОЧЕМУ АГЕНТАМ НЕ ПРИКАЗЫВАЕТСЯ ТЕСТИРОВАТЬ ЭТО?!?" Idle load is tested from now on.
+- "What you did on 26.11.03 of course also stutters ... BUT NOT SO FATALLY": a hint, not a reference, see below.
+- He has no tool to bring proof, and will not send the project: "these are clearly fundamental problems".
+- "WHY ARE THE AGENTS NOT ORDERED TO TEST THIS?!?" Idle load is tested from now on.
 - No dumb questions: a graphics card and memory are there.
-- ⚠ UI, repeated: the Camera ISP form is a long sheet with half of its width empty. "Я СТОЛЬКО РАЗ
-  ПРОСИЛ НАВСЕГДА!!!!! ЗАПОМНИТЬ ЭТИ ПРОБЛЕМЫ". Written as a guard, not as prose.
+- ⚠ UI, repeated: the Camera ISP form is a long sheet with half of its width empty. "I HAVE ASKED SO MANY
+  TIMES TO REMEMBER THESE PROBLEMS FOREVER". Written as a guard, not as prose.
 - An added effect's preset cannot be changed without deleting the effect.
-- An anomalous parameter lags the interface until the effect cannot be undone: "тупых решений не
-  предлагай, нужны правильные".
+- An anomalous parameter lags the interface until the effect cannot be undone: "do not offer dumb solutions, the
+  right ones are needed".
 
-The same day: "я тебе сказал что там несколько запросов в одном - а ты по прежнему мне написал всё в
-одном". Then: "ДО СТРОКИ С "26.11.03" ТАМ НЕСКОЛЬКО ЗАПРОСОВ В ОДНОМ ТЕКСТЕ! ТЫ ВЫДЕЛИЛ ТОЛЬКО ДВА - КУЧА
-ГОВНА И ИНСТРУМЕНТ." So each request gets its own change and report: `idle-cpu` (E1, the pause alone),
+The same day: "I told you there are several requests in one — and you again wrote everything to me in
+one". Then: "UP TO THE LINE WITH "26.11.03" THERE ARE SEVERAL REQUESTS IN ONE TEXT! YOU PICKED OUT ONLY TWO — A HEAP
+OF SHIT AND A TOOL." So each request gets its own change and report: `idle-cpu` (E1, the pause alone),
 `hover-static-load` (E2), `scroll-position-cost` (E9), `load-proof-tool` (E3), `hover-composition-load`
 (E4), `fx-window-load` (E10), `idle-load-guard` (E11), `ui-never-waits` (E8), `fx-preset-change` (E6),
 `fx-form-width` (E7).
 
-On 26.11.03: "ТАМ НЕ "стала хуже" а УЖЕ ХУЕВАЯ СБОРКА СТАЛА ХУЖЕ НЕ МЕНЕЕ ХУЕВОЙ СБОРКИ КОТОРАЯ
-ТРЕПЫХАЛАСЬ". An older build is never the bar for load: the bar is zero work at rest. A hint from him
+On 26.11.03: "THERE NOT "it became worse" but AN ALREADY SHITTY BUILD BECAME WORSE, NO LESS SHITTY THAN THE BUILD THAT
+WAS FLAILING". An older build is never the bar for load: the bar is zero work at rest. A hint from him
 is not a reference to reach.
 
 ## 2026-11-07 — his run of 61414dba
 
 Verbatim in `docs/ktprompts/kkt-26.11.07b.txt`, registry `kkt-26.11.07b-index.md`. His files are in
-`/media/e/developer/kt.9/fails/26.11.07`, and he sent his project after all: "ТАК УЖ И БЫТЬ, я скину
+`/media/e/developer/kt.9/fails/26.11.07`, and he sent his project after all: "SO BE IT, I will send
 haski.kt". It is his: never edited, never copied into the tree; its media are not here.
 
 What he asks, in short, each its own request:
 
 - A mouse move over the preview on a pause costs 25 % (not prefetch).
-- A 400 ms rendered range plays at 16 V-fps, 45 %: "три проблемы - производительность, хрип звука,
-  не рабочий кэш".
+- A 400 ms rendered range plays at 16 V-fps, 45 %: "three problems — performance, the sound crackling,
+  a non-working cache".
 - With the effects window open every mouse move sets prefetch to 100 %; with VHS tape selected in
-  the chain, even when VHS and ISP are off; another effect selected, it stops. "ТРЕБУЮ ПОЛНУЮ РЕВИЗИЮ!"
+  the chain, even when VHS and ISP are off; another effect selected, it stops. "I DEMAND A FULL REVISION!"
 - VHS tape on audio breaks playback.
-- The report: "сделал отложенную запись и я не могу тебе сказать точное время". One telemetry
-  journal with load, playback and his actions. "телеметрия != трекинг использования в posthog."
-- "АГЕНТЫ НЕ ДУМАЛИ!!!!!": a tool made for proof must let him say what he did and when.
+- The report: "it made a delayed write and I cannot tell you the exact time". One telemetry
+  journal with load, playback and his actions. "telemetry != usage tracking in posthog."
+- "THE AGENTS DID NOT THINK!!!!!": a tool made for proof must let him say what he did and when.
 
-Then, as I was starting executors on his folder of media: "Останавливаю тебя, я не говорил ИДТИ
-ДЕЛАТЬ. МЫ НЕ ОБСУДИЛИ ЕЩЕ ДО КОНЦА!" and "любые проблемы которые мы обсуждаем ОБЯЗАНЫ БЫТЬ
-РАССМОТРЕНЫ К ДРУГИМ ПОДСИСТЕМАМ/КЕЙСАМ/МЕСТАМ". A scope named "the VHS panel" reads to him as "I
+Then, as I was starting executors on his folder of media: "I stop you, I did not say GO AND DO IT.
+WE HAVE NOT DISCUSSED IT TO THE END YET!" and "any problems that we discuss MUST BE
+CONSIDERED AGAINST THE OTHER SUBSYSTEMS/CASES/PLACES". A scope named "the VHS panel" reads to him as "I
 will look through a crack at one panel and not study the rest". Now a rule in CLAUDE.md (a problem
 is a class, examined in every subsystem) and in `docs/orchestrator.md` (discussion is not a go).
 
@@ -2733,20 +2733,20 @@ work, in every window and path), `ui-frame-cost` (a frame's cost grows with the 
 `cached-range-plays` (a covered range is decoded and composed again), `audio-fx-cost` (every audio
 effect against real time), `telemetry-journal` (one journal with real time), `window-content-reach`
 (content under the fold in every window). Asked whether a "rendered" range keeps its sound after the
-effects (a), changing invariant 2, or only the effects get faster (b), he chose: "вариант А." Then:
-"давай делать".
+effects (a), changing invariant 2, or only the effects get faster (b), he chose: "variant A". Then:
+"let us do it".
 
 Executor `cached-range-plays` (G2–G4), measured on his relinked copy: the decoded frames of the
 400 ms range were held, every frame of every lap was composed again (the preview's present path had
 no memo); every burst ran the effects. The render never fell behind on the range: the clicks there
 are VHS Tape (sound)'s dropouts at his 123 per second, single-sample steps of full scale. His
-choice "вариант А" is implemented: a played range keeps its picture and sound after the effects;
+choice "variant A" is implemented: a played range keeps its picture and sound after the effects;
 the strips are bright where a range plays without work.
 
-On the VHS Tape audio dropouts (full-scale one-sample clicks, 123 a second on his project): "б."
-(a level dip with a soft envelope), "но сейчас мы не трогаем vhs-и всякие фильтры по существу, мы
-сейчас работаем над максимальной производительностью всего, т.к. невозможно пользоваться
-программой". So the work now is the performance of everything; effects are touched only where
+On the VHS Tape audio dropouts (full-scale one-sample clicks, 123 a second on his project): "b."
+(a level dip with a soft envelope), "but now we do not touch the vhs-es and all kinds of filters in substance; we
+are now working on the maximum performance of everything, because it is impossible to use the
+program". So the work now is the performance of everything; effects are touched only where
 their COST is the problem, never their substance.
 
 ## 2026-11-08 — his runs of b614203c and release 360b50e6 (`kkt-26.11.08`)
@@ -2754,40 +2754,40 @@ their COST is the problem, never their substance.
 Registry: `docs/ktprompts/kkt-26.11.08-index.md` (H1–H9). His files: `fails/26.11.08/`, `new/`, `new2/`.
 
 - The effects window with VHS Tape lags and prefetch hammers on a pause; the lag depends on the place.
-  He had run the OLD build 61414dba: "Ты точно там что-то исправил?!?!? Отвечай." Answered: the fixes
+  He had run the OLD build 61414dba: "Did you really fix something there?!?!? Answer." Answered: the fixes
   were in b614203c, which I had not given him clearly, nor fast-forwarded master.
-- On b614203c: "Ну в целом стало лучше конечно не тормозит так рьяно. Но debug сборка как-то обильно
-  падает на SIGSEGV", the crash report is scanty, "производительность под вопросом общая, кажется что
-  на моем компьютере оно могло бы пошустрее работать".
-- On release 360b50e6 (new2): "а loop-picture-throughput может связан с тяжелым эффектом? типо я
-  поменял там что-то и оно пошло считать?" and "все равно я думаю что на моем компьютере всё что могло
-  бы - работало пошустрее... гораздо..". His journal: the UI blocked 0.3–4.5 s, ~45 GPU submits a
+- On b614203c: "Well, in general it has become better, of course it does not stall so eagerly. But the debug build somehow abundantly
+  falls on SIGSEGV", the crash report is scanty, "the performance in general is under question; it seems that
+  on my computer it could work a bit faster".
+- On release 360b50e6 (new2): "and could loop-picture-throughput be tied to a heavy effect? like I
+  changed something there and it went off to compute?" and "still I think that on my computer everything that could
+  — could work faster... much more..". His journal: the UI blocked 0.3–4.5 s, ~45 GPU submits a
   second, after a Datamosh ~1570 decode requests a second, loops at V-fps 0.
 - On the proposal (ui-never-waits, gpu-pass-cost, decode-request-storm first; segv-crashes and
-  edit-without-rebuild next): "запускай".
+  edit-without-rebuild next): "launch it".
 
-- On performance as a whole: "может нам учитывая все огрехи которые насобирали за всю историю -
-  придумать новый движок? а этот выкинуть просто как breaking change?" Answered: no rewrite from
+- On performance as a whole: "maybe we, given all the flaws we have collected over the whole history —
+  should come up with a new engine? and just throw this one out as a breaking change?" Answered: no rewrite from
   zero (the ~1650 tests and invariants are the asset, a rewrite unmeasured collects the same class);
   the two architecturally wrong parts are replaced in place — the engine rebuilt whole on each edit,
-  and no common scheduler of work. Then: "запускай разбор дефектов по механизмам ... по поводу
-  планировщика - возможно даже не только GPU но и CPU планировщик. И может быть задуматься JIT
-  математики и вычислений?" → change `engine-audit` (H10–H11).
+  and no common scheduler of work. Then: "launch the parsing of defects by the mechanisms ... about the
+  scheduler — possibly not only a GPU but also a CPU scheduler. And maybe think about the JIT
+  of mathematics and computations?" → change `engine-audit` (H10–H11).
 
-- On the audit (08.11): "про JIT я вообще-то имел ввиду не только шейдеры" — JIT is examined for
-  every computation, not only shaders. "а с какого перепуга ты от меня ждешь журнала для построения
-  приоритетов на видеокарте? это же буквально ты весь софт под конкретную машину пытаешься
-  оптимизировать? насколько же это тупо..." — RULE: a design is never tuned to his machine; it is
+- On the audit (08.11): "about JIT I actually meant not only shaders" — JIT is examined for
+  every computation, not only shaders. "and why on earth do you expect a journal from me for building
+  priorities on the video card? it is literally you who tries to optimise the whole software for a concrete machine?
+  how stupid is that..." — RULE: a design is never tuned to his machine; it is
   general, adapts by measuring at run time on whatever machine runs it, and is proved on our
-  benches; his journal confirms a fix, it never designs one. Answers: builder-cost-guard — "Да";
-  background services paused during playback — "Да"; fused chains shift goldens ≤1 LSB per
-  boundary — "Согласен"; master — "переводи".
+  benches; his journal confirms a fix, it never designs one. Answers: builder-cost-guard — "Yes";
+  background services paused during playback — "Yes"; fused chains shift goldens ≤1 LSB per
+  boundary — "Agreed"; master — "fast-forward it".
 
 ## 2026-11-09 — the next two changes and how master takes them (`kkt-26.11.08` H18–H19)
 
-- "запускай compiled-curves и pipeline-prewarm" — both started (rows 2 and 6 of the audit's order).
-- "на будущее - все правки в master идут строго через merge, чтобы в master на правки было по одному
-  коммиту, а всякие промежуточные были в петле сбоку и не мешали в истории" — RULE: master takes a
+- "launch compiled-curves and pipeline-prewarm" — both started (rows 2 and 6 of the audit's order).
+- "for the future — all edits to master go strictly through merge, so that in master there is one
+  commit per edit, and all kinds of intermediate ones stay in a loop at the side and do not clutter the history" — RULE: master takes a
   stage only by `git merge --no-ff` (a merge commit naming the stage and its changes), never a
   fast-forward; `git log --first-parent master` is the history of changes.
 
@@ -2795,18 +2795,18 @@ Registry: `docs/ktprompts/kkt-26.11.08-index.md` (H1–H9). His files: `fails/26
 
 Registry: `docs/ktprompts/kkt-26.11.09-index.md` (I1–I4). His files: `fails/26.11.09/`.
 
-- "Мда. Он теперь как будто ленивый стал.." — after a heavy Datamosh on `problem_region_26_11_09`
-  "тупо все в loading. лоадинг даже когда на паузе стою.. и даже низкая скорость воспроизведения
-  loading не сбивает." The UI thread is free; the frame with the stream's history never completes
+- "Hm. It is now as if it had grown lazy.." — after a heavy Datamosh on `problem_region_26_11_09`
+  "stupidly everything in loading. loading even when I stand on pause.. and even a low playback speed does not
+  knock the loading out." The UI thread is free; the frame with the stream's history never completes
   in the live preview, while our headless bench assembles the same spot in about a second.
-- On the proposal (a bench reproducing it, then builds before and after stage 7): "нет" — the
-  frame does load "через ПАРУ СЕКУНД... или ПЯТЬ". "а еще у тебя в логах срач, очень не
-  структурированные логи - действительно ли в них тебе удобно работать?... давай делай телеметрию
-  так - чтобы ты мог понять что у тебя происходит, без мышиной возни туда-сюда версиями ... с
-  стендом." RULE: the telemetry itself must explain what happened (structured, with causes, queried
+- On the proposal (a bench reproducing it, then builds before and after stage 7): "no" — the
+  frame does load "through A COUPLE OF SECONDS... or FIVE". "and also there is a mess in your logs, very
+  unstructured logs — is it really convenient for you to work with them?... let us do the telemetry
+  so — that you can understand what is happening with you, without mouse fussing back and forth between versions ... with
+  the stand." RULE: the telemetry itself must explain what happened (structured, with causes, queried
   by a tool); diagnosing by shuffling builds or building a bench for each complaint is not the way.
-  "и по поводу кэша тоже пиздешь - если хоть сто раз пройтись по небольшому куску - он все равно
-  что-то loading делает." → change `structured-telemetry` (go given: "давай делай").
+  "and about the cache it is also bullshit — even if one passes over a small piece a hundred times — it still
+  does some loading." → change `structured-telemetry` (go given: "let us do it").
 
 ## What the user repeated more than once
 
@@ -2820,14 +2820,14 @@ Registry: `docs/ktprompts/kkt-26.11.09-index.md` (I1–I4). His files: `fails/26
 | Rules about UI convenience | 5+ (r.8–r.12) | a checklist of 15 items in apps/kt-app/CLAUDE.md |
 | **A window does not fill its area when enlarged ("a needle's eye")** | **"I am tired of reminding" (2026-11-01, and earlier rounds)** | `windows-fill-their-area`: one rule in the window shell (every window resizable, its body fills it, sizes remembered) and a guard over EVERY window that drags its corner (t1125); fixed sizes need a written reason (t1127) |
 | **"The agents did not work"** — a look shipped without anyone looking at it | 2026-11-01 (welcome window, lesson texts, VHS; the camera ISP: noise without its denoiser, defects without their compensation) | open: the 2026-11-01 round |
-| **A form leaves half of its width empty and runs long** | **"СТОЛЬКО РАЗ ПРОСИЛ НАВСЕГДА" (2026-11-07, Camera ISP)** | `fx-form-width`: the shared grid flows into columns by the width, groups are cards in columns (`widgets::CardFlow`); the guard lays every effect, transition and generator form out at 420/560/1600 pt and widens every registry window (t3591, t3593, t3593b, t3594, live `form_width`) |
+| **A form leaves half of its width empty and runs long** | **"ASKED SO MANY TIMES, FOREVER" (2026-11-07, Camera ISP)** | `fx-form-width`: the shared grid flows into columns by the width, groups are cards in columns (`widgets::CardFlow`); the guard lays every effect, transition and generator form out at 420/560/1600 pt and widens every registry window (t3591, t3593, t3593b, t3594, live `form_width`) |
 | **Dead ends: you can create it, you cannot control it** | **7 (r.33–r.40)** | the checklist did not work — the rules were written down and broken. The R.38 tests did not work either: they checked the REACHABILITY of what was made, not its consequence. R.40: a test asserts the observable consequence AND probes from the point where the person acts; for each item — a live scenario |
 | **"You did not check"** | **3 (r.12, r.13, r.40)** | the harness and the model prove nothing: `finish.sh`, a live scenario for each item, a check of the consequence |
 | **One claim sent twice (R.43)** | **2** | the first attempt fixed the symptoms: there was nothing to look at in the model. `kt-cli probe` appeared; for the complaint "sound from another event" it is run FIRST |
 
 ## 2026-11-09 — the table goes on without him (`kkt-26.11.09` I11)
 
-"не надо меня ждать - запускай сам по мере завершения все сам". The stage-8 report asked him to
+"do not wait for me — launch everything yourself as things complete". The stage-8 report asked him to
 click three cards; he does not want to be the trigger. The orchestrator starts every next row of the
 `docs/engine-audit.md` order table itself as executors finish (≤3 at once), and a card proposed on
 an event turn is started on the first turn that allows it. Started now: `one-scheduler`,
@@ -2835,7 +2835,7 @@ an event turn is started on the first turn that allows it. Started now: `one-sch
 
 ## 2026-11-10 — his run of stage 9 (release 87f6f38d, `kkt-26.11.10`)
 
-1. A 230 ms loop starts with silence again on `rendereg` with effects (not on `зацикленность_18`,
+1. A 230 ms loop starts with silence again on `rendereg` with effects (not on `zatsiklennost_18`,
    not on `problem_region_26_11_09`).
 2. `problem_region_26_11_09` at 720 lines: the preview hangs without "Loading", little processor
    load, some places move and others not; a small region moves only after many laps; V-fps says 20
@@ -2855,131 +2855,131 @@ Rule kept from 2026-11-09: diagnose from his trace, no benches or bisects offere
 - `problem_region_26_11_09`: catching up with 3 GB of cache and little processor, "lazy or one core";
   from about the tenth lap all at once. He asks why there is no spec on using the machine.
 - He asks whether the fixes checked the same problem elsewhere.
-- VHS Tape seems laid over a frame Datamosh has not made: "либо есть кадр либо нет".
+- VHS Tape seems laid over a frame Datamosh has not made: "either there is a frame or there is not".
 - Toggling VHS Tape after loading switches at once: how long are stale frames kept, are they erased.
 - Is `load-report.txt` needed if the trace has everything.
-- "Ответь, я почитаю и будем всё добивать по производительности, мне надоело."
+- "Answer, I will read it and we will hammer everything on performance; I am fed up."
 - Future: Datamosh keyframes placed by hand; the same rule for other effects.
 
 ## 2026-11-11 — requests after the stage-10 diagnosis (`kkt-26.11.11`)
 
-- No effect takes a previous picture and is laid on further: "пустая трата времени и ресурсов которая
-  все замедляет". A stage either has its own input or the frame is Loading.
-- The fixes must be checked in the other places too: "может где забыли еще".
-- Computing ahead is welcome, and the processor should take part in the same computations: "почему и
-  нет".
+- No effect takes a previous picture and is laid on further: "a waste of time and resources that
+  slows everything down". A stage either has its own input or the frame is Loading.
+- The fixes must be checked in the other places too: "maybe something was forgotten somewhere else".
+- Computing ahead is welcome, and the processor should take part in the same computations: "why
+  not".
 - These are requests, registered as such.
 
 
 ## 2026-11-14 — answers after stage 12 (`kkt-26.11.14`)
 
-- A partial picture is shown NOWHERE: "нигде не допустима частичный показ и введение в заблуждение,
-  частичный показ - это опять лишняя работа по отрисовке!!". Until a frame is complete the place is
+- A partial picture is shown NOWHERE: "a partial display and misleading the user is NOT ALLOWED anywhere,
+  a partial display is, again, extra drawing work!!". Until a frame is complete the place is
   empty with Loading, and nothing is drawn for a partial one.
-- Effects are never laid past their chain: "НИГДЕ НЕ ДОПУСТИМО чтобы эффекты накладывались мимо
-  цепочки, и это ко всему применимо а не только к datamosh". Every preview of an effect (picker cells,
+- Effects are never laid past their chain: "it is NOWHERE ALLOWED for effects to be applied past the
+  chain, and this applies to everything, not only to datamosh". Every preview of an effect (picker cells,
   galleries, presets, strips) shows it in its place in the chain, or Loading.
 - The load report moves into the trace; `load-report.txt` goes; the button opens the trace folder.
 
 ## 2026-11-15 — the sound device after stage 14
 
-- Decided: keep the new form ("1. оставь новое"). After the first Play the sound device stays the
+- Decided: keep the new form ("1. keep the new one"). After the first Play the sound device stays the
   program's, paused at rest, and Play resumes it at once (play-start-and-prefetch, found-defects 516),
-  instead of closing a second after a stop (the 2026-11-10 decision "да звук открывать при Играть").
+  instead of closing a second after a stop (the 2026-11-10 decision "yes, open the sound on Play").
 
 ## 2026-11-15 — his run of the new version against kt26.11.10 (`kkt-26.11.15`)
 
 1. A crash of kt26.11.10 (double click on the window title while a region loops, a simple project
    without video; earlier also a double click on the preview): check it in the new version.
-2. The real-time preview got much slower than kt26.11.10 at the same system load: "в старой там я
-   взял спокойно кусок и он в реалтайме рендерил а в новой … всё очень плохо". The performance
-   problems we worked on are "не решены, и стало даже хуже".
+2. The real-time preview got much slower than kt26.11.10 at the same system load: "in the old one I
+   calmly took a piece and it rendered in realtime, but in the new one … everything is very bad". The performance
+   problems we worked on are "not solved, and it has even become worse".
 3. The final render is slower than the preview, in every version.
 4. The processor mostly idles while the program works.
 5. The final render's settings are very scant.
 - ORDER (his rule): item 4 is NOT started until item 2 is done, and done as FASTER than kt26.11.10,
-  "не просто вернуть как было".
-- Correction to item 2 (same day): the slowdown is NOT mainly Datamosh — "я проверял в старой версии
-  кусок БЕЗ datamosh и он как раз меня еще сильнее беспокоит чем datamosh". The piece without
+  "not simply return it as it was".
+- Correction to item 2 (same day): the slowdown is NOT mainly Datamosh — "I checked a piece WITHOUT datamosh in the old version
+  and it worries me even more than datamosh". The piece without
   Datamosh is examined first-class, alongside Datamosh.
 
 ## 2026-11-16 — his run of stage 15 against kt26.11.10 (`kkt-26.11.16`)
 
-1. A loop put on `problem_region_26_11_09` "просто первое что попалось под руку" plays through
+1. A loop put on `problem_region_26_11_09` "just the first thing at hand" plays through
    without loading only from about the 25th lap in the new version; kt26.11.10 managed from about
-   the 11th: "мало того что и так было плохо дак сейчас еще хуже".
+   the 11th: "as if it wasn't bad already, now it is even worse".
 2. The comparison without Datamosh is laid out too (`rendereg`, old and new traces).
 - Item 2 of `kkt-26.11.15` (faster than kt26.11.10) is NOT done: stage 15 did not make it faster on his
   machine. Both pieces are taken from his traces.
 
 ## 2026-11-16 — his run of stage 16, `rendereg_2` (`kkt-26.11.16b`)
 
-1. "проверяй fails/26.11.16/rendereg_2/" — checked: the loop plays from kept frames from its 5th
+1. "check fails/26.11.16/rendereg_2/" — checked: the loop plays from kept frames from its 5th
    lap; the first and the filled laps match kt26.11.10.
-2. "если устраивает - делай другие сам без меня" — his word to start items 3, 4 and 5 of
+2. "if it is fine — do the others yourself without me" — his word to start items 3, 4 and 5 of
    `kkt-26.11.15` (render speed, the idle processor, the render settings) without asking him.
 
 ## 2026-11-17 — after stage 17 (`kkt-26.11.17`)
 
-1. "запускай пока другие вещи потихоньку когда эти два завершатся" — the queue after
+1. "launch the other things slowly meanwhile, when these two complete" — the queue after
    `datamosh-history-wait` and `decode-waste` starts without asking him.
 2. Remind him of the trace request in about 7 and 17 hours.
-3. "я уже немного устал это делать каждый раз для тебя" — recording traces for every diagnosis
+3. "I am already a bit tired of doing it for you every time" — recording traces for every diagnosis
    tires him. A separate agent thinks whether a fundamental, breaking change or a different
    architecture is needed, instead of one more round on his traces.
 4. His answers to the architecture review (`docs/architecture-review-26.11.17.md`):
-   - the half-frame bound of GPU work in flight is raised ("Поднять");
-   - the disk prerender of slow regions runs by itself in the background ("Сам в фоне") — his
+   - the half-frame bound of GPU work in flight is raised ("Raise it");
+   - the disk prerender of slow regions runs by itself in the background ("By itself in the background") — his
      exception to "the program at rest costs nothing";
-   - the processor as a second executor: "да и я не против второго вычеслителя и для превью" —
+   - the processor as a second executor: "yes, and I am not against a second compute unit for the preview either" —
      export and preview, frames within tolerance instead of byte for byte (invariants 7, 11 amended);
-   - the reference machine: a mini-PC with an AMD iGPU is bought ("Купить мини-ПК").
+   - the reference machine: a mini-PC with an AMD iGPU is bought ("Buy a mini-PC").
 
 ## 2026-11-18 — after stage 19 (`kkt-26.11.18`)
 
-1. "закрытие программы при catching up не срабатывает приходится убивать процесс" — closing
+1. "closing the program on catching up does not work, I have to kill the process" — closing
    while a loop catches up must close the program.
-2. "problem_region - мне кажется процессор/gpu вообще не напригался, отрисовалось оно раза с
-   15го" — the loop on his card fills only from about lap 15 while the device stands idle.
-3. "отрендерил даже самый простой регион - и скорость 1x cur" — a simple region renders at
+2. "problem_region — it seems to me the processor/gpu was not strained at all, it drew only from around the
+   15th try" — the loop on his card fills only from about lap 15 while the device stands idle.
+3. "I rendered even the simplest region — and the speed is 1x cur" — a simple region renders at
    about real time; he finds that unacceptable.
-4. "объедини лог рендера в телеметрию, нахуя ты его выделил отдельно то?!?" — no separate render
+4. "merge the render log into the telemetry, why the fuck did you split it out separately?!?" — no separate render
    log file: the render's lines live in the telemetry like everything else.
 
 ## 2026-11-18 — his answer on Datamosh's size (`kkt-26.11.18b`)
 
-1. "на 144p получаются красивые изломы но они мыльные … чтобы именно расчет был такой хитрый чтобы
-   оно в разрешение проекта превращалось если я хочу" — an opt-in way to keep the break of a small
+1. "at 144p beautiful breaks come out but they are soapy … so that precisely the computation is that cunning, that
+   it turns into the project's resolution if I want" — an opt-in way to keep the break of a small
    codec size while the picture stays sharp at the project's resolution; pixelation is NOT the answer.
-2. "да - тут бы конечно как-то учитывать настройки превью проекта чтобы поменьше работы было" — yes
+2. "yes — here one would of course somehow take the project preview settings into account, so there is less work" — yes
    to found-defects 734: the Datamosh history and what is in front of it follow the preview settings.
-3. "когда морфером добавляю датамош / vhstape / isp - нет возможности отключить морфинг эффекта для
-   аудио … в морфере и впринципе в fx-chain управление дебильное получается, нужно что-то типо
-   компактного удобного графа делать" — the audio half of a paired effect must be switchable in a
+3. "when I add datamosh / vhstape / isp with the morpher — there is no way to switch the effect's morphing off for
+   audio … in the morpher, and in principle in the fx-chain, one gets moronic control; something like
+   a compact convenient graph needs to be made" — the audio half of a paired effect must be switchable in a
    morpher; the morpher's and the FX chain's control becomes a compact graph (design shown to him
    before code).
 4. His question: is the disk prerender encoded or raw?
-5. "слабо я верю что ffv1 аппаратно ускорен.. у нас datamosh лагает как нехуй делать а ты тут для
-   превью это на постоянку предлагаешь" — the prerender must not put a CPU codec into the preview's
+5. "I hardly believe ffv1 is hardware accelerated.. our datamosh lags like hell and you offer this for the
+   preview permanently" — the prerender must not put a CPU codec into the preview's
    path; the processor is already the bottleneck.
-6. "блядь да сделай ты сжатие видео нормальное что ты мозг мне ебешь" — DECISION: the prerender is
+6. "damn it, make normal video compression already, why are you fucking with my brain" — DECISION: the prerender is
    compressed with a normal video codec on the machine's hardware encoder/decoder; no more questions
    about it.
-7. Future ("это на будущее"): the cached final render (FastCachedRender, `v26.10` item X1) uses the same
+7. Future ("this is for the future"): the cached final render (FastCachedRender, `v26.10` item X1) uses the same
    cache logic as the prerender — the same keys, an index in or beside rendered files telling which
    segments can be reused.
-8. "я бы еще хотел чтобы ты добавил еще один чат который будет потихоньку фишки уже пилить, а то мы
-   над оптимизацией долго сидим уже" — a standing session builds small features one at a time, beside
+8. "I would also like you to add one more chat that will slowly chip away at the features, because we
+   have been sitting on optimisation for long already" — a standing session builds small features one at a time, beside
    the optimisation work (a fourth executor at his request).
-9. His answers on `fx-graph` and Datamosh: the graph replaces the effects strip; "я бы хотел везде в окнах
-   разных единым стилем в одном месте чтобы не скролить, вообще может быть перейти на графовое
-   представление эффектов? типо как в blender? все таки у нас композинг должен быть и вообще говоря
-   более сложные графы впринципе.." — a node graph like Blender's is to be designed; the question on the
-   event window "вопроса не понял. контекст не ясен" — ask again with context; "Резко" ON for new
+9. His answers on `fx-graph` and Datamosh: the graph replaces the effects strip; "I would like, everywhere in the windows
+   different, one style in one place so as not to scroll; in general, maybe move to a graph
+   representation of the effects? like in blender? after all we must have compositing and, generally speaking,
+   more complex graphs in principle.." — a node graph like Blender's is to be designed; the question on the
+   event window "I did not understand the question. the context is not clear" — ask again with context; "Sharp" ON for new
    Datamosh instances (old projects keep their look).
 10. His answers on the graph's revision (U8): the nodes are laid out automatically in chain order
-   (no free placement in v1); "я бы хотел 2-3 ползунка, но и нужно учесть как уместить огромные
-   эффекты типо isp чтобы не нагромождали" — two or three main sliders inside a node, with a bound so
+   (no free placement in v1); "I would like 2-3 sliders, but one must also account how to fit huge
+   effects like isp so they do not pile up" — two or three main sliders inside a node, with a bound so
    a big effect does not crowd the graph; the event window shows the morpher layers and the track's
    effects over it as read-only boxes; VHS Tape, Datamosh and Camera ISP on a whole video track get
    their sound as a separate change.
@@ -2991,63 +2991,63 @@ Rule kept from 2026-11-09: diagnose from his trace, no benches or bisects offere
 
 ## 2026-11-20 — the list of what he is asked to check
 
-1. "свои просьбы запиши в отдельный список того что мне надо проверять и для себя там же пиши связи
-   чтобы помнить куда пойти и что чинить по моим замечаниям" — the orchestrator's requests to him live
+1. "write your own requests into a separate list of what I must check, and for yourself write there the links
+   to remember where to go and what to fix by my remarks" — the orchestrator's requests to him live
    in `docs/owner-checks.md`, each with the links to where his answer leads (`docs/orchestrator.md`,
    "Reports to the owner").
-2. "у тебя там два чата свободных - ты не хочешь что-то еще делать параллельно? и еще пару чатов изучать
-   что-то, улучшать по спекам. подготавливать архитектурные вещи - спеки. но не выполнять их. выполняют
-   только трое." — free executors get work at once; two more sessions only study and prepare
+2. "you have two chats free there — do you not want to do something else in parallel? and another couple of chats to study
+   something, to improve by the specs. to prepare architectural things — specs. but not to execute them. only three
+   execute." — free executors get work at once; two more sessions only study and prepare
    architecture and specs (proposals, designs, feature notes), never code; three sessions execute.
 
 ## 2026-11-20 — the project's YouTube channel (`kkt-26.11.20-channel`)
 
 His messages of 31.10 and 20.11 about a channel with videos about the program (none made yet).
 
-1. "мне бы на ютуб канал по проекту надо подготовить какие-то видео … и нужно чем-то заинтересовать
-   людей" — the channel is for editors and users, in English; voice, music and titles, but "сам
-   озвучивать я не хочу".
-2. "Суть в том что эти самые ролики сделаны в этом же редакторе... а ты это упустил" — DECISION: every
+1. "I need to prepare some videos for a youtube channel for the project … and people need to be interested in something
+   " — the channel is for editors and users, in English; voice, music and titles, but "I do not want to voice
+   it myself".
+2. "The essence is that these very videos are made in this very editor... and you missed that" — DECISION: every
    video of the channel is made entirely inside Kinetren, from the written script to the file. Taken as:
    a production tool that is missing is a feature of the program, never an outside service; the channel
    is the proof that the program works. He had to say it twice — the first plan kept "edited in
    Kinetren" as a footnote and planned outside tools.
-3. "ну очевидно что tts должен быть в самой программе сделан... вот буквально второй раз на ту же
-   проблему тебе указываю" — DECISION: text-to-speech lives in the program. Taken as: the model and its
+3. "well, it is obvious that tts must be made inside the program itself... this is literally the second time I point
+   you at the same problem" — DECISION: text-to-speech lives in the program. Taken as: the model and its
    runtime are downloaded on a click and pinned, as FFmpeg on Windows and the recognizer of
    `subtitles-and-text-editing`; nothing is linked or shipped in the release. A voice made by the program
    brings its own words and times, so captions and the Text panel need no recognition for it
    (`speech-voiceover`).
-4. "запись собственного окна программы пока отменяем" — recording the program's own window for UI
+4. "the recording of the program's own window is cancelled for now" — recording the program's own window for UI
    footage is cancelled for now; not designed.
-5. "всё остальное - делай спеки" — design-only changes: `speech-voiceover`, `loudness-target` (withdrawn 2026-11-29: his B6 put
+5. "everything else — make specs" — design-only changes: `speech-voiceover`, `loudness-target` (withdrawn 2026-11-29: his B6 put
    the target in the project, built as `loudness-norms`)
    (a chosen target instead of the fixed −23 and normalization on export), `save-frame` (a frame as a
    picture for the thumbnail), `chapters-from-markers`, `edit-versions`. His questions are rows in
    `docs/owner-checks.md`; code starts on his word per change.
-6. "хотел бы их же но еще и с озвучкой. типо короткие рилсы ютуба и расширенная версия ролика" — every
+6. "I would like them, but also with voicing. like short youtube reels and an extended version of the video" — every
    video exists twice, both narrated: a short reel (9:16, under a minute) and an extended version.
    Taken as: both come out of ONE project, so the pair is not double work (`edit-versions`, with the
    9:16 framing of `frame-format-variants`); the content plan lists every video as a pair.
 ## 2026-11-20 — his answers to Q1–Q54 (verbatim: `docs/ktprompts/kkt-26.11.20.txt`, rows A1–A26)
 
-1. **Never "proxy".** "не называй это прокси никогда. неудачное название. пусть будет постоянный кэш или
-   что-то такое более компактное. просто кэш тоже нельзя - не понятно что он не в озу." The proxies
+1. **Never "proxy".** "never call it a proxy. a bad name. let it be persistent cache or
+   something more compact like that. simply cache is not allowed either — it is not clear that it is not in ram." The proxies
    become an adaptive durable store at the quality the preview plays, rendered better when a better
    quality is chosen, with a switch "as in the preview" beside it. Its name says it is on disk.
-2. **Everything downloaded is one library.** "все что у нас качается - надо переносить и делать
-   архитектурно в виде некоторой библиотеки, типо как плагины … вот и сделат библиотеку плагинов."
+2. **Everything downloaded is one library.** "everything that we download — must be moved over and made
+   architecturally in the form of a kind of library, like plugins … so make the plugin library."
    FFmpeg on Windows, the speech model, font packs and plugins go through one download library.
-3. **Caches live in a folder of the project, not in one sqlite base.** "у нас не будет все в одной базе
-   sqlite хранится а будет подпапка в папке проекта с разными кешами, вот с тем же превью кэшем".
+3. **Caches live in a folder of the project, not in one sqlite base.** "we will not keep everything in one
+   sqlite base, there will be a subfolder in the project folder with different caches, with the same preview cache".
    Stored Datamosh history is compressed (LZ4 at least).
-4. **HDR by the project's setting.** "нужно от настроек проекта-композиции определять, если включено то
-   тракт f16 чтобы было нормально, если нет - то быстрый i8".
-5. **A preset of one effect replaces it; a chain preset is joined on the graph** ("мышкой быстро
-   выделить и удалить лишнее или соединить").
+4. **HDR by the project's setting.** "one must determine it from the settings of the project-composition; if it is on, then
+   the f16 path so that it is normal, if not — then fast i8".
+5. **A preset of one effect replaces it; a chain preset is joined on the graph** ("quickly with the mouse
+   select the extra and delete it, or connect").
 6. **Build now, no measurement first:** shared events, the Datamosh frame on one device, export through
    dma-buf, the Datamosh history on disk. Card decoding on by default WITH a checkbox in Settings.
-7. **Tracker: point and planar now**, "по умолчанию - самые удобные и точные", a neural wand later.
+7. **Tracker: point and planar now**, "by default — the most convenient and precise", a neural wand later.
 8. Every chroma key moves to the new model; multicam gets an "audio follows the angle" option; a "draft
    render" option may take the preview's prerender; the cached render's index lives inside the video (SEI).
 9. A case he does not follow yet is written down for him to check later (ripple across an edit point,
@@ -3055,13 +3055,13 @@ His messages of 31.10 and 20.11 about a channel with videos about the program (n
 
 ## 2026-11-20..22 — his answers to the second round (verbatim: `docs/ktprompts/kkt-26.11.20b.txt`, rows B1–B12)
 
-1. **The persistent cache is about EFFECTS first.** "мне не нравится почему ты думаешь только о проигрывании и
-   декоде - А КАК ЖЕ ЭФФЕКТЫ??? У НАС СУТЬ ПО БОЛЬШЕЙ ЧАСТИ В КЭШИРОВАНИИ ЧТОБЫ ЭФФЕКТЫ ТЯЖЕЛЫЕ НЕ СЧИТАТЬ!" A
+1. **The persistent cache is about EFFECTS first.** "I do not like that you think only about playback and
+   decode — AND WHAT ABOUT THE EFFECTS??? OUR ESSENCE IS FOR THE MOST PART IN CACHING SO THAT WE DO NOT COMPUTE HEAVY EFFECTS!" A
    disk cache that only spares decoding misses the point: what it must keep is the result of heavy effects.
-   Its name is "Постоянный кэш".
+   Its name is "Persistent cache".
 2. **Do not cut his words in a question.** Twice in one round a quote shortened his item until it meant something
-   else ("ты подрезал суть", "твоя вырезка фразы моей выглядит очень бессмысленной"). A question quotes the WHOLE
-   item, or the lines around the phrase, and says where it is. "Перемотка" in his fisheye item is the edit's own
+   else ("you cut out the essence", "your excerpt of my phrase looks very meaningless"). A question quotes the WHOLE
+   item, or the lines around the phrase, and says where it is. "Rewind" in his fisheye item is the edit's own
    speed (a speed curve on a composition), not the playhead.
 3. **Loudness is normalized in the project, by the professional path**, not as a render preset.
 4. **A full cache folder writes cyclically**, dropping the oldest, with an alert in the notices.
@@ -3069,23 +3069,23 @@ His messages of 31.10 and 20.11 about a channel with videos about the program (n
 
 ## 2026-11-22..23 — answers to Q55–Q58 (verbatim: `docs/ktprompts/kkt-26.11.22.txt`, rows D1–D5)
 
-1. **Cache the final preview frame, not stages of a chain.** "делай кеш имменно финального превью а не на каком-то
-   конкретном этапе цепочки fx. у тебя что, после каждой цепочки есть отдельный кэш?!?!? а не дохера ли мы данных
-   сейчас в таком случае храним??" A design that multiplies stores by stage is the wrong answer to "do not compute
+1. **Cache the final preview frame, not stages of a chain.** "make the cache precisely of the final preview, and not of some
+   concrete stage of the fx chain. do you have, what, a separate cache after every chain?!?!? are we not storing a shitload of data
+   in that case??" A design that multiplies stores by stage is the wrong answer to "do not compute
    heavy effects again".
-2. **An example is not the request.** "речь идет не про то как в очередной раз высрать в форму какой-то контролс и
-   соплями смазать код. а про то - как построить ТАКУЮ систему композитинга…" His letter physics is one application
+2. **An example is not the request.** "this is not about how to shit some controls into a form once again and
+   smear the code with snot. it is about — how to build SUCH a compositing system…" His letter physics is one application
    of a compositing system; the design is the system and the list of every place in the program it serves.
 3. **No needless copies on a modern machine**: frames to a plugin process go through shared memory (RAM or GPU).
 
 ## 2026-11-29 — answers to Q74, Q68, Q69, Q66 and twelve remarks (verbatim: `docs/ktprompts/kkt-26.11.29.txt`, rows E1–E5, F1–F13)
 
-1. **A function is never tied to one event kind.** On Q74 (what counts as a title for ducking): "я читаю твои
-   варианты ответов так, будто бы ты хочешь привязаться к конкретному типу события=Text. Это крайне не допустимо и
-   более я таких предложений от других агентов слышать не хочу, это прямое сужение функций программы." No design
+1. **A function is never tied to one event kind.** On Q74 (what counts as a title for ducking): "I read your
+   answer variants as if you want to tie yourself to a concrete event type=Text. This is extremely inadmissible and
+   I do not want to hear such proposals from other agents any more; this is a direct narrowing of the program's functions." No design
    and no question offers a behaviour that works only for one kind of event (Text, a generator, a video file). "Only
-   what is marked" is the minimum; the design starts from the person: "нужно думать как пользователь - чтобы ему
-   максимально просто было делать такую вещь, без сложностей и узких вещей."
+   what is marked" is the minimum; the design starts from the person: "one must think like a user — so that for him it
+   is maximally simple to do such a thing, without complications and narrow things."
 2. Q68: taking a curve, preset or chain from another event asks every time, a copy or a link. Q69: built-in preset
    sets for everything. Q66: the tools, the project's settings and the render's progress stand outside; the
    questions stay over the main window.
@@ -3108,16 +3108,16 @@ His messages of 31.10 and 20.11 about a channel with videos about the program (n
 
 ## 2026-11-30 — answers to Q67, Q70–Q73, Q75, Q77–Q91 (verbatim: `docs/ktprompts/kkt-26.11.30.txt`, rows G1–G21)
 
-1. **"Byte for byte" is relaxed.** On Q87: "отменяем строгость правила "байт в байт" мне надоели тяжести строгой
-   интепретации этого правила, его надо ослабить." Invariant 11 (determinism) is to be rewritten by a change: what
+1. **"Byte for byte" is relaxed.** On Q87: "we cancel the strictness of the "byte for byte" rule; I am fed up with the burdens of the strict
+   interpretation of this rule, it must be softened." Invariant 11 (determinism) is to be rewritten by a change: what
    stays exact and why, what takes tolerances; until it merges the invariant stands as written, but no new design
    may pay a heavy cost only to keep bytes equal.
-2. **Breaking changes are welcome where they make things simpler** (Q82, Q71, Q70, Q81: "я за breaking changes").
-   The old own/above/below source choices go; the project file goes STREAMING ("почему нельзя сделать
-   "стриминговый" формат"), opening within 2 s; fractional frame rates, by the finer tick if that is simpler.
+2. **Breaking changes are welcome where they make things simpler** (Q82, Q71, Q70, Q81: "I am for breaking changes").
+   The old own/above/below source choices go; the project file goes STREAMING ("why can one not make
+   a "streaming" format"), opening within 2 s; fractional frame rates, by the finer tick if that is simpler.
 3. **No separate thing above the timeline for versions** (Q88): variability without fitting and syncing work, by
-   composition-like logic plus an ADAPTIVE mechanism ("тот же текст будет в двух вариантах - но он же в тех же
-   шортсах должен читаться"). The program has no adaptivity today: it is a mechanism to design, with a class walk.
+   composition-like logic plus an ADAPTIVE mechanism ("the same text will be in two variants — but it must also
+   be readable in the same shorts"). The program has no adaptivity today: it is a mechanism to design, with a class walk.
 4. **The titles' controls are crude** (Q84): a voice-over typed and synced in them would be hard; better controls or
    another approach. A re-voiced phrase keeps its new length but never grows by itself or overlaps (Q85).
 5. Marker KINDS (Q72), so the program's markers and his never mix; a "Chapter" kind (Q89). Every render check has
@@ -3130,122 +3130,122 @@ His messages of 31.10 and 20.11 about a channel with videos about the program (n
 
 ## 2026-12-05 — remarks on version 26.12.01 (verbatim: `docs/ktprompts/kkt-26.12.05.txt`, rows H1–H35)
 
-His closing line: "все что я перечислил по юзабилити - это примеры, нужно везде подобные косяки починить и не допускать в
-будущем. Ну и аналогично может где-то по существу самой программы." Every item below is a CLASS.
+His closing line: "everything I listed on usability — these are examples; similar blunders everywhere must be fixed and not allowed in the
+future. And likewise maybe somewhere in the substance of the program itself." Every item below is a CLASS.
 
-1. ⚠ (R.8, R.11, R.38 and on) **Agents do not think and do not remember the interface's banal problems** (з4, з5, з16:
-   "агенты не работали (!) опять (!) не думали (!) и не запомнили эту банальную проблему интерфейсов", "я по прежнему
-   напоминаю чтобы агенты записывали проблемы … и не допускали их более"). Each such problem goes into kt-app's UI
+1. ⚠ (R.8, R.11, R.38 and on) **Agents do not think and do not remember the interface's banal problems** (z4, z5, z16:
+   "the agents did not work (!) again (!) did not think (!) and did not remember this banal problem of interfaces", "I still
+   remind that the agents write down the problems … and do not allow them any more"). Each such problem goes into kt-app's UI
    checklist (`apps/kt-app/CLAUDE.md`) as a numbered item with a guard test where one can be written, and every UI branch is
    reviewed against the WHOLE checklist before it merges.
 2. The classes of this round:
    - **a canvas's view** (the graph, the preview): Frame all, wheel drag, Ctrl+wheel zoom that always works and is smooth,
-     numpad Shift+0; one view behaviour for every canvas (з5, з6);
+     numpad Shift+0; one view behaviour for every canvas (z5, z6);
    - **a pick or a mode that arms**: dragging works as well as clicking, a visible cursor and a strong highlight, Esc or a
-     click elsewhere cancels it (з5);
+     click elsewhere cancels it (z5);
    - **a window**: every window can be moved; a detached window moves by its title without falling back inside, detaches
      by being dragged outside, shows its hints in the main status line, keeps its buttons steady, can be separated from
-     another, and positions can be reset (з2, з4);
-   - **a control's width** is bounded and its choices complete (з4: "As in the preview" too long; why no 1/16);
-   - **Esc unwinds the innermost state first** (a region before a window) (з14); **Enter applies a one-purpose text
-     field, Ctrl+Enter makes a new line** (з15);
+     another, and positions can be reset (z2, z4);
+   - **a control's width** is bounded and its choices complete (z4: "As in the preview" too long; why no 1/16);
+   - **Esc unwinds the innermost state first** (a region before a window) (z14); **Enter applies a one-purpose text
+     field, Ctrl+Enter makes a new line** (z15);
    - **no self-evident text**, with judgement: useful hints stay and are laid out properly; a button that says nothing
-     until pressed is the opposite fault (з11);
+     until pressed is the opposite fault (z11);
    - **a result list belongs to its scope**: compliance shows only what the render covers, and its markers can be cleared,
-     resolved and ignored; a marker's note is easy to read (з4);
-   - **a long job says its progress and what holds it** (з10: the analysis waits for playback to stop, silently);
-   - **the guide is searchable**: ranked results with snippets, highlighted words, find inside a page (з1).
-3. **The project's cache sits beside the project by default**; a shared cache only when the person chooses it (з3: "Я против
-   чтобы это было по умолчанию"). The cache folder's layout is to be designed for few large files (a blob store, his
+     resolved and ignored; a marker's note is easy to read (z4);
+   - **a long job says its progress and what holds it** (z10: the analysis waits for playback to stop, silently);
+   - **the guide is searchable**: ranked results with snippets, highlighted words, find inside a page (z1).
+3. **The project's cache sits beside the project by default**; a shared cache only when the person chooses it (z3: "I am against
+   this being the default"). The cache folder's layout is to be designed for few large files (a blob store, his
    fs-in-fs idea, btrfs in mind); the persistent cache must survive a restart; Diagnostics shows the caches.
-4. Substance: the magic wand works on its own over time (з7); Program loudness as professional programs do it, not one
-   number once (з10); frame holds of both kinds, of compositions too, and a still to the clipboard (з12); controls presets
-   imitate other programs' look and habits, peaks included (з17); a region and a loop survive stepping into a composition
-   (з8); a loop's edge moved during or between plays keeps playing without a shift or a restart (з13).
-5. A crash: SIGSEGV in "render-cache" at `Muxer::finish_mut` (з9) — first.
+4. Substance: the magic wand works on its own over time (z7); Program loudness as professional programs do it, not one
+   number once (z10); frame holds of both kinds, of compositions too, and a still to the clipboard (z12); controls presets
+   imitate other programs' look and habits, peaks included (z17); a region and a loop survive stepping into a composition
+   (z8); a loop's edge moved during or between plays keeps playing without a shift or a restart (z13).
+5. A crash: SIGSEGV in "render-cache" at `Muxer::finish_mut` (z9) — first.
 
-## 2026-12-06 — answer on з1 (verbatim: `docs/ktprompts/kkt-26.12.06.txt`, row I1)
+## 2026-12-06 — answer on z1 (verbatim: `docs/ktprompts/kkt-26.12.06.txt`, row I1)
 
-⚠ 2 (kkt-26.11.18b line 32). "сделай заметку для агентов что вот эти все пункты меню в таких простых вещах не применимы,
-совсем очевидно же что можно зажать какую-нибудь кнопку и поставить по началу к курсору … ЧТОБЫ БЫЛА КНОПКА ДЛЯ НАЧАЛА И
-КНОПКА ПО КОНЦУ". Two rules:
+⚠ 2 (kkt-26.11.18b line 32). "make a note for agents that all these menu items in such simple things are not applicable,
+it is completely obvious that one can hold some button and place it by its start at the cursor … SO THAT THERE WOULD BE A BUTTON FOR THE START AND
+A BUTTON FOR THE END". Two rules:
 1. **A simple action is a gesture with a modifier, not a menu item.** A menu item may exist beside it, never instead of it.
-2. **"Курсор" in his words is the TIMELINE CURSOR (the playhead)**, not the mouse pointer. On 18.11 "a если прожали alt то
-   начало события будет под курсор" was built as "under the mouse"; it means: while dragging from the bin, Alt puts the
+2. **"Cursor" in his words is the TIMELINE CURSOR (the playhead)**, not the mouse pointer. On 18.11 "a if alt was pressed then
+   the event's start will be at the cursor" was built as "under the mouse"; it means: while dragging from the bin, Alt puts the
    clip's start at the playhead and Alt+Shift its end (the track still follows the mouse).
-3. **The disk prerender encodes always and caches DURING playback** (same day): "кодировать превью всегда. и причем тут в
-   покое? … мы делаем кэширование даже НЕ В ПОКОЕ! в этом же и смысл!!! иначе оно в регион-лупе вообще никогда не построит
-   кеш пока пользователь не остановится". No hardware encoder → a software one. "At rest only" for the disk tier is wrong:
+3. **The disk prerender encodes always and caches DURING playback** (same day): "encode the preview always. and what does resting have
+   to do with it? … we do caching even NOT AT REST! that is the whole point!!! otherwise in a region loop it will never build
+   the cache at all until the user stops". No hardware encoder → a software one. "At rest only" for the disk tier is wrong:
    a loop playing must fill it. (The rest-costs-nothing rule is about a program with nothing to do, not about caching what
    is being played.)
 
 ## 2026-12-07 — kkt-26.12.07 (verbatim: `docs/ktprompts/kkt-26.12.07.txt`, rows J1–J7)
 
-1. **A selection acts on everything it selected** (з1): a Ctrl+drag selection that takes the morpher's pieces moves them
+1. **A selection acts on everything it selected** (z1): a Ctrl+drag selection that takes the morpher's pieces moves them
    with the events. **A gesture in progress lives in timeline time, not on the screen**: a selection rectangle (and every
    other drag) begun at one zoom follows the timeline when the wheel zooms or scrolls during it.
-2. **Mass editing must be intuitive** (з2): his example — words cut from a repeated phrase, every other event selected and
-   copied, then all their left edges extended and right edges shortened at once to get the other events; "это только
-   мелкий пример … там побольше можно насобирать". Design the system behind the example, not the one gesture.
-3. **Frame stepping from the keyboard** (з2): Ctrl+A / Ctrl+D do not step, only Ctrl+click on the button does; stepping
+2. **Mass editing must be intuitive** (z2): his example — words cut from a repeated phrase, every other event selected and
+   copied, then all their left edges extended and right edges shortened at once to get the other events; "this is only
+   a small example … one can gather more of them there". Design the system behind the example, not the one gesture.
+3. **Frame stepping from the keyboard** (z2): Ctrl+A / Ctrl+D do not step, only Ctrl+click on the button does; stepping
    should also be able to select a region.
-4. **Vegas's Ctrl+edge drag stretches time** (з3): the event slows down or speeds up to its new length; a separate Slowed
+4. **Vegas's Ctrl+edge drag stretches time** (z3): the event slows down or speeds up to its new length; a separate Slowed
    effect rather than Slowed+Reverb with the reverb off.
-5. **Space / Ctrl+Space without the speed-up** (з4), "может с shift например" — a modifier.
-6. Defects: a region with a squeezed event and audio fades refuses to collapse into a composition (з5); his older project
-   `haski.kt` does not import because a source reads its own event back (з6) — "можно что-то сделать не ломая код?": the
+5. **Space / Ctrl+Space without the speed-up** (z4), "maybe with shift, for example" — a modifier.
+6. Defects: a region with a squeezed event and audio fades refuses to collapse into a composition (z5); his older project
+   `haski.kt` does not import because a source reads its own event back (z6) — "can something be done without breaking the code?": the
    fix goes into the import door (R.67), the reader stays strict.
 
 ## 2026-12-07 — answer on the J2 design (verbatim: `docs/ktprompts/kkt-26.12.07.txt` line 13, row J8)
 
 ⚠ repeat of 2026-11-22 ("the example is not the request"). The mass-edge-edits design added an "Every other" selection
-item because his example selected every other event: "зачем блядь? я же привел пример того как я выделил... это просто был
-пример. агенты нихуя не думали нахуй... ты еще каждое третье и пятнадцатое бы добавил если бы я написал... ужас". Rule: **no
+item because his example selected every other event: "why the fuck? I did give the example of how I selected... that was just an
+example. the agents did not fucking think at all... next you would have added every third and fifteenth if I had written... horrible". Rule: **no
 item, mode or option is derived from an incidental detail of his example** (how he selected, which numbers he used, which
 word he cut); the design answers the general need (here: editing the edges of ANY selection together), and every control it
 adds must stand on a use of its own. The orchestrator checks a design for such copies before relaying it.
 
 ## 2026-12-09 — kkt-26.12.09 (verbatim: `docs/ktprompts/kkt-26.12.09.txt`, rows K1–K3)
 
-1. **The machine fell over out of memory** ("У нас система по ОЗУ упала. Продолжай."): the sessions' heavy runs share
+1. **The machine fell over out of memory** ("Our system fell on RAM. Continue."): the sessions' heavy runs share
    one memory nobody bounds (found-defects 849). Rule: heavy work runs inside a bounded budget; a run beside another
    must not be able to take the machine down.
 2. **Fix the tests the CI fails, and run all of them** (`fails/26.11.30/ci-fails.txt`, dumps of about 30.11 he had not
    mentioned before).
-3. **"как так получается что у нас этапы делают тестирование но при этом не падают а в ci падают"**: a stage that is
+3. **"how it happens that our stages do testing but do not fall, while in ci they fall"**: a stage that is
    green while the CI is red is a defect of the stage check (found-defects 850). Rule: the stage's check runs what the
    CI runs, in the CI's configuration, or names each difference with its reason.
 
 ## 2026-12-09 — answer on C23, loudness (verbatim: `docs/ktprompts/kkt-26.12.09.txt` line 9, row K4)
 
-Variant A (one programme stage, levels on tracks and events) is enough; no leveler. But "я против чтобы я полностью всё
-выравнивал": the algorithms set the levels everywhere, he only corrects them, and "пересчет сделать 100500раз и коррекции
-все равно оставались пользовательские (а не «запекались»)". Rule: a computed level and the person's correction are kept
+Variant A (one programme stage, levels on tracks and events) is enough; no leveler. But "I am against it fully aligning
+everything for me": the algorithms set the levels everywhere, he only corrects them, and "the recomputation can be done 100500 times and the corrections
+still stay the user's (not «baked in»)". Rule: a computed level and the person's correction are kept
 apart; a re-analysis replaces only what the program computed, never what he set.
 
-Follow-up (line 14): "не надо прям совсем автоматом делать - сделай чтобы явное действие было для включения
-автоподгонки". The automatic levels start only after an explicit action of his; nothing is leveled by itself.
+Follow-up (line 14): "one must not do it really completely automatically — make it so that an explicit action is needed to switch
+the auto-fit on". The automatic levels start only after an explicit action of his; nothing is leveled by itself.
 
 ## 2026-12-09 — the balloon, and two answers (verbatim: `docs/ktprompts/kkt-26.12.09.txt`, rows K5, K6)
 
-He set the balloon on the host ("проставил баллон"): the machine keeps 36 GB. He asked for every open question at once,
+He set the balloon on the host ("set the balloon"): the machine keeps 36 GB. He asked for every open question at once,
 with options: what, where, when, why, consequences, short. Answers: the old "Match loudness…" window and the track's
 Match button are removed with their tests (one path, nothing baked); the heavy.sh rule goes into the root CLAUDE.md.
 
 ## 2026-12-15 — the move to ZCode (verbatim: `docs/ktprompts/kkt-26.12.15.txt`, rows L1–L4)
 
-"Мы переехали на другой ИИ." The work goes on in three or four chats of the new one.
-1. **"понять на чем закончили"**: before anything starts, the state is read from git and from the five Claude Code
+"We have moved to another AI." The work goes on in three or four chats of the new one.
+1. **"understand where we finished"**: before anything starts, the state is read from git and from the five Claude Code
    sessions' transcripts; each session's last continuation summary is kept as a handover file (`docs/orchestrator.md`,
    "In ZCode").
-2. **"продолжать в 3-4 чатах"**: three executors and one reviewer; the old roles keep their names, worktrees and branches.
-3. **"может быть нужно что-то проработать для ИИ агентов"**: ZCode loads `AGENTS.md`, not `CLAUDE.md`, and does not see
+2. **"continue in 3-4 chats"**: three executors and one reviewer; the old roles keep their names, worktrees and branches.
+3. **"maybe something must be worked out for the AI agents"**: ZCode loads `AGENTS.md`, not `CLAUDE.md`, and does not see
    `.claude/commands` or `.claude/skills`. The root `AGENTS.md` points at the rules, `docs/orchestrator.md` has the
    mechanics of the new tool.
-4. **"очень важно соблюдать шишки которые мы встречали, учитывать спеки, подходы и т.д."** Rule: a session that starts
+4. **"it is very important to heed the bumps we ran into, to take the specs, approaches etc. into account."** Rule: a session that starts
    in another tool is not a new project. It starts from this file, `docs/orchestrator.md`, `docs/found-defects.md`, the
    root and crate `CLAUDE.md` and the OpenSpec specs; a brief that omits them is a defect of the brief.
-5. An hour later: "чет там всё рассыпалось-остановилось.. давай потихоньку в два чата тогда работать.." — four chats at
+5. An hour later: "huh, everything there fell apart and stopped.. let us work slowly in two chats then.." — four chats at
    once was too many. Rule: at most two chats work at a time (two executors, or one executor and the reviewer); a third
    starts when one has ended its turn. Nothing in an executor's chat may wait on a click unnoticed: the orchestrator
    prunes targets itself.
@@ -3253,215 +3253,215 @@ Match button are removed with their tests (one path, nothing baked); the heavy.s
 
 ## 2026-12-16 — the reports, master and the other specs (verbatim: `docs/ktprompts/kkt-26.12.16.txt`, rows M1–M3)
 
-A day after the move, at 23:17: "Принимаешь отчеты? Ничего сейчас чаты не делают..." — the orchestrator's chat had stood
+A day after the move, at 23:17: "Do you accept reports? The chats are doing nothing now..." — the orchestrator's chat had stood
 35 hours on his approval of a command of its own.
-1. **"Принимаешь отчеты?"** Rule: the reports of the chats are read before anything else at the start of a turn. A
+1. **"Do you accept reports?"** Rule: the reports of the chats are read before anything else at the start of a turn. A
    command of the orchestrator's that can stop on a click never stands in the way of the work: it runs in the
    background, and the orchestrator deletes only a build cache inside the workspace — a scratch folder outside it is
    the owner's.
-2. **"не смержино ничего в мастер"**: a stage is not closed by its branches; it is closed when master carries it. Rule:
+2. **"nothing has been merged into master"**: a stage is not closed by its branches; it is closed when master carries it. Rule:
    what a stage waits on (a wine run, a carried review, a merge, the finish run) is the orchestrator's first work,
    before new briefs.
-3. **"Там и другие спеки есть их тоже надо продолжать делать."** The open changes go on beside a stage's follow-ups,
+3. **"There are other specs there too, they also must be continued."** The open changes go on beside a stage's follow-ups,
    two chats at a time, and the build queue is kept against the current orch (it stood two weeks old). While the
    finish run holds the machine, an executor does the propose phase — reading, documents, specs — and builds after
    "builds allowed".
 
 ## 2026-12-17 — the first CI run of master: two jobs (verbatim: `docs/ktprompts/kkt-26.12.17.txt`, row M1)
 
-After the first run of master `0a17e0fc` (run 135374988666), about 20:56: "там в логе упало две задачи - одна windows
-picture, другая windows-test - тесты упали из-за 503 у сайта - это пофиг. а вот picture - там что-то случилось".
-1. **"это пофиг"** — a red that is a site's is recorded (found-defects 856) and costs no work. One thing said back to
+After the first run of master `0a17e0fc` (run 135374988666), about 20:56: "there two jobs fell in the log — one windows
+picture, the other windows-test — the tests fell because of a 503 from the site — that does not matter. but picture — something happened there".
+1. **"that does not matter"** — a red that is a site's is recorded (found-defects 856) and costs no work. One thing said back to
     him: that job ran no test at all — its step that fetches FFmpeg for Windows was the one that fell — so the run
     says nothing about the stage's tests on the real runner; that proof stays the third finish run's job under wine.
-2. **"а вот picture - там что-то случилось"** — read to its causes in the same evening (found-defects 855): the job's
+2. **"but picture — something happened there"** — read to its causes in the same evening (found-defects 855): the job's
     first run on the real runner; the Vulkan loader ignores `VK_DRIVER_FILES` for an administrator's process, and
     GitHub's runner is one (155 tests) — and the job fetches no FFmpeg for Windows (32 tests), which the review found
     after a first reading had taken all 187 for one. The job had been written without a runner to try it on (`continue-on-error` until its
     first green, row 103). The fix goes as a change, `windows-picture-icd-registry`.
 
-## 2026-12-20 — "продолжаем"
+## 2026-12-20 — "we continue"
 
 At 02:12, after two days in which no chat worked (a restart of the tool cut both executors' turns at 23:36 on
 2026-12-17: fx-graph's on the second cause of found-defects 855, features-slow's right after the commit of A1 and
-A2): "продолжаем". The work goes on where each tree stands — a chat that was cut keeps its history, and its
+A2): "we continue". The work goes on where each tree stands — a chat that was cut keeps its history, and its
 worktree says what is committed and what is not.
 An hour and a half later, 03:44, after my answer offered him a push of a branch other than master to try
-`windows-picture`: "я не буду пушить не в мастер НИКОГДА. можешь даже не предлагать". **Rule: he pushes master alone —
+`windows-picture`: "I will not push anywhere but master NEVER. you need not even propose it". **Rule: he pushes master alone —
 a push of any other branch is never offered to him, not as a step and not as an option.** What only the CI can show waits
 for the next stage's push of master and is named as not verified until then. The words that offered it are corrected
 where they stood (kkt-26.12.20 M1, `docs/build-queue.md`).
 
-His answers, 03:50: "c29: написать" — the preview's place says in words that the graphics device is gone; and "c30:
-оставить, не еби мозг, она же запустилась тогда на системе той.. а ты про краш говоришь.." — the README's promise
+His answers, 03:50: "c29: write" — the preview's place says in words that the graphics device is gone; and "c30:
+leave it, do not fuck with my brain, it did start on that system then.. and you speak of a crash.." — the README's promise
 stays as it is, and the matter is not brought to him again without a new reason.
-1. **"где вопросы?"** — a question for him is SHOWN in the chat when it is asked, in Russian, ready to answer; he
+1. **"where are the questions?"** — a question for him is SHOWN in the chat when it is asked, in Russian, ready to answer; he
     had to ask for C29 and C30 himself, because they stood only as rows of `docs/owner-checks.md`. Rule: a new
     question gets its row AND its text in the report of the same turn.
-2. **"она же запустилась тогда на системе той.. а ты про краш говоришь.."** — what runs on a system is said as what
+2. **"it did start on that system then.. and you speak of a crash.."** — what runs on a system is said as what
     runs: the fault of row 1187 is a crash at closing, in test processes, without a graphics card; it is never spoken
     of as if the program did not start there, and it is not made his question again.
 
-At about 06:00, with the data disk full since 04:50: "у нас место на диске закончилось.. чаты видимо засрали всё
-место..". True — and the fault is the orchestrator's: since the move to ZCode on 2026-12-15 the rule says the
+At about 06:00, with the data disk full since 04:50: "we have run out of disk space.. the chats apparently shit up all the
+space..". True — and the fault is the orchestrator's: since the move to ZCode on 2026-12-15 the rule says the
 orchestrator prunes the sessions' targets, and it had pruned nothing for five days. Rule: `df -h /media/e/developer`
 at the start of every turn of the orchestrator; a floor of 60 GB free; the moment it is crossed a build cache goes
 (an idle tree's target first), before any other work; Docker's storage on the same disk is named in the report and
 touched on his word alone. An executor that meets a full disk cleans nothing, stops and reports — both did at
 first; features-slow then cleaned at 06:07 by HIS order in its chat (M7 below: 90 GB of caches in three trees).
 
-At about 06:05, straight into the executor chat features-slow, with the disk full: "ЧИСТЬ ДИСК БЛЯДЬ. ЭТО ТВОИ АГЕНТЫ ТАМ ВСЕ ЗАСРАЛИ. НА МАШИНЕ НИКТО БОЛЬШЕ НЕ РАБОТАЕТ КРОМЕ ВАС!!!" —
+At about 06:05, straight into the executor chat features-slow, with the disk full: "CLEAN THE DISK DAMN IT. IT IS YOUR AGENTS WHO SHIT IT ALL UP THERE. NOBODY ELSE WORKS ON THE MACHINE BUT YOU!!!" —
 the machine is his, with us alone on it: a full disk is his machine broken, not a build's inconvenience. An
 order he gives in a chat is done at once — build caches only — and his anger is answered with numbers: what was
 removed per tree, free before and after, in one screen.
 
 ## 2026-12-20, about 18:50 — the owner's answer to stage 29's report
 
-With the report of stage 29 in his hands (master `ddbc7f7f`, the release `kt26.12.20-ddbc7f7f`): з1–з4 and C33 of kkt-26.12.20 (M8, verbatim there). What he corrected:
+With the report of stage 29 in his hands (master `ddbc7f7f`, the release `kt26.12.20-ddbc7f7f`): z1–z4 and C33 of kkt-26.12.20 (M8, verbatim there). What he corrected:
 
 - **A check does not scare with a state he never met.** C32 told him of a lost video device as if it were a known trouble of his machine. Nobody had met it there: the state is the program's, and the question C29 was the orchestrator's. Rule: a check names what HE met or what the stage changed; a state only the program can meet is said to be one, with what is recorded when it comes.
-- **The device comes back without restarting the program.** "почему после C32 мы вынуждены перезапускать всю программу? что за бред.. почему не дать перезапустить устройство?" The words "до перезапуска" were the design's limit, not his: the player takes a new engine at any time, and nobody rebuilt it. Rule: a state that makes the person leave his work is a defect of the design, not a limit to be worded — it is built away, and until it is, a check says so.
-- **A cause is written so that it is understood after the fact.** "нужно либо сейчас понять почему оно теряется, либо на будущее расставить трейсы для понимания": at a loss one block goes into the journal and the crash report — the reason, the adapter, the driver and its version, the memory on the device, the work in flight.
-- **A check row carries its context.** "C28 ты дал мне текст без контекста - что там бядь открыто??" — a row's first line says what is open and why; then what to try.
-- **A state is shown where the person looks, for as long as it stands; how, is designed — not asked.** "твое вот это СТРОКА - она блядь где появится? на один микрокадр который монтажер не увидет никогда? … такое поведение неприемлемо - думай как нормально делать." The orchestrator's C33 offered three wordings without saying where they stand and for how long; the form is refused. Rule: he is asked about a limit, a mode or a look he set; HOW a state is made visible is designed, built and shown to him — by a live scenario's screenshot — never asked as a choice of words; nothing that tells a cause may flash.
-- **Built changes are archived and merged as they close.** "у нас вроде много незаархивированных спек, и вероятно даже несмерженых - надо аккуратно их архивировать и мержить, а какие-то может и устарели уже." — the audit first, then an archive pass; a change does not wait for weeks behind one unticked task.
+- **The device comes back without restarting the program.** "why, after C32, are we forced to restart the whole program? what nonsense.. why not let the device be restarted?" The words "until a restart" were the design's limit, not his: the player takes a new engine at any time, and nobody rebuilt it. Rule: a state that makes the person leave his work is a defect of the design, not a limit to be worded — it is built away, and until it is, a check says so.
+- **A cause is written so that it is understood after the fact.** "either understand now why it is lost, or, for the future, place traces for understanding": at a loss one block goes into the journal and the crash report — the reason, the adapter, the driver and its version, the memory on the device, the work in flight.
+- **A check row carries its context.** "C28 you gave me a text without context — what the fuck is open there??" — a row's first line says what is open and why; then what to try.
+- **A state is shown where the person looks, for as long as it stands; how, is designed — not asked.** "this your LINE — where the fuck will it appear? for one microframe the editor will never see? … such behaviour is inadmissible — think how to do it properly." The orchestrator's C33 offered three wordings without saying where they stand and for how long; the form is refused. Rule: he is asked about a limit, a mode or a look he set; HOW a state is made visible is designed, built and shown to him — by a live scenario's screenshot — never asked as a choice of words; nothing that tells a cause may flash.
+- **Built changes are archived and merged as they close.** "we seem to have many unarchived specs, and probably even unmerged ones — they must be archived and merged carefully, and some may already be stale." — the audit first, then an archive pass; a change does not wait for weeks behind one unticked task.
 
 ## 2026-12-20, about 20:10 — the CI after the push of stage 29
 
-"там опять сдох CI раньше он у нас зеленый был все ок было windows-test. test тоже джоба сдыхает, например, на t4501_a_clean_play_is_a_measurement - тестовую джобу то ты и сам можешь прогнать и выяснить проблемы, windows так уж и быть - нет." (kkt-26.12.20 M9, verbatim there). What it teaches:
+"there CI died again; before it was green for us, all was fine, windows-test. test too, a job dies, for example, on t4501_a_clean_play_is_a_measurement — the test job you can run yourself and find out the problems; windows, so be it — no." (kkt-26.12.20 M9, verbatim there). What it teaches:
 
-- **The Linux jobs of the CI are the orchestrator's to run and to explain.** "тестовую джобу то ты и сам можешь прогнать и выяснить проблемы": before a push of master is asked for, the CI's Linux jobs have run here the way the CI runs them, and a red after a push is reproduced here and its cause named — not waited for on the runner.
-- **"It was green" is said of what ran.** "раньше он у нас зеленый был": what had been green was the wine stand's Windows job. The real runner's `windows-test` ran its tests for the first time with that push. A report says which stand proved what.
-- **Windows he excuses.** "windows так уж и быть - нет": what only the real runner shows waits for the next push of master; the job is made to keep its evidence (found-defects 860).
+- **The Linux jobs of the CI are the orchestrator's to run and to explain.** "the test job you can run yourself and find out the problems": before a push of master is asked for, the CI's Linux jobs have run here the way the CI runs them, and a red after a push is reproduced here and its cause named — not waited for on the runner.
+- **"It was green" is said of what ran.** "before it was green for us": what had been green was the wine stand's Windows job. The real runner's `windows-test` ran its tests for the first time with that push. A report says which stand proved what.
+- **Windows he excuses.** "windows, so be it — no": what only the real runner shows waits for the next push of master; the job is made to keep its evidence (found-defects 860).
 
 ## 2026-12-21, about 12:20 — his answers to the four questions
 
-"в.4. А. / чтобы скинуть лог джобы нужно чтобы я мог что-то запушить... а мне нечего.. / в.1. архивируй / в.2. открывай / в.3. перепредолжить" (kkt-26.12.20 M10, verbatim there) - to the report of 12:15, which showed four questions. What it teaches:
+"v.4. A. / to send the log of a job I need to be able to push something... and I have nothing.. / v.1. archive / v.2. open / v.3. re-propose" (kkt-26.12.20 M10, verbatim there) - to the report of 12:15, which showed four questions. What it teaches:
 
-- **A loss the change cannot cure is said to need the program's restart, not hidden.** "в.4. А.": `video-device-recovery` is applied as proposed. For the one case it does not cure - the device of the window itself, where the preview shares it (Vulkan, DX12, Metal) - "What's new" and his check C32 say that the program's restart is still needed there. The window recreated in the same process is a change of its own, to be opened when a trace of a real loss exists (none was ever recorded with a trace to read).
-- **No push is asked for the sake of a log.** "чтобы скинуть лог джобы нужно чтобы я мог что-то запушить... а мне нечего..": the ask for the `test` job's log is withdrawn. What only the runner shows waits for the push of master that closes a stage (his rule of M2); the job's Linux command ran here under the CI's flags twice (2857 of 2857) and its one known red is cured (found-defects 857).
-- **A change built long ago is archived; his probe moves to his checks.** "в.1. архивируй": `loop-play-latency-hold` (in every release since kt26.10.28) is archived on 2026-12-21; its wine probe on a machine with a sound device is owner-check C17's now; found-defects 16 stays open until his answer.
-- **Cards of priority A become changes; what a person meets first is opened first.** "в.2. открывай": F-RES-009 ("it does not open my file") is proposed first, F-CLR-001 and F-CLR-002 (the Lift/Gamma/Gain wheels, the RGB/luma curves) after it - each proposed, reviewed and applied like any other change, in stages 30-31.
-- **A design that fell behind the tree is rewritten on what is built, not closed.** "в.3. перепредолжить": `point-tracker` is proposed anew on top of the wand (its design's revision 4); A20 is his word.
+- **A loss the change cannot cure is said to need the program's restart, not hidden.** "v.4. A.": `video-device-recovery` is applied as proposed. For the one case it does not cure - the device of the window itself, where the preview shares it (Vulkan, DX12, Metal) - "What's new" and his check C32 say that the program's restart is still needed there. The window recreated in the same process is a change of its own, to be opened when a trace of a real loss exists (none was ever recorded with a trace to read).
+- **No push is asked for the sake of a log.** "to send the log of a job I need to be able to push something... and I have nothing..": the ask for the `test` job's log is withdrawn. What only the runner shows waits for the push of master that closes a stage (his rule of M2); the job's Linux command ran here under the CI's flags twice (2857 of 2857) and its one known red is cured (found-defects 857).
+- **A change built long ago is archived; his probe moves to his checks.** "v.1. archive": `loop-play-latency-hold` (in every release since kt26.10.28) is archived on 2026-12-21; its wine probe on a machine with a sound device is owner-check C17's now; found-defects 16 stays open until his answer.
+- **Cards of priority A become changes; what a person meets first is opened first.** "v.2. open": F-RES-009 ("it does not open my file") is proposed first, F-CLR-001 and F-CLR-002 (the Lift/Gamma/Gain wheels, the RGB/luma curves) after it - each proposed, reviewed and applied like any other change, in stages 30-31.
+- **A design that fell behind the tree is rewritten on what is built, not closed.** "v.3. re-propose": `point-tracker` is proposed anew on top of the wand (its design's revision 4); A20 is his word.
 
-## 2026-12-22, about 02:05 — "давай продолжать"; the disk, by places
+## 2026-12-22, about 02:05 — "let us continue"; the disk, by places
 
-"Давай продолжать.\nНадо бы еще скоро диск подчистить, как-то много занято." and, to the three places I named, "в.1. удалить / в.2. удалить / в.3. подчистил" (kkt-26.12.22 M1 and M2, verbatim there). What it teaches:
+"Let us continue.\nThe disk should also be cleaned soon, somehow too much is taken." and, to the three places I named, "v.1. delete / v.2. delete / v.3. cleaned up" (kkt-26.12.22 M1 and M2, verbatim there). What it teaches:
 
-- **"Много занято" is said of two disks, and the answer goes by places, not by one number.** The root disk (79 GB: `/tmp` of the agents 11 GB, the Python caches 9.6 GB, snap, the journal) and the data disk (325 GB: the stage's trees 160 GB, Docker about 69 GB, his projects 8 GB). A report names each place with its size and what it is for, then what is his to decide - one line each, with a recommendation.
+- **"Too much is taken" is said of two disks, and the answer goes by places, not by one number.** The root disk (79 GB: `/tmp` of the agents 11 GB, the Python caches 9.6 GB, snap, the journal) and the data disk (325 GB: the stage's trees 160 GB, Docker about 69 GB, his projects 8 GB). A report names each place with its size and what it is for, then what is his to decide - one line each, with a recommendation.
 - **What is ours is cleaned before he asks twice.** The agents' temp folders (a review's exports of the tree, runs of tests, probes) are the orchestrator's to delete: nothing younger than the work in flight, the small files a review cites stay, logs are kept in the notes first (`/tmp/kt-handover/tmp-clean.py`: a dry run first, `go` deletes).
-- **Caches shared with his other projects go by his word, given to a number.** Docker's store holds his `valler`, `lrk-test-*`, `ikadesk-*` beside our `kinetren-build:*`: "в.1. удалить" was for the UNUSED build cache (26 GB) and "в.2. удалить" for the Python caches (uv and pip, 9.6 GB); no image, volume or container was touched. My reading (the orchestrator's): the same two places may be pruned again without a new question; an image, a volume or a container of his never is.
-- **What needs sudo is his hands.** "в.3. подчистил": snap's old revisions and the journal - the report gives him the commands, nothing more.
+- **Caches shared with his other projects go by his word, given to a number.** Docker's store holds his `valler`, `lrk-test-*`, `ikadesk-*` beside our `kinetren-build:*`: "v.1. delete" was for the UNUSED build cache (26 GB) and "v.2. delete" for the Python caches (uv and pip, 9.6 GB); no image, volume or container was touched. My reading (the orchestrator's): the same two places may be pruned again without a new question; an image, a volume or a container of his never is.
+- **What needs sudo is his hands.** "v.3. cleaned up": snap's old revisions and the journal - the report gives him the commands, nothing more.
 
-## 2026-12-22, about 16:52 — «я уже могу пушить мастер? и почему опять работа встала?»
+## 2026-12-22, about 16:52 — «can I already push master? and why has the work stopped again?»
 
-"я уже могу пушить мастер?\nи почему опять работа встала? чаты опять ничего не делают." (kkt-26.12.22 M3, verbatim there), after twelve hours without my word. What it teaches:
+"can I already push master?\nand why has the work stopped again? the chats again do nothing." (kkt-26.12.22 M3, verbatim there), after twelve hours without my word. What it teaches:
 
-- **He measures the orchestra by master.** "Можно пушить?" is the question of every stage: the answer says where the stage's fixes stand - in orch or in master - and the hour of his push; nothing else counts as done.
-- **Work that stands is the orchestrator's doing.** The chats had delivered by 04:55; my turn had ended at 03:08 with a question to him and nothing armed to wake me. "Чаты опять ничего не делают" names what he sees; the cause was that nobody read them. A question to him is shown in the report and stops nothing that does not depend on the answer; a turn of mine ends only with a waiter; every chat wakes me with its report (the rule sent at 16:58; `docs/orchestrator.md` › In ZCode).
+- **He measures the orchestra by master.** "Can I push?" is the question of every stage: the answer says where the stage's fixes stand - in orch or in master - and the hour of his push; nothing else counts as done.
+- **Work that stands is the orchestrator's doing.** The chats had delivered by 04:55; my turn had ended at 03:08 with a question to him and nothing armed to wake me. "The chats again do nothing" names what he sees; the cause was that nobody read them. A question to him is shown in the report and stops nothing that does not depend on the answer; a turn of mine ends only with a waiter; every chat wakes me with its report (the rule sent at 16:58; `docs/orchestrator.md` › In ZCode).
 - **My reading (the orchestrator's):** a stage whose fixes are ready closes when they are ready - stage 30 early, the same day, as a bugfix stage - rather than waiting for its features. He did not say "close early" in words; he asked whether master could be pushed, and I took that as the order to make it possible the same day.
 
 ## 2026-12-22, about 22:15 — his answers to the four things asked after the push
 
-"1. ну кликнул я в поле ввода - и что?\n2. у рецензента нет отложенных сообщений. я нажал\n3. принять\n4. лечить" (kkt-26.12.22 M4-M7, verbatim there), to my report of 22:13 (his push seen; the CI read by me from the public run; two clicks, the decoder question, the two rows). What it teaches:
+"1. well I clicked into the input field — and what?\n2. the reviewer has no deferred messages. I pressed\n3. accept\n4. cure" (kkt-26.12.22 M4-M7, verbatim there), to my report of 22:13 (his push seen; the CI read by me from the public run; two clicks, the decoder question, the two rows). What it teaches:
 
-- **"Принять" — a limit that is rare and costs a launch without loss of work is accepted when it is SAID.** A decoder that appears after a change of the system's FFmpeg is visible after a new launch of the program: the apply of `why-it-does-not-open` says so in What's new and in his check (tasks 8.1, 8.2), and the row of the table stays open on the reload - his rules of 12-20 stand (a limit not cured is said, not hidden).
-- **"Лечить" — two open rows of the audio pass are ordered by one word.** 1262 (a press waits up to 300 ms in the start's window) and 1264 (a rare gap after a seek): asked once with a recommendation, answered at once. My reading (the orchestrator's): when a question to him is one word with a recommendation, he answers in one word - ask that way.
+- **"Accept" — a limit that is rare and costs a launch without loss of work is accepted when it is SAID.** A decoder that appears after a change of the system's FFmpeg is visible after a new launch of the program: the apply of `why-it-does-not-open` says so in What's new and in his check (tasks 8.1, 8.2), and the row of the table stays open on the reload - his rules of 12-20 stand (a limit not cured is said, not hidden).
+- **"Cure" — two open rows of the audio pass are ordered by one word.** 1262 (a press waits up to 300 ms in the start's window) and 1264 (a rare gap after a seek): asked once with a recommendation, answered at once. My reading (the orchestrator's): when a question to him is one word with a recommendation, he answers in one word - ask that way.
 - **The clicks are his hands, and my reading of the app can be wrong.** fx-graph's chat took my order again after he clicked into its field; in the reviewer's chat he found NO held message on his side - and the queue went through at 22:21 all the same. What the app shows me (`heldQueueDispositionRequired`) and what it shows him are not the same picture; the ask stays "open the chat and click", and is checked by trying the send.
 
-## 2026-12-23, about 22:22 — «сливать»: the merge into master with the stage's two red lines said
+## 2026-12-23, about 22:22 — "merge": the merge into master with the stage's two red lines said
 
-"сливать", to my question of 22:12 (stage 30's finish run: `live` red by a second try alone — found-defects 1356; `ffmpeg9` red by one test that is not of the push — 1357, green alone on the same tree): (а) merge and he pushes, (б) the whole run again (about 2 h 15). What it teaches:
+"merge", to my question of 22:12 (stage 30's finish run: `live` red by a second try alone — found-defects 1356; `ffmpeg9` red by one test that is not of the push — 1357, green alone on the same tree): (a) merge and he pushes, (b) the whole run again (about 2 h 15). What it teaches:
 
-- **A red line that is NAMED — with its row and the proof that it is not of the push — does not hold master.** He chose (а) at once, and the stage's fixes reached master the same evening. My reading (the orchestrator's): the question to him is «merge with these N lines said?», each line with its row — not a report that the stage is red.
+- **A red line that is NAMED — with its row and the proof that it is not of the push — does not hold master.** He chose (a) at once, and the stage's fixes reached master the same evening. My reading (the orchestrator's): the question to him is «merge with these N lines said?», each line with its row — not a report that the stage is red.
 
 ## 2026-12-24, about 00:14 — his answer after the push of stage 30: the two job logs as links, 1309; then 1362
 
 Two links — the logs of the jobs `windows-test` and `windows-picture`, signed, expiring within minutes — and "1309 - B.2"; then, to my report of about 00:35 with its one question, "b.2" (row 1362, 00:47). What it teaches:
 
 - **A job's log comes as a link that expires: the orchestrator downloads at once** (these were valid for eight minutes; taken at 00:15) and says in his report that they are taken. Asked for as files at 23:05, given as links at 00:14: the next ask names both ways.
-- **A question with one sentence of cause, two variants and a recommendation is answered in one word** — as on 12-22 («лечить»): 1309 by «B.2», 1362 by «b.2». Both times he chose the way that CLOSES the limit (a separate small change for 1309; a file younger than two ticks is hashed for 1362), not the one that writes the limit down.
+- **A question with one sentence of cause, two variants and a recommendation is answered in one word** — as on 12-22 ("cure"): 1309 by «B.2», 1362 by «b.2». Both times he chose the way that CLOSES the limit (a separate small change for 1309; a file younger than two ticks is hashed for 1362), not the one that writes the limit down.
 - **1309 (mono files 3 dB quieter) is a separate small change after stage 31.**
 
-## 2026-12-24, 02:32–05:06 — his Windows 10 stand: six problems, three answers, then «давай забьем»
+## 2026-12-24, 02:32–05:06 — his Windows 10 stand: six problems, three answers, then "let us give up on it"
 
-"Я тут запустил на win10 kinetren, и он на протяжении минуты выжирал 1гб памяти, НЕ появился, потом попыталось
-показаться окно краша но оно тоже сразу схлопнулось… Там еще в appdata две папки kinetren, одна с логами, а вторая
-пустая с тупым путем com.kinetren. а еще в posthog не видно что я запускался, т.е. телеметрия поздно срабатывает и не
-покрывает нашу проблему. Тут как минимум пять проблем: - 1гб; - краш; - падающее окно краша; - две папки аппдата; -
-поздняя телеметрия. Впринципе версия старая, и может уже починилось." — in the orchestrator's chat at 02:32; he opened
-the stand to me and wanted to watch by RDP in parallel; the sixth problem he named in the same words: "если логи не
-помогут (я смотрю они не особо информативные) - то у нас шестая проблема - бесполезные логи". Twice in the night, while
-reports of the other chats waited unread behind my own work: "ДЕЛАЙ РАБОТУ ПАРАЛЛЕЛЬНО ТЫ ЗАБЫВАЕШЬ О СООБЩЕНИЯХ ДРУГИХ"
-(02:34, 02:54). My three questions of 03:36 he answered at 04:11: "1. б - сложно ли opengl support сделать? 2. а 3. б";
+"I launched kinetren on win10 here, and for a minute it ate up 1gb of memory, it did NOT appear, then it tried
+to show a crash window but it also collapsed at once… There are also two kinetren folders in appdata, one with the logs, and the other
+empty with a dumb path com.kinetren. and also posthog does not show that I launched it, i.e. the telemetry fires late and does not
+cover our problem. Here at least five problems: - 1gb; - the crash; - the crash window that falls; - two appdata folders; -
+late telemetry. In principle the version is old, and maybe it is already fixed." — in the orchestrator's chat at 02:32; he opened
+the stand to me and wanted to watch by RDP in parallel; the sixth problem he named in the same words: "if the logs do not
+help (I see they are not very informative) — then we have a sixth problem — useless logs". Twice in the night, while
+reports of the other chats waited unread behind my own work: "DO THE WORK IN PARALLEL, YOU FORGET ABOUT THE MESSAGES OF OTHERS"
+(02:34, 02:54). My three questions of 03:36 he answered at 04:11: "1. b — is it hard to make opengl support? 2. a 3. b";
 to my answer on OpenGL (the fault is on the driver's own thread and nothing of ours can wrap it; the card's OpenGL 4.0
-has no compute shaders, the engines do not run on it) — at 05:06: "Да. Давай забъем на это … короче, сделай чтобы оно
-хоть внятно падало и сигнализировало юзеру что у него …. И ты это - не забывай там убивать свои старые прогоны на той
-машине." What it teaches:
+has no compute shaders, the engines do not run on it) — at 05:06: "Yes. Let us give up on this … in short, make it
+fall at least intelligibly and signal to the user what he has …. And you — do not forget there to kill your old runs on that
+machine." What it teaches:
 
-- **On a card without DirectX 12 or Vulkan the program does not try — it says so.** His "1. б" asked what OpenGL would
+- **On a card without DirectX 12 or Vulkan the program does not try — it says so.** His "1. b" asked what OpenGL would
   cost; his word of 05:06 closes the question: OpenGL on such a card is NOT supported. The change `bad-gpu-is-said`
   (found-defects 1366): before eframe and before any OpenGL driver is loaded the program asks for a DirectX 12 or
   Vulkan adapter, and where there is none it refuses from a dialog made without a GPU, naming the card, and exits by its
-  own code. My reading (the orchestrator's): "внятно падает и сигнализирует" — a person learns from the program itself,
+  own code. My reading (the orchestrator's): "falls intelligibly and signals" — a person learns from the program itself,
   in words of his language, that the machine is the cause; not from a white window, not from `what(): …`, not from a log.
-- **Telemetry sees a launch that died before its first frame — "2. а".** `app_started` goes at the start of the process,
+- **Telemetry sees a launch that died before its first frame — "2. a".** `app_started` goes at the start of the process,
   a new event at the first frame, the crash is sent by the supervisor at the moment of the death (the change
   `telemetry-start-at-launch`, found-defects 1369). His word of 2026-10-22 — `app_started` after the first frame, no
   crash marker on disk — is changed by this one.
-- **The crash window stays an eframe window and is made unbreakable — "3. б".** A GPU error of its device is a journal
+- **The crash window stays an eframe window and is made unbreakable — "3. b".** A GPU error of its device is a journal
   line, a panic is caught, and behind it stands a dialog made by Windows (found-defects 1367, 1368).
-- **Every experiment on his stand ends with a clean-up.** "Убивать свои старые прогоны на той машине" — my processes,
+- **Every experiment on his stand ends with a clean-up.** "Kill your old runs on that machine" — my processes,
   my tasks of the scheduler, my watchers; said when none was left, so it stays a rule for the next time.
-- **"Ты забываешь о сообщениях других" — a report sent to the orchestrator waits in its queue while its turn runs.**
+- **"You forget about the messages of others" — a report sent to the orchestrator waits in its queue while its turn runs.**
   Since 02:44 the queue is read at every step of a turn and each report is answered in the same turn.
 
-## 2026-12-25 — the owner's request about the magic wand (з1 of the round)
+## 2026-12-25 — the owner's request about the magic wand (z1 of the round)
 
-«По поводу magic wand - оно работает отвратительно, и кстати - очень неудобно с ней работать и не понятно как»
-(з1, verbatim). Three complaints in one line — the result, the gestures, the clarity — about the wand he asked to be
-"нормальный magic wand который работает в реальном времени" (H23, kkt-26.12.05 line 27) and that wand-follow built.
+«About the magic wand — it works disgustingly, and by the way — it is very inconvenient to work with it and it is not clear how»
+(z1, verbatim). Three complaints in one line — the result, the gestures, the clarity — about the wand he asked to be
+"a proper magic wand that works in real time" (H23, kkt-26.12.05 line 27) and that wand-follow built.
 
 - **A rework is proposed, not patches.** The change `wand-rework` (2026-12-25, base orch `7f179cd8`): the three
   complaints are diagnosed to mechanisms in the code and the interface, and one change cures the class, as he
-  demands ("любые проблемы которые мы обсуждаем ОБЯЗАНЫ БЫТЬ РАССМОТРЕНЫ К ДРУГИМ ПОДСИСТЕМАМ", 2026-11-07).
+  demands ("any problems that we discuss MUST BE CONSIDERED AGAINST THE OTHER SUBSYSTEMS", 2026-11-07).
 - **The rules that decide it are his, already written.** C33 of 2026-12-20: a state is shown where the person looks,
   for as long as it stands; HOW a state is made visible is designed, built and shown by a live scenario's screenshot —
-  never asked as a word choice; nothing that names a cause may flash. The з5 prohibition (kkt-26.12.05): nothing is
+  never asked as a word choice; nothing that names a cause may flash. The z5 prohibition (kkt-26.12.05): nothing is
   thrown into a random corner; no new window, no new panel (rule 22, R.63) — everything lands in the places the
   interface already has: the picture, the mask row, the status line's mode slot, the bell. The follow stays ON by
-  default (H23; rule 4, rule 27). A neural tracker stays out (A20: "позже сеть").
+  default (H23; rule 4, rule 27). A neural tracker stays out (A20: "later the network").
 
-## 2026-12-25, about 14:05 — the point tracker, and the property system before it (з6 of the round)
+## 2026-12-25, about 14:05 — the point tracker, and the property system before it (z6 of the round)
 
-«Крутой pointracker, или как это называется в AE.
-А у нас даже применить то его не куда, даже система свойств до сих пор наверное не сделана хорошая, чтобы
-привязывать одно к другому и т.д. - это отдельный запрос, нужно внедрять систему свойств, мы вроде пытались уже но
-результатов я особо не вижу.» (з6, verbatim; registry `docs/ktprompts/kkt-26.12.25-index.md`). The same sentence with
-«это отдельная история» stood at `kkt-26.11.01` T1 — he repeated it a second time, which by his own rule means the
+«A cool pointracker, or whatever it is called in AE.
+And we cannot even apply it anywhere; even the property system is probably still not made good, to
+bind one thing to another, etc. — this is a separate request, the property system must be implemented; we seem to have tried already but
+I do not see much of a result.» (z6, verbatim; registry `docs/ktprompts/kkt-26.12.25-index.md`). The same sentence with
+«this is a separate story» stood at `kkt-26.11.01` T1 — he repeated it a second time, which by his own rule means the
 first answer did not reach him.
 
-- **The property system is P4, the tracker P6 — his own order** («Зарегистрируй запросы, нужно отдельно
-  расприотизировать их… очевидно что не надо лететь сразу делать pointracker»): the tracker is not started before the
+- **The property system is P4, the tracker P6 — his own order** («Register the requests, they need to be separately
+  prioritized… obviously one must not rush straight away to do the pointracker»): the tracker is not started before the
   system it binds with stands.
-- **"Мы вроде пытались уже но результатов я особо не вижу" is the R.60 class again** (2026-09-22: "I don't see
+- **"We seem to have tried already but I do not see much of a result" is the R.60 class again** (2026-09-22: "I don't see
   automation curves anywhere" — a hidden recording mode, not a single button about automation in the window): the
   mechanism lands in the model where the person cannot see it. The link had "NOTHING to assign it to a person with"
   until R.67 (F-AUT-008's history, his words "about view curves, I don't understand at all how to assign/insert
   them"); R.67 put ONE door inside the curve block of the automation widget — behind the effects window, behind the
-  row, behind a curve created first. His з6 verdict says that door is not enough.
+  row, behind a curve created first. His z6 verdict says that door is not enough.
 - **HOW a binding shows is designed, not asked** (C33, 2026-12-20): a state is shown where the person looks, for as
-  long as it stands; nothing that tells a cause may flash; no new window, no new panel (з5 prohibition, rule 22) — the
+  long as it stands; nothing that tells a cause may flash; no new window, no new panel (z5 prohibition, rule 22) — the
   marks and lists land in the places the interface already has.
 - **The change that answers this is documents-first**: `property-system` (2026-12-26, base orch `7f179cd8`, orch
   merged before the apply); the tracker's propose (`point-tracker`, revision 4) names this as its ground and stays
   its own change.
-## 2026-12-25 late — the allocator by default and the benchmark binary (з4, з9 of kkt-26.12.25)
+## 2026-12-25 late — the allocator by default and the benchmark binary (z4, z9 of kkt-26.12.25)
 
 Two orders on top of the memory research (`openspec/changes/memory-pools-research`), which the agent had closed
 with "not a default flip":
 
-- **з4 — the flip is HIS decision, not the research's.** Verbatim: «все же я хотел бы попробовать по умолчанию
+- **z4 — the flip is HIS decision, not the research's.** Verbatim: «still, I would like to try by default
   jemalloc» — over the research recommendation ("not a default flip; worth a behind-a-feature experiment only").
   The default was flipped FIRST, the numbers decided after (his instruction: "the DEFAULT flips first as he
   ordered"). Landed: `src/libs/kt-alloc` — jemalloc by default on Linux/macOS; **Windows keeps the system
@@ -3470,9 +3470,9 @@ with "not a default flip":
   the A/B runs on one binary). The A/B (heavy showcase, plain 720p, x3 per allocator, one binary): parity,
   jemalloc marginally ahead (~0.5 % V-fps, ~1 % CPU); the table in the research addendum. A limit is now set:
   the default stands until a NEW request; `KINETREN_ALLOC=system` is the named escape hatch, not a decision.
-- **з9 — the benchmark binary and the code as a lib.** Verbatim: «нам нужен бинарник для бенчмаркинга, и я не
-  очень хочу удлинять сборку.. хотелось бы весь основной код собирать в lib и уже exe'шки которые тянут нужные
-  функции, так мы еще и сборку ускорим». Landed (`app-lib-bench`): kt-app's code is the library `kt_app` with
+- **z9 — the benchmark binary and the code as a lib.** Verbatim: «we need a binary for benchmarking, and I do not
+  really want to lengthen the build.. I would like the whole main code built as a lib, and exe'lets that pull the needed
+  functions; this way we also speed the build up». Landed (`app-lib-bench`): kt-app's code is the library `kt_app` with
   thin executables (`kinetren` a shell around `kt_app::run()`); the new `kt-bench` binary runs the memory
   research's hot paths with ns + allocation counts per op; the build was measured NOT lengthened (a warm dev
   rebuild of kt-app 35.7 s → 32.1 s). The rule that stays: new binaries pull libraries, they do not grow a bin
@@ -3488,8 +3488,8 @@ violated by the section the change added, not a new demand:
   stood open — ten frames 344.4 ms with 200 000 events outside the view against 5.7 ms. Cured: the lists are
   cached by the model's (instance, revision) and built only while the section's header stands open — the
   picker's once-per-press class (5.6 ms against 5.6 ms after the cure).
-- **Checklist 29 — a window's sections show at the stand size** (kkt-26.11.01 items 1 and 12, "опять в игольное
-  ушко"): the section stood below the fold at 1440×860 and the design had codified the violation. Cured: the
+- **Checklist 29 — a window's sections show at the stand size** (kkt-26.11.01 items 1 and 12, "again into a needle's
+  eye"): the section stood below the fold at 1440×860 and the design had codified the violation. Cured: the
   section stands with the anchor's form after its masks (the window's default height keeps found-defects 810's
   520 — a 560 default tried first grew the pair editor's fit-to-room canvas over the wire-drop picker's anchor
   and was withdrawn), the automation graph's band gives back 20 points (150 → 130) so the curve block's field
@@ -3504,26 +3504,26 @@ violated by the section the change added, not a new demand:
   t5107 for both). Cured: t5107 gained the Show leg (the carrier selected, its curve in the block), the
   masks' remove-without-show leg and the empty-state leg; all three red on the pre-cure code.
 
-## 2026-12-27 — the CI pipeline's length (з10 escalated to a whole-pipeline survey)
+## 2026-12-27 — the CI pipeline's length (z10 escalated to a whole-pipeline survey)
 
-«новый запрос - у нас очень долгий пайплайн ... нужно искать в пайплайне в тестах и в windows-picture и т.д. схожие фазы-тесты-этапы и убирать эти дубли или как-то улучшать и т.д. давай отдельным дешевым агентом пройдемся по всему чтобы примерно прикинуть проблемы и их решение и этот запрос приоритетнее надо делать.»
+«a new request — we have a very long pipeline ... one must look in the pipeline, in the tests and in windows-picture etc. for similar phases-tests-stages and remove these duplicates or improve somehow etc. let a separate cheap agent walk over everything to roughly size up the problems and their solution, and this request is higher priority, it must be done.»
 
 - **The survey ran first** (his word: a cheap read-only agent over the whole pipeline), the same day. The wall = windows-build 10.0 + windows-picture 53.5 min; the picture suite is CPU-saturated (kt-gpu 77 % of test-sum, 454 tests, sum/4 ≈ wall; 11 tests over 150 s, the pole 659 s).
 - **The levers with savings**: shard windows-picture ×2–3 (−20…−30 min, nextest-native, low risk); move it off the push path to nightly + workflow_dispatch (−14…−38 min, but a Windows-GPU regression lands up to 24 h late — HIS decision, the job exists for gpu-render-hardening D4); the FFmpeg step into the windows-build artifact (or actions/cache) + job timeout 60→90 (kills the red-cancel mode: the 2026-12-27 run on `3ee92770` cancelled exactly so — 0 headroom under a 53.5-min job and a 0–10-min CDN outlier); the filter cut of duplicated CPU-only packages (−2…−4, after a per-test gate audit); archive/extract trimming and the PR trigger (runner-cost, no wall).
 - **The decision split**: the shard + the FFmpeg/timeout levers run on his order; the nightly move waits for his word.
-- **His word came, the same day: «давай переносить»** — the nightly move is on: windows-picture leaves `push`/`pull_request`
+- **His word came, the same day: «let us move it»** — the nightly move is on: windows-picture leaves `push`/`pull_request`
   for `schedule:` (03:00 UTC nightly) + `workflow_dispatch:` (his on-demand button from the UI). The push wall becomes
   max(test, windows-build + windows-test) ≈ 25–50 min (windows-build's artifact feeds both pipelines — it carries no
   gate). The shard ×2 stays on the nightly: harmless there, and it caps the timeout risk.
 
 ## 2026-12-30 — the CI and the tests reviewed: what was done dumb; the build by components
 
-«давай проревезируем ci и тесты - есть ли что-то что мы делаем тупо и бессмыслено?
-отправь исследовать агентов на glm 5.3 flash high подешевле.»
+«let us have the ci and the tests reviewed - is there anything we do stupidly and pointlessly?
+send the agents to research on glm 5.3 flash high, cheaper ones.»
 
 - **Three read-only reviewers on the cheap model** (his word above), one per slice: the CI's wall and the jobs'
   duplicates; where the suite's minutes go; the local ritual, the guards and the Windows jobs.
-- **What the review found and he took with one word** — «давай всё делаем»:
+- **What the review found and he took with one word** — «let us do everything":
   - the push's wall WAS the `test` job (37–40 minutes, 33–36 of them 3002 tests on one runner; the slowest are
     kt-gpu's on the software Vulkan) → the job is sharded ×4 by nextest's hash partition;
   - `continue-on-error` on the nightly `windows-picture` — "until its first green run" — stood after weeks of
@@ -3539,13 +3539,13 @@ violated by the section the change added, not a new demand:
   crate, where whole suites took 15–25); `sccache` in front of rustc through `heavy.sh` (a fresh worktree's first
   build: 25 minutes → about 11) — one shared `CARGO_TARGET_DIR` was NOT taken: cargo names a workspace crate's
   artifact by its path relative to the workspace root, so two worktrees would write one slot.
-- **His next request, the same day**: «и у нас запрос же был на сборку через компоненты, чтобы были lib.so разные
-  которые используются уже exe файлами чтобы меньше собирать всё.» — an experiment is measured before anything
+- **His next request, the same day**: «and we had the request for building through components, so that there are different
+  lib.so's already used by exe files, so that less of everything is built.» — an experiment is measured before anything
   changes in the build: the warm cost of one edit with today's static rlibs against a prototype where the
   workspace's libraries are built as `dylib`s and the workshop links with `-C prefer-dynamic` (the release
   container clears `RUSTFLAGS`, so what ships stays one static binary — invariant No. 10 untouched). The numbers
   and the recommendation go to him before a change is proposed.
-- **The two levers that needed his word, and his word — «да 1 и 4 согласен»** (the same day, after the first sharded
+- **The two levers that needed his word, and his word — «yes, I agree to 1 and 4»** (the same day, after the first sharded
   run: 17.1/19.8/21.4/21.9 minutes):
   - the parameters of the suite's poles may change — `t2023` and `t2120` judge counters, not pixels, and rendered
     1080p for 344 s and 96 s on the software adapter: they render 640×360, and the poles start first
@@ -3554,5 +3554,5 @@ violated by the section the change added, not a new demand:
     on one commit — the executor, the merge, finish.sh, the CI).
 - **The suite's fourth run, the same review**: asked whether `finish.sh` may leave out the Linux suite when CI has
   just run it green on the same sha (one commit carried the suite four times: the executor's run, the merge rule's,
-  `finish.sh`'s stage, CI's) — **«да 1 и 4 согласен»**. `finish.sh --ci-green <run id>` asks the public runs API
+  `finish.sh`'s stage, CI's) — **«yes, I agree to 1 and 4»**. `finish.sh --ci-green <run id>` asks the public runs API
   itself and skips the suite only for a green run on this exact sha; every refusal happens before the first stage.

@@ -1,4 +1,4 @@
 The owner's message of 2026-12-17, about 20:56, with the logs of the first CI run of master `0a17e0fc`
 (run 135374988666, in `kt.9/fails/26.12.17/`) — verbatim.
 
-kt.9/fails/26.12.17 там в логе упало две задачи - одна windows picture, другая windows-test - тесты упали из-за 503 у сайта - это пофиг. а вот picture - там что-то случилось
+kt.9/fails/26.12.17 — there two jobs fell in the log — one windows picture, the other windows-test — the tests fell because of a 503 from the site — that does not matter. but picture — something happened there
