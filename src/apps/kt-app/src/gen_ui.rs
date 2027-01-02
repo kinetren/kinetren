@@ -520,7 +520,7 @@ impl TitlePreset {
 
 /// The full path of the block in fractions of the frame: `1 + block_size/frame_size`.
 /// The layout is computed by the SAME function that draws the frame and the
-/// drag frame — there is no second text meter in the program (kt-text/CLAUDE.md).
+/// drag frame — there is no second text meter in the program (kt-text/AGENTS.md).
 fn anim_span(kind: &GeneratorKind, anim: kt_model::TextAnim, (w, h): (u32, u32)) -> f64 {
     let (w, h) = (w.max(1), h.max(1));
     let Some(info) = kt_media::generator::title_layout(kind, w, h) else { return 2.0 };

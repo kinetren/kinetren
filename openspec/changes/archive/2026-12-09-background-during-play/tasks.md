@@ -3,7 +3,7 @@
 > DESIGN (spec-engine, 2026-12-08). Tests t4532–t4539 (t4539 spare). Areas: kt-time `sched` (reasons, the lowered
 > pool), kt-engine `player` (the pressure vote), kt-app (the bar, Diagnostics' line, the lanes' walk), live scenarios.
 > Read: design D1–D7, one-scheduler D1–D3, disk-cache-during-play D1, deadline-thread-priority, kt-time and kt-app
-> `CLAUDE.md`.
+> `AGENTS.md`.
 
 ## 1. The scheduler
 

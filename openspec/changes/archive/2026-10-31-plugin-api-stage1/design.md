@@ -22,7 +22,7 @@ See proposal.md — Why. Observed facts (read-only inspection of the tree at 345
   `src/libs/kt-fx/src/geom.rs`, 25 in `src/apps/kt-app/src/fx_registry.rs`, 20 in
   `src/libs/kt-gpu/src/engine.rs`, 18 in `src/libs/kt-fx/src/video.rs` (plus ~500 in tests).
   `TransitionKind::` appears in 26 files, `GeneratorKind::` in 20.
-- **Three video classes decide all code placement** (`src/libs/kt-fx/CLAUDE.md`, "Video effects of
+- **Three video classes decide all code placement** (`src/libs/kt-fx/AGENTS.md`, "Video effects of
   R.47"): geo (`geom::is_geo`, `geom.rs:47`; primitives `GeomPrim`, `geom.rs:470`: Affine / Clamp /
   Fold / Proj / Warp / Bounds), point-wise (`is_pointwise`, `geom.rs:519`; f64 tap functions
   `tap_grade`/`tap_duo`/`tap_poster`/`tap_vig`, `geom.rs:1783–1823`, each with TWO WGSL mirrors — its

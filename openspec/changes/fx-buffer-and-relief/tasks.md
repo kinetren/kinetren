@@ -6,4 +6,4 @@
 - [ ] 2.1 `Decl.past` and its refusals (registry: rows exist, max bounded) t4289 (`src/libs/kt-plugin-api/tests/past.rs`)
 - [ ] 2.2 The reads in `layers_at`/`wanted_frames`, the merge (D3); t4290 (`src/libs/kt-engine/tests/trails.rs`) red first by a trails frame whose past read is not in `wanted_frames`
 - [ ] 2.3 The plugin, its picker note, the over-bound and reel-instance refusals; t4291 (`src/apps/kt-app/src/reach_tests.rs`, PATH)
-- [ ] 2.4 `cargo test` of the crates, clippy, processor load on a pause (CLAUDE.md) with trails on a heavy project; F-FX-007, What's new; commit
+- [ ] 2.4 `cargo test` of the crates, clippy, processor load on a pause (AGENTS.md) with trails on a heavy project; F-FX-007, What's new; commit

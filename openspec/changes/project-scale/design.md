@@ -196,7 +196,7 @@ This idea was taken from spec-features' version of D4 (caab5f12: "unchanged chun
   from `fp` to the record's line bytes (and its curve chunks), bounded by the project.
 - **The save.** It formats only the cells whose fingerprint is not in the memo, then concatenates the lines in sorted order.
   An autosave after one edit formats one line, and the rest is a copy of bytes.
-- **No index needed.** The memo is keyed by what determines the text (CLAUDE.md's cache rule), and it lives only in memory.
+- **No index needed.** The memo is keyed by what determines the text (AGENTS.md's cache rule), and it lives only in memory.
 
 ## D9. Idle
 

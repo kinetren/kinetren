@@ -19,7 +19,7 @@ again (!) did not remember these ailments" — each is a CLASS, and each class g
 - A key read by its physical key where Shift turned a numpad digit into a navigation key (Shift+KP0 is KP_Insert).
 - Every arm-and-pick (the source dot, the eyedropper, the wand's seeds, the link pick): a drag and a click both complete it,
   Esc or a click on empty space cancels it, a pick cursor, a strong highlight of what takes it.
-- Checklist items 31 and 38 of `apps/kt-app/CLAUDE.md` take their guards; item 42 is new.
+- Checklist items 31 and 38 of `apps/kt-app/AGENTS.md` take their guards; item 42 is new.
 
 ## Capabilities
 

@@ -28,7 +28,7 @@
       half's switch; both on equals an event-carried device); rewrite t1461b per its new text
 - [x] 1.5 kt-app on today's strip: the sound half is a visible slot with its checkbox, marked with the
       speaker in a strip of both kinds (the halves share one name); t2993; live `morph_pair`
-- [x] 1.6 OTIO-loss row of sim-audio-pairs extended; kt-model CLAUDE.md paragraph; What's new line;
+- [x] 1.6 OTIO-loss row of sim-audio-pairs extended; kt-model AGENTS.md paragraph; What's new line;
       commit; `target-prune.py`
 
 ## 2. v1b — the node editor widget

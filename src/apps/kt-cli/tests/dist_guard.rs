@@ -2552,7 +2552,7 @@ fn t4800_agents_links_resolve_to_the_folders_they_name() {
 }
 
 /// A segment of a path as `AGENTS.md` writes it for every match: `*` and a `<placeholder>` stand for any text
-/// of the segment (`src/libs/*/CLAUDE.md`, `openspec/specs/<cap>/spec.md`, `openspec-*/SKILL.md`).
+/// of the segment (`src/libs/*/AGENTS.md`, `openspec/specs/<cap>/spec.md`, `openspec-*/SKILL.md`).
 fn wildcard_match(pattern: &str, text: &str) -> bool {
     // a `<placeholder>` is any text of the segment: it stands as one `*`
     let mut plain = String::new();
@@ -2619,8 +2619,8 @@ fn names_a_path(span: &str) -> bool {
 }
 
 /// Where a path `AGENTS.md` names is: from the repository's root; a bare file name beside the path named before
-/// it in the same item (`propose.md` in `.claude/commands/opsx/`, `design.md` next to a spec), else in the root
-/// (`CLAUDE.md`), else where a path the file names in full elsewhere ends with it (`heavy.sh`, of
+/// it in the same item (`propose.md` in `.agents/commands/opsx/`, `design.md` next to a spec), else in the root
+/// (`AGENTS.md`), else where a path the file names in full elsewhere ends with it (`heavy.sh`, of
 /// `src/scripts/heavy.sh` — `tails` holds every such path with its places); a path of more than one segment also
 /// from `src/`, where a script is written as its readers call it (`scripts/live-check.sh`).
 fn located(span: &str, beside: &[PathBuf], root: &Path, tails: &[(String, Vec<PathBuf>)]) -> Result<Vec<PathBuf>, String> {
@@ -2660,16 +2660,19 @@ fn starts_item(line: &str) -> bool {
     digits > 0 && line[digits..].starts_with(". ")
 }
 
-/// t4801 (found-defects 852): each place `AGENTS.md` points at exists. The file is read as its numbered items. In
-/// an item every backticked path is looked for — from the repository's root, and from `src/` where a script is
-/// written as its readers call it (`scripts/live-check.sh`); a segment with `*` or a `<placeholder>` stands for
-/// every match and must have one (`src/libs/*/CLAUDE.md`, `openspec/specs/<cap>/spec.md`); a bare file name
-/// stands beside the path named before it in the item (`propose.md` in `.claude/commands/opsx/`, `design.md` next
-/// to a spec) or in the root (`CLAUDE.md`), or it is the end of a path the file names in full elsewhere
-/// (`heavy.sh`, of `src/scripts/heavy.sh`). A double-quoted string in the file is a heading of the `CLAUDE.md`
-/// named in the same item (the root's "Rules for agents"; kt-app's "UI/UX is made FOR THE USER", its checklist and
-/// its numbered classes). A path of the host (`~/…`) and a worktree of a session (a fresh checkout has none) are
-/// not the repository's and are not asked.
+/// t4801 (found-defects 852): each place the root `AGENTS.md` points at exists. The file's head is read as
+/// numbered items: its section "Read first", from that heading to the next `## ` (the rulebook below has
+/// numbered lists of its own — "Invariants" — whose backticked spans are code, not paths; until the rename
+/// of 2027-01-02 the head was a file of its own). In an item every backticked path is looked for — from
+/// the repository's root, and from `src/` where a script is written as its readers call it
+/// (`scripts/live-check.sh`); a segment with `*` or a `<placeholder>` stands for every match and must have
+/// one (`src/libs/*/AGENTS.md`, `openspec/specs/<cap>/spec.md`); a bare file name stands beside the path
+/// named before it in the item (`propose.md` in `.agents/commands/opsx/`, `design.md` next to a spec) or in
+/// the root (`AGENTS.md`), or it is the end of a path the file names in full elsewhere (`heavy.sh`, of
+/// `src/scripts/heavy.sh`). A double-quoted string in an item is a heading of the root file itself or of an
+/// `AGENTS.md` the item names (the root's "Invariants" and "Rules for agents"; kt-app's "UI/UX is made FOR
+/// THE USER", its checklist and its numbered classes). A path of the host (`~/…`) and a worktree of a
+/// session (a fresh checkout has none) are not the repository's and are not asked.
 #[test]
 fn t4801_agents_md_names_what_exists() {
     if cfg!(windows) {
@@ -2677,7 +2680,19 @@ fn t4801_agents_md_names_what_exists() {
         return;
     }
     let root = repo();
-    let text = std::fs::read_to_string(root.join("AGENTS.md")).expect("AGENTS.md in the repository's root");
+    let whole = std::fs::read_to_string(root.join("AGENTS.md")).expect("AGENTS.md in the repository's root");
+    // the head: the section "Read first", up to the next `## ` heading
+    let mut lines = whole.lines();
+    let head = loop {
+        match lines.next() {
+            None => panic!("AGENTS.md has no section \"Read first\": the items a tool that reads this file takes first are gone"),
+            Some(l) if l.trim() == "## Read first" => {
+                break lines.take_while(|l| !l.starts_with("## ")).collect::<Vec<_>>().join("\n");
+            }
+            Some(_) => {}
+        }
+    };
+    let text: &str = &head;
     // `.claude/worktrees/<name>`: a session makes it; a fresh checkout has none
     const NOT_THE_REPOSITORY: &[&str] = &[".claude/worktrees/<name>"];
     // every path of more than one segment the file names, with where it is: a bare file name that ends one of
@@ -2697,7 +2712,7 @@ fn t4801_agents_md_names_what_exists() {
         assert_eq!(text.matches('`').count() % 2, 0, "AGENTS.md, item {no}: a backtick is not closed");
         assert_eq!(text.matches('"').count() % 2, 0, "AGENTS.md, item {no}: a double quote is not closed");
         let quotes: Vec<&str> = text.split('"').skip(1).step_by(2).collect();
-        let (mut beside, mut claudes) = (Vec::new(), Vec::new());
+        let (mut beside, mut books) = (Vec::new(), Vec::new());
         for span in text.split('`').skip(1).step_by(2) {
             if NOT_THE_REPOSITORY.contains(&span) || span.starts_with('~') || !names_a_path(span) {
                 continue;
@@ -2705,12 +2720,15 @@ fn t4801_agents_md_names_what_exists() {
             let at = located(span, &beside, &root, &tails).unwrap_or_else(|e| panic!("AGENTS.md, item {no}: {e}"));
             checked.push(span.to_string());
             beside = if span.ends_with('/') { at.clone() } else { at.iter().filter_map(|p| p.parent().map(Path::to_path_buf)).collect() };
-            claudes.extend(at.iter().filter(|p| p.file_name().is_some_and(|n| n == "CLAUDE.md")).cloned());
+            books.extend(at.iter().filter(|p| p.file_name().is_some_and(|n| n == "AGENTS.md")).cloned());
         }
         for q in &quotes {
             // a quote wraps with its line in the file: one space where the line broke
             let q = q.split_whitespace().collect::<Vec<_>>().join(" ");
-            assert!(claudes.iter().any(|f| has_heading(f, &q)), "AGENTS.md, item {no}: \"{q}\" is a heading of no `CLAUDE.md` named in the item");
+            assert!(
+                has_heading(&root.join("AGENTS.md"), &q) || books.iter().any(|f| has_heading(f, &q)),
+                "AGENTS.md, item {no}: \"{q}\" is a heading neither of this file nor of an `AGENTS.md` named in the item"
+            );
         }
         quoted += quotes.len();
     };
@@ -2725,11 +2743,21 @@ fn t4801_agents_md_names_what_exists() {
         item.push('\n');
     }
     read_item(no, &item);
+    assert!(no >= 7, "AGENTS.md, \"Read first\": {no} items were read; the list had 7 (a tool that reads this file takes them first)");
     // the guard read the file as it is, not an empty list
-    for must in ["CLAUDE.md", "src/apps/kt-app/CLAUDE.md", "docs/orchestrator.md", "src/scripts/heavy.sh", "scripts/live-check.sh", ".claude/commands/opsx/"] {
-        assert!(checked.contains(&must.to_string()), "AGENTS.md no longer names `{must}`, or the guard did not read it (found-defects 852's list)");
+    for must in [
+        "src/libs/*/AGENTS.md",
+        "src/apps/kt-app/AGENTS.md",
+        "docs/user-feedback.md",
+        "docs/orchestrator.md",
+        "docs/found-defects.md",
+        "src/scripts/heavy.sh",
+        "scripts/live-check.sh",
+        ".agents/commands/opsx/",
+    ] {
+        assert!(checked.contains(&must.to_string()), "AGENTS.md no longer names `{must}`, or the guard did not read it (found-defects 852's list, after the rename of 2027-01-02)");
     }
-    assert!(quoted >= 4, "AGENTS.md names {quoted} headings in quotes; the root's rules, kt-app's section, its checklist and its classes were 4");
+    assert!(quoted >= 5, "AGENTS.md names {quoted} headings in quotes; the root's two, kt-app's section, its checklist and its classes were 5");
 }
 
 // ---- finish-ci-green: `finish.sh --ci-green <run id>` --------------------------

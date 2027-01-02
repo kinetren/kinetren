@@ -67,5 +67,5 @@ that the FX and transition windows removed in R.67.
   `layout_tests.rs` (t918, t923); a live scenario under a 1.25 scale factor.
 - No model, engine, format or catalog change; no new dependency. Invariant 12 is untouched (the
   shell adds no repaint).
-- Docs: `docs/guide/shortcuts.md` Esc row stays true and gains nothing new; `src/apps/kt-app/CLAUDE.md`
+- Docs: `docs/guide/shortcuts.md` Esc row stays true and gains nothing new; `src/apps/kt-app/AGENTS.md`
   gets the rule "a window is made by the shell".

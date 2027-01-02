@@ -58,7 +58,7 @@ did not touch event edges.
   (pitch declares it), `src/libs/kt-fx/src/audio/{mod,nodes}.rs` (`chain_context`, the extended
   material in the window functions and in `hard_seek`/`produce`, the content gate, `hand_on`),
   `src/libs/kt-engine/src/{audio,fxstore}.rs` (the run predecessor, the hand-off).
-- Docs: `src/libs/kt-fx/CLAUDE.md` (look-ahead node rules), `docs/guide/whats-new.md`.
+- Docs: `src/libs/kt-fx/AGENTS.md` (look-ahead node rules), `docs/guide/whats-new.md`.
 - Tests: t1105–t1114 (`src/libs/kt-engine/tests/pitch_edges.rs`).
 - No format change, no new dependency. Invariants 2, 3 and 11 hold: the hand-off is a move between
   two processors on the render thread, decided by the model alone; an edit does not destroy state;

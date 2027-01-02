@@ -149,4 +149,4 @@ Boundaries: the address as such (source timecode, reel) — F-COL-011; the versi
 - Our code checked by reading on 08.09.2026: `src/apps/kt-app/src/util.rs`
   (`format_timecode`), `src/libs/kt-media/src/placeholder.rs` (3×5 font, determinism, ASCII table), `src/apps/kt-app/src/fx_editor.rs`
   (`video_fx_templates` — ten effects), `src/libs/kt-model/src/project.rs`
-  (`ParamSpec`), root `CLAUDE.md` (invariants 7 and 11)
+  (`ParamSpec`), root `AGENTS.md` (invariants 7 and 11)

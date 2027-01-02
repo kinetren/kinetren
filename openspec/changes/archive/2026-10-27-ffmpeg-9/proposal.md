@@ -45,7 +45,7 @@ only and is never shipped.
   does the same on every push. Each run asserts that the major it was meant to test is the one
   that loaded (`KT_EXPECT_FFMPEG_MAJOR=9`), so a silent fallback to another FFmpeg cannot pass as
   a green FFmpeg 9 run. The existing Linux job keeps testing the runner's FFmpeg 6.
-- **Invariant 10 wording** ("6/7/8") becomes "6/7/8/9" in the root `CLAUDE.md`,
+- **Invariant 10 wording** ("6/7/8") becomes "6/7/8/9" in the root `AGENTS.md`,
   `openspec/config.yaml`, `docs/architecture.md`, `CONTRIBUTING.md`, the README badge and the
   crate notes.
 
@@ -91,6 +91,6 @@ There is no new `docs/features/` note. After archiving, the environment note
   10–15 minutes of runner time per push, mostly compiling FFmpeg, and the Docker layer cache
   shortens it.
 - **Docs:** README, CONTRIBUTING, `docs/architecture.md`, `README-windows.txt`, root and crate
-  `CLAUDE.md`, `openspec/config.yaml`.
+  `AGENTS.md`, `openspec/config.yaml`.
 - **Users:** Linux with FFmpeg 9 works for the first time. On Windows, new downloads get 9.0.2,
   and existing 8.1.2 downloads keep working.

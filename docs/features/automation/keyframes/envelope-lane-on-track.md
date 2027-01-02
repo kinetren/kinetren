@@ -137,7 +137,7 @@ lines 508–515) this is recorded as follows:
 > The user's decision among the offered options — **a line along the top with the
 > PREVIOUS range of ±6 dB** (not "0 dB on top")… The rail is removed. Port of item 176.
 
-The rule for agents from the root `CLAUDE.md`: "A limit, mode or view set by his direct request is not changed without a new request."
+The rule for agents from the root `AGENTS.md`: "A limit, mode or view set by his direct request is not changed without a new request."
 Therefore a track envelope cannot "simply bring the rail back" and cannot
 become a second line inside the clip row: the top strip `top_strip_h`
 is already occupied by the fade corners and the event level line, and any new line
@@ -147,7 +147,7 @@ It is exactly this conflict that others stumbled on: VEGAS and Premiere split th
 line and the clips by MODALITY — "events cannot be moved or edited" in the
 Envelope Edit Tool, "clips are not edited" in Show Track Keyframes.
 A separate strip for the line is closed to us by rule 13 of the checklist in
-`src/apps/kt-app/CLAUDE.md` — "DO NOT WASTE SPACE": creating a strip for something
+`src/apps/kt-app/AGENTS.md` — "DO NOT WASTE SPACE": creating a strip for something
 that appears rarely is named there as a defect directly, while all the reference
 examples of the rule ("the label name on the time-scale row", "the group name in the
 gap of the upper frame line", "the long track name as a label over the start of the
@@ -165,17 +165,17 @@ CPU/GPU executor (invariant 7). The recording modes add the worst:
 model edits dozens of times per second during playback — and for us every
 edit from the UI goes through the wrappers `KtApp::apply*` and advances `model_rev`, on which
 the background autosave and the frame caches hang (section "Writing the project
-to disk" in `src/apps/kt-app/CLAUDE.md`, item 200). Plus invariant 3: the
+to disk" in `src/apps/kt-app/AGENTS.md`, item 200). Plus invariant 3: the
 diff of chains must not reset the FX state at every recorded point.
 
 ### Which invariants it touches
 
-The root `CLAUDE.md`: 2 (FX state — only in the audio-render stream),
+The root `AGENTS.md`: 2 (FX state — only in the audio-render stream),
 3 (editing the model does not kill the FX state — critical for the recording modes),
 6 (the cpal callback is the master clock; a recorded point is dated by it),
 7 (the composite level of a track — in `frame_plan`, one code for preview and
 export), 11 (determinism: a neutral envelope must leave GOLDEN_AUDIO and GOLDEN_VIDEO
-untouched; in offline paths no wall-clock). UI rules of `src/apps/kt-app/CLAUDE.md`: 13 (do not waste
+untouched; in offline paths no wall-clock). UI rules of `src/apps/kt-app/AGENTS.md`: 13 (do not waste
 space — central here), 17 (paired methods: a point is placed both by mouse and by number, and they must match), 20 (nothing grows by itself —
 an envelope does not appear on a track just because it was touched).
 

@@ -8,7 +8,7 @@ to a morpher track in any way", "I don't understand how the camera track works",
 it is awkward to activate parameter input", "the whole chain falls apart along its length". And most importantly —
 not about the code: "I am tired of reminding the agents to think about these details. FORCE THEM TO CHECK THIS".
 
-The honest answer: the checklist in `src/apps/kt-app/CLAUDE.md` already forbade three of these complaints
+The honest answer: the checklist in `src/apps/kt-app/AGENTS.md` already forbade three of these complaints
 word for word, right next to it stood "a repeated remark = the rule is not written down" — and it did not help.
 Prose drops nothing. Proof of the failure mechanism: four commands of named areas were implemented, covered by
 unit tests of the model, and were never called from the application; the tests checked the model, not reachability.
@@ -822,7 +822,7 @@ place, and the shown text is written without a second copy. A plain `tr(..)` or 
   the strip, of the pairs and a `Vec`) to be compared; it is compared where the kept layout holds it.
 - Checked, nothing to do: the 66 other `hint_into` calls pass a catalog string — `tr(..)`, or a local or a field
   (`Row::hint`, `HeadSlot::hint`) that reading finds given `tr(..)` where it is made; t4613 holds them all. `KtApp::hint_key`
-  builds its text only while hovered (the form kt-app's CLAUDE.md names); every direct `hover_hint = Some(tf!(..))`
+  builds its text only while hovered (the form kt-app's AGENTS.md names); every direct `hover_hint = Some(tf!(..))`
   stands inside a hover or a gesture (`stretch_ui.rs`, `source_ui.rs`, the graph's lane ends, the formula field).
 - Left open with its cost, by reading (row 947): the bare `on_hover_text` (seven sites: a `String` on every frame
   for a `&str`, and a `Tooltip` layer when hovered, which the requirement above the scenario forbids); the

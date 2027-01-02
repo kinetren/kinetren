@@ -225,7 +225,7 @@ backdrop, the countdown and the engineering tables are R.53. Separate
 notes were deliberately NOT opened for them: rule 2 of the README ("one feature —
 one note") — the reconnaissance, the "trick behind it" and the verdict for these kinds live
 here, and a second note would be a copy of them. The rule of the kind ("a kind = an enum variant when it has ITS OWN numbers")
-is written in `src/libs/kt-model/CLAUDE.md`.
+is written in `src/libs/kt-model/AGENTS.md`.
 
 ## Sources
 

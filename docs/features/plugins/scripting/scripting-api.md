@@ -210,7 +210,7 @@ The supports of this path in the code:
 
 - `src/libs/kt-otio/src/lib.rs` — `load_project` (line 78) and
   `save_project` (line 90); the format is described in `docs/file-format.md`, the subtleties
-  are in `src/libs/kt-otio/CLAUDE.md`.
+  are in `src/libs/kt-otio/AGENTS.md`.
 - **Write idempotence** (test 144): `write(parse(write(x))) ==
   write(x)` byte for byte. A script that opened and saved the file does not spoil
   it with formatting — the basic condition for `git diff` and for a chain of

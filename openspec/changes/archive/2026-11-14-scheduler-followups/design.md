@@ -10,7 +10,7 @@ See proposal.md for the four rows. What the code does now (`orch-26-11-01` at 6a
     (FFmpeg probe plus the sidecar, counted as `FILE_OPEN`/`SIDECAR` by `kt_time::block`) and
     `Player::new`.
   - `Player::new` builds the first version on the caller's thread: `build_version`, counted as
-    `BUILD` in `incremental.rs`. The kt-engine CLAUDE.md names this as the one exception: "The
+    `BUILD` in `incremental.rs`. The kt-engine AGENTS.md names this as the one exception: "The
     opening is the one build on the caller's thread".
   - `replace_with` does `*self = app`, so the old `Player` drops on the UI thread. That joins the
     build, render and prefetch threads and runs `MediaWorker::shutdown` per source (`JOIN`).

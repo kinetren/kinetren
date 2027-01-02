@@ -20,7 +20,7 @@ See proposal.md — Why. Relevant current state:
   resolutions 3840×2160, 1920×1080 (25 and 60 fps), 1280×720 @ 29.97, 1920×800, 1080×1080,
   all with audio. Mixed sizes and rates are useful: they exercise conform on screen.
 - `Cargo.toml` declares `license = "UNLICENSED"`; there is no LICENSE file.
-- The project convention (config.yaml, CLAUDE.md, apply guidance) is Russian text and
+- The project convention (config.yaml, AGENTS.md, apply guidance) is Russian text and
   Russian commit messages; the owner has now ordered English.
 
 ## Goals / Non-Goals
@@ -32,7 +32,7 @@ See proposal.md — Why. Relevant current state:
 
 **Non-Goals:**
 - Translating the existing Russian developer documents (`docs/architecture.md`, specs,
-  crate `CLAUDE.md`s, `docs/user-feedback.md`) — they are linked as Russian.
+  crate `AGENTS.md`s, `docs/user-feedback.md`) — they are linked as Russian.
 - Fixing `site/screenshots.py` or the landing page (separate follow-up; it could later
   reuse the probe-driven pipeline).
 - Animated GIF/video captures, a hosted docs site, i18n of the README.
@@ -120,7 +120,7 @@ it on temporary trees. The cargo wrapper lives in `src/apps/kt-cli/tests/readme_
 
 ### D7. Revision: language convention — Russian → English for new text
 Revision: `openspec/config.yaml` ("all documents and artifacts are written in Russian";
-apply guidance "commit message in Russian") and the root `CLAUDE.md` rule "commit message
+apply guidance "commit message in Russian") and the root `AGENTS.md` rule "commit message
 in Russian" — **replaced by English for all new text and commit messages**, reason: direct
 owner instruction of 2026-10-21 ("commits and the text of everything from now on in
 English"). Existing Russian text is not translated; a spec may hold Russian and English

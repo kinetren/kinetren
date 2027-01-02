@@ -19,5 +19,5 @@
 
 ## 3. Close
 
-- [x] 3.1 kt-gpu CLAUDE.md, specs, What's new, registry row H9, found-defects 108
+- [x] 3.1 kt-gpu AGENTS.md, specs, What's new, registry row H9, found-defects 108
 - [x] 3.2 Tests of the specs, clippy, build kt-app/kt-cli, live scenario, target-prune

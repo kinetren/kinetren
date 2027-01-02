@@ -9,7 +9,7 @@
 #[test]
 fn t422_invariant_5_names_the_offline_path() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let md = std::fs::read_to_string(root.join("CLAUDE.md")).expect("there is no CLAUDE.md");
+    let md = std::fs::read_to_string(root.join("AGENTS.md")).expect("there is no AGENTS.md");
     let i = md.find("5. **A decoder instance").expect(
         "invariant 5 was rewritten back: “all clients go through the queue” was untrue — \
          the offline path opens its own sources",

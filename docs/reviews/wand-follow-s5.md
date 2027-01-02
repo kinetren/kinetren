@@ -51,7 +51,7 @@ its own; the class's second member is row 1267, open and ordered. W1 is taken in
 ## Advisories — words and small moves
 
 - **A1. Two sentences were left stale by W1's cure.** `openspec/changes/wand-follow/design.md:719` (D9.10, "written before the code"): "In the Diagnostics window they
-  stand by their own name, as the threads do beside them — no new word for a person while C33 waits." And `src/apps/kt-app/CLAUDE.md:17`: "in the Diagnostics window
+  stand by their own name, as the threads do beside them — no new word for a person while C33 waits." And `src/apps/kt-app/AGENTS.md:17`: "in the Diagnostics window
   they stand by their own name, with no word of the catalogue." Since `a041ac88` both are false, and the second is in a crate's rules. → "they stand in three words of
   the catalogues (W1, 2026-12-23)". "While C33 waits" was never the owner's word: C33 (`docs/ktprompts/kkt-26.12.20.txt:33`) is of where a state is shown. In the same
   D9.10's "As built" (`design.md:728`): "beside each; In the Diagnostics window" → "in".

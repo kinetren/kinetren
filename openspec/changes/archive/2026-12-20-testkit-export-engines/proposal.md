@@ -52,7 +52,7 @@ the MP4 door's. The stream front stays the preview's kind, in the program too (d
 ## Impact
 
 - Files: `src/libs/kt-gpu/src/testkit.rs`, `src/libs/kt-gpu/tests/testkit_engine.rs` (new),
-  `src/libs/kt-engine/tests/export_totals.rs` (t4647), `src/libs/kt-gpu/CLAUDE.md` (one sentence),
+  `src/libs/kt-engine/tests/export_totals.rs` (t4647), `src/libs/kt-gpu/AGENTS.md` (one sentence),
   `docs/found-defects.md` (row 1199; a row for each finding of the walk), and at the archive
   `openspec/specs/video-plan/spec.md`.
 - The tests that walked the doors change their engine, not their assertions. A test that leaned on the preview's

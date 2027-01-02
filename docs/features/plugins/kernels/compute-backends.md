@@ -200,7 +200,7 @@ noise); its rlib grows 24 KB. Per effect the four SIMD copies of the loop are â‰
   (blur taps, edges' neighbourhood, the tape's filters) needs loops and array reads: either a bigger
   subset with a translator (a proc-macro reading the Rust syntax tree and printing WGSL â€” what
   CubeCL does), or barriers keep two texts.
-- **The GPU is fragment passes, not compute** (`src/libs/kt-gpu/CLAUDE.md`): egui-wgpu on GL gives
+- **The GPU is fragment passes, not compute** (`src/libs/kt-gpu/AGENTS.md`): egui-wgpu on GL gives
   WebGL2 limits, so compute cannot run on THAT device. It is not a limit of the machine: llvmpipe on
   Vulkan runs compute (`src/libs/kt-gpu/src/compute.rs`), and the first version of this note
   was wrong to read it as one.

@@ -751,7 +751,7 @@ SHALL run in the audio track's stage, seated at timeline frame 0 with the projec
 derives the device at the timeline moment the picture half reads. A stream device (Datamosh) SHALL
 NOT pair on a track: the engine skips a stream slot on a track stage, so its picture does nothing
 there and a sound half would be the sound of a device absent from the picture.
-Why: kkt-26.11.18b line 29, "Give the sound separately"; CLAUDE.md — a simulated device that records
+Why: kkt-26.11.18b line 29, "Give the sound separately"; AGENTS.md — a simulated device that records
 picture and sound simulates both, driven by the same device state.
 
 #### Scenario: VHS Tape on a video track sounds on its sound track

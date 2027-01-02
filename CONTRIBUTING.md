@@ -102,7 +102,7 @@ equal, so bump both together.
 
 Work goes through [OpenSpec](openspec) changes: propose → apply → archive. Contracts and
 their reasons live in `openspec/specs/<capability>/{spec,design}.md`; each crate's
-`CLAUDE.md` holds its invariants and the non-obvious rules for writing its code. Read
+`AGENTS.md` holds its invariants and the non-obvious rules for writing its code. Read
 them before changing a crate. The `openspec` CLI needs Node.js 20 or newer.
 
 - A new **feature** starts with a note in `docs/features/`: what other editors do and

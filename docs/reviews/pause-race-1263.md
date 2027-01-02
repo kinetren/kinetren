@@ -2,7 +2,7 @@
 
 Reviewer: spec. Scope: the order `/tmp/kt-handover/order-features-slow-1263.md` (17:58), read after its merge and after master's push (stage 30 closed early:
 master `5a79c188`), as the order of 22:21 asks — a finding would be stage 31's. Five files over `5886e6d5` (`d5b6454d`: +48/−15 — `player.rs` +20/−5,
-`player_dynamic.rs` +21/−7, `program_player.rs` +5/−1, `kt-engine/CLAUDE.md` 1/1, row 1263), then rows 857, 1260, 1263, 1264 rewritten by `7e611cc5`. A review by
+`player_dynamic.rs` +21/−7, `program_player.rs` +5/−1, `kt-engine/AGENTS.md` 1/1, row 1263), then rows 857, 1260, 1263, 1264 rewritten by `7e611cc5`. A review by
 reading: no build, no test run; one read-only script, on the merge's rows. Line numbers are orch's tip `d32fb9fa`'s, where these files are the branch's.
 Numbers were not taken.
 

@@ -100,9 +100,9 @@ message, the first line = the stage and what was done). t696, t696b and
     slowedcut morph slowed`: 3 of 3 green. Screenshots: `target/live-out/slowedcut/01-step-open,
     02-step-pasted, 03-step-cut`; `target/live-out/morph/06-step-morph-window,
     07-step-morph-picker-pitch, 08-step-morph-pitch-picked`.
-- [x] 4.2 Update `src/libs/kt-model/CLAUDE.md` and `src/apps/kt-app/CLAUDE.md` where they repeat "speed is linear only" or "a warped clip is not cut"; run `src/scripts/specs-user-path.py --check` and `python3 src/scripts/features-index.py --check`. Verify both green; commit stage 4
-  - kt-model CLAUDE.md: the veto notes rewritten, a new section "Speed takes every shape";
-    kt-fx CLAUDE.md: the `ease on rate` line. kt-app CLAUDE.md had no such rule. `specs-user-path.py
+- [x] 4.2 Update `src/libs/kt-model/AGENTS.md` and `src/apps/kt-app/AGENTS.md` where they repeat "speed is linear only" or "a warped clip is not cut"; run `src/scripts/specs-user-path.py --check` and `python3 src/scripts/features-index.py --check`. Verify both green; commit stage 4
+  - kt-model AGENTS.md: the veto notes rewritten, a new section "Speed takes every shape";
+    kt-fx AGENTS.md: the `ease on rate` line. kt-app AGENTS.md had no such rule. `specs-user-path.py
     --check` and `features-index.py --check` green.
 
 ## 5. Finish

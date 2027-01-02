@@ -5,7 +5,7 @@
 > `link_sources.rs` or its home in `links.rs` — no format change), FX-UI (`widgets.rs` `param_edit`,
 > `automation.rs`, `fx_editor.rs`, `gen_ui.rs`, `masks.rs`, `camera_editor.rs`, the transition window). Not beside
 > `wand-rework`'s s3 (the same mask rows and the same status line slot) — the build queue's word, not this design's.
-> Read: design D0–D8; kt-model and kt-app `CLAUDE.md`; the UI checklist 1–43. Commit per section; target-prune after
+> Read: design D0–D8; kt-model and kt-app `AGENTS.md`; the UI checklist 1–43. Commit per section; target-prune after
 > each. RED FIRST: every section starts with its failing test.
 
 ## 0. Notes
@@ -37,6 +37,6 @@
 ## 4. Close
 
 - [x] 4.1 the live scenario `bindings` (OUR fixtures): the LINK door on a row, the picker, Unlink, the Bindings section — green (1 of 1, the program clean at the exit); a screenshot per step. The door's lessons stand in the design: a button on the row widened the column (t3598), the field's right edge is a click target (t786), the door's menu scrolls in its own area (rule 32), and the click right after a popup of its own closed is swallowed by egui — a person clicks twice.
-- [x] 4.2 `docs/features/automation/keyframes/parameter-linking.md` stays frozen (done, rule 7) — the note's "How it fits" line is NOT edited; the registry row of z6 (kkt-26.12.25) moves its state when the change merges; kt-model's `CLAUDE.md` gains the one rule a new owner needs ("a source appears in every picker by its passport and its address branch — never a per-place list").
+- [x] 4.2 `docs/features/automation/keyframes/parameter-linking.md` stays frozen (done, rule 7) — the note's "How it fits" line is NOT edited; the registry row of z6 (kkt-26.12.25) moves its state when the change merges; kt-model's `AGENTS.md` gains the one rule a new owner needs ("a source appears in every picker by its passport and its address branch — never a per-place list").
 - [x] 4.3 the report names what the tracker now stands on: the enumeration contract (D1) is the door `point-tracker`'s `tracker<id>` owner and its apply gestures (which write links) will use; no tracker code here.
 - [ ] 4.4 What's new line at the merge (the merge's, not this branch's) ("one parameter can follow another: pick Driven by… on any parameter row; the event's bindings are listed in one place") — the orchestrator's, not this branch's; final commit.

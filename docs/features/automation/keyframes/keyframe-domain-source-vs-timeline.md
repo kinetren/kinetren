@@ -165,7 +165,7 @@ The key domain is the time of the event's MATERIAL, not of the timeline: trim an
 
 We keep the material domain: it was chosen by the user through a direct answer ("like
 Premiere/AE", in reply to his own question "why do we work in normalized time, it is not clear") and has paid off — five geometric commands got the correct behavior without a single line of code. The reconnaissance, however, refines the wording of the decision itself: we matched Premiere, but not After Effects — AE's domain is layer-based, and there slip does not move keys. What needs finishing is not the domain but its edges: mirroring of reverse in the audio profiles, the visibility of hidden keys, and a conscious decision about the domain of transitions and cameras. Three domains in one project is a debt, but a MARKED debt: as long as it is recorded here and in
-`src/libs/kt-model/CLAUDE.md`, it does not turn into a surprise.
+`src/libs/kt-model/AGENTS.md`, it does not turn into a surprise.
 
 ## Sources
 
@@ -222,8 +222,8 @@ Ours:
   (`AutoProfiles::from_curves`), `src/apps/kt-app/src/automation.rs` and
   `fx_editor.rs`, `src/libs/kt-media/src/placeholder.rs`.
 - items 212–215; `docs/user-feedback.md` R.33
-  (the decision on the domain) and R.37 (the axis stopped depending on speed, the list of known domain defects); `src/libs/kt-model/CLAUDE.md` section
-  "Parameter automation of FX"; `src/apps/kt-app/CLAUDE.md` section
+  (the decision on the domain) and R.37 (the axis stopped depending on speed, the list of known domain defects); `src/libs/kt-model/AGENTS.md` section
+  "Parameter automation of FX"; `src/apps/kt-app/AGENTS.md` section
   "Automation in the UI".
 
 A note on the method: no foreign editor was run live. The forum quotes above were read verbatim on community.adobe.com; the helpx.adobe.com pages were NOT always accessible in this pass (some of Adobe's facts are taken from search snippets), forum.blackmagicdesign.com returned 403, reddit was unavailable, and the search exhausted the session limit. Therefore the Resolve (Fusion) and After Effects (Time Stretch) rows are marked as unconfirmed directly in the text, rather than "smoothed over". Some links were re-checked in this same wave by the notes F-AUT-003, F-AUT-004 and

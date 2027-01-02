@@ -104,7 +104,7 @@ Since 2026-11-23: particles are one application of the element-set system in cha
 
 ### What gets in the way
 
-1. **Invariant 11.** The order of overlaying thousands of sprites must be declared and identical in the CPU and the GPU, otherwise the cross-backend conformance (t181/t182) will not converge even within tolerances: summation in a different order is exactly what `src/libs/kt-fx/CLAUDE.md` forbids as a class.
+1. **Invariant 11.** The order of overlaying thousands of sprites must be declared and identical in the CPU and the GPU, otherwise the cross-backend conformance (t181/t182) will not converge even within tolerances: summation in a different order is exactly what `src/libs/kt-fx/AGENTS.md` forbids as a class.
 2. **Invariant 4.** Either the "lived-through history" enters the cache key — and the cache stops hitting on every seek — or it does not enter, and the cache lies. A third way out is to make the history unnecessary (counter-based), and it is also the only one that keeps the invariant whole.
 3. **Invariant 7.** A particle system with two stages requires that the decision "which particles" be made once for the preview and the export; it cannot be placed anywhere except in the shared plan code.
 

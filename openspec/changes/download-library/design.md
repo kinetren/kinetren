@@ -175,5 +175,5 @@ kt-cli's `library install|remove` writes into the person's library only when ins
 ## Rejected
 
 - **Signing the packed list** (revision 2) — trust in a file inside the binary is trust in the binary.
-- **kt-text depending on kt-library** — kt-text has no dependency on our crates (its CLAUDE.md).
+- **kt-text depending on kt-library** — kt-text has no dependency on our crates (its AGENTS.md).
 - **Refusing system-font misses too** — his R.52 decision stands; only a pack has a button that repairs the miss.

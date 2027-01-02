@@ -1354,7 +1354,7 @@ fn at_k(fx: &FxInstance, frame: Frame, k: u32) -> Frame {
 /// Test 303 (item 313, R.45): kernel invariance of the barrier look to resolution, WITHOUT chains:
 /// `down_K(kernel_K(up_K(F))) ≈ kernel_1(F)`
 /// (up/down — the same bilinear fit_into as all the resamples). Thresholds ×2 from the
-/// measurement (rule of kt-gpu/CLAUDE.md); edges — a threshold class (binary
+/// measurement (rule of kt-gpu/AGENTS.md); edges — a threshold class (binary
 /// decisions on interpolated luma legitimately flip).
 #[test]
 fn t303_barrier_kernels_res_invariant() {

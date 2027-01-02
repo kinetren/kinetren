@@ -49,4 +49,4 @@ thread's compile is not known: the container's stands rank them (design.md, "The
   `tests/llvm_gate.rs` (new), `tests/fused_runs.rs` (t2515 asks its pair again while a shape compiles).
 - Everything downstream opens engines through kt-gpu and needs no edit (kt-engine's `VideoGpuExec` executors,
   kt-app, kt-cli): the workspace's check is green.
-- `docs/found-defects.md` row 1187; `src/libs/kt-gpu/CLAUDE.md` (the writing rule); this capability's `design.md`.
+- `docs/found-defects.md` row 1187; `src/libs/kt-gpu/AGENTS.md` (the writing rule); this capability's `design.md`.

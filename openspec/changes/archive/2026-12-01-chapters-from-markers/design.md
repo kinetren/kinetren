@@ -96,7 +96,7 @@ empty = nothing written (the former bytes). Before `avformat_write_header`:
 Matroska's chapter UIDs come from it under BITEXACT), `time_base = 1/90000`, `start`, `end`, `metadata["title"]` by
 `av_dict_set`; `nb_chapters = n`. `avformat_free_context` frees them (allocated by libavutil, so no Rust allocator
 crosses the boundary). `av_mallocz` joins the REQUIRED table (`api.rs`): it exists in every libavutil 6–9 (checked
-in the vendored `mem.h`), so no hardware-style optional table is needed (kt-ffmpeg CLAUDE.md).
+in the vendored `mem.h`), so no hardware-style optional table is needed (kt-ffmpeg AGENTS.md).
 
 What each container gets (to be confirmed by t4363 reading the file back on every major the CI builds):
 - **MP4** — libavformat's mov muxer writes a QuickTime chapter text track and a Nero `chpl` atom; QuickTime/Apple

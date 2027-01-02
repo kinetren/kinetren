@@ -62,15 +62,15 @@ Advisories on the script:
 - A4. `target/win-check` is outside `target-prune.py` (it knows `target/debug` only): a few GB in each of three
   trees for as long as the trees stand, inside the "under 40 GB" rule. Say when an executor deletes it (when its
   Windows work is merged), or teach the pruner the folder.
-- A5. The root `CLAUDE.md`'s build block (`CLAUDE.md:66-67`) names the test form only. `AGENTS.md` sends every agent
+- A5. The root `AGENTS.md`'s build block (`AGENTS.md:66-67`) names the test form only. `AGENTS.md` sends every agent
   there for "the build and the tests", and the briefs will not outlive the stage: add the two forms there, with exit
   75 ("the machine had no room for the container now; run it again when the other sessions' builds end").
 
 ## 2. `AGENTS.md` and the two links
 
 **What holds**
-- No contradiction with the root `CLAUDE.md`, and no rule weakened. Items 1–7 each restate a rule it has: the rules
-  read whole; a crate's `CLAUDE.md` and its specs; `docs/user-feedback.md` before an interface or behaviour change;
+- No contradiction with the root `AGENTS.md`, and no rule weakened. Items 1–7 each restate a rule it has: the rules
+  read whole; a crate's `AGENTS.md` and its specs; `docs/user-feedback.md` before an interface or behaviour change;
   `docs/orchestrator.md` and the one list; OpenSpec as a change; the main checkout never edited and `master` by a
   merge only; `heavy.sh`. It repeats nothing that it could weaken.
 - The links resolve: `.agents/commands/opsx` → `.claude/commands/opsx` (six steps), `.agents/skills` → six
@@ -82,17 +82,17 @@ Advisories on the script:
   reads it. No tracked file names `.agents` outside this commit's docs.
 
 Advisories:
-- A6. Two pointers miss. `AGENTS.md:9-10` says "the checklist at the top of `src/apps/kt-app/CLAUDE.md`": the
+- A6. Two pointers miss. `AGENTS.md:9-10` says "the checklist at the top of `src/apps/kt-app/AGENTS.md`": the
   checklist is at `:366` ("UI/UX is made FOR THE USER") and the numbered classes at `:418`; the first 360 lines are
   redraw and frame cost. Name the two headings. `AGENTS.md:21-22` says the reasons for item 7 are in the root
-  `CLAUDE.md`, "Rules for agents": true for `heavy.sh`; the rule "the GUI binary is never started outside the live
+  `AGENTS.md`, "Rules for agents": true for `heavy.sh`; the rule "the GUI binary is never started outside the live
   bench" and its reason (2026-11-08) are in `docs/orchestrator.md` only ("What executors find and leave"), and the
   root file does not carry the rule. Put its one line beside `heavy.sh`'s in the root file, so the pointer is true
-  for a reader of `CLAUDE.md` alone.
-- A7. No rule a session reads says "no session pushes": not the root `CLAUDE.md`, not `AGENTS.md`. It is in
+  for a reader of `AGENTS.md` alone.
+- A7. No rule a session reads says "no session pushes": not the root `AGENTS.md`, not `AGENTS.md`. It is in
   `docs/orchestrator.md` for the orchestrator and in the briefs. One line in the root file's "Rules for agents".
 - A8. A guard for the pointer and the links (Linux only; it skips on Windows as t834 does): the two links resolve to
-  tracked directories, and `AGENTS.md` names `CLAUDE.md`, `docs/orchestrator.md`, `docs/user-feedback.md` and
+  tracked directories, and `AGENTS.md` names `AGENTS.md`, `docs/orchestrator.md`, `docs/user-feedback.md` and
   `docs/found-defects.md`. A link whose target is renamed dangles silently today.
 
 ## 3. `docs/orchestrator.md`
@@ -162,8 +162,8 @@ was written (`:91-93`, a single-quoted script and `"$@"`): right.
 
 **The advisories.** Done, each read in the commit: A1 (`windows-test.sh:33-36`: the tests and `--sh` refuse a tree
 without `target/win-container` unless `KT_WIN_TARGET_NEW=1` is set), A2 (`--check` fetches nothing), A3 ("TYPE-CHECK",
-`:14`), A4 ("about 1 GB; it goes when the branch is done"), A5 (the root `CLAUDE.md:71`, `:180-181`), A6
-(`CLAUDE.md:182-188`, `AGENTS.md:9-10`), A7 (`CLAUDE.md:189-190`; the owner's word is on record,
+`:14`), A4 ("about 1 GB; it goes when the branch is done"), A5 (the root `AGENTS.md:71`, `:180-181`), A6
+(`AGENTS.md:182-188`, `AGENTS.md:9-10`), A7 (`AGENTS.md:189-190`; the owner's word is on record,
 `docs/user-feedback.md:1722`, `:1733`), A9 (`docs/orchestrator.md:175-176`), A10 (`:194-196`), A11 (the status
 paragraph; row 851 carries the measurement), A12 (`:292-295`), A13 (`brief-part-common.md:39`), A14 (`:189-190`).
 Open: A8, the guard on the two links and the pointer of `AGENTS.md`. Give it a row in `docs/found-defects.md`, since
@@ -187,12 +187,12 @@ cannot give back is under it.
   `--container-size` leaves (`heavy.sh:67`) is the container's own. (A15.)
 
 **Stale beside it**
-- A16. The root file and the common brief still tell an executor to prune: `CLAUDE.md:61-65`, `:193`, `:244`, and
+- A16. The root file and the common brief still tell an executor to prune: `AGENTS.md:61-65`, `:193`, `:244`, and
   `brief-part-common.md:29` ("After each commit: `python3 scripts/target-prune.py` and `rm -rf
   target/debug/incremental`"), against "An executor does not prune" (`docs/orchestrator.md:169`, 465bce76). The same
-  brief says "three chats" (`:22`) and "at the top of `src/apps/kt-app/CLAUDE.md`" (`:37`).
+  brief says "three chats" (`:22`) and "at the top of `src/apps/kt-app/AGENTS.md`" (`:37`).
 - A17. `AGENTS.md:9-10` names "Classes the owner repeated, numbered" for items 1–43: that heading
-  (`src/apps/kt-app/CLAUDE.md:418`) holds 28–43, and 1–27 stand above it. Name the section ("UI/UX is made FOR THE
+  (`src/apps/kt-app/AGENTS.md:418`) holds 28–43, and 1–27 stand above it. Name the section ("UI/UX is made FOR THE
   USER", `:362`).
 - A18. `docs/orchestrator.md:292-295`: who reads a design the one reviewer writes, when the orchestrator asks for
   one, is still unsaid.

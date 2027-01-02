@@ -9,7 +9,7 @@ use kt_plugin_api::geo::Camera3d;
 // The layer quad is planar (z = 0) and z_clip ≡ 0, therefore the mapping
 // (q.x, q.y) → screen is a pure 3×3 homography. The math VERBATIM repeats the
 // former pan3d_mvp (glam f32) + the rasterizer viewport, but is computed in f64;
-// the world/camera semantics are frozen by the file format (kt-gpu/CLAUDE.md):
+// the world/camera semantics are frozen by the file format (kt-gpu/AGENTS.md):
 // world — project px × world_scale, X right, Y down, Z into depth, rotations
 // Rz·Rx·Ry, camera “50 mm” at auto-distance −(H/2)·cot(fov/2).
 

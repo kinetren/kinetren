@@ -50,7 +50,7 @@ four rounds of review (2026-10-21/22) the owner asked for:
   or the old landing. Several landing rows were out of date: "S cuts out the region",
   "release Space slows down", "the volume rail". Rejected: a guard that diffs the page
   against `handle_keys`. The key map is control flow in one function, so parsing it from
-  Python would be a second, fragile reading of Rust. The kt-app `CLAUDE.md` instead asks
+  Python would be a second, fragile reading of Rust. The kt-app `AGENTS.md` instead asks
   for the row to be updated with the binding.
 - **The `markup` class mirrors the site's renderer** (t869). The site fails its whole build
   on any `<`+letter outside code except balanced `<kbd>` pairs, so this repository checks

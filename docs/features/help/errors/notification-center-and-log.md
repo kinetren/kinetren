@@ -157,7 +157,7 @@ ADDRESS: src/apps/kt-app/src/app.rs — the class "a message flashed by and was 
 Not the volume of code — there are only tens of lines here — but the fact that the fix has to be made in three places at once, otherwise there will be a fourth dedup policy. There are three structural constraints.
 
 1. `Notice` stores `text: String`, assembled by `tf!` at the moment of writing, so neither `×N` (it needs a field `n` and a redraw of the last line) nor deferred translation (it needs a key plus arguments) fits the current structure without changing it.
-2. The IntelliJ trick "click the status-bar line" is closed to us by the design: our line is drawn last in the frame as an `Area(Foreground)` layer with `interactable(false)` (item 83, `apps/kt-app/CLAUDE.md`) — otherwise the layer steals window drag across the status bar. The transition to the record would have to be hung on the bell that sits in the same strip, not on the text itself.
+2. The IntelliJ trick "click the status-bar line" is closed to us by the design: our line is drawn last in the frame as an `Area(Foreground)` layer with `interactable(false)` (item 83, `apps/kt-app/AGENTS.md`) — otherwise the layer steals window drag across the status bar. The transition to the record would have to be hung on the bell that sits in the same strip, not on the text itself.
 3. `×N` incremented while the window is OPEN must change the picture — that is movement, so a repaint is legitimate under invariant 12; but `×N` while the window is CLOSED must not request a repaint, otherwise the counter of autosave failures would wake the UI every 30 seconds for nothing.
 
 ### Which invariants it touches

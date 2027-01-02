@@ -33,7 +33,7 @@ message, the first line = the change, the stage and what was done) and `src/scri
   - Green, both engines. t1111 found its own mistake twice: a 1-frame gap rounds away in the tick
     grid (1 frame = 1.875 ticks) — 8 frames (15 ticks) are used; a skipped source breaks the join
     after the event too.
-- [x] 3.2 `src/libs/kt-fx/CLAUDE.md` look-ahead node rules (reads across edges, the content gate, the hand-off) and `src/libs/kt-engine/CLAUDE.md` (the run predecessor). Verify `cargo test --workspace` and `cargo clippy --all-targets` green (no new warnings); commit stage 3
+- [x] 3.2 `src/libs/kt-fx/AGENTS.md` look-ahead node rules (reads across edges, the content gate, the hand-off) and `src/libs/kt-engine/AGENTS.md` (the run predecessor). Verify `cargo test --workspace` and `cargo clippy --all-targets` green (no new warnings); commit stage 3
   - `cargo test --workspace --no-fail-fast` under three parallel sessions: red t815 and t663 (timed,
     green alone) and t476, t411 (the index DB service in the Bash sandbox; green outside it, 38 s).
     Clippy: one new warning (an unused test helper) removed; the rest are not from this change.

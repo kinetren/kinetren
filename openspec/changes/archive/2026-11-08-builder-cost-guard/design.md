@@ -75,11 +75,11 @@ root, so its output is P × M by definition; its bound is its output's size (it 
 `content_hash` hashes the Debug text of a whole reel. The builds ask it per placement (the clip list,
 the sub-renderer key, `nest_scales`, `gen_sources`, and the timeline's preview keys per revision).
 `revisions_scope` memoizes it per (project, reel) for the duration of a build — the project is
-borrowed throughout, so the key cannot go stale (the caches rule of CLAUDE.md). The recursion into
+borrowed throughout, so the key cannot go stale (the caches rule of AGENTS.md). The recursion into
 nested reels fed the child's whole text into the parent's hasher per placement; it now feeds the
 child's revision, computed once per reel. A reel without nested reels hashes the same bytes as before
 — the same revision bit for bit. A reel holding reels gets a new revision ONCE: its sidecar previews
-are rendered again once on opening (the same one-time move R.59 made, kt-engine CLAUDE.md).
+are rendered again once on opening (the same one-time move R.59 made, kt-engine AGENTS.md).
 
 ### D5. Indexes that answer what the scan answered
 

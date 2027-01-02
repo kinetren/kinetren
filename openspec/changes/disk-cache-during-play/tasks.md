@@ -2,7 +2,7 @@
 
 > DESIGN (spec-engine, 2026-12-06). Tests t4526–t4531. Executor: mosh-sharp, after the H25 crash (the render-cache muxer). Areas:
 > kt-engine (`render_cache.rs`, `mix_disk.rs`), kt-media (`segment.rs`), kt-prio. Read: design D1–D5, video-plan's prerender
-> requirement and its design, durable-history-and-mix D11, deadline-thread-priority D6, kt-engine `CLAUDE.md`.
+> requirement and its design, durable-history-and-mix D11, deadline-thread-priority D6, kt-engine `AGENTS.md`.
 
 ## 0. Notes first
 

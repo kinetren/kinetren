@@ -5,7 +5,7 @@
 The owner's words are in `docs/ktprompts/kkt-26.11.07b.txt` (lines 5-7, registry rows G5 and G7), his
 files in `/media/e/developer/kt.9/fails/26.11.07`. His load report, 466-515 s ago: prefetch ~90 % and
 audio-render ~85 % of a core for 20 s at a time, `audio_renders` 0, `prefetch_passes` 1 a second, and
-lines 482 and 512 "at rest" at 196 %. The rule he set the same day (CLAUDE.md, "A problem is a CLASS"):
+lines 482 and 512 "at rest" at 196 %. The rule he set the same day (AGENTS.md, "A problem is a CLASS"):
 his example names one place; the defect is the mechanism, walked through every subsystem.
 
 ## D1. The mechanism, measured

@@ -61,7 +61,7 @@ as each one says.
    - t4202's `SERIAL` lock does not weaken it: it isolates a process-wide counter (found-defects 1035).
    - The four removed tests are the owner's named retirements.
 
-## Checklist (kt-app CLAUDE.md, items 1–43)
+## Checklist (kt-app AGENTS.md, items 1–43)
 
 This is a removal. The items that apply:
 - **Registry and reach:** the windows registry row is gone, the openers are gone, and t3754's floor follows.
@@ -92,7 +92,7 @@ This is a removal. The items that apply:
   the mark and has no way to act on it or learn what it is (rule 10). 5.1 replaces marks with the computed layer. If that
   slips, give the mark a hover that says where it came from and that a level edit drops it.
 - **A4. No What's new line yet.** A person can notice the removal, so a What's new line is due in the merge that brings
-  it to master (root CLAUDE.md). 5.5 holds the revision's line. If 5.4a reaches master before 5.5, it needs its own line
+  it to master (root AGENTS.md). 5.5 holds the revision's line. If 5.4a reaches master before 5.5, it needs its own line
   saying that "Match loudness…" went and that auto-level replaces it.
 - **A5. Bad indentation in `kt-model/src/model.rs`.** In `Band`'s match (about line 1522), `| Command::AddMorpher(_)` is
   indented four spaces too far, left behind when `SetMatchMarks` was removed. It is cosmetic: no fmt gate runs.

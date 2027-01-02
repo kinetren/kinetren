@@ -126,7 +126,7 @@ First delivery is a portable zip.
   (`windows`, `windows-test`), `src/scripts/release-build.sh` (`--target windows`, PE
   import check), `.github/workflows/{ci.yml,release.yml}`, `src/scripts/dist-check.py` and
   t834/t835, new `.gitattributes`, `.cargo/config.toml` (mingw linker for the target).
-- Docs: root `CLAUDE.md` (invariant 10 wording, Windows build line), README (Windows
+- Docs: root `AGENTS.md` (invariant 10 wording, Windows build line), README (Windows
   install: unzip, FFmpeg via the Download button or `winget install Gyan.FFmpeg.Shared`
   with a supported version), `CONTRIBUTING.md`.
 - Order: after `github-ci-docker-build` is archived, because `distribution` must exist and

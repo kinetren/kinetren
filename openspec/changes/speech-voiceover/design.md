@@ -31,7 +31,7 @@ Read on `fb813933` (file:line pointers verified that day unless marked):
   `PINNED_SHA256`, two `PINNED_URLS`, `PINNED_SIZE` checked before hashing, `.partial-<pid>` renamed
   atomically, stale partials of dead processes swept; `src/scripts/dist-check.py` guards pins;
   `src/libs/kt-ffmpeg/src/search.rs` is the pure search plan.
-- **Background work** — `kt_time::sched` lanes (kt-app CLAUDE.md "Background work is a job"):
+- **Background work** — `kt_time::sched` lanes (kt-app AGENTS.md "Background work is a job"):
   `Visible`/`Background` pause while playing or exporting; no sleeps, no timers.
 - **Transcript** — `subtitles-and-text-editing` D1: `Word { t0, t1, text, conf, para }` in MATERIAL
   ticks, one word per file line; the Text panel D3; captions D5 (not applied yet).

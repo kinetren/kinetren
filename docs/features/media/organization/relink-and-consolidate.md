@@ -364,7 +364,7 @@ show placeholders, not decode in the draw path. The level "collect with trimming
 additionally touches 9 (the export is fully in-process) and 11
 (determinism), which is why it is taken out to F-EXP-003.
 
-The rules of the checklist in `src/apps/kt-app/CLAUDE.md`: 12 (background work does not
+The rules of the checklist in `src/apps/kt-app/AGENTS.md`: 12 (background work does not
 get in the way), 16 (impossibility is an ERROR: today the offline card offers not a single action), 19 (the dialog must say where to revert the decision —
 critical for irreversible collection), 20 (nothing grows by itself: files
 are copied by an explicit command, not "along with" the save).

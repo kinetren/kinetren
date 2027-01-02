@@ -8,4 +8,4 @@
 - [x] 2.3 `dsp::Memo` in gate, limiter, compressor, distortion, bitcrusher
 - [x] 3.1 t1980 (the cost bounds), t1981 (the bytes, both paths), t1982 (`powf_neg_half` on every float)
 - [x] 3.2 The class walked and written down (design.md)
-- [x] 3.3 kt-plugin-api and kt-fx CLAUDE.md, What's new, the registry row G8
+- [x] 3.3 kt-plugin-api and kt-fx AGENTS.md, What's new, the registry row G8

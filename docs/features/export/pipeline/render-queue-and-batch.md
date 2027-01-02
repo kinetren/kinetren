@@ -211,7 +211,7 @@ No. 7 (the backend is fixed at the start of the job, a GPU error = an error of t
 No. 12 (redrawing only on motion — now violated by the render window),
 No. 5 (not violated: export opens its own sources, but this is precisely the reason
 why editing and rendering at the same time are possible at all).
-Rules of `src/apps/kt-app/CLAUDE.md`: 2 (works during
+Rules of `src/apps/kt-app/AGENTS.md`: 2 (works during
 playback), 12 (background work does not get in the way), 13 (do not waste
 space — the job list does not get a separate panel), 16 (a failed
 job is an error, not a faded hint), 20 (the queue does not fix anything on the user's behalf).

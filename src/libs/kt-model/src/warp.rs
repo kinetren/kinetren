@@ -2,7 +2,7 @@
 //!
 //! MOVED HERE FROM kt-fx (R.39) — **do not touch the body: GOLDEN_AUDIO and
 //! GOLDEN_VIDEO rest on it**: the move was verbatim, the same f64 operations
-//! in the same order. The SIMD-section rules of kt-fx/CLAUDE.md apply here word
+//! in the same order. The SIMD-section rules of kt-fx/AGENTS.md apply here word
 //! for word: no FMA, no re-association, no f32, and no “causal” edits from
 //! clippy inside this file.
 //!

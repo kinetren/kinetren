@@ -22,7 +22,7 @@ every input, proved exhaustively where the input is one `f32`. `math::powf_neg_h
 `powf(x, -0.5)`: `1 / sqrt(x)` in `f64`, and `powf` itself outside the positive finite numbers and where
 the `f64` value lies within 2⁸ `f64` ulps of a boundary between two `f32` roundings.
 Why: VHS Tape's Hi-Fi compander took a `pow` per sample per channel, 17 % of the effect's cost; kt-fx
-CLAUDE.md: a rounding trick is closed by an exhaustive test.
+AGENTS.md: a rounding trick is closed by an exhaustive test.
 
 #### Scenario: The replacement equals pow on every float
 - **WHEN** `powf_neg_half` and `powf(x, -0.5)` are taken on every positive finite `f32`, zero, the infinities, NaN and a negative

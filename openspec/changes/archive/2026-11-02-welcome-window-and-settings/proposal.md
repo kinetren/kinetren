@@ -57,4 +57,4 @@ economy switch (`replace_with` does not carry them), so the next start forgets t
   t878, t850 paths), `diag_tests.rs` (t1146), a new `welcome_prefs_tests.rs` (t1290–t1299).
 - Live: `src/scripts/live/welcome.py` (start window at default and large size, Preferences), the
   `view.*` probes of `update.py`, `diagnostics.py`, `ffmpeg_download.py`.
-- Docs: `docs/guide/getting-started.md`, `docs/guide/shortcuts.md`, What's new, the kt-app `CLAUDE.md`.
+- Docs: `docs/guide/getting-started.md`, `docs/guide/shortcuts.md`, What's new, the kt-app `AGENTS.md`.

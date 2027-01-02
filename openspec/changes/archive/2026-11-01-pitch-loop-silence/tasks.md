@@ -59,7 +59,7 @@ message, the first line = the stage and what was done).
 - [x] 3.3 Re-run the probe of 1.3 on the release build. Verify the render cost of the looped region did not grow by more than 5 % and record both numbers here
   - Release, the same project: linear 4 ms per 0.5 s, looped 15 ms per 2 s (and 15 / 60 ms on a 2 s
     region) — unchanged.
-- [x] 3.4 Update `src/libs/kt-fx/CLAUDE.md` "Rules of a lookahead node" (rings are stream-keyed; at a loop wrap the input wraps first). Verify `cargo test --workspace --no-fail-fast` and `cargo clippy --all-targets` (no new warnings); commit stage 3
+- [x] 3.4 Update `src/libs/kt-fx/AGENTS.md` "Rules of a lookahead node" (rings are stream-keyed; at a loop wrap the input wraps first). Verify `cargo test --workspace --no-fail-fast` and `cargo clippy --all-targets` (no new warnings); commit stage 3
   - The look-ahead node rules gain "the rings are stream-keyed and survive every seam" and "at an
     armed loop wrap the INPUT wraps first". `cargo test --workspace --no-fail-fast`: 1167 passed, red
     only t815 (the restore-record write timed at 3.7 s under load; green alone). Clippy: one new

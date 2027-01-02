@@ -262,7 +262,7 @@ tracking (F-MSK-005), stabilization (this one) and, next,
 everything that computes per-frame statistics in advance. It is time to acknowledge the class explicitly,
 rather than designing each feature as an exception.
 
-- **Invariant 5 in its current wording does not suit this class, and the code already knows it.** The text of the root `CLAUDE.md` says: "All clients
+- **Invariant 5 in its current wording does not suit this class, and the code already knows it.** The text of the root `AGENTS.md` says: "All clients
   (playback/prefetch/thumbnails) go through its priority queue
   (Playback > NearPrefetch > FarPrefetch > Thumbnail)". But `Priority::
   Thumbnail` (`src/libs/kt-engine/src/lib.rs`, lines 199–204) in reality

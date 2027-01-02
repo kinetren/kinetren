@@ -12,7 +12,7 @@ The card was written on 2026-09-07 against the tree of that day. Read line by li
 | The card (2026-09-07) | The tree (2026-12-22) | What the change does with it |
 |---|---|---|
 | An effect is a variant of the typed enum `FxInstance` with `params_for!`; an old build refuses the whole project (item 12) | An effect is a PLUGIN: a `Manifest` in a family crate (`src/libs/kt-plugin-api/src/lib.rs`), the slot is `PluginSlot { family, id, values, extra }` (`src/libs/kt-model/src/plugin_slot.rs:23`); a build without the plugin keeps the slot's bytes and writes them back (`plugin_missing.rs`) | No format change, no version. The wheels are a plugin of `src/plugins/fx-video-color` |
-| "The scalar code, AVX2 and WGSL compute the same thing byte for byte"; the table is the way around `pow()` parity | Video kernels run on the GPU only (`src/libs/kt-fx/CLAUDE.md:96`: SIMD is audio's). The three-executor parity is gone | The table stays, for two other reasons: a pass has no room for seventeen numbers (D2), and a table is exact where a formula on the GPU is within a tolerance (D4) |
+| "The scalar code, AVX2 and WGSL compute the same thing byte for byte"; the table is the way around `pow()` parity | Video kernels run on the GPU only (`src/libs/kt-fx/AGENTS.md:96`: SIMD is audio's). The three-executor parity is gone | The table stays, for two other reasons: a pass has no room for seventeen numbers (D2), and a table is exact where a formula on the GPU is within a tolerance (D4) |
 | "We do not know WHAT our RGB means" — the matrix is lost at decode (item 2) | Read: `source-colour-matrix` (archived 2026-11-17) reads the source's matrix and range; `hdr-sources-to-sdr` sections 1–4 bring the transfer (`src/libs/kt-ffmpeg/src/hdr.rs`) | Nothing to do; the kernel takes the working space's transfer from `hdr.rs` (D4) |
 | "There is no effect that changes the tone or colour of the frame" | `color_grade` (brightness, contrast, saturation, hue), `duotone`, `posterize` — F-CLR-007 is done | They stay. None of them balances a shot or lifts shadows alone: that is the wheels |
 | `BurstKind::PostFxVideo { quality, fx_hash }`: any wheel move throws away the stock (item 4) | The kind is gone. What stays: an effect's frames are memoized by the chain's content, and a drag moves it — as for every effect | Nothing new is built: the drag writes the rows, the program re-renders the frame under the cursor first, as it does for a slider |
@@ -247,7 +247,7 @@ that — the form wraps, nothing is squeezed). The ring of the disc is the hue c
 primaries: red at 12 o'clock, green at 4, blue at 8; yellow, cyan and magenta between. The puck stands where
 the current balance points. Around the disc a thin level ring: filled from its centre notch up for `+y`,
 down for `−y`. Under the disc, four compact fields — R, G, B, Y — `widgets::param_row_bound` of the same
-passport rows (the rule book `src/apps/kt-app/CLAUDE.md:659`: a numeric effect parameter is drawn only by
+passport rows (the rule book `src/apps/kt-app/AGENTS.md:659`: a numeric effect parameter is drawn only by
 `param_row`/`params_grid`; a live curve's SELECTED key is edited, as in the grid). A small reset button at
 the wheel's corner.
 
@@ -373,7 +373,7 @@ owner grades by eye today — kkt-26.11.01, item 8 "Scopes": "I turn the colour 
 
 ## The UI checklist of kt-app — answered here, held at the apply
 
-The list of `src/apps/kt-app/CLAUDE.md` ("UI/UX is made FOR THE USER", items 1–27) is walked at the apply's
+The list of `src/apps/kt-app/AGENTS.md` ("UI/UX is made FOR THE USER", items 1–27) is walked at the apply's
 review with the running window; the decisions this design takes: the widget is fitted into the form, not
 stuck on (rule 8) and takes no new panel (13); one undo step a gesture; no tooltips — the hint in the status
 line (ui-reach); the names in five catalogues, the glyphs of the new labels (t100); the reset is per wheel

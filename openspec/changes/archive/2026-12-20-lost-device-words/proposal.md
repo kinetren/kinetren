@@ -76,7 +76,7 @@ How it is today, by reading the tree at orch `d5eb26c1`:
 - Files: `src/apps/kt-app/src/app.rs` (the `!compose` branch of `draw_preview`; the words where Loading is drawn;
   one read of `KT_VIDEO_DEVICE` in `init_video_gpu`), `src/apps/kt-app/i18n/{ar,en,es,ru,zh-Hans}.toml` (a
   `[preview]` section), `src/apps/kt-app/src/{layout_tests,idle_tests}.rs` (t4648–t4652),
-  `src/scripts/live/no_device_words.py` (new), `src/apps/kt-app/CLAUDE.md` (the debug env's line),
+  `src/scripts/live/no_device_words.py` (new), `src/apps/kt-app/AGENTS.md` (the debug env's line),
   `docs/found-defects.md` (row 1188; a row from 1207), `docs/guide/whats-new.md`,
   `openspec/specs/ui-timeline/{spec,design}.md` at the archive, `openspec/specs/video-plan/design.md`.
 - No line of kt-engine, kt-gpu or the export. `video_executor_ready()` and `video_backend()` give both states the

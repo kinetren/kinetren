@@ -71,7 +71,7 @@ Then it hurt as it grew: a real film (Netflix "Sol Levante", 23.976, an hour-lon
 - Migrations of old files are one-way and live in the reading (`src/libs/kt-otio/src/convert.rs`, `timeline_to_project`): fractions → ticks by the geometry of the clip (in a reversed one the fraction is mirrored), morpher before v4 → `timed: false`, `ui.lane_order` → model, generator values from `parameters` → event curves `kt_model::text_anim_curves` — the same ones the preset in the window sets (t665 checks against it).
 - The temporary write file is the full name plus `.<pid>.tmp` (`src/libs/kt-otio/src/io.rs`, `atomic_tmp_path`): `with_extension` ate multi-dot names, and without the pid two copies of the program would write into one tmp, and a `rename` of one would replace the project with half of another.
 - The round trip "loaded → EDITED → saved → loaded" (`src/libs/kt-otio/tests/edit_roundtrip.rs`) — the only one in the crate where an edit happens at all; the other round trips check an untouched project and do not see losses of newborn events.
-- Limitations, documented and not implementable: a `SerializableCollection` root — refused; `.otioz`/`.otiod` — no; binding of foreign leftovers of tracks/transitions by position at load time may re-glue foreign metadata after structural edits (clips are not affected — the ClipId key) — `src/libs/kt-otio/CLAUDE.md`, section "Limitations v1".
+- Limitations, documented and not implementable: a `SerializableCollection` root — refused; `.otioz`/`.otiod` — no; binding of foreign leftovers of tracks/transitions by position at load time may re-glue foreign metadata after structural edits (clips are not affected — the ClipId key) — `src/libs/kt-otio/AGENTS.md`, section "Limitations v1".
 
 ## R.67: old versions are read by the import, not by the reader
 
@@ -104,7 +104,7 @@ Then it hurt as it grew: a real film (Netflix "Sol Levante", 23.976, an hour-lon
 
 **What we pay.** A foreign editor will not open `.kt` directly — a trade that everyone made (Resolve, FCP, Premiere); the export door is named and checked live. The durability of the format is now ours: the version, the field-by-field and byte-by-byte round trip, atomicity and the revision guard are not touched. The OTIO golden fixtures remain and freeze the EXPORT.
 
-**What export loses (R.71).** Since the project left OTIO, a model change may have no OTIO form. The owner's requirement: such a change is recorded in a separate list, and the export (and import) is revisited "conditionally in a year". The list is the section "What OTIO export loses" of the claims registry `docs/ktprompts/v26.10-index.md`; the rule for agents is in the root `CLAUDE.md`.
+**What export loses (R.71).** Since the project left OTIO, a model change may have no OTIO form. The owner's requirement: such a change is recorded in a separate list, and the export (and import) is revisited "conditionally in a year". The list is the section "What OTIO export loses" of the claims registry `docs/ktprompts/v26.10-index.md`; the rule for agents is in the root `AGENTS.md`.
 
 ## Renamed to Kinetren: the marker `kinetren`, the former `kinotrain` via the import (2026-10-21)
 

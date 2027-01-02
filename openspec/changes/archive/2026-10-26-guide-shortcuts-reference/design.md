@@ -137,5 +137,5 @@ written.
   **Open question for the owner:** convert `timeline.md`, `getting-started.md` and the rest to
   `<kbd>` as a follow-up?
 - A future binding added to `handle_keys` without a page row is not caught mechanically
-  (D5). The crate `CLAUDE.md` gets one line saying the page is the reference and must be
+  (D5). The crate `AGENTS.md` gets one line saying the page is the reference and must be
   updated with any binding.

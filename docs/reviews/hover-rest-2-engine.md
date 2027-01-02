@@ -75,7 +75,7 @@ a missed change.
 **The class is closed only if no other counted work is done BY a UI frame.** A paused frame's compose retry would be
 one. It is counted as compose work, so a Diagnostics frame that asked a retry would wake itself through it. The live
 `idle` with Diagnostics open on the heavy showcase is the check that this does not happen (2 %), so it holds today.
-Write the rule into kt-app CLAUDE.md beside the list: "a Work kind a UI frame does on its own joins the exclusion."
+Write the rule into kt-app AGENTS.md beside the list: "a Work kind a UI frame does on its own joins the exclusion."
 
 **`is_last` is a question for spec-features.** A repeated sample adds no column, so a still period takes no width and
 the x axis is no longer linear in time. That is fine if the graphs say "samples", not "the last N seconds".

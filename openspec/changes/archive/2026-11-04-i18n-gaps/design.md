@@ -50,7 +50,7 @@ See proposal.md — Why. Observed (2026-10-28):
 
 **Non-Goals:**
 - Translating names the person typed (reel, track, marker, area names; published parameter names —
-  kt-model CLAUDE.md: the published name is "FREE TEXT of the author… it will never get into the
+  kt-model AGENTS.md: the published name is "FREE TEXT of the author… it will never get into the
   translation catalogue"). Unchanged.
 - Windows: there is no desktop entry; the Windows installer-free zip has no file associations.
 - Flatpak's `.desktop`/metainfo (change `flatpak-flathub`) — it will consume the same files.

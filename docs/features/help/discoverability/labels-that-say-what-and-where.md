@@ -124,7 +124,7 @@ ADDRESS: `src/apps/kt-app/src/timeline.rs` — the class is possible, and nothin
 
 ### What already exists
 
-**The rule.** Item 18 of the checklist in `src/apps/kt-app/CLAUDE.md`: "The name of a menu item says WHAT and WHERE will happen. 'Fade out' does not do: a fade can be at the beginning or at the end of an event. 'Remove crossfade', which in fact removes the fade from the end, lies to the user."
+**The rule.** Item 18 of the checklist in `src/apps/kt-app/AGENTS.md`: "The name of a menu item says WHAT and WHERE will happen. 'Fade out' does not do: a fade can be at the beginning or at the end of an event. 'Remove crossfade', which in fact removes the fade from the end, lies to the user."
 
 **Analysis of the defect.** Item 171: one label `remove_transition` stood on FOUR different actions; it was split by the pair (fade/crossfade) × (our end/our start) into `remove_fade_start/_end` and `remove_crossfade_next/_prev`, and `fade_in/fade_out` received "at the start/at the end of the event". In the catalog this today is `tl.menu.remove_fade_start` = "Remove the fade at the clip start" and `tl.menu.remove_transition_next` = "Remove the transition with the next clip" — note, the keys themselves are not named as item 171 promises (`remove_crossfade_*`): even the record of the fix diverged from the code in its naming.
 
@@ -162,7 +162,7 @@ The fourth obstacle, which must be named honestly: **the fix costs length**. "De
 
 ### Which invariants it touches
 
-Invariants 1–12 of the root `CLAUDE.md` — **none**: the text is static, not a single new repaint, not a single allocation in the draw path, does not touch the project format. This is a strong argument for "cheap". Checklist rules of `src/apps/kt-app/CLAUDE.md`: 18 (directly), 17 (paired ways — an accelerator in the label must be correct for ITS entity), 7 and 13 (the label must fit, and space is not wasted) — and it is precisely 7/13 that set the ceiling for the fix.
+Invariants 1–12 of the root `AGENTS.md` — **none**: the text is static, not a single new repaint, not a single allocation in the draw path, does not touch the project format. This is a strong argument for "cheap". Checklist rules of `src/apps/kt-app/AGENTS.md`: 18 (directly), 17 (paired ways — an accelerator in the label must be correct for ITS entity), 7 and 13 (the label must fit, and space is not wasted) — and it is precisely 7/13 that set the ceiling for the fix.
 
 ## Estimate
 
@@ -190,7 +190,7 @@ ONE LINE: overlap — not touched | delay — not touched | capacity — zero ne
 - `docs/user-feedback.md`, Round 28 item 4 — the primary source of the rule (accessed 2026-09-07)
 - item 171 — analysis of the defect and the fix (2026-09-07)
 - `src/apps/kt-app/src/i18n_tests.rs:270-311` — t171 (2026-09-07)
-- `src/apps/kt-app/CLAUDE.md`, checklist items 7, 13, 17, 18 (2026-09-07)
+- `src/apps/kt-app/AGENTS.md`, checklist items 7, 13, 17, 18 (2026-09-07)
 - https://support.apple.com/en-us/102825 — Final Cut Pro release notes, the rename `Reset Point of View` → `Reset Angle` in 10.4.1 (accessed 2026-09-07)
 - https://invent.kde.org/multimedia/kdenlive/-/work_items/2128 — Kdenlive, "Marker Menu Confusing" (accessed 2026-09-07)
 - https://invent.kde.org/multimedia/kdenlive/-/work_items/2219 — Kdenlive, "Rename 'Image Sequence' to 'Image Slideshow'": one term for two different import operations (accessed 2026-09-07)

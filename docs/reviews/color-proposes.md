@@ -19,7 +19,7 @@ scenarios with TEST, the UI ones with PATH (section 4). Row 1306 and t4907–t49
 - **His word** is «v.2. open them» (`kkt-26.12.20.txt`, M10; `docs/user-feedback.md:3344`): the cards of priority A open as changes — F-RES-009 first,
   F-CLR-001 and F-CLR-002 after it, "each proposed, reviewed and applied like any other change".
 - **D0** reads the card of 2026-09-07 against the tree, nine lines: an effect is a plugin now (`PluginSlot`, `plugin_slot.rs:23`); the three-executor
-  parity is gone (`kt-fx/CLAUDE.md:96`); the matrix and the range are read at decode; `color_grade`, `duotone`, `posterize` exist; three faces are
+  parity is gone (`kt-fx/AGENTS.md:96`); the matrix and the range are read at decode; `color_grade`, `duotone`, `posterize` exist; three faces are
   matched by `p.id` (`fx_editor.rs:2385-2390`).
 - **A1 — whose condition it is.** D1 opens: "The owner's words …: the colour ones are APPLIED after the 16-bit path of `hdr-sources-to-sdr`", and
   the card's new paragraph says "By the owner's condition". He said «open them» alone. The order of the apply is the CARD's own condition of
@@ -39,7 +39,7 @@ scenarios with TEST, the UI ones with PATH (section 4). Row 1306 and t4907–t49
 - **D4, the mathematics.** `lin(c) = (c / 255)^2.4` is the power `hdr.rs` decodes an SDR code with (`:211`); the luma is BT.709's (`:77`); the ASC CDL
   order; the anchors — Lift moves black and not white, Gain white and not black, Gamma neither; the neutral is the identity by construction.
 - **D6, the face.** Declared by the plugin (`UiDecl.wheels`, `WheelDecl`) — the road of `UiDecl.handles` (`lib.rs:1126`); drawn above the grid at the
-  deck face's seam; the fields through `widgets::param_row_bound` (`kt-app/CLAUDE.md:659`); one undo step a drag (`app.rs:5560`); a relative drag
+  deck face's seam; the fields through `widgets::param_row_bound` (`kt-app/AGENTS.md:659`); one undo step a drag (`app.rs:5560`); a relative drag
   with capture; reset per wheel; rule 17 — one write for the wheel and its fields. The disc's map is a pure function of the plugin crate.
 - **D8, the wave.** `openspec/specs/video-fx/spec.md:386` — a new kind arrives through a wave. The note's row, the Verdict's item 8, the design's
   block W8 in the file's own notation (`(B)`, as `lens_dirt`, `glitch_blocks`). The author ran the catalogue guard's five functions by a port on
@@ -118,7 +118,7 @@ Tests t4915–t4924 are free; no row is taken; the merge into orch is clean (sec
 
 - The card asked his decision: "the automation widget cannot be reused — the rule needs a decision from the owner". **The design answers it by
   reading:** the spec's requirement says "a window that lets you edit a value over TIME without this widget MUST NOT exist"
-  (`openspec/specs/automation/spec.md:548`); a colour curve's axis is a value, not time. The rule book's shorter line (`src/apps/kt-app/CLAUDE.md:773-777`)
+  (`openspec/specs/automation/spec.md:548`); a colour curve's axis is a value, not time. The rule book's shorter line (`src/apps/kt-app/AGENTS.md:773-777`)
   is reworded at the apply to say KEYFRAME (task A.10), and the point gestures become one module both editors call — his item 221, "one widget, no
   copy", kept. **A1:** tell him so in the stage's report as a decision made from his own text; a question it is not, unless the orchestrator wants
   his word on it.

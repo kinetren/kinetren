@@ -46,7 +46,7 @@ This is not R.63's "silence in the loop" (an event reading past the end of its f
   stream-keyed ring/accumulator/grid, no restart on a seam; `LimiterNode` unchanged — it is already a
   stream FIFO and only needs the right input), `src/libs/kt-engine/src/audio.rs` (`render_looped_with`
   passes the region down; the source-window/prefetch fold), the track stage in the same file.
-- Docs: `src/libs/kt-fx/CLAUDE.md` (the look-ahead node rules gain "rings are stream-keyed; the input
+- Docs: `src/libs/kt-fx/AGENTS.md` (the look-ahead node rules gain "rings are stream-keyed; the input
   wraps first").
 - Tests: t906–t911 (kt-engine `tests/loop_fx.rs`, `tests/audio_lookahead.rs`, `tests/audio_pitch.rs`,
   `tests/track_fx.rs`).

@@ -112,7 +112,7 @@ R.63, "What the reconnaissance showed". The facts the design starts from:
 - **The window registry — data, the guard — a scanner.** `WINDOWS: &[(&str /*id*/, &str /*why*/)]`
   in `reach_tests.rs`; the scanner looks for `egui::Window::new`/`Modal::new` and next to it `.id(egui::Id::
   new(...))` — the id is mandatory (already the rule of t129), so matching by id is reliable.
-- **The owner's rules — in `apps/kt-app/CLAUDE.md`** as a separate section "R.63 — the owner's four rules" with a reference to the guard of each.
+- **The owner's rules — in `apps/kt-app/AGENTS.md`** as a separate section "R.63 — the owner's four rules" with a reference to the guard of each.
 
 ## What the implementation of section 2 showed (item 13)
 

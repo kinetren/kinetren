@@ -23,5 +23,5 @@
 ## 3. Close
 
 - [ ] 3.1 t3551 (`idle`); live `camera` gets a TNR step and the panel's
-- [ ] 3.2 What's new ("the camera's temporal denoiser with its trails, rolling shutter and mains flicker"); F-FX-017 verdict; I1, A21 moved; kt-engine and camera `CLAUDE.md`
+- [ ] 3.2 What's new ("the camera's temporal denoiser with its trails, rolling shutter and mains flicker"); F-FX-017 verdict; I1, A21 moved; kt-engine and camera `AGENTS.md`
 - [ ] 3.3 the seek's cost on llvmpipe in the report; `finish.sh` (orchestrator)

@@ -21,4 +21,4 @@
 
 - [x] 4.1 `close_busy` (t2954) green: paused 2.6 s, playing 3.7 s, File → Quit 5.1 s, each ended by itself, the trace names the close
 - [x] 4.2 nextest of kt-time, kt-engine, kt-cli; the kt-app tests named above; clippy
-- [x] 4.3 Docs: crate CLAUDE.md (kt-time, kt-engine, kt-app), found-defects 750–751, What's new, the T1 row of `kkt-26.11.18-index.md`
+- [x] 4.3 Docs: crate AGENTS.md (kt-time, kt-engine, kt-app), found-defects 750–751, What's new, the T1 row of `kkt-26.11.18-index.md`

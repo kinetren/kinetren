@@ -153,9 +153,9 @@ A third, smaller thing: `ui.close()` and a repeated right click. Test 253 has al
 
 ### Which invariants it touches
 
-The invariants of the root `CLAUDE.md` — none: the menu touches neither the time model, nor the audio stream, nor the cache, nor the project format; the commands all already exist (their absence is caught by t252 "there are no orphaned commands"). The single touch on invariant 12 — the labels are assembled while the menu is OPEN, that is, by an explicit gesture, without animations and timers; in the closed state this is zero work and zero pixels.
+The invariants of the root `AGENTS.md` — none: the menu touches neither the time model, nor the audio stream, nor the cache, nor the project format; the commands all already exist (their absence is caught by t252 "there are no orphaned commands"). The single touch on invariant 12 — the labels are assembled while the menu is OPEN, that is, by an explicit gesture, without animations and timers; in the closed state this is zero work and zero pixels.
 
-Checklist rules of `src/apps/kt-app/CLAUDE.md`: **9** (nothing superfluous — the menu must not turn into a dump: an event already has 15 items and a submenu), **16** (a grayed item versus "impossibility = error": the distinction is described in "Cons"), **17** (paired ways are identical — if a verb is in the menu, its gesture must behave the same, and vice versa: a gesture promised in the hint does not exist without an implementation), **18** (an item says WHAT and WHERE).
+Checklist rules of `src/apps/kt-app/AGENTS.md`: **9** (nothing superfluous — the menu must not turn into a dump: an event already has 15 items and a submenu), **16** (a grayed item versus "impossibility = error": the distinction is described in "Cons"), **17** (paired ways are identical — if a verb is in the menu, its gesture must behave the same, and vice versa: a gesture promised in the hint does not exist without an implementation), **18** (an item says WHAT and WHERE).
 
 ## Estimate
 

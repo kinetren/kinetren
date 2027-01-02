@@ -167,7 +167,7 @@ The serde default decides what a field missing from an OLD file receives; changi
 
 ### Which invariants it affects
 
-- **None of 1–12 of the root `CLAUDE.md`.** The template determines what a NEW effect receives; the goldens (GOLDEN_VIDEO/GOLDEN_AUDIO) are built on fixed projects with values already written, and are not touched by editing the template. This is a strong argument for "cheap".
+- **None of 1–12 of the root `AGENTS.md`.** The template determines what a NEW effect receives; the goldens (GOLDEN_VIDEO/GOLDEN_AUDIO) are built on fixed projects with values already written, and are not touched by editing the template. This is a strong argument for "cheap".
 - **Rule 4** (the default is useful): the question "is a fresh effect an identity or a demonstration?" has been answered in the code twice, and differently; the rule has to be chosen once and written down as a test.
 - **Rule 18** (the name says WHAT and WHERE): a name given by task is the same rule, extended to the list of effects.
 - **Rule 20** (nothing grows by itself): the shipped set is not replenished with "last used" items and does not grow on its own.

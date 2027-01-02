@@ -28,7 +28,7 @@ The owner formulated the requirement in capitals and in one breath with the opti
 
 > "I am interested in a project option that would allow several events of one track to overlap at the same time… Make such an option in the context menu and enable it by default… ALSO, IN THE BANNER, MANDATORILY SAY WHERE IT CAN BE SWITCHED BACK. And oblige the agents too to THINK about the user in ui/ux."
 
-The requirement is recorded as rule 19 of the checklist (`src/apps/kt-app/CLAUDE.md:274`) and has not been met even once — neither in that option, for whose sake it was written, nor anywhere else.
+The requirement is recorded as rule 19 of the checklist (`src/apps/kt-app/AGENTS.md:274`) and has not been met even once — neither in that option, for whose sake it was written, nor anywhere else.
 
 ## Who has it and how
 
@@ -191,7 +191,7 @@ ADDRESS: src/libs/kt-model/src/project.rs:3306 — the class "pressed once and c
 
 ### What already exists
 
-- **The rule is written down and not carried out.** `src/apps/kt-app/CLAUDE.md:274-276`:
+- **The rule is written down and not carried out.** `src/apps/kt-app/AGENTS.md:274-276`:
   "The dialog must say where the decision can be changed later. Every banner with a choice ends with a phrase saying in which menu/setting it is switched — otherwise the user answered once and got stuck."
 - **Proof of non-compliance — by grep, not on trust.** The corpus:
   `src/apps/kt-app/i18n/{en,es,ru,zh-Hans,ar}.toml`, 522 values in
@@ -318,7 +318,7 @@ where things arrive deliberately.
 - **Rule 18** ("a menu item says WHAT and WHERE") — a neighbouring rule, already machine-checkable (t171); rule 19 is the same thing, only about the reverse route.
 - **Rule 17** ("paired ways are identical") — the economy mode and the detached preview each switch in two ways; the indication of the place must be shared, otherwise the pairs will diverge in text while the behaviour is the same.
 - **Rule 13** ("do not waste space") — a direct argument against the printed path: 40–54 characters out of 160 for what the button expresses by the label of an existing item.
-- The engine invariants (1–12 of the root `CLAUDE.md`) are not touched: there is no new layer, no redrawing per frame, no work in the audio path. Invariant 12 (repaint only on movement) is not violated — the button is drawn in an already open window.
+- The engine invariants (1–12 of the root `AGENTS.md`) are not touched: there is no new layer, no redrawing per frame, no work in the audio path. Invariant 12 (repaint only on movement) is not violated — the button is drawn in an already open window.
 
 ## Estimate
 

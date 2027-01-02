@@ -11,7 +11,7 @@ See proposal.md — Why. Observed in the code (2026-10-28):
 - `kt_model::ops::copy_region_block` (`src/libs/kt-model/src/ops.rs:319`) takes EVERY clip that
   crosses the region on every track, crops it by `clip_slice`, rebases to the region start;
   `copy_clips` (`ops.rs:369`) takes the ids with their whole link groups, uncropped. Both end in
-  `block_extras` — the single rule of what travels with a selection (kt-model CLAUDE.md, "What
+  `block_extras` — the single rule of what travels with a selection (kt-model AGENTS.md, "What
   travels with a selection — ONE RULE"). This change does not touch either.
 - `delete_action` (`app.rs:5089`): selected morphers/cameras first, then "region → delete every
   crossing event", then the selection — the same region-first order. `docs/guide/shortcuts.md`

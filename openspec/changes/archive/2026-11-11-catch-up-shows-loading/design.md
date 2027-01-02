@@ -84,7 +84,7 @@ Walking the class found a second stand-in (see the table): a blended layer (R.37
 base frame is not in the cache took the other at full weight (`blend_frames` → `a.or(b)`), and the
 executor reported the layer COMPLETE: the preview presented it and kept it, every later stage of the
 chain ran over the stand-in, and the export's bytes depended on the cache's timing (the kt-engine
-CLAUDE.md's chunk-budget note exists to keep that branch from firing). Now `layer_src` gives no frame
+AGENTS.md's chunk-budget note exists to keep that branch from firing). Now `layer_src` gives no frame
 when either side of a pair is missing: the frame is incomplete, the preview waits (Loading), the export
 retries as for any missing frame. A transition pair's missing half was already incomplete (t137's
 scenario: "full weight and `complete = false`") and is never presented — kept.

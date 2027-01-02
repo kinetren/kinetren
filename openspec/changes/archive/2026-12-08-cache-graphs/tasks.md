@@ -3,7 +3,7 @@
 > DESIGN (spec-engine, 2026-12-05). Tests t4520–t4523 (t4524–t4525 spare). Areas: kt-engine (`render_cache.rs`,
 > `mix_disk.rs` counters), kt-app (Diagnostics, the Persistent cache control, the rendered bar), the guide. Independent of
 > cache-blob-store except the folder rename (D5), which lands with its migration. Read: design D1–D5, kt-engine and kt-app
-> `CLAUDE.md`.
+> `AGENTS.md`.
 
 ## 0. Notes first
 

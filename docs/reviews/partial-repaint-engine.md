@@ -161,7 +161,7 @@ Mostly. Three items are missing and two need different wording.
   resize or a scale change. A lost surface needs P6's owed present.
 - *Native textures.* `preview_display.rs` is the only caller of `register_native_texture` and
   `update_egui_texture_from_wgpu_texture` in kt-app. D4 covers both call sites (lines 35–51 at `a52bb715`).
-  - Keep the rule in kt-app CLAUDE.md that any NEW native texture must call `touch_texture(id)` whenever its pixels
+  - Keep the rule in kt-app AGENTS.md that any NEW native texture must call `touch_texture(id)` whenever its pixels
     change. A missed touch is a stale area, not a failed test.
   - A debug assertion in `partial.rs` can guard it: a frame that names a `TextureId::User` which was neither touched
     nor registered in this frame, while its registration's generation changed, is a bug.
@@ -194,7 +194,7 @@ Three conditions for `partial.rs`:
 - create it at the surface's size in pixels, not the monitor's;
 - create it lazily, on a viewport's first painted frame, so a viewport that never paints costs nothing.
 
-Write the memory line into kt-app CLAUDE.md's "Redraw and frame cost" paragraph (task 4.2).
+Write the memory line into kt-app AGENTS.md's "Redraw and frame cost" paragraph (task 4.2).
 
 ## 5. Are the patch and its KINETREN.md still re-appliable?
 
@@ -234,5 +234,5 @@ Yes, if `KINETREN.md` grows by one list.
 | P6 | D3, D6 | a present owed after a failed acquire, through `on_surface_status`; also hover-rest-2 H3 |
 | P7 | D1.5, spec | a frame that is not skippable but has no damage presents the kept target alone |
 | P8 | D3 | MSAA > 1 or a depth format: the path is off; a lost surface does not need `Full`, a lost device does |
-| P9 | D2, CLAUDE.md | free the kept id on re-create and close; size it to the surface; create it lazily |
+| P9 | D2, AGENTS.md | free the kept id on re-create and close; size it to the surface; create it lazily |
 | P10 | KINETREN.md | the list of egui-wgpu facts it depends on, and re-running t4482–t4488 on every bump |

@@ -25,11 +25,11 @@ Verdict: **merge-ok after F1. F2 and F3 are small.**
   enough there.
 - **t3335 has teeth.** It mutates each field of a built plan, holds the place fields still, and cooks every `false`
   plugin at three ticks over its passport's corners, with noise as the control.
-- **t4139** runs on the device. The new rule is in both CLAUDE.md files.
+- **t4139** runs on the device. The new rule is in both AGENTS.md files.
 
 ## Findings
 
-**F1 — `reads_progress` defaults to `true` for a value that no plugin kernel is given.** The kt-plugin-api CLAUDE.md
+**F1 — `reads_progress` defaults to `true` for a value that no plugin kernel is given.** The kt-plugin-api AGENTS.md
 line this commit adds says it: "the progress reaches no kernel today". Yet every plugin that does not override the
 method answers yes, which is every family except the 12 colour and distort ones. So `u` goes into the picture key of
 every chain with a blur, a glow, a tape, VHS, a stylize effect and so on.

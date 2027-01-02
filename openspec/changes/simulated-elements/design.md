@@ -486,7 +486,7 @@ Names decide; every line number above has moved.
 8. **The memory ledger**: tenants are 0–7 today; `Sim` takes the next number at the merge. Its account is the process's; a project's close drops its simulations.
 9. **The title's face** (found-defects 837, `download-library` 4.1): the atlas's identity carries what the family resolved to, as the title's own does; the atlas is another address of the same `GenState` (D17).
 10. **The sprite op in the plan** is `LayerInput::Sprites { atlas: Option<Arc<VideoFrame>>, leaf, table, layers, poses: Arc<[SpritePose]> }`; the executor draws it into the layer's canvas (D17's passes A, S, B) and the chain goes on as over any input. `starved()`: no atlas, or an atlas of another identity. Pass A's target is `Rg8Unorm` with MAX blending:
-    with `real-3d-groups` the second place with blending; the rule of kt-gpu's `CLAUDE.md` names both.
+    with `real-3d-groups` the second place with blending; the rule of kt-gpu's `AGENTS.md` names both.
 11. **`shared-events`** makes events shared pointers: `ClipEvent.sets` is a field like `masks`; the per-event derive key (`incremental`) takes its static part.
 12. **Sizes of the work**, each an executor's session: A1 the system (`kt-sim`, the family, the model, the format: sections 1 and 3), A2 masks in the plan with the thread and the keys (2.1, 2.3, 2.4, 4.2), A3 sprites and letters (2.2, 2.5, 4.1), A4 the emitter (2.6, 4.3), A5 the interface (5). A2 is useful alone and is merged before A3.
 

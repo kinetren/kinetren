@@ -3233,7 +3233,7 @@ impl TimelineModel {
                     }
                 }
             }
-            // stored only while it is past the material's end (the file stays byte stable, kt-model CLAUDE.md)
+            // stored only while it is past the material's end (the file stays byte stable, kt-model AGENTS.md)
             Command::SetTimelineEnd { end } => {
                 let material = p.clips.iter().map(|c| c.start + c.duration).max().unwrap_or(Tick(0));
                 p.timeline_end = end.filter(|e| *e > material);

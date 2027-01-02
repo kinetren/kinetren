@@ -103,7 +103,7 @@ investigation in the REAL window, not a fix.
   the contract — unchanged).
 - No new window and no window removed (the registry entries and reasons stay).
 - The detached preview viewport (`app.rs:1740-1765`) is not an `egui::Window` and keeps its own
-  local Esc (kt-app CLAUDE.md: "Esc of the preview window is scoped locally").
+  local Esc (kt-app AGENTS.md: "Esc of the preview window is scoped locally").
 - Popups, menus and combo boxes are not windows and are not touched.
 
 ## Decisions

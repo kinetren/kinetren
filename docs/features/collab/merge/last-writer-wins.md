@@ -106,7 +106,7 @@ NETWORK COST: to say whose edit came later — shared clock — the edit time is
 
 ### Which invariants it touches
 
-Of the twelve — none: everything lives in `kt-app` and `kt-cli` next to the project write, and does not touch the engine, the time model, the cache, or export. Of the checklist rules in `src/apps/kt-app/CLAUDE.md`, two are touched. Rule 16: a detected divergence is an impossibility of the action, and it must be shown as an error with a cause and an address ("the file on disk was changed not by us; your version is saved next to it as …"), not as a faded status line. Rule 12: the background autosave every 30 s is exactly the writer that today wins races nobody asked the person to have.
+Of the twelve — none: everything lives in `kt-app` and `kt-cli` next to the project write, and does not touch the engine, the time model, the cache, or export. Of the checklist rules in `src/apps/kt-app/AGENTS.md`, two are touched. Rule 16: a detected divergence is an impossibility of the action, and it must be shown as an error with a cause and an address ("the file on disk was changed not by us; your version is saved next to it as …"), not as a faded status line. Rule 12: the background autosave every 30 s is exactly the writer that today wins races nobody asked the person to have.
 
 ## Estimate
 

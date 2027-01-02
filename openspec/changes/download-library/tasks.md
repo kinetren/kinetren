@@ -16,8 +16,8 @@
       `Library::resolve`, `installed.toml`, stale cleanup; t3850, t3851
 - [ ] 1.2 the search plan's library step (`Env::library_dirs`, `Source::Library`), kt-app and kt-cli hand it the root; t844, t845,
       t864 green; t3854
-- [ ] 1.3 `dist-check.py` t860 reads the floor; `FFMPEG_DOWNLOAD_VERSION` gone; the crate in the workspace map (root `CLAUDE.md`),
-      its own `CLAUDE.md`
+- [ ] 1.3 `dist-check.py` t860 reads the floor; `FFMPEG_DOWNLOAD_VERSION` gone; the crate in the workspace map (root `AGENTS.md`),
+      its own `AGENTS.md`
 
 ## 2. Downloads
 
@@ -47,5 +47,5 @@
 ## 6. Close
 
 - [ ] 6.1 What's new ("everything the program downloads is in one Library window: what it is, its size, what needs it, one
-      click to get or remove it"); media-index and plugins `design.md`; kt-app and kt-text `CLAUDE.md`; A11, B3 moved;
+      click to get or remove it"); media-index and plugins `design.md`; kt-app and kt-text `AGENTS.md`; A11, B3 moved;
       `finish.sh` (orchestrator)

@@ -34,7 +34,7 @@
       a finished texture into the exported memfd (`testkit`)
 - [x] 3.2 the proof (D6); t4129; t4135 (opt-in `KT_EXPECT_DMABUF=1`; the CI job tries `modprobe udmabuf`, and the report says what came of it)
 - [x] 3.3 `hw_trial::serve_with`, the `surface` trial, both mains; t4130
-- [x] 3.4 kt-gpu `CLAUDE.md`: hal is touched in `holds.rs` and `surface.rs` only; commit
+- [x] 3.4 kt-gpu `AGENTS.md`: hal is touched in `holds.rs` and `surface.rs` only; commit
 
 ## 4. The export
 

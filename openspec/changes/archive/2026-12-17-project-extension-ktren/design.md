@@ -44,7 +44,7 @@ the extension from one constant, so one place changes; t925–t935's packaging g
 - The places walked: kt-model's constant; kt-app's Open, drop, argument, start, recents, recovery, lesson sandbox,
   save; kt-cli's usage lines (it reads both by content); the MIME package, its guards (dist-check, t931, t935), the CI
   comment; the Flatpak check's project; `kt_live.PROJECT_EXT` and 22 live scenarios; the guide, README,
-  CONTRIBUTING and the root CLAUDE.md.
+  CONTRIBUTING and the root AGENTS.md.
 
 ## Risks / Trade-offs
 

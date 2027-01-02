@@ -110,7 +110,7 @@ See proposal.md — Why. Below is only what exists in the code and determines th
   ordinary `timeline_to_project`. The first fix is `v5_null_morph_targets`. `load_project`
   on a file-read error with `v < KT_META_VERSION` wraps it in
   `Error::NeedsImport { version }` — kt-app shows the version and the name of the import item. The reader
-  is not touched. The rule for agents (the root CLAUDE.md and kt-otio): fixes — only in
+  is not touched. The rule for agents (the root AGENTS.md and kt-otio): fixes — only in
   `legacy_import.rs`, each with its version; the table "versions with fixes" — one place; removing
   support of a version deletes its fixes.
 - **Stills — a property of the source, not a special path of the player.** `kt-ffmpeg` recognises

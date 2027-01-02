@@ -11,7 +11,7 @@ recommendation — it is yours to decide).
 
 ## The six advisories, taken
 
-- **A1** — `design.md:719` and `kt-app/CLAUDE.md:9` now say "three words of the catalogues (W1, 2026-12-23)"; "while C33 waits" is gone; `design.md:728`'s "; In" →
+- **A1** — `design.md:719` and `kt-app/AGENTS.md:9` now say "three words of the catalogues (W1, 2026-12-23)"; "while C33 waits" is gone; `design.md:728`'s "; In" →
   "; in".
 - **A2** — all eleven messages of `idle_wands.py` are assertions with the data, as `idle.py`'s are ("the preview shows the frame under the playhead once the pass laid
   everything", "a rest with three wands runs nothing, ran {work}", "wakes none of our threads, woke {ours}"). The scenario was re-run by the rule after the wording

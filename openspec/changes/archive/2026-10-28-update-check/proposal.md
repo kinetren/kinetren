@@ -57,6 +57,6 @@ fixed" reports: the owner himself twice ran an old build (kt-version, item 6 rou
   `api.github.com` per day per machine, carrying only `User-Agent: kinetren/<version>`.
 - Docs: `docs/features/resilience/environment/update-available-notice.md` (new note,
   reconnaissance of other editors); `docs/features/README.md` rule 13 prose ("the only network
-  path is telemetry") updated; `src/apps/kt-app/CLAUDE.md` first line names `distribution`.
+  path is telemetry") updated; `src/apps/kt-app/AGENTS.md` first line names `distribution`.
 - No project-format change, no engine change, no invariant touched beyond 12 (no repaint loop
   while waiting; one repaint when the result arrives).

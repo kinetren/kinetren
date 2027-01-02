@@ -134,7 +134,7 @@ NETWORK COST: the name of the one who took it — the user account — the indus
 
 ### Which invariants it touches
 
-None of the twelve — and this is the main argument for cheapness. The claim lives entirely in `kt-app`, next to the project record: it does not touch the engine, the time model, the cache or export. Of the checklist rules in `src/apps/kt-app/CLAUDE.md` one is touched: item 12 "background work does not get in the way": today the background autosave writes into the user's file every 30 s without asking, and it is exactly this that turns a second opener from an observer into a writer. The refusal that will have to be shown is subject to item 16 (an impossible action is an error, not a faded hint).
+None of the twelve — and this is the main argument for cheapness. The claim lives entirely in `kt-app`, next to the project record: it does not touch the engine, the time model, the cache or export. Of the checklist rules in `src/apps/kt-app/AGENTS.md` one is touched: item 12 "background work does not get in the way": today the background autosave writes into the user's file every 30 s without asking, and it is exactly this that turns a second opener from an observer into a writer. The refusal that will have to be shown is subject to item 16 (an impossible action is an error, not a faded hint).
 
 ## Estimate
 

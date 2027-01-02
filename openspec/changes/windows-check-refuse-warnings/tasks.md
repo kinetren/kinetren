@@ -81,12 +81,12 @@
       profile's links; the two ways (the cause cured, then the token in `windows-test.sh:76,88` and
       `ci.yml:326`; or `-A linker_messages` by name, not recommended); open. Verify: the row stands after 1207;
       its counts are the two logs'.
-- [ ] 4.3 `CLAUDE.md`, the `--check` lines: it refuses any rustc warning and finish.sh runs it as the stage with
+- [ ] 4.3 `AGENTS.md`, the `--check` lines: it refuses any rustc warning and finish.sh runs it as the stage with
       the line `win-check`; `docs/orchestrator.md`: the list of the lines the merge reads (`:47`) gets `win-check`;
       "In ZCode" (`:188`) — an executor's proof is green with 0 warnings, which the check refuses; the `-e VAR`
       sentence (`:229`) names the type-check's `-Dwarnings` beside the wine run's empty value. Verify: the places
-      say what design D5 says; `grep -n "win-check" CLAUDE.md docs/orchestrator.md` names them.
-- [ ] 4.4 What's new: no line — nothing changes for a person (the rule of `CLAUDE.md`). Verify: `git diff --stat`
+      say what design D5 says; `grep -n "win-check" AGENTS.md docs/orchestrator.md` names them.
+- [ ] 4.4 What's new: no line — nothing changes for a person (the rule of `AGENTS.md`). Verify: `git diff --stat`
       names no file under `docs/guide/`.
 
 ## 5. After the merge (the orchestrator's run, then this chat's archive)

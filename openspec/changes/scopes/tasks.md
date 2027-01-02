@@ -34,6 +34,6 @@
 ## 5. Close
 
 - [ ] 5.1 What's new ("the program shows a waveform, parade, vectorscope and histogram of the picture, and paints
-      clipped places over it"); F-CLR-005 verdict; P1 ★8 and A8 moved; kt-gpu and kt-app `CLAUDE.md` (the tap never waits;
+      clipped places over it"); F-CLR-005 verdict; P1 ★8 and A8 moved; kt-gpu and kt-app `AGENTS.md` (the tap never waits;
       a new display path hands its picture to the tap)
 - [ ] 5.2 idle measurement with the window open on the heavy showcase in the report; `finish.sh` (orchestrator)

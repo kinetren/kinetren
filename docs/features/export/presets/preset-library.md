@@ -211,7 +211,7 @@ without inventing a dozen flags.
 - **A name.** `RenderSetup` is a field of `KtApp` (`app.rs:255`), initialised by
   `Default::default()` (lines 487 and 623). The settings survive neither a restart of the
   program nor OPENING ANOTHER PROJECT (`KtApp` is recreated on opening — 
-  `src/apps/kt-app/CLAUDE.md`, the section on GPU). Every render starts from defaults.
+  `src/apps/kt-app/AGENTS.md`, the section on GPU). Every render starts from defaults.
   We do not even have "remember the last one" — the absence of which people in AME call a defect.
 - **There is no frame rate in the export at all.** `fps` is taken from
   `project.settings.fps` (`export.rs:423`), there is nothing to override it with, the field is absent from

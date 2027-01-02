@@ -17,7 +17,7 @@ Requires python3-xlib and ImageMagick (`import`, `convert`).
 
 The drag is done THE WAY A PERSON DOES: press → move a few pixels →
 keep going. A “jump straight to the target” is counted by egui as the start of a drag already
-at the end point, and the object does not move at all (see apps/kt-app/CLAUDE.md).
+at the end point, and the object does not move at all (see apps/kt-app/AGENTS.md).
 """
 import subprocess
 import sys

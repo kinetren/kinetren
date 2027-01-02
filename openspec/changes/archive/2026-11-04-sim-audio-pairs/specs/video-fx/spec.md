@@ -6,7 +6,7 @@ declare its audio pair, and its sound rows SHALL stand at the end of the passpor
 picture: the picture keeps its bytes and a file without them keeps its text. A new simulation effect
 of such a device is not done until its pair exists, or its note says why the device has no sound.
 Why: kkt-26.11.03b D1 — "again the agents did not think that VHS Tape must have a paired audio filter,
-Datamosh too"; the root CLAUDE.md rule written with it.
+Datamosh too"; the root AGENTS.md rule written with it.
 
 #### Scenario: Every built-in simulation of a sound-recording device is paired
 - **WHEN** the built-in set is assembled

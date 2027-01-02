@@ -164,7 +164,7 @@ Done (owner 2026-11-01, request D1): an own block codec inside a stream-stage pl
 ## Verdict
 
 Take, as a SIMULATION: our own motion-compensated codec, broken by parameters — never a
-block-shift imitation renamed "datamosh" (root `CLAUDE.md`, imitation ≠ simulation).
+block-shift imitation renamed "datamosh" (root `AGENTS.md`, imitation ≠ simulation).
 
 ## Sources
 

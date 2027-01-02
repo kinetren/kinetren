@@ -3,7 +3,7 @@
 Reviewer: spec. Scope: the order `/tmp/kt-handover/order-fx-graph-859-followup.md` against my review of `501c04ad` and its re-check
 (`docs/reviews/windows-test-real-runner.md`: A1–A8, the rule of the cfg lines). Nine files over orch's tip: `.github/workflows/ci.yml`
 (+22/−8), `docs/found-defects.md` (+5/−5), `src/apps/kt-cli/tests/dist_guard.rs` (+51/−30), `src/scripts/dist-check.py` (+49/−17),
-`src/scripts/live/_why.py` (+12/−2), `src/libs/kt-gpu/{CLAUDE.md, src/lib.rs, src/engine.rs, tests/pipeline_cache.rs}`,
+`src/scripts/live/_why.py` (+12/−2), `src/libs/kt-gpu/{AGENTS.md, src/lib.rs, src/engine.rs, tests/pipeline_cache.rs}`,
 `src/libs/kt-plugin-api/tests/math.rs`. The branch stands on orch's tip, so the merged tree is its own (tree `5e47c62a`). A review by
 reading: no build, no test run; what ran were read-only scripts — the export's own guard on copies of the files its test copies. Line
 numbers are the tip's. Numbers were not taken. The orchestrator's wine stand on this commit runs since 16:54; its word is his.
@@ -50,7 +50,7 @@ The walk, by the added lines of the branch's diff under `src/` (`git diff 685861
 - **A1's rest** — `pipeline_cache.rs:60-62`: t2125 opens its device by `kt_gpu::headless_or_skip()` and builds its engine by
   `expect("an engine on an adapter the engine takes")`: a refused adapter skips by the door's words, a taken one owes an engine.
   Row 858's State cell says it was paid.
-- **A2's rest** — "ten tests built an engine": `kt-gpu/src/lib.rs:377` and `kt-gpu/CLAUDE.md:441`.
+- **A2's rest** — "ten tests built an engine": `kt-gpu/src/lib.rs:377` and `kt-gpu/AGENTS.md:441`.
 - **A4, the workflow's WER steps** (`ci.yml`): (a) `continue-on-error: true` on the LocalDumps step (`:404`); (b)
   `New-ItemProperty -Path $wer -Name DontShowUI -Value 1 -PropertyType DWord -Force` (`:414`); (c) the policy key read and printed,
   not set (`:426-430`) — `Get-ItemProperty … -Name Disabled -ErrorAction SilentlyContinue`, then
@@ -68,7 +68,7 @@ The walk, by the added lines of the branch's diff under `src/` (`git diff 685861
 - **A7** — `test_engine()` (`lib.rs:351-373`) asks the crate's door first (`test_door`, `:381-393`): under `KT_REQUIRE_GPU=1` a
   refusal and a missing adapter say the door's words, one voice. After the door, the only `Unsupported` `new` can return is "the
   process is exiting" (`compiled.rs:357`, `:378`) — the comment says so and the skip without the flag is right. The crate's note
-  (`kt-gpu/CLAUDE.md:434-437`) says the predicate is one of three places that know WARP's name; by grep they are three:
+  (`kt-gpu/AGENTS.md:434-437`) says the predicate is one of three places that know WARP's name; by grep they are three:
   `engine.rs:1601`, `compute.rs:174` (`compute_rank`) and `kt-app/src/app.rs:13330`.
 - **A8** — t4656 (`engine.rs:5143-5148`): under `KT_GPU_ALLOW_WARP=1` it prints "skipped: …" and ends, as a door does.
 - Row 859's State cell carries both halves: the hand's numbers on each side, what the sweep is to read on the stand and the runner,

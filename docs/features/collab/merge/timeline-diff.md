@@ -105,7 +105,7 @@ NETWORK COST: to compare against a version you do not have on disk — project-a
 
 ### Which invariants it touches
 
-Of the twelve — none: the comparison does not decode, does not count frames, does not touch the sound, the cache, or export. It relies not on an invariant but on a property of the format — the idempotence of the write (t144) and the absence of milliseconds in the file. Of the checklist rules in `src/apps/kt-app/CLAUDE.md`, it touches item 20: the comparison must SHOW, not "fix up" — as soon as it starts carrying changes over by itself, it becomes a merge, which no one has (F-COL-029).
+Of the twelve — none: the comparison does not decode, does not count frames, does not touch the sound, the cache, or export. It relies not on an invariant but on a property of the format — the idempotence of the write (t144) and the absence of milliseconds in the file. Of the checklist rules in `src/apps/kt-app/AGENTS.md`, it touches item 20: the comparison must SHOW, not "fix up" — as soon as it starts carrying changes over by itself, it becomes a merge, which no one has (F-COL-029).
 
 ## Estimate
 

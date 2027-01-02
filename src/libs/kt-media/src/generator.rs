@@ -234,7 +234,7 @@ pub fn title_layout(kind: &GeneratorKind, w: u32, h: u32) -> Option<kt_text::Lay
 }
 
 /// THE ONLY function that converts a stored title (kt-model) into the input of the
-/// rasterizer (kt-text): there is no second parser (kt-text/CLAUDE.md):
+/// rasterizer (kt-text): there is no second parser (kt-text/AGENTS.md):
 /// the window and the frame MUST see the same values.
 fn text_params(kind: &GeneratorKind, pts: Tick, w: u32, h: u32) -> kt_text::TextParams {
     let GeneratorKind::Text {

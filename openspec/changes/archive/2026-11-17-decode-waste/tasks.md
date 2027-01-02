@@ -5,4 +5,4 @@
 - [x] 2 One decoder choice per key for every read of a file; eviction by the request's later keys;
       decoders per file by picture size; one-size spans seek per key (D2–D4, t2880–t2883)
 - [x] 3 Before/after on release: export and preview of the range, the whole export; byte-identical output
-- [x] 4 found-defects rows; What's new; crate CLAUDE.md; tests, clippy; commit, target-prune; archive
+- [x] 4 found-defects rows; What's new; crate AGENTS.md; tests, clippy; commit, target-prune; archive

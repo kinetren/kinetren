@@ -85,6 +85,6 @@ built-in, Rust→wasm, user scripts and shaders).
 - No project-format version change: ids are today's tags; a file naming an id that this build
   does not have keeps its bytes (a "missing plugin" slot) instead of failing to load.
 - Docs: `docs/features/plugins/hosts/plugin-abi-and-sandbox.md` (F-EXT-003) gains a dated
-  revision section; crate `CLAUDE.md` checklists "add an audio/video effect" are rewritten in
+  revision section; crate `AGENTS.md` checklists "add an audio/video effect" are rewritten in
   the stage that moves each family.
 - Tests reserved: t972–t977.

@@ -7,7 +7,7 @@
 
 ## 2. The bound (R5) and utilisation in the trace
 
-- [x] 2.1 `arbiter`: `bound()` = one frame period; `room` and `AHEAD_PIECES` deleted; a lower piece is cut at the bound; t2251, t2430, t2431, t2433, t2441 at the new bound; t2517 → t2923; kt-gpu CLAUDE.md
+- [x] 2.1 `arbiter`: `bound()` = one frame period; `room` and `AHEAD_PIECES` deleted; a lower piece is cut at the bound; t2251, t2430, t2431, t2433, t2441 at the new bound; t2517 → t2923; kt-gpu AGENTS.md
 - [x] 2.2 `Ev::GpuFrame` written by the pass timer's harvest; `trace loop` per-lap device share and "while frames were missing"; `trace gpu` frames; t2926
 - [x] 2.3 `cargo test -p kt-gpu -p kt-time -p kt-cli`, clippy; commit; target-prune
 
@@ -22,7 +22,7 @@
 
 ## 4. Docs
 
-- [x] 4.1 kt-engine and kt-gpu CLAUDE.md; the "owner's latency limit" wording corrected in `openspec/specs/video-plan/design.md` and the loop-laps-regression design
+- [x] 4.1 kt-engine and kt-gpu AGENTS.md; the "owner's latency limit" wording corrected in `openspec/specs/video-plan/design.md` and the loop-laps-regression design
 - [x] 4.2 found-defects rows touched (663, 692, 693 state); What's new line; `kkt-26.11.17-index.md` row S4
 
 ## 5. Measured and checked

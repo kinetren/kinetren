@@ -56,7 +56,7 @@ and 11. I read the code only; nothing was built or run.
   when its time is asked. The prefetch reads the region on every pass.
 
 **F2. Dragging an end near the playhead while the loop plays seeks on every drag frame.**
-- `on_region_changed` calls `set_loop_region` on every move of a region boundary: kt-app CLAUDE.md, R.43 item 296, is
+- `on_region_changed` calls `set_loop_region` on every move of a region boundary: kt-app AGENTS.md, R.43 item 296, is
   about exactly that path.
 - With the end inside two rings of the playhead (about 0.7 s), every UI frame of the drag is a `seek`. Each seek:
   - flushes the ring;

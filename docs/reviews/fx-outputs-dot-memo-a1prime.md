@@ -37,7 +37,7 @@ every frame:
   the graph, hovered or not, because `text` is built before `hint_into` looks at `hovered()` (`:1594`). On a hovered
   frame `hint_into` copies it once more (`app.rs:11250-11251`).
 - kt-app's rule is exact here: a hint is "built only while hovered: a `tf!` per frame on a toolbar is an allocation
-  per frame" (`src/apps/kt-app/CLAUDE.md:643`), beside "No allocations/clones of structures in draw paths per
+  per frame" (`src/apps/kt-app/AGENTS.md:643`), beside "No allocations/clones of structures in draw paths per
   frame" (`:45`).
 
 So A1' as scoped (the two vectors) is closed, the subject's sentence is not true, and the class — a draw path that
@@ -46,7 +46,7 @@ formats what only a hover needs — stands in the same block, unwalked:
 - the input sockets' hint, `:1620`: `tf!(IN_SOCKET_HINT, socket_name(..))` per socket per frame, hovered or not;
 - `tail`, `:1603-1608`: a `String` per input socket per frame (`"in".to_string()`, `format!("more{k}")`);
 - the probe notes, `:1547`, `:1565`, `:1609`: the `format!` runs in the product while `field_probe::note` returns
-  at once unless `KT_GEOM_DUMP` or a test build (`widgets.rs:1250-1262`; `CLAUDE.md:650`);
+  at once unless `KT_GEOM_DUMP` or a test build (`widgets.rs:1250-1262`; `AGENTS.md:650`);
 - `sockets(&edit, i)`, `:1599` and `:1663`: per node per frame (its type I did not read).
 
 What to do:

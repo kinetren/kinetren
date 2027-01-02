@@ -135,7 +135,7 @@ Not the volume of code, but three pressure points, and all three concern decisio
 Root invariants — practically none, and this is a strong argument for "cheap".
 **Invariant 11 (determinism)** is touched only indirectly and only with reference insertion: a project whose frame depends on a file in the user's directory stops being reproducible on another machine — therefore insertion by copy is precisely the form of fulfilling the invariant, not a convenience. Invariants 1–10 are not involved: the storage touches neither the audio format, nor the cache, nor decoder ownership, nor clocks, nor export, nor dlopen.
 
-Checklist rules of `src/apps/kt-app/CLAUDE.md`: **16** (a newer or broken file is an ERROR, named aloud, not a silently incomplete list), **19** (the dialog must say where to change the decision — this concerns the future "put inside the project" switch), **20** (the library is not replenished with "recently used" by itself — only by an explicit save; this is exactly how it is written in the verdict of F-AUT-004).
+Checklist rules of `src/apps/kt-app/AGENTS.md`: **16** (a newer or broken file is an ERROR, named aloud, not a silently incomplete list), **19** (the dialog must say where to change the decision — this concerns the future "put inside the project" switch), **20** (the library is not replenished with "recently used" by itself — only by an explicit save; this is exactly how it is written in the verdict of F-AUT-004).
 
 ## Estimate
 

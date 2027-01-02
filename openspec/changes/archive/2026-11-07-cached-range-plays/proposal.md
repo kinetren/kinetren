@@ -65,6 +65,6 @@ the relinked copy of his project say what happens there:
   hashes, `player.rs` render loop, builder, coverage, `video_plan.rs` trait), `kt-time` (two work rows),
   `kt-app` (`timeline.rs`, `app.rs` strip), `kt-cli` (`preview --loop --wav`).
 - Memory: the composite memo 512 MB of device memory, the mix store 64 MB.
-- Root `CLAUDE.md` invariants 2 and 4; `kt-engine`, `kt-cache`, `kt-gpu` CLAUDE.md lines that said the
+- Root `AGENTS.md` invariants 2 and 4; `kt-engine`, `kt-cache`, `kt-gpu` AGENTS.md lines that said the
   opposite.
 - Tests t1930–t1941; the live scenario `cached_range.py`.

@@ -23,7 +23,7 @@
 ## 4. Contracts and numbers
 - [x] 4.1 Spec deltas: time-model, audio-render, video-plan, compositions, morpher, automation, project-format
 - [x] 4.2 `kt-cli probe` prints the walk counts of each build
-- [x] 4.3 Release numbers before/after on the relinked copy; found-defects row 151; CLAUDE.md rules
+- [x] 4.3 Release numbers before/after on the relinked copy; found-defects row 151; AGENTS.md rules
 - [x] 4.4 What's new line
 
 ## 5. Check

@@ -239,7 +239,7 @@ our format — F-RES-003.
 - Our code, checked by reading on 08.09.2026: `src/libs/kt-otio/src/schema.rs`
   (`decode_composable`, `decode_marker`, `RawObject`),
   `src/libs/kt-otio/src/convert.rs` (`Retained`), `src/libs/kt-otio/src/url.rs`,
-  `src/libs/kt-otio/CLAUDE.md`, the fixtures `src/fixtures/otio-samples`.
+  `src/libs/kt-otio/AGENTS.md`, the fixtures `src/fixtures/otio-samples`.
 - The table "Who has it and how" is compiled from the vendors' documentation and the composition
   of the dialogues (Save As → EDL/AAF in VEGAS, File → Export in Premiere, Timeline → Import/Export
   in Resolve, Export XML in Final Cut, Pro Import After Effects in AE); not verified live — there is no public tracker for any of the five. The OTIO support

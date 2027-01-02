@@ -1161,7 +1161,7 @@ class Live:
         """Drag LIKE A HUMAN: hover → press → nudge a little → move
         in several steps → release. A jump straight to the target counts in egui
         as the start of the drag already at the end point, and the object does not move
-        (rule from apps/kt-app/CLAUDE.md). The intermediate steps are also needed
+        (rule from apps/kt-app/AGENTS.md). The intermediate steps are also needed
         because the software renderer produces frames rarely: a frame must pass between positions.
 
         R.69: “a frame must pass” is exactly the wait for a FRAME, not for the clock;

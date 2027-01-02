@@ -3,7 +3,7 @@
 > IMPLEMENTATION-READY (2026-11-22; re-read 2026-11-25 at orch `fc60a5d9`: line numbers have moved, names decide). Nothing holds it but
 > `shared-events`' signatures in `audio.rs` (a text merge). The owner answered Q1 a (kkt-26.11.20 A15: always the full tail). Tests:
 > t3361–t3366, t4103–t4104. Code references checked against orch `873934f7`. Read first: `design.md` D1, D1a,
-> D2, D4; `src/libs/kt-engine/CLAUDE.md`; `openspec show audio-render --type spec`. Build-queue area: AUDIO
+> D2, D4; `src/libs/kt-engine/AGENTS.md`; `openspec show audio-render --type spec`. Build-queue area: AUDIO
 > (`audio.rs`, `fxstore.rs`, `mix.rs`) plus the start hold in `player.rs`. Commit per section; target-prune.
 
 ## 0. Notes first
@@ -22,7 +22,7 @@
       look-ahead and slot delay, and the key lane runs through the branch copy (`:1460–1462`) into
       `process_keyed` (`:1470`); then set the flag
 - [x] 1.3 remove `cold_after_seek` (`audio.rs:1047–1055`); `MixPlay::fx_reset` (`mix.rs:751–754`) sets
-      `keep_from = head`; update the kt-engine `CLAUDE.md` lines on `cold_after_seek` ("a stage has no pre-roll
+      `keep_from = head`; update the kt-engine `AGENTS.md` lines on `cold_after_seek` ("a stage has no pre-roll
       — t2371, t2373") and the `mix::UNSETTLED` comment in `kt-time/src/trace.rs`
 - [x] 1.4 the start hold (`player.rs:2793–2822`) adds `(head − P_max)..head` to its windows when moving forward
 - [x] 1.5 `play::STAGE_PREROLL` in `kt-time/src/trace.rs` (beside `play::SEEK` `:481`; b = frames, c = µs);

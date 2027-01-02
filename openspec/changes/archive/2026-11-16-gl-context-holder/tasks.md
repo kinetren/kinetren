@@ -21,4 +21,4 @@
 
 ## 4. Docs
 
-- [x] 4.1 design.md class walk; specs; kt-gpu and kt-app CLAUDE.md; found-defects 651 out, 680–682 in; What's new
+- [x] 4.1 design.md class walk; specs; kt-gpu and kt-app AGENTS.md; found-defects 651 out, 680–682 in; What's new

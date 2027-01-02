@@ -13,5 +13,5 @@
 
 ## 3. Records
 
-- [x] 3.1 Specs, crate CLAUDE.md files, F-EXT-004, What's new
+- [x] 3.1 Specs, crate AGENTS.md files, F-EXT-004, What's new
 - [x] 3.2 Tests of the touched crates, clippy, target-prune, commit

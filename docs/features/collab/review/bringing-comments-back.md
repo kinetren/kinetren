@@ -85,7 +85,7 @@ Half of the mechanism, the part responsible for DISPLAYING a remark, is done by 
 - A marker is `t`, `duration`, `name`, `color` (`src/libs/kt-model/src/project.rs`); it can be a point or a range; a range marker has a band on the time-label row, and its name is written right there, without a separate lane (rule 13 of the checklist).
 - The name is entered in place and goes into the model as a command: `Command::SetMarkerName` through the `KtApp::apply` wrapper (`src/apps/kt-app/src/timeline.rs`); a new marker with a name is the batch `[AddMarker, SetMarkerName]`, that is, ONE undo step.
 - The marker already takes part in output: the area's name gets into the name of the rendered file if the region coincides with a range marker (`default_render_name`, `src/apps/kt-app/src/render_dialog.rs`).
-- The discipline of edits is recorded: all model edits from the UI go through `apply`, `apply_batch`, `apply_batch_restoring`, `apply_coalesced` (`src/apps/kt-app/CLAUDE.md`, item 200), and undo is snapshots of the whole `Project` (`src/libs/kt-model/src/model.rs`).
+- The discipline of edits is recorded: all model edits from the UI go through `apply`, `apply_batch`, `apply_batch_restoring`, `apply_coalesced` (`src/apps/kt-app/AGENTS.md`, item 200), and undo is snapshots of the whole `Project` (`src/libs/kt-model/src/model.rs`).
 
 And right at this same place three holes are visible:
 
@@ -150,4 +150,4 @@ Boundaries: the version of the video to which the remark is pinned — F-COL-024
   (drawing of markers, inline name input, `pick_range_marker`, `plan_move_block`),
   `src/libs/kt-model/src/project.rs` (`Marker`),
   `src/libs/kt-model/src/model.rs` (marker commands, `MarkerExists`, undo snapshots), `src/libs/kt-otio/src/schema.rs` and `convert.rs` (the `comment` field),
-  `src/apps/kt-app/CLAUDE.md` (item 200 — all edits through wrappers)
+  `src/apps/kt-app/AGENTS.md` (item 200 — all edits through wrappers)

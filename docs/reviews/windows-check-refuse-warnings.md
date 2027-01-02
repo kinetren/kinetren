@@ -35,7 +35,7 @@ of its own in `target/finish-status`. Five guards keep it: `dist-check.py`'s che
 - **The guards' places exist**: `dist-check.py` — `check_windows` `:328`, `uncommented` `:466`, `main` `:993` calling `check_windows` at `:1010`;
   `dist_guard.rs` — `copy_tree` `:103`, `assert_each_is_caught` `:1090`, t3686 `:1856` with its `RUSTFLAGS` row at `:1859` ("empty: the runner and
   the containers have no mold…") — the one sentence for one value the design rewrites.
-- **The cited lines held through orch's moves since the propose**: `CLAUDE.md:73-76` (the `--check` lines), `docs/orchestrator.md:47` (the list the
+- **The cited lines held through orch's moves since the propose**: `AGENTS.md:73-76` (the `--check` lines), `docs/orchestrator.md:47` (the list the
   merge reads), `:188` (an executor's proof in ZCode), `:229` (a new `-e VAR` is guarded), `src/Cargo.toml:155` (`eframe` from `vendor/eframe`).
 - **The decision is recorded** where the proposal says: `docs/build-queue.md:462` and row 1253's last cell ("it is taken — the Windows type-check
   takes `-D warnings` after stage 29").

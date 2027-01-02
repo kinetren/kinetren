@@ -3,7 +3,7 @@
 The owner's standing instructions to the session that coordinates the executors ("keep in mind" notes),
 collected in one place on his request of 2026-11-03: "the "keep in mind" notes I told you now
 and earlier - they must be kept in a separate file for the orchestrator's instructions". The rules for every agent
-stay in the root `CLAUDE.md`; this file adds what the orchestrator does. A new note from the owner
+stay in the root `AGENTS.md`; this file adds what the orchestrator does. A new note from the owner
 goes here, with its date, in the same turn.
 
 ## Role
@@ -291,7 +291,7 @@ again.
 ## A UI review is against the whole checklist (2026-12-05)
 
 The owner, kkt-26.12.05 H34: "I keep reminding that the agents write down the problems we run into and do not
-let them happen again". Every class he repeated is a numbered item of the UI checklist in `src/apps/kt-app/CLAUDE.md`
+let them happen again". Every class he repeated is a numbered item of the UI checklist in `src/apps/kt-app/AGENTS.md`
 (1–41, with its guard test or the test it still needs). So:
 
 - **Every review of a branch that touches the interface is against the WHOLE list**, not the items its brief named. The
@@ -340,7 +340,7 @@ we ought to be collecting and thinking over this too.."
 - **Discussion is not a go** (owner, 2026-11-07, stopped a start: "I did not say GO AND DO IT. WE HAVE
   NOT FINISHED DISCUSSING IT YET!"). An executor starts only on his explicit word to start; an answer, a file
   or a folder he sends is part of the discussion, not that word. Every brief carries the class rule
-  of CLAUDE.md: the complaint's mechanism, then every subsystem where it can act; never a scope
+  of AGENTS.md: the complaint's mechanism, then every subsystem where it can act; never a scope
   named after the one place he gave as an example.
 - **Every executor's report ends with "Found, not fixed"**, or the word "nothing". A report
   without the section goes back to the executor before the merge.

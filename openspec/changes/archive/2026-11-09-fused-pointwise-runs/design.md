@@ -96,7 +96,7 @@ a property of the uniform, not of a machine).
 A warm shape is tried (`runs::Trial`): frames alternate between the fused pass and the parts, the
 pass timer of gpu-pass-cost times both (`Timer::probe` marks the passes; `harvest` returns the
 summed device time per piece), and after five tries of each the minima per pixel are compared
-(minima of repeats, interleaved: the CLAUDE.md rule for a shared machine). A fused pass slower than
+(minima of repeats, interleaved: the AGENTS.md rule for a shared machine). A fused pass slower than
 its parts is SPLIT into two halves, each a shape with its own trial — the run-length cap is what the
 device says, by halving, never a constant. A device without timestamps (the GL backend) keeps the
 fused pass: it moves fewer bytes on every device. A trial whose samples never come back (the timer's

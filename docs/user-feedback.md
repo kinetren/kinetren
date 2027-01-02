@@ -2,7 +2,7 @@
 
 The primary source on WHAT the project owner asked for and HOW he phrased it.
 `openspec/specs/<cap>/` answers the question "which defect and which test closed it",
-the crates' `CLAUDE.md` — "how to write code now"; this file answers the question
+the crates' `AGENTS.md` — "how to write code now"; this file answers the question
 **"what the user wanted and why the decision is exactly this"**.
 
 ## Rules of keeping it (mandatory for agents)
@@ -16,11 +16,11 @@ the crates' `CLAUDE.md` — "how to write code now"; this file answers the quest
 
 | Requirement | The user's formulation | Where it is enshrined |
 |---|---|---|
-| System FFmpeg | "no own build of FFmpeg and no plugins" — only runtime dlopen of the system one | invariant No. 10 of the root CLAUDE.md |
+| System FFmpeg | "no own build of FFmpeg and no plugins" — only runtime dlopen of the system one | invariant No. 10 of the root AGENTS.md |
 | In-process export | without an external `ffmpeg` binary, without temporary files | invariant No. 9 |
-| Tests are mandatory | every engine change — with a regression autotest; do not weaken tests 1–111 | root CLAUDE.md, openspec specs |
-| UI no worse than C++ v1 | "the UI must be professional" | apps/kt-app/CLAUDE.md |
-| UI is made FOR THE USER | "UI/UX is made FOR THE USER, and you are making it for who-knows-whom, and I have to label everything" (R.8 item 17) | checklist in apps/kt-app/CLAUDE.md |
+| Tests are mandatory | every engine change — with a regression autotest; do not weaken tests 1–111 | root AGENTS.md, openspec specs |
+| UI no worse than C++ v1 | "the UI must be professional" | apps/kt-app/AGENTS.md |
+| UI is made FOR THE USER | "UI/UX is made FOR THE USER, and you are making it for who-knows-whom, and I have to label everything" (R.8 item 17) | checklist in apps/kt-app/AGENTS.md |
 | A remark = a CLASS of problems | "I often write 1–2 examples, and in the program there are many similar places" (R.8 item 17); 2026-11-07 "THEY MUST BE CONSIDERED AGAINST THE OTHER SUBSYSTEMS/CASES/PLACES" | checklist, section "How to read remarks" |
 | Do not waste space | "DO NOT WASTE SPACE… instead of spawning an empty line across the whole screen — you can neatly write text in the space already allotted on the screen" (R.12 item 4) | checklist item 13 |
 | Check what the user runs | "so you are not checking a damn thing you do. DOUBLE-CHECK" (R.12, after "I took the build from debug") | rule of the finish: `scripts/finish.sh` + version in the report |
@@ -38,7 +38,7 @@ System lags, a file dropped not under the cursor, the FX picker, reverse speed, 
 AMD machine, drop on Xorg, the compact speed control, the preview window.
 Key dialogue: "with playback fps=60, vfps=24" → the cause was found: the playhead
 moves in quanta of the audio callback. The outcome "yes, it became super fast. we need to write
-down the studied problems for other agents" → lessons in apps/kt-app/CLAUDE.md, tests
+down the studied problems for other agents" → lessons in apps/kt-app/AGENTS.md, tests
 55–56.
 
 ### R.6 — theme and timeline (items 11–23)
@@ -251,7 +251,7 @@ Decisions of the round:
 2. Format: the layers are written as adjacent Tracks in the .otio + one field in our envelope metadata.kt. To the direct question "IS IT REALLY IMPOSSIBLE TO WRITE OVERLAPS, SIMPLY IGNORING THE STANDARD?" — it is really impossible: in OTIO a clip has no field "start on the timeline", the position is determined by the order of the children of the track, so two simultaneously sounding clips in one track cannot be expressed physically.
 3. Import of .ktproj — "as it was, with overlaps": tracks are not multiplied, nothing is cut, micro-overlaps are preserved.
 4. Order: first the critical (items 9, 1, 8.x, 6, 7, 3), the rest (2, 4, 5, 10, 11, 12) — in the next round. The second half was closed by the same round later: items 169–175.
-5. The UI/UX rules from items 5, 9, 11 were recorded in apps/kt-app/CLAUDE.md (items 16–20 of the checklist).
+5. The UI/UX rules from items 5, 9, 11 were recorded in apps/kt-app/AGENTS.md (items 16–20 of the checklist).
 
 ### After R.28 — uniformity of the level
 
@@ -509,7 +509,7 @@ And the main thing — not about the code:
 
 **The answer to "what is the problem" (he is right, and here is the mechanism of the failure):**
 
-The checklist in `apps/kt-app/CLAUDE.md` ALREADY forbids three of these claims verbatim — rule 1 (hit with the mouse the first time) for item 6, rule 7 (a long name does not stick out) for items 7–8, rule 17 (paired ways are equal) for item 4. The same place says "a repeated remark = the rule was not written down". The rules are written down. It did not help. **Prose drops nothing.**
+The checklist in `apps/kt-app/AGENTS.md` ALREADY forbids three of these claims verbatim — rule 1 (hit with the mouse the first time) for item 6, rule 7 (a long name does not stick out) for items 7–8, rule 17 (paired ways are equal) for item 4. The same place says "a repeated remark = the rule was not written down". The rules are written down. It did not help. **Prose drops nothing.**
 
 Proof that settles the dispute: in `libs/kt-model/src/model.rs` lie four written and unit-tested commands — `RemoveArea`, `RenameArea`, `SetAreaRange`, `SetAreaLanes` — and NOT A SINGLE call in the whole of `apps/`. The tests are green, the feature "saved areas" has shipped, and an area cannot be deleted or renamed at all (his item 1). The tests checked the model, not the REACHABILITY.
 
@@ -1081,7 +1081,7 @@ Plus the previous two permissions: "Backward compatibility is not needed" and "O
 * **The bin does not show reels at all.** A composition can be placed a second time only by copy-pasting an already placed instance; creating an empty reel or deleting a specific one — there is no way.
 * **Reverse transport over an nest — silence.** `render_frames_raw` does not wrap the fetcher, the prefetch order goes inside, and the read does not reach it: the invariant "order == read" is violated right now.
 * **The reel address in the video plan goes without `NEST_TAG`** and numerically coincides with the address of a FILE with the same id — exactly what `validate` forbids.
-* **The nesting discipline did not make it down into the crate `CLAUDE.md` files**, and `docs/architecture.md` does not know about nesting at all (the last edit was before R.50).
+* **The nesting discipline did not make it down into the crate `AGENTS.md` files**, and `docs/architecture.md` does not know about nesting at all (the last edit was before R.50).
 
 ## Round R.56 (2026-09-19): compositions — "compositing messes up again"
 
@@ -1727,7 +1727,7 @@ Same day, about history and authorship:
   never committed. Change `openspec/changes/readme-showcase`.
 - **Standing rules:** commit messages and all new text in English (existing Russian documents
   are not translated); author `log <log@kinetren.com>`; **no `Co-Authored-By`/AI attribution
-  lines, ever** — root `CLAUDE.md` and `openspec/config.yaml`.
+  lines, ever** — root `AGENTS.md` and `openspec/config.yaml`.
 - History rewritten twice (2026-10-21): messages translated (meaningless ones → `wip`), dates
   and trees unchanged; then every commit and tag re-authored as log, co-author trailers removed.
   Hash references in docs remapped. The owner does the push.
@@ -2197,7 +2197,7 @@ The requests:
 - This session orchestrates. Requests are registered first (the verbatim file + its registry +
   this round); proposals and applies come after the discussion; executors run in their own
   worktrees and branches; `master` receives them only by merges.
-- The standing rules executors forget moved into the root `CLAUDE.md`, which every session reads:
+- The standing rules executors forget moved into the root `AGENTS.md`, which every session reads:
   merge-only `master`, the disk, What's new in the same merge, imitation ≠ simulation, caches.
 - What's new got the October items it lacked and a `kt26.11` section.
 - Everything else waits for the discussion.
@@ -2510,7 +2510,7 @@ codec stream damaged the way the video stream is (lost and repeated frames, brok
 concealment); Camera ISP — the phone's microphone chain (capsule, AGC, noise suppression, the
 codec). The pair is driven by the same device state as the picture, so a defect is seen and heard
 at the same moment; adding the video effect to an event with linked audio adds its pair there,
-visible and switchable off. The rule is written into CLAUDE.md next to "imitation is not
+visible and switchable off. The rule is written into AGENTS.md next to "imitation is not
 simulation", so the next simulation effect is not done without its pair.
 
 ## 2026-11-04 — "three are working" while two had stopped
@@ -2725,7 +2725,7 @@ What he asks, in short, each its own request:
 Then, as I was starting executors on his folder of media: "I stop you, I did not say GO AND DO IT.
 WE HAVE NOT DISCUSSED IT TO THE END YET!" and "any problems that we discuss MUST BE
 CONSIDERED AGAINST THE OTHER SUBSYSTEMS/CASES/PLACES". A scope named "the VHS panel" reads to him as "I
-will look through a crack at one panel and not study the rest". Now a rule in CLAUDE.md (a problem
+will look through a crack at one panel and not study the rest". Now a rule in AGENTS.md (a problem
 is a class, examined in every subsystem) and in `docs/orchestrator.md` (discussion is not a go).
 
 The six requests, renamed by mechanism: `input-without-work` (input that changes nothing does
@@ -2817,7 +2817,7 @@ Registry: `docs/ktprompts/kkt-26.11.09-index.md` (I1–I4). His files: `fails/26
 | Track labels | 2 (r.12, r.13) | the label as a line below the clip name; t102 |
 | The look of the meters | 2 (r.13 twice) | the v1 layer order + strengthened alphas; a brightness measurement by pixels |
 | "Check what I launch" | 2 (r.12, r.13) | `finish.sh` + the version in the report; the check in the EXPANDED window |
-| Rules about UI convenience | 5+ (r.8–r.12) | a checklist of 15 items in apps/kt-app/CLAUDE.md |
+| Rules about UI convenience | 5+ (r.8–r.12) | a checklist of 15 items in apps/kt-app/AGENTS.md |
 | **A window does not fill its area when enlarged ("a needle's eye")** | **"I am tired of reminding" (2026-11-01, and earlier rounds)** | `windows-fill-their-area`: one rule in the window shell (every window resizable, its body fills it, sizes remembered) and a guard over EVERY window that drags its corner (t1125); fixed sizes need a written reason (t1127) |
 | **"The agents did not work"** — a look shipped without anyone looking at it | 2026-11-01 (welcome window, lesson texts, VHS; the camera ISP: noise without its denoiser, defects without their compensation) | open: the 2026-11-01 round |
 | **A form leaves half of its width empty and runs long** | **"ASKED SO MANY TIMES, FOREVER" (2026-11-07, Camera ISP)** | `fx-form-width`: the shared grid flows into columns by the width, groups are cards in columns (`widgets::CardFlow`); the guard lays every effect, transition and generator form out at 420/560/1600 pt and widens every registry window (t3591, t3593, t3593b, t3594, live `form_width`) |
@@ -3136,7 +3136,7 @@ future. And likewise maybe somewhere in the substance of the program itself." Ev
 1. ⚠ (R.8, R.11, R.38 and on) **Agents do not think and do not remember the interface's banal problems** (z4, z5, z16:
    "the agents did not work (!) again (!) did not think (!) and did not remember this banal problem of interfaces", "I still
    remind that the agents write down the problems … and do not allow them any more"). Each such problem goes into kt-app's UI
-   checklist (`apps/kt-app/CLAUDE.md`) as a numbered item with a guard test where one can be written, and every UI branch is
+   checklist (`apps/kt-app/AGENTS.md`) as a numbered item with a guard test where one can be written, and every UI branch is
    reviewed against the WHOLE checklist before it merges.
 2. The classes of this round:
    - **a canvas's view** (the graph, the preview): Frame all, wheel drag, Ctrl+wheel zoom that always works and is smooth,
@@ -3230,7 +3230,7 @@ the auto-fit on". The automatic levels start only after an explicit action of hi
 
 He set the balloon on the host ("set the balloon"): the machine keeps 36 GB. He asked for every open question at once,
 with options: what, where, when, why, consequences, short. Answers: the old "Match loudness…" window and the track's
-Match button are removed with their tests (one path, nothing baked); the heavy.sh rule goes into the root CLAUDE.md.
+Match button are removed with their tests (one path, nothing baked); the heavy.sh rule goes into the root AGENTS.md.
 
 ## 2026-12-15 — the move to ZCode (verbatim: `docs/ktprompts/kkt-26.12.15.txt`, rows L1–L4)
 
@@ -3244,7 +3244,7 @@ Match button are removed with their tests (one path, nothing baked); the heavy.s
    mechanics of the new tool.
 4. **"it is very important to heed the bumps we ran into, to take the specs, approaches etc. into account."** Rule: a session that starts
    in another tool is not a new project. It starts from this file, `docs/orchestrator.md`, `docs/found-defects.md`, the
-   root and crate `CLAUDE.md` and the OpenSpec specs; a brief that omits them is a defect of the brief.
+   root and crate `AGENTS.md` and the OpenSpec specs; a brief that omits them is a defect of the brief.
 5. An hour later: "huh, everything there fell apart and stopped.. let us work slowly in two chats then.." — four chats at
    once was too many. Rule: at most two chats work at a time (two executors, or one executor and the reviewer); a third
    starts when one has ended its turn. Nothing in an executor's chat may wait on a click unnoticed: the orchestrator
@@ -3567,5 +3567,18 @@ send the agents to research on glm 5.3 flash high, cheaper ones.»
   verbatim-wording rule is retired, a formulation is kept as a faithful English translation with the pointer
   (claims file + item id) exact; (4) historical commit messages are not touched, the rule holds from now on;
   (5) a guard enforces it.
-- Closure: the standing rule in the root `CLAUDE.md` ("Rules for agents"), the guard `src/scripts/lang-en.py`
+- Closure: the standing rule in the root `AGENTS.md` ("Rules for agents"), the guard `src/scripts/lang-en.py`
   wired as the other repository guards; the change `openspec/changes/repo-english-only`.
+
+## 2027-01-02 — the instructions for agents
+
+- **The instruction files take the name `AGENTS.md`, and the redundancy found with them is removed.** He walked
+  the instruction files with an agent and called them "leftovers of ancient civilizations — CLAUDE.md and other
+  things", and asked whether they can be made readable by any agent and whether there are redundant or parallel
+  ones. On the survey he decided: "We do the rename. We remove the redundancy on every point." — the root file and
+  one per crate under the one tool-neutral name; the OpenSpec steps in one home, each command pointing at its
+  skill; an instruction file for kt-cli; `docs/orchestrator.md` without the Claude Code tools.
+- **Not his decision, measured and said to him:** the survey called half of kt-app's file a chronicle of rounds.
+  It is not — 17 of its 644 sentences have a twin in the specs, the archived designs and the reviews — so nothing
+  of it is moved; it gets a map of its sections, and one line the translation of 2026-10-22 broke is repaired.
+- Closure: the change `agents-md`; the guards t4800 and t4801 follow the new layout.

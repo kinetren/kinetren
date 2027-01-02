@@ -30,7 +30,7 @@ removal left two blank lines.
   `layout_tests.rs` alone (by grep; the `.pending()` of `app.rs:2850` and the `.failure(` of `app.rs:6721` are other types'). `cancel_all` is removed: no
   caller in the tree — the `cancel_all` of `analysis.rs:184` and `app.rs:2959` is `Analysis`'s.
 - **R.49 holds.** The catalog scanners cut a file at its first LINE `#[cfg(test)]` (`src/apps/kt-app/src/i18n_tests.rs:240`, the pattern `\n#[cfg(test)]`;
-  `CLAUDE.md:275`). The three new attributes in `reel_preview.rs` are indented, the first one in that file to start a line is still the tests module's
+  `AGENTS.md:275`). The three new attributes in `reel_preview.rs` are indented, the first one in that file to start a line is still the tests module's
   (`:850`), and the file holds no catalogue string; the gates of the other files are not of the pattern.
 
 ## The tests' three edits

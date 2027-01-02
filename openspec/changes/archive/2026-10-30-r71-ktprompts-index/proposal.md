@@ -38,7 +38,7 @@ would take from the file what is already done or would do the opposite of what w
   windows and glow → R.76 automation and presets; further — features by notes (timeline notes, region
   cut, layouts, NLE, plugins/OpenFX, FX, 3D, render cache, memory). Each round is its own change; this change does not
   alter the application code.
-- **Rule for agents** (in the root CLAUDE.md, a task of stage 3): any change to the model
+- **Rule for agents** (in the root AGENTS.md, a task of stage 3): any change to the model
   that the OTIO exchange file cannot express is recorded in the "what export loses" section of the
   registry — the owner's requirement from the CORE section ("any agent adding a feature that
   breaks otio must record this in a separate list").
@@ -71,5 +71,5 @@ the exception — items where a note already exists, they are named in the regis
 - `docs/ktprompts/` (a new directory: the three verbatim sources and their registries), `docs/user-feedback.md`
   (section R.71 — written at the proposal), `src/scripts/ktprompts-index.py` (the new
   guard), `src/scripts/finish.sh` (the call of the guard), `src/apps/kt-app/src/reach_tests.rs`
-  (t823), `CLAUDE.md` (the rule "what export loses"), `openspec/specs/durability`.
+  (t823), `AGENTS.md` (the rule "what export loses"), `openspec/specs/durability`.
 - Application code, kt-cli, model, format — do not change.

@@ -43,7 +43,7 @@ D0's nine statements, checked at `685861ac`:
 - **D5's gestures** write ordinary links, one undo step each; a wand's seed rides a tracker by a link on its rows `s<id>.x/.y` — no new field on `Seed`; the
   wand's files are not edited before wand-follow's archive (Migration, Risks).
 - **The UI checklist at apply** — one door for one action: the session's buttons in the tracker's row alone, the preview's right click places a point; rule
-  22's place order, a section of an existing window and no new one (`src/apps/kt-app/CLAUDE.md:414`); C33 — a stop is shown in the error style with its frame
+  22's place order, a section of an existing window and no new one (`src/apps/kt-app/AGENTS.md:414`); C33 — a stop is shown in the error style with its frame
   and confidence, and stands in the row; R.67 — both ui-reach scenarios carry PATH; invariant 12 — an idle scene with a tracked event and two links.
 
 ## (2) The deltas

@@ -52,7 +52,7 @@ fixed. A collision is unlikely, but adding three lengths costs nothing.
 
 **`TOUCHED` is one process-wide flag.** Whichever viewport's `unchanged()` runs first consumes it. This is safe today:
 - `touch()` is called in the root pass, from `take_composed`, and the root's check runs in the same `run_ui_and_paint`.
-- The detached preview is an immediate viewport (kt-app CLAUDE.md, `show_viewport_immediate`), whose paint goes through
+- The detached preview is an immediate viewport (kt-app AGENTS.md, `show_viewport_immediate`), whose paint goes through
   eframe's unpatched immediate path, so it always paints.
 - The deferred viewports (`window_shell.rs`, the detached windows) show no native texture.
 

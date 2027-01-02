@@ -1,7 +1,7 @@
 # Review: the cures of found-defects 858, 859 and 860 — the first complete run of `windows-test` on the real runner — 501c04adf41b4c442a25f9eab4f1b43bc48aba66 (fx-graph's, branch `windows-test-real-runner`, from orch `1a024cbd`) — 2026-12-21 10:05
 
 Reviewer: spec. Scope: one commit, 13 files, +399/−79 — `src/libs/kt-gpu/src/engine.rs` (+129), `src/libs/kt-gpu/src/lib.rs` (+43),
-five test files of kt-gpu, `src/libs/kt-gpu/CLAUDE.md`, `src/libs/kt-plugin-api/tests/math.rs`, `.github/workflows/ci.yml` (+70),
+five test files of kt-gpu, `src/libs/kt-gpu/AGENTS.md`, `src/libs/kt-plugin-api/tests/math.rs`, `.github/workflows/ci.yml` (+70),
 `src/scripts/dist-check.py` (+71), `src/apps/kt-cli/tests/dist_guard.rs` (+57), `docs/found-defects.md` (+4/−3). The trial merge into
 orch `ec1929e5` is clean in twelve files and conflicts in `docs/found-defects.md` alone, in two hunks; with the rows resolved as section 6
 says, on an export of the merged tree `openspec validate --all --strict` 75 of 75 and six guards rc 0. A review by reading and by the
@@ -168,7 +168,7 @@ branch changed**, so "take theirs" or "take ours" on a hunk loses a row:
   the engine takes");`.
 - **A2. "Nine" where ten are named.** Row 858's own list names ten tests (arbiter's five, t3604, t2129, t4551, t4552, t2864) and its State
   cell says "10 of 10 pass". "Nine" stands in the branch's State cell twice ("The nine on this host", "where the nine are to print"), in
-  the Where cell on both sides ("the nine build an engine with `expect`"), in `lib.rs:378` and in `kt-gpu/CLAUDE.md:437`, and in the commit's
+  the Where cell on both sides ("the nine build an engine with `expect`"), in `lib.rs:378` and in `kt-gpu/AGENTS.md:437`, and in the commit's
   message, which cannot change. **Fix:** ten in the five places; the two comments at the next touch of those files.
 - **A3. The conflict:** section 6.
 - **A4. Four words of the workflow.** (a) The setup step's "never fails the job" is by the script's manners (`$ErrorActionPreference =
@@ -191,7 +191,7 @@ branch changed**, so "take theirs" or "take ours" on a hunk loses a row:
   engine failed to build: unsupported adapter…" (`lib.rs:370-372`) where the door says "…which the engine refuses" — the door's words
   would do for both. And "the one predicate" is one of three places that know WARP by its name: `compute_rank`
   (`src/compute.rs:173-182`, the compute pick) and the app's software detection (`app.rs:13325`) have their own copies of the substring —
-  they agree today; the crate's note (`CLAUDE.md:432-433`) could say so.
+  they agree today; the crate's note (`AGENTS.md:432-433`) could say so.
 - **A8. t4656 asserts, not skips, under `KT_GPU_ALLOW_WARP=1`** (`engine.rs:5142`): no job sets it today; a guard that cannot run says so
   and ends — the crate's rule for doors.
 

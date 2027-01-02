@@ -15,7 +15,7 @@ spec-engine, 2026-12-08. Read against `c420494f` (fx-graph: the follow-ups of `p
   - t4482c covers it: a second renderer gets `User(0)` first, and its texture is still registered after the old kept
     target is freed.
 - **N1.** No assertion. egui-wgpu keeps no generation of a native registration, so there is nothing to compare. D3 now
-  says so, and the touch rule stays in kt-app's CLAUDE.md. Accepted: the guard is the rule plus kt-app's two
+  says so, and the touch rule stays in kt-app's AGENTS.md. Accepted: the guard is the rule plus kt-app's two
   `touch_texture` call sites.
 - **N2.** D1.4 says a frame may draw up to 85 pieces, and `damage_rects` counts them in the dump.
 - **N3.** t4482 changes an Arabic and a CJK label in the program's fonts at 1.0, 1.25 and 1.5. It is byte for byte, so

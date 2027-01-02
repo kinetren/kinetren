@@ -24,7 +24,7 @@ See proposal.md — Why. Below is only what is already in the code and defines t
 - **The preview already catches clicks**: a single one — play/pause, a double one — detach the window, a right one — the menu
   (`draw_preview`). A new gesture must be built into this parsing, not next to it.
 - **A program rule**: the handles are drawn at the SELECTED event ("a gesture that is not visible does not
-  exist" — `apps/kt-app/CLAUDE.md`, the section about the top strip of the event).
+  exist" — `apps/kt-app/AGENTS.md`, the section about the top strip of the event).
 
 ## Goals / Non-Goals
 

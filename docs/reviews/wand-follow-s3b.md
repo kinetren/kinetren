@@ -84,7 +84,7 @@ tasks say; they are owed before the finish run of stage 29 and not before the me
    measured on this host and 3.2's live run stands on it; a card's numbers cannot be measured here and are to be named, not promised.
 5. **3.2 and 3.3: owed before the finish run of stage 29, not before the merge into orch** (A6). 3.3 is documents and costs no build: without it the owner has no
    row to check H23 by, and C20 (`docs/owner-checks.md:42`) asks him to judge a track's wand by the laps of a loop — what D8 made still. 3.2 is the rule that an
-   item closes with a live scenario (`src/apps/kt-app/CLAUDE.md:402`), and 2.4 adds the one case that can ask work at rest (`design.md:467-468`). Stage 28 closed with
+   item closes with a live scenario (`src/apps/kt-app/AGENTS.md:402`), and 2.4 adds the one case that can ask work at rest (`design.md:467-468`). Stage 28 closed with
    both open and the gap named; if 3.2's live run cannot be made before the finish run, it slips the same way — named in the stage's report and in the H23 row.
    **What's new's line**
    (`docs/guide/whats-new.md:53`) says what a person can now do, and it is true: on an event and on a composition's instance the row has "Track its region"; a point on
@@ -102,7 +102,7 @@ tasks say; they are owed before the finish run of stage 29 and not before the me
 
 - **A1. The count's rule is the pass's alone; three places say it of any laying.** `lay_for` — an export's laying — publishes before it lays (`wand_follow.rs:459`) and
   says the count that completes it with no look after (`:461-464`); its rows say laid from the pass's next look, which `lay_for` wakes (`:468`). No reader meets it
-  today: the export's callback reads the count alone, and the row's percentage needs `done < of` (`masks.rs:277`). But `src/libs/kt-engine/CLAUDE.md:584` says "a
+  today: the export's callback reads the count alone, and the row's percentage needs `done < of` (`masks.rs:277`). But `src/libs/kt-engine/AGENTS.md:584` says "a
   test that waits for `progress()` may read the store and `mask_state` at once"; D9.9 (`design.md:620-623`) and row 1254's fixed cell say "the count that completes a
   laying is said once a fresh look has published the rows' states". A test written to the note against an export's count is red a moment too soon — 1254's second
   stage, by the book. **Fix, in words:** "the pass's laying" in the note and in D9.9; in the row's fixed cell "of the pass — an export's `lay_for` publishes before it
@@ -111,7 +111,7 @@ tasks say; they are owed before the finish run of stage 29 and not before the me
   percentage; said before the `drop`, it cannot be.
 - **A2. A span the source cuts short: the pass parks, the row does not rest.** After `Laid::Failed` the key is in the set and the pass parks — 1252's first two
   symptoms, cured. The third stands: the count never reaches `of`, so the row keeps "Tracking its region: N %" and asks to be drawn again every 250 ms for as long as the
-  build stands (`src/apps/kt-app/src/masks.rs:277-281`) — at rest, under a word that is not true and with no cause named (the owner's rule 35, `src/apps/kt-app/CLAUDE.md:436`).
+  build stands (`src/apps/kt-app/src/masks.rs:277-281`) — at rest, under a word that is not true and with no cause named (the owner's rule 35, `src/apps/kt-app/AGENTS.md:436`).
   The lines are master's too (`master`, `masks.rs:277-280`): not of this change, and better than the spinning pass it replaces — but row 1252's symptom cell names that
   word and its fixed cell says "fixed". t4807 holds the state (not laid, no frame lost), not the word. **Fix:** in 1252's fixed cell the third symptom stays open, with
   a row from 1255 — what the row says when the pass gave a span up, and that it stops asking for repaints. The words are a decision to take with 3.2's idle check or

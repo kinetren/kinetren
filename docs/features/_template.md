@@ -97,7 +97,7 @@ The `DOES NOT REMAIN` branch is not an excuse: the anchor in it points to the PL
 
 ### Which invariants it touches
 
-Numbers from the root `CLAUDE.md` (1–12) and rules of the checklist from `src/apps/kt-app/CLAUDE.md` (1–20). None — write exactly that: this is a strong argument for "cheap".
+Numbers from the root `AGENTS.md` (1–12) and rules of the checklist from `src/apps/kt-app/AGENTS.md` (1–20). None — write exactly that: this is a strong argument for "cheap".
 
 ## Estimate
 

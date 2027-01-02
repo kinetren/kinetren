@@ -179,7 +179,7 @@ NETWORK COST: to learn that the edit has changed while the colour was going on �
 ### Which invariants it touches
 
 None of the twelve. Only the rule of the crate concerning the starting timecode of the
-material is touched (`src/libs/kt-otio/CLAUDE.md`, item 180): the `source_in` of the model is counted
+material is touched (`src/libs/kt-otio/AGENTS.md`, item 180): the `source_in` of the model is counted
 from the first frame of the file, and if the timecode of the material becomes a value of the model, both
 ends of this rule will have to be named explicitly, so as not to create a second coordinate system.
 The fifth rule of the UI checklist is also nearby: a value that exists only
@@ -245,7 +245,7 @@ project — F-PRJ-003.
   (`active_available_range`, item 180), `src/apps/kt-app/src/util.rs`
   (`format_timecode` — the only call is in `toolbar.rs`),
   `src/libs/kt-model/src/project.rs` (`MediaRef`),
-  `src/libs/kt-otio/CLAUDE.md`.
+  `src/libs/kt-otio/AGENTS.md`.
 - The table "Who has it and how" is compiled from the vendors' documentation, the Resolve manual
   and forum threads; not verified live — there is no public tracker for any of the five. The Premiere row is marked `[NOT VERIFIED]`: the primary source from Adobe
   (`helpx.adobe.com`) is unavailable on the date of verification; CDL support in Lumetri

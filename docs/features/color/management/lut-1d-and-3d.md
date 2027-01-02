@@ -143,7 +143,7 @@ The reply of R Neil Haugen (19.08.2026): "That's coming, the thing isn't nearly 
 
 ### What gets in the way
 
-1. **Cube interpolation is exactly the case where the CPU and GPU must diverge, and the crate has forbidden this.** `src/libs/kt-gpu/CLAUDE.md`:
+1. **Cube interpolation is exactly the case where the CPU and GPU must diverge, and the crate has forbidden this.** `src/libs/kt-gpu/AGENTS.md`:
    "There are no samplers at all: the sub-texel filtering grid wanders across drivers — bilinear by hand (4 texelLoad, a mirror of `bilinear_into`)".
    Hardware trilinear filtering of a 3D texture is exactly what this rule forbids; moreover `Rgba8Uint` is integer and cannot be sampled in WGSL at all. So trilinear (8 nodes) or tetrahedral (4 nodes) will have to be written by hand and kept as a mirror of the scalar and AVX2 kernels of kt-fx in one commit. This will be checked by t181
    (`src/libs/kt-gpu/tests/parity.rs`) via `assert_frames_close`, and the tolerance `FrameTol::BILINEAR` is `max_lsb: 2`, `mean_lsb: 0.5`,

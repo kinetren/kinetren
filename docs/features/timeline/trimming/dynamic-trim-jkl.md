@@ -177,6 +177,6 @@ We take it, but as two different things, not one. **The first — JKL as transpo
 - Our code (by reading, 2026-09-07): `src/libs/kt-engine/src/player.rs`,
   `src/libs/kt-engine/src/transport.rs`, `src/libs/kt-engine/src/lib.rs`,
   `src/libs/kt-model/src/ops.rs`, `src/apps/kt-app/src/app.rs`,
-  `src/apps/kt-app/src/timeline.rs`, `src/apps/kt-app/CLAUDE.md`,
+  `src/apps/kt-app/src/timeline.rs`, `src/apps/kt-app/AGENTS.md`,
   `docs/user-feedback.md` (R.16 item 3, R.17 item 3 — the space-bar acceleration; R.16 item 2 —
   Shift+A/D).

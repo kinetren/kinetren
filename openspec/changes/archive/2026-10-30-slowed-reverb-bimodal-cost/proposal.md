@@ -29,7 +29,7 @@ investigation (2026-10-30).
 - Make the cost reproducible in a test where a deterministic proxy exists: for example, the reverb
   lines' layout or the count of subnormal states. Wall-clock timing is not a CI assertion here.
 - Write down what the measurement found in `audio-render`'s design and, if it is a code rule, in
-  kt-fx's `CLAUDE.md`.
+  kt-fx's `AGENTS.md`.
 
 ## Capabilities
 

@@ -29,7 +29,7 @@
 ## 3. Docs and records
 
 - [x] 3.1 `docs/guide/getting-started.md` (Language, the welcome window), `docs/guide/shortcuts.md`, kt-app
-      `CLAUDE.md` ("start, Guide and tour"), What's new lines (`## kt26.11`), `docs/user-feedback.md` "Taken as",
+      `AGENTS.md` ("start, Guide and tour"), What's new lines (`## kt26.11`), `docs/user-feedback.md` "Taken as",
       registry rows K1/K13 closed — verify `python3 src/scripts/ktprompts-index.py --check`,
       `python3 src/scripts/specs-user-path.py --check`
 

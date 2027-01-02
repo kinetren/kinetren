@@ -15,6 +15,6 @@
 
 ## 3. Records
 
-- [x] 3.1 Class walk in `design.md`; found-defects rows 542, 550, 551 out; What's new; crate CLAUDE.md
+- [x] 3.1 Class walk in `design.md`; found-defects rows 542, 550, 551 out; What's new; crate AGENTS.md
 - [x] 3.2 nextest of kt-time, kt-cache, kt-engine, kt-cli; clippy; load measured on a release build
 - [x] 3.3 Commit, target-prune; archive

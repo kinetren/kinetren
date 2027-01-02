@@ -8,4 +8,4 @@
 - [x] 2.4 Reel strip and poster: `stream_preroll` (public, half the given cache)
 - [x] 3.1 t2040–t2044 (red on 7c6ffe06), the live scenario t2045
 - [x] 3.2 The class walked and written down (design.md); measurements before/after
-- [x] 3.3 kt-engine CLAUDE.md, What's new, the registry rows H6/H8
+- [x] 3.3 kt-engine AGENTS.md, What's new, the registry rows H6/H8

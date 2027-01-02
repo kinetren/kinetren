@@ -6,7 +6,7 @@
 //! gave no resize. Pure functions do not see such defects —
 //! only a real pass of layout+hit-test sees them.
 //!
-//! RULE (apps/kt-app/CLAUDE.md): any change to the layout or the interactive behavior
+//! RULE (apps/kt-app/AGENTS.md): any change to the layout or the interactive behavior
 //! must be accompanied by a test from here.
 
 use crate::app::KtApp;
@@ -2029,7 +2029,7 @@ fn t126_arabic_renders_right_to_left() {
 
 /// Test 128 (R.19): the label fits its allotted place IN EVERY LANGUAGE.
 ///
-/// A direct implementation of rules 3 and 7 of the checklist (`apps/kt-app/CLAUDE.md`):
+/// A direct implementation of rules 3 and 7 of the checklist (`apps/kt-app/AGENTS.md`):
 /// the width is taken from the longest variant, and a long name has no
 /// right to climb out of its zone. The budgets are derived from the real layout
 /// constants, not set by eye:
@@ -9098,7 +9098,7 @@ fn t281_typed_key_value_reaches_the_model() {
 /// Loop: the audio thread stopped, the ring emptied, and callback underruns began,
 /// and after item 294 they no longer slow the clock, but are heard as silence.
 ///
-/// The region and `loop_enabled` live in the “convenience” state (`apps/kt-app/CLAUDE.md`),
+/// The region and `loop_enabled` live in the “convenience” state (`apps/kt-app/AGENTS.md`),
 /// and the engine does not read them from the project: the loop reaches it via
 /// `set_loop_region`.
 #[test]
@@ -10436,7 +10436,7 @@ fn t466_overlap_transition_reachable() {
 ///
 /// The picker is probed by ROLE: a `ComboBox` in accesskit has no label, the shown
 /// text sits in `value` — so it cannot be found by its label (a relative of the note about
-/// `DragValue` in CLAUDE.md).
+/// `DragValue` in AGENTS.md).
 #[test]
 fn t511_kind_picker_routes_between_windows() {
     use eframe::egui::accesskit::Role;
@@ -10846,7 +10846,7 @@ fn t540_title_preset_sets_everything_in_one_step() {
 /// not only the player’s cache.
 ///
 /// This defect was found by a live scenario, not by a harness — exactly the
-/// case CLAUDE.md warns about: t478 asks the player cache DIRECTLY, bypassing
+/// case AGENTS.md warns about: t478 asks the player cache DIRECTLY, bypassing
 /// the preview memoisation, and was green on a program where the window showed
 /// an orange colour while the screen showed a black frame. The preview key did
 /// not change: neither the cursor, the quality nor the plan is moved by the edit,

@@ -191,7 +191,7 @@ ONE LINE: overlap — not touched | delay — not touched | capacity — does no
 - https://helpx.adobe.com/after-effects/desktop/work-with-layers/select-and-arrange-layers/selecting-arranging-layers.html (After Effects: "the Info panel shows the change in the Position property as you drag"; accessed 2026-09-07)
 - https://www.blackmagicdesign.com/products/davinciresolve/cut (Resolve: "the other side will be extended by the same number of frames"; accessed 2026-09-07)
 - Code and directories: `src/apps/kt-app/src/timeline.rs`, `app.rs`, `toolbar.rs`, `automation.rs`, `layout_tests.rs` (t172, t173), `src/apps/kt-app/i18n/en.toml`, `ru.toml`; `~/.cargo/registry/…/egui-0.36.1/src/response.rs` (the semantics of `hovered` during a drag) — read 2026-09-07.
-- `docs/user-feedback.md`, sections R.24, R.28 (items 5, 6), R.38, R.40; `src/apps/kt-app/CLAUDE.md`, rules 9, 10, 13, 16, 20.
+- `docs/user-feedback.md`, sections R.24, R.28 (items 5, 6), R.38, R.40; `src/apps/kt-app/AGENTS.md`, rules 9, 10, 13, 16, 20.
 
 Caveats on trust:
 

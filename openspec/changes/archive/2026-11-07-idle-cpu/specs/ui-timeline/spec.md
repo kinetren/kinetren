@@ -12,7 +12,7 @@ the meters' glow) SHALL be drawn as one mesh. UI caches invalidated by the epoch
 SHALL be throttled during playback (the coverage bars — no more often than 4 Hz).
 Why: the "burning" meters kept 60 fps while idle and heated the whole system, the raw tick
 re-uploaded the preview texture 60 times a second, and the epoch changes with every insertion — during playback
-this is a storm of polls under the cache's mutex (invariant 12 of the root CLAUDE.md). A tick of 4 Hz
+this is a storm of polls under the cache's mutex (invariant 12 of the root AGENTS.md). A tick of 4 Hz
 then drew the whole window for nobody: 36 % of a core at rest on the software rasterizer, and the
 owner's "WHAT IS IT DOING THERE, MINING BITCOINS ON PAUSE OR WHAT".
 

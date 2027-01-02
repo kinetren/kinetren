@@ -129,7 +129,7 @@ the order is how hover and press would drift apart (rule 17).
 ### 3. Gain to silence
 
 **Revision: the event level line covers +6.02 dB … silence.** Before, it was ±6.02 dB, the v1 rail
-(kt-app CLAUDE.md, "Level line"). The owner asked for mute (USABILITY 6), and v1 parity is closed. The
+(kt-app AGENTS.md, "Level line"). The owner asked for mute (USABILITY 6), and v1 parity is closed. The
 upper half keeps today's mapping exactly: 0 dB at the middle, linear dB to +6.02. The lower half maps
 0 dB … −60 dB on a fader law, and the last 2 % of the travel is the floor. The floor `EVENT_GAIN_FLOOR_DB
 = −60` is rendered as ×0 (`audio-render`). A value between −60 and −6 written by an older build reads
@@ -152,7 +152,7 @@ hover says which.
 The anchor stays `(row index, fraction)` from `anchor_at`. After the zoom the row tops are rebuilt by
 `row_offsets(rows, new_h, overrides)`, and `scroll = offs[i] + frac*h_i − (pos.y − lanes_top)`.
 `vertical_layout` takes the real heights for `scroll_max`. The rule "not a single division by the row
-height" (kt-app CLAUDE.md) is exactly the bug here.
+height" (kt-app AGENTS.md) is exactly the bug here.
 
 ### 6. Scrollbar and jump zones
 

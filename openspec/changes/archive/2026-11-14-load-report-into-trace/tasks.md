@@ -22,5 +22,5 @@ Every stage ends with a commit (English, the first line = the stage and what was
 ## 3. The class and the records
 
 - [x] 3.1 The class walk (design.md): every file the program writes, who reads it, whether its facts are in the trace; FFmpeg's major (only in `kt-app.log`'s header) added as a trace fact
-- [x] 3.2 found-defects 487 closed, registry M3 moved, whats-new line, comments that named the load report (kt-gpu, kt-time work, kt-app CLAUDE.md)
+- [x] 3.2 found-defects 487 closed, registry M3 moved, whats-new line, comments that named the load report (kt-gpu, kt-time work, kt-app AGENTS.md)
 - [x] 3.3 Tests of the touched crates, clippy, target-prune; archive

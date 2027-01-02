@@ -43,7 +43,7 @@ what was done, no `Co-Authored-By` or other agent lines) and `scripts/target-pru
 ## 3. Records and finish
 
 - [x] 3.1 Before/after per stage on release in `openspec/specs/export/design.md`; the revisited
-  SIMD rejection (D10); the media-index design for D1/D7–D9; crate CLAUDE.md lines
+  SIMD rejection (D10); the media-index design for D1/D7–D9; crate AGENTS.md lines
 - [x] 3.2 `docs/guide/whats-new.md` (## kt26.11); registry `kkt-26.11.03-index.md` row C1
 - [x] 3.3 `cargo test --workspace`, `cargo clippy --all-targets` (no new warnings in the changed
   lines); commit; `scripts/target-prune.py`. Recorded: 1468 passed, 1 red — t640 (load-sensitive,

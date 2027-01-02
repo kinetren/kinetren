@@ -2,7 +2,7 @@
 
 Reviewer: spec. Scope: one commit, 18 files, +748/−133 — `src/apps/kt-app/src/app.rs` (+49), the two test files (+196, +173), the five
 catalogues, the live scenario `scripts/live/no_device_words.py`, found-defects 1188 and 1207, What's new, the change's design, proposal, tasks and
-delta, the two main designs, kt-app `CLAUDE.md`. Read against my design verdict `6da4f133` (`docs/reviews/lost-device-words-design.md`, nine
+delta, the two main designs, kt-app `AGENTS.md`. Read against my design verdict `6da4f133` (`docs/reviews/lost-device-words-design.md`, nine
 advisories) and the owner's C29 (kkt-26.12.20 M4: "c29: write it"). A review by reading: no build, no test, no GUI. The author's turn ended
 without its report, so its facts were read where they stand — the logs `ldw-*.log` under `fx-graph-24a283/src/target/fx-notes/`, the live run's
 four screenshots under `src/target/live-out/no_device_words/` (three of them looked at). The author's tree is clean at the sha. Orch's tip moved
@@ -91,7 +91,7 @@ switched off" (`design.md:74`).
 4. The tests — above. One printout is missing (A1 below).
 5. R.49 and t933 — clean.
 6. The words — above.
-7. `KT_VIDEO_DEVICE=none` — one read in one place (`app.rs:951`); without it nothing changes; the line in "Debug env" (`src/apps/kt-app/CLAUDE.md:266`).
+7. `KT_VIDEO_DEVICE=none` — one read in one place (`app.rs:951`); without it nothing changes; the line in "Debug env" (`src/apps/kt-app/AGENTS.md:266`).
 8. Rows 1188 and 1207, What's new (`:12-13`), C29 (`docs/owner-checks.md:64` on orch): all say that a loss at rest keeps the last picture until the
    first ask. C29's first sentence keeps the question's noun ("graphics device"); the screen's words are the catalogue's — "Video device lost —
    no picture until a restart". Not of this sha; one line for the orchestrator: quote the screen's words in the row, as C31 quotes its own.

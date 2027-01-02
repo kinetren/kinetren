@@ -138,7 +138,7 @@ was just built (item 7, R.12).
 would be two names for one program, `finish.sh` would print a `kt-app` path, and a script
 could start a stale `kt-app` left in `target/` after the rename.
 The package name stays `kt-app`: `-p kt-app` is in every test command, spec `TEST` path and
-crate `CLAUDE.md`, and nobody installs a package name. `kt-cli` isn't renamed (only the
+crate `AGENTS.md`, and nobody installs a package name. `kt-cli` isn't renamed (only the
 GUI was asked for; `kt-cli` is documented under that name in the README). Data-dir files
 (`kt-app.log`, `kt-app-crash.txt`) stay too: renaming them would need a migration
 for no visible gain.

@@ -45,7 +45,7 @@ no longer has; the spec's requirements and the code are what hold now.
 - **The clock runs on the frames handed out by the callback.** Starvation is audible silence and
   `callback_underruns`, but not a stop of time. The only exception is before the FIRST frame after
   start/flush: there is nothing to go from, and the interpolation buffers hold the material up to the seek.
-  Invariant 6 of the root CLAUDE.md was reformulated exactly so.
+  Invariant 6 of the root AGENTS.md was reformulated exactly so.
 - **The callback knows only the speed module.** The direction is applied by the render thread when the
   playhead advances; a sign change is a mini-seek without a generation bump. Reverse transport (rate < 0 on
   the transport) plays through the raw path without FX — "like Vegas" — and this is a separate branch from

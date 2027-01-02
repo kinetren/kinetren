@@ -28,5 +28,5 @@
 ## 4. Close
 
 - [ ] 4.1 What's new ("Mirror reflects across any line, EventGrid flips and slides its cells, Tile repeats a part of the picture and moves
-      it"); F-FX-019 verdict; B6–B8 and A24 moved; the audit rows into F-FX-007; kt-fx and kt-gpu `CLAUDE.md` (the two primitives)
+      it"); F-FX-019 verdict; B6–B8 and A24 moved; the audit rows into F-FX-007; kt-fx and kt-gpu `AGENTS.md` (the two primitives)
 - [ ] 4.2 the cost of the chain against the old grid + mirror on llvmpipe in the report; `finish.sh` (orchestrator)

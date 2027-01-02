@@ -21,7 +21,7 @@
 
 - [x] 2.1 `backends()` and `backends_many()` open their engines through `kt_gpu::export_engine()` by a private helper
       with the tests' words (`src/libs/kt-gpu/src/testkit.rs`); `render`, `render_range`, `export_with` unchanged;
-      the module's doc and `export_with`'s say the export's engine; one sentence in `src/libs/kt-gpu/CLAUDE.md`
+      the module's doc and `export_with`'s say the export's engine; one sentence in `src/libs/kt-gpu/AGENTS.md`
 - [x] 2.2 The three green on the new code: t3998 on the old door 20.5 s, on the new 13.1 s; kt-gpu whole — 159 run,
       159 passed (the four skipped are `#[ignore]` on orch: `compute_vhs_cost` ×3, `camera_isp` ×1); the shadow's own
       tests as before: t4551 5.5 s, t4552 3.2 s, t2515 3.9 s

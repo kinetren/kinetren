@@ -110,14 +110,14 @@ And on what the scope is opened for before grading at all — in a reply to the 
 - **We know how to draw.** Multi-series rolling graphs with callouts —
   `src/apps/kt-app/src/graphs.rs` (a ring of 180 samples, up to 5 series, a common scale, `Axis::Percent` / `LinearAuto`). Thousands of primitives per frame are
   collected into one `egui::Mesh` — `src/apps/kt-app/src/meters.rs` (two
-  places); this is a direct rule of `src/apps/kt-app/CLAUDE.md` (t40). The second ready technique is to assemble the picture in a buffer and upload it as a texture, like the glow mip of the preview (`app.rs`, every 4th frame).
+  places); this is a direct rule of `src/apps/kt-app/AGENTS.md` (t40). The second ready technique is to assemble the picture in a buffer and upload it as a texture, like the glow mip of the preview (`app.rs`, every 4th frame).
 - **A place for it and its memory.** The right panel `meters_col` with its own separator strip
   and the limits `METERS_W_MIN`/`METERS_W_MAX`
   (`src/apps/kt-app/src/app.rs`); the width lives in `UiState.meters_w`
   (`src/libs/kt-model/src/project.rs:1275`) and travels into the project file through
   `metadata.kt.ui` (`src/libs/kt-otio/src/meta.rs`).
 - **The program already knows how to do a separate window:** detaching the preview via
-  `show_viewport_immediate` (item 51, `src/apps/kt-app/CLAUDE.md`) — the path "like Resolve's" is not closed.
+  `show_viewport_immediate` (item 51, `src/apps/kt-app/AGENTS.md`) — the path "like Resolve's" is not closed.
 - **There is something to test the layout with:** `egui_kittest::Harness` runs real
   frames without a window or GPU (`src/apps/kt-app/src/layout_tests.rs`).
 
@@ -130,7 +130,7 @@ And on what the scope is opened for before grading at all — in a reply to the 
 - **A derived target per present already exists**: `PresentOptions { glow }`
   (`src/libs/kt-engine/src/video_plan.rs`) refreshes a 32×18 ambient glow from the composite in the
   same submit — the precedent for a reduced analysis frame.
-- **The GL display device still has no compute and no atomics** (`src/libs/kt-gpu/CLAUDE.md`), so the
+- **The GL display device still has no compute and no atomics** (`src/libs/kt-gpu/AGENTS.md`), so the
   counting stays on the CPU over a reduced frame (invariants 7, 11, 12 as above).
 - The owner took this candidate (★8, `docs/ktprompts/kkt-26.11.01-candidates.md`); the design is the
   OpenSpec change `scopes`.
@@ -155,7 +155,7 @@ And on what the scope is opened for before grading at all — in a reply to the 
   `sws_getContext` (`src/libs/kt-ffmpeg/src/source_impl.rs:922`) is called WITHOUT
   `sws_setColorspaceDetails`, so the interpretation of the range is left to the
   swscale default, while in kt-gpu all textures are `Rgba8Uint`
-  (`src/libs/kt-gpu/CLAUDE.md`). A 10-bit scale of 0–1023 would be a lie for us;
+  (`src/libs/kt-gpu/AGENTS.md`). A 10-bit scale of 0–1023 would be a lie for us;
   only 0–255 and 0–100 % are honest. Besides, this is a question that Vegas turned
   into a years-long forum thread — it has to be settled once and out loud, not with
   a checkbox and a stale default.
@@ -169,7 +169,7 @@ And on what the scope is opened for before grading at all — in a reply to the 
 
 ### What gets in the way
 
-- **The shader path is architecturally closed for us.** `src/libs/kt-gpu/CLAUDE.md`
+- **The shader path is architecturally closed for us.** `src/libs/kt-gpu/AGENTS.md`
   forbids compute passes (the default egui-wgpu device on the GL backend is created with
   downlevel_webgl2 limits, and the live check runs on llvmpipe) and forbids atomics
   (a condition of determinism on the device, t183). A histogram without atomics is either
@@ -177,7 +177,7 @@ And on what the scope is opened for before grading at all — in a reply to the 
   is 230 thousand pixels and cheaper than any such construction. At 1/1 in 4K it is
   8.3 million pixels, and there the deciding factor is no longer the backend but the
   FREQUENCY: it must be computed for each new frame, not for each UI frame.
-- **Space.** Rule 13 of the checklist (`src/apps/kt-app/CLAUDE.md`) explicitly forbids
+- **Space.** Rule 13 of the checklist (`src/apps/kt-app/AGENTS.md`) explicitly forbids
   opening a new strip until it has been checked whether it can go on something already
   occupied; meanwhile a vectorscope is square by nature, and the meter panel is by default
   ~70 pt wide. This is a layout decision, not a code one, and it is the main thing in the feature.

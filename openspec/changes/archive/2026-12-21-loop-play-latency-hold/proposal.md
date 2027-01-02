@@ -44,7 +44,7 @@ cannot see it.
 
 - Code: `src/libs/kt-engine/src/player.rs` (`video_display_frame` / `video_playhead` report the
   display lap, `preview_key_step` callers), `src/apps/kt-app/src/app.rs` (`draw_preview`: the
-  release condition), `src/apps/kt-app/CLAUDE.md` (its stale line "a rollback ≤2 cells is
+  release condition), `src/apps/kt-app/AGENTS.md` (its stale line "a rollback ≤2 cells is
   ignored" is corrected).
 - Tests: t900–t905 (kt-engine `player.rs`, `tests/frame_order.rs`, kt-app `layout_tests.rs`); t117
   stays and gains a non-zero latency case.

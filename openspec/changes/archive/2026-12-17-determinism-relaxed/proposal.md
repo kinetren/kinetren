@@ -67,10 +67,10 @@ What becomes unnecessary goes:
 
 ## Impact
 
-- **CLAUDE.md:**
+- **AGENTS.md:**
   - invariant 11's line;
   - the caches rule ("the same bytes with and without it" becomes "on one machine and build");
-  - the CLAUDE.md files of kt-plugin-api, kt-fx, kt-engine, kt-gpu, kt-text and kt-ffmpeg, where they repeat the rule.
+  - the AGENTS.md files of kt-plugin-api, kt-fx, kt-engine, kt-gpu, kt-text and kt-ffmpeg, where they repeat the rule.
 - **Code:**
   - `kt-plugin-api/src/math.rs` forwards to `std`;
   - `kt-fx/src/audio/sinc.rs` is deleted, rubato's `SincFixedOut` is used;

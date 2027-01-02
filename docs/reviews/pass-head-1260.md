@@ -2,7 +2,7 @@
 
 Reviewer: spec. Scope: the order `/tmp/kt-handover/order-features-slow-1260.md` (order C) against my two readings of the 857 fix
 (`docs/reviews/seek-in-pass-857.md`: A1–A5, the re-check's B1–B3). Five files over orch `685861ac`: `src/libs/kt-engine/src/player.rs`
-(+95/−27), `tests/program_player.rs` (+281/−4), `tests/player_dynamic.rs` (+51), `kt-engine/CLAUDE.md` (one line),
+(+95/−27), `tests/program_player.rs` (+281/−4), `tests/player_dynamic.rs` (+51), `kt-engine/AGENTS.md` (one line),
 `docs/found-defects.md` (+6/−3). The branch stands on orch's tip, so the merged tree is its own (tree `9a49409c`). A review by reading: no
 build, no test run; what ran were read-only scripts. Line numbers are the tip's. Numbers were not taken.
 

@@ -195,7 +195,7 @@ barriers, the proof, the trial. 4. The pipeline and the serial export. 5. The pr
 - **A driver that passes the proof and still encodes stale pictures.** It would be seen only by eye (C11 says so). `KT_EXPORT_SURFACE=off` is the
   way back on his machine; if it is ever seen, a (vendor, driver) refusal goes into condition 2 with its reason.
 - **`as_hal` discipline.** `surface.rs` is the one place (besides `holds.rs`) that touches hal; a wgpu upgrade recompiles it, and t4135 is its only
-  real-import test. The rule goes into kt-gpu's CLAUDE.md.
+  real-import test. The rule goes into kt-gpu's AGENTS.md.
 - **The window's device gains a feature** (`wanted_features`): a feature bit asked of the adapter that has it; wgpu-hal enables the extensions
   anyway. The GL path never has it.
 

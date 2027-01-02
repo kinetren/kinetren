@@ -49,15 +49,15 @@ full argument — in `design.md`.
 ### D2. Capabilities — by behaviour, 17 of them
 
 Not by crates (kt-engine = "everything") and not by feature categories (`help/`, `collab/` are
-empty for us). The slicing coincides with the test table of CLAUDE.md and with how the rounds were
+empty for us). The slicing coincides with the test table of AGENTS.md and with how the rounds were
 named.
 
 | capability | contracts (spec.md) | "why" (design.md) — sources |
 |---|---|---|
-| `time-model` | ticks 90 kHz, burst 1024/1920, fps grids, tick↔sample 15/8 | CLAUDE.md "Time model" |
-| `transport` | clock = cpal callback, starvation does not stop time, `video_playhead()`, speed ±, freeze frame, scale | inv. 6/12; R.43 (M3TEOR), R.57; kt-engine/CLAUDE.md |
+| `time-model` | ticks 90 kHz, burst 1024/1920, fps grids, tick↔sample 15/8 | AGENTS.md "Time model" |
+| `transport` | clock = cpal callback, starvation does not stop time, `video_playhead()`, speed ±, freeze frame, scale | inv. 6/12; R.43 (M3TEOR), R.57; kt-engine/AGENTS.md |
 | `audio-render` | f32 48k/2ch always, FX state only on the render thread, chain diff by clip id, PDC, ducking, LUFS, reverse/warp, cost O(1) from project size | inv. 1–3; the defect catalogue slowed&reverb; R.48; features audio/processing (8 done), loudness, audio-waveform-sync |
-| `video-plan` | one composition code (`frame_plan`), decode scale step in the order, CPU = byte reference, GPU by tolerances via `assert_frames_close`, memoization of post-FX, export does not mix backends | inv. 4/7/11; R.44–46; features transform-concatenation; kt-gpu/CLAUDE.md |
+| `video-plan` | one composition code (`frame_plan`), decode scale step in the order, CPU = byte reference, GPU by tolerances via `assert_frames_close`, memoization of post-FX, export does not mix backends | inv. 4/7/11; R.44–46; features transform-concatenation; kt-gpu/AGENTS.md |
 | `video-fx` | registry of 27 kinds, `plan_chain` the only place of decisions, K× barriers, golden cycle t328/t329, `geom_fused.wgsl` ↔ `geom.rs` as a pair, picker thumbnails | R.47, R.54; features fx/* (4 done), color/basic-color-fx, preset-gallery |
 | `audio-fx` | registry of 16 nodes, frame of t322, slot order, spectral probes | R.47–48; features audio/processing |
 | `transitions` | 33 kinds, `transitions.rs` ↔ `composite.wgsl` as a pair, MODE_* only at the end, inversion by the plan, overlay, closed-form t459 | R.33 S4, R.51; features transition-vocabulary, same-track-transitions |
@@ -67,9 +67,9 @@ named.
 | `generators` | 8 kinds, pseudo-paths only through `factory`, titles: vendored font + pins + FONT-MANIFEST, native 4096, parameters on the event | R.52–53, §468; features titles/* (5 done), solid-gradient-shapes |
 | `media-index` | decoder ownership (the two halves of inv. 5), MediaWorker queue with priorities, scroll/zoom does not decode, sidecar DB, dlopen FFmpeg 6/7/8, `ldd` without libav | inv. 5/8/10; docs/media-index.md; R.49 wave B (BgJob/IndexService) |
 | `export` | in-process, encoder cascade with a real opening, preview == export, golden audio/video/titles | inv. 9; features hardware-encoder-selection, preview-vs-export-mismatch |
-| `project-format` | .otio, `metadata.kt`, versions v1–v9 by content, passthrough of foreign data, broken kt section = error, ticks only | docs/file-format.md; kt-otio/CLAUDE.md; §464 |
+| `project-format` | .otio, `metadata.kt`, versions v1–v9 by content, passthrough of foreign data, broken kt section = error, ticks only | docs/file-format.md; kt-otio/AGENTS.md; §464 |
 | `durability` | autosave into recovery, flock, Drop-boundary, journal, exit watchdog, second copy | R.49; features resilience/* (6 done); user-feedback "you did not check" |
-| `ui-timeline` | repaint = motion, preview key by the fps grid, no allocations in draw, usability checklist, limits "set on a complaint", i18n and glyphs, `finish.sh` + version | kt-app/CLAUDE.md; R.4–5, R.8–13; the "repeated" table of user-feedback |
+| `ui-timeline` | repaint = motion, preview key by the fps grid, no allocations in draw, usability checklist, limits "set on a complaint", i18n and glyphs, `finish.sh` + version | kt-app/AGENTS.md; R.4–5, R.8–13; the "repeated" table of user-feedback |
 | `ui-reach` | "there are no dead ends": t252–t255, verbs for each `TlEntity`, a right click does not stay silent, live scenarios per item | R.38, R.40, wave V of R.49; features help/* (already-have ×4, done ×1) |
 
 Disputed boundaries, accepted consciously: `ui-reach` separate from `ui-timeline` (its own test
@@ -84,7 +84,7 @@ an agent would break without knowing it. Together with it its "why" stays. Dropp
 item numbers as such (a reference to the test replaces the reference to the item).
 
 Form of a scenario in `spec.md`: `#### Scenario: <name>` with WHEN/THEN and a last line
-`- **TEST** tNNN (`crate/tests/file.rs`)`. So the table "crate → tests" from CLAUDE.md moves into
+`- **TEST** tNNN (`crate/tests/file.rs`)`. So the table "crate → tests" from AGENTS.md moves into
 the specs without loss.
 
 ### D4. Order of work — one capability at a time, each: spec → design → truncation of sources
@@ -93,7 +93,7 @@ For each capability: (1) collect its lines from the three sources by the table i
 tests tNNN and by the paths `src/…` — more precise than by headings); (2) write `spec.md`;
 (3) write `design.md`; (4) truncate "How it fits" in the affected feature notes to a reference;
 (5) `openspec validate --strict` and `features-index.py --check`. Only after all 17 — `config.yaml`,
-freezing of the porting log, cleaning of CLAUDE.md. So until the last step the old chronicles remain
+freezing of the porting log, cleaning of AGENTS.md. So until the last step the old chronicles remain
 intact, and the work is reversible.
 
 ### D5. The porting log is frozen, not cleaned
@@ -111,7 +111,7 @@ A line is added to the header: "frozen at §470; current rules — `openspec/spe
 - [`openspec show` does not show `design.md`, the agent will not open it] → a rule in `config.yaml`
   for `proposal` and `design`; a live check: the first real change after the migration must reference
   the capability's `design.md`.
-- [Duplication between the invariants in CLAUDE.md and the specs] → in CLAUDE.md the invariants stay
+- [Duplication between the invariants in AGENTS.md and the specs] → in AGENTS.md the invariants stay
   one line each with a reference to the capability; the full text — only in the spec.
 - [`features-index.py --check` depends on rule 5 (the paths in "How it fits")] → the rule changes
   together with the script in one task.

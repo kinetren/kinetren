@@ -105,7 +105,7 @@ Walked:
 
 ## D6. Documents
 
-- Root `CLAUDE.md` — the "Work ends with `./scripts/finish.sh`…" bullet gains the flag's rule:
+- Root `AGENTS.md` — the "Work ends with `./scripts/finish.sh`…" bullet gains the flag's rule:
   when (after the owner's push and a green CI run on that sha), where (the worktree standing on
   that sha — never the main checkout, whose `.claude/worktrees` the walking guards read as
   sources; the same rule merge-rule.sh already states).

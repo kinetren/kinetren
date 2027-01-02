@@ -40,7 +40,7 @@ Its own OPEN row, with a reference left in 1178. Right.
 - A folder cleared does not touch another folder's jobs, because the number is compared per folder. A write outside any
   job is kept.
 - t3679 covers a write and an append from a job begun before a clear (dropped), a job begun after it (kept), and a plain
-  write (kept). kt-media's CLAUDE.md states the rule for new writers.
+  write (kept). kt-media's AGENTS.md states the rule for new writers.
 
 **The walk is right.**
 - The disk prerender and the kept mix write what is held NOW, so after a Delete during play they write again. That is by
@@ -62,7 +62,7 @@ does not. The session shows them, and a restart computes them again. That is the
 - **The owner is edge-rate-stretch** (features-slow): store the two references, with their measurement, as
   determinism-relaxed D4 asks.
 - **The guard.** Make the reference tests' missing-file message name the kind and the command that stores it. Add a
-  line to `kt-plugins-builtin`'s CLAUDE.md: "a new id stores its references in t2171 and t973c in the same change".
+  line to `kt-plugins-builtin`'s AGENTS.md: "a new id stores its references in t2171 and t973c in the same change".
 - This blocks a green `cargo test` on orch, so it goes first.
 
 **t4600 (`idle_tests`, from hover-rest-2 `597b4d2f`): red under load at 11 s, green alone.**

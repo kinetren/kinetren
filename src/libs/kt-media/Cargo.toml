@@ -18,7 +18,7 @@ kt-dirs = { workspace = true }
 kt-model = { workspace = true }
 # The generator contract (plugin-api-stage1, D13): a plugin kind's kernel and the shared helpers.
 kt-plugin-api = { workspace = true }
-# Rasterization of titles (the determinism rule: kt-text/CLAUDE.md).
+# Rasterization of titles (the determinism rule: kt-text/AGENTS.md).
 kt-text = { workspace = true }
 thiserror = { workspace = true }
 rusqlite = { workspace = true }

@@ -51,7 +51,7 @@ was built or run.
 - finish.sh's machine-wide lock covers the case of two finishes, but not a hand run. A machine-wide `flock` around the
   yield (one container at a time) is the simplest cure.
 
-**N2.** The root CLAUDE.md line ("every cargo build/test/clippy/nextest goes through `scripts/heavy.sh`") is with the
+**N2.** The root AGENTS.md line ("every cargo build/test/clippy/nextest goes through `scripts/heavy.sh`") is with the
 owner, as the orchestrator says. Until it lands, an agent's own `cargo test` is unbounded beside a bounded finish,
 which is K1's case. That is accepted as stated.
 

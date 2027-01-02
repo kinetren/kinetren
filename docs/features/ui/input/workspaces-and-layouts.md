@@ -229,7 +229,7 @@ Resolve pages would be dishonest, and promising "like the pages" is not allowed.
 
 ### Which invariants it touches
 
-Invariants 1–12 of the root `CLAUDE.md` — **not one**: the layout touches neither sound,
+Invariants 1–12 of the root `AGENTS.md` — **not one**: the layout touches neither sound,
 nor determinism, nor the composition; this is a strong argument for "cheap". UI checklist
 rules: **4** (a useful default — the factory layout must be working, not empty), **5**
 (switching the layout must not extinguish the neighbouring state: region, loop, selection,

@@ -41,7 +41,7 @@ last reference of an engine from inside that device's gate: every gated call run
 caller keeps, and the memo's shrink hook takes no gate. Closes found-defects 683 for every engine,
 `app-drop`'s included. t2748 holds it.
 
-## The walk (CLAUDE.md: a problem is a class)
+## The walk (AGENTS.md: a problem is a class)
 
 The mechanism: something counted or named "the preview" by "the window's device" or by "the present
 path". Checked:
@@ -68,4 +68,4 @@ path". Checked:
 ## Risks
 
 - A read-back frame on the window's device from some future caller other than the preview would count
-  as preview. The rule is in kt-gpu's CLAUDE.md "What a pass costs".
+  as preview. The rule is in kt-gpu's AGENTS.md "What a pass costs".

@@ -173,8 +173,8 @@ source build.
 ### D6. Wording and docs follow the table
 
 `not_found_hint` says "FFmpeg 6, 7, 8 or 9", the README badge reads 6 | 7 | 8 | 9, and invariant 10
-reads "6/7/8/9" in the root `CLAUDE.md` and `openspec/config.yaml`. The same update goes to
-`docs/architecture.md`, `CONTRIBUTING.md`, the crate `CLAUDE.md` of kt-ffmpeg (the "FFmpeg 9 is
+reads "6/7/8/9" in the root `AGENTS.md` and `openspec/config.yaml`. The same update goes to
+`docs/architecture.md`, `CONTRIBUTING.md`, the crate `AGENTS.md` of kt-ffmpeg (the "FFmpeg 9 is
 not supported yet" bullet is replaced by "adding a major: D1+D2 checklist") and kt-media, and
 the Dockerfile and release-build comments. The `docs/features/` notes that quote "6/7/8" as the
 state of the project at the time they were written are history and stay as they are. Only the

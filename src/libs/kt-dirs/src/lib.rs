@@ -1,5 +1,5 @@
 //! Per-user directories of Kinetren (change windows-build, design D4; capability
-//! `durability`). See `CLAUDE.md` of the crate for the rules.
+//! `durability`). See `AGENTS.md` of the crate for the rules.
 
 use std::ffi::OsString;
 use std::path::PathBuf;

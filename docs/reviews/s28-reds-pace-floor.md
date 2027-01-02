@@ -51,7 +51,7 @@ one of them changed how the cadence counts (for example, from the frame's end).
     frame sooner than the period.
 - **M2. Name the cadence's owner once.**
   - The floor is now the ceiling for every frame while playing. `wake::paced` remains what places the app's own asks.
-  - Say that in kt-app's CLAUDE.md (the cadence bullet) and in `KINETREN.md`, so that a later change to one of them is
+  - Say that in kt-app's AGENTS.md (the cadence bullet) and in `KINETREN.md`, so that a later change to one of them is
     made to both.
   - `KINETREN.md`'s upgrade rule lists the tests to rerun on an eframe bump. Add the floor's test (after M1) and
     t3670/t3684 to it.

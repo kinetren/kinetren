@@ -183,7 +183,7 @@ plate), and must not take pixels away from the waveform and the filmstrip.
   shapes — the label fill is the same single rectangle.
 - **Rule 13 of the UI checklist** — a new strip under the label is impossible.
 - Format: `Item.color` is a STANDARD OTIO field, and the old build preserves it through `extra`. Under the
-  criterion "version by content" (`kt-otio/CLAUDE.md`, item 189: one Pan3d does not bump the version, because
+  criterion "version by content" (`kt-otio/AGENTS.md`, item 189: one Pan3d does not bump the version, because
   an old reader has foreign passthrough) our `kt.v` does not need bumping.
 
 ADDRESS: src/apps/kt-app/src/timeline.rs, `clip_color()` — possible, and nothing catches it: the event fill is taken from the hash of the path (80..199 per channel), and everything drawn on top is painted with fixed colours; the contrast of white against the fill wanders from 8.06:1 down to 1.69:1, and below 3:1 for 40% of the cube of `clip_color` values, so a 2-pixel white selection outline on a light hash disappears — this is the class of losslesscut #1199, and not one of our tests measures colour.
