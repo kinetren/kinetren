@@ -356,6 +356,10 @@ python3 "$(dirname "$0")/live-coverage.py" --check --brief || exit 1
 # the repository's public face (readme-showcase, t826): English README and
 # guide, links and images resolve, screenshots only from readme_shots.py
 python3 "$(dirname "$0")/readme-check.py" --check || exit 1
+# the repository's written language (repo-english-only, t9006): everything is
+# English; the product's i18n catalogs, packaging metadata and string-literal
+# test data are the only exceptions
+python3 "$(dirname "$0")/lang-en.py" --check || exit 1
 # how Kinetren reaches people (github-ci-docker-build, t834): one build
 # container and toolchain shared with CI, make targets, workflows, the name
 python3 "$(dirname "$0")/dist-check.py" --check || exit 1

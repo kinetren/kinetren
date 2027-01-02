@@ -145,6 +145,14 @@ reasons and history are in the `design.md` next to it. Here — one line each, t
 
 ## Rules for agents
 
+- **Everything written into the repository is English** (owner, 2027-01-02): code comments and doc comments,
+  scripts, CI comments, specs, docs, proposals, registries, test and guard messages, commit messages. The owner's
+  words are recorded as faithful English translations with the pointer kept exact (the claims file and its item
+  id, e.g. `kkt-26.12.05` H29); a quote of a request or a decision is never pasted into the code. The only
+  translated-by-design text is the product speaking: the UI catalogs (`src/apps/kt-app/i18n/`) and the localized
+  packaging metadata (`src/packaging/`); test data that mirrors localized product content stays as the product's
+  example project names it. Guarded by `src/scripts/lang-en.py --check`.
+
 - **Before any UI/behaviour change — `docs/user-feedback.md`**: the history of the user's requirements in his own words (what he asked for, which decisions he made, what he repeated). A limit, mode or look set at his direct request is not changed without a new request. After every round of remarks the list is appended THERE, before work starts.
 - Before editing a crate — its `CLAUDE.md` and `openspec show <cap> --type spec` for the capabilities named in its first line; the `design.md` next to it — reasons and what was rejected. Before architectural changes — `docs/architecture.md`. Work is done as an OpenSpec change (`/opsx:propose` → `/opsx:apply` → `/opsx:archive`); `openspec` needs Node ≥ 20 (`~/.nvm/versions/node/v24.21.0/bin`).
 - **Before implementing a new FEATURE (not a defect) — `docs/features/`**: reconnaissance of other editors (what Vegas/Premiere/Resolve/FCP/AE can do, which non-obvious detail makes it work, what our verdict is). No note for the feature — create it first, then write code; the rules are in `docs/features/README.md`, the check is `python3 src/scripts/features-index.py --check`.

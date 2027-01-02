@@ -83,6 +83,9 @@ const FILES: &[&str] = &[
     // the AppStream compose before the build (ci-red-again, t1380, t1381)
     "src/scripts/appstream-compose-check.sh",
     "src/scripts/ui-probe.py",
+    // the repository's written language (repo-english-only, t9006): the guard script the
+    // finish stage runs beside readme-check.py
+    "src/scripts/lang-en.py",
     // the test order (ci-speedup, t1422): the profile and a file of each test it names
     "src/.config/nextest.toml",
     "src/apps/kt-app/src/util.rs",
