@@ -17,14 +17,16 @@ goes here, with its date, in the same turn.
 - **Discuss before acting.** An architecture question goes to the owner with a recommendation; a
   defect or a choice the orchestrator can decide is decided, not handed to him.
 - **The orchestrator merges** ("merge them in and manage them yourself", 2026-11-01). The executor branch goes
-  into the orchestrator's own branch first (conflicts resolved there; the full workspace tests on
-  the merged tree when both sides carry code; a red's evidence is kept first — `src/scripts/red.sh`
-  copies nextest's junit to `target/reds/` and prints each failed test's last assertion, finish.sh does it
-  itself — and a load-sensitive red is then rerun alone, its kept message read for the cause), then `master`
-  takes it by a merge commit, `git merge --no-ff -m "<stage>: <changes merged>" orch-26-11-01`,
-  never a fast-forward (2026-11-09: "all edits to master go strictly through merge, so that in master each
+  into `master` by a merge commit, `git merge --no-ff -m "<what was merged>" <branch>`, never a fast-forward
+  (2026-11-09: "all edits to master go strictly through merge, so that in master each
   edit has one commit, and all the intermediate ones stay in the loop on the side and do not clutter the
-  history"); the message names the stage and each change it brings. `master` never takes a direct commit (2026-11-01: "I forbid any agents
+  history"); the message names the change and each thing it brings. Before it, the merge rule runs in the tree
+  that will be merged (`src/scripts/merge-rule.sh`, "The merge rule is chosen by the diff" below); conflicts are
+  resolved in that tree when both sides carry code; a red's evidence is kept first — `src/scripts/red.sh`
+  copies nextest's junit to `target/reds/` and prints each failed test's last assertion, finish.sh does it
+  itself — and a load-sensitive red is then rerun alone, its kept message read for the cause. Until 2026-12-29
+  the branches went through the orchestrator's own branch `orch-26-11-01` first; it is gone — nothing stands
+  between a change and `master`. `master` never takes a direct commit (2026-11-01: "I forbid any agents
   to make edits to master directly without a merge from a branch"). The orchestrator never pushes.
 - **Three executors at once, no more** (2026-11-01: "five is too many").
 
@@ -185,7 +187,7 @@ stay; the tools differ:
   (`scripts/windows-test.sh --check`) and ends its turn with the sha and the nextest filter; the orchestrator
   checks the sha out here (`git checkout --detach <sha>`: a checkout touches only the files that differ, so cargo's
   fingerprints stay true), runs `scripts/windows-test.sh <filter>` (or `--sh <command>` for a look under wine), returns
-  to `orch-26-11-01` and sends the result. A target directory is never shared between two worktrees: both mount at
+  back on its branch and sends the result. A target directory is never shared between two worktrees: both mount at
   `/kt`, and the older tree's files would read as fresh beside the younger tree's outputs.
 - **A chat that is not open in the owner's window answers `proto.sessionNotFound`** to `SendToSession`, although
   `ListSessions` names it: `OpenSession` on it, then send again (2026-12-15, fx-graph after the restart).
