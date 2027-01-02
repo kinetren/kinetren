@@ -1987,7 +1987,7 @@ fn t126_arabic_renders_right_to_left() {
         h.ctx.fonts_mut(|f| f.layout_no_wrap(text, font.clone(), egui::Color32::WHITE))
     };
 
-    // “file”: م ل ف. Inside the word the letters must stay logical — their
+    // “file”: “م ل ف”. Inside the word the letters must stay logical — their
     // order will be reversed by harfrust itself, so the LEFTMOST glyph is the LAST letter.
     let word = "\u{0645}\u{0644}\u{0641}";
     let g = layout(crate::i18n::bidi::visual(word));
@@ -24375,7 +24375,7 @@ fn t4367_chapters_from_markers_by_mouse() {
     assert!(crate::widgets::field_probe::rect_of("render.chapters.add_start").is_some(), "the action did not come back with undo");
 }
 
-/// t4414 (canvas-view-and-pick D4; the owner's з6: "shift+0 on the numpad does not work"): Shift and the numpad's 0 fit the
+/// t4414 (canvas-view-and-pick D4; the owner's z6: "shift+0 on the numpad does not work"): Shift and the numpad's 0 fit the
 /// preview. With NumLock on, Shift inverts it: the event's key is Insert and only its physical key is the digit, so the
 /// table's Shift+0 never matched.
 /// - **PATH** the preview zoomed in by Ctrl+wheel (its corner says a percent) → Shift held, numpad 0 pressed → the

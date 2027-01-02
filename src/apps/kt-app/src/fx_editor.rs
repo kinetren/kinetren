@@ -2860,7 +2860,7 @@ fn bindings_of(doc: &kt_model::Project, me: kt_model::ClipId) -> (Vec<BindRow>, 
     (ins, outs)
 }
 
-/// The Bindings section of the effects window (the owner's з6: no place answered "what
+/// The Bindings section of the effects window (the owner's z6: no place answered "what
 /// drives what"): two lists with show and remove, one click each; no new window (rule 22).
 /// It stands with the anchor's own form, after its masks section and before its curve
 /// block — the window's sections show at the stand size (t4606; the re-review's

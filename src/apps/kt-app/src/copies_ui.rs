@@ -204,7 +204,7 @@ impl KtApp {
         crate::widgets::field_probe::note("pcache.switch", shown.response.rect);
         self.hint(shown.response, tr(k::pcache::HINT));
         // the tier's state after the value (D3): its words where the row has room, its icon where it has not, never a
-        // longer control (the owner's з4); the folder and the encoder in its hover
+        // longer control (the owner's z4); the folder and the encoder in its hover
         self.tier_state(ui);
         let st = &self.copies_ui.state;
         let narrow = ui.available_width() < st.width + 12.0;

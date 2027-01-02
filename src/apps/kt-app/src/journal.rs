@@ -96,7 +96,7 @@ pub(crate) fn remove_old_eframe_folder_in(folder: &std::path::Path) {
             Ok(d) => d.flatten().collect::<Vec<_>>(),
             Err(_) => return false,
         };
-        // quite an empty folder is ours too (the review's point Б)
+        // quite an empty folder is ours too (the review's point B)
         if entries.is_empty() {
             return true;
         }

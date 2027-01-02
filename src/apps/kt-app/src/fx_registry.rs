@@ -607,7 +607,7 @@ fn preview_cell(
                 );
             }
             // the effect in its place is not computed yet: Loading, never a stand-in picture
-            // (chain-everywhere, the owner's п.1 and п.2 of 2026-11-14)
+            // (chain-everywhere, the owner's p.1 and p.2 of 2026-11-14)
             None => {
                 p.text(
                     img_rect.center(),

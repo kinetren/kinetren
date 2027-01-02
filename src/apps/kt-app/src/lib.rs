@@ -1,4 +1,4 @@
-//! The Kinetren editor as a LIBRARY (app-lib-bench, kkt-26.12.25 з9): the whole module
+//! The Kinetren editor as a LIBRARY (app-lib-bench, kkt-26.12.25 z9): the whole module
 //! tree of the GUI, moved verbatim from the former `src/main.rs`, with `pub fn run` as
 //! the launch. The executables are thin shells around it:
 //! - `kinetren` (`[[bin]]`, this package's `src/main.rs`) - the Windows subsystem

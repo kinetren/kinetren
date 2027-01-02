@@ -1369,7 +1369,7 @@ impl Controls {
 }
 
 /// The key a person pressed when Shift turned a numpad digit into a navigation key (canvas-view-and-pick D4; the
-/// owner's з6: "shift+0 on the numpad does not work"). With NumLock on, Shift inverts it: Shift+KP0 arrives as KP_Insert, so
+/// owner's z6: "shift+0 on the numpad does not work"). With NumLock on, Shift inverts it: Shift+KP0 arrives as KP_Insert, so
 /// the logical key is Insert and the table's Shift+0 never matched; the physical key is still the digit.
 pub fn numpad_digit(key: Key, physical: Option<Key>) -> Key {
     let nav = matches!(

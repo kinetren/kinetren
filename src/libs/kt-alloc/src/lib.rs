@@ -1,5 +1,5 @@
 //! The process's allocator, one crate for every binary of ours (jemalloc-by-default,
-//! kkt-26.12.25 з4: the owner ordered the default try over the research recommendation —
+//! kkt-26.12.25 z4: the owner ordered the default try over the research recommendation —
 //! the measurement `openspec/changes/memory-pools-research/proposal.md` Part 4 runs on
 //! this same binary).
 //!
@@ -281,7 +281,7 @@ mod tests {
 
     /// t9000 (kt-alloc): the decision table — Windows keeps the system allocator wherever
     /// it runs; the kill-switch value is exactly `system`; anything else (including its
-    /// absence) leaves jemalloc the default. The order of the owner (kkt-26.12.25 з4)
+    /// absence) leaves jemalloc the default. The order of the owner (kkt-26.12.25 z4)
     /// over the research recommendation is the default; the switch is the way back.
     #[test]
     fn t9000_the_decision_table_names_the_default_and_the_kill_switch() {

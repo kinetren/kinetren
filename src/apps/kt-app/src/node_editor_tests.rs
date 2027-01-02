@@ -1468,7 +1468,7 @@ fn on_event(h: &Harness<'_, KtApp>, id: u64) -> egui::Pos2 {
     egui::pos2(x, g.lane_top(c.kind, c.lane) + g.lane_h_of(c.kind, c.lane) * 0.5)
 }
 
-/// t4415 (canvas-view-and-pick D5; the owner's з5: "just clicking the little circle is enough.. and there is no way at all to
+/// t4415 (canvas-view-and-pick D5; the owner's z5: "just clicking the little circle is enough.. and there is no way at all to
 /// cancel the pick", "the little circle … I drag it … and nothing happens"): Datamosh's vectors dot stands inside its graph
 /// (it hung past the canvas, over the form, which took the press); a click on it arms the pick with the crosshair
 /// and waits for a click: on the audio event it is refused before anything is set, the pick stays; on the video event

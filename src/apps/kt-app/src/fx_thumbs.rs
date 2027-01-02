@@ -16,7 +16,7 @@
 //! candidates over the un-moshed frame (found-defects 460). For that the service opens its OWN
 //! short-lived sources — invariant 5's offline path: not shared, no promised pace, finite and
 //! cancellable by generation — and only after the misclick guard; until a cell's composite is
-//! complete it is Loading (the owner's п.1: nothing partial is shown), never the sample in its place.
+//! complete it is Loading (the owner's p.1: nothing partial is shown), never the sample in its place.
 //!
 //! What the service does NOT have and must not have:
 //! * a decoder of the live path: the drawing only ENQUEUES requests (invariant 8); the decoding of a
@@ -976,7 +976,7 @@ pub(crate) fn compose_scene(
     let mut rgba = Vec::new();
     let held = stop.clone();
     let composed = kt_engine::stop_when(JOB, held, || video.compose_on(&*engine, &sc.cache, t, q, &mut rgba));
-    // either the frame is there or not (the owner's п.1): an incomplete composite is never shown
+    // either the frame is there or not (the owner's p.1): an incomplete composite is never shown
     if !matches!(composed, Ok(true)) || rgba.len() != (q.width * q.height * 4) as usize {
         return Err(if stop() { SceneOut::Stopped } else { SceneOut::Incomplete });
     }

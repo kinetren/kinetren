@@ -1086,7 +1086,7 @@ pub struct CurveBind<'a> {
     /// Cursor position IN THE CURVE DOMAIN — the key lands here when none
     /// is selected.
     pub at: kt_time::Tick,
-    /// The row's binding door (property-system, the owner's з6): "Driven by…" ON THE ROW,
+    /// The row's binding door (property-system, the owner's z6): "Driven by…" ON THE ROW,
     /// the driven mark at the row. `None` — a carrier without the door (its curves are
     /// somebody else's: a wand-followed mask, a deck's tracking numbers).
     pub link: Option<LinkDoor<'a>>,
@@ -2055,7 +2055,7 @@ pub fn param_row_bound_ex<P: HasParams + ?Sized>(
 }
 
 /// The row's binding door: a small LINK button beside the value. Visible where the person
-/// edits (C33), for the binding was invisible — the owner's з6 verdict. The menu carries
+/// edits (C33), for the binding was invisible — the owner's z6 verdict. The menu carries
 /// the row's actions first ("Unlink", "Curve…"), then the model's enumeration; it closes
 /// on a click outside, as the effects picker's does (R.54). `true` — the curves changed:
 /// the window's command carries them.

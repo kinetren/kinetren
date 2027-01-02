@@ -289,7 +289,7 @@ const CYRILLIC_TEST_DATA: [(&str, &str); 8] = [
     ("libs/kt-engine/tests/title_golden.rs", "the frozen title golden renders a Cyrillic line (R.52)"),
     ("libs/kt-media/tests/title_raster.rs", "the title's stored raster (t480) renders a Cyrillic line: the shaper's coverage of it"),
     ("scripts/live/nestlang.py", "the live scenario reads the Russian default reel name from the saved file"),
-    ("scripts/live/bindings.py", "the live scenario quotes the owner's з6 verbatim (property-system)"),
+    ("scripts/live/bindings.py", "the live scenario quotes the owner's z6 verbatim (property-system)"),
     ("scripts/live/ducking_roles.py", "the auto-ducking scenario's scene names its tracks the product's example way (Музыка, Речь) — the harness scenes' own vocabulary"),
     ("libs/kt-otio/tests/format.rs", "a non-ASCII media path must survive the exchange round trip"),
     ("apps/kt-cli/tests/readme_guard.rs", "the README guard injects a Cyrillic line to prove it is red"),
@@ -446,7 +446,7 @@ fn t756c_ducking_is_named_the_way_the_industry_names_it() {
                 lang.code()
             );
         }
-        // industry name: “ducking” / “ducking” / 闪避 / خفض
+        // industry name: “ducking” / “ducking” / “闪避” / “خفض”
         let known = ["дакинг", "ducking", "闪避", "خفض"];
         assert!(
             known.iter().any(|k| menu.contains(k)) && known.iter().any(|k| title.contains(k)),

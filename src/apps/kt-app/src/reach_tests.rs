@@ -10146,7 +10146,7 @@ fn t3755_the_cache_switch_is_short_and_has_every_step() {
     assert_eq!(h.state().cache_mode(), kt_media::copy::CopyMode::Sixteenth, "1/16 was not taken");
 }
 
-/// Test t3756 (UI checklist item 35, the owner's H27 and з10 of kkt-26.12.05: "in the material analysis window - no progress
+/// Test t3756 (UI checklist item 35, the owner's H27 and z10 of kkt-26.12.05: "in the material analysis window - no progress
 /// bar at all… the analysis will not finish until I stop the playback... and I am not even told about it"): an
 /// analysis shows its fraction on a bar; a play alone does not hold it (background-during-play D3: the owner's H28 and his
 /// 2026-12-06 rule), and while the play is short of time (its pressure holds the lane) the window says so and when it goes
@@ -11534,7 +11534,7 @@ pub(crate) fn open_row_menu(h: &mut egui_kittest::Harness<'static, crate::app::K
 /// Test 5106 (property-system): the binding door ON THE ROW — a plain numeric row gains
 /// the curve with its link in ONE gesture (one undo step), the mark names the driver at
 /// the row, "Unlink" from the row returns the keys. The block's door (t788) needed a curve
-/// created first; the owner's з6: «we seem to have tried already but I do not really see any results».
+/// created first; the owner's z6: «we seem to have tried already but I do not really see any results».
 #[test]
 fn t5106_the_row_menu_binds_in_one_gesture() {
     let mut h = crate::layout_tests::harness_with_fx_window_two_slots();
@@ -11626,7 +11626,7 @@ fn t5106_the_row_menu_binds_in_one_gesture() {
 
 /// Test 5107 (property-system): the Bindings section of the effects window — IN and OUT in
 /// one place, "show" opens the row's carrier in the block, remove in one click, and an
-/// event without bindings shows the section OPEN with one line (the owner's з6: no place
+/// event without bindings shows the section OPEN with one line (the owner's z6: no place
 /// answered "what drives what"). The section shows at the harness's own window size (the
 /// t4606 cure): no wheel is needed to reach it, as a person does not need one.
 #[test]
@@ -12026,7 +12026,7 @@ fn t4300_marking_is_one_gesture_on_anything() {
         (tit, music, kt_model::ClipId(1), inst, kt_model::ClipId(7), [kt_model::ClipId(2), kt_model::ClipId(3), kt_model::ClipId(4)])
     };
 
-    // 1. THE TRACK'S CHIP (D9.1): click it, pick Титул — the track carries the role and the
+    // 1. THE TRACK'S CHIP (D9.1): click it, pick Title — the track carries the role and the
     // events on it carry it effectively
     let g = h.state().tl_geom.clone().expect("geometry");
     let vrow = g.row_of((kt_model::LaneKind::Video, 0)).expect("the video row");
@@ -12036,7 +12036,7 @@ fn t4300_marking_is_one_gesture_on_anything() {
         .unwrap_or_else(|| panic!("the role chip is not on the track header"));
     press(&mut h, chip);
     let pick = crate::widgets::field_probe::rect_of("role.pick.title")
-        .unwrap_or_else(|| panic!("the role picker has no Титул"));
+        .unwrap_or_else(|| panic!("the role picker has no Title"));
     press(&mut h, pick);
     {
         let p = h.state().model.project();
@@ -12064,7 +12064,7 @@ fn t4300_marking_is_one_gesture_on_anything() {
         .unwrap_or_else(|| panic!("the clip menu has no Role item"));
     press(&mut h, role_item);
     let pick = crate::widgets::field_probe::rect_of("role.pick.title")
-        .unwrap_or_else(|| panic!("the Role submenu has no Титул"));
+        .unwrap_or_else(|| panic!("the Role submenu has no Title"));
     press(&mut h, pick);
     {
         let p = h.state().model.project();
@@ -12079,14 +12079,14 @@ fn t4300_marking_is_one_gesture_on_anything() {
         "the marking did not say what it marked"
     );
 
-    // 3. THE RULER (D9.3): "Mark the region as" → Титул — a range marker with the role
+    // 3. THE RULER (D9.3): "Mark the region as" → Title — a range marker with the role
     let at = egui::pos2(g.tick_to_x(216_000), g.rect.top() + 8.0);
     crate::reach_tests::right_click(&mut h, at);
     let mark = crate::widgets::field_probe::rect_of("tl.mark_region_as")
         .unwrap_or_else(|| panic!("the ruler menu has no Mark-the-region-as"));
     press(&mut h, mark);
     let pick = crate::widgets::field_probe::rect_of("role.pick.title")
-        .unwrap_or_else(|| panic!("the Mark-the-region-as submenu has no Титул"));
+        .unwrap_or_else(|| panic!("the Mark-the-region-as submenu has no Title"));
     press(&mut h, pick);
     {
         let p = h.state().model.project();
@@ -12100,7 +12100,7 @@ fn t4300_marking_is_one_gesture_on_anything() {
     }
     assert_eq!(h.state().model.undo_depth() - depth, 3, "the ruler's marking is not one undo step");
 
-    // 4. THE BRUSH (D9.4): Alt+click the chip carries Титул; each click on an event marks it,
+    // 4. THE BRUSH (D9.4): Alt+click the chip carries Title; each click on an event marks it,
     // one undo step each; Esc puts the brush down (rule 38)
     crate::widgets::field_probe::forget("track.v1.rolechip");
     h.step();
@@ -12155,7 +12155,7 @@ fn t4300_marking_is_one_gesture_on_anything() {
         );
     }
 
-    // 6. THE SECTION (D9.5): it lists Титул with the count of marked things and Show selects
+    // 6. THE SECTION (D9.5): it lists Title with the count of marked things and Show selects
     // them; a role with nothing marked says so
     let arow = {
         let audio_rank = h
@@ -12200,9 +12200,9 @@ fn t4300_marking_is_one_gesture_on_anything() {
         h.step();
         seen = h.query_all_by_label_contains("помечено: 8").next().is_some();
     }
-    assert!(seen, "the section does not list Титул with the count of marked things");
+    assert!(seen, "the section does not list Title with the count of marked things");
     let show = crate::widgets::field_probe::rect_of("duck.show.title")
-        .unwrap_or_else(|| panic!("the section has no Show for Титул"));
+        .unwrap_or_else(|| panic!("the section has no Show for Title"));
     press(&mut h, show);
     {
         let sel = h.state().selected.clone();
@@ -12278,7 +12278,7 @@ fn t4300_marking_is_one_gesture_on_anything() {
         .unwrap_or_else(|| panic!("the area menu has no Role item"));
     press(&mut h, role_item);
     let pick = crate::widgets::field_probe::rect_of("role.pick.title")
-        .unwrap_or_else(|| panic!("the area's Role submenu has no Титул"));
+        .unwrap_or_else(|| panic!("the area's Role submenu has no Title"));
     press(&mut h, pick);
     {
         let p = h.state().model.project();

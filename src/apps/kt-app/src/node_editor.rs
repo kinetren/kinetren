@@ -1413,7 +1413,7 @@ pub fn chain_graph(
         let mut node_ui = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)));
         node_ui.set_clip_rect(clip);
         scale_ui(&mut node_ui, z);
-        // a click anywhere on the node selects it, and its effect opens below (the owner's з5: "a click on a graph node does
+        // a click anywhere on the node selects it, and its effect opens below (the owner's z5: "a click on a graph node does
         // not open the effect in fx below" — only the name did); the controls inside keep their own action
         let clicked_in = ui.input(|i| i.pointer.primary_clicked() && i.pointer.interact_pos().is_some_and(|p| r.contains(p) && clip.contains(p)));
         if clicked_in && !(edit.viewer && ctrl_shift(ui)) && *edit.selected != ChainSel::Fx(i) {

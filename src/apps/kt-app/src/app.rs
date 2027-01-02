@@ -3563,7 +3563,7 @@ impl KtApp {
                     // the bar spans its window: pulled wider, the progress reads finer
                     crate::widgets::window_body(ui, |ui| {
                         // the fraction written on the bar, and what holds it when it stands (UI checklist item 35, the
-                        // owner's з10: "no progress bar at all… the analysis will not finish until I stop
+                        // owner's z10: "no progress bar at all… the analysis will not finish until I stop
                         // the playback... and I am not even told about it")
                         // published as SEEN: what the body's scroll clips is not there for the person (B2)
                         let r = analysis_bar(ui, self.analysis.progress(), held);
@@ -16182,7 +16182,7 @@ fn driver_version_from_registry(card: &str) -> Option<String> {
         let mut index: u32 = 0;
         while answer.is_none() {
             let mut sub = [0u16; 64];
-            // cchName INCLUDES the room for the terminating null (the review's point В)
+            // cchName INCLUDES the room for the terminating null (the review's point V)
             if RegEnumKeyW(class, index, sub.as_mut_ptr(), sub.len() as u32 - 1) != 0 {
                 break;
             }
