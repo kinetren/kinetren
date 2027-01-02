@@ -70,10 +70,10 @@ Three details that are not in the lists of features:
 
 ## What users say
 
-The owner, R.38 item 1, `docs/user-feedback.md` — the mechanism "there are no dead ends" began with this phrase:
+The owner, R.38 item 1, the owner's feedback rounds — the mechanism "there are no dead ends" began with this phrase:
 
 > "I don't understand how to delete a saved area region, I saved it and now it hangs there, I don't understand how to rename it — RMB gives nothing"
-> — user-feedback.md, round R.38, 2026-09-07
+> — the owner, round R.38, 2026-09-07
 
 An experienced VEGAS user looks for a capability that lives only behind the right button, scans the visible buttons, and comes to a forum:
 
@@ -202,4 +202,4 @@ ONE LINE: overlap — not touched | delay — not touched | capacity — the sta
 - Boris FX forum, thread "Copy track keyframes":
   https://forum.borisfx.com/t/copy-track-keyframes/15755 (2026-09-07)
 - Not checked live in any editor: the Premiere and After Effects rows rely on the generally known structure of their menus and are marked **[NOT VERIFIED]** — `helpx.adobe.com` does not open from this environment, neither directly nor through the text proxy `r.jina.ai` (an HTTP/2 error on every attempt), and the session's `WebSearch` budget was exhausted BEFORE this note was started (200 of 200), so the search went only through direct requests via the proxy and via `search.yahoo.com`. The VEGAS/Resolve/FCP rows rely on the official manuals and forum threads listed above; for Blender and VS Code a live check was not assumed (the decision of `_editors.md`, section "Software outside the core").
-- Our code and history: `src/apps/kt-app/src/{timeline.rs,bin_panel.rs,automation.rs,widgets.rs,reach_tests.rs}`, items 252–264, Rounds R.38 and R.40 of `docs/user-feedback.md`, commit `14535ee`.
+- Our code and history: `src/apps/kt-app/src/{timeline.rs,bin_panel.rs,automation.rs,widgets.rs,reach_tests.rs}`, items 252–264, Rounds R.38 and R.40 of the owner's feedback rounds, commit `14535ee`.

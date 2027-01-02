@@ -12,7 +12,7 @@
 //! a single EventGrid goes through the fused pass, and the arithmetic of the tile-local
 //! phase reproduces the old formula verbatim.
 //! Multi-step series give NEW bytes (better: no losses) — this is
-//! sanctioned by the owner (docs/user-feedback.md R.44).
+//! sanctioned by the owner (his round R.44).
 
 use kt_plugin_api::math::FrozenMath;
 use crate::conform::LeadCtx;

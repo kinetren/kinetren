@@ -147,7 +147,7 @@ For the user, one phrase is addressed out of these 470 characters: "The morpher 
 ### What is missing
 
 - There is no CHANGELOG at all. A grep of the whole tree finds the word exactly once — in
-  `docs/user-feedback.md:1190`, in the list of what we do not have.
+  `the owner's feedback rounds:1190`, in the list of what we do not have.
 - **There is no unit "release"**, and therefore no gate, which VS Code and JetBrains learned
   at a high price: 396 commits, 207 of them in 30 days, each one a new version line; there
   is not a single release tag.
@@ -229,7 +229,7 @@ once; writing one phrase at the moment of the edit costs nothing. The second obs
 structural: there is nothing to hang "what's new" on while every build is a new version, and
 there is no list of releases in the repository at all.
 
-CHECK: docs/user-feedback.md — a clause "every new item carries a line `User:` — one phrase without function names, rule numbers and test numbers, or the word 'not visible' if the change is not shown to the user; an item without such a line is an error of `--check`, not an author's oversight".
+CHECK: the owner's feedback rounds — a clause "every new item carries a line `User:` — one phrase without function names, rule numbers and test numbers, or the word 'not visible' if the change is not shown to the user; an item without such a line is an error of `--check`, not an author's oversight".
 
 DEFERRED: until F-HLP-023 the form "item → link to a guide chapter" (the Apple model) is unreachable, since there are no guide pages; until then an item ends on itself, and this has to be acknowledged rather than imitated with links to nowhere.
 

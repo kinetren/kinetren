@@ -150,6 +150,6 @@ Before R.67 the link existed in the model and in the tests, but there was NOTHIN
   `src/libs/kt-model/src/ops.rs` (chain blocks),
   `src/libs/kt-model/src/model.rs` (`apply_batch`),
   `src/libs/kt-engine/src/video.rs` (`layer_src`),
-  `docs/user-feedback.md` section "Round R.59"
+  the owner's feedback rounds section "Round R.59"
 
 No other editor was run live: FCP/Motion from Apple's manual and the note's practice, AE from the Adobe help and forum, Resolve and Premiere from related notes in the base, VEGAS from the absence of the mechanism in the help (checked by searching the sections on envelopes and keyframes).

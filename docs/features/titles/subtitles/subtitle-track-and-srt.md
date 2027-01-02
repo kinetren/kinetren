@@ -152,7 +152,7 @@ subtitle track as such.
 
 ### Since 2026-11-20
 
-- **The verdict on recognition is revised by the owner** (2026-11-01, `docs/user-feedback.md`, "the
+- **The verdict on recognition is revised by the owner** (2026-11-01, the owner's feedback rounds, "the
   second list"): speech to text is taken, local, "a Whisper-class model downloaded on a click, as FFmpeg
   on Windows" — the weights are not shipped, they are fetched on request (the pattern of
   `src/apps/kt-app/src/ffmpeg_setup.rs`), so the objection "we do not drag anything inside" no longer

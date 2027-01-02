@@ -6,7 +6,7 @@ Before going public at `github.com/kinetren/kinetren`, nothing checked the repos
 there: tests ran only on the owner's machine through `finish.sh`, and a release tarball
 existed only when someone ran `release-build.sh` by hand. The README asked people to install
 a Rust toolchain, clang and dev packages before they could try the editor (owner,
-2026-10-22, `docs/user-feedback.md`, "Pre-release: GitHub CI and Docker build"). Change
+2026-10-22, the owner's feedback rounds, "Pre-release: GitHub CI and Docker build"). Change
 `github-ci-docker-build`, archived 2026-10-26.
 
 ## Owner decisions (do not change without a new request)
@@ -123,7 +123,7 @@ a Rust toolchain, clang and dev packages before they could try the editor (owner
 The program's side of the release channel: once per UTC day a release build asks
 `api.github.com/repos/kinetren/kinetren/releases/latest` on a background thread, and a newer
 release is one bell notice plus a short word after the version in the title. Owner,
-2026-10-27 (`docs/user-feedback.md`, "Version check"): "remind him in the bell notice that the
+2026-10-27 (the owner's feedback rounds, "Version check"): "remind him in the bell notice that the
 version is old (but do not bother him with pop-up windows at startup), and also write at the
 top in the title bar, somehow briefly, that the version is outdated". Research of other
 editors: `docs/features/resilience/environment/update-available-notice.md` (F-RES-013).
@@ -349,7 +349,7 @@ and its cause is in `openspec/changes/archive/2026-11-06-test-stability/design.m
 - **A real-time test is judged against what the machine gave at that moment**: t1524 against a control
   of one pass played beside it. On a free machine the bound is the old one.
 - **Rejected:** retrying a test; raising each number by hand. tmpfs for the temp files stays a question
-  (`docs/found-defects.md` row 102): `sidecar-fsync-stall` refused it, t1460 weakens that reason, and it
+  (defect row 102 of the old list): `sidecar-fsync-stall` refused it, t1460 weakens that reason, and it
   would take the disk out of every test.
 - **Live scenarios run on the program's clock.** `stretched` for fixed steps, `Live.until` for a
   consequence, `_arrive` before a press, a held chord until its key is read, `wait_still` before a

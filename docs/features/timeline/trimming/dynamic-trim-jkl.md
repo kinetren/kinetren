@@ -89,7 +89,7 @@ Our transport is rich — what is missing is precisely the LINK "playback + edit
 
 - **Signed speed with a ceiling of ±8×.** `Player::set_playback_rate` (`src/libs/kt-engine/src/player.rs`), `ENGINE_RATE_MAX = 8.0`; `rate < 0` — reverse transport, `0` — a stop of consumption (silence, the playhead stands still). A change of SIGN is handled in the audio-render thread as a mini-seek without a generation bump: a reset of the FX state, the ring and `render_head`.
 - **Speed widget with two bands** 170×20 (`KtApp::draw_speed_control`, `src/apps/kt-app/src/app.rs`, items 18-19 of R.7): the upper band — constant speed, the lower — a shuttle with auto-return on release, double-click = 1×. The mapping `slider_to_rate` is a logarithm 0.25…2.0 with a dead zone of 0.07 (test 46); the cursor leaving the edge of the widget — a "second wind" (`overshoot_rate`, 60 px per doubling) up to ±8×.
-- **Acceleration by holding the space bar** up to 4× over 5 s (`SPACE_BOOST_MAX`, `SPACE_BOOST_SECS`, the analytic exponent `space_boost_step`; test 120, item 3 of R.16 and item 3 of R.17 of `docs/user-feedback.md` — the user asked for "like on YouTube" and separately ordered the acceleration stretched from 2 s to 5 s).
+- **Acceleration by holding the space bar** up to 4× over 5 s (`SPACE_BOOST_MAX`, `SPACE_BOOST_SECS`, the analytic exponent `space_boost_step`; test 120, item 3 of R.16 and item 3 of R.17 of the owner's feedback rounds — the user asked for "like on YouTube" and separately ordered the acceleration stretched from 2 s to 5 s).
 - **Navigation over stop points.** `stop_points` (`src/apps/kt-app/src/app.rs`): zero, the region boundaries, point and range markers, the boundaries of JOINED clips, the end of the project; `A`/`D` and `Home`/`End`, `Shift+A`/`Shift+D` — the edges of the region (test 119, a direct request of the user), `Ctrl+Home`/`End` — the edge of the project. After a jump — the view "scrolls" to the cursor (`pending_reveal`, test 88).
 - **Loop with a region and punch-out**: `Transport::advance_frames_wrapped` wraps in both directions (test 43), `Player::set_loop_region` pins the head of the region in the cache so that the circle does not start cold (test 14), the FX seams at the wrap are closed by t166–t168.
 - **Scrub by the ruler** (`Drag::Scrub`, `src/apps/kt-app/src/timeline.rs`); while scrubbing the meters show the level under the cursor (t121).
@@ -127,7 +127,7 @@ The root ones: **6** (the master clock and the callback quantum — the time sou
 | Project format | does not touch it |
 | Tests that will have to be written | the JKL steps as a pure function "press → speed" and `K` as a modifier; choice of joint/side from the keyboard (kt-app harness, next to t119/t120); "trim on the fly == trim on pause in the same frame" (engine-level, without wall-clock — invariant No. 11); play-around does not spoil the region of the project and does not write it into the file; moving the bind of `L` does not break t96 (loop) and t120; layout/i18n tests for the mode indication and the hint (t76/t83, t100/t125) |
 | Depends on | — |
-| Breaks compatibility | no; but the hotkey `L` (loop) moves — a change visible to the user, it requires his sanction (`docs/user-feedback.md`) |
+| Breaks compatibility | no; but the hotkey `L` (loop) moves — a change visible to the user, it requires his sanction (the owner's feedback rounds) |
 
 ## Verdict
 
@@ -178,5 +178,5 @@ We take it, but as two different things, not one. **The first — JKL as transpo
   `src/libs/kt-engine/src/transport.rs`, `src/libs/kt-engine/src/lib.rs`,
   `src/libs/kt-model/src/ops.rs`, `src/apps/kt-app/src/app.rs`,
   `src/apps/kt-app/src/timeline.rs`, `src/apps/kt-app/AGENTS.md`,
-  `docs/user-feedback.md` (R.16 item 3, R.17 item 3 — the space-bar acceleration; R.16 item 2 —
+  the owner's feedback rounds (R.16 item 3, R.17 item 3 — the space-bar acceleration; R.16 item 2 —
   Shift+A/D).

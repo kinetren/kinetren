@@ -142,7 +142,7 @@ Since 2026-11-23: designed as a compositing system in change `simulated-elements
 
 ## Verdict
 
-**Researched.** The owner's decision in R.59 (`docs/user-feedback.md`, section
+**Researched.** The owner's decision in R.59 (the owner's feedback rounds, section
 "Owner's decisions") is in essence this: **simulation is made a FUNCTION again.** The state at a frame is computed from the start of the event with a fixed step, and then it is unambiguous — that is, the cost is paid by counting, not by storing. Checkpoints in memory are allowed, but only as an OPTIMIZATION: the bytes of the frame must not change depending on their presence, otherwise exactly the dependence on the viewing history comes back, for whose absence the whole thing was undertaken. And third: **physics feeds the generator with NUMBERS, not pixels** — it computes where the letter has moved, and it still draws with the same composition code (invariant 7); physics has no path of its own rendering.
 
 The R.59 round writes a note and an interface, but not a subsystem: the scope of the round is the foundation (the property model, parameters of generators on an event, the public parameters of the composition), and physics within it is paper and types.
@@ -172,7 +172,7 @@ The R.59 round writes a note and an interface, but not a subsystem: the scope of
   Random Motion, Edge Collision) and the claim "a behavior creates no keys" were taken from
   secondary retellings of the official manual (accessed
   2026-09-21)
-- `docs/user-feedback.md`, section "Round R.59 (2026-09-20)" — the owner's verbatim
+- the owner's feedback rounds, section "Round R.59 (2026-09-20)" — the owner's verbatim
   wording about the falling letters and his decision about the fixed step;
   `docs/features/titles/text/text-animation-presets.md` (F-TXT-006) — addressing
   of parts of the caption and the requirement of layout stability.

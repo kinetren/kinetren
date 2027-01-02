@@ -61,7 +61,7 @@ The editor opens the formula field and sees what can be written: next to it a co
 
 ## What users say
 
-NO QUOTES: the reconnaissance was carried out on the help of After Effects (Expression Language Menu), Resolve Fusion (Expression), Blender (Drivers) and VS Code (IntelliSense); a search across sites was not carried out — the requirement is verbatim from the owner (`docs/user-feedback.md`, R.67: "it is completely unclear what can be specified in the curve formulas, there is no help at all, no hints at the moment of input, etc.").
+NO QUOTES: the reconnaissance was carried out on the help of After Effects (Expression Language Menu), Resolve Fusion (Expression), Blender (Drivers) and VS Code (IntelliSense); a search across sites was not carried out — the requirement is verbatim from the owner (the owner's feedback rounds, R.67: "it is completely unclear what can be specified in the curve formulas, there is no help at all, no hints at the moment of input, etc.").
 
 ## How it fits Kinotrain
 CAPABILITY: openspec/specs/ui-timeline/ — the contract is in `spec.md`, the "why" and the paths in the code are in `design.md`.

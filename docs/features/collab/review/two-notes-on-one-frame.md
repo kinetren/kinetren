@@ -115,7 +115,7 @@ NETWORK COST: for a collision to be resolved rather than collapsed, one needs th
 
 The deduplication is not an oversight: it keeps the byte stability of the file (test 12). It cannot be removed — we can only stop being SILENT: a skip on loading is counted the same way as on paste, and goes to the notice list on project opening that we already have (R.33, missing sources). This is the cheap and honest half.
 
-The expensive half runs into the decision of R.35 item 4 (`docs/user-feedback.md`): "rejected the option of creating real ids: markers are addressed by time today". While the address is the identity, a second note on a frame has nowhere to get its identity from — and this is not a defect but a conscious cost, which only a new request from the user can revisit.
+The expensive half runs into the decision of R.35 item 4 (the owner's feedback rounds): "rejected the option of creating real ids: markers are addressed by time today". While the address is the identity, a second note on a frame has nowhere to get its identity from — and this is not a defect but a conscious cost, which only a new request from the user can revisit.
 
 ### Which invariants it touches
 
@@ -155,5 +155,5 @@ The difference from F-UI-005: there the subject is colour as DATA of an event an
   (`CommandError::MarkerExists`, five marker commands), `kt-model/src/ops.rs`
   (`skipped.markers` on block paste), `kt-model/src/project.rs`
   (`normalize` with `dedup_by_key`, `taken_names`, `validate`),
-  `kt-app/src/app.rs` (banner `PASTE_SKIPPED_MARKERS`); `docs/user-feedback.md`,
+  `kt-app/src/app.rs` (banner `PASTE_SKIPPED_MARKERS`); the owner's feedback rounds,
   R.35 item 4

@@ -23,7 +23,7 @@
 # container (whose whole text keys four caches of the CI); it takes 2.77 GB once. The cross build goes into
 # target/aarch64-check: 21 GB for the three packages' tests (measured 2026-12-21: 170 crates, 9 min 04 s; a tree that
 # changed under it rebuilds a part of that, never more than all of it). Two doors keep the disk's floor
-# (docs/orchestrator.md):
+# (the root AGENTS.md, "The orchestrating session"):
 # - before a run the disk must have 24 GB — the build and the image, by fact — and the floor of 60 GB free, or nothing
 #   is run; KT_AARCH64_TARGET_NEW=1 runs it on the caller's own responsibility for the disk;
 # - while a container runs the free space is read four times a minute, and below the floor the instrument's container
@@ -35,7 +35,7 @@
 # slice whose ceiling the OOM killer keeps to, so a run beside other sessions cannot take the desktop down. Exit 75
 # is "not run": heavy.sh found no room for the container beside the other sessions' work.
 # The lock: a run is a whole-crate one — the caller holds the heavy lock (flock on kinetren-heavy.lock,
-# docs/orchestrator.md) around the call.
+# the root AGENTS.md, "The orchestrating session") around the call.
 [ -n "${KT_HEAVY_INSIDE:-}" ] || exec "$(dirname "$0")/heavy.sh" "$0" "$@"
 set -euo pipefail
 cd "$(dirname "$0")/.." # src/

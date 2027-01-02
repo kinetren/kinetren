@@ -183,7 +183,7 @@ Ours:
   `src/libs/kt-otio/src/convert.rs` and `meta.rs` (`KtLayers`),
   `src/apps/kt-app/src/timeline.rs` (`plan_move`, `plan_move_block`,
   `draw_order`, `corner_fade_len`), `src/scripts/live/overlap.py`.
-- items 161–164, 177; `docs/user-feedback.md` R.24
+- items 161–164, 177; the owner's feedback rounds R.24
   item 6, R.26 in full, R.28 items 5/6/9 and decisions 1–3.
 
 Note on method: no foreign editor was run live. `helpx.adobe.com`, `discussions.apple.com` and `forum.blackmagicdesign.com`

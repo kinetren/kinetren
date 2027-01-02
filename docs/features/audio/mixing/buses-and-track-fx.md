@@ -288,7 +288,7 @@ The FCP model here is not an exotic one but a direct hit on our design.
   checked by t101 and was set at the owner's request (item 6 of R.13). And the vertical volume rail
   of v1 was already removed AT HIS DIRECT REQUEST: "the fade window was drawn the same way, and
   the vertical volume rail of v1 inside the fade zone distinguished them… The rail was removed"
-  (`docs/user-feedback.md`, "After R.28 — uniformity of level", port item 176). Conclusion: there
+  (the owner's feedback rounds, "After R.28 — uniformity of level", port item 176). Conclusion: there
   must be no permanent columns and rails on a clip/track — **the mixer is a SEPARATE panel, opened
   explicitly**. This is a lawful way around rule 13, not a violation of it: space is used when it
   has been asked to be opened, and is released together with the panel.

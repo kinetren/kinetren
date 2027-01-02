@@ -191,7 +191,7 @@ Background export WORKS for us ALREADY, and works exactly the way one wants to g
    `self.render_job.is_some()` unconditionally, and `render_job` lives until the user presses OK in the summary window. That is, after the render has FINISHED the interface keeps redrawing 60 times per second — exactly
    what the complaint of R.31 was about: "sometimes when I call the render window the fps
    also drops and does not recover until I close it"
-   (`docs/user-feedback.md`). For a thirty-second export this is a trifle;
+   (the owner's feedback rounds). For a thirty-second export this is a trifle;
    for a queue of an hour it is that same "UI heats the system". The queue must redraw on the arrival of progress (which is sent anyway every 10 frames and once a second for audio), not unconditionally.
 4. **Rules 16 and 20.** A failed job must remain in the list and be shown as an ERROR, not skipped: today `ExportError` lives in
    one window and dies together with it, and `cleanup_on_err` in
@@ -281,5 +281,5 @@ the whole logic "markup → job → parameters" anyway, only with output to the 
   `src/apps/kt-app/src/app.rs`, `src/libs/kt-engine/src/export.rs`,
   `src/libs/kt-gpu/src/context.rs`, `src/libs/kt-model/src/model.rs`,
   `src/libs/kt-model/src/project.rs`, `src/apps/kt-cli/src/main.rs`;
-  `docs/user-feedback.md` (R.31, the complaint about FPS during the render window),
+  the owner's feedback rounds (R.31, the complaint about FPS during the render window),
   items 185, 199.

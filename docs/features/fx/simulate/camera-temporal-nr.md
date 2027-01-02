@@ -63,7 +63,7 @@ anchor — the reason Resolve's repair TNR asks for a frame COUNT, and the reaso
 
 NO QUOTES: no web access in this spec session (2026-11-20). The owner's own words are the source: "can a camera
 have trails from a noise reducer?… a noise reducer can be temporal, spatial… chroma-trails"
-(`docs/user-feedback.md`, request I1 reviewed while in work, 2026-11-01).
+(the owner's feedback rounds, request I1 reviewed while in work, 2026-11-01).
 
 ## How it fits Kinotrain
 
@@ -111,5 +111,5 @@ and a warm-up from the filter's own decay.
 
 ## Sources
 
-- `openspec/changes/archive/2026-11-01-camera-isp-simulation/design.md` ("NOT HERE"), `docs/user-feedback.md`
+- `openspec/changes/archive/2026-11-01-camera-isp-simulation/design.md` ("NOT HERE"), the owner's feedback rounds
   (I1, 2026-11-01).

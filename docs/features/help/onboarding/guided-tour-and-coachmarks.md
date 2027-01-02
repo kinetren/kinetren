@@ -144,7 +144,7 @@ ONE LINE: overlap — does not touch (and proposes to strengthen the prohibition
 **Revised by the owner, 2026-10-28 (change `welcome-window-and-tour`).** Asked why the tour had
 been rejected, the owner answered with a request: an IDE-style intro window at start with templates,
 recent projects with thumbnails and a "start the tour" tile, the tour being the primary tile on the
-first opening (`docs/user-feedback.md`, round of 2026-10-27/28). The verdict changes in one half and
+first opening (the owner's feedback rounds, round of 2026-10-27/28). The verdict changes in one half and
 stands in the other, by an explicit revision rather than a silent flip:
 
 - **Taken — the form this note DEFERRED**: lessons in their own view (the Ableton Learn View model of

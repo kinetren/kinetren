@@ -1,8 +1,8 @@
 # Features of other editors and our future ones
 
-`openspec/specs/<cap>/` answers the question "which defect was closed and by which test", `docs/user-feedback.md` — "what the user wanted and why the decision is exactly this", `docs/architecture.md` — "how the engine is built", and the `AGENTS.md` of the crates — "how to write code now". This directory answers the question **"what another editor can do, thanks to what NON-OBVIOUS detail it works, and what we take from it"**.
+`openspec/specs/<cap>/` answers the question "which defect was closed and by which test", `docs/architecture.md` — "how the engine is built", and the `AGENTS.md` of the crates — "how to write code now". This directory answers the question **"what another editor can do, thanks to what NON-OBVIOUS detail it works, and what we take from it"**.
 
-Opened in R.36 (`docs/user-feedback.md`); the decision and its justification — item 245. The reason: the morphers were invented from the inside, and then it turned out that Vegas has Adjustment Events, where a layer HAS an overlay opacity slider, and we do not. Such discrepancies must be found before reddit talks about them.
+Opened in the owner's round R.36 (his rounds are not kept since 2027-01-02: a note's pointer to a round names where a quotation came from); the decision and its justification — item 245. The reason: the morphers were invented from the inside, and then it turned out that Vegas has Adjustment Events, where a layer HAS an overlay opacity slider, and we do not. Such discrepancies must be found before reddit talks about them.
 
 **The base is organized BY FEATURE, not by editor.** One feature — one note; the comparison of five editors lives inside it as a table "Who has it and how". With an axis by editor, the same feature would be described five times, and the verdict "take / do not take" would have no place to live.
 

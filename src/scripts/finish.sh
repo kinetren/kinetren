@@ -210,7 +210,8 @@ if [ -z "${NO_LIVE:-}" ] && command -v Xvfb > /dev/null; then
         echo "LIVE SCENARIOS FAILED (screenshots: target/live-out)" >&2
         LIVE_FAILED=1
     fi
-    # a scenario green only on its lone retry needs its found-defects row (stage 28's second-try journal)
+    # a scenario green only on its lone retry needs a "second try" line of its own file naming that run (stage 28's
+    # second-try journal; docs-rulebook, 2027-01-02)
     if ! python3 scripts/second-tries.py "${KT_LIVE_OUT:-target/live-out}/second-tries.txt"; then
         LIVE_FAILED=1
     fi

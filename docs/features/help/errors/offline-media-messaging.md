@@ -94,7 +94,7 @@ And on the nameless stub of AE — the complaint is not that the name is absent 
 
 ### What already exists
 
-The primary source of the requirement is `docs/user-feedback.md`, R.33 item 10, verbatim:
+The primary source of the requirement is the owner's feedback rounds, R.33 item 10, verbatim:
 
 > "During render and preview, a missing source must not be a blocker: notify the user and render anyway; for missing video a placeholder must be substituted." (Owner's request, R.33 item 10.)
 

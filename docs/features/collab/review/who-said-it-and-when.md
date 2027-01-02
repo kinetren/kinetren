@@ -157,4 +157,4 @@ The difference from F-UI-005: there a marker is data of an event — a COLOUR an
   (`Marker`, `taken_names`, `validate`), `kt-model/src/model.rs`
   (`SetMarkerName`, `CommandError::NameTaken`), `kt-otio/src/schema.rs`
   (`Marker` with `comment`/`metadata`/`extra`), `kt-otio/src/convert.rs` (both ends of the cycle), `kt-app/src/render_dialog.rs` (`default_render_name`);
-  `docs/user-feedback.md`, R.35 item 4
+  the owner's feedback rounds, R.35 item 4

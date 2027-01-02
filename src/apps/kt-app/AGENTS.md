@@ -421,7 +421,7 @@ An item of the checklist without the mark "closed by test N" is a request for a 
 
 ### A test asserts the CONSEQUENCE and probes FROM WHERE THE PERSON ACTS (R.40)
 
-The rules above were written down — and did not work: the R.38 mechanism turned out green on a program where three of its own items did not work. The analysis — item 280, the complaints verbatim — `docs/user-feedback.md`, R.40.
+The rules above were written down — and did not work: the R.38 mechanism turned out green on a program where three of its own items did not work. The analysis — item 280 of the owner's claims; his rounds of that time are not kept.
 
 - **"The field got set" and "the item is in the menu" are not consequences.** t262 asserted "`lane_heights` got a value, `row_h` changed" — true, but the event was drawn at the base height just as before, and was drawn that way. What must be asserted is what the person sees and does: the rectangle grew, a click hit it, the block moved, the frame caught it.
 - **The point from which the test acts is part of the assertion.** t253 pressed RMB at `rect.left() − 30`, that is, in the HEADER of a row 34 px wide, where I had put the menu item myself. A person presses on the track and got the menu of empty space. Therefore `scene()` in `reach_tests.rs` returns a LIST of places, and every entity is probed from EVERY place: a new place of action is added to this list, and not "checked separately later".
@@ -446,7 +446,7 @@ The rules above were written down — and did not work: the R.38 mechanism turne
 
 ### Classes the owner repeated, numbered (kkt-26.12.05 H34)
 
-"I keep reminding that the agents write down the problems we run into and do not let them happen again" (the owner, `docs/ktprompts/kkt-26.12.05.txt` line 43). The walk of every round of `docs/user-feedback.md` and every claims file (2026-12-05) found these classes repeated with no numbered rule. Each names its rounds, its guard, or the test it still needs. A missing guard is a request for a test, as above. **Every UI review is against the WHOLE list, 1–43**: the reviewer names the items the change touches and how each holds (`docs/orchestrator.md`).
+"I keep reminding that the agents write down the problems we run into and do not let them happen again" (the owner, `docs/ktprompts/kkt-26.12.05.txt` line 43). The walk of every round of `docs/user-feedback.md` and every claims file (2026-12-05) found these classes repeated with no numbered rule. Each names its rounds, its guard, or the test it still needs. A missing guard is a request for a test, as above. **Every UI review is against the WHOLE list, 1–43**: the reviewer names the items the change touches and how each holds (the root `AGENTS.md`, "The orchestrating session").
 
 28. **Nothing created is a dead end.** What a person or the program can make, the person can select, change, clear all of and, for a finding, resolve or ignore so it stops showing. R.33–R.40, kkt-26.11.07 E6 (a preset could not be changed without deleting the effect), kkt-26.12.05 line 21: compliance markers "you can mark them all.. but they cannot all be cleared.. they cannot be resolved or put in ignore". Guards: t252, t253, t3757 (compliance findings: Ignore, Clear markers, Resolve). Needed: every marker kind has Clear all and, for a program's kind, Resolve and Ignore.
 29. **A window's body fills it, the window resizes, and its buttons are reachable at every size.** R.66, kkt-26.10.27 item 2 (the morpher window grew by itself), kkt-26.11.01 items 1 and 12 "through the eye of a needle again", kkt-26.11.07b G7 (buttons only in a taller window), kkt-26.11.29 F11. Guards: t779, t1125, t1127, live `forms`.
@@ -480,7 +480,7 @@ The rules above were written down — and did not work: the R.38 mechanism turne
 
 ### How to read user remarks
 
-- **His requirements — `docs/user-feedback.md`** (what he asked for in the rounds still open, how he phrased it). The rounds won are not kept there (the owner, 2027-01-02): their rules are this checklist and the specs, a limit set at his request carries a comment at its place, and `git log -S` finds its commit. Read the file before working, append to it right after receiving a new list.
+- **His requirements — this checklist and the specs.** His words are in `docs/ktprompts/` (the claims files and their registries); a round of his remarks is registered there before work starts, and the rule it wins becomes an item here or a spec scenario in the same change — no file of rounds is kept (the owner, 2027-01-02). A limit set at his request carries a comment at its place, and `git log -S` finds its commit.
 
 - **"A class of problems" ≠ "shrink everything in a row" (item 4 of R.13).** The complaint "the meters panel stretches over half the screen" did NOT mean "shrink the neighbouring panels too". The limit of the left column was cut "by analogy" — and it broke the user's work with the media bin for the THIRD time in a row. A remark may be generalised to uniform DEFECTS, but not to settings nobody asked about.
 - **Before changing a numeric limit — `git log -S '<place>'`.** If the limit was already moved AT THE USER'S REQUEST, there is a comment next to it saying "set per item N of round M" — such a limit is not touched without a new request. If you set a limit yourself, leave the same kind of comment with the reason.

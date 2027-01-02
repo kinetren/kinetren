@@ -45,7 +45,7 @@ Five out of five: a fixed description area under the cursor belongs to no one ex
 
 **What the mechanism carries that one line cannot hold.** Our line carries exactly what fits in 160 characters about the object UNDER THE CURSOR. It cannot hold an ADDRESS — where to look for an object that nobody has pointed at. And this load does not disappear for us anywhere: it lies on seven of the nineteen complaints of R.38.
 
-The line is an ideal **pull** channel: you ask (point) — you get an answer. And it is not a **push** channel at all: you cannot point the mouse at what you have not found. Below is the proof over all seven R.38 complaints of the form "I don't understand how" (`docs/user-feedback.md`, section "Round R.38"). None of them is cured either by the capacity of the line or by its wording.
+The line is an ideal **pull** channel: you ask (point) — you get an answer. And it is not a **push** channel at all: you cannot point the mouse at what you have not found. Below is the proof over all seven R.38 complaints of the form "I don't understand how" (the owner's feedback rounds, section "Round R.38"). None of them is cured either by the capacity of the line or by its wording.
 
 | R.38 | Complaint (verbatim) | What had to be pointed at | Why the line does not cure it |
 |---|---|---|---|
@@ -80,13 +80,13 @@ From this follows the conclusion that reverses the statement: the cry "**WHERE D
 
 ## What users say
 
-The owner — once for each of the two accepted decisions; both are reproduced verbatim from `docs/user-feedback.md`.
+The owner — once for each of the two accepted decisions; both are reproduced verbatim from the owner's feedback rounds.
 
 > "I want it to be there always, is that it, that it's gone when hovering, is that what happens?"
-> — the owner, R.6 (delay), `docs/user-feedback.md`, 2026
+> — the owner, R.6 (delay), the owner's feedback rounds, 2026
 
 > "**WHERE DID THE BUTTON HINTS GO?!?!?!** … you did not finish this item! Recheck all the hints that you edited"
-> — the owner, R.9 item 1 (the pull channel broke — and this was noticed immediately), `docs/user-feedback.md`, 2026
+> — the owner, R.9 item 1 (the pull channel broke — and this was noticed immediately), the owner's feedback rounds, 2026
 
 Other users — about the price of the opposite choice (a popup):
 
@@ -130,7 +130,7 @@ ONE LINE: overlap — not touched | delay — not touched | capacity — does no
 
 ## Sources
 
-- `docs/user-feedback.md`, sections R.6, R.9 item 1, R.38, R.40 (accessed 2026-09-07) — both remarks of the owner and all nineteen complaints of R.38.
+- the owner's feedback rounds, sections R.6, R.9 item 1, R.38, R.40 (accessed 2026-09-07) — both remarks of the owner and all nineteen complaints of R.38.
 - Code: `src/apps/kt-app/src/app.rs`, `theme.rs`, `timeline.rs`, `layout_tests.rs` (t83, t86, t172), `reach_tests.rs` (t253), `build.rs`, `src/apps/kt-app/i18n/*.toml` (2026-09-07).
 - https://creativecow.net/forums/thread/tool-tips-anyone-know-how-to-turn-offae/ (accessed 2026-09-07) — quotes about a popup that covers an adjusted parameter.
 - https://community.adobe.com/t5/premiere-pro-discussions/how-do-i-stop-premiere-pro-from-showing-a-clip-data-window-when-the-cursor-is-hovering-over-a-clip-i/td-p/15530239 (accessed 2026-09-07) — the clip data popup cannot be switched off "by design".

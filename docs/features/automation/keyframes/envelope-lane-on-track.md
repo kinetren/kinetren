@@ -130,7 +130,7 @@ the thin row `THIN_ROW_DIV` in `src/apps/kt-app/src/timeline.rs`
 It is not the volume of code, but the occupied place and a direct decision of the user. Round R.28 item 176
 removed the vertical volume rail of v1
 precisely because it stood at the left edge of the clip, that is, exactly in the
-fade zone. In `docs/user-feedback.md` (section "After R.28 — level uniformity",
+fade zone. In the owner's feedback rounds (section "After R.28 — level uniformity",
 lines 508–515) this is recorded as follows:
 
 > "item 3. fades should look the same for audio and video."

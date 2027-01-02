@@ -126,7 +126,7 @@ line should be fixed separately.
 > https://gitlab.gnome.org/GNOME/pitivi/-/work_items/1316
 
 Our own user complained about this same class word for word: "every ~30 sec the program freezes and on the graph FPS drops to 0, as if some timeout is happening.
-even playback doesn't need to be pressed" (`docs/user-feedback.md`, R.31 item 2).
+even playback doesn't need to be pressed" (the owner's feedback rounds, R.31 item 2).
 The cause was exactly the same as in the others' case — a synchronous project save in the
 UI thread from `eframe::App::save` every 30 seconds (item 197).
 

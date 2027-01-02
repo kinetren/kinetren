@@ -211,6 +211,6 @@ ONE LINE: overlap — not touched | delay — not touched | capacity — not a s
   `kde-bugzilla` — 496054 (10.11.2024, `wishlist`, remove the tutorial text), 356661 (14.12.2015, the strip flicker when the cursor moves over the timeline), 353657 / 437113 / 471252 / 501571 (2015–2025, text does not fit);
   `openshot` — 1858 (16.07.2018, "the strip exists but is not used").
   None of the five core editors has a public tracker (`_trackers.md`, "Whom we do NOT take — and why"), therefore the count is taken from open editors, and the table "Who has it and how" remains on the vendors' documentation
-- Code: `src/apps/kt-app/src/app.rs` (`draw_statusbar`, `draw_status_hint`, `draw_perf_box`), `timeline.rs`, `layout_tests.rs` (t83, t128), `render_dialog.rs`; `docs/user-feedback.md` (R.7, R.7.1, R.9 item 1, R.40) — 07.09.2026
+- Code: `src/apps/kt-app/src/app.rs` (`draw_statusbar`, `draw_status_hint`, `draw_perf_box`), `timeline.rs`, `layout_tests.rs` (t83, t128), `render_dialog.rs`; the owner's feedback rounds (R.7, R.7.1, R.9 item 1, R.40) — 07.09.2026
 
 Not a single foreign program was checked live: Blender, VS Code and IntelliJ are software outside the core, and a live check is not assumed for them (`_editors.md`); the five core NLEs are described from official documentation and the vendors' release notes, and a mismatch between the manual's version and the version from `_editors.md` is marked in the table.

@@ -12,8 +12,8 @@ The rewrite from C++/Qt (v1) is complete with full parity; the old code is remov
 
 1. **Read this file whole.** It holds the rules for every agent — "Invariants" and "Rules for agents" among them: the build and the tests, `heavy.sh`, the disk, commits, the class rule, What's new. They are mandatory.
 2. **Before editing a crate, read its `AGENTS.md`** (`src/libs/*/AGENTS.md`, `src/apps/*/AGENTS.md`; the plugin crates under `src/plugins/` have none and read `src/libs/kt-plugin-api/AGENTS.md`) and the specs it names (`openspec/specs/<cap>/spec.md`, `design.md` next to it). For interface work: the UI checklist in `src/apps/kt-app/AGENTS.md`, the section "UI/UX is made FOR THE USER" — its "Checklist before closing ANY UI item" (items 1–27) and "Classes the owner repeated, numbered" (items 28–43).
-3. **Before any UI/behaviour change — `docs/user-feedback.md`:** what the owner asked for, in his words, and what he decided. A limit, mode or look set at his request is not changed without a new request; one set before 2027-01-02 (the rounds of that time are not kept) is named by the checklist of `src/apps/kt-app/AGENTS.md` or by a comment at its place.
-4. **The orchestrating session follows `docs/orchestrator.md`.** An executor's brief carries the rules it needs; `docs/found-defects.md` is the one list of what was seen and not fixed.
+3. **Before any UI/behaviour change — the UI checklist in `src/apps/kt-app/AGENTS.md` and the specs.** A limit, mode or look the owner asked for is not changed without a new request: his words are in `docs/ktprompts/`, and what a change is to do is written in its OpenSpec change before work starts.
+4. **The orchestrating session follows the section "The orchestrating session" of this file.** An executor's brief carries the rules it needs; what an executor finds and does not fix goes into the report and, from there, into the spec of the change that fixes it.
 5. **OpenSpec.** Work is a change: propose → apply → archive. The steps are the skills `.agents/skills/openspec-*/SKILL.md` (propose, apply, archive, sync, update, explore); the commands of `.agents/commands/opsx/` are the same steps for a tool that loads them, each pointing at its skill. A tool that does not load them as commands or skills reads the file and follows it. `openspec` needs Node ≥ 20 (`~/.nvm/versions/node/v24.21.0/bin`).
 6. **Where you stand.** The main checkout is `master`: never edit or commit there. A session works in its own worktree under `.claude/worktrees/<name>`, on its own branch, by absolute paths. `master` takes a branch only by a merge made by the orchestrator or the owner.
 7. **Every heavy command goes through `src/scripts/heavy.sh`,** and the GUI binary is never started outside `scripts/live-check.sh` (the reasons are in this file, "Rules for agents").
@@ -73,13 +73,12 @@ python3 scripts/subset-fonts.py  # CJK/Arabic font subsets from the translation 
                            # core edit leaves new copies of ~96 test binaries: one agent day
                            # grew a worktree's target to 142 GB. finish.sh runs it; a
                            # session runs it after every committed stage too (in ZCode the
-                           # orchestrator prunes the sessions' targets: docs/orchestrator.md,
-                           # "In ZCode")
+                           # orchestrator prunes the sessions' targets)
 ./scripts/windows-test.sh  # (make windows-test) the workspace tests for Windows under
                            # wine; the windows-latest CI job runs the same archive.
                            # A test build for Windows is 49 GB and the disk has room for
                            # one, the orchestrator's: the tests under wine are run there,
-                           # on the committed sha (docs/orchestrator.md, "In ZCode")
+                           # on the committed sha ("The orchestrating session")
 ./scripts/windows-test.sh --check
                            # that the workspace and its tests TYPE-CHECK for Windows, in
                            # this tree's target/win-check (about 1 GB; it goes when the
@@ -163,7 +162,7 @@ reasons and history are in the `design.md` next to it. Here — one line each, t
   packaging metadata (`src/packaging/`); test data that mirrors localized product content stays as the product's
   example project names it. Guarded by `src/scripts/lang-en.py --check`.
 
-- **Before any UI/behaviour change — `docs/user-feedback.md`**: the history of the user's requirements in his own words (what he asked for, which decisions he made, what he repeated). A limit, mode or look set at his direct request is not changed without a new request. After every round of remarks the list is appended THERE, before work starts.
+- **Before any UI/behaviour change — the checklist and the specs**: the UI checklist in `src/apps/kt-app/AGENTS.md`, the capability's `spec.md` and `design.md`. The owner's words are in `docs/ktprompts/`; a round of his remarks is registered there (a claims file and its registry) before work starts, and the rules it wins are written into the checklist or a spec in the same change — never into a file of rounds. A limit, mode or look set at his direct request is not changed without a new request.
 - Before editing a crate — its `AGENTS.md` and `openspec show <cap> --type spec` for the capabilities named in its first line; the `design.md` next to it — reasons and what was rejected. Before architectural changes — `docs/architecture.md`. Work is done as an OpenSpec change (`/opsx:propose` → `/opsx:apply` → `/opsx:archive`); `openspec` needs Node ≥ 20 (`~/.nvm/versions/node/v24.21.0/bin`).
 - **Before implementing a new FEATURE (not a defect) — `docs/features/`**: reconnaissance of other editors (what Vegas/Premiere/Resolve/FCP/AE can do, which non-obvious detail makes it work, what our verdict is). No note for the feature — create it first, then write code; the rules are in `docs/features/README.md`, the check is `python3 src/scripts/features-index.py --check`.
 - A newly found defect/subtlety → document it right away: a scenario with a test goes into the capability's `spec.md`, the "why" into its `design.md` (or the crate's `AGENTS.md` if it is a code-writing rule), and close it with a regression test where possible.
@@ -219,7 +218,7 @@ reasons and history are in the `design.md` next to it. Here — one line each, t
 - **The disk is short** (owner, 2026-10-30 and 2026-11-01). A worktree's `target` is ~14 GB fresh
   and grows with every core edit. So:
   - `scripts/target-prune.py` runs after every committed stage (in ZCode the orchestrator runs it over the sessions'
-    targets: a command in a chat of its own can wait on the owner's click — `docs/orchestrator.md`, "In ZCode");
+    targets: a command in a chat of its own can wait on the owner's click);
   - a worktree whose branch is merged is removed (`git worktree remove`);
   - no `--deep`-style rebuilds just to measure.
 - **A merged feature or visible fix writes its line into What's new in the same merge** (owner,
@@ -277,7 +276,7 @@ reasons and history are in the `design.md` next to it. Here — one line each, t
   keeps its 0 s line in the cost table naming the run, and the rest of the run (build, live scenarios, the CI's
   container stages, guards) is as usual. It runs in the worktree standing on that sha — never in the main checkout,
   whose `.claude/worktrees` the walking guards read as sources. The orchestrator's
-  instructions: `docs/orchestrator.md`.
+  rules: "The orchestrating session", at the end of this file.
 - **The dev profile keeps `debug = 1`** (change ci-speedup, D8): line tables and function names,
   as the release profiles. Full debug info took the target from 14 GB to 27 GB, and an edit that
   relinks the test binaries waited on the disk. `"line-tables-only"` is not enough: a crash report
@@ -295,3 +294,191 @@ line which capabilities cover it. **Any UI change** — kt-app `reach_tests.rs`
 (`ui-reach`) and `layout_tests.rs` (`ui-timeline`); any text in the UI — `font_tests.rs`/`i18n_tests.rs`.
 
 All together: `cd src && cargo test --workspace` (plus `cargo clippy`).
+
+## The orchestrating session
+
+The session that coordinates the executors. Its standing rules, condensed on 2027-01-02 from a file of
+415 lines (removed by the owner's order: documents hold what is in force, not a chronicle).
+
+### Role
+
+- The orchestrator registers, discusses, plans, runs and merges. It does not write the program's code itself:
+  executor sessions do, one change each (propose → apply → archive), each in its own worktree and branch.
+- Register every request before any work: the owner's words verbatim in `docs/ktprompts/<name>.txt` and their
+  registry `<name>-index.md` (the guard `src/scripts/ktprompts-index.py --check`). His answer to a question goes
+  into the claims file of that day, and the row leaves `question`.
+- Discuss before acting. An architecture question goes to the owner with a recommendation; a defect or a choice
+  the orchestrator can decide is decided, not handed to him.
+- The orchestrator merges: a branch goes into `master` by a merge commit (`git merge --no-ff`), never a
+  fast-forward; the merge rule (`src/scripts/merge-rule.sh`) runs first in the tree that will be merged; a red's
+  evidence is kept (`src/scripts/red.sh`), and a load-sensitive red is rerun alone, its kept message read.
+
+### Stages and finish.sh
+
+- The owner orders the work in stages; the next stage starts when the current one is merged.
+- An executor ends with its own checks — the tests named in its specs, `cargo test` of the crates it touched,
+  clippy, its own live scenario — and never runs `finish.sh`. The orchestrator runs it once per STAGE on the
+  merged tree, in a worktree standing on that sha (never in the main checkout, whose `.claude/worktrees/` the
+  walking guards read as sources), and reports the version.
+- The master merge waits for every CI job reproduced. `finish.sh` exits 0 with red live, workspace or container
+  stages (only its guards fail it), so "green" is what the orchestrator reads in its summary: `src/target/finish-status`
+  carries no `red` and no `not-run` without a reason named to the owner. A job that could not run for want of
+  room is run alone once the room is there.
+- After a merge that carries code, `cargo check --workspace --all-targets` before the next merge, and
+  `cargo build -p kt-app -p kt-cli` before the tests (a conflict once dropped a `#[cfg(test)]`: the test build
+  passed, the binary did not build).
+- The merge rule is chosen by the diff: the workspace members the diff touches and every member that depends on
+  them run whole; always kt-cli whole (the catchers) and kt-app's readers (`i18n_tests`, `reach_tests`,
+  `font_tests::t100`); clippy of the same members; `openspec validate --all --strict`. A merge by reading runs the
+  tests that READ the sources before the merge commit, and a red guard forbids the commit. A load-timing red is
+  not retried there: it is rerun solo by hand and explained in the report.
+
+### Questions to the owner
+
+- A hint is not a reference: an older build or another program he names in passing is not the bar to reach.
+- One message is often several requests; each gets its own change, session and report.
+- A question carries its context and its computed consequences, inside the question text: quote his own claim,
+  say what the program does today, and for each option what changes for him — what he will see or hear, what it
+  costs, what is lost. In his words; no round numbers or change names as context; no unmeasured numbers.
+- Only questions of substance. What the orchestrator can decide, it decides and says so. When both options are
+  reasonable he may answer "make it an option": plan for that.
+- Breaking changes are allowed where they simplify: a design does not keep an old form alive at a real cost; the
+  old file goes through the import door.
+- "Byte for byte" is relaxed (invariant 11): a design does not pay a heavy cost only to keep bytes equal.
+- No option ties a function to one event kind: a behaviour that works only for Text, a generator, a video file or
+  any other single kind is a narrowing, and the design is sent back. The design starts from what is simplest for
+  the person.
+- Discussion is not a go: an executor starts only on his explicit word to start.
+- Every request to him goes into `docs/owner-checks.md`: what he is asked to check or decide, on which release,
+  with the links that lead to the place to fix; an answer moves the row to "Answered".
+
+### Briefs for executors
+
+Every brief carries the standing rules, because executors start fresh:
+
+- the owner's words and the registry row;
+- what reading the code found, as file:line pointers, marked as unverified;
+- what done looks like: the observable consequence tested, spec scenarios with TEST lines, a live scenario with a
+  `- **PATH**` line for UI work, a What's new line for anything a person notices;
+- an OpenSpec change, a commit per stage in English, no AI attribution, author `log <log@kinetren.com>`;
+- no `finish.sh`; the disk is short; our fixtures and the free showcase footage, never the owner's projects;
+- imitation is not simulation; a simulated device that records sound simulates both halves;
+- an old file that stopped loading is fixed in the import door; a model change OTIO cannot express goes into
+  "What OTIO export loses";
+- a background wait reads a LOG line (`until grep -q "Summary" <log>`), never `pgrep -f "<cmd>"`: the wait's own
+  command line contains the pattern and never ends;
+- the CALLERS walk, asked by name: beside the places that have the mechanism, the design lists every caller,
+  consumer and sibling path of what the change moves, found by grep of its functions, types, constants, flags and
+  trace kinds across `src/`;
+- a UI brief names the checklist, and the review of a branch that touches the interface is against the WHOLE
+  list: it names each item the change touches and how it holds;
+- do not merge into `master`; report ONCE, in Russian, when done, with no interim notes; a question for the owner
+  goes into that report; the report ends with "Found, not fixed" or the word "nothing" — what was found goes into
+  the spec of the change that fixes it (the scenario and the why), never into a list file.
+
+### Never let a stopped executor stand
+
+- Silence proves nothing. A finished executor does not wake the orchestrator by its report alone: every chat ends
+  its turn by sending its report to the orchestrator, and a turn of the orchestrator's ends only with a waiter
+  armed — a background waiter on a chat's tree, a stand, a finish run, a chat's promised message. A question to
+  the owner is shown in the report and stops nothing that does not depend on its answer.
+- An idle notice is not the end: it also fires on a pause with a background test run. The end is the chat's last
+  message, read, and the processes of its worktree.
+- "Working" is a measured claim: any statement of who works comes from `ListSessions` in the same turn and
+  carries its time.
+- An executor that ends with a question has stopped: the orchestrator decides it, or carries it to the owner at once.
+- A finished executor is handled in that turn: its report read, its branch merged, the merge rule started, the
+  next slot filled. A free slot is a defect.
+- A diagnosed defect of his run is fixed without asking him first; only a look or a behaviour he set is a
+  question. Report what started.
+
+### In ZCode
+
+- ZCode loads `AGENTS.md`. Every chat starts in the main checkout (the workspace `kinotrain.9`, on `master`): a
+  brief names the worktree by absolute path and says that nothing is edited, committed or built in the main checkout.
+- A chat is started with `CreateSession` and named at once with `RenameSession`. `SendToSession` to a busy chat
+  queues its message for the end of its turn; to a chat not open in the owner's window it answers
+  `proto.sessionNotFound` — `OpenSession` on it, then send again.
+- The wake is `WaitSessions` on the chat's last operation, five minutes at a time; `ListSessions` says who is idle
+  between the waits. A report is the chat's last message; reviews and verdicts are carried by the orchestrator.
+- A chat's turn ends when its model answers with text and no tool call: no interim messages — the last message of
+  the turn is the report; what must be said on the way goes into a tool call. When a turn ends without a report,
+  the orchestrator reads the tree and the logs itself and resumes the chat with that state.
+- At most two chats work at a time: two executors, or one executor and the reviewer (`spec`). A third starts when
+  one has ended its turn.
+- An executor does not prune: the orchestrator prunes targets and removes `incremental` — unless the owner himself
+  orders a clean in that chat, then at once, build caches only.
+- Heavy runs of a whole crate, the workspace, a container, wine or a live check take the machine's lock
+  (`flock "$XDG_RUNTIME_DIR/kinetren-heavy.lock" scripts/heavy.sh …`); a filtered test run, `cargo check` and
+  clippy go free. No script takes that lock.
+- The tests under wine are run by the orchestrator: a Windows test build is 49 GB and the disk has room for one.
+  An executor proves a Windows compile in its own tree (`scripts/windows-test.sh --check`) and ends its turn with
+  the sha and the nextest filter. A target directory is never shared between two worktrees.
+- What a stage waits on is the orchestrator's first work: a wine run, a carried review, a merge and the finish run
+  go before new briefs.
+- A window with no builds: while a finish run holds the machine, an executor gets the propose phase of its next
+  change (no cargo, nextest, docker or live check).
+- A command that waits for the owner's click stops the whole orchestra: the orchestrator deletes only a build
+  cache inside the workspace, by a command in the background; a scratch folder outside the workspace is left to
+  the owner.
+- Interrupt FIRST, confirm idle, THEN send: `InterruptSession` with the execution id of `WaitSessions`,
+  `WaitSessions … timeoutMs 0` until it says `interrupted`, then `SendToSession`. A message queued to a busy
+  chat and then interrupted can be neither delivered nor resent.
+- A chat that will not resume (`guard.runtimeInitializationFailed`) is opened by the owner's hand; its order stays
+  in its file and is sent again. A chat whose worktree holds uncommitted work is never archived.
+- The build images stand on a base taken by digest (`src/packaging/Dockerfile`); a newer base is a change of its
+  own in a quiet window. The wine run overlays `heavy.sh`, `windows-test.sh` and that Dockerfile from the tip
+  onto the sha under test.
+- A crash nextest reports with no stack is in the kernel's log: `journalctl -k --since "<date> HH:MM" --no-pager | grep -i segfault`.
+  A thread without a name of its own is printed under the process's — a test's name cut to fifteen characters.
+- A variable a container script passes is guarded: a new `-e VAR` in `ffmpeg-test.sh` or `windows-test.sh` goes
+  red in t3686 until its table `NAMED` names it with its reason.
+- The FFmpeg 9 test image stands on Ubuntu 24.04 (`base-noble`); the release images stay on `base` (22.04).
+- The GitHub runner is an administrator, and the Vulkan loader ignores its driver variables for one: a CI step
+  that puts a Vulkan driver on the runner registers its manifest in `HKLM\SOFTWARE\Khronos\Vulkan\Drivers`. Wine
+  hides every `VK_*` variable from the Windows processes it starts — set it inside (`cmd /c "set VK_…=… && prog.exe"`).
+  A red job is counted by the text of each panic, never by its site alone.
+
+### What a run may never do
+
+- Never reach his desktop: the GUI binary is started only by `scripts/live-check.sh`; nothing that starts an
+  outside program runs under `cfg!(test)` or `KT_NO_EXTERNAL_OPEN`; every test run goes as
+  `DBUS_SESSION_BUS_ADDRESS=disabled: <cmd>`.
+- Never tune the program to one machine: priorities, budgets and thresholds are general rules or are measured at
+  run time on the machine that runs the program, and are proved on our benches; his journal confirms that a fix
+  reached his machine and never decides the design.
+- A runaway test kills only itself: heavy or new test binaries and the program on a big project run under a memory
+  cap (`systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 <cmd>`); tests run under nextest
+  (`.config/nextest.toml` kills past 15 min) or `timeout`; an executor checks `ps` for its worktree's processes
+  before its report, the orchestrator for `target/*/deps/*` older than an hour at every merge and before
+  removing a worktree.
+
+### Disk
+
+- `df -h /media/e/developer` (not `/`) at the start of every turn of the orchestrator, and a floor of 60 GB free.
+  The moment the floor is crossed, before any other work: `cargo clean` of an idle tree's target, of
+  `target/ffmpeg-test-container` when no finish run is near, `scripts/target-prune.py` over each active Linux
+  target between its chat's turns (under the lock).
+- A target stays under 40 GB: over 40 GB `target/debug/deps` goes too. Three trees with targets fit on the disk;
+  four do not.
+- Docker's storage lies on the same disk and is the owner's: the report names its numbers (`docker system df`),
+  and it is touched on his word alone.
+- A worktree whose branch is merged is removed; a merged branch is deleted; an abandoned one is tagged
+  `archive/<name>` first.
+
+### Reports to the owner
+
+- In Russian, short: what he can now do or no longer suffers from; the version after a stage's `finish.sh`; for UI
+  work the live screenshots. Name what is not done and why; never a session's note as proof — check the diff and
+  the images.
+- He pushes `master` alone; a push of any other branch is never offered to him. What only the CI can show waits
+  for his next push and is named as not verified until then.
+
+### Test numbers by block
+
+Each session takes test numbers only from its own block; a collision found at a merge is renumbered on the later
+branch. A new chat's block is written here in the same change that gives it. As they stand: fx-graph t3200–t3299
+and t4640–t4799; features-slow t4800–t4899 (and what is left of t3700–t3799, t4620–t4639); mosh-sharp
+t3600–t3699 (and t4551, t4552) and t4900–t4999; the reviewer (`spec`) t3300–t3599, t3800–t4099, t4100–t4499,
+t4500–t4599. A design-only change names a planned live scenario without its path (the guards t804 and t799 read
+active changes too); the executor that applies the change writes `src/scripts/live/<name>.py` and the path together.

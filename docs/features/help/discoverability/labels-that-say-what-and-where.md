@@ -90,7 +90,7 @@ The second count explains where such tasks are nonetheless filed. Two trackers o
 The most precise document on the subject is our own: the claim of the owner, Round 28 item 4, from which rule 18 was born. It is valuable because the person describes not a taste but the mechanics of the error — he did not understand WHERE, and the second label turned out to be a direct lie:
 
 > "fade out — it is not understood at all from the name of the item where it will add this out… And the label 'Remove crossfade' is also not obvious, it turns out it removes the fadeout from the end."
-> — Round 28 item 4, `docs/user-feedback.md`; analysis and fix — item 171
+> — Round 28 item 4, the owner's feedback rounds; analysis and fix — item 171
 
 External confirmation was found in two forms — as a vendor's admission and as a live request in a tracker. Apple is the only one of the five who wrote "the label was incorrect" in the release notes:
 
@@ -187,7 +187,7 @@ ONE LINE: overlap — not touched | delay — not touched | capacity — zero ne
 
 ## Sources
 
-- `docs/user-feedback.md`, Round 28 item 4 — the primary source of the rule (accessed 2026-09-07)
+- the owner's feedback rounds, Round 28 item 4 — the primary source of the rule (accessed 2026-09-07)
 - item 171 — analysis of the defect and the fix (2026-09-07)
 - `src/apps/kt-app/src/i18n_tests.rs:270-311` — t171 (2026-09-07)
 - `src/apps/kt-app/AGENTS.md`, checklist items 7, 13, 17, 18 (2026-09-07)

@@ -39,8 +39,8 @@ context: |
   audio-fx, transitions, automation, morpher, compositions, generators, media-index,
   export, project-format, durability, ui-timeline, ui-reach, telemetry.
 
-  Chronicles: `docs/user-feedback.md` — the owner's words and decisions by round (the primary
-  source, appended BEFORE work starts); `docs/features/` — reconnaissance of OTHER editors (our
+  His words: `docs/ktprompts/` — the owner's claims files and their registries (no file of
+  rounds is kept, owner 2027-01-02). `docs/features/` — reconnaissance of OTHER editors (our
   decisions appear there only as a `CAPABILITY:` link). Before a new feature — a note in docs/features/
   (`python3 src/scripts/features-index.py --check`).
 
@@ -51,7 +51,7 @@ rules:
     - >-
       Before a new FEATURE (not a defect) check `docs/features/` for a note with the reconnaissance of other editors; if there is none, create it first (rules in docs/features/README.md).
     - >-
-      Record the owner's complaint/decisions in `docs/user-feedback.md` in his words before work starts.
+      Record the owner's complaint/decisions in `docs/ktprompts/` in his words before work starts; the rule it wins goes into the UI checklist or a spec in the same change, never into a file of rounds.
   design:
     - >-
       A decision that contradicts `openspec/specs/<cap>/design.md` or its "Rejected and why" section is written as an explicit item "Revision: <decision> — <reason>"; silently reverting an earlier decision is forbidden.

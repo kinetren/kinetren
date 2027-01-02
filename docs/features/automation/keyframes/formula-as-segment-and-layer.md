@@ -62,7 +62,7 @@ and F-Curve Modifiers (Generator, Noise, Cycles) stack ON TOP of the keys.
 
 ## What users say
 
-NO QUOTES: the reconnaissance was conducted from the official documentation and help of the five core editors and Blender (Expressions/`value` in AE, Modifier → Expression in Fusion, F-Curve Modifiers in Blender); a search of forums and trackers was not conducted in this round — the source of the requirement here is not foreign users, but the owner's direct words (`docs/user-feedback.md`, R.67: "I can EITHER draw the points myself… or a formula, or apply something to separate areas AND ALSO A COMBINATION OF ALL OF THIS"; "I may have changed my mind or made a mistake and would like to go back to the zigzag?").
+NO QUOTES: the reconnaissance was conducted from the official documentation and help of the five core editors and Blender (Expressions/`value` in AE, Modifier → Expression in Fusion, F-Curve Modifiers in Blender); a search of forums and trackers was not conducted in this round — the source of the requirement here is not foreign users, but the owner's direct words (the owner's feedback rounds, R.67: "I can EITHER draw the points myself… or a formula, or apply something to separate areas AND ALSO A COMBINATION OF ALL OF THIS"; "I may have changed my mind or made a mistake and would like to go back to the zigzag?").
 
 ## How it fits Kinotrain
 CAPABILITY: openspec/specs/automation/ — the contract is in `spec.md`, the "why" and the code paths are in `design.md`.
@@ -95,4 +95,4 @@ the area is already defined for us by the keys of the stretch.
 - Blackmagic DaVinci Resolve 21 Reference Manual, Fusion: "Modifiers → Expression".
 - Blender 5.2 Manual: "F-Curve Modifiers" (Generator, Noise, Restrict Frame Range), "Drivers".
 - VEGAS Pro 2026 Help: "Envelope keyframe types".
-- `docs/user-feedback.md`, R.61 and R.67 — the owner's words and decisions.
+- the owner's feedback rounds, R.61 and R.67 — the owner's words and decisions.

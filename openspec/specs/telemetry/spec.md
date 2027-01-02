@@ -559,7 +559,7 @@ flight SHALL name it `preview`.
 Nothing SHALL be queried or recorded while nothing composes. `kt-cli preview` prints the record of its run.
 Why: the owner, kkt-26.11.08 H9: "on my computer everything that could have - worked faster...
 by a lot.."; his journal showed the UI waiting seconds on the integrated Radeon with no word of what it
-ran; found-defects 108: no pass was ever measured on a real card. docs/orchestrator.md: "I am not going
+ran; found-defects 108: no pass was ever measured on a real card. the root AGENTS.md, "The orchestrating session": "I am not going
 to take measurements" — a normal run must carry the numbers.
 
 #### Scenario: The passes add up to the frame

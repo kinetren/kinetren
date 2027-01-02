@@ -128,7 +128,7 @@ Our own mini-formula with a closed set of operations, with no environment; it is
 ## Verdict
 
 **We take it — as our own mini-formula, evaluated live on every frame, without a single external interpreter.** This is a direct decision of the owner, recorded in
-`docs/user-feedback.md` (R.59): "Expressions — our own mini-formula, evaluated live on every frame; there are no external interpreters." The reconnaissance confirms this decision from three sides: the change of engine in AE changed the result of finished projects (quotes above) — so the runtime cannot be someone else's; Blender
+the owner's feedback rounds (R.59): "Expressions — our own mini-formula, evaluated live on every frame; there are no external interpreters." The reconnaissance confirms this decision from three sides: the change of engine in AE changed the result of finished projects (quotes above) — so the runtime cannot be someone else's; Blender
 shows what a document with executable code pays — so we do not put a general-purpose language into the project file; Nuke shows that the cost of the feature is
 determined not by the language but by the presence of a single property passport — and we now have one
 (`HasParams::param_specs`, R.59 item 466).
@@ -178,7 +178,7 @@ Added beyond the note: a parse and evaluation error (an unknown name, division b
   `apply_fx_auto`), `src/libs/kt-engine/src/video.rs` (`layer_src`,
   `fx_chain_hash:184`), `src/libs/kt-fx/src/lib.rs`
   (`AutoProfiles::from_curves`), `src/apps/kt-app/src/automation.rs`,
-  `src/libs/kt-model/src/warp.rs`, `docs/user-feedback.md` section "Round
+  `src/libs/kt-model/src/warp.rs`, the owner's feedback rounds section "Round
   R.59", `docs/features/plugins/scripting/scripting-api.md` (F-EXT-002)
 
 No foreign editor was run live. The AE lines rely on Adobe's help and forum threads, the Blender line on the 5.2 manual and the tracker, and the

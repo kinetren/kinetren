@@ -108,7 +108,7 @@ The industry argument ("that is how it is done") is the second one here. The fir
 > `target/debug/kt-app` — the one the user runs: twice because of this he got
 > an outdated program and considered the defects unfixed."
 
-The same is in item 103 ("the user twice launched `target/debug/kt-app` a month old and considered the fixed defects alive"), and there too — why the version format is exactly this. The owner's words about the format, R.12 item 3 of `docs/user-feedback.md`:
+The same is in item 103 ("the user twice launched `target/debug/kt-app` a month old and considered the fixed defects alive"), and there too — why the version format is exactly this. The owner's words about the format, R.12 item 3 of the owner's feedback rounds:
 
 > "Isn't it obvious what is meant: ktYY.MM.DD-commit_hash?? USER CONVENIENCE AND ERGONOMICS"
 

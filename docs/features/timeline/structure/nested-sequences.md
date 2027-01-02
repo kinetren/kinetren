@@ -151,6 +151,6 @@ Left outside the scope of the round (beyond the plan's volume): a disableable bo
   `src/libs/kt-engine/src/{video.rs,video_plan.rs,worker.rs,fxstore.rs}`,
   `src/libs/kt-otio/src/{schema.rs,convert.rs}`,
   `src/libs/kt-media/src/lib.rs`, items 153, 158,
-  `docs/file-format.md`, `docs/user-feedback.md` (R.24 item 5, R.25 item 4).
+  `docs/file-format.md`, the owner's feedback rounds (R.24 item 5, R.25 item 4).
 
 What could NOT be verified, and why. The Resolve line relies on forum headings and a third-party analysis: `forum.blackmagicdesign.com` returns 403 from this environment for any `viewtopic.php`, mirrors of the manual (manualzz) give "proxy refused", and Resolve has no official HTML manual. The claims about Fusion Clip and about the flag "refer to the source resolution" are marked `[NOT VERIFIED]` directly in the table. Adobe's help (`helpx.adobe.com`) and reddit are unavailable — the Premiere and AE lines are assembled from the official Adobe community and Creative COW; the text of the Pre-compose dialog ("leaves the properties and keyframes … in the original composition") is visible only in search results with a link to helpx, so in the table it is paraphrased, not quoted. The old VEGAS forum (`vegascreativesoftware.info`) redirects after the change of publisher to `forum.borisfx.com`, and the direct links to threads about nested projects are dead — so there are no live quotes from there in this note.

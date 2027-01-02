@@ -2,7 +2,7 @@
 """Live scenario R.67: a whole curve — keys, the shape of a segment, the formula layer,
 the link door, the reference — in a real window.
 
-Claims of the owner (verbatim, `docs/user-feedback.md`, R.67): “visually
+Claims of the owner (his round R.67; the rounds are not kept): “visually
 for the user the curve is not visible at all”, “view curves — I
 do not understand at all how to assign them”, “no reference, no hints
 at the moment of input”, “the fields grow in width of the window again”.

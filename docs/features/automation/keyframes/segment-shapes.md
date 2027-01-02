@@ -241,7 +241,7 @@ Item 3 remains in force in the part about "a formula that generates from time": 
   `src/libs/kt-otio/src/meta.rs` (`is_default_curve`),
   `src/libs/kt-engine/src/video.rs:184` (`fx_chain_hash`),
   `src/apps/kt-app/src/automation.rs`,
-  `src/apps/kt-app/src/fx_editor.rs`, `docs/user-feedback.md` section
+  `src/apps/kt-app/src/fx_editor.rs`, the owner's feedback rounds section
   "Round R.59"
 
 No editor was run live: Vegas from the MAGIX/Boris FX help and Creative COW, Adobe from

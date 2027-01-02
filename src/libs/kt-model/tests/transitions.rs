@@ -553,7 +553,7 @@ fn t223_transition_kind_specs() {
     assert_eq!(
         all.len(),
         33,
-        "33 kinds: 16 previous + 17 R.51 (the anchor “16” was removed by decision of the owner, docs/user-feedback.md R.51)"
+        "33 kinds: 16 previous + 17 R.51 (the anchor “16” was removed by decision of the owner, his round R.51)"
     );
     let mut tags: Vec<&str> = all.iter().map(|k| k.tag()).collect();
     tags.sort_unstable();

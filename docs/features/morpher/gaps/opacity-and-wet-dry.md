@@ -77,7 +77,7 @@ The primary feedback is the words of the project owner, with which R.36 began:
 
 > The morpher in Vegas lets you control the transparency of the overlay
 > of effects with a slider, and we don't.
-> — `docs/user-feedback.md`, R.36, 2026-09-07
+> — the owner's feedback rounds, R.36, 2026-09-07
 
 Another user formulates the same need without knowing the word "wet/dry":
 
@@ -166,7 +166,7 @@ The composite wet/dry (a mix with the FINISHED frame) remains a hole and lives i
 - https://creativecow.net/forums/thread/changing-opacity-of-a-video-effect-not-the-video-i/ — the fading of the EFFECT, not the video, and the standard answer "put it on an adjustment layer" (2026-09-07)
 - https://community.adobe.com/t5/premiere-pro-discussions/can-t-make-any-opacity-in-adjustment-layer/td-p/9798312 — the mechanism of composite layer transparency in users' own words (2026-09-07)
 - https://lutify.me/docs/how-can-i-change-the-strength-opacity-of-the-3d-luts-in-adobe-premiere-pro/ — Premiere: the strength of a LUT = the Opacity of the adjustment layer or the Intensity of the effect itself (2026-09-07)
-- `docs/user-feedback.md`, R.36 (the project owner's primary feedback) and
+- the owner's feedback rounds, R.36 (the project owner's primary feedback) and
   item 245
 - Code (read, not retold by analogy):
   `src/libs/kt-model/src/project.rs`, `src/libs/kt-fx/src/video.rs`,

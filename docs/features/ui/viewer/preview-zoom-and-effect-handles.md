@@ -97,6 +97,6 @@ command is number 42 (38–41 went to Cut and the scale keys first).
 
 ## Sources
 
-- `docs/ktprompts/kkt-26.11.01b.txt` line 10; `docs/user-feedback.md` "the second list" (B9 taken: "zoom and
+- `docs/ktprompts/kkt-26.11.01b.txt` line 10; the owner's feedback rounds "the second list" (B9 taken: "zoom and
   pan the preview canvas past the frame, a rotation handle on the on-screen frame, and on-screen handles for
   effects that have a place on the frame").

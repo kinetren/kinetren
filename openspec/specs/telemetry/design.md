@@ -14,7 +14,7 @@ no longer has; the spec's requirements and the code are what hold now.
 
 Before public distribution the owner had no way to know whether anyone runs Kinetren, how
 long a session lasts and how often it ends without a clean close (owner, 2026-10-22,
-`docs/user-feedback.md`, "Telemetry: launches, time in the program, clean close"). Research
+the owner's feedback rounds, "Telemetry: launches, time in the program, clean close"). Research
 of other editors and tools is in `docs/features/collab/depend/anonymous-usage-telemetry.md`
 (F-COL-046). Change `telemetry-posthog`, archived 2026-10-22.
 

@@ -208,5 +208,5 @@ the contract is the capability `plugins` (`openspec/specs/plugins/`).
 - `docs/features/plugins/hosts/ofx-host.md` (F-EXT-001) — table of ecosystems,
   the price of readback on every frame, the industry maximum "blacklist instead of sandbox"; `docs/features/plugins/scripting/scripting-api.md` (F-EXT-002)
   — a neighboring form of extension and the price of a public API contract;
-  `docs/user-feedback.md`, section "Round R.59 (2026-09-20)" — the owner's verbatim
+  the owner's feedback rounds, section "Round R.59 (2026-09-20)" — the owner's verbatim
   decision about the three models and the order of introduction.
