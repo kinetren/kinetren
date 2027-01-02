@@ -439,8 +439,8 @@ or the mark "no note"), `question` (with the text of the question to the owner),
 SHALL have a stage (a round number or "later"). The guard SHALL fail if a source item
 has no row, a state is outside the set, a `done` has no test `tNNN` existing in the
 sources, or a `question` has no text; the guard SHALL be part of `finish.sh`. The owner's answer to a
-question SHALL be recorded verbatim in the owner's feedback rounds, and move the row from
-`question` to a decision. An item that the OTIO exchange file cannot express SHALL go into
+question SHALL be recorded verbatim in `docs/ktprompts/` (the claims file of that day), and the row SHALL
+move from `question` to the state the answer sets. An item that the OTIO exchange file cannot express SHALL go into
 the registry section "what export loses".
 Why: the owner asked "to make notes for agents and tests, so as not to return to the
 same kinds of problems"; without a registry the next round would take from the file what is already done

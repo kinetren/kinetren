@@ -7,5 +7,5 @@
   merge rule without its defect-row stage; t4801's list.
 - [x] 4. The two delta specs; `openspec/config.yaml`.
 - [x] 5. The pointers in living places.
-- [ ] 6. Proven on the tip: the python guards rc 0, the catchers of `tests/dist_guard.rs` (t3675 and t4801 among
+- [x] 6. Proven on the tip: the python guards rc 0, the catchers of `tests/dist_guard.rs` (t3675 and t4801 among
   them), `openspec validate --all --strict`.
