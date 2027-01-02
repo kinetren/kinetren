@@ -726,8 +726,7 @@ pass; nothing else moves (invariant 11: a counter steers nothing).
 `WandReel`) and its renderer where it is built (`Compose::new`: `WandBuild`). They print where every counter prints — the journal's LOAD line, the
 trace's WORK records — and the live dump carries `<name>_ns` beside each; in the Diagnostics window they stood by their own
 name, as the threads do (t4812), until the orchestrator's W1 of s5 (2026-12-23): a person read `wand_reel_frames 19` beside translated
-words — since then three keys of the five catalogues say them, «кадры палочки в файлах», «кадры палочки в
-композициях», «сборки движка палочки» in Russian. `kt-cli showcase --wands` makes the scene: a following wand on the longest plain cut of a file, one on the instance of the
+words — since then three keys of the five catalogues say them, «кадры палочки в файлах», «кадры палочки в композициях», «сборки движка палочки» in Russian. `kt-cli showcase --wands` makes the scene: a following wand on the longest plain cut of a file, one on the instance of the
 reel that stands under the playhead when the project opens (the first run found it on the intro, 20 s away — t4811 holds the rule), and a static
 one on the first video track. The scenario `idle_wands` waits for the counters as for any job, prints D9.4's line, holds that the frame under the
 playhead is SHOWN, and rests over the whole list. **The scenario was green twice over a black preview** before it held the picture: "Loading…"
