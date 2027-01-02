@@ -5,7 +5,7 @@ While the composite of every frame takes seconds (an anomalous effect parameter)
 SHALL open, draw and close, the gallery SHALL add an effect, Ctrl+Z SHALL undo, and the transport SHALL
 start and stop, each at the next UI frame; the telemetry journal SHALL note no UI frame blocked for
 the composite. The effects window SHALL ask whether the compute device works without opening it.
-Why: the owner, kkt-26.11.07 E8 ("тупых решений не предлагай, нужны правильные") and kkt-26.11.08 H9;
+Why: the owner, kkt-26.11.07 E8 ("do not offer dumb solutions, I need right ones") and kkt-26.11.08 H9;
 CLAUDE.md: "a slow effect costs frames, never the Undo".
 
 #### Scenario: The effects window and Ctrl+Z with the kernel stuck

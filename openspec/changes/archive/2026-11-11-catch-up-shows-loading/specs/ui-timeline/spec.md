@@ -32,7 +32,7 @@ While the frame on screen is incomplete because a stream stage's history is behi
 in the place and style of "Loading", "Loading — catching up: N", N the positions the history still lacks
 for the frame asked, updated as composites land; any other incomplete frame keeps plain "Loading". No
 marker SHALL be drawn in the preview's corner. The text SHALL ask for no frame at rest.
-Why: kkt-26.11.10b K2 — "catchung up надпись ну очевидно можно в том же месте где loading писать".
+Why: kkt-26.11.10b K2 — "the catchung up label, well obviously it can be written in the same place where loading is written".
 
 #### Scenario: The scrim names the catch-up
 - **WHEN** the app takes an incomplete composite whose stream stage lacks 37 positions and 180 ms pass, then an incomplete composite with nothing short, then a complete one, then sits at rest

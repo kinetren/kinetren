@@ -60,7 +60,7 @@ where the program crashes (owner, 2026-10-28, `docs/user-feedback.md`, "Richer t
   catalogs `src/apps/kt-app/i18n/*.toml`.
 - No new dependency (`ureq`, `serde_json`, `getrandom` are in kt-app). Windows and Linux both
   carry the key already (`release-build.sh` passes it for both targets).
-- Docs: README "Privacy"; F-COL-046 is frozen (`сделано`) — this change extends the same
+- Docs: README "Privacy"; F-COL-046 is frozen (`done`) — this change extends the same
   feature and records its "why" in `openspec/specs/telemetry/design.md` instead of a new note.
 - Volume: about 2 + (active hours × 12) + milestones events per session — far inside the
   1M/month free tier for the expected audience.

@@ -38,7 +38,7 @@ lane keeps that knowledge where it is and gives the scheduler only "this produce
 
 ## D2. Pause votes, not per-service flags
 
-The owner agreed (kkt-26.11.08 H15, "Да"): background services pause while playing. A `Vote` is
+The owner agreed (kkt-26.11.08 H15, "Yes"): background services pause while playing. A `Vote` is
 held by every `Player` (up in `play`, down in `pause`, down on drop) and by every export's body (up
 for its length). While any vote is up the pausable classes (visible, background) start nothing,
 and a running job's `checkpoint` waits on the gate (a condvar) until the vote goes down or the job

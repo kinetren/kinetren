@@ -2,10 +2,10 @@
 
 ## Why
 
-The owner, 2026-11-07 (`docs/ktprompts/kkt-26.11.07.txt`, row E8): "стоит мне случайно ввести какой-то
-аномальный параметр эффекта, ну скажем сейчас очень паршивая скорость работы datamosh … у меня весь ui
-начинает лагать как хуй знает что, я просто БУКВАЛЬНО НЕ МОГУ ОТМЕНИТЬ СВОЙ ЖЕ ЭФФЕКТ! … тупых решений
-не предлагай, нужны правильные." On 2026-11-08 (`kkt-26.11.08`, row H9) his release run
+The owner, 2026-11-07 (`docs/ktprompts/kkt-26.11.07.txt`, row E8): "the moment I accidentally enter some anomalous
+effect parameter, say right now datamosh works at a very lousy speed … my whole ui starts lagging
+like who knows what, I simply LITERALLY CANNOT CANCEL MY OWN EFFECT! … do not offer dumb solutions,
+I need right ones." On 2026-11-08 (`kkt-26.11.08`, row H9) his release run
 kt26.11.08-360b50e6: his journal (`fails/26.11.08/new2/load-report.txt`, 06:38–06:39) notes the UI
 thread blocked 0.3–4.5 s inside single frames during playback (4509, 3704, 3343, 3232 ms …) while the
 whole process takes a quarter to half a core: the UI thread waited, it did not compute. Found-defects

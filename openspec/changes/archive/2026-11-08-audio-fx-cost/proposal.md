@@ -3,12 +3,12 @@
 ## Why
 
 The owner, 2026-11-07, on build kt26.11.07-61414dba with his own project (`docs/ktprompts/kkt-26.11.07b.txt`,
-item 5, registry row G8): "врубаю vhs tape на видео - терпимо, добавляю на аудио - всё, пиздец, ни кеш не
-работает у нас как я понимаю ни код не оптимизирован." The cache half is `cached-range-plays` (a covered
+item 5, registry row G8): "I switch vhs tape on video - tolerable, add it on audio - that is it, fucking hell, neither does
+our cache work as I understand it nor is the code optimized." The cache half is `cached-range-plays` (a covered
 range keeps its post-effect sound). This change is the other half: what the audio effects themselves cost,
 since live playback, the first pass over a range, scrubbing and export all run them. His latest word:
-"сейчас мы не трогаем vhs-и всякие фильтры по существу, мы сейчас работаем над максимальной
-производительностью всего" — effects are touched where their COST is the problem, never their sound.
+"right now we are not touching the vhs-es and the various filters in substance, right now we are
+working on the maximum performance of everything" — effects are touched where their COST is the problem, never their sound.
 
 The mechanism found: the shipped build is baseline x86-64 (SSE2, R.32), and SSE2 has no instruction for
 `floor`/`ceil`/`round`/`trunc`. Every one of them on a per-sample path — an LFO phase, a hash to a unit

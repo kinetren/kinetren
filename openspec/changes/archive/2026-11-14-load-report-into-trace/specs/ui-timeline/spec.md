@@ -8,7 +8,7 @@ average as "UI frame N ms" and the stages; the journal's LOAD record SHALL carry
 the work (", ui frame N ms"); the bench dump SHALL carry the totals for live scenarios. The measurement
 steers nothing (invariant 11).
 Why: the owner's report showed a thread at 100 % and the number of frames, never what a frame cost
-or where: "АГЕНТЫ НЕ ДУМАЛИ" about the tool he has to bring the proof with (kkt-26.11.07b item 5).
+or where: "THE AGENTS DID NOT THINK" about the tool he has to bring the proof with (kkt-26.11.07b item 5).
 
 #### Scenario: The stages add up per frame
 - **WHEN** two readings of the totals are taken around some frames

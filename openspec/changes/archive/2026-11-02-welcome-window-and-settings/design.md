@@ -65,7 +65,7 @@ poster keeps 16:9. Name and folder truncate to the card; a missing project is fl
 right-click → Remove from the list. Clear the list sits in the pane's title row.
 
 ### D5. Preferences window `kt_prefs` — the owner's "Settings", the industry's "Preferences"
-File › Preferences… (en), "Настройки программы…" (ru, beside "Настройки проекта…"). Rule 21 (name by
+File › Preferences… (en), "Program settings…" (ru, beside "Project settings…"). Rule 21 (name by
 industry): Resolve, Premiere, Vegas, Blender and AE all say "Preferences"; in English "Settings…" next
 to "Project settings…" reads as the same window twice. Sections: Start (welcome window at start),
 Interface (Language as a combo, Economy UI), Privacy and updates (statistics, the daily check — moved

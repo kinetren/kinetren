@@ -3,7 +3,7 @@
 ## Why
 
 The owner asked whether CI can be faster (`docs/user-feedback.md`, 2026-11-03), then set the stage:
-"все что больше 10мин+ это ужас". The run of master 9e1f1a45 (his log archive
+"anything over 10min+ is horrible". The run of master 9e1f1a45 (his log archive
 `logs_112101614406.zip`) takes 13.0 min, and almost all of it is one chain: `windows-build` compiles
 the 308 crates of the Windows test archive from scratch on every push (6.6 of its 8.8 min) and only
 then `windows-test` starts (4.1 min). The other jobs end at ~8.4 min, and the Flatpak job of that run

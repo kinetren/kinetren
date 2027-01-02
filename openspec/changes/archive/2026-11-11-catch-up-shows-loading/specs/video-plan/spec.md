@@ -17,7 +17,7 @@ decoder run through it while the stage read only at composites; the cache droppe
 frame never came, and the owner saw a loop at V-fps 0. With the history cached, the composite computed it
 on the UI thread: 9 s for one composite on his relinked project (decode-request-storm). The playing
 preview once showed the stage's latest held picture instead; the owner decided against it (kkt-26.11.10b,
-found-defects 403: "ну пусть loading показывает").
+found-defects 403: "then let it show loading").
 
 #### Scenario: The paced order is the earliest of the history
 - **WHEN** a frame 3 s into a cut mosh (a ~100-frame history) is ordered with budgets of 1, 7 and 30 frames, and of one byte
@@ -33,8 +33,8 @@ found-defects 403: "ну пусть loading показывает").
 
 ### Requirement: A held stream frame is shown as catching up
 **Reason**: the owner decided (kkt-26.11.10b, found-defects 403, K5): a held picture is another
-position's, and the stages after the stream stage ran over it at the moment asked — "либо есть кадр либо
-нет". No composite shows a held frame any more.
+position's, and the stages after the stream stage ran over it at the moment asked — "either there is a frame or there is
+not". No composite shows a held frame any more.
 **Migration**: "No stage runs over a stand-in input" (this capability) and "Loading names a stream
 catch-up where it is written" (`ui-timeline`); t2361 is replaced by t2410.
 
@@ -52,8 +52,8 @@ composite ever presented is the first picture of a preview that has shown none (
 round 14 items 14–15: a picture under the Loading scrim rather than an empty one). A kept composite of
 the exact moment SHALL still show at once, without the history. An export SHALL compose every frame from
 its own positions, never short.
-Why: kkt-26.11.10b K5 — "при кэтчинге - у меня vhs tape будто бы накладывается в этот момент
-актуальный … либо есть кадр либо нет, зачем накладывать эффект если предыдущий не готов?": the
+Why: kkt-26.11.10b K5 — "while catching up, my vhs tape seems to be applied on top at that very
+moment … either there is a frame or there is not, why apply an effect if the previous one is not ready?": the
 playing preview ran the event's VHS Tape at the moment asked over a Datamosh picture of a position
 the history had reached.
 

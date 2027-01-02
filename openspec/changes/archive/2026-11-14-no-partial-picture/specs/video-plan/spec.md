@@ -59,8 +59,8 @@ keeps its place empty under Loading: no incomplete composite is ever presented, 
 (kkt-26.11.14 M1, which replaced round 14's "a picture under the scrim rather than an empty one"). A kept composite of
 the exact moment SHALL still show at once, without the history. An export SHALL compose every frame from
 its own positions, never short.
-Why: kkt-26.11.10b K5 — "при кэтчинге - у меня vhs tape будто бы накладывается в этот момент
-актуальный … либо есть кадр либо нет, зачем накладывать эффект если предыдущий не готов?": the
+Why: kkt-26.11.10b K5 — "while catching up, my vhs tape seems to be applied on top at that very
+moment … either there is a frame or there is not, why apply an effect if the previous one is not ready?": the
 playing preview ran the event's VHS Tape at the moment asked over a Datamosh picture of a position
 the history had reached.
 

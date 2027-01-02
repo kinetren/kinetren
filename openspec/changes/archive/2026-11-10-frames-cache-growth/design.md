@@ -2,9 +2,9 @@
 
 ## Context
 
-The owner's run of stage 9 (`kkt-26.11.10` J4): "кэш странно работает, внизу показывает 39/535 MB
-... если программа жрет 4.7гб, то почему тут такие цифры? и почему 535 а не больше? и даже смена
-качества превью сильно не заставляет его повысить потребления". His trace (read by the orchestrator,
+The owner's run of stage 9 (`kkt-26.11.10` J4): "the cache works strangely, at the bottom it shows 39/535 MB
+... if the program eats 4.7gb, why are the numbers here like this? and why 535 and not more? and even
+changing the preview quality does not make it raise its consumption much". His trace (read by the orchestrator,
 found-defects 396, 397): the frames cap stood at 576 MB (512 video + 64 audio) the whole run while the
 ledger's growth budget stood ~21 GB; eviction spikes of 537/s; the ledger accounted 1.4–3.7 GB of the
 4.7 GB the process held.

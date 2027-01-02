@@ -3,9 +3,9 @@
 ## Why
 
 Row 4 of the order table in `docs/engine-audit.md` (scheduler stage 1, mechanisms M3, M4, M6, M10),
-started on the owner's standing go (kkt-26.11.09 I10/I11: "когда эти закончат - продолжай другие
-делать по таблице"; "не надо меня ждать"). He agreed that background services pause while playing
-(kkt-26.11.08 H15, "Да") and forbade tuning to one machine (H13): limits are general or measured at
+started on the owner's standing go (kkt-26.11.09 I10/I11: "when these finish - keep doing the others
+by the table"; "do not wait for me"). He agreed that background services pause while playing
+(kkt-26.11.08 H15, "Yes") and forbade tuning to one machine (H13): limits are general or measured at
 run time.
 
 The class: background work runs on many ad-hoc threads, each with its own queue discipline and its

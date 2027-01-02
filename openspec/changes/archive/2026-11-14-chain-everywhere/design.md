@@ -2,7 +2,7 @@
 
 ## Mechanism
 
-The owner's п.2 of `kkt-26.11.14`: an effect is never laid past its chain, anywhere. His example
+The owner's p.2 of `kkt-26.11.14`: an effect is never laid past its chain, anywhere. His example
 (found-defects 460) is one instance of a mechanism: **a picture or sound of an effect built outside
 the one composition path (`frame_plan` → `VideoGpuExec`) or the audio render chain**. Such a path
 has to re-create the chain around the effect by hand, and every stage it does not re-create (the
@@ -48,7 +48,7 @@ lane: the UI never takes its lock).
 
 A cell without its composite draws the backdrop and "Loading" (`perf.loading`). The sample is no
 longer a fallback for an event; it remains only for a sample job (no chain exists). An incomplete
-composite is never shown (п.1); a cell that cannot complete is remembered (`failed`) and not asked
+composite is never shown (p.1); a cell that cannot complete is remembered (`failed`) and not asked
 again until the windows close, so a pause costs nothing (row 581). Keys: `(Scene{rev, place, t},
 hash(candidate))`; `rev` is the model's revision and place being edited, so a generator edit needs
 no media invalidation (`invalidate_media` and the `Thumb` base are gone).

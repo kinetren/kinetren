@@ -34,7 +34,7 @@ finds nothing new, until the next counted activity; the media watch looks at the
 opening, a focus change and play or stop, never on a clock and never on a pointer move. A pointer
 over a still place SHALL start no job. On a settled pause of the heavy showcase none of the
 engine's, the scheduler's or the services' threads makes a context switch.
-Why: the owner, 2026-11-07: "ПОЧЕМУ АГЕНТАМ НЕ ПРИКАЗЫВАЕТСЯ ТЕСТИРОВАТЬ ЭТО?!?"; `docs/engine-audit.md`
+Why: the owner, 2026-11-07: "WHY ARE THE AGENTS NOT ORDERED TO TEST THIS?!?"; `docs/engine-audit.md`
 §2b counted seven timers at rest (rows 122, 174).
 
 #### Scenario: The pool sleeps at rest

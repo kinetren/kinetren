@@ -8,8 +8,7 @@
   if needed) and the `S` key (`handle_keys`, `app.rs:7138`) all call `KtApp::cut_action`
   (`app.rs:5021`). That function splits the selection with its link partners, or, with
   nothing selected, every event under the playhead. It never reads the region.
-- **Two names for it.** `menu.edit.cut_region` reads "Split / cut region" (en; ru "Разрез /
-  вырез региона", es, zh-Hans and ar the same). `tl.menu.split` reads "Split at playhead (S)",
+- **Two names for it.** `menu.edit.cut_region` reads "Split / cut region" (en; ru "Cut / cut-out of the region", es, zh-Hans and ar the same). `tl.menu.split` reads "Split at playhead (S)",
   with the chord inside the translated text in all five catalogs. That breaks `i18n/README.md`
   rule 3 ("there are no hotkeys in the menu… glued together in Rust") and the `widgets.rs:725`
   comment ("the chord is an argument, not part of the translatable phrase").

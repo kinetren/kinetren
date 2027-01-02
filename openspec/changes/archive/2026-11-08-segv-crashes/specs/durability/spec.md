@@ -17,8 +17,8 @@ journal lines; with no supervisor, the next start SHALL do the same before it ta
 kt-cli SHALL start its own `crash-report` and print the report on stderr. The raw report SHALL be
 taken once (it moves to `.seen`), and the journal's "the previous run crashed" record SHALL carry
 the summary. A stack overflow MAY end without the report (no alternate signal stack, see design).
-Why: the owner, kkt-26.11.08 H5: "краш скудный" — his report of a SIGSEGV named the signal and a log
-of one header line; H4: "debug сборка как-то обильно падает на SIGSEGV", and no report said where.
+Why: the owner, kkt-26.11.08 H5: "the crash is skimpy" — his report of a SIGSEGV named the signal and a log
+of one header line; H4: "the debug build falls on SIGSEGV rather abundantly somehow", and no report said where.
 
 #### Scenario: A fault in a named thread is named with its function, file and line
 - **WHEN** a child process with the handler installed writes through a null pointer in a thread named `kt-crash-probe`, beside three named threads

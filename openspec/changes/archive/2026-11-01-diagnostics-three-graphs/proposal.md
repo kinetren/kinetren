@@ -2,9 +2,8 @@
 
 ## Why
 
-The owner, kkt-26.11.01 item 14 (registry K14), verbatim: "Perfomance надо переместить в окно
-diagnostics, чтобы там три графика было" — Performance must move into the Diagnostics window, so
-that there are three graphs there. Today the "Performance" box takes the bottom of the left column
+The owner, kkt-26.11.01 item 14 (registry K14), verbatim: "Performance must move into the Diagnostics window, so that there are three graphs
+there". Today the "Performance" box takes the bottom of the left column
 under the media bin (text rows plus two graphs: Quality and FFmpeg activity), and the Diagnostics
 window holds the third graph (cache churn), the cache occupancy bar and the problem log. A person
 diagnosing a slow spot has to look in two places, and the box squeezes the bin all the time, even

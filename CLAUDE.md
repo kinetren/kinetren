@@ -88,7 +88,7 @@ src/apps/kt-bench   the benchmarking binary: decode-frames / ledger-probe / audi
                      per op through a counting allocator (app-lib-bench; the memory research's sites)
 src/apps/kt-cli     headless render (determinism, golden tests, CI)
 src/libs/kt-alloc   the process allocator: jemalloc by default, `KINETREN_ALLOC=system` the way back;
-                     Windows keeps the system allocator (kkt-26.12.25 з4)
+                     Windows keeps the system allocator (kkt-26.12.25 z4)
 src/libs/kt-time    90 kHz ticks, ranges, fps/audio-burst grids (no dependencies)
 src/libs/kt-model   timeline model, commands, undo
 src/libs/kt-otio    OpenTimelineIO (.otio) exchange DOORS: import/export, schemas+passthrough,

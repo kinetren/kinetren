@@ -2,11 +2,11 @@
 
 ## Why
 
-The owner, kkt-26.11.01 items 1 and 13 (registry rows K1, K13): "Стартовое окно уродское. Агенты не
-работали. А также — оно еще и не ресайзится и в нем whats new суженный, и при скроле whatsnew
-скролится всё подряд" and "нафига мне галочка welcome window at start И в самом window и еще
-продублирована в View?!?! Да и пора бы формировать раздел настроек в file, а то у нас в view уже срач
-из разного." His answer 3 (2026-11-01): yes — a settings window in File, the start checkbox leaves View.
+The owner, kkt-26.11.01 items 1 and 13 (registry rows K1, K13): "The start window is ugly. The agents did not
+work. And also — it does not resize, its whats new is narrowed, and when scrolling whatsnew
+everything scrolls together" and "why the hell do I have the welcome window at start checkbox IN the
+window itself AND duplicated in View?!?! And it is time to form a settings section in file, because
+our view is already a mess of miscellanea." His answer 3 (2026-11-01): yes — a settings window in File, the start checkbox leaves View.
 
 Today the welcome window is one scroll over two columns (What's new squeezed into a 220 px column, so
 scrolling the notes scrolls the templates and the recent cards with them), and the View menu mixes

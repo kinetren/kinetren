@@ -5,8 +5,8 @@
 `engine-audit` (`docs/engine-audit.md` §3, row 2 of the order table; mechanisms M2 and M7) found that
 curves, speed profiles, links and formulas are re-derived per sample, per frame and per build
 instead of being compiled once per revision of what determines them. The owner's go, 2026-11-09:
-«запускай compiled-curves и pipeline-prewarm»; his JIT verdict (H16/H17): «про JIT я вообще-то имел
-ввиду не только шейдеры» — compiled CPU math is JIT tier T1. He also forbade tuning to one machine:
+«run compiled-curves and pipeline-prewarm»; his JIT verdict (H16/H17): «about JIT I actually meant
+not only shaders» — compiled CPU math is JIT tier T1. He also forbade tuning to one machine:
 every limit here is a general rule (O(1)/O(log n) per question, memo keyed by content), proved by
 counts on generated data and by bytes.
 

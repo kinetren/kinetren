@@ -3,9 +3,9 @@
 ## Why
 
 The owner answered the archived `engine-audit` (kkt-26.11.08 H12, H13).
-- On its JIT section: «про JIT я вообще-то имел ввиду не только шейдеры».
-- On its plan: «а с какого перепуга ты от меня ждешь журнала для построения приоритетов на
-  видеокарте? это же буквально ты весь софт под конкретную машину пытаешься оптимизировать?»
+- On its JIT section: «about JIT I actually meant not only shaders».
+- On its plan: «why on earth do you expect a journal from me for building priorities on the
+  video card? that is literally you trying to optimize the whole software for one specific machine?»
 
 The audit had judged JIT only for shaders and today's audio cost. It had also made the GPU arbiter and
 fusion wait for his journal.

@@ -3,11 +3,12 @@
 ## Why
 
 kkt-26.11.03 item C2 (`docs/ktprompts/kkt-26.11.03-index.md`; `docs/user-feedback.md`, "2026-11-03 —
-the final render is slow; one way to accelerate the math"). The owner: "Как я понимаю, у нас
-"математика" в каждом месте своя, и она не ускоренная. Нужно подумать как ее ускорять и при том, что
-на машине может быть как AVX, так и cuda, так и opencl, так и vulkan - т.е. нужен механизм, который
-позволит ускорять различные расчеты в программе. Наверное уже за нас всё придумано давно, и есть
-что-то типо шейдеров которые умеют компилироваться. Может быть вообще другой подход выбрать."
+the final render is slow; one way to accelerate the math"). The owner: "As I understand it, our
+"math" is different in each place, and it is not accelerated. We need to think how to accelerate it,
+given that the machine may have AVX, or cuda, or opencl, or vulkan - i.e. a mechanism is needed that
+will let the program accelerate various calculations. Probably everything has long been invented for
+us already, and there is something like shaders that know how to compile. Maybe choose a completely
+different approach."
 
 Read in the code, today one effect is written up to three times — the scalar f64 kernel (the byte
 reference), an optional AVX2 twin (only the barriers have one: blur/glow, edges, camera; the

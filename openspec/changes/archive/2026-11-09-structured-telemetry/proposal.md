@@ -8,10 +8,10 @@ left the preview on "Loading" for two to five seconds even on a pause; his journ
 Datamosh compute jobs and composites ran each second, never why the frame waited. The orchestrator
 proposed a reproduction bench and a version bisect; he refused both:
 
-- "нет. я тут посмотрел и через ПАРУ СЕКУНД... или ПЯТЬ он в конце-концов может и прогружает картинку."
-- "а еще у тебя в логах срач, очень не структурированные логи - действительно ли в них тебе удобно работать?..."
-- "давай делай телеметрию так - чтобы ты мог понять что у тебя происходит, без мышиной возни туда-сюда версиями или что ты там за бред мне прелагаешь с стендом. у тебя телеметрия должна быть такая, чтобы всё было ок а не возня в ASCII логи которые вообще мало что говорят"
-- "и по поводу кэша тоже пиздешь - если хоть сто раз пройтись по небольшому куску - он все равно что-то loading делает."
+- "no. I looked here and after A COUPLE OF SECONDS... or FIVE it may in the end load the picture."
+- "and also your logs are a mess, very unstructured logs - is it really convenient for you to work in them?..."
+- "make the telemetry so that you can understand what is happening for you, without mouse fussing back and forth with versions or whatever nonsense you offer me with a stand. your telemetry must be such that everything is fine, not fussing in ASCII logs that say very little"
+- "and about the cache too, that is bullshit - even if you walk over a small piece a hundred times, it still does some loading."
 
 The mechanism: the program's diagnostics are prose lines and per-second counters. They say THAT work
 ran, never WHICH frame asked for it, what that frame waited for on another thread, and why a cache

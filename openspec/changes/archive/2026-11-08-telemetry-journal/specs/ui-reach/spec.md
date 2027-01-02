@@ -7,8 +7,8 @@ window size down to the window's minimum, so it is readable without enlarging th
 SHALL hold "Mark the moment" with an optional note field (Enter marks too) and "Open folder", which
 opens the data directory. Ctrl+Alt+M SHALL mark the moment from anywhere in the main window, in every
 key style. Notices and the journal show local time.
-Why: the owner, kkt-26.11.07b line 17 (G12, found-defects 109): "ОКАЗЫВАЕТСЯ НАДО ОКНО ПО ВЫСОТЕ
-УВЛИЧИТЬ И ТОООГДАДАА ОНО ПОЯВИТСЯ"; and he could only guess when a stall happened.
+Why: the owner, kkt-26.11.07b line 17 (G12, found-defects 109): "IT TURNS OUT THE WINDOW HAS TO BE MADE TALLER
+AND OOOONLY THEN IT APPEARS"; and he could only guess when a stall happened.
 
 #### Scenario: The journal is on screen at the default and the minimum height
 - **WHEN** the Diagnostics window opens at its default size, and again at its minimum size

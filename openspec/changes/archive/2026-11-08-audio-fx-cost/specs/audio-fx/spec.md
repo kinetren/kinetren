@@ -9,8 +9,8 @@ stay within its bound in units of that reference (about twice what it measured w
 A cost is never judged by a wall-clock limit: a busy machine slows the kind and the reference alike.
 `kt-cli fx-cost` prints the same numbers on a release build, and with `--project P --clip ID` the chain
 of a person's own event.
-Why: the owner, kkt-26.11.07b item 5: "врубаю vhs tape на видео - терпимо, добавляю на аудио - всё,
-пиздец, ни кеш не работает у нас как я понимаю ни код не оптимизирован." VHS Tape's sound cost 52
+Why: the owner, kkt-26.11.07b item 5: "I switch vhs tape on video - tolerable, add it on audio - that is it,
+fucking hell, neither does our cache work as I understand it nor is the code optimized." VHS Tape's sound cost 52
 reference kernels at its defaults (2.5 % of a core, release) and 78 at heavy settings; ten kernels
 called the C library for every `floor`/`round` per sample.
 
@@ -26,8 +26,8 @@ into lanes adds its sums in the original order; a table holds the values the exp
 keyed by everything its answer depends on). The digests of every audio kind at its defaults and at its
 heavy settings, and of VHS Tape's output switched mid-stream, are held as printed before audio-fx-cost,
 on the CPU's path and on the baseline path.
-Why: the owner, 2026-11-07: "сейчас мы не трогаем vhs-и всякие фильтры по существу, мы сейчас работаем
-над максимальной производительностью всего"; invariant 11.
+Why: the owner, 2026-11-07: "right now we are not touching the vhs-es and the various filters in substance, right now we are
+working on the maximum performance of everything"; invariant 11.
 
 #### Scenario: The optimised kernels give the bytes they gave
 - **WHEN** every audio kind renders two seconds of the stimulus at its defaults and at its heavy settings, and VHS Tape's sound switches Hi-Fi → linear, mix → Hi-Fi and Hi-Fi → stereo mix halfway, on the AVX2 path and inside `cpu::with_baseline`

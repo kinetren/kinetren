@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Live scenario bindings (`property-system`, the owner's з6 of kkt-26.12.25): one parameter
+"""Live scenario bindings (`property-system`, the owner's z6 of kkt-26.12.25): one parameter
 follows another — the door ON THE ROW, the picker, Unlink; the event's Bindings section.
 
-His words (з6, verbatim): «Cool pointracker, or whatever it is called in AE. And we have nowhere to even
+His words (z6, verbatim): «Cool pointracker, or whatever it is called in AE. And we have nowhere to even
 apply it, even the property system is probably still not made well enough, to
 bind one thing to another etc. - that is a separate request, a property system needs introducing, we
 seem to have tried already but I do not really see any results.» The model's ground stood since R.59-R.63;

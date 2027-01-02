@@ -14,7 +14,7 @@ Why: the "burning" meters kept 60 fps while idle and heated the whole system, th
 re-uploaded the preview texture 60 times a second, and the epoch changes with every insertion — during playback
 this is a storm of polls under the cache's mutex (invariant 12 of the root CLAUDE.md). A tick of 4 Hz
 then drew the whole window for nobody: 36 % of a core at rest on the software rasterizer, and the
-owner's "ОНО ТАМ ЧЕ, БИТКОИНЫ БЛЯДЬ СЧИТАЕТ ЧТО ЛИ НА ПАУЗЕ".
+owner's "WHAT IS IT DOING THERE, MINING BITCOINS ON PAUSE OR WHAT".
 
 #### Scenario: When idle the frames are rare, 60 fps during playback
 - **WHEN** the application is idle (paused, nothing moves) or is playing

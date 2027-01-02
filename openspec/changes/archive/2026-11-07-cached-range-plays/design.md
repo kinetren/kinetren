@@ -88,7 +88,7 @@ gets a new serial and composes again — honest: the bars drop it too.
 Rejected: keeping the display texture (Rgba8Unorm) — the glow and a later display pass read the
 integer composite; a copy of the result per frame — the result texture itself is free to keep.
 
-### D2. The final mix of a covered range is kept (`kt_engine::mix`, the owner's "вариант А")
+### D2. The final mix of a covered range is kept (`kt_engine::mix`, the owner's "variant A")
 
 Invariant 2 is reworded: the FX state is still touched by the audio render thread alone; the final
 mix that thread rendered (after the effects, the track stages and the nested reels, before the

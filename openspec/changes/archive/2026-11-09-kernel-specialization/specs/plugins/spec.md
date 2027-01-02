@@ -8,7 +8,7 @@ fixed point of the tick, which then holds until the target moves; not `value == 
 is known) SHALL give the bytes of its general path; `cpu::with_general` runs every such variant on the
 calling thread on its general path, the reference the tests hold the variants to. No variant adds a
 platform math call or an x86-only intrinsic without a fallback.
-Why: the owner, 2026-11-09 (kkt-26.11.09 I9): "запускай edit-without-rebuild и kernel-specialization";
+Why: the owner, 2026-11-09 (kkt-26.11.09 I9): "run edit-without-rebuild and kernel-specialization";
 engine-audit §3, tier T2 — specialized Rust chosen at run time; invariant 11.
 
 #### Scenario: Still is a fixed point; advance is n ticks

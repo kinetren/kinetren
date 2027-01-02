@@ -2,9 +2,9 @@
 
 ## Why
 
-The owner, 2026-11-09 (registry `docs/ktprompts/kkt-26.11.09-index.md`, I9): "запускай edit-without-rebuild
-и kernel-specialization". `docs/engine-audit.md` judged JIT for every computation ("про JIT я вообще-то имел
-ввиду не только шейдеры") and took tier T2 for the audio kernels: the same Rust compiled into "stands
+The owner, 2026-11-09 (registry `docs/ktprompts/kkt-26.11.09-index.md`, I9): "run edit-without-rebuild
+and kernel-specialization". `docs/engine-audit.md` judged JIT for every computation ("about JIT I actually
+meant not only shaders") and took tier T2 for the audio kernels: the same Rust compiled into "stands
 still" variants chosen at run time, run-time machine code rejected (row 7 of its order table, mechanism M7).
 
 The class: **a kernel does per-sample or per-block work whose inputs have not changed.** The filter and

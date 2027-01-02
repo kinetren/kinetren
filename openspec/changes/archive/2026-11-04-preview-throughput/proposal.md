@@ -2,9 +2,8 @@
 
 ## Why
 
-The owner (2026-11-03): "первым меня интересует производительность превью рендера и финального
-рендера и другие проблемы производительности" (first of all I care about the performance of the
-preview render and the final render, and other performance problems). The final render was rebuilt
+The owner (2026-11-03): "first of all I care about the performance of the preview render and the final render, and other
+performance problems". The final render was rebuilt
 as a pipeline (`export-throughput`); the preview was not.
 
 Measured on the showcase edit with a new headless bench (`kt-cli preview`, the real player against

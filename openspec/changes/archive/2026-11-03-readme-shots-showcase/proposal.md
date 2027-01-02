@@ -2,10 +2,8 @@
 
 ## Why
 
-The owner (2026-11-03): "надо обновить скриншоты в readme, там скучноватые эффекты используются,
-не показываются новые симуляционные эффекты (ДО/ПОСЛЕ) и пр." (the README screenshots need
-updating: the effects used are dullish, the new simulation effects are not shown as BEFORE/AFTER,
-and so on). Registered in `docs/user-feedback.md`, "2026-11-03 — README screenshots are dull".
+The owner (2026-11-03): "the README screenshots need updating: the effects used there are
+dullish, the new simulation effects (BEFORE/AFTER) are not shown, and so on". Registered in `docs/user-feedback.md`, "2026-11-03 — README screenshots are dull".
 
 docs-refresh added four shots to the pipeline (`fx-datamosh`, `fx-camera-isp`, `fx-vhs-tape`,
 `masks`) and proved them on the fixtures only (`AWAITING_FOOTAGE`). The showcase project still

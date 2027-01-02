@@ -2,7 +2,7 @@
 
 ## Context
 
-The owner, stage 2: "все что больше 10мин+ это ужас". The measured run and the per-job table are
+The owner, stage 2: "anything over 10min+ is horrible". The measured run and the per-job table are
 below. The constraints that shape the choices:
 
 - The owner's decisions in `openspec/specs/distribution/design.md`: free plan, nothing uploaded

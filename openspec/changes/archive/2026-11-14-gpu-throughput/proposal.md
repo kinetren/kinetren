@@ -2,11 +2,11 @@
 
 ## Why
 
-The owner's stage-10 run (`kkt-26.11.10b` K3: "он херачит catching up, при этом сожрал 3гб кэша, и при этом
-не грузит проц - ленится как будто опять или упирается в одно ядро иногда, у нас нет спек на эту тему??";
+The owner's stage-10 run (`kkt-26.11.10b` K3: "it is hammering catching up, having eaten 3gb of cache, and not
+loading the cpu - lazy as if again or bumping into one core sometimes, do we not have a spec on this??";
 his trace `fails/26.11.10.2`, run 3, AMD Raphael iGPU, 16 cores) and his request of 11.11 (`kkt-26.11.11`
-L4: "я не против чтобы оно наперед считало в конце концов.. и чтобы и процессор тоже использовался, для
-тех же вычислений, почему и нет.."). Diagnosed from the trace (found-defects):
+L4: "I do not mind it computing ahead in the end.. and that the processor is used too, for the same
+computations, why not.."). Diagnosed from the trace (found-defects):
 
 - 480: a Datamosh walk spends 96–98 % of its wall in `Ring::admit`: 106 ms a position playing, 16 ms of it on
   the device. The bound (8.33 ms at 60 fps) holds one piece; each next piece waits for the previous one's
@@ -14,7 +14,7 @@ L4: "я не против чтобы оно наперед считало в к�
   the ring cannot count it). Processor 20 % of one core of 16.
 - 481: a pass never measured claims the whole bound: the first walk is one dispatch per piece (267 in 267).
 - 482: the history advances only twice the display's reach a pass: with a loop, ~100 positions a lap of 715,
-  six laps to finish it ("с 10-го прогона … наконец-то перестал кэтчить").
+  six laps to finish it ("from the 10th run … it finally stopped catching up").
 - 485: no rule says work a person waits for uses the machine.
 - 486: `gpu_start` records are wrong under concurrent jobs (one query set per device), a batched walk's
   pieces have no start of their own, `Edit.a` is always 0, and no record says which executor ran a piece.
