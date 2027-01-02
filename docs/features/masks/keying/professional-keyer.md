@@ -70,10 +70,10 @@ luminance restored so skin and blond hair keep their brightness.
 
 ## What users say
 
-The owner, `docs/ktprompts/kkt-26.11.01b.txt` line 5: "нужен новый greenscreen fx, построенный наверное на AI
-или каком-то другом нормальном алгоритме, учитывающий тени, учитывающий волосы, учитывающий неравномерность
-фона, учитывающий засветы фантомным светом что дает зелень на нужных объектах - нужен вообщем
-проффесиональный greenscreen."
+The owner, `docs/ktprompts/kkt-26.11.01b.txt` line 5: "a new greenscreen fx is needed, probably built on AI
+or some other proper algorithm, taking shadows into account, taking hair into account, taking the unevenness
+of the background into account, taking the overexposures of phantom light that gives green on the needed objects into account - in short a
+professional greenscreen is needed."
 
 NO QUOTES: no web access in this spec session (2026-11-20) for outside quotes; rows [NOT VERIFIED].
 

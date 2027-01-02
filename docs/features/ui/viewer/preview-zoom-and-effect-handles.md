@@ -59,9 +59,9 @@ without new UI code.
 
 ## What users say
 
-The owner, `docs/ktprompts/kkt-26.11.01b.txt` line 10: "когда пытаешься в превью пправить зум панорамирования -
-нет возможности отзумиться в превью чтобы поправить большой зум, или задать поворот - вообщем нет нормальнго
-управления эффектом в превью, выглядит дешево".
+The owner, `docs/ktprompts/kkt-26.11.01b.txt` line 10: "when you try to edit the zoom panning in the preview -
+there is no way to zoom out in the preview to fix a big zoom, or set a rotation - in short there is no normal
+control of the effect in the preview, it looks cheap".
 
 NO QUOTES: no web access in this spec session (2026-11-20) for outside quotes; editor rows [NOT VERIFIED].
 

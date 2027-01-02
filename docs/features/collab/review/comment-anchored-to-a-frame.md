@@ -132,7 +132,7 @@ None of the twelve: a marker takes part neither in the composition, nor in the a
 
 ## Verdict
 
-Done (2026-11-18, change `marker-notes`, the owner's `v26.10` U8 "нужен механизм заметок (чтобы прям можно было текст писать многострочный…)"): a marker carries a multi-line note, typed at its flag from its right-click menu, read in the status line on hover, shown as a glyph after its name; the file is format 5 when a note exists; `comment` of `Marker.2` is the note on import and export. The rest of this verdict (a "done" mark, the revision a remark is about) is not taken.
+Done (2026-11-18, change `marker-notes`, the owner's `v26.10` U8 "a note mechanism is needed (so that one can really write multi-line text…)"): a marker carries a multi-line note, typed at its flag from its right-click menu, read in the status line on hover, shown as a glyph after its name; the file is format 5 when a note exists; `comment` of `Marker.2` is the note on import and export. The rest of this verdict (a "done" mark, the revision a remark is about) is not taken.
 
 We take the local half and do not introduce the server half: there is no second participant, while a field for the text of a remark is useful even for one person — today the editor writes "re-shoot" into the name of a marker, which is at the same time the address of a named range.
 

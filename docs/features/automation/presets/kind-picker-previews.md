@@ -26,8 +26,8 @@ checked: 2026-11-18
 The effects picker shows every candidate as a cell on the person's own frame (F-AUT-006). The two
 other pickers of a KIND — the generator's kind in the event window and the transition's kind in its
 window — were bare lists of names: "Iris", "Clock", "Barn door", "Leader", "Checker". The owner:
-"нет превью генераторов при выборе в окне, у переходов так же нету … в половине программы нормальный
-интерфейс (как у эффектов …) а у половины обрубки" (`v26.10` line 17, row G6).
+"there is no preview of the generators when choosing in the window, the transitions have none either … in half the program a normal
+interface (like the effects' …) and in the other half stumps" (`v26.10` line 17, row G6).
 
 ## Who has it and how
 

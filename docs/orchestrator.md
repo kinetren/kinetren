@@ -1,8 +1,8 @@
 # Instructions for the orchestrating session
 
-The owner's standing instructions to the session that coordinates the executors ("учти" notes),
-collected in one place on his request of 2026-11-03: "заметки "учти" которые я тебе говорил сейчас
-и ранее - надо сохранить в отдельный файл для инструкций оркестратора". The rules for every agent
+The owner's standing instructions to the session that coordinates the executors ("keep in mind" notes),
+collected in one place on his request of 2026-11-03: "the "keep in mind" notes I told you now
+and earlier - they must be kept in a separate file for the orchestrator's instructions". The rules for every agent
 stay in the root `CLAUDE.md`; this file adds what the orchestrator does. A new note from the owner
 goes here, with its date, in the same turn.
 
@@ -16,31 +16,31 @@ goes here, with its date, in the same turn.
   `docs/user-feedback.md` with "Taken as".
 - **Discuss before acting.** An architecture question goes to the owner with a recommendation; a
   defect or a choice the orchestrator can decide is decided, not handed to him.
-- **The orchestrator merges** ("сам вливай и управляй ими", 2026-11-01). The executor branch goes
+- **The orchestrator merges** ("merge them in and manage them yourself", 2026-11-01). The executor branch goes
   into the orchestrator's own branch first (conflicts resolved there; the full workspace tests on
   the merged tree when both sides carry code; a red's evidence is kept first — `src/scripts/red.sh`
   copies nextest's junit to `target/reds/` and prints each failed test's last assertion, finish.sh does it
   itself — and a load-sensitive red is then rerun alone, its kept message read for the cause), then `master`
   takes it by a merge commit, `git merge --no-ff -m "<stage>: <changes merged>" orch-26-11-01`,
-  never a fast-forward (2026-11-09: "все правки в master идут строго через merge, чтобы в master на
-  правки было по одному коммиту, а всякие промежуточные были в петле сбоку и не мешали в
-  истории"); the message names the stage and each change it brings. `master` never takes a direct commit (2026-11-01: "я запрещаю любым агентам
-  вносить правки в master напрямую без merge из ветки"). The orchestrator never pushes.
-- **Three executors at once, no more** (2026-11-01: "пять много").
+  never a fast-forward (2026-11-09: "all edits to master go strictly through merge, so that in master each
+  edit has one commit, and all the intermediate ones stay in the loop on the side and do not clutter the
+  history"); the message names the stage and each change it brings. `master` never takes a direct commit (2026-11-01: "I forbid any agents
+  to make edits to master directly without a merge from a branch"). The orchestrator never pushes.
+- **Three executors at once, no more** (2026-11-01: "five is too many").
 
 ## Stages and finish.sh
 
 - **The owner orders the work in stages** (2026-11-03). Within a stage, executors run three at a
   time; the next stage starts when the current one is merged.
-- **`finish.sh` runs once per STAGE, not at the end of every request** (2026-11-03: "finish.sh надо
-  прогнать после каждой стадии, а не на каждом окончании отдельного запроса"). An executor ends
+- **`finish.sh` runs once per STAGE, not at the end of every request** (2026-11-03: "finish.sh must be
+  run after each stage, not at the end of every single request"). An executor ends
   with its own checks: the tests named in its specs, `cargo test` of the crates it touched (the
   whole workspace when it touched a core crate), clippy, its own live scenario
   (`scripts/live-check.sh <name>`), `scripts/target-prune.py` (in ZCode the orchestrator prunes: "In ZCode"). It does NOT run `finish.sh`. The
   orchestrator runs `finish.sh` on the merged tree when the stage's last change is merged and
   reports the version with the stage.
-- **The master merge waits for every CI job reproduced** (2026-12-09, the owner's kkt-26.12.09 K3: "как так получается
-  что у нас этапы делают тестирование но при этом не падают а в ci падают"; found-defects 850). `finish.sh` exits 0
+- **The master merge waits for every CI job reproduced** (2026-12-09, the owner's kkt-26.12.09 K3: "how does it happen
+  that our stages run the testing but do not fail while in ci it fails"; found-defects 850). `finish.sh` exits 0
   with red live, workspace or container stages (only its guards fail it), so "green" is what the orchestrator reads in
   its summary. Before `git merge --no-ff` into master: no stage red, and no CI job "NOT run" (no room, no Docker) —
   such a job is run alone once the room is there (`ffmpeg-test.sh`, `windows-test.sh` with the other sessions' heavy
@@ -48,7 +48,7 @@ goes here, with its date, in the same turn.
   workspace, live, rebuild, ffmpeg9, windows — ok, red or not-run with its reason): no `red`, and no `not-run` without a
   reason named to the owner (`rebuild` not asked is allowed by default). Every heavy run goes through `src/scripts/heavy.sh`
   (found-defects 849: the machine is a KVM guest whose memory balloon can shrink it under the work, owner-checks C26).
-- **A green CI run on the merged sha stands in for the suite** (2026-12-30, the owner's «да 1 и 4 согласен» — one
+- **A green CI run on the merged sha stands in for the suite** (2026-12-30, the owner's «yes, I agree with 1 and 4» — one
   commit carried the Linux suite four times: the executor's run, the merge rule's, finish.sh's stage, CI's). After his
   push and a green CI run on that sha, the stage's finish run may go as `finish.sh --ci-green <run id>` in the worktree
   standing on that sha — never the main checkout (its `.claude/worktrees` are read as sources). The script itself asks
@@ -66,20 +66,20 @@ goes here, with its date, in the same turn.
 - **One message is often several requests** (2026-11-07). Each request gets its own change, session
   and report. Never fold them into one executor because they look related.
 - **A question carries its context and its computed consequences** (2026-10-30, repeated
-  2026-11-03: "вопросы должны быть с просчитанными последствиями и контекстом, чтобы я не
-  переспрашивал"): quote his own claim, say what the program does today, and for each option what
+  2026-11-03: "questions must come with the consequences worked out and the context, so that I do not
+  have to ask again"): quote his own claim, say what the program does today, and for each option what
   changes for him — what he will see or hear, what it costs (time, a format change, what breaks),
   what is lost. In his words, never the engine's; no round numbers or change names as context; no
   unmeasured numbers. The context goes INSIDE the question text.
 - **Only questions of substance.** What the orchestrator can decide, it decides and says so.
 - When both options are reasonable he may answer "make it an option": plan for that.
-- **Breaking changes are allowed where they simplify** (2026-11-30, Q70/Q71/Q81/Q82: "я за breaking changes").
+- **Breaking changes are allowed where they simplify** (2026-11-30, Q70/Q71/Q81/Q82: "I am for breaking changes").
   A design does not keep an old form alive at a real cost; the old file goes through the import door.
-- **"Byte for byte" is relaxed** (2026-11-30, Q87: "отменяем строгость правила "байт в байт" … его надо ослабить").
+- **"Byte for byte" is relaxed** (2026-11-30, Q87: "we cancel the strictness of the "byte for byte" rule … it has to be relaxed").
   A design does not pay a heavy cost only to keep bytes equal; invariant 11 is rewritten by its own change.
-- **No option ties a function to one event kind** (2026-11-29, on Q74: "привязаться к конкретному типу
-  события=Text. Это крайне не допустимо и более я таких предложений от других агентов слышать не хочу,
-  это прямое сужение функций программы"). Before relaying a design's question, check every option: a
+- **No option ties a function to one event kind** (2026-11-29, on Q74: "to tie oneself to a concrete event
+  kind=Text. That is utterly inadmissible and I do not want to hear such proposals from other agents again,
+  it is a direct narrowing of the program's functions"). Before relaying a design's question, check every option: a
   behaviour that works only for Text, a generator, a video file or any other single kind is a narrowing;
   the design is sent back. The design starts from what is simplest for the person.
 
@@ -102,8 +102,8 @@ Every brief carries the standing rules, because executors start fresh:
   the wait's own command line contains the pattern, so it matches itself and never ends
   (2026-11-09: `pipeline-prewarm` stood on `until ! pgrep -f "cargo test --workspace"`; the
   orchestrator fell into the same trap the day before);
-- **the CALLERS walk, asked by name** (class-walk-revision, owner kkt-26.11.11 L3: "надо проверять по
-  другим местам может где забыли еще"): beside the places that have the mechanism, the design lists
+- **the CALLERS walk, asked by name** (class-walk-revision, owner kkt-26.11.11 L3: "it must be checked in
+  other places too, maybe somewhere else was forgotten"): beside the places that have the mechanism, the design lists
   every caller, consumer and sibling path of what the change moves, found by grep of its functions,
   types, constants, flags and trace kinds across `src/` — code that waits for a result now delivered
   later, reads a value now sized elsewhere, holds a second copy of a constant, goes around the new
@@ -114,12 +114,12 @@ Every brief carries the standing rules, because executors start fresh:
   the session whose work it takes (see "In ZCode"), beside the files above; the brief says which of its orders are void;
 - do not merge into `master`; report ONCE, in Russian, when done (no interim notes); a question
   for the owner goes into that report, addressed to the orchestrator, which carries it; the report
-  ends with "Найдено, не исправлено" (see "What executors find and leave").
+  ends with "Found, not fixed" (see "What executors find and leave").
 
 ## Never let a stopped executor stand
 
-2026-11-04: "Ты врешь. Трое не работали двое тупо меня ждали пока я не отвечу и мы потеряли из-за
-тебя время. Запомни на будущее для оркестраторов." One executor stood 69 minutes on its questions
+2026-11-04: "You lie. The three did not work, two stupidly waited for me to answer and we lost because of
+you time. Remember this for the future for orchestrators." One executor stood 69 minutes on its questions
 for the owner and another 50 minutes unmerged, while the last word to him was "three are working".
 
 - **Silence proves nothing.** The app wakes the orchestrator only when NONE of its sessions still
@@ -133,7 +133,7 @@ for the owner and another 50 minutes unmerged, while the last word to him was "t
   before the turn ends. Between notices, `list_sessions` is checked on every turn.
 - **A watcher ran while any executor ran** (the Claude Code orchestra): `python3 src/scripts/executor-watch.py <worktree
   names>` in the background; its exit woke the orchestrator, which read the report, handled it and
-  started the watcher again. The script left on 2026-12-30 (the CI review, the owner's «давай всё делаем»): it read
+  started the watcher again. The script left on 2026-12-30 (the CI review, the owner's «let us do everything»): it read
   Claude Code's transcripts and had no work in ZCode. Its lesson stands: an idle notice alone is not enough — it
   also fires on a pause with a
   background test run, and the real end then passes unseen (2026-11-04: `sim-audio-pairs` stood
@@ -154,7 +154,7 @@ for the owner and another 50 minutes unmerged, while the last word to him was "t
 
 ## In ZCode (2026-12-15)
 
-The owner moved the work from Claude Code to ZCode ("Мы переехали на другой ИИ", kkt-26.12.15). The rules above
+The owner moved the work from Claude Code to ZCode ("We have moved to another AI", kkt-26.12.15). The rules above
 stay; the tools differ:
 
 - **ZCode loads `AGENTS.md`, not `CLAUDE.md`**, and does not see `.claude/commands` or `.claude/skills`. The root
@@ -176,14 +176,14 @@ stay; the tools differ:
 - **A report is the chat's last message.** Reviews and verdicts are carried by the orchestrator (`SendToSession`), as
   before. The reviewer is one chat (`spec`), which does what spec-engine and spec-features did.
 - **A chat's turn ends when its model answers with text and no tool call** (2026-12-20: features-slow at 09:36 after its
-  last command, fx-graph at 10:14 and 10:28 after an interim "ход не кончен"). An interim message is thus a cut turn:
+  last command, fx-graph at 10:14 and 10:28 after an interim "the turn is not over"). An interim message is thus a cut turn:
   the report never comes, `ListSessions` says `idle`, the work stands uncommitted or unreported. Every brief and
   order says: no interim messages — the last message of the turn is the report; what must be said on the way goes
   into a tool call. When a turn ends without a report, the orchestrator reads the tree and the logs itself
   (`git log`, `src/target/*.log`) and resumes the chat with that state and the next steps; a fact taken from a commit
   message is said to be so.
-- **At most two chats work at a time** (the owner, the same day, an hour after four had started: "чет там всё
-  рассыпалось-остановилось.. давай потихоньку в два чата тогда работать", kkt-26.12.15 L5): two executors, or one
+- **At most two chats work at a time** (the owner, the same day, an hour after four had started: "there everything
+  fell apart-stopped.. let us work slowly in two chats then", kkt-26.12.15 L5): two executors, or one
   executor and the reviewer; a third starts when one has ended its turn. **An executor does not prune**: the
   orchestrator prunes targets and removes `incremental` — unless the owner himself orders a clean in that chat
   (2026-12-20, kkt-26.12.20 M7: then at once, build caches only). A command in a chat of its own can stop on the
@@ -214,7 +214,7 @@ stay; the tools differ:
   Rules: the reports of the chats are read first at every turn; the orchestrator deletes only a build cache inside the
   workspace (`cargo clean`, `target/debug/incremental`), by a command in the background — a background task that never
   completes was refused, and the turn goes on; a scratch folder outside the workspace is left to the owner.
-- **What a stage waits on is the orchestrator's first work** (kkt-26.12.16 M2: "не смержино ничего в мастер"): a wine
+- **What a stage waits on is the orchestrator's first work** (kkt-26.12.16 M2: "nothing has been merged into master"): a wine
   run, a carried review, a merge and the finish run go before new briefs; a stage is closed when master carries it.
 - **The build images stand on a base taken by digest** (2026-12-16): `src/packaging/Dockerfile` names `ubuntu:22.04`
   by `ARG UBUNTU_DIGEST`. The tag had moved upstream and every stage began to build again — on a mirror at 0.5 MB/s an
@@ -261,13 +261,13 @@ stay; the tools differ:
 
 **A turn of the orchestrator's ends only with a waiter (2026-12-22).** At 03:08 my turn ended with a question to the owner
 (A or B) and nothing armed to wake me; four finished branches — fx-graph's `windows-test-followup` (03:41), mosh-sharp's
-two proposes (04:08), features-slow's `pass-head-1260` (04:55) — stood twelve hours, and at 16:52 the owner wrote: «я уже
-могу пушить мастер? и почему опять работа встала? чаты опять ничего не делают.» (kkt-26.12.22 M3). Three rules:
+two proposes (04:08), features-slow's `pass-head-1260` (04:55) — stood twelve hours, and at 16:52 the owner wrote: «can I
+push master already? and why has the work stopped again? the chats are doing nothing again.» (kkt-26.12.22 M3). Three rules:
 - **Every chat ends its turn by sending its report or verdict to the orchestrator** (`SendToSession` on his session;
 `OpenSession` on it and send again at `sessionNotFound`) — that message is what wakes him. The report is still the one
 text at the end of the turn; the message carries it.
 - **A question to the owner is shown in the report and stops nothing that does not depend on its answer** — merges,
-- **The merge rule is chosen by the diff (2026-12-30, the owner's «как работу ускорить?»): `src/scripts/merge-rule.sh` in the tree that will be merged** — the agent's worktree at its tip after `git merge master` there, never the main checkout (the walking guards read its `.claude/worktrees/` as sources). The workspace members the diff touches and every member that depends on them run whole through nextest; always beside them kt-cli whole (the catchers) and kt-app's readers — `i18n_tests`, `reach_tests`, `font_tests::t100` — clippy of the same members, `openspec validate --all --strict` and the five cells of every found-defects row the diff adds. A diff in the workspace's own manifest, lock, cargo config or toolchain runs every member. The whole-workspace suite stays with the change's finish run and with the CI. `--dry-run` prints the plan, `--why` names what pulled each member in; a load-timing red is rerun solo by hand (the row-1466 protocol). The script holds the heavy lock itself and never commits.
+- **The merge rule is chosen by the diff (2026-12-30, the owner's «how to speed up the work?»): `src/scripts/merge-rule.sh` in the tree that will be merged** — the agent's worktree at its tip after `git merge master` there, never the main checkout (the walking guards read its `.claude/worktrees/` as sources). The workspace members the diff touches and every member that depends on them run whole through nextest; always beside them kt-cli whole (the catchers) and kt-app's readers — `i18n_tests`, `reach_tests`, `font_tests::t100` — clippy of the same members, `openspec validate --all --strict` and the five cells of every found-defects row the diff adds. A diff in the workspace's own manifest, lock, cargo config or toolchain runs every member. The whole-workspace suite stays with the change's finish run and with the CI. `--dry-run` prints the plan, `--why` names what pulled each member in; a load-timing red is rerun solo by hand (the row-1466 protocol). The script holds the heavy lock itself and never commits.
 - **A merge by reading runs the tests that READ the sources before the merge commit — and a red guard forbids the commit** (the reviewer's W3 of 2026-12-24; rows 1355 and 1364 are its class twice in one day): on orch, warm, through `heavy.sh`, without the whole-run lock — about 2.5 minutes — `cargo nextest run -p kt-cli` whole (t4117 — the names of threads, t3686 and t4658 — workflows and the guards' tables) and `cargo nextest run -p kt-app -E 'test(/i18n_tests::/)'` (t125, t128, t933 — catalogs and sources as text: Cyrillic outside `ru.toml` and the declared data; the tests sit in kt-app's lib test — with `--bin kinetren`, the form this line had until 2026-12-30, the filterset matches nothing).
 stands, reviews and the next orders go on in the same turn (`docs/orchestrator.md` › Questions to the owner).
 - **Before a turn ends, something is armed to end the wait**: a background waiter on the chats' trees
@@ -286,12 +286,12 @@ again.
 **After the push (2026-12-20, the evening; read 2026-12-21).** The CI's run of that master is red in two jobs: `test` — t4501, a race of the render thread found and reproduced here (found-defects 857; the fix ordered), its other reds wait for the job's log; `windows-test` — its first complete run on the real runner: ten kt-gpu tests that do not skip on WARP (858), the `pow` of UCRT (859), `t4455` by an access violation whose stack the runner keeps nowhere (860). The Linux jobs are the orchestrator's to run and to explain before a push is asked for; what the wine stand proves is the stand's, never the runner's.
 
 
-**Stage 30, where it stands (2026-12-22, 21:50).** master is Stage 30 — `5a79c188d60d1e6933256efbd48d6aaae34a3d02`, the merge of orch `c678da1c` (21:38), its tree equal to orch's; the push is the owner's alone; orch moves with each merge. The stage closed EARLY, the same day, as a bugfix stage: the owner asked at 16:52 «я уже могу пушить мастер? и почему опять работа встала? чаты опять ничего не делают.» and at about 18:40 «когда я уже в мастере увижу правки то?» (kkt-26.12.22 M3), and the CI of master `ddbc7f7f` was red in two jobs. What the stage brought: the cure of the CI's `test` job — found-defects 857 (in orch since stage 29's close), 1260 (`pass-head-1260`: `PASS_SPAN`, a running pass ends by its time; the bench 12 → 59 passes a second at 19 ms) and its race 1263 (`pause-race-1263`: one read of the play at a burst and a re-read behind every raise; t4534 makes certain of the race; the author's stands 199 of 200 and 200 of 200 red before, 2000 of 2000 twice green after); the `windows-test` job's twelve reds as far as they were read — 858, 859 (the doors of kt-gpu's tests by the no-adapter answer, `bound()` narrowed to `pow(10, x)`; 860's crash keeps its WER evidence by the job itself at the next push), 1212; the orchestrator's wine stand on `windows-test-followup` before its merge: 18 of 18, t4181 at 0.099 s. Merged as proposes: `video-device-recovery` (its design's revision is fx-graph's next order), the port of `dot-memo-popups`, `arm-build-port`, `why-it-does-not-open` (F-RES-009), `point-tracker` revision 4; `loop-play-latency-hold` archived. The finish run (orch `5628c2b2`, 19:36–21:30, 6842 s of verification): the workshop tests 2863 of 2863 (627 s); live 150 scenarios green (1545 s; the stage's merge message says 152, the number of files in `scripts/live/`, three of which are no scenario: corrected here for the record) — `render_cache` on its second try alone, explained in found-defects 1349 (the scenario's: it reads the status line's first change behind a hover and met a neighbour's hint), the journal's check green with the row and the scenario alone on the final tree 1 of 1 on its first try; the FFmpeg 9 job 1031 of 1031 (299 s); the Windows job under wine 2847 of 2847 (332 s; six leaky) — the first run of that job with the ten kt-gpu tests and t4181 green. `src/target/finish-status` says `live red` by that one line alone — the second-try journal without a row, read before the row stood; the other four lines are as this paragraph says. **The merge into master went with that red line in the file**, against the letter of "Stages and finish.sh": an exception by the stage-29 precedent (the job's evidence complete, the journal's check green with the row, the scenario alone on the final tree), read by the orchestrator and said to the owner in the report he answered with his push (21:42, before 22:11); the reviewer's word on the documents came after (merge-ok, `docs/reviews/stage-30.md`, its A1). **Read by the orchestrator, not by the reviewer:** the cure of 1263 before its merge and the stage's documents — his chat is held (a message of mine stood queued when I interrupted its turn; the owner's click in that chat opens it), and his reading of both is the first thing after. What stays open: found-defects 1187, 1207, 1210, 1257–1259 (as at stage 29), 860, 1262 and 1264 (ordered: his «лечить», 22:15), 1265 (in `wand-follow-c33`, its design merged at 21:30), 1300–1305, 1349; the question of a decoder after a change of the system's FFmpeg (18:46) is the owner's. **The CI of that master (run 51145633501, ended 23:03; the owner's job log, kkt-26.12.22 M8):** `test`, `ffmpeg9`, `flatpak` and `windows-build` green; `windows-picture` red by our one line (found-defects 1350) and `windows-test` red with three of 2847 — 860 again (WER kept nothing), 1351 (`t1980`: Windows' own bounds) and 1352 (`t4813`: the stand past the scene's end); the cures are ordered at 23:26. The release is `kt26.12.22-5a79c188` in the main checkout's `src/target/dist-out/` (the Linux tarball 21:42, the Windows zip 21:47; `/tmp/kt-handover/release-s30.log`).
+**Stage 30, where it stands (2026-12-22, 21:50).** master is Stage 30 — `5a79c188d60d1e6933256efbd48d6aaae34a3d02`, the merge of orch `c678da1c` (21:38), its tree equal to orch's; the push is the owner's alone; orch moves with each merge. The stage closed EARLY, the same day, as a bugfix stage: the owner asked at 16:52 «can I push master already? and why has the work stopped again? the chats are doing nothing again.» and at about 18:40 «when will I see the edits in master then?» (kkt-26.12.22 M3), and the CI of master `ddbc7f7f` was red in two jobs. What the stage brought: the cure of the CI's `test` job — found-defects 857 (in orch since stage 29's close), 1260 (`pass-head-1260`: `PASS_SPAN`, a running pass ends by its time; the bench 12 → 59 passes a second at 19 ms) and its race 1263 (`pause-race-1263`: one read of the play at a burst and a re-read behind every raise; t4534 makes certain of the race; the author's stands 199 of 200 and 200 of 200 red before, 2000 of 2000 twice green after); the `windows-test` job's twelve reds as far as they were read — 858, 859 (the doors of kt-gpu's tests by the no-adapter answer, `bound()` narrowed to `pow(10, x)`; 860's crash keeps its WER evidence by the job itself at the next push), 1212; the orchestrator's wine stand on `windows-test-followup` before its merge: 18 of 18, t4181 at 0.099 s. Merged as proposes: `video-device-recovery` (its design's revision is fx-graph's next order), the port of `dot-memo-popups`, `arm-build-port`, `why-it-does-not-open` (F-RES-009), `point-tracker` revision 4; `loop-play-latency-hold` archived. The finish run (orch `5628c2b2`, 19:36–21:30, 6842 s of verification): the workshop tests 2863 of 2863 (627 s); live 150 scenarios green (1545 s; the stage's merge message says 152, the number of files in `scripts/live/`, three of which are no scenario: corrected here for the record) — `render_cache` on its second try alone, explained in found-defects 1349 (the scenario's: it reads the status line's first change behind a hover and met a neighbour's hint), the journal's check green with the row and the scenario alone on the final tree 1 of 1 on its first try; the FFmpeg 9 job 1031 of 1031 (299 s); the Windows job under wine 2847 of 2847 (332 s; six leaky) — the first run of that job with the ten kt-gpu tests and t4181 green. `src/target/finish-status` says `live red` by that one line alone — the second-try journal without a row, read before the row stood; the other four lines are as this paragraph says. **The merge into master went with that red line in the file**, against the letter of "Stages and finish.sh": an exception by the stage-29 precedent (the job's evidence complete, the journal's check green with the row, the scenario alone on the final tree), read by the orchestrator and said to the owner in the report he answered with his push (21:42, before 22:11); the reviewer's word on the documents came after (merge-ok, `docs/reviews/stage-30.md`, its A1). **Read by the orchestrator, not by the reviewer:** the cure of 1263 before its merge and the stage's documents — his chat is held (a message of mine stood queued when I interrupted its turn; the owner's click in that chat opens it), and his reading of both is the first thing after. What stays open: found-defects 1187, 1207, 1210, 1257–1259 (as at stage 29), 860, 1262 and 1264 (ordered: his «treat it», 22:15), 1265 (in `wand-follow-c33`, its design merged at 21:30), 1300–1305, 1349; the question of a decoder after a change of the system's FFmpeg (18:46) is the owner's. **The CI of that master (run 51145633501, ended 23:03; the owner's job log, kkt-26.12.22 M8):** `test`, `ffmpeg9`, `flatpak` and `windows-build` green; `windows-picture` red by our one line (found-defects 1350) and `windows-test` red with three of 2847 — 860 again (WER kept nothing), 1351 (`t1980`: Windows' own bounds) and 1352 (`t4813`: the stand past the scene's end); the cures are ordered at 23:26. The release is `kt26.12.22-5a79c188` in the main checkout's `src/target/dist-out/` (the Linux tarball 21:42, the Windows zip 21:47; `/tmp/kt-handover/release-s30.log`).
 
 ## A UI review is against the whole checklist (2026-12-05)
 
-The owner, kkt-26.12.05 H34: "я по прежнему напоминаю чтобы агенты записывали проблемы с которыми мы сталкиваемся и не
-допускали их более". Every class he repeated is a numbered item of the UI checklist in `src/apps/kt-app/CLAUDE.md`
+The owner, kkt-26.12.05 H34: "I keep reminding that the agents write down the problems we run into and do not
+let them happen again". Every class he repeated is a numbered item of the UI checklist in `src/apps/kt-app/CLAUDE.md`
 (1–41, with its guard test or the test it still needs). So:
 
 - **Every review of a branch that touches the interface is against the WHOLE list**, not the items its brief named. The
@@ -302,8 +302,8 @@ The owner, kkt-26.12.05 H34: "я по прежнему напоминаю что
 
 ## What executors find and leave
 
-2026-11-04: "а ты вообще читаешь что там агенты находят какие-то баги которые не трогают? Как бы нам
-это надо собирать и обдумывать тоже.."
+2026-11-04: "do you even read that the agents find some bugs there that touch nothing? How
+we ought to be collecting and thinking over this too.."
 
 - **`docs/found-defects.md` is the one list** of what any agent saw and did not fix: what a person
   suffers, where, the evidence, the state, the verdict. A remark in a report, in a session's memory
@@ -325,8 +325,8 @@ The owner, kkt-26.12.05 H34: "я по прежнему напоминаю что
   load report and asked GitHub for updates. The GUI binary is NEVER started outside the live bench
   (`scripts/live-check.sh`, its own virtual display and XDG folders): the version comes from
   `finish.sh`'s `VERSION:` line or `git describe`, not from running the program.
-- **Never tune the program to one machine** (owner, 2026-11-08: "ты весь софт под конкретную машину
-  пытаешься оптимизировать? насколько же это тупо"). No design waits for his journal: priorities,
+- **Never tune the program to one machine** (owner, 2026-11-08: "are you trying to optimize the whole software for one concrete
+  machine? how stupid that is"). No design waits for his journal: priorities,
   budgets and thresholds are general rules or are measured at run time on the machine that runs the
   program, and are proved on our benches (llvmpipe, the showcase, the relinked copy). His journal
   confirms that a fix reached his machine; it never decides the design.
@@ -337,12 +337,12 @@ The owner, kkt-26.12.05 H34: "я по прежнему напоминаю что
   `mix_player`, took 55 GB of 61 with no swap; the OOM killer took the Claude app and all three
   executors with it). Every brief says: heavy or new test binaries and the program on a big project
   run under a memory cap, `systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 <cmd>`.
-- **Discussion is not a go** (owner, 2026-11-07, stopped a start: "я не говорил ИДТИ ДЕЛАТЬ. МЫ НЕ
-  ОБСУДИЛИ ЕЩЕ ДО КОНЦА!"). An executor starts only on his explicit word to start; an answer, a file
+- **Discussion is not a go** (owner, 2026-11-07, stopped a start: "I did not say GO AND DO IT. WE HAVE
+  NOT FINISHED DISCUSSING IT YET!"). An executor starts only on his explicit word to start; an answer, a file
   or a folder he sends is part of the discussion, not that word. Every brief carries the class rule
   of CLAUDE.md: the complaint's mechanism, then every subsystem where it can act; never a scope
   named after the one place he gave as an example.
-- **Every executor's report ends with "Найдено, не исправлено"**, or the word "ничего". A report
+- **Every executor's report ends with "Found, not fixed"**, or the word "nothing". A report
   without the section goes back to the executor before the merge.
 - **The merge is not finished until the list is updated**: each item gets a row in the turn its
   branch is merged, or the row of an item the merge fixed moves to `fixed`.
@@ -361,7 +361,7 @@ The owner, kkt-26.12.05 H34: "я по прежнему напоминаю что
   too. Feature switches that double the artefacts (frozen vs std math) are built one at a time.
 - **`df -h /media/e/developer` at the start of every turn of the orchestrator, and a floor of 60 GB free**
   (2026-12-20, kkt-26.12.20 M6: the disk stood at 100 % from 04:50 to 06:03 — five days after the move to ZCode
-  the orchestrator had pruned nothing, and the owner wrote "чаты видимо засрали всё место"). The moment the floor
+  the orchestrator had pruned nothing, and the owner wrote "the chats apparently shit up the whole place"). The moment the floor
   is crossed, before any other work: `cargo clean` of an idle tree's target (a chat whose turn ended for long, a
   held chat — mosh-sharp's gave 43.3 GB); `cargo clean` of orch's `target/ffmpeg-test-container` when no finish
   run is near (24.6 GB; the next finish run rebuilds it); `scripts/target-prune.py` over each active Linux target
@@ -372,7 +372,7 @@ The owner, kkt-26.12.05 H34: "я по прежнему напоминаю что
   word alone. What the trees weighed that morning: orch 124 GB (debug 42, win-container 52, ffmpeg-test-container
   24), features-slow 44, fx-graph 28, mosh-sharp's idle tree 44 — four trees with targets do not fit on 325 GB,
   three do. **features-slow cleaned at 06:07 by the owner's own order in its chat** (kkt-26.12.20 M7:
-  "ЧИСТЬ ДИСК БЛЯДЬ…": `deps` and `incremental` of orch, of its own tree, and fx-graph's `incremental` — 90 GB,
+  "CLEAN THE DISK DAMN IT…": `deps` and `incremental` of orch, of its own tree, and fx-graph's `incremental` — 90 GB,
   nothing lost, both other trees idle). His order given in a chat stands above "an executor does not prune" and
   is done at once, build caches only; without such an order the rule of "In ZCode" stands — the executor
   reports, and the orchestrator cleans.
@@ -386,14 +386,14 @@ The owner, kkt-26.12.05 H34: "я по прежнему напоминаю что
   he is asked to check or decide, on which release, and beside it the orchestrator's links (claim,
   found-defects row, change, executor) so his answer leads straight to the place to fix. A report
   that asks him something adds the row in the same turn; an answer moves it to "Answered".
-- **He pushes master alone** (owner, 2026-12-20, kkt-26.12.20 M2: "я не буду пушить не в мастер НИКОГДА. можешь
-  даже не предлагать"): a push of any other branch is never offered to him — not as a step, not as an option. What only
+- **He pushes master alone** (owner, 2026-12-20, kkt-26.12.20 M2: "I will NEVER push to anything but master. you
+  need not even offer"): a push of any other branch is never offered to him — not as a step, not as an option. What only
   the CI can show waits for the next stage's push of master and is named as not verified until then.
 
 ## Three execute, two prepare (2026-11-20)
 
-Owner: "еще пару чатов изучать что-то, улучшать по спекам. подготавливать архитектурные вещи - спеки.
-но не выполнять их. выполняют только трое." At most three sessions write code (executors). Two more
+Owner: "a couple more chats to study things, improve along the specs. prepare architectural things - specs.
+but not execute them. only three execute." At most three sessions write code (executors). Two more
 are spec sessions: they study the code and the specs, write `docs/features/` notes, OpenSpec
 proposals and designs, and revise specs, on their own branches, with no code and no `apply`. Their
 designs wait for the owner's questions to be answered (rows in `owner-checks.md`) and are then taken by
@@ -427,19 +427,19 @@ scenario in a design carries its PATH line.
 
 ## Standing go (2026-11-09)
 
-"когда эти закончат - продолжай другие делать по таблице" — the owner's word to start, without asking
+"when these finish - go on making the others by the table" — the owner's word to start, without asking
 again, the remaining rows of the order table in `docs/engine-audit.md` as slots free (≤3 at once):
 `one-scheduler`, `gpu-arbiter` (both after `structured-telemetry` merges, so its trace can judge
 them), `stream-layout-per-build`, `memory-ledger`, `fused-pointwise-runs`, the local cost queue
 (row 128 only on his word), test hygiene. Stages and finish.sh as usual; master by a merge commit.
-"не надо меня ждать - запускай сам по мере завершения все сам" (same day): no card waits for his click.
+"do not wait for me - launch everything yourself as things finish" (same day): no card waits for his click.
 A turn an executor's notice started cannot start a session (the app refuses), so the start goes as
 a card AND is made with its `proposal_id` on the first turn that can — his reply or the next notice.
 
 ## No questions, no runaway processes (2026-11-10)
 
-"Ты долго очень по хуйне меня спрашиваешь и жгешь cpu какими-то debug тестами... ОПЯТЬ нету никакой
-защиты от долгих вычислений.. оно там часов 10 жжёт CPU уже..." An orphan `kt_time` test binary,
+"You ask me nonsense for too long and burn cpu with some debug tests... AGAIN there is no
+protection at all from long computations.. it has been burning CPU there for 10 hours already..." An orphan `kt_time` test binary,
 left by an executor whose worktree was removed, ran 21 hours at a full core.
 - A diagnosed defect of his run is fixed without asking him first; only a look/behaviour he set is a
   question. Report what started.
@@ -453,8 +453,8 @@ Stage closed: `finish.sh` at kt26.11.07-677c2f5b, master there: 1588 of 1588, 79
 adds `idle-cpu` to the stage of kt26.11.06-b42cbff4, which held `gpu-render-hardening`, `render-speed-no-card` (a render with no card beats
 the deleted CPU build), `control-layouts`, `test-stability`. Next, in the owner's order:
 
-0a. **Now (owner, 2026-11-07 evening): maximum performance of everything**, "невозможно пользоваться
-   программой". Running: `ui-frame-cost`, `cached-range-plays` (merging), `telemetry-journal`.
+0a. **Now (owner, 2026-11-07 evening): maximum performance of everything**, "it is impossible to use
+   the program". Running: `ui-frame-cost`, `cached-range-plays` (merging), `telemetry-journal`.
    Queue by his words: `edit-without-rebuild` (found-defects 110, 111, 117: a real edit, a loop
    region or a meter read rebuilds the whole audio engine, 412-447 ms on his project), then
    `audio-fx-cost` (every audio effect against real time). Deferred: `window-content-reach`, the

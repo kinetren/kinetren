@@ -188,7 +188,7 @@ for us are already expressed differently.
 not a tick on the existing one, and it must by default change not a single byte of
 the sound.
 
-kkt-26.12.07 J4 (the owner: "как в sony vegas - ctrl+потягивание за край события"): the missing half is designed in change
+kkt-26.12.07 J4 (the owner: "like in sony vegas - ctrl+dragging the event's edge"): the missing half is designed in change
 `edge-rate-stretch` — Ctrl at the press on an edge stretches (the speed follows the length, the pair and the curves keep
 their picture), a separate effect Slowed carries the speed without a reverb, the speed is a chip on the event; ripple
 comes from `ripple-and-trim-modes` when it is on, pitch-keeping stays a separate DSP.

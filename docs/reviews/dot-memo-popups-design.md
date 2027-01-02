@@ -7,7 +7,7 @@ export of the tip, no checkout: `openspec validate --all --strict` is 92 of 92. 
 from the registry. Line numbers are the tip's; `design.md`, `spec.md`, `proposal.md` and `tasks.md` are the change's
 own files.
 
-**Verdict: НЕ merge-ok 37c92b80482b965ddeb8f9085aaa1f2153c8504f as a design — not "builds allowed" yet: five things in
+**Verdict: NOT merge-ok 37c92b80482b965ddeb8f9085aaa1f2153c8504f as a design — not "builds allowed" yet: five things in
 the design's files (F1–F5), each small to close.** The direction holds and nothing is to be redrawn: the two hints and
 the cut names go to the status line, the hash becomes a text one can copy, t4613 holds the door. What is missing is
 one class walk completed (F1), a check that is the place's and not the old pop-up's (F2), one decision on the hash's
@@ -204,7 +204,7 @@ stand where they should; no blocker; three advisories (A7–A9), none of them be
   three kind cells (`gen_ui.rs:694`, `transition_editor.rs:182`, `fx_registry.rs:946`). The third form of a preset's name
   exists and is taken: `preview_cell(.., "", &r.name, ..)` at `fx_registry.rs:999`, with the variant's hint on its
   Response (`:1008`). A mask's name is never cut by the program: `next_mask_name` makes "<stem> N"
-  (`kt-model/src/mask.rs:901-906`), the stems are at most seven letters ("Палочка") in the five catalogues, and nothing
+  (`kt-model/src/mask.rs:901-906`), the stems are at most seven letters ("Wand") in the five catalogues, and nothing
   else writes a mask's name.
 - **F2 — closed.** `Galley::elided` is public — "Set to true the text was truncated due to `TextWrapping::max_rows`"
   (`epaint-0.36.1/src/text/text_layout_types.rs:750-751`) — set where a row is dropped (`text/text_layout.rs:596-598`,

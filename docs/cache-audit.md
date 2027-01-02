@@ -1,7 +1,7 @@
 # Cache audit (kkt-26.11.22 D2)
 
-The owner, answering Q55 (kkt-26.11.22 line 5): "у тебя что, после каждой цепочки есть отдельный кэш?!?!? а не
-дохера ли мы данных сейчас в таком случае храним??"
+The owner, answering Q55 (kkt-26.11.22 line 5): "you mean, after every chain there is a separate cache?!?!? and don't
+we store a shitload of data in that case??"
 
 This file lists every cache the program keeps today, in memory and on disk. For each one it says what the cache
 holds, its key and its bound, the bytes measured on the heavy showcase, and whether a cache of FINAL preview
@@ -140,7 +140,7 @@ In order of bytes saved.
 5. **Datamosh history kept on disk (`durable-history-and-mix`, planned).** With the final frames on disk, a
    played stretch needs no history. The history is needed again only when the person seeks or edits into a
    moment not held.
-   - **Cut by the owner (D6, kkt-26.11.22 line 9): "Только финальные кадры".** No history on disk; on a miss it
+   - **Cut by the owner (D6, kkt-26.11.22 line 9): "Only final frames".** No history on disk; on a miss it
      is recomputed from the cut. `durable-history-and-mix` keeps only the mix tier (revised 2026-11-24), and the
      `history/` kind left `project-cache-folder`'s layout.
 6. **Keep:**
@@ -182,8 +182,8 @@ the other on the same `heavy.kt` (`showcase --heavy`, footage in `/dev/shm`), ll
   device, where the memo stays); its bound was 64 MB.
 ## Cut 2: closed by the owner (D7, kkt-26.11.22 line 10)
 
-The owner's answer: "я вообще не понимаю проблему. у тебя есть кэш рендера - ты его декодируешь как видео и
-отображаешь - дальше что не так?" So **R.46 and R.62 stay as they are**: no option below is taken and no test of
+The owner's answer: "I don't understand the problem at all. you have a render cache - you decode it as video and
+display it - what is wrong next?" So **R.46 and R.62 stay as they are**: no option below is taken and no test of
 theirs moves. What he expects is the final-frame cache: a held stretch decodes the cached video and shows it, and its
 sources are not decoded at any size. That is built by `project-cache-folder` and then `persistent-cache` (mosh-sharp),
 and in memory by `durable-moment-key` (below). A stretch not held yet still decodes its sources once, at the sizes
@@ -194,7 +194,7 @@ The orchestrator took cuts 1, 3 and 4 (mosh-sharp) and asked the owner about cut
 set himself (R.46, R.62), so it is a question for him, not a cut.
 **What decides the decode size today.** One function per clip, `clip_decode_quality` (`kt-engine/src/video.rs:983`):
 the conform size of the clip's rule (`clip_base_quality`, R.62) times the decode step (`clip_decode_scale`, R.46).
-- **The step (R.46, the owner's "давай")** is a whole number 1–4. It is `min(the chain's maximum zoom over the
+- **The step (R.46, the owner's "go ahead")** is a whole number 1–4. It is `min(the chain's maximum zoom over the
   WHOLE clip, the file's native headroom ROUNDED UP, the buffer ceiling)`. These were his decisions: one step a
   clip, headroom rounded up, preview and export alike.
 - **The conform size (R.62)** is the size of the rule's frame on the canvas. For "fill" it is the whole filled

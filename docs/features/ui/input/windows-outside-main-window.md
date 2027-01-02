@@ -55,9 +55,9 @@ foreign; the editors draw their own chrome and ask the window manager only for t
 
 ## What users say
 
-The owner, `docs/ktprompts/v26.10.txt` line 65: "окна fx и прочие окна не должны ограничиваться основным окном
-приложения, хочется их выдвигать и за пределы основного окна, без потери производительности, и с полностью тем же
-стилем самого окна."
+The owner, `docs/ktprompts/v26.10.txt` line 65: "the fx windows and the other windows must not be limited to the application's main
+window, one wants to push them out beyond the main window, without losing performance, and with fully the same
+style of the window itself."
 
 NO QUOTES: no web access in this spec session (2026-11-20). The search would be the editors' forums and r/premiere, r/davinciresolve, r/VEGASPro for the feature by its name in the table; the editor rows are [NOT VERIFIED] for the same reason, and the next wave verifies them live.
 

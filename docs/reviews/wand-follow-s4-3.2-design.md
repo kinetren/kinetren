@@ -150,8 +150,8 @@ to D4's list (and D8's), and say that each gets a composition's path as it gets 
 The composed picture itself has one door: every executor that resolves a nest with a wand goes through
 `resolve_chain` → `wand_read` (`engine.rs:3981-4003`), whatever engine it is.
 
-**H23's bar** (kkt-26.12.05 line 27: "нормальный magic wand который работает в реальном времени… ты пользователю
-предлагаешь каждый кадр выделять? или ты не доделал другой режим где маска автоматическая";
+**H23's bar** (kkt-26.12.05 line 27: "a normal magic wand that works in real time… are you offering the user to select every
+frame? or did you not finish the other mode where the mask is automatic";
 `docs/user-feedback.md:3161`): automatic, and following as the picture plays. The path is a cache laid behind the
 play, so the person meets the first pass: the preview holds its last picture under Loading for a moment whose path
 is not laid, and the row says how far the pass is. For a composition that pass is slower than for a file (a composite
@@ -237,7 +237,7 @@ From an export: `openspec validate --all --strict` is 92 of 92. The archived del
 main spec's text again (it did not at 91ba89ad). A trial merge with orch (`ebf1fad8`) conflicts in
 `docs/found-defects.md` only: orch's row 854 beside the branch's rows 852 and 1049 — keep both.
 
-**Verdict: НЕ merge-ok 545a6d26a34de0e37749dd36169048232c4aa44a — wand-follow 2.4 as a design; one finding, small
+**Verdict: NOT merge-ok 545a6d26a34de0e37749dd36169048232c4aa44a — wand-follow 2.4 as a design; one finding, small
 (F1); with it in the delta and the tasks, builds are allowed.** The design takes the three answers whole — the
 sibling of the offline engine with its six lines (D9.1), the composition's identity for the key (D9.2), the source's
 frames for a time-stretched event (D9.3), the eleven readers (D9.5), the tests and their numbers (D9.6), the words of
@@ -307,7 +307,7 @@ builds are allowed for it; two advisories.**
 - The deltas are additions only: by script, nothing of the main specs' text is removed; `media-index` gains two
   sentences and one scenario (t4802), `ui-reach` one sentence and one scenario with its PATH (t4802). The class walk
   found row 1250 (`remove_stale` takes a live download's files after ten minutes of network silence).
-- The button's words are the catalogues': `rescan` is «Искать снова», «Buscar de nuevo», "重新查找", «إعادة البحث»
+- The button's words are the catalogues': `rescan` is «Search again» (ru), «Buscar de nuevo», "重新查找", «إعادة البحث»
   (`ru.toml:1811`, the others at the same line). t4802 red first; the 160-character limit is kept (en 154, es 158).
 
 - B1. Row 1250 is the same class left open: "the program removes what another copy of the program may hold". Its

@@ -22,8 +22,8 @@ checked: 2026-12-05
 ## Essence
 
 A person coming from another editor brings his eyes and his hands, not only his shortcuts. The owner,
-`kkt-26.12.05.txt` line 44 (H35): "в других программах пики аудио дорожек отображаются по разному, а когда я
-переключаюсь на другие \"пресеты управления\" - я по прежнему вижу наш вариант.." Today a style (`controls.rs` `Style`)
+`kkt-26.12.05.txt` line 44 (H35): "in other programs the peaks of audio tracks are displayed differently, and when I
+switch to other \"control presets\" - I still see our variant.." Today a style (`controls.rs` `Style`)
 binds keys, a panel arrangement and the wheel; the waveform, the filmstrip, the track names and the click habits stay
 ours.
 

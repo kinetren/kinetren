@@ -5,7 +5,7 @@ delta `media-index` (the requirement and its four scenarios), the design's four 
 `hash_shared`; the four tests and the six scenes' helper. Nothing was built or run — kt-media whole 144/144 on Linux is the author's number; the wine stand is the
 orchestrator's, after the finish run. The four document guards rc 0, validate 80 of 80 on `8e2295eb` in my tree.
 
-**Verdict: merge-ok e100edee ПОСЛЕ одного хунка** — the single-flight's error path (W-2 below: an errored leader leaves its registration in, and the lanes that joined
+**Verdict: merge-ok e100edee AFTER one hunk** — the single-flight's error path (W-2 below: an errored leader leaves its registration in, and the lanes that joined
 wait the whole 30 s cap before hashing themselves). Everything else holds; the six answers below.
 
 ## W-1 — the margin's arithmetic is right; exotic mounts degrade to today's behaviour

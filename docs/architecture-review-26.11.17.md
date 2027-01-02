@@ -1,8 +1,8 @@
 # Kinetren architecture review (2026-11-17, read-only)
 
-Asked by the owner (kkt-26.11.17 S3): "я уже немного устал это делать каждый раз для тебя — ты подумай
-отдельным агентом — может там фундаментально breaking changes какие-нибудь нужны? может архитектура у
-нас не верная?"
+Asked by the owner (kkt-26.11.17 S3): "I am already a bit tired of doing this for you every time — you think
+as a separate agent — maybe some fundamentally breaking changes are needed there? maybe our architecture
+is not right?"
 
 Sources read: `CLAUDE.md`, `docs/architecture.md`, `docs/engine-audit.md` (the 2026-11-08 audit that
 answered "a new engine?" with "no"), `openspec/specs/video-plan/design.md`, the archived designs of
@@ -142,7 +142,7 @@ the same facts:
 Nothing in the UI tells him this. He sees it as a defect.
 
 **"The CPU idles"** (N4) is true and structural:
-- `compute-kernels-render` deleted every CPU video kernel (owner "удаляй", 2026-11-04);
+- `compute-kernels-render` deleted every CPU video kernel (owner "delete it", 2026-11-04);
 - so on his machine all video math has to go through the weakest device he owns;
 - even that device is fed at 4–30 %.
 
@@ -302,8 +302,8 @@ complaints 2 and 4 and the loop laps)
     This is the same as the frame memo's key and the pass-time disk cache's key.
   - "Render region to cache" (VEGAS Selectively Prerender) is an explicit action.
   - Optionally, background fill of regions the self-check marks "not real-time". This needs his
-    decision against "the program at rest costs nothing"; he said in L4 "я не против чтобы оно
-    наперед считало".
+    decision against "the program at rest costs nothing"; he said in L4 "I am not against it counting
+    ahead".
   - The coverage bars already show kept composites (invariant 4).
   - The export may reuse cached frames of the same device and size (bytes equal on one device,
     invariant 11).

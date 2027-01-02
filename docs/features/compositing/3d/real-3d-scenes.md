@@ -65,10 +65,10 @@ correctly when the camera moves.
 
 ## What users say
 
-The owner, `docs/ktprompts/v26.10.txt` line 152: "внедрить настоящий 3d не потеряв в производительности и не
-усложнив код - что-то выкинув. Ну и тот же эффект параллакса - хотелось бы и кастомными шейпами делать"; lines
+The owner, `docs/ktprompts/v26.10.txt` line 152: "to bring in real 3d without losing performance and without
+complicating the code - by throwing something out. And the same parallax effect - I would like to do it with custom shapes too"; lines
 121–124: a feature study of professional editors in assembling complex 3D scenes, their bug trackers, what people
-ask for and complain about. Earlier (R.29): "в направлении After Effects … и 2d и 3d в проекте".
+ask for and complain about. Earlier (R.29): "in the direction of After Effects … both 2d and 3d in the project".
 
 NO QUOTES: no web access in this spec session (2026-11-20). The search the owner asked for (R2: dump the bug trackers
 of AE, Fusion, Nuke, Blender's compositor) needs the tracker tools of `docs/features/_trackers.md` with network access;

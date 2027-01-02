@@ -4,8 +4,8 @@ Reviewer: spec. Scope: the order of 06:05 with its two questions; the commit rea
 lines traced through both consumers' windows. Nothing was built or run — the stand of t4814 (1000 direct launches under 200 copies of the test binary, 32 CPUs: 0 of
 1000; before, by the review's stand: 2 of 1000) and kt-engine whole 736 passed, 3 skipped, 286 s are the author's numbers. The four document guards rc 0 in my tree.
 
-**Verdict: НЕ merge-ok `62ed0b15` — одно место, в строке, не в коде: две неэкранированные `|` в ячейке State ломают таблицу (класс строки 1261).** Код отвечает на
-оба вопроса и держит; merge-ok после однострочного лечения.
+**Verdict: NOT merge-ok `62ed0b15` — one place, in a line, not in the code: two unescaped `|` in the State cell break the table (the class of row 1261).** The code answers
+both questions and holds; merge-ok after a one-line cure.
 
 ## The row's two pipes
 

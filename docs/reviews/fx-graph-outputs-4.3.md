@@ -34,4 +34,4 @@ them only for what the hint claims. Nothing was built (stage 28's finish holds t
   mouse motion. Memo the answer per (chain revision, slot, output) in the editor, as `wand_paths_of` does per revision.
 - **A2, "it costs twice".** It is the effect that runs twice, not the frame. "…so the picture stays as it is: this
   effect costs twice" says what doubles. This changes one string in each of the 5 catalogs. The ru and es texts
-  already read as "вдвое дороже" and "cuesta el doble" of the effect in context, so they can stay.
+  already read as "twice as expensive" and "cuesta el doble" of the effect in context, so they can stay.

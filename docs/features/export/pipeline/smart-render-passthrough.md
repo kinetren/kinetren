@@ -281,8 +281,8 @@ chosen automatically from five candidates on someone else's machine. So we can g
 named reason ("the source is h264 High@4.0, the export will open as
 libx264 Main@3.1 — a copy is impossible"), not a silent re-encoding.
 
-**2026-11-20, the owner's later word.** `v26.10` X1 and `kkt-26.11.18b` U5 ("кэшированный финальный рендер …
-среди уже отрендеренных файлов искать … по индексам каким-то что можем переиспользовать") ask for mechanism
+**2026-11-20, the owner's later word.** `v26.10` X1 and `kkt-26.11.18b` U5 ("a cached final render …
+search among the already rendered files … by some indexes for what we can reuse") ask for mechanism
 No. 2 between our OWN renders: an earlier export at the same settings, the same encoder and the same device
 is the "preview file". That removes this verdict's objection for that case (one encoder, one settings
 fingerprint, parameter sets carried in-band), not for the source-copy hybrid. Designed in

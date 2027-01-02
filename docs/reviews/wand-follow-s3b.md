@@ -3,7 +3,7 @@
 Reviewer: spec. Scope: four commits — `545e71e4` (2.4: the code, the tests, task 2.4 ticked, the line for What's new), `3dc6b452` (orch `59e51cac` in),
 `d885be5e` (the archives of `ffmpeg-download-keep-first` and `forgotten-cache-folder`), `f4047457` (the race of 1254; an amend of `00c27bbc` — the two differ
 in documents only). Read against my design verdict `90b4964a` (`docs/reviews/wand-follow-s4-3.2-design.md`), the change's D9 and D9.9, the delta, the tasks, rows
-1252 and 1254, and the owner's H23 (kkt-26.12.05: "нормальный magic wand который работает в реальном времени"). A review by reading: no build, no test, no GUI.
+1252 and 1254, and the owner's H23 (kkt-26.12.05: "a normal magic wand that works in real time"). A review by reading: no build, no test, no GUI.
 The author's turn ended without its report, so its facts were read where they stand — the logs `fs-w24-*.log` under `features-slow-2b18bc/src/target/` — and the
 orchestrator's two wine logs. Orch's tip is `297836b2` now (`48b281ad` when the request came; one document more since, on no file of this branch). A trial merge into it
 is clean (tree `902b6c3c`): in an export of that tree `openspec validate --all --strict` is 76 of 76, the four index guards rc 0, and found-defects holds 1204, 1205,

@@ -198,7 +198,7 @@ And "switched it on once and no longer use it, because the reset wipes everythin
 The whole tool. There is no effect that changes the tone or colour of the frame as such; there are no scopes, no histogram, no vectorscope to see the result; there is no notion of "colour space" in the model or in the project file. There is also no 2D control: `widgets::param_row` draws exactly one `DragValue` per parameter, while a wheel is one gesture that writes three parameters at once.
 
 **Since 2026-12-22 — opened as the change `color-wheels`** (the owner's decision of 2026-12-21, kkt-26.12.20
-M10 «в.2. открывай»: the cards of priority A open as changes; F-CLR-001 is wave W8 of F-FX-007). What the
+M10 «v.2. open them»: the cards of priority A open as changes; F-CLR-001 is wave W8 of F-FX-007). What the
 tree answers to the three statements above, read on 2026-12-22: an effect is a plugin now, so the wheels are
 a plugin of `src/plugins/fx-video-color` with no format change; `color_grade`, `duotone` and `posterize`
 exist (F-CLR-007 is done) and none of them balances; the source's matrix and range are read at decode. The

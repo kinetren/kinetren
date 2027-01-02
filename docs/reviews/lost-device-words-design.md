@@ -2,7 +2,7 @@
 
 Reviewer: spec. Scope: the propose phase — five files, +507: the proposal, the design, the tasks and the delta of
 `openspec/changes/lost-device-words/`; no line of code, no run. Read against the brief (`brief-fx-graph-lost-device-words-26-12-20.md`),
-the owner's M4 (`docs/ktprompts/kkt-26.12.20.txt:17`: "c29: написать"), found-defects 1188, the UI checklist 1–43
+the owner's M4 (`docs/ktprompts/kkt-26.12.20.txt:17`: "c29: write it"), found-defects 1188, the UI checklist 1–43
 (`src/apps/kt-app/CLAUDE.md:365-453`), the five catalogs and the code at orch `d5eb26c1` — the commit changes no code. A trial merge
 into orch `d5eb26c1` is clean.
 

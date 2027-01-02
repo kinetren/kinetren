@@ -9,7 +9,7 @@ of 2026-11-20 is in [`docs/user-feedback.md`](../user-feedback.md).
 uploaded file. That covers the voice, the captions, the music bed, the titles, the cut, the
 loudness and the thumbnail. The channel is the proof that the program works. If a tool the
 production needs is missing, it becomes a feature of the program, never an outside service (owner,
-twice: "эти самые ролики сделаны в этом же редакторе", "tts должен быть в самой программе сделан").
+twice: "these very videos are made in this same editor", "tts must be made in the program itself").
 
 So every video:
 - says so on screen: *Made entirely in Kinetren — voice, captions, edit*;
@@ -21,7 +21,7 @@ So every video:
 
 ## Every video is a pair
 
-The owner: "короткие рилсы ютуба и расширенная версия ролика", both narrated.
+The owner: "youtube's short reels and the extended version of the video", both narrated.
 
 | | Short | Extended |
 |---|---|---|

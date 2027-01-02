@@ -4,8 +4,8 @@ Reviewer: spec. Scope: the order of 19:55; one commit, five files, +123/−25 re
 t4807's rewrite and t4822, row 1265, task 4.3's tick). Nothing was built or run — her numbers: t4822 red on the old lines («the last good frame answers»); kt-engine
 whole 738 passed, 3 skipped; kt-app whole 972 passed, 3 skipped; dist_guard 37/37; validate 80/80; the trial merge clean. The four document guards rc 0 in my tree.
 
-**Verdict: merge-ok a8b3fb0b ПОСЛЕ одного слова (W-1 — противоречие в доке варианта, одна строка) и с ответом на твой четвёртый пункт: ДА, дефект — место названо
-пробой, владелец времени жизни заглушки — общий gave-up set ( recommendation ниже). W-2 и W-3 — слова с следующим касанием.**
+**Verdict: merge-ok a8b3fb0b AFTER one word (W-1 — a contradiction in the variant's doc, one line) and with an answer to your fourth point: YES, a defect — the place is named
+by a probe, the owner of the stopgap's lifetime is the common gave-up set ( the recommendation below). W-2 and W-3 are words with the next touch.**
 
 ## The cure by reading
 
@@ -35,7 +35,7 @@ not in the folder — the next build lays the span again".
 `put` ends with `s.account.get_or_insert_with(…WandPaths…).set(b)`; `remove` subtracts the bytes and bumps the generation but never `set`s — between a build
 change's stopgap removal and the next put, the ledger's `WandPaths` tenant is overstated. One line in `remove`: `s.account…set(s.bytes)`.
 
-## (4) The export-laid stopgap — ДА, дефект; владелец — общий gave-up set
+## (4) The export-laid stopgap — YES, a defect; the owner is the common gave-up set
 
 **Your reading is right, and the probe of the sequence holds by the code**: the export's `lay_for` runs on its own thread with a LOCAL skip; `lay` on a cut puts the
 stopgap into the SHARED `f.paths`; the pass's `look` sees it held (`holds(key, len)` true) with `given_up = skip.contains_key` false — the row says "lost at …";
@@ -66,15 +66,15 @@ deadlock by reading. **t4841** — bare `WandFollow::default()` (no pass thread)
 position, the SECOND `lay_for` re-asks nothing and the mask state says `given_up && laid` with `lost_at` = the cut — red on `a8b3fb0b` with the exact message, green
 0.086 s. Her numbers: kt-engine whole 739/3sk, dist_guard 37/37, validate 80/80.
 
-## Re-check — task 4.1 `29b4d02d` (the row's state words; НЕ сливаю, четыре пункта) — 2026-12-24, 23:02
+## Re-check — task 4.1 `29b4d02d` (the row's state words; NOT merging, four points) — 2026-12-24, 23:02
 
-**Verdict: НЕ merge-ok — W-1 подтверждён чтением, остальное проверено и добавлено.**
+**Verdict: NOT merge-ok — W-1 confirmed by reading, the rest checked and added.**
 
-- **W-1 подтверждён.** The engine sets `given_up` and `lost_at` = the cut TOGETHER (`wand_follow.rs:350-356`); the "Lost at" block (`masks.rs:341-347`) reads
+- **W-1 confirmed.** The engine sets `given_up` and `lost_at` = the cut TOGETHER (`wand_follow.rs:350-356`); the "Lost at" block (`masks.rs:341-347`) reads
   `st.and_then(|s| s.lost_at)` with NO `given_up` guard, and the new "Stopped at" block is guarded by `given_up && lost_at` — a cut span shows **"Lost at T" AND
   "Stopped at T", both in the error style, both clickable to T**. The width measures ONE of each template (PCT 100, Lost timecode, Stopped timecode) — two lines in
-  the narrow panel wrap (rule 3). My vote: **(б) now** — the "Lost at" line guarded by `!given_up` (after 4.3 `lost_at` implies `given_up`, and "Stopped at"
-  supersedes it; keep the block alive for a future genuine `lost_at` WITHOUT the cut); **(а)** — the engine splitting `lost_at` (a genuine loss of tracking) from
+  the narrow panel wrap (rule 3). My vote: **(b) now** — the "Lost at" line guarded by `!given_up` (after 4.3 `lost_at` implies `given_up`, and "Stopped at"
+  supersedes it; keep the block alive for a future genuine `lost_at` WITHOUT the cut); **(a)** — the engine splitting `lost_at` (a genuine loss of tracking) from
   `stopped_at` (the cut) — is the right feature IF a row-level mid-span loss is ever wanted, its test first. Neither touches the 4.3 shared set's locks (MaskState's
   fields are plain; the deadlock question was re-locking the set inside `lay_found` — both options add none).
 - **W-2 confirmed.** The memo key is `(font size, family, pixels-per-point)` — no language; the measured words are the catalogue's (translated lengths differ), and

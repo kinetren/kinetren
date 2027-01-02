@@ -42,8 +42,8 @@ on 2026-12-06, and D4 has to change before a person can meet it. F2 and M1 are s
   2. the masked layer has no known path;
   3. every frame of it is incomplete, and the preview holds its last picture under Loading;
   4. the pass waits for the end of play, so this lasts for the whole loop.
-- That is the owner's rule of 2026-12-06 in its plainest case: "иначе оно в регион-лупе вообще никогда не построит кеш
-  пока пользователь не остановится". A path is a cache, and D3 itself says so.
+- That is the owner's rule of 2026-12-06 in its plainest case: "otherwise in the region loop it will never build the cache at all
+  until the user stops". A path is a cache, and D3 itself says so.
 - **The fix, in D4 and the pass:**
   - **The pass runs during play.** Its thread lowers itself at start (`prio::ask(Want::Background)`); it is a leaf of the
     program's, and FFmpeg's own decoder threads inherit the lowered priority, which is right.

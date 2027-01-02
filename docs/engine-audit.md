@@ -1,10 +1,10 @@
 # Engine audit — defects by mechanism, the core question, schedulers and JIT
 
 Change `engine-audit` (2026-11-08), registry `docs/ktprompts/kkt-26.11.08-index.md` H10–H11.
-The owner asked (line 16 of `kkt-26.11.08.txt`): «может нам учитывая все огрехи которые насобирали
-за всю историю - придумать новый движок? а этот выкинуть просто как breaking change?», then (line 18):
-«запускай разбор дефектов по механизмам ... по поводу планировщика - возможно даже не только GPU но и
-CPU планировщик. И может быть задуматься JIT математики и вычислений?»
+The owner asked (line 16 of `kkt-26.11.08.txt`): «maybe, considering all the flaws we have collected
+over the whole history - should we invent a new engine? and just throw this one out as a breaking change?», then (line 18):
+«launch the analysis of the defects by mechanisms ... as for the scheduler - maybe not only the GPU one but also a
+CPU scheduler. And maybe think about JIT for the math and the computations?»
 
 This is an analysis. It changes no product code. Numbers come from the archived changes, the specs'
 design records, `docs/found-defects.md`, the executors' hand-over notes, or the measurements in §0.
@@ -150,7 +150,7 @@ without a clock (t1671's rule).
 
 Where it happens: the UI thread, the audio render thread or a sidecar holder blocks on a composite, a
 GPU job, an fsync, a build, a lock held through a build, or a file open. The defect class behind
-"interface frozen" and "cannot Undo" (owner E8: «я просто БУКВАЛЬНО НЕ МОГУ ОТМЕНИТЬ СВОЙ ЖЕ ЭФФЕКТ»).
+"interface frozen" and "cannot Undo" (owner E8: «I simply LITERALLY CANNOT UNDO MY OWN EFFECT»).
 
 | Defect | Cost | State |
 |---|---|---|
@@ -459,8 +459,8 @@ whose resources.
 - The scheduler would not repeat those gains. It makes them the default for the next producer.
 - The open rows it addresses: 94, 98, 114, 122, 134, 140, 143, 144, 147, 148, 149, and the timers.
 
-**No machine decides the design** (owner, H13: «ты весь софт под конкретную машину пытаешься
-оптимизировать?»; rule in `docs/orchestrator.md`):
+**No machine decides the design** (owner, H13: «are you trying to optimize the whole software for one concrete
+machine?»; rule in `docs/orchestrator.md`):
 - Priorities are a fixed general order: the classes above.
 - Budgets and limits are measured at run time on the machine that runs the program:
   - the length of one GPU submission, from the pass timer every device already has (t2020–t2022);
@@ -490,7 +490,7 @@ Only guards fix them: count-based cost tests, the scheduler's counters, a pipeli
 
 ## 3. JIT of math and computation — every computation, not only shaders
 
-The owner (H12): «про JIT я вообще-то имел ввиду не только шейдеры». The first version of this section
+The owner (H12): «about JIT I actually meant not only shaders». The first version of this section
 judged only shaders and today's audio cost. This one walks every computation the engine does and
 weighs it against what the measured defects show costs on the CPU.
 
@@ -627,7 +627,7 @@ journal from one machine.
 
 ## Class-walk revision 2026-11
 
-The owner, 11.11 (kkt-26.11.11 L3): "надо проверять по другим местам может где забыли еще". The
+The owner, 11.11 (kkt-26.11.11 L3): "it must be checked in other places too, maybe somewhere else was forgotten". The
 eleven changes of 2026-11-09 … 2026-11-11 each kept a class walk, and later runs still found misses.
 The mechanism of the miss: **a walk listed the places that HAVE the mechanism (threads, tenants,
 kernels) and not the places that DEPEND on what it moved** — the caller that waits for a result now

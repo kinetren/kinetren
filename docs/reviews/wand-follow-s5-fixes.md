@@ -50,14 +50,14 @@ moves under external load, because they are the program's own statements about i
 CPU starvation the window paints a frame late and writes the trace without any counter of ours moving. Judging (2) as zero under a build judges the machine, not the
 module — the lesson of rows 1352 and t1671.
 
-- (а) — my recommendation — split in the scenario: after the strict `not work`, `not ours`, `not meter.uncounted(work)` (keep those as they are), judge the frames
+- (a) — my recommendation — split in the scenario: after the strict `not work`, `not ours`, `not meter.uncounted(work)` (keep those as they are), judge the frames
   and the trace with a budget that says itself: `painted_late ≤ 2`, trace ≤ 1 KB — and the failure's message names the load ("the rest saw a late frame — the
   machine's, under a build; the program's own word was quiet"). The scenario stays in the parallel set of the finish run.
-- (б) run `idle_wands` alone in the finish run (`KT_LIVE_WORKERS=1` for this scenario) and keep the strict check — costs the set's parallelism and hides nothing new.
-- (в) keep as is; a red under external load is the second-try protocol's (row 1270 is its row) — costs one stop-and-rerun of the finish run whenever a neighbour
+- (b) run `idle_wands` alone in the finish run (`KT_LIVE_WORKERS=1` for this scenario) and keep the strict check — costs the set's parallelism and hides nothing new.
+- (c) keep as is; a red under external load is the second-try protocol's (row 1270 is its row) — costs one stop-and-rerun of the finish run whenever a neighbour
   builds.
 
-A row for the cure is yours to open (1270 stays open either way until then); (а) can ride with the next touch of the scenario.
+A row for the cure is yours to open (1270 stays open either way until then); (a) can ride with the next touch of the scenario.
 
 ## Words
 

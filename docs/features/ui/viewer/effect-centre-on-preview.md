@@ -24,9 +24,9 @@ checked: 2026-11-19
 ## Essence
 
 Radial Blur's centre was two number fields on different rows, set by guessing. The owner (`v26.10`
-line 52, row T10): "Radial Blur имеет параметры центра X Y, и эти параметр находятся на разных
-строках. Мало того - я еще не могу как в том же Vegas указать центр по самой превью. А Vegas - это
-базовый минимум".
+line 52, row T10): "Radial Blur has the centre parameters X Y, and these parameters sit on different
+lines. What is more - I cannot, as in the same Vegas, set the centre on the preview itself. And Vegas is the
+base minimum".
 
 ## Who has it and how
 

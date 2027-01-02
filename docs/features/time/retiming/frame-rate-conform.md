@@ -140,22 +140,22 @@ With a or b the timecode of 29.97 is a label matter (drop-frame): `timecode-is-t
 
 **Recommended: a, stage 1 now, stage 2 when he has footage that needs it.** Stage 1 alone makes 29.97 exact with no new rule.
 
-**His answer** (2026-11-30, `kkt-26.11.30.txt` line 16): "п.1. дробная частота. я за breaking changes если это проще." — the design of
+**His answer** (2026-11-30, `kkt-26.11.30.txt` line 16): "point 1. fractional rate. I am for breaking changes if it is simpler." — the design of
 the means is spec-engine's (row G11; its D1 compares the fraction with a 360 kHz tick). The text as it was put (Q81):
 
-> Частота проекта. Сейчас проект может быть только целых fps (24, 25, 30, 60…). Видео с частотой 23,976, 29,97 и 59,94 (камеры,
-> телефоны, ТВ) ложатся на целую сетку: в проекте 24 fps видео 23,976 один кадр повторяется каждые 42 с, 29,97 в 30 — каждые 33 с,
-> 59,94 в 60 — каждые 17 с; звук не трогается. При первом брошенном таком файле программа говорит «fps остаётся…». Это не твоя
-> просьба, я нашёл это сам (found-defects 823).
+> The project's rate. Now a project can only have whole fps (24, 25, 30, 60…). Video at 23.976, 29.97 and 59.94 (cameras,
+> phones, TV) falls onto a whole grid: in a 24 fps project 23.976 video repeats one frame every 42 s, 29.97 in 30 — every 33 s,
+> 59.94 in 60 — every 17 s; sound is not touched. At the first such file dropped in the program says «the fps stays…». This is not your
+> request, I found it myself (found-defects 823).
 >
-> а) Проект умеет дробную частоту, файлы и всё старое не меняются. 29,97 выходит точно; 23,976 и 59,94 — с округлением начала
-> кадра до 1/90000 с (не копится, слух и глаз не заметят). Делается в два шага, первый только 29,97. (рекомендую)
-> б) Мельчим единицу времени в 4 раза. Все частоты точно, но перепишутся все твои .kt, старые сборки их не откроют, и шум, VHS и
-> Datamosh в старых проектах станут выглядеть иначе.
-> в) Частота проекта остаётся целой, но рендер умеет «замедлить» 24 до 23,976: +3,6 с на час, звук на 1,7 цента ниже.
-> г) Оставить как есть.
+> a) The project learns fractional rates, files and everything old do not change. 29.97 comes out exact; 23.976 and 59.94 — with the frame's
+> start rounded to 1/90000 s (it does not accumulate, ear and eye will not notice). Done in two steps, the first only 29.97. (recommended)
+> b) We refine the unit of time 4-fold. All rates exact, but all your .kt are rewritten, old builds will not open them, and noise, VHS and
+> Datamosh in old projects will look different.
+> c) The project's rate stays whole, but the render can "slow" 24 to 23.976: +3.6 s an hour, sound 1.7 cents lower.
+> d) Leave as is.
 >
-> И вопрос к тебе: есть ли у тебя съёмка с такими частотами (камера, телефон), или твои сурсы только 24/25/30/60?
+> And a question for you: do you have footage at such rates (camera, phone), or are your sources only 24/25/30/60?
 
 ## Estimate
 
@@ -191,7 +191,7 @@ and with the same hint at placement.
 
 ## The owner's answer (2026-11-30, Q81 → G11)
 
-"п.1. дробная частота. я за breaking changes если это проще." Change `fractional-frame-rate` (design D1) compares the two
+"point 1. fractional rate. I am for breaking changes if it is simpler." Change `fractional-frame-rate` (design D1) compares the two
 ways again by cost and by what breaks, and recommends the finer tick (b, 1/360000 s): frames stay whole for every rate,
 the file's break is shared with `project-scale`'s version 12, and the grain keeps its look by seeding from the former tick
 (`grain_tick`). Option a's stage 1 (29.97 only) is the fallback if b cannot be released with `project-scale`.

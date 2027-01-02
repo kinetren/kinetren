@@ -93,7 +93,7 @@ the chapter in effect at the range's start is the one the file opens with — at
 > — mau, 26.03.2022, https://bugs.kde.org/show_bug.cgi?id=451936
 
 The owner, `docs/ktprompts/kkt-26.11.20-channel.txt`: every video exists as a short reel and an extended version
-("типо короткие рилсы ютуба и расширенная версия ролика"); "всё остальное - делай спеки".
+("like youtube's short reels and the extended version of the video"); "everything else - do the specs".
 
 ## How it fits Kinotrain
 

@@ -59,8 +59,8 @@ new marker, one that stretches the existing one (`v26.10` line 33, answered 2026
 
 ## What users say
 
-NO QUOTES: the item's behaviour is ours; the owner's own words are the signal (`v26.10` line 33: "он
-почему-то меняет уже выделенный регион, это полезно, надо вынести в отдельный пункт").
+NO QUOTES: the item's behaviour is ours; the owner's own words are the signal (`v26.10` line 33: "it
+for some reason changes the already selected region, this is useful, it must be made a separate item").
 
 ## How it fits Kinotrain
 CAPABILITY: openspec/specs/ui-timeline/ — the contract is in `spec.md`, the "why" and the code paths are in `design.md`.

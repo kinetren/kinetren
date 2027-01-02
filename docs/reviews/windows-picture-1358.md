@@ -31,8 +31,8 @@ for stage 31, or with the next touch of the job.
 
 ## W-3 — row 1358's state cell: one lead sentence
 
-The cell (3,799 characters) tells the design, the steps, and the two failed cuts with their proofs — right to keep (Чисел не занимать; the shas are the finding's
-history), but the reader meets the cuts' story before the one sentence needed first. Lead with what stands now: "**Что стоит теперь:** junction (`mklink /J D:\kt`) →
+The cell (3,799 characters) tells the design, the steps, and the two failed cuts with their proofs — right to keep (no shortage of numbers; the shas are the finding's
+history), but the reader meets the cuts' story before the one sentence needed first. Lead with what stands now: "**What stands now:** junction (`mklink /J D:\kt`) →
 unpack (`mkdir -p bin/extracted`; `nextest list … --extract-to bin/extracted --extract-overwrite --workspace-remap`) → the guard (the copy beside the tests'
 executables, loaded by its full path, red unless that copy) → the tests (`--extract-overwrite`)" — then the design and the cuts as they stand. With the next touch
 of the row.
@@ -56,7 +56,7 @@ t4645.
   the deps path, overwrite in the tests step — one error naming all of it with the two cuts' story.
 - t4645: 39 cases; the bare-name five replaced by `no-unpack`, `no-beside-copy`, `no-extract-to`, `copy-removed`, `copy-elsewhere`, `any-loader-passes`,
   `loader-after-the-tests`, `unpack-after-the-guard`, `no-mkdir`, `tests-without-overwrite`; `WP_LOADER`'s new name; the old kept cases re-based on the new steps.
-- Row 1358: five cells; way (Б) rejected with its reason (the pin is lost); "proven by the CI alone — the owner's next push" is the push of master to come.
+- Row 1358: five cells; way (B) rejected with its reason (the pin is lost); "proven by the CI alone — the owner's next push" is the push of master to come.
 
 ## Not verified — what a run would tell
 

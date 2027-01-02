@@ -17,7 +17,7 @@ review) and the crash body's `lang`/`$os_version` (W-2).
   mirror agree).
 - **`send_refused`** (telemetry-gpu-refused-event): the SCHEMA carries `app_refused {gpu_reason, gpu_adapter, gpu_driver}`; the same build key (no key — no send),
   the same mirror, synchronous under `EXIT_BUDGET` (2 s), called BEFORE the dialog blocks; **the slot `REFUSED_SLOT` is claimed only past the consent** — a
-  consent-off call consumes nothing, a second refusal sends nothing ("один отказ — одно событие", t4839). `$session_id` is THIS launch's session when the
+  consent-off call consumes nothing, a second refusal sends nothing ("one refusal — one event", t4839). `$session_id` is THIS launch's session when the
   telemetry is installed (shared with `app_started`), a fresh id otherwise.
 - **The generalization** (`send_now`): one bounded synchronous body under the supervisor's crash and the refusal — consent mirror, install id from `data`, its own
   `kt-telemetry` thread, `recv_timeout(budget)`, TRUE only when the event left. The crash path (`send_crash_from_report_with`) keeps its contract: the report read,

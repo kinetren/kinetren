@@ -27,7 +27,7 @@ How those bytes are laid out decides several things:
 - what a crash costs;
 - how the file system copes with constant churn: copy-on-write, snapshots, antivirus, sync clients.
 
-The owner (kkt-26.12.05 з3) asks for an fs-in-fs: a few blobs of N MB worked inside, rotated at the limit, never re-created.
+The owner (kkt-26.12.05 z3) asks for an fs-in-fs: a few blobs of N MB worked inside, rotated at the limit, never re-created.
 
 ## Who has it and how
 
@@ -79,7 +79,7 @@ The owner (kkt-26.12.05 з3) asks for an fs-in-fs: a few blobs of N MB worked in
 > "Imported audio files are each conformed to a new .cfa file, and MPEG files are indexed to a new .mpgindex file."
 > — Adobe, Media cache database help, read 2026-12-05, https://helpx.adobe.com/media-encoder/desktop/encoding-and-exporting/media-cache-database.html
 
-The owner's own words are in `docs/ktprompts/kkt-26.12.05.txt` з3.
+The owner's own words are in `docs/ktprompts/kkt-26.12.05.txt` z3.
 
 ## How it fits Kinotrain
 

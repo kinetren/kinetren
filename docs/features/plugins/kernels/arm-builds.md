@@ -22,7 +22,7 @@ checked: 2026-11-22
 ## Essence
 
 ARM machines are common now: Apple silicon, Snapdragon laptops, ARM Linux boards and servers. The owner answered on
-2026-11-04: "п.5. да ARM нужен". We ship Linux x86-64 (tarball, Flatpak) and Windows x86-64 only.
+2026-11-04: "point 5. yes ARM is needed". We ship Linux x86-64 (tarball, Flatpak) and Windows x86-64 only.
 
 ## Who has it and how
 
@@ -54,11 +54,11 @@ baseline build already vectorizes.
 
 ## What users say
 
-> п.5. да ARM нужен
+> point 5. yes ARM is needed
 > — the owner, answering the `compute-backends` memo, 2026-11-04 (`docs/user-feedback.md`, section "2026-11-04 — the
 > math is everywhere, not one effect")
 
-The registry item it serves: `docs/ktprompts/v26.10.txt` line 140 (M4): "avx/simd для аудио-эффектов".
+The registry item it serves: `docs/ktprompts/v26.10.txt` line 140 (M4): "avx/simd for audio effects".
 
 NO QUOTES: users' requests for ARM builds of editors were not searched in this session (the editor rows are [NOT
 VERIFIED] for the same reason); the search would be the Resolve and Premiere forums for "Windows on ARM" and "aarch64

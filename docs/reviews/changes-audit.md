@@ -1,7 +1,7 @@
 # The audit of the 54 active changes and the 22 main specs — orch `967d1ff9`, 2026-12-20
 
-Reviewer: spec. Ordered by the orchestrator on the owner's word of kkt-26.12.20 M8 (з4: "у нас вроде много незаархивированных спек, и вероятно даже
-несмерженых — надо аккуратно их архивировать и мержить, а какие-то может и устарели уже. там у нас другие спеки еще есть их тоже надо думать").
+Reviewer: spec. Ordered by the orchestrator on the owner's word of kkt-26.12.20 M8 (z4: "we seem to have many unarchived specs, and probably even
+unmerged ones — we must archive and merge them carefully, and some may already be outdated. there are other specs we have, they too must be thought about").
 By reading only: no build, no test, nothing archived, nothing under `openspec/` touched, no row or test number taken. Everything was read from an
 export of orch `967d1ff9` (orch moved to `52f000a2` at 19:46: seven files under `docs/`, no change to this reading) and from git. The scripts'
 outputs stay in the scratch folder `/tmp/spec-r62-audit-iaqNIk/`, left as it stands.
@@ -135,9 +135,9 @@ kkt-26.11.20. Size is the count of tasks.
 | auto-ducking-by-role | 3/15 | DESIGN ONLY, revision 4 | nothing | Q74 (E1, E2) |
 | memory-breakdown | 2/11 | DESIGN ONLY r3, made implementation-ready | nothing | B12 |
 | project-scale | 2/14 | DESIGN ONLY r2 | 1 nothing; released with fractional-frame-rate 4 | G3/G4 |
-| fractional-frame-rate | 1/16 | DESIGN ONLY | 1 nothing; 2 in a quiet window between stages; 4 with project-scale 2 | G11 (Q81: "я за breaking changes") |
-| cache-blob-store | 1/11 | DESIGN | 1.1–1.2 nothing; 2.x after disk-cache-during-play's archive, on the bench's verdict; the owner: 0.2 `kt-cli cache-bench` | з3 (H10) |
-| datamosh-hand-keyframes | 0/4 | DESIGN ONLY | his word; not beside track-stream-stage | K9, "на будущее" |
+| fractional-frame-rate | 1/16 | DESIGN ONLY | 1 nothing; 2 in a quiet window between stages; 4 with project-scale 2 | G11 (Q81: "I am for breaking changes") |
+| cache-blob-store | 1/11 | DESIGN | 1.1–1.2 nothing; 2.x after disk-cache-during-play's archive, on the bench's verdict; the owner: 0.2 `kt-cli cache-bench` | z3 (H10) |
+| datamosh-hand-keyframes | 0/4 | DESIGN ONLY | his word; not beside track-stream-stage | K9, "for the future" |
 | arm-build | 3/9 | DESIGN ONLY | an aarch64 runner; its branch holds a newer design (section 4, D2) | D5: Linux aarch64 first |
 
 ## 4. C. Obsolete or superseded — 2; and D. Not merged — 7 items
@@ -150,8 +150,8 @@ proposed for closing. Two are superseded in part, and want a cut before their tu
 
 | Change | Why it is here | What to do | What to tell the owner |
 |---|---|---|---|
-| **point-tracker** | Its design (r3, 11-25) is behind the tree: 2.1's first half is built by wand-follow S1 — the luma pyramid and the ZNCC step in `kt-fx/track.rs` (the design said `kt_media::tracker`), wand-follow's task 1.1 says so in its own words; 3.2's `Mask.follow` stands as `Seed.follow` (wand-follow 2.1). 1.2 "after row 838's class" has waited on nothing since 11-25. | Revision 4 on top of the wand before its turn; not to close — A20 is his word. | "Трекер точек (A20): матчер и следование уже построены у волшебной палочки; дизайн перепишем поверх — закрывать не предлагаю." |
-| **cpu-second-executor** | 0/3; by its own task 1.3 it closes by a number: below the threshold of D3 it is "measured, dropped", archived with the flag alone; above — revision 2. Even the measurement needs a card. | One run on a card, the same sitting as C24; then revision 2 or the archive by the number. | "S6 (второй исполнитель на карте): не построено ничего; по своему же дизайну решается одним замером на вашей карточке." |
+| **point-tracker** | Its design (r3, 11-25) is behind the tree: 2.1's first half is built by wand-follow S1 — the luma pyramid and the ZNCC step in `kt-fx/track.rs` (the design said `kt_media::tracker`), wand-follow's task 1.1 says so in its own words; 3.2's `Mask.follow` stands as `Seed.follow` (wand-follow 2.1). 1.2 "after row 838's class" has waited on nothing since 11-25. | Revision 4 on top of the wand before its turn; not to close — A20 is his word. | "Point tracker (A20): the matcher and the following are already built in the magic wand; we will rewrite the design on top — I do not propose closing." |
+| **cpu-second-executor** | 0/3; by its own task 1.3 it closes by a number: below the threshold of D3 it is "measured, dropped", archived with the flag alone; above — revision 2. Even the measurement needs a card. | One run on a card, the same sitting as C24; then revision 2 or the archive by the number. | "S6 (a second executor on the card): nothing is built; by its own design it is settled by one measurement on your card." |
 
 Cut before the turn, but staying in B: partial-repaint 5.5 (a change of its own), flatpak-flathub 4.1 and 5.2 (owner-check rows).
 

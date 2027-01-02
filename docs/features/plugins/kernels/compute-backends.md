@@ -253,147 +253,147 @@ Read 2026-11-03; core-editor rows from vendor help and forums, not checked live;
 - https://shader-slang.org/slang/target-compatibility ; https://github.com/shader-slang/slang/releases
 - Our measurements: `src/plugins/fx-video-color/tests/single_source.rs` (`bench_color_grade_cpu`), `src/libs/kt-gpu/tests/single_source.rs` (`bench_color_grade_gpu`), change `compute-backends`.
 
-## Решение для владельца (memo)
+## Decision memo for the owner
 
-Ваш запрос (C2, 03.11.2026): «у нас "математика" в каждом месте своя, и она не ускоренная … на
-машине может быть как AVX, так и cuda, так и opencl, так и vulkan … есть что-то типо шейдеров которые
-умеют компилироваться».
+Your request (C2, 03.11.2026): «we have "math" in each place of our own, and it is not accelerated … on
+a machine there may be AVX, or cuda, or opencl, or vulkan … there is something like shaders that
+can compile».
 
-**Что есть сейчас.** «Шейдеры, которые компилируются» у нас уже есть: видеоэффекты на видеокарте
-идут через wgpu, и один WGSL-текст компилируется при запуске под Vulkan, DX12, Metal или GL. Через
-них доступны все видеокарты: NVIDIA, AMD, Intel, Apple. Вы правы в другом:
-- на процессоре каждый эффект написан отдельно (эталон f64, а у тяжёлых ещё AVX2-копия);
-- у точечных эффектов (Цветокоррекция, Постеризация, Дуотон, Виньетка) AVX2 нет вообще;
-- кадр считается на ОДНОМ ядре из 32: потоки есть только в «Камере» и «Плёнке».
+**What exists now.** "Shaders that compile" we already have: video effects on the video card
+go through wgpu, and one WGSL source compiles at startup under Vulkan, DX12, Metal or GL. Through
+them all video cards are available: NVIDIA, AMD, Intel, Apple. You are right about something else:
+- on the CPU every effect is written separately (an f64 reference, and the heavy ones also have an AVX2 copy);
+- the per-point effects (Color Correction, Posterize, Duotone, Vignette) have no AVX2 at all;
+- a frame is computed on ONE core out of 32: threads exist only in "Camera" and "Film".
 
-Итого эффект — это до трёх текстов, и машина загружена на 1/32.
+In total an effect is up to three sources, and the machine is loaded at 1/32.
 
-**Что измерено** (прототип на «Цветокоррекции», кадр 4K, i9-13900KF; настоящей видеокарты на машине
-сборки нет):
+**What was measured** (a prototype on "Color Correction", a 4K frame, i9-13900KF; there is no real
+video card on the build machine):
 
-| Вариант | мс на кадр 4K |
+| Variant | ms per 4K frame |
 |---|---|
-| сейчас (скалярный эталон, одно ядро) | 108 |
-| тот же единый текст, AVX2, 1 ядро | 31 |
-| единый текст, AVX2, 32 потока | 3,1 |
-| «видеокарта» llvmpipe: только проход / с загрузкой и выгрузкой | 5,3 / 13,5 |
+| now (scalar reference, one core) | 108 |
+| the same single source, AVX2, 1 core | 31 |
+| single source, AVX2, 32 threads | 3.1 |
+| llvmpipe "video card": pass only / with upload and download | 5.3 / 13.5 |
 
-Байты те же, что у сегодняшнего эталона, на любом наборе инструкций и при любом числе потоков (тест
-t1500). WGSL-форма того же текста укладывается в допуск эффекта на видеокарте (t1501).
+The bytes are the same as today's reference, on any instruction set and with any number of threads (test
+t1500). The WGSL form of the same source fits within the effect's tolerance on the video card (t1501).
 
-**Рекомендация.** Брать механизм, а не чужую систему: один текст ядра плюс общий многоядерный
-исполнитель. CUDA и OpenCL не добавлять:
-- новых видеокарт они не дают, все и так доступны через Vulkan/DX12/Metal;
-- каждый такой API — это третий текст каждого эффекта и третий допуск;
-- Apple от OpenCL отказалась, Blender выкинул его из-за ошибок драйверов.
+**Recommendation.** Take a mechanism, not someone else's system: one kernel source plus a shared
+multi-core executor. Do not add CUDA and OpenCL:
+- they bring no new video cards, all are already available through Vulkan/DX12/Metal;
+- each such API is a third source of every effect and a third tolerance;
+- Apple dropped OpenCL, Blender threw it out over driver bugs.
 
-Готовые системы не подходят:
-- CubeCL — только compute-шейдеры (не работают на нашем запасном GL-пути) и тяжёлый LLVM для процессора;
-- Halide, ISPC, Slang — второй язык и C++/LLVM в сборке;
-- rust-gpu — ночная сборка компилятора.
+Ready-made systems do not fit:
+- CubeCL — compute shaders only (do not work on our fallback GL path) and a heavy LLVM for the CPU;
+- Halide, ISPC, Slang — a second language and C++/LLVM in the build;
+- rust-gpu — a nightly compiler build.
 
-Ни одна из них не держит процессорный путь байт-в-байт: у всех свой компилятор со своими правилами
-округления.
+None of them keeps the CPU path byte-for-byte: each has its own compiler with its own rounding
+rules.
 
-**Во что обойдётся миграция** (оценка рабочего времени агента; эффектов сейчас: 24 видео, из них 6
-точечных, 14 барьерных, 4 геометрических и 1 потоковый, плюс 32 перехода и 18 аудио):
+**What the migration will cost** (an estimate of agent working time; effects now: 24 video, of them 6
+per-point, 14 barrier, 4 geometric and 1 streaming, plus 32 transitions and 18 audio):
 
-1. **Этап А — многоядерный исполнитель и уровни SSE4.1/AVX2/AVX-512 для ВСЕХ видеоэффектов без
-   переписывания ядер.** Около 1,5 недель.
-   - Байты не меняются по построению: пиксель не зависит от соседних полос.
-   - Даёт основную часть ускорения: на этой машине 10–35× для точечных эффектов.
-   - Работает и в превью, и в финальном рендере. Это дополняет `export-throughput`, который
-     распараллеливает этапы экспорта, а не математику.
-   - Риск низкий.
-2. **Этап Б — единый текст для 6 точечных эффектов и 32 переходов.** Около 2 недель. Переходам
-   нужно расширить подмножество: `if`/`var` через процедурный макрос.
-   - Риск средний: переходы обязаны совпасть по байтам с нынешним процессорным эталоном. Каждый
-     держит свой тест.
-3. **Этап В — барьеры (размытие, контуры, VHS…).** 4–6 недель: нужен переводчик циклов и массивов
-   Rust→WGSL, а ручные AVX2-копии местами быстрее автоматических.
-   - Риск высокий. Предлагаю решать после А и Б, по замерам.
-4. Звук в этот механизм не входит: аудиоцепочка последовательна по состоянию (фильтры с памятью).
-   Ускорять её — отдельная тема: параллельно по дорожкам и событиям.
+1. **Stage A — a multi-core executor and SSE4.1/AVX2/AVX-512 levels for ALL video effects without
+   rewriting kernels.** About 1.5 weeks.
+   - Bytes do not change by construction: a pixel does not depend on neighbouring bands.
+   - Gives the main part of the speed-up: on this machine 10–35× for per-point effects.
+   - Works both in preview and in the final render. This complements `export-throughput`, which
+     parallelises the export stages, not the math.
+   - Risk is low.
+2. **Stage B — a single source for the 6 per-point effects and 32 transitions.** About 2 weeks. Transitions
+   need the subset extended: `if`/`var` via a procedural macro.
+   - Risk is medium: transitions must match byte-for-byte with the current CPU reference. Each
+     keeps its own test.
+3. **Stage C — barriers (blur, outlines, VHS…).** 4–6 weeks: a translator of loops and arrays
+   Rust→WGSL is needed, and manual AVX2 copies are in places faster than automatic ones.
+   - Risk is high. I propose deciding after A and B, by measurements.
+4. Sound is not part of this mechanism: the audio chain is sequential in state (filters with memory).
+   Accelerating it is a separate topic: parallel across tracks and events.
 
-**Вопросы, которые можете решить только вы:**
+**Questions only you can decide:**
 
-1. **Этап А — делать?** Ни один байт не меняется, ускорение на процессоре в разы.
-   - «Да» — следующая волна.
-   - «Нет» — процессор остаётся одноядерным запасным путём.
-2. **Эталон f64 или f32?** Сейчас эталон f64.
-   - f32 вдвое расширяет SIMD и ближе к видеокарте, но меняет ≈ 1 канал из 80 000 на 1 единицу. Все
-     эталонные кадры (golden) перегенерируются.
-   - «Оставить f64» — ничего не ломается, скорость чуть ниже.
-3. **Подмножество языка для единого текста.** Ветвление записывается как `select` (обе ветви
-   вычисляются), без циклов. Годится ли такой «язык ядер» для этапа Б, или сразу делать полный
-   переводчик (дороже, см. этап В)?
-4. **CUDA/OpenCL — подтвердить «нет»?** Исключение — если у вас есть машина, где Vulkan/DX12
-   недоступен, а CUDA есть. Тогда назовите её.
-5. **ARM (Apple silicon, Linux/Windows на ARM) — целевая платформа?** Если да, единый текст получит
-   NEON без нового кода, но нужна сборка и CI под ARM.
-6. **Замер на вашей видеокарте.** Здесь настоящей нет. Команда (из каталога `src`):
-   `cargo test --release -p kt-gpu --test single_source -- --ignored --nocapture`. Она покажет,
-   сколько стоит проход и выгрузка кадра на вашем железе против 3 мс процессора.
+1. **Stage A — do it?** Not a single byte changes, the CPU speed-up is several-fold.
+   - "Yes" — the next wave.
+   - "No" — the CPU stays a single-core fallback path.
+2. **Reference f64 or f32?** Now the reference is f64.
+   - f32 doubles the SIMD width and is closer to the video card, but changes ≈ 1 channel in 80,000 by 1 unit. All
+     golden reference frames are regenerated.
+   - "Keep f64" — nothing breaks, speed is slightly lower.
+3. **The language subset for the single source.** Branching is written as `select` (both branches
+   are evaluated), without loops. Is such a "kernel language" good enough for stage B, or should a full
+   translator be made at once (more expensive, see stage C)?
+4. **CUDA/OpenCL — confirm "no"?** The exception is if you have a machine where Vulkan/DX12
+   is unavailable but CUDA is. Then name it.
+5. **ARM (Apple silicon, Linux/Windows on ARM) — a target platform?** If yes, the single source gets
+   NEON without new code, but an ARM build and CI are needed.
+6. **A measurement on your video card.** There is no real one here. The command (from the `src` directory):
+   `cargo test --release -p kt-gpu --test single_source -- --ignored --nocapture`. It will show
+   how much a pass and a frame download cost on your hardware against 3 ms on the CPU.
 
-## Ответ владельца и пересмотр (04.11.2026)
+## Owner's answer and revision (04.11.2026)
 
-Владелец: «Речь в моем запросе не шла только про процессорный рендер … я не верю что невозможно взять
-условный opencl а лучше vulkan и на нем не писать всякие вещи где мы например AVX применяем»; «похер на
-эталон»; «"ограниченный язык ядер" - а нам что нужно какой-то язык еще придумать?»; «да ARM нужен».
+Owner: «My request was not only about CPU rendering … I do not believe it is impossible to take
+say opencl or better vulkan and not write on it all sorts of things where we for example use AVX»; «damn the
+reference»; «"a limited kernel language" - do we really need to invent some language too?»; «yes ARM is needed».
 
-**Он прав, memo выше отвечало на слишком узкий вопрос.** Его держало требование побайтного эталона на
-процессоре. Без него общий подмножественный язык и процессорная копия не нужны: ядро пишется обычным
-compute-шейдером WGSL, с циклами, массивами и `if`. Утверждение про «compute не работает на llvmpipe»
-было ошибкой: не работает только устройство интерфейса на GL.
+**He is right, the memo above answered a too narrow question.** It was held back by the requirement of a
+byte-exact reference on the CPU. Without it the common subset language and the CPU copy are not needed: a kernel is written as an ordinary
+WGSL compute shader, with loops, arrays and `if`. The claim that "compute does not work on llvmpipe"
+was a mistake: only the interface device on GL does not work.
 
-Проверка (проба кодера вошла в программу как `src/plugins/fx-video-codec/src/wgsl/`; `compute_vhs_cost.rs`, release, 1080p, Vulkan через
-llvmpipe, настоящей видеокарты здесь нет, на машине шла чужая работа, нагрузка ≈ 25; при нагрузке ≈ 48 кодер давал 78/70 мс):
+A check (the coder probe entered the program as `src/plugins/fx-video-codec/src/wgsl/`; `compute_vhs_cost.rs`, release, 1080p, Vulkan via
+llvmpipe, no real video card here, someone else's work was running on the machine, load ≈ 25; at load ≈ 48 the coder gave 78/70 ms):
 
-| Что | Сейчас, CPU | Vulkan compute на эмуляции |
+| What | Now, CPU | Vulkan compute on emulation |
 |---|---|---|
-| Кодер Datamosh, P-кадр | 67 мс (один поток) | 34 мс (с загрузкой и выгрузкой) |
-| Качество кодера, яркость PSNR | 46,01 дБ | 46,01 дБ |
-| VHS Tape | 95 мс (полосы строк) | 108 мс (текущий граф из 14 фрагментных проходов) |
+| Datamosh coder, P-frame | 67 ms (one thread) | 34 ms (with upload and download) |
+| Coder quality, luma PSNR | 46.01 dB | 46.01 dB |
+| VHS Tape | 95 ms (line bands) | 108 ms (the current graph of 14 fragment passes) |
 
-Вместо этапов А/Б/В: compute-узел в контракте плагина и своё Vulkan-устройство; затем Datamosh (у него
-нет GPU-пути вообще); затем тяжёлые эффекты и удаление их CPU- и AVX-копий (816 строк, все только
-x86-64). Прототип `shade`/`single_source` при этом удаляется. 
-Второй ответ владельца (04.11.2026): «а если мы удалим - мы даже через llvm не сможем работать на
-текущей машине»; «и видео и аудио можно удалить/обновить эталон».
+Instead of stages A/B/C: a compute node in the plugin contract and our own Vulkan device; then Datamosh (it has
+no GPU path at all); then the heavy effects and deletion of their CPU and AVX copies (816 lines, all
+x86-64 only). The `shade`/`single_source` prototype is deleted with it.
+Second owner's answer (04.11.2026): «and if we delete it - we will not be able to work even through llvm on
+the current machine»; «both video and audio, the reference can be deleted/updated».
 
-- **Машина без видеокарты работает.** Все замеры выше сделаны именно так: Vulkan через LLVM (llvmpipe,
-  пакет `mesa-vulkan-drivers`). Прежняя формулировка «тяжёлые эффекты там не посчитаются» верна только
-  там, где нет ни одного Vulkan/DX12/Metal: Linux без этого пакета и Windows без драйвера (WARP на
-  CI работал минутами и падал, поэтому отключён). Поставку своего программного Vulkan не проверяли.
-- **Эталоны видео и звука можно удалять или обновлять.** Звук при этом остаётся на процессоре: снятие
-  эталона разрешает менять его байты, а не переносит его на видеокарту.
+- **A machine without a video card works.** All measurements above were made exactly this way: Vulkan via LLVM (llvmpipe,
+  the `mesa-vulkan-drivers` package). The earlier wording "heavy effects will not compute there" is true only
+  where there is not a single Vulkan/DX12/Metal: Linux without this package and Windows without a driver (WARP on
+  CI took minutes and crashed, so it is disabled). Shipping our own software Vulkan was not tested.
+- **Video and audio references can be deleted or updated.** Sound stays on the CPU: removing
+  the reference allows changing its bytes, it does not move it onto the video card.
 
-Решение владельца: «да, удаляем» (04.11.2026). Этап 1 сделан в change `compute-kernels`: дверь compute в
-контракте плагина, отдельное устройство, кодер Datamosh на шейдерах, его процессорный текст удалён.
+Owner's decision: «yes, we delete» (04.11.2026). Stage 1 done in change `compute-kernels`: the compute door in
+the plugin contract, a separate device, the Datamosh coder on shaders, its CPU source deleted.
 
-Цена удаления процессорной сборки кадра, ещё не показанная владельцу при решении: экспорт витрины на этой
-машине без видеокарты 95,6 с на процессоре против 133,9 с через llvmpipe, по замеру `export-throughput`
-(`openspec/specs/export/design.md`). Причина там же: llvmpipe рисует по одному кадру через одну очередь.
-Владельцу показали эту цифру, его ответ: «удаляй» (04.11.2026). Этап 2 сделан в change
-`compute-kernels-render`: процессорная сборка кадра и все CPU- и SIMD-копии видеоядер удалены.
+The cost of deleting the CPU frame assembly, not shown to the owner at the decision: the showcase export on this
+machine without a video card is 95.6 s on the CPU versus 133.9 s through llvmpipe, by the `export-throughput` measurement
+(`openspec/specs/export/design.md`). The reason is there too: llvmpipe draws one frame per one queue.
+The owner was shown this figure, his answer: «delete it» (04.11.2026). Stage 2 done in change
+`compute-kernels-render`: the CPU frame assembly and all CPU and SIMD copies of video kernels deleted.
 
-Замер итогового пути в программе (release, 1080p, та же картинка, Vulkan через llvmpipe, нагрузка ≈ 20):
-P-кадр 46 мс против 67 мс прежнего кодера. В пробе было 34 мс: итоговый путь заново создаёт буферы на
-каждый кадр и читает обратно весь остаток, а не только восстановленный кадр. Первый кадр после запуска
-занял 6,6 с (разовый выброс при нагрузке, см. D1 в `compute-kernels-render`: повторные холодные
-запуски дают меньше 0,7 с, а второй запуск обслуживает кэш Mesa): открытие устройства и компиляция двух шейдеров на llvmpipe; пробе это не было видно,
-потому что её таймер стартовал после компиляции.
+A measurement of the final path in the program (release, 1080p, the same picture, Vulkan via llvmpipe, load ≈ 20):
+P-frame 46 ms versus 67 ms of the former coder. The probe had 34 ms: the final path re-creates buffers on
+every frame and reads back the whole remainder, not only the restored frame. The first frame after startup
+took 6.6 s (a one-off spike under load, see D1 in `compute-kernels-render`: repeated cold
+starts give less than 0.7 s, and the second run is served by the Mesa cache): opening the device and compiling two shaders on llvmpipe; the probe did not see this,
+because its timer started after the compilation.
 
-Ограничение llvmpipe «один кадр на очередь» обходится устройством на рабочий поток (D4 того же
-change): итоговые пары подряд на 8 устройствах: showcase 144 с против 115 с у прежней процессорной
-сборки, на 25 % медленнее, повторяется с точностью до секунды; демо 41 с против 31–49 с. Память
-17 ГБ против 7 ГБ на showcase. Цифра 133,9 с против 95,6 с, которую видел владелец, была про одно
-устройство и давала 40 %.
+The llvmpipe limitation "one frame per queue" is bypassed by a device per working thread (D4 of the same
+change): final pairs in a row on 8 devices: showcase 144 s versus 115 s of the former CPU
+assembly, 25 % slower, reproducible to within a second; the demo 41 s versus 31–49 s. Memory
+17 GB versus 7 GB on showcase. The figure 133.9 s versus 95.6 s that the owner saw was for one
+device and gave 40 %.
 
-Обновление 06.11.2026 (`gpu-render-hardening`): потоки декодера рендера ограничены четырьмя, потолок
-устройств 4, и showcase стал 130 с и 8,7 ГБ против 100 с и 7,2 ГБ у прежней процессорной сборки на
-тихой машине (на 29 % медленнее), демо 34 с против 30 с (на 14 %). Семь генераторов перешли на шейдеры, остальные дешевле
-compute-кадра и остались.
+Update 06.11.2026 (`gpu-render-hardening`): the decoder threads of the renderer are limited to four, the device ceiling
+is 4, and showcase became 130 s and 8.7 GB versus 100 s and 7.2 GB of the former CPU assembly on
+a quiet machine (29 % slower), the demo 34 s versus 30 s (14 %). Seven generators moved to shaders, the rest are cheaper
+than a compute frame and stayed.
 
-Осталось без шейдеров: смешение кадров при растяжении, `fit_into`, дешёвые генераторы, текст.
-Звук остаётся на процессоре по причинам выше.
+Still without shaders: frame blending when stretching, `fit_into`, cheap generators, text.
+Sound stays on the CPU for the reasons above.

@@ -62,8 +62,8 @@ out, with the left and right channels side by side.
 
 ## What users say
 
-NO QUOTES: the owner's own line is the signal (`v26.10` line 56: "на цифры вообще внимание не
-обратишь такие. а еще не понятно что является нормой у каждого параметра"); Adobe's help pages and
+NO QUOTES: the owner's own line is the signal (`v26.10` line 56: "one pays no attention at all to
+such numbers. and it is also unclear what is the norm of each parameter"); Adobe's help pages and
 blog describe the report, no user statement read within the search budget.
 
 ## How it fits Kinotrain

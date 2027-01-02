@@ -1,8 +1,8 @@
 # Review: point-tracker at 43a474177ca0c7d9dedf174383d4767238bc0aa5 — revision 4 of the design over the wand (mosh-sharp's, branch `point-tracker-r4-mosh`: one commit on orch `685861ac`) — 2026-12-22, 18:38
 
 Reviewer: spec. Scope: the order of 16:58, item (3), second half, read as a PROPOSE — a revision of a DESIGN — against the owner's A20
-(`docs/ktprompts/kkt-26.11.20.txt:31`: "первые два, по умолчанию - самые удобные и точные. позже сеть - нейросеть"), his T1 (`kkt-26.11.01.txt:60`), his
-«в.3.» (`docs/user-feedback.md:3339`: the design is rewritten on what is built, not closed) and the audit's §4 C (`docs/reviews/changes-audit.md:145-153`,
+(`docs/ktprompts/kkt-26.11.20.txt:31`: "the first two, by default - the most convenient and precise. later the net - a neural net"), his T1 (`kkt-26.11.01.txt:60`), his
+«v.3.» (`docs/user-feedback.md:3339`: the design is rewritten on what is built, not closed) and the audit's §4 C (`docs/reviews/changes-audit.md:145-153`,
 mine). Nine files over the base, 428 lines added and 228 removed: the change's seven (`design.md` +249/−106, `proposal.md` +37/−54, `tasks.md` +44/−19,
 four deltas), the card F-MSK-005 (29), the README row (2). No product line, no row of found-defects. A review by reading: no build, no test run; what ran were
 read-only scripts — the deltas of both revisions compared, the numbers searched, the guards on exports. Line numbers are the tip's; the code's are orch
@@ -28,8 +28,8 @@ D0's nine statements, checked at `685861ac`:
    (`kt-fx/tests/wand_follow.rs:64`, `:109`).
 3. **`Seed.follow` is the wand's** (`kt-model/src/mask.rs:131-136`); the tracker's mask gesture is `Mask.attached`.
 4–5. **No corner row of the preview exists; a run goes on under a play.** The tracker's controls go to its own row (D4). Revision 3's "stop … on Esc and on
-   Play" and "make no progress while the transport plays" are gone from the delta: the owner's rule of 2026-12-06 (`docs/user-feedback.md:3177-3179`: "иначе
-   оно в регион-лупе вообще никогда не построит кеш пока пользователь не остановится"; wand-follow's design `:121-125`, spec-engine's F1 on S3).
+   Play" and "make no progress while the transport plays" are gone from the delta: the owner's rule of 2026-12-06 (`docs/user-feedback.md:3177-3179`: "otherwise
+   in the region loop it will never build the cache at all until the user stops"; wand-follow's design `:121-125`, spec-engine's F1 on S3).
 6–9. **The wand's files as the design cites them.** `kt-fx/src/wand_follow.rs` 312 lines (`pred` at `:222`); `kt-engine/src/wand_follow.rs` 1165
    (`Config { open, root, executor }` at `:47-54`, `lay_for` `:450`, the analysis size `:518-526`); `wand_paths.rs` (`material_range` `:85`, `warped_range`
    `:98`, `WandPaths` `:195`); `ClipMaskPlan` (`kt-engine/src/video.rs:220`); `kt_media::Quality` (`kt-media/src/lib.rs:49`);

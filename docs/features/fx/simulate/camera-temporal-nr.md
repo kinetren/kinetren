@@ -61,8 +61,8 @@ anchor — the reason Resolve's repair TNR asks for a frame COUNT, and the reaso
 
 ## What users say
 
-NO QUOTES: no web access in this spec session (2026-11-20). The owner's own words are the source: "камера
-может иметь шлейфы от шумодава?… шумодав может быть временной, пространственный… хромо-шлейфы"
+NO QUOTES: no web access in this spec session (2026-11-20). The owner's own words are the source: "can a camera
+have trails from a noise reducer?… a noise reducer can be temporal, spatial… chroma-trails"
 (`docs/user-feedback.md`, request I1 reviewed while in work, 2026-11-01).
 
 ## How it fits Kinotrain
